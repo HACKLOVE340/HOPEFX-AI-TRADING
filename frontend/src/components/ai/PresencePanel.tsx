@@ -87,7 +87,9 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   const killSwitch = useStore(selectKillSwitch);
   const feedStale = useStore((s) => s.feedStale);
   const jobs = useStore(selectAiJobs);
-  const voice = useVoice();
+  const voice = useVoice('en-US', { filteredInput: true });
+  const commandRef = useRef<(phrase: string) => void>(() => {});
+  const microphoneGeneration = useRef(0);
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);
@@ -156,7 +158,20 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
           voice.cancelSpeak();
         },
       },
-      { start: () => voice.startListening(), stop: () => voice.stopListening() },
+      {
+        start: () => {
+          const generation = ++microphoneGeneration.current;
+          voice.startListening((text) => {
+            if (microphoneGeneration.current !== generation) return;
+            ++microphoneGeneration.current;
+            commandRef.current(text);
+          });
+        },
+        stop: () => {
+          ++microphoneGeneration.current;
+          voice.stopListening(true);
+        },
+      },
       { muted },
     );
   }
@@ -179,10 +194,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   }, [presence.reason, turn, ready]);
 
   const onTalk = useCallback(() => {
-    if (voice.listening) turn.userStoppedSpeaking(voice.transcript ?? '');
+    if (voice.listening) voice.stopListening();
     else turn.userStartedSpeaking();
     setTranscript([...turn.transcript]);
-  }, [turn, voice.listening, voice.transcript]);
+  }, [turn, voice]);
 
   const onStop = useCallback(() => {
     chatAbortRef.current?.abort();
@@ -605,6 +620,12 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
 
       const intent = readIntent(phrase);
 
+      if (intent.refusal) {
+        turn.say(intent.refusal);
+        setTranscript([...turn.transcript]);
+        return;
+      }
+
       if (intent.clear) {
         workspace.clear();
         // "Simplify this" resets the arrangement too. Leaving a war room
@@ -697,6 +718,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     [voice.spokenText, voice.speechProgress, surfaces],
   );
 
+  commandRef.current = onCommand;
+
   return (
     <PresenceStage
       presence={presence}
@@ -705,6 +728,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       listening={voice.listening}
       muted={muted}
       sttSupported={voice.sttSupported}
+      microphoneStatus={voice.microphoneStatus}
       transcript={transcript}
       layout={layout}
       spokenAbout={focus.ids}

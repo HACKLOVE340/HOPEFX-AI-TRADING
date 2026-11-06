@@ -10,6 +10,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
+import { tokenColor } from '../lib/tokenColor';
 import {
   createChart,
   type IChartApi,
@@ -85,12 +86,12 @@ export const CandleChart: React.FC<CandleChartProps> = ({
     });
 
     const series = chart.addSeries(CandlestickSeries, {
-      upColor:          '#4ade80',
-      downColor:        '#f87171',
-      borderUpColor:    '#4ade80',
-      borderDownColor:  '#f87171',
-      wickUpColor:      '#4ade80',
-      wickDownColor:    '#f87171',
+      upColor:          tokenColor('--gain'),
+      downColor:        tokenColor('--loss'),
+      borderUpColor:    tokenColor('--gain'),
+      borderDownColor:  tokenColor('--loss'),
+      wickUpColor:      tokenColor('--gain'),
+      wickDownColor:    tokenColor('--loss'),
     });
 
     chartRef.current  = chart;

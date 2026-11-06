@@ -49,6 +49,28 @@ import { cn, fmtPrice, fmtPnl, fmtDateTime, extractApiError, positionSide } from
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/**
+ * A measured number, or `null`. `0` is a measurement; `null`, `undefined` and
+ * NaN are not, and the difference has to survive to the screen.
+ *
+ * Rule 2 of AGENTS.md: "An unmeasured value is absent, never zero." The twelve
+ * performance tiles on this page used to apply `?? 0` to every field, so an
+ * account with no closed trades rendered a Sharpe of `0.00`, a CVaR of
+ * `+$0.00` and a Win Rate of `+0.00%` — indistinguishable from twelve real,
+ * bad readings, each with a green/red direction claim attached. The API had
+ * been sending `null` for exactly those fields (`api/trading.py` performance
+ * summary); the page threw the distinction away. (Finding: research packet
+ * 2026-10-12 §10A, "unavailable performance becomes zero".)
+ */
+function measured(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Formats a number that is ALREADY a percentage. This is deliberately not
+ * `lib/utils.fmtPct`, which multiplies by 100 for fraction-valued inputs and
+ * therefore renders the API's `total_return_pct` (12.5) as "+1250.00%".
+ */
 const fmtPct = (n: number) =>
   Number.isFinite(n) ? `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` : '—';
 
@@ -65,6 +87,12 @@ interface StatTileProps {
   value:     string;
   positive?: boolean | null;
   sub?:      string;
+  /**
+   * False when no measurement exists. Suppresses the green/red direction claim
+   * (a direction is also unmeasured) and marks the tile for assistive tech and
+   * for tests, so "—" is never merely a string that happens to look absent.
+   */
+  measured?: boolean;
 }
 
 /**
@@ -72,7 +100,7 @@ interface StatTileProps {
  * explains it; without `to` it stays inert rather than becoming an empty tab
  * stop for keyboard users. See audit F187.
  */
-const StatTile: React.FC<StatTileProps> = ({ label, value, positive, sub, to, toHint }) => {
+const StatTile: React.FC<StatTileProps> = ({ label, value, positive, sub, to, toHint, measured = true }) => {
   const body = (
     <>
       <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-slate-500">
@@ -86,11 +114,14 @@ const StatTile: React.FC<StatTileProps> = ({ label, value, positive, sub, to, to
         )}
       </span>
       <span
+        data-measured={measured ? 'true' : 'false'}
+        title={measured ? undefined : 'Not measured — no successful reading yet'}
         className={cn(
           'text-[18px] font-bold tabular-nums',
+          !measured          ? 'text-[var(--text-dim)]' :
           positive === true  ? 'text-[var(--bull)]' :
           positive === false ? 'text-[var(--bear)]' :
-                               'text-slate-100',
+                               'text-[var(--text)]',
         )}
       >
         {value}
@@ -138,13 +169,15 @@ const AccountSummary: React.FC = () => {
     );
   }
 
-  const balance    = account.balance    ?? 0;
-  const equity     = account.equity      ?? balance;
-  const margin     = account.margin_used ?? 0;
-  const freeMargin = account.margin_free ?? (equity - margin);
-  const pnl        = account.total_pnl   ?? 0;
-  const dailyPnl   = account.daily_pnl ?? 0;
-  const dailyPct   = balance > 0 ? (dailyPnl / balance) * 100 : 0;
+  const balance    = measured(account.balance);
+  const equity     = measured(account.equity) ?? balance;
+  const margin     = measured(account.margin_used);
+  const freeMargin = measured(account.margin_free) ?? (equity != null && margin != null ? equity - margin : null);
+  const pnl        = measured(account.total_pnl);
+  const dailyPnl   = measured(account.daily_pnl);
+  const dailyPct   = balance != null && balance > 0 && dailyPnl != null ? (dailyPnl / balance) * 100 : null;
+  const money = (v: number | null) =>
+    v == null ? '—' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -152,20 +185,22 @@ const AccountSummary: React.FC = () => {
       <DataAge at={lastDataAt} label="figures as of" />
     </div>
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      <StatTile label="Balance"      value={`$${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-      <StatTile label="Equity"       value={`$${equity.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-      <StatTile label="Free Margin"  value={`$${freeMargin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
-      <StatTile label="Margin Used"  value={`$${margin.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+      <StatTile label="Balance"      value={money(balance)}     measured={balance != null} />
+      <StatTile label="Equity"       value={money(equity)}      measured={equity != null} />
+      <StatTile label="Free Margin"  value={money(freeMargin)}  measured={freeMargin != null} />
+      <StatTile label="Margin Used"  value={money(margin)}      measured={margin != null} />
       <StatTile
         label="Unrealized P&L"
-        value={`${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`}
-        positive={pnl >= 0 ? true : false}
+        value={pnl == null ? '—' : `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`}
+        measured={pnl != null}
+        positive={pnl == null ? null : pnl >= 0}
       />
       <StatTile
         label="Daily P&L"
-        value={fmtPct(dailyPct)}
-        positive={dailyPct >= 0 ? true : false}
-        sub={`${dailyPnl >= 0 ? '+' : ''}$${dailyPnl.toFixed(2)}`}
+        value={dailyPct == null ? '—' : fmtPct(dailyPct)}
+        measured={dailyPct != null}
+        positive={dailyPct == null ? null : dailyPct >= 0}
+        sub={dailyPnl == null ? 'not measured' : `${dailyPnl >= 0 ? '+' : ''}$${dailyPnl.toFixed(2)}`}
       />
     </div>
     </div>
@@ -178,39 +213,55 @@ const PerformanceMetrics: React.FC = () => {
   usePerformanceSummary();
   const perf = useStore(selectPerformanceSummary);
 
-  const totalReturn   = perf?.total_return_pct  ?? 0;
-  const sharpe        = perf?.sharpe_ratio       ?? 0;
-  const sortino       = perf?.sortino_ratio      ?? 0;
-  const maxDD         = perf?.max_drawdown_pct   ?? 0;
-  const winRate       = perf?.win_rate           ?? 0;
-  const profitFactor  = perf?.profit_factor      ?? 0;
-  const totalTrades   = perf?.total_trades       ?? 0;
-  const avgPnl        = perf?.avg_trade_pnl      ?? 0;
-  const bestTrade     = perf?.best_trade         ?? 0;
-  const worstTrade    = perf?.worst_trade        ?? 0;
-  const cvar          = perf?.cvar_95            ?? 0;
+  // Every field is `number | null` — null means "not measured", and it stays
+  // that way all the way to the tile. Units come from the endpoint, not from
+  // the tile's habits: `total_return_pct`, `win_rate` and `max_drawdown_pct`
+  // are already percentages (api/trading.py get_performance_summary rounds
+  // them after multiplying by 100), so they go through this file's
+  // percent-passthrough formatter; `cvar_95` is a 5%-tail mean of per-trade
+  // return FRACTIONS and is the one field that needs converting. Applying the
+  // generic fmtPct to the first three inflated a 12.5% return to "+1250.00%",
+  // and the old `fmtPnl(cvar)` dressed a tail-loss fraction up as a dollar
+  // amount. Both are labelled in INSTITUTIONAL-BASELINE B3 (VaR/ES are quoted
+  // as percentages of portfolio value).
+  const totalReturn  = measured(perf?.total_return_pct);
+  const sharpe       = measured(perf?.sharpe_ratio);
+  const sortino      = measured(perf?.sortino_ratio);
+  const maxDD        = measured(perf?.max_drawdown_pct);
+  const winRate      = measured(perf?.win_rate);
+  const profitFactor = measured(perf?.profit_factor);
+  const totalTrades  = measured(perf?.total_trades);
+  const avgPnl       = measured(perf?.avg_trade_pnl);
+  const bestTrade    = measured(perf?.best_trade);
+  const worstTrade   = measured(perf?.worst_trade);
+  const cvar         = measured(perf?.cvar_95);
+  const pct = (v: number | null) => (v == null ? '—' : fmtPct(v));
+  const moneyOrAbsent = (v: number | null) => (v == null ? '—' : fmtPnl(v));
 
   const metrics: {
-    label: string; value: string; positive?: boolean | null; to?: string; toHint?: string;
+    label: string; value: string; positive?: boolean | null; to?: string; toHint?: string; measured?: boolean;
   }[] = [
-    { label: 'Total Return',   value: fmtPct(totalReturn),            positive: totalReturn >= 0,  to: '/performance', toHint: 'performance detail' },
-    { label: 'Sharpe Ratio',   value: fmtRatio(sharpe),               positive: sharpe >= 1 ? true : sharpe < 0 ? false : null, to: '/performance', toHint: 'risk-adjusted performance' },
-    { label: 'Sortino Ratio',  value: fmtRatio(sortino),              positive: sortino >= 1 ? true : sortino < 0 ? false : null, to: '/performance', toHint: 'risk-adjusted performance' },
-    { label: 'Max Drawdown',   value: fmtPct(-Math.abs(maxDD)),       positive: false,             to: '/performance', toHint: 'the drawdown curve' },
-    { label: 'Win Rate',       value: fmtPct(winRate),                positive: winRate >= 50,     to: '/journal',     toHint: 'the trades behind it' },
-    { label: 'Profit Factor',  value: fmtRatio(profitFactor),         positive: profitFactor >= 1, to: '/journal',     toHint: 'the trades behind it' },
-    { label: 'Total Trades',   value: String(totalTrades),                                         to: '/journal',     toHint: 'the trade journal' },
-    { label: 'Avg Trade P&L',  value: fmtPnl(avgPnl),                 positive: avgPnl >= 0,       to: '/pnl',         toHint: 'the P&L breakdown' },
-    { label: 'Best Trade',     value: fmtPnl(bestTrade),              positive: true,              to: '/journal',     toHint: 'the trade journal' },
-    { label: 'Worst Trade',    value: fmtPnl(worstTrade),             positive: false,             to: '/journal',     toHint: 'the trade journal' },
-    { label: 'CVaR 95%',       value: fmtPnl(cvar),                   positive: false,             to: '/risk-calculator', toHint: 'the Risk Calculator' },
+    { label: 'Total Return',   value: pct(totalReturn),   measured: totalReturn != null,  positive: totalReturn == null ? null : totalReturn >= 0,  to: '/performance', toHint: 'performance detail' },
+    { label: 'Sharpe Ratio',   value: sharpe == null ? '—' : fmtRatio(sharpe),   measured: sharpe != null,  positive: sharpe == null ? null : (sharpe >= 1 ? true : sharpe < 0 ? false : null), to: '/performance', toHint: 'risk-adjusted performance' },
+    { label: 'Sortino Ratio',  value: sortino == null ? '—' : fmtRatio(sortino), measured: sortino != null, positive: sortino == null ? null : (sortino >= 1 ? true : sortino < 0 ? false : null), to: '/performance', toHint: 'risk-adjusted performance' },
+    { label: 'Max Drawdown',   value: pct(maxDD == null ? null : -Math.abs(maxDD)), measured: maxDD != null, positive: maxDD == null ? null : false, to: '/performance', toHint: 'the drawdown curve' },
+    { label: 'Win Rate',       value: pct(winRate),       measured: winRate != null,      positive: winRate == null ? null : winRate >= 50,     to: '/journal',     toHint: 'the trades behind it' },
+    { label: 'Profit Factor',  value: profitFactor == null ? '—' : fmtRatio(profitFactor), measured: profitFactor != null, positive: profitFactor == null ? null : profitFactor >= 1, to: '/journal', toHint: 'the trades behind it' },
+    { label: 'Total Trades',   value: totalTrades == null ? '—' : String(totalTrades), measured: totalTrades != null, to: '/journal', toHint: 'the trade journal' },
+    { label: 'Avg Trade P&L',  value: moneyOrAbsent(avgPnl),      measured: avgPnl != null,      positive: avgPnl == null ? null : avgPnl >= 0,       to: '/pnl',         toHint: 'the P&L breakdown' },
+    { label: 'Best Trade',     value: moneyOrAbsent(bestTrade),   measured: bestTrade != null,   positive: bestTrade == null ? null : true,            to: '/journal',     toHint: 'the trade journal' },
+    { label: 'Worst Trade',    value: moneyOrAbsent(worstTrade),  measured: worstTrade != null,  positive: worstTrade == null ? null : false,          to: '/journal',     toHint: 'the trade journal' },
+    // The endpoint stores CVaR as `abs(...)` of the 5%-tail mean, so the
+    // magnitude is all that arrives; the tile supplies the sign because a
+    // tail loss is read as a loss, exactly as Max Drawdown does above.
+    { label: 'CVaR 95%',       value: cvar == null ? '—' : fmtPct(-Math.abs(cvar) * 100), measured: cvar != null, positive: cvar == null ? null : false, to: '/risk-calculator', toHint: 'the Risk Calculator' },
   ];
 
   return (
     <Panel title="Performance">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-        {metrics.map(({ label, value, positive, to, toHint }) => (
-          <StatTile key={label} label={label} value={value} positive={positive} to={to} toHint={toHint} />
+        {metrics.map(({ label, value, positive, to, toHint, measured: isMeasured }) => (
+          <StatTile key={label} label={label} value={value} positive={positive} to={to} toHint={toHint} measured={isMeasured} />
         ))}
       </div>
     </Panel>
@@ -272,7 +323,7 @@ const TradeHistory: React.FC = () => {
   const wins     = filtered.filter((t) => t.pnl >= 0).length;
 
   const FILTERS: { id: TradeFilter; label: string; icon?: React.ReactNode; color: string }[] = [
-    { id: 'all',   label: 'ALL',     color: '#64748b' },
+    { id: 'all',   label: 'ALL',     color: 'var(--text-muted)' },
     { id: 'long',  label: '▲ LONG',  color: 'var(--gain)' },
     { id: 'short', label: '▼ SHORT', color: 'var(--loss)' },
     { id: 'win',   label: 'WINS',    icon: <Check size="1em" aria-hidden="true" />, color: 'var(--gain)' },
@@ -409,8 +460,8 @@ const TradeHistory: React.FC = () => {
                         className={cn(
                           'inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                           isLong
-                            ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-                            : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                            ? 'bg-[var(--raised)] text-[var(--bull)]'
+                            : 'bg-[var(--raised)] text-[var(--bear)]',
                         )}
                       >
                         {isLong ? '▲ Long' : '▼ Short'}
@@ -424,8 +475,8 @@ const TradeHistory: React.FC = () => {
                         className={cn(
                           'inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold tabular-nums',
                           pnlPos
-                            ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-                            : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                            ? 'bg-[var(--raised)] text-[var(--bull)]'
+                            : 'bg-[var(--raised)] text-[var(--bear)]',
                         )}
                       >
                         {fmtPnl(t.pnl)}
@@ -450,7 +501,10 @@ const TradeHistory: React.FC = () => {
 
 // ── Allocation pie chart (SVG) ────────────────────────────────────────────────
 
-const PIE_COLORS = ['var(--link)','var(--gain)','#f59e0b','#a78bfa','#f87171','#38bdf8','#fb923c'];
+// A categorical palette is an identity, not a role — but it still has to
+// follow the theme, or two slices change colour when the theme does and five
+// do not. Every entry is a token, and no two entries are the same hue.
+const PIE_COLORS = ['var(--link)','var(--gain)','var(--warn)','var(--ai-model)','var(--loss)','var(--info)','var(--q-mine)'];
 
 const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: number }[] }> = ({ slices }) => {
   const R = 60; const CX = 80; const CY = 80;
@@ -471,7 +525,7 @@ const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: num
     const d = isSingleFullSlice
       ? `M${CX},${CY - R} A${R},${R} 0 1,1 ${CX - 0.01},${CY - R} Z`
       : `M${CX},${CY} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z`;
-    return { d, color: PIE_COLORS[i % PIE_COLORS.length] ?? '#64748b', label: s.label, pct: s.pct };
+    return { d, color: PIE_COLORS[i % PIE_COLORS.length] ?? 'var(--text-muted)', label: s.label, pct: s.pct };
   });
 
   return (
@@ -572,7 +626,7 @@ const SymbolPnLSparklines: React.FC = () => {
               </div>
               <div className="flex gap-1 flex-wrap">
                 {entries.map((e, i) => (
-                  <span key={i} className={cn('text-[9px] px-1 py-0.5 rounded', e.side === 'long' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span key={i} className={cn('text-[9px] px-1 py-0.5 rounded', e.side === 'long' ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {e.side === 'long' ? '▲' : '▼'} {Number.isFinite(e.pnl) ? `$${e.pnl.toFixed(2)}` : '—'}
                   </span>
                 ))}
@@ -701,7 +755,7 @@ const Portfolio: React.FC = () => {
             onClick={handleExport}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-[11px]
                        font-semibold bg-accent-soft text-[var(--link)] ring-1 ring-inset ring-accent
-                       cursor-pointer transition-colors duration-150 hover:bg-[#1d4ed8]/30
+                       cursor-pointer transition-colors duration-150 hover:bg-[rgb(var(--info-rgb)/0.3)]
                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <Download size={13} strokeWidth={1.75} aria-hidden />
@@ -727,7 +781,7 @@ const Portfolio: React.FC = () => {
       <AccountSummary />
 
       {equityQuery.isError && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
           <span><AlertTriangle size="1em" aria-hidden /></span>
           <span>
             Equity curve unavailable — {extractApiError(equityQuery.error, 'check your connection')}
@@ -751,10 +805,10 @@ const Portfolio: React.FC = () => {
 
       <CrossLinkBar title="Related" links={[
         { label: 'AI Charts',       href: '/ai-chart',        icon: TrendingUp, color: 'var(--link)' },
-        { label: 'Performance',     href: '/performance',     icon: BarChart3, color: '#4ade80' },
-        { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: '#f59e0b' },
-        { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: '#f87171' },
-        { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: '#a78bfa' },
+        { label: 'Performance',     href: '/performance',     icon: BarChart3, color: 'var(--gain)' },
+        { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: 'var(--warn)' },
+        { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: 'var(--loss)' },
+        { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: 'var(--ai-model)' },
         { label: 'Watchlist',       href: '/watchlist',       icon: Eye, color: 'var(--focus)' },
       ]} />
 

@@ -211,6 +211,10 @@ class TestAdvancedOrderManager:
     @pytest.mark.asyncio
     async def test_submit_trailing_stop_initializes_from_current_price_for_both_sides(self):
         manager = AdvancedOrderManager()
+        # No broker here, so the platform is the only possible custodian and the
+        # monitor must be running: an unstarted manager refuses the order by name
+        # rather than filing one nothing would evaluate (F-93).
+        await manager.start(broker=None)
         manager._latest_prices["XAU/USD"] = 2350.0
         sell_id = await manager.submit_trailing_stop("pos-1", "XAU/USD", "SELL", 1.0, 50.0)
         buy_id = await manager.submit_trailing_stop("pos-2", "XAU/USD", "BUY", 1.0, 50.0)
@@ -220,6 +224,7 @@ class TestAdvancedOrderManager:
         assert sell_order["current_stop_price"] == pytest.approx(2349.5)
         assert buy_order["lowest_price"] == 2350.0
         assert buy_order["current_stop_price"] == pytest.approx(2350.5)
+        await manager.stop()
 
     @pytest.mark.asyncio
     async def test_submit_stop_limit_uses_native_broker(self):

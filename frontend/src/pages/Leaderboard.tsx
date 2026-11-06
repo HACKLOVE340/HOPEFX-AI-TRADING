@@ -20,17 +20,36 @@ const fInt = (v: number | null | undefined) =>
 const fPctPlain = (v: number | null | undefined, d = 1) =>
   Number.isFinite(v as number) ? `${(v as number).toFixed(d)}%` : '—';
 
+/**
+ * The shape `GET /api/leaderboard` sends — and it is the API's shape, not a wish.
+ *
+ * This interface used to declare `user_id`, `return`, `total_trades` and a required
+ * `prize`, none of which the endpoint sends: it sends `id`, `return_3m`, `trades`
+ * (api/social_feed.py's `get_leaderboard`, whose docstring lists them). Everything the
+ * page reads is checked against that by `tests/unit/test_leaderboard_contract.py`.
+ *
+ * The visible cost of the drift was the drill-down: `user_id` was always undefined, so
+ * the Trader cell rendered no link to `/profile/:id` and the Copy button fell back to
+ * the bare `/copy-trading` — with the Return and Trades columns showing `—` beside them.
+ * That is F-44's subject (a list that cannot hand you a record) on the page whose whole
+ * job is to rank people.
+ *
+ * Fields the API does not send are optional and stay optional: `max_drawdown` and
+ * `prize` are not measured or configured by this deployment, so their cells render `—`
+ * rather than a number nobody computed.
+ */
 interface Trader {
   rank: number;
-  user_id?: string;
+  id?: string;
   name: string;
-  return: number;
+  return_3m?: number;
   sharpe: number;
   win_rate?: number;
   max_drawdown?: number;
-  total_trades?: number;
+  trades?: number;
   followers: number;
-  prize: string;
+  /** Not sent by the API; the cell renders `—` (no prize pool is configured). */
+  prize?: string;
   verified?: boolean;
   country?: string;
   strategy_tag?: string;
@@ -39,14 +58,14 @@ interface Trader {
 // Rank badges. Emoji medals render differently on every OS and cannot inherit
 // the colour map below; a single Lucide medal tinted per rank does (F170).
 const MEDAL_LABEL: Record<number, string> = { 1: 'First place', 2: 'Second place', 3: 'Third place' };
-const MEDAL_COLORS: Record<number, string> = { 1: '#eab308', 2: 'var(--text-dim)', 3: 'var(--warn)' };
+const MEDAL_COLORS: Record<number, string> = { 1: 'var(--warn)', 2: 'var(--text-dim)', 3: 'var(--warn)' };
 
 // ── Podium card ───────────────────────────────────────────────────────────────
 
 const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall }) => {
-  const color = MEDAL_COLORS[trader.rank] ?? '#334155';
-  const copyTo = trader.user_id
-    ? `/copy-trading?trader=${trader.user_id}`
+  const color = MEDAL_COLORS[trader.rank] ?? 'var(--border-strong)';
+  const copyTo = trader.id
+    ? `/copy-trading?trader=${encodeURIComponent(trader.id)}`
     : '/copy-trading';
   return (
     <div className={`flex-1 rounded-xl p-5 flex flex-col items-center gap-2 border transition-all hover:scale-[1.02] ${tall ? 'mt-0' : 'mt-6'}`}
@@ -57,12 +76,12 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
       </div>
       <div className="text-base font-bold text-slate-100 text-center">{trader.name}</div>
       {trader.country && <div className="text-xs text-slate-500">{trader.country}</div>}
-      <div className="text-2xl font-black text-green-400">{fmtPctRaw(trader.return, 1)}</div>
+      <div className="text-2xl font-black text-green-400">{fmtPctRaw(trader.return_3m, 1)}</div>
       <div className="text-xs text-slate-500 text-center">
         Sharpe {fmtRatio(trader.sharpe)} · {fInt(trader.followers)} followers
       </div>
       {trader.strategy_tag && (
-        <span className="text-2xs px-2 py-0.5 rounded-full border border-violet-500/40 text-violet-400 bg-violet-500/10">
+        <span className="text-2xs px-2 py-0.5 rounded-full border border-[var(--ai-model)] text-[var(--ai-model)] bg-[var(--raised)]">
           {trader.strategy_tag}
         </span>
       )}
@@ -72,8 +91,8 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
           style={{ background: color, color: 'var(--sunken)' }}>
           <Repeat size="1em" aria-hidden /> Copy
         </Link>
-        {trader.user_id && (
-          <Link to={`/profile/${trader.user_id}`}
+        {trader.id && (
+          <Link to={`/profile/${encodeURIComponent(trader.id)}`}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold no-underline border border-terminal-border text-slate-400 hover:border-slate-500 transition-colors">
             Profile
           </Link>
@@ -118,7 +137,7 @@ const Leaderboard: React.FC = () => {
     if (search) list = list.filter(t => t.name.toLowerCase().includes(search.toLowerCase()));
     if (stratFilter) list = list.filter(t => t.strategy_tag === stratFilter);
     list.sort((a, b) => {
-      if (sortBy === 'return')    return sv(b.return) - sv(a.return);
+      if (sortBy === 'return')    return sv(b.return_3m) - sv(a.return_3m);
       if (sortBy === 'sharpe')    return sv(b.sharpe) - sv(a.sharpe);
       if (sortBy === 'win_rate')  return sv(b.win_rate) - sv(a.win_rate);
       if (sortBy === 'followers') return sv(b.followers) - sv(a.followers);
@@ -145,15 +164,15 @@ const Leaderboard: React.FC = () => {
               <button key={p} onClick={() => setPeriod(p)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all ${
                   period === p
-                    ? 'bg-blue-500/20 border-blue-500 text-blue-400'
+                    ? 'bg-[var(--raised)] border-[var(--link)] text-[var(--link)]'
                     : 'bg-transparent border-terminal-border text-slate-500 hover:border-slate-400'
                 }`}>
                 {p === 'all' ? 'All Time' : p.charAt(0).toUpperCase() + p.slice(1)}
               </button>
             ))}
             <div className="w-px h-5 bg-terminal-border" />
-            <Link to="/copy-trading" className="px-3 py-1.5 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-xs font-semibold no-underline hover:bg-green-500/20 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
-            <Link to="/signals"      className="px-3 py-1.5 bg-violet-500/10 border border-violet-500/30 rounded-lg text-violet-400 text-xs font-semibold no-underline hover:bg-violet-500/20 transition-colors"><RadioTower size="1em" aria-hidden /> Signals</Link>
+            <Link to="/copy-trading" className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--gain)] rounded-lg text-[var(--gain)] text-xs font-semibold no-underline hover:bg-[var(--raised)] transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
+            <Link to="/signals"      className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--ai-model)] rounded-lg text-[var(--ai-model)] text-xs font-semibold no-underline hover:bg-[var(--raised)] transition-colors"><RadioTower size="1em" aria-hidden /> Signals</Link>
           </div>
         }
     >
@@ -165,7 +184,7 @@ const Leaderboard: React.FC = () => {
           ))}
         </div>
       ) : loadErr ? (
-        <div className="bg-red-950/40 border border-red-800 rounded-xl p-4 text-red-400 text-sm"><AlertTriangle size="1em" aria-hidden /> {loadErr}</div>
+        <div className="bg-[var(--raised)] border border-[var(--loss)] rounded-xl p-4 text-[var(--loss)] text-sm"><AlertTriangle size="1em" aria-hidden /> {loadErr}</div>
       ) : traders.length === 0 ? (
         <EmptyState
           icon={Trophy}
@@ -173,7 +192,7 @@ const Leaderboard: React.FC = () => {
           description="The leaderboard populates once traders have closed positions. Start trading to appear here."
           action={
             <div className="flex gap-2">
-              <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-white text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading</Link>
+              <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-[var(--accent-ink)] text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading</Link>
               <Link to="/copy-trading" className="px-4 py-2 bg-transparent border border-terminal-border rounded-lg text-slate-400 text-sm no-underline hover:border-slate-500 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
             </div>
           }
@@ -218,7 +237,7 @@ const Leaderboard: React.FC = () => {
                 <button key={col} onClick={() => setSortBy(col)}
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${
                     sortBy === col
-                      ? 'bg-blue-500/20 border-blue-500 text-blue-400'
+                      ? 'bg-[var(--raised)] border-[var(--link)] text-[var(--link)]'
                       : 'bg-transparent border-terminal-border text-slate-500 hover:border-slate-400'
                   }`}>
                   {col === 'win_rate' ? 'Win%' : col.charAt(0).toUpperCase() + col.slice(1)}
@@ -233,15 +252,18 @@ const Leaderboard: React.FC = () => {
             <table className="w-full border-collapse" style={{ minWidth: 640 }}>
               <thead>
                 <tr className="bg-terminal-bg">
-                  {['Rank', 'Trader', 'Return', 'Sharpe', 'Win%', 'Max DD', 'Trades', 'Followers', 'Prize', ''].map((h) => (
+                  {/* 'Return' named a 3-month figure the API never computed: the
+                      value is the average realized P&L per closed trade. The header
+                      says what the number is. */}
+                  {['Rank', 'Trader', 'Avg P&L/trade', 'Sharpe', 'Win%', 'Max DD', 'Trades', 'Followers', 'Prize', ''].map((h) => (
                     <th key={h} className="text-left text-slate-500 text-2xs font-semibold uppercase tracking-wider px-3 sm:px-4 py-3 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {sorted.map((trader) => {
-                  const copyTo = trader.user_id ? `/copy-trading?trader=${trader.user_id}` : '/copy-trading';
-                  const profileTo = trader.user_id ? `/profile/${trader.user_id}` : null;
+                  const copyTo = trader.id ? `/copy-trading?trader=${encodeURIComponent(trader.id)}` : '/copy-trading';
+                  const profileTo = trader.id ? `/profile/${encodeURIComponent(trader.id)}` : null;
                   return (
                     <tr key={trader.rank} className="border-t border-terminal-border/60 hover:bg-terminal-raised/40 transition-colors">
                       <td className="px-3 sm:px-4 py-3">
@@ -274,13 +296,13 @@ const Leaderboard: React.FC = () => {
                             <BadgeCheck size={13} strokeWidth={2} aria-label="Verified trader"
                               className="text-blue-400 shrink-0" />
                           )}
-                          {trader.rank === 1 && <span className="text-2xs px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/40 rounded text-amber-400 font-bold">TOP</span>}
-                          {trader.strategy_tag && <span className="text-2xs px-1.5 py-0.5 bg-violet-500/10 border border-violet-500/30 rounded text-violet-400 hidden sm:inline">{trader.strategy_tag}</span>}
+                          {trader.rank === 1 && <span className="text-2xs px-1.5 py-0.5 bg-[var(--raised)] border border-[var(--warn)] rounded text-[var(--warn)] font-bold">TOP</span>}
+                          {trader.strategy_tag && <span className="text-2xs px-1.5 py-0.5 bg-[var(--raised)] border border-[var(--ai-model)] rounded text-[var(--ai-model)] hidden sm:inline">{trader.strategy_tag}</span>}
                         </div>
                         {trader.country && <div className="text-2xs text-slate-600 mt-0.5">{trader.country}</div>}
                       </td>
-                      <td className={`px-3 sm:px-4 py-3 font-semibold text-sm tabular-nums whitespace-nowrap ${trader.return >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                        {fmtPctRaw(trader.return, 1)}
+                      <td className={`px-3 sm:px-4 py-3 font-semibold text-sm tabular-nums whitespace-nowrap ${(trader.return_3m ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {fmtPctRaw(trader.return_3m, 1)}
                       </td>
                       <td className="px-3 sm:px-4 py-3 text-slate-300 text-sm tabular-nums">{fmtRatio(trader.sharpe)}</td>
                       <td className={`px-3 sm:px-4 py-3 text-sm tabular-nums ${(trader.win_rate ?? 0) >= 60 ? 'text-green-400' : 'text-slate-400'}`}>
@@ -289,13 +311,13 @@ const Leaderboard: React.FC = () => {
                       <td className="px-3 sm:px-4 py-3 text-red-400 text-sm tabular-nums">
                         {fPctPlain(trader.max_drawdown)}
                       </td>
-                      <td className="px-3 sm:px-4 py-3 text-slate-400 text-sm tabular-nums">{fInt(trader.total_trades)}</td>
+                      <td className="px-3 sm:px-4 py-3 text-slate-400 text-sm tabular-nums">{fInt(trader.trades)}</td>
                       <td className="px-3 sm:px-4 py-3 text-slate-400 text-sm tabular-nums">{fInt(trader.followers)}</td>
-                      <td className="px-3 sm:px-4 py-3 text-amber-400 font-semibold text-sm whitespace-nowrap">{trader.prize}</td>
+                      <td className="px-3 sm:px-4 py-3 text-amber-400 font-semibold text-sm whitespace-nowrap">{trader.prize ?? '—'}</td>
                       <td className="px-3 sm:px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <Link to={copyTo}
-                            className="bg-amber-500/12 border border-amber-500/40 rounded-md text-amber-400 text-xs font-bold px-2 sm:px-2.5 py-1 no-underline hover:bg-amber-500/20 transition-colors whitespace-nowrap">
+                            className="bg-[var(--raised)] border border-[var(--warn)] rounded-md text-[var(--warn)] text-xs font-bold px-2 sm:px-2.5 py-1 no-underline hover:bg-[var(--raised)] transition-colors whitespace-nowrap">
                             <Repeat size="1em" aria-hidden /> Copy
                           </Link>
                           {profileTo && (
@@ -317,12 +339,12 @@ const Leaderboard: React.FC = () => {
       )}
 
       <CrossLinkBar title="Related" className="mt-6" links={[
-        { label: 'Copy Trading', icon: Repeat, href: '/copy-trading', color: '#34d399' },
-        { label: 'Signal Feed', icon: RadioTower,  href: '/signals',      color: '#a78bfa' },
+        { label: 'Copy Trading', icon: Repeat, href: '/copy-trading', color: 'var(--gain)' },
+        { label: 'Signal Feed', icon: RadioTower,  href: '/signals',      color: 'var(--ai-model)' },
         { label: 'Marketplace', icon: ShoppingCart,  href: '/marketplace',  color: 'var(--focus)' },
-        { label: 'Affiliate', icon: Handshake,    href: '/affiliate',    color: '#4ade80' },
-        { label: 'Chat', icon: MessageSquare,         href: '/chat',         color: '#fbbf24' },
-        { label: 'Performance', icon: BarChart3,  href: '/performance',  color: '#f97316' },
+        { label: 'Affiliate', icon: Handshake,    href: '/affiliate',    color: 'var(--gain)' },
+        { label: 'Chat', icon: MessageSquare,         href: '/chat',         color: 'var(--warn)' },
+        { label: 'Performance', icon: BarChart3,  href: '/performance',  color: 'var(--warn)' },
       ]}/>
       <RelatedPages
         links={[

@@ -20,7 +20,11 @@ away; it moved here, where three things are true that were not true before:
   event rather than an invisible one.
 
 These are read-only. Closing another user's position from an operator seat is a
-separate decision with different consequences, and it is not smuggled in here.
+separate decision with different consequences, and it is not smuggled in here —
+it lives in ``trading_interventions.py``, where it is a request by one operator,
+an approval by a different one, and an execution that spends that approval once
+and then reads the book back before claiming anything (F-75). Nothing in this
+file can act.
 """
 
 from __future__ import annotations

@@ -413,6 +413,125 @@ def _make_redis_pubsub() -> aioredis.Redis:
     return _make_redis()
 
 
+#: Poll window for one pubsub read. The read runs in its own task (see
+#: ``_poll_pubsub_once``) so this window bounds a poll, not the subscription.
+_POLL_TIMEOUT_S = 1.0
+#: Slack added on top of the poll window before a poll is declared hung. A
+#: client that neither returns nor raises must not park a subscription, and a
+#: hung poll is a transport failure, not a quiet channel.
+_POLL_HARD_CAP_SLACK_S = 5.0
+#: Yield between empty polls, for clients that return ``None`` immediately.
+#: The poll itself is what normally costs the wait.
+_IDLE_POLL_SLEEP_S = 0.01
+#: Reconnect policy for the Redis transport. Module-level (rather than locals
+#: inside the transport loop) so a test can shrink the budget and still exercise
+#: the REAL breaker: a breaker that can only be exercised by waiting out its
+#: production backoff is a breaker nobody exercises.
+_RECONNECT_MAX_ATTEMPTS = 10
+_RECONNECT_BASE_S = 1.0
+_RECONNECT_MAX_S = 60.0
+#: Bounded teardown budget for one pubsub connection. Never await a dead
+#: connection without a deadline — the cancellation path must always finish.
+_PUBSUB_RELEASE_TIMEOUT_S = 2.0
+
+
+class PubsubPollHungError(RuntimeError):
+    """A pubsub poll neither returned nor raised inside its hard cap.
+
+    Distinct from an idle poll (which is normal) and from a transport error
+    (which redis-py reports): this is a client that stopped answering, so the
+    subscription must go through the reconnect path rather than wait forever.
+    """
+
+
+def _consume_task_exception(task: asyncio.Future) -> None:
+    """Mark a finished task's exception as retrieved so it is never logged as unhandled."""
+    if not task.cancelled():
+        task.exception()
+
+
+async def _poll_pubsub_once(pubsub: Any, *, timeout: float | None = None) -> Any:
+    """Read one pubsub message without letting the client cancel our task.
+
+    ``redis-py`` implements ``get_message(timeout=…)`` with a cancellation-based
+    timeout: its asyncio timeout shim records ``asyncio.current_task()`` when the
+    read starts and calls ``task.cancel()`` when it expires. That is safe *only*
+    if the shim converts the resulting ``CancelledError`` back into a timeout on
+    the way out, and it does not when the calling task is already carrying a
+    pending cancellation — which is the normal state of a long-lived subscriber
+    that polls back to back. The cancellation then escapes into the subscriber,
+    which sees a ``CancelledError`` nobody asked for.
+
+    Running the read in its own task makes that impossible: whatever the client
+    cancels, it cancels the reader. A cancelled reader is reported as an empty
+    poll, never as the end of the subscription; a real transport error is
+    re-raised to the caller's reconnect logic, and a reader that exceeds the
+    hard cap raises ``PubsubPollHungError``.
+    """
+    # Resolved at call time, not bound as a default: the poll window is a
+    # tunable the tests shrink, and a default argument would freeze it.
+    timeout = _POLL_TIMEOUT_S if timeout is None else timeout
+    reader = asyncio.ensure_future(pubsub.get_message(ignore_subscribe_messages=True, timeout=timeout))
+    reader.add_done_callback(_consume_task_exception)
+    try:
+        done, _pending = await asyncio.wait({reader}, timeout=timeout + _POLL_HARD_CAP_SLACK_S)
+        if not done:
+            raise PubsubPollHungError(f"pubsub read did not complete within {timeout + _POLL_HARD_CAP_SLACK_S:.0f}s")
+        if reader.cancelled():
+            # The client's own timeout cancelled the reader. That is an empty
+            # poll: the subscription is still healthy.
+            return None
+        exc = reader.exception()
+        if exc is not None:
+            raise exc
+        return reader.result()
+    finally:
+        if not reader.done():
+            reader.cancel()
+
+
+async def _release_pubsub(pubsub: Any) -> None:
+    """Best-effort, BOUNDED teardown of a pubsub connection. Never raises.
+
+    The cancellation path used to ``await pubsub.unsubscribe()`` directly. On a
+    connection whose peer is already gone that await never completes, and
+    because the cancellation had been swallowed by the same handler the task
+    could not be cancelled again — shutdown blocked indefinitely (measured:
+    blocked past a 120 s teardown budget). This runs the release in its own task
+    and waits a bounded time; if the budget expires the release task is
+    cancelled and the caller proceeds.
+    """
+    if pubsub is None:
+        return
+
+    async def _release() -> None:
+        try:
+            await pubsub.unsubscribe()
+        except BaseException as exc:  # teardown must not raise
+            logger.debug("EventBus: pubsub unsubscribe failed during release: %s", exc)
+        close = getattr(pubsub, "aclose", None) or getattr(pubsub, "close", None)
+        if close is None:
+            return
+        try:
+            result = close()
+            if asyncio.iscoroutine(result):
+                await result
+        except BaseException as exc:  # teardown must not raise
+            logger.debug("EventBus: pubsub close failed during release: %s", exc)
+
+    release = asyncio.ensure_future(_release())
+    release.add_done_callback(_consume_task_exception)
+    try:
+        await asyncio.wait({release}, timeout=_PUBSUB_RELEASE_TIMEOUT_S)
+    finally:
+        if not release.done():
+            logger.warning(
+                "EventBus: pubsub release exceeded %.1fs — abandoning it on a dead connection.",
+                _PUBSUB_RELEASE_TIMEOUT_S,
+            )
+            release.cancel()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # EventBus — Redis pub/sub with retry/backoff + local fallback
 # ─────────────────────────────────────────────────────────────────────────────
@@ -606,138 +725,208 @@ class EventBus:
                     _local_bus.unsubscribe_local(ch, _enqueue)
             return  # unreachable; satisfies type checker
 
-        # Redis path with auto-reconnect.
-        # Circuit-breaker: after _RECONNECT_MAX_ATTEMPTS consecutive failures the
-        # loop gives up and falls through to local fallback — it does NOT loop
-        # forever consuming CPU and filling logs when Redis is permanently down.
-        _RECONNECT_MAX_ATTEMPTS = 10
-        _RECONNECT_BASE_S = 1.0
-        _RECONNECT_MAX_S = 60.0
+        # Redis path with auto-reconnect. It is its own generator so that its
+        # final release is bounded and runs on every exit (see the method).
+        async for msg in self._subscribe_redis(tuple(channels)):
+            yield msg
 
-        _pubsub_redis: aioredis.Redis | None = None
-        _consecutive_errors: int = 0
-        while True:
-            pubsub = None
-            try:
-                if _pubsub_redis is None:
-                    _pubsub_redis = _make_redis_pubsub()
-                pubsub = _pubsub_redis.pubsub()
-                await pubsub.subscribe(*channels)
-                logger.info("EventBus subscribed to channels: %s", channels)
-                _consecutive_errors = 0  # reset on successful subscribe
+    async def _subscribe_redis(self, channels: tuple[str, ...]) -> AsyncIterator[dict]:
+        """Redis transport for `subscribe`: reconnect, breaker, bounded release.
 
-                while True:
-                    try:
-                        # get_message with a timeout avoids blocking the event loop
-                        # indefinitely and prevents spurious "Timeout reading" errors
-                        # that occur when socket_timeout fires on an idle connection.
-                        raw = await pubsub.get_message(
-                            ignore_subscribe_messages=True,
-                            timeout=1.0,
-                        )
-                    except TimeoutError:
-                        # No message within the poll window — normal for idle channels
-                        continue
-                    except Exception:
-                        raise  # propagate real errors to the outer except
+        Extracted so that ONE bounded release of the pubsub connection covers
+        every exit path — normal end, transport error, cancellation, and a
+        consumer that simply stops iterating (which closes the generator and
+        used to leak the connection). A `finally` in the caller could not do
+        this without indenting the whole transport.
+        """
+        try:
+            # Redis path with auto-reconnect.
+            # Circuit-breaker: after _RECONNECT_MAX_ATTEMPTS consecutive failures the
+            # loop gives up and falls through to local fallback — it does NOT loop
+            # forever consuming CPU and filling logs when Redis is permanently down.
+            # The policy constants live at module level so the breaker stays
+            # reachable from a test.
 
-                    if raw is None:
-                        # No message ready — yield control and poll again
-                        await asyncio.sleep(0.01)
-                        continue
-
-                    if raw.get("type") != "message":
-                        continue
-
-                    try:
-                        msg = json.loads(raw["data"])
-                        # Restore trace context from publisher so this consumer's
-                        # spans appear as children in the same distributed trace.
-                        try:
-                            from tracing.setup import extract_trace_context
-
-                            trace_carrier = msg.pop("_trace", {})
-                            if trace_carrier:
-                                msg["_trace_context"] = extract_trace_context(trace_carrier)
-                        except Exception as _exc:
-                            logger.debug("Suppressed exception: %s", _exc)
-                        self._metrics["delivered"] += 1
-                        # FIX: wrap yield in try/except so an exception thrown
-                        # into the generator by the caller (e.g. from inside an
-                        # `async for` body) does NOT crash the subscription loop.
-                        # GeneratorExit is re-raised so the generator can be
-                        # properly closed by the runtime.
-                        try:
-                            yield msg
-                        except GeneratorExit:
-                            raise
-                        except asyncio.CancelledError:
-                            raise
-                        except Exception as _caller_exc:
-                            logger.exception(
-                                "EventBus: caller raised inside async-for on channel %s — "
-                                "subscription loop continues. Error: %s",
-                                raw.get("channel"),
-                                _caller_exc,
-                            )
-                    except json.JSONDecodeError as exc:
-                        logger.warning("EventBus: bad JSON on %s: %s", raw.get("channel"), exc)
-
-            except asyncio.CancelledError:
-                if pubsub:
-                    await pubsub.unsubscribe()
-                return
-            except (TimeoutError, _redis_exc.TimeoutError):
-                # Idle pubsub timeout — no messages received within socket_timeout.
-                # This is normal on quiet channels; just re-subscribe without logging.
-                _pubsub_redis = None
-                continue
-            except Exception as exc:
-                self._metrics["errors"] += 1
-                _consecutive_errors += 1
-
-                # In non-production, Redis is optional — the in-process local bus
-                # handles everything — so a missing Redis is expected and must not
-                # spam ERROR. Log the first failure (WARNING in dev, ERROR in prod)
-                # then drop to DEBUG for the retries.
-                _redis_optional = os.getenv("APP_ENV", "development").lower() != "production"
-                _first = _consecutive_errors == 1
-                _emit = (logger.warning if _redis_optional else logger.error) if _first else logger.debug
-
-                if _consecutive_errors >= _RECONNECT_MAX_ATTEMPTS:
-                    self._degraded = True
-                    (logger.warning if _redis_optional else logger.error)(
-                        "EventBus: %d consecutive reconnect failures — giving up, "
-                        "switching to local fallback. Last error: %s",
-                        _consecutive_errors,
-                        exc,
-                    )
-                    return
-
-                # Exponential backoff capped at _RECONNECT_MAX_S
-                backoff_s = min(_RECONNECT_BASE_S * (2 ** (_consecutive_errors - 1)), _RECONNECT_MAX_S)
-                _emit(
-                    "EventBus subscribe error (attempt %d/%d): %s — reconnecting in %.0fs",
-                    _consecutive_errors,
-                    _RECONNECT_MAX_ATTEMPTS,
-                    exc,
-                    backoff_s,
-                )
-                _pubsub_redis = None
-                await asyncio.sleep(backoff_s)
+            _pubsub_redis: aioredis.Redis | None = None
+            _consecutive_errors: int = 0
+            while True:
+                pubsub = None
                 try:
-                    self._redis = _make_redis()
-                    await self._redis.ping()
-                    logger.info("EventBus reconnected to Redis.")
-                    _consecutive_errors = 0
-                except Exception as _reconnect_exc:
-                    self._degraded = True
-                    (logger.debug if (_redis_optional or not _first) else logger.error)(
-                        "EventBus: Redis reconnect failed (attempt %d/%d): %s",
+                    if _pubsub_redis is None:
+                        _pubsub_redis = _make_redis_pubsub()
+                    pubsub = _pubsub_redis.pubsub()
+                    await pubsub.subscribe(*channels)
+                    logger.info("EventBus subscribed to channels: %s", channels)
+                    _consecutive_errors = 0  # reset on successful subscribe
+
+                    while True:
+                        try:
+                            # One poll in an isolated reader task. An idle window is
+                            # an empty poll and keeps THIS subscription — rebuilding
+                            # it every second would leave a gap in which published
+                            # messages are lost, and would re-log the channel once
+                            # per poll.
+                            raw = await _poll_pubsub_once(pubsub)
+                        except (TimeoutError, _redis_exc.TimeoutError):
+                            # No message within the poll window — normal for idle channels
+                            raw = None
+                        except Exception:
+                            raise  # propagate real errors to the outer except
+
+                        if raw is None:
+                            # No message ready — yield control and poll again
+                            await asyncio.sleep(_IDLE_POLL_SLEEP_S)
+                            continue
+
+                        if raw.get("type") != "message":
+                            continue
+
+                        try:
+                            msg = json.loads(raw["data"])
+                            # Restore trace context from publisher so this consumer's
+                            # spans appear as children in the same distributed trace.
+                            try:
+                                from tracing.setup import extract_trace_context
+
+                                trace_carrier = msg.pop("_trace", {})
+                                if trace_carrier:
+                                    msg["_trace_context"] = extract_trace_context(trace_carrier)
+                            except Exception as _exc:
+                                logger.debug("Suppressed exception: %s", _exc)
+                            self._metrics["delivered"] += 1
+                            # FIX: wrap yield in try/except so an exception thrown
+                            # into the generator by the caller (e.g. from inside an
+                            # `async for` body) does NOT crash the subscription loop.
+                            # GeneratorExit is re-raised so the generator can be
+                            # properly closed by the runtime.
+                            try:
+                                yield msg
+                            except GeneratorExit:
+                                raise
+                            except asyncio.CancelledError:
+                                raise
+                            except Exception as _caller_exc:
+                                logger.exception(
+                                    "EventBus: caller raised inside async-for on channel %s — "
+                                    "subscription loop continues. Error: %s",
+                                    raw.get("channel"),
+                                    _caller_exc,
+                                )
+                        except json.JSONDecodeError as exc:
+                            logger.warning("EventBus: bad JSON on %s: %s", raw.get("channel"), exc)
+
+                except asyncio.CancelledError:
+                    # RE-RAISE. Returning here is what made a cancelled subscription
+                    # uncancellable: the cancellation was consumed, the task kept
+                    # running, and a shutdown that cannot finish is a process that
+                    # gets SIGKILLed instead. The release happens in the `finally`
+                    # below, which every exit path passes through.
+                    raise
+                except (TimeoutError, _redis_exc.TimeoutError) as exc:
+                    # A timeout from the SUBSCRIBE handshake (an idle poll is
+                    # converted to an empty poll above). Counted like any other
+                    # transport failure so this loop always carries a delay and the
+                    # circuit breaker below still fires, but logged at DEBUG: on a
+                    # quiet channel this is not an error worth waking anyone for.
+                    _pubsub_redis = None
+                    _consecutive_errors += 1
+                    self._metrics["errors"] += 1
+                    if _consecutive_errors >= _RECONNECT_MAX_ATTEMPTS:
+                        self._degraded = True
+                        logger.warning(
+                            "EventBus: %d consecutive subscribe timeouts — giving up, "
+                            "switching to local fallback. Last error: %s",
+                            _consecutive_errors,
+                            exc,
+                        )
+                        async for msg in self._delegate_to_local_fallback(channels):
+                            yield msg
+                        return  # unreachable while the fallback subscription runs
+                    _timeout_backoff_s = min(_RECONNECT_BASE_S * (2 ** (_consecutive_errors - 1)), _RECONNECT_MAX_S)
+                    logger.debug(
+                        "EventBus: subscribe timed out (attempt %d/%d) — retrying in %.0fs",
                         _consecutive_errors,
                         _RECONNECT_MAX_ATTEMPTS,
-                        _reconnect_exc,
+                        _timeout_backoff_s,
                     )
+                    await asyncio.sleep(_timeout_backoff_s)
+                    continue
+                except Exception as exc:
+                    self._metrics["errors"] += 1
+                    _consecutive_errors += 1
+
+                    # In non-production, Redis is optional — the in-process local bus
+                    # handles everything — so a missing Redis is expected and must not
+                    # spam ERROR. Log the first failure (WARNING in dev, ERROR in prod)
+                    # then drop to DEBUG for the retries.
+                    _redis_optional = os.getenv("APP_ENV", "development").lower() != "production"
+                    _first = _consecutive_errors == 1
+                    _emit = (logger.warning if _redis_optional else logger.error) if _first else logger.debug
+
+                    if _consecutive_errors >= _RECONNECT_MAX_ATTEMPTS:
+                        self._degraded = True
+                        (logger.warning if _redis_optional else logger.error)(
+                            "EventBus: %d consecutive reconnect failures — giving up, "
+                            "switching to local fallback. Last error: %s",
+                            _consecutive_errors,
+                            exc,
+                        )
+                        async for msg in self._delegate_to_local_fallback(channels):
+                            yield msg
+                        return  # unreachable while the fallback subscription runs
+
+                    # Exponential backoff capped at _RECONNECT_MAX_S
+                    backoff_s = min(_RECONNECT_BASE_S * (2 ** (_consecutive_errors - 1)), _RECONNECT_MAX_S)
+                    _emit(
+                        "EventBus subscribe error (attempt %d/%d): %s — reconnecting in %.0fs",
+                        _consecutive_errors,
+                        _RECONNECT_MAX_ATTEMPTS,
+                        exc,
+                        backoff_s,
+                    )
+                    _pubsub_redis = None
+                    await asyncio.sleep(backoff_s)
+                    try:
+                        self._redis = _make_redis()
+                        await self._redis.ping()
+                        logger.info("EventBus reconnected to Redis.")
+                        _consecutive_errors = 0
+                    except Exception as _reconnect_exc:
+                        self._degraded = True
+                        (logger.debug if (_redis_optional or not _first) else logger.error)(
+                            "EventBus: Redis reconnect failed (attempt %d/%d): %s",
+                            _consecutive_errors,
+                            _RECONNECT_MAX_ATTEMPTS,
+                            _reconnect_exc,
+                        )
+        finally:
+            # One release point for every exit. Bounded: `_release_pubsub`
+            # waits at most `_PUBSUB_RELEASE_TIMEOUT_S` and never raises, so a
+            # dead peer cannot park the cancellation path.
+            await _release_pubsub(pubsub)
+
+    async def _delegate_to_local_fallback(self, channels: tuple[str, ...]) -> AsyncIterator[dict]:
+        """Yield from the in-process fallback once the transport has given up.
+
+        ``subscribe``'s contract is that a subscription ends when its CONSUMER
+        stops it, never when a transport does — the docstring says it
+        "switches to local fallback when Redis is permanently unavailable".
+        Returning from the circuit breaker instead broke that contract, and a
+        subscriber cannot tell the difference between a subscription that ended
+        and a channel that is quiet: the kill-switch watcher, the breach router
+        and the tick fan-out all read the bus with a bare ``async for``, so an
+        ended generator ended the listener — silently and permanently, exactly
+        where a safety net is expected to be. (2026-10-13: ws_live logged a
+        fresh "connected to EventBus" once a second, and every one of those
+        ended subscriptions was a hole in the live feed.)
+
+        ``_degraded`` is set HERE rather than trusted to the caller so the
+        delegation cannot re-enter the transport path and recurse: the fallback
+        branch below is chosen by that flag.
+        """
+        self._degraded = True
+        async for msg in self.subscribe(*channels):
+            yield msg
 
     # ── local subscription (in-process handlers) ──────────────────────────────
 

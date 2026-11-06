@@ -100,7 +100,7 @@ function SignalDetailModal({ signal, onClose }: { signal: Signal; onClose: () =>
           {/* Price levels grid */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             {[
-              { label: 'ENTRY', value: fmtPrice(signal.entry_price), color: '#e2e8f0' },
+              { label: 'ENTRY', value: fmtPrice(signal.entry_price), color: 'var(--text)' },
               { label: 'STOP LOSS', value: fmtPrice(signal.stop_loss), color: 'var(--loss)' },
               { label: 'TAKE PROFIT', value: fmtPrice(signal.take_profit), color: 'var(--gain)' },
             ].map(({ label, value, color }) => (
@@ -220,7 +220,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
           {isNew && (
             <span style={{
               fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '1px 6px', borderRadius: 4,
-              background: '#fbbf2420', color: 'var(--warn)', letterSpacing: 1,
+              background: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', color: 'var(--warn)', letterSpacing: 1,
               animation: 'signalPulse 1s ease infinite',
             }}>
               NEW
@@ -230,7 +230,7 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{
             fontSize: 'var(--fs-micro)', padding: '1px 6px', borderRadius: 4,
-            background: signal.status === 'active' ? '#00e67618' : '#33415518',
+            background: signal.status === 'active' ? 'color-mix(in srgb, var(--gain) 9%, var(--surface))' : 'rgb(var(--slate-700-rgb) / 0.09)',
             color: signal.status === 'active' ? 'var(--bull)' : 'var(--text-muted)',
           }}>
             {signal.status}
@@ -254,11 +254,11 @@ function SignalCard({ signal, isNew, onClick }: { signal: Signal; isNew: boolean
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text)', fontFamily: 'monospace' }}>{fmtPrice(signal.entry_price)}</div>
         </div>
         <div>
-          <div style={{ fontSize: 'var(--fs-micro)', color: '#ff174490', letterSpacing: 1 }}>SL</div>
+          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--loss)', letterSpacing: 1 }}>SL</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--bear)', fontFamily: 'monospace' }}>{fmtPrice(signal.stop_loss)}</div>
         </div>
         <div>
-          <div style={{ fontSize: 'var(--fs-micro)', color: '#00e67690', letterSpacing: 1 }}>TP</div>
+          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', letterSpacing: 1 }}>TP</div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--bull)', fontFamily: 'monospace' }}>{fmtPrice(signal.take_profit)}</div>
         </div>
       </div>
@@ -311,11 +311,11 @@ function PositionRow({ pos }: { pos: import('../../types').Position }) {
 
 // ── Filter tabs ───────────────────────────────────────────────────────────────
 const FILTERS: { id: Filter; label: string; color: string }[] = [
-  { id: 'all',    label: 'ALL',    color: '#64748b' },
+  { id: 'all',    label: 'ALL',    color: 'var(--text-muted)' },
   { id: 'active', label: 'ACTIVE', color: 'var(--gain)' },
   { id: 'long',   label: 'LONG ▲', color: 'var(--gain)' },
   { id: 'short',  label: 'SHORT ▼', color: 'var(--loss)' },
-  { id: 'recent', label: 'RECENT', color: '#94a3b8' },
+  { id: 'recent', label: 'RECENT', color: 'var(--text-muted)' },
 ];
 
 // ── Main component ────────────────────────────────────────────────────────────

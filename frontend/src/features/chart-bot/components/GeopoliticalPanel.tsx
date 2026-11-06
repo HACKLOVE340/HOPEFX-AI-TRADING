@@ -21,6 +21,7 @@ import {
   type GeopoliticalAssessment,
   type GeopoliticalSignal,
 } from '../services/chart-api';
+import { onColour } from '../../../lib/tokenColor';
 
 // ─── Severity colour map ──────────────────────────────────────────────────────
 
@@ -72,7 +73,7 @@ const RiskGauge = memo(({ score }: { score: number }) => {
 });
 
 const OutlookBadge = memo(({ outlook }: { outlook: string }) => {
-  const color = OUTLOOK_COLORS[outlook] ?? '#94a3b8';
+  const color = OUTLOOK_COLORS[outlook] ?? 'var(--text-faint)';
   const label = outlook.replace(/_/g, ' ').toUpperCase();
   return (
     <div style={{ ...s.outlookBadge, borderColor: color, color }}>
@@ -84,10 +85,10 @@ const OutlookBadge = memo(({ outlook }: { outlook: string }) => {
 const SignalBadge = memo(({ signal }: { signal: GeopoliticalSignal }) => {
   const dirColor =
     signal.direction === 'BUY'  ? 'var(--gain)' :
-    signal.direction === 'SELL' ? '#ff0033' : '#94a3b8';
+    signal.direction === 'SELL' ? 'var(--loss)' : 'var(--text-muted)';
   return (
     <div style={s.signalRow}>
-      <span style={{ ...s.dirBadge, background: dirColor, color: '#000' }}>
+      <span style={{ ...s.dirBadge, background: dirColor, color: onColour(dirColor) }}>
         {signal.direction}
       </span>
       <span style={s.signalMeta}>
@@ -105,7 +106,7 @@ const CountRow = memo(({ label, value, color }: { label: string; value: number; 
 ));
 
 const EventItem = memo(({ event }: { event: GeopoliticalAssessment['key_events'][0] }) => {
-  const color = SEVERITY_COLORS[event.severity] ?? '#94a3b8';
+  const color = SEVERITY_COLORS[event.severity] ?? 'var(--text-faint)';
   return (
     <div style={s.eventItem}>
       <div style={{ ...s.severityDot, background: color }} />
@@ -146,7 +147,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
   if (loadingAssessment && !assessment) {
     return (
-      <div style={s.panel} className={className}>
+      <div data-surface="ai" style={s.panel} className={className}>
         <div style={s.loading}>Loading geopolitical intelligence…</div>
       </div>
     );
@@ -154,7 +155,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
   if (errAssessment && !assessment) {
     return (
-      <div style={s.panel} className={className}>
+      <div data-surface="ai" style={s.panel} className={className}>
         <div style={s.error}>Geopolitical data unavailable</div>
       </div>
     );
@@ -165,7 +166,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
   const topEvents = assessment.key_events.slice(0, 5);
 
   return (
-    <div style={s.panel} className={className}>
+    <div data-surface="ai" style={s.panel} className={className}>
       {/* Header */}
       <div style={s.header}>
         <span style={s.title}>GEOPOLITICAL RISK</span>
@@ -248,7 +249,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)',
   },
   loading: { color: 'var(--text-faint)', textAlign: 'center', padding: 16 },
-  error:   { color: '#ff6600', textAlign: 'center', padding: 16 },
+  error:   { color: 'var(--warn)', textAlign: 'center', padding: 16 },
 
   // Gauge
   gaugeWrap: { display: 'flex', flexDirection: 'column', gap: 4 },
@@ -289,7 +290,7 @@ const s: Record<string, React.CSSProperties> = {
   regionsRow: { display: 'flex', flexWrap: 'wrap', gap: 4 },
   regionPill: {
     padding: '2px 8px', borderRadius: 10,
-    background: 'rgba(255,255,255,0.04)', border: '1px solid #1e3a5f',
+    background: 'var(--surface-hover)', border: '1px solid var(--accent-edge)',
     fontSize: 'var(--fs-micro)', color: 'var(--text-dim)',
   },
 

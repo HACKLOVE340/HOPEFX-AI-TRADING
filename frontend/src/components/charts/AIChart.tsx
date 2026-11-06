@@ -184,7 +184,7 @@ export function AIChart({
     if (!containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#060d18' }, textColor: tokenColor('--text-muted') },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
       grid:      { vertLines: { color: tokenColor('--surface') }, horzLines: { color: tokenColor('--surface') } },
       rightPriceScale: { borderColor: tokenColor('--border') },
       timeScale: { borderColor: tokenColor('--border'), timeVisible: true, secondsVisible: false },
@@ -444,7 +444,7 @@ export function AIChart({
         )}
 
         <span className="text-[12px] font-bold text-slate-200">{symbol}</span>
-        <span className="text-[10px] text-slate-600 font-mono bg-[var(--border)] px-1.5 py-0.5 rounded">
+        <span className="text-[10px] text-slate-600 font-mono bg-[var(--raised)] px-1.5 py-0.5 rounded">
           {timeframe}
         </span>
 
@@ -476,7 +476,7 @@ export function AIChart({
             'disabled:opacity-40 disabled:cursor-not-allowed',
             analyzing
               ? 'bg-accent-soft border-accent text-[var(--link)] animate-pulse'
-              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[#1e3a5f]/70',
+              : 'bg-accent-soft border-accent text-[var(--link)] hover:bg-[var(--accent-edge)]',
           )}
         >
           {analyzing ? <><Zap size="1em" aria-hidden="true" /> …</> : <><Zap size="1em" aria-hidden="true" /> AI</>}
@@ -485,7 +485,7 @@ export function AIChart({
 
       {/* ── AI error ───────────────────────────────────────────────── */}
       {aiError && (
-        <div className="px-3 py-1.5 text-[10px] text-[var(--bear)] bg-[var(--bear)]/5 border-b border-[var(--bear)]/10">
+        <div className="px-3 py-1.5 text-[10px] text-[var(--bear)] bg-[var(--raised)] border-b border-[var(--bear)]/10">
           {aiError}
         </div>
       )}
@@ -498,14 +498,14 @@ export function AIChart({
       )}
       <div className="relative" style={{ height }}>
         {(loading || analyzing) && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#060d18]/70 z-10 pointer-events-none">
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--surface)]/90 z-10 pointer-events-none">
             <span className="text-[11px] text-slate-500 animate-pulse">
               {loading ? 'Loading chart…' : 'Analysing…'}
             </span>
           </div>
         )}
         {chartError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 z-20 bg-[#060d18]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 z-20 bg-[var(--surface)]">
             <span className="text-[var(--bear)] text-[11px]"><AlertTriangle size="1em" aria-hidden /> {chartError}</span>
             <span className="text-slate-600 text-[10px]">Connect a data feed or load historical data</span>
           </div>

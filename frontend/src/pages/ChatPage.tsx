@@ -192,7 +192,7 @@ const ChatPage: React.FC = () => {
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
                 </div>
                 {room.unread_count > 0 && (
-                  <span style={{ background: 'var(--link)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
+                  <span style={{ background: 'var(--link)', color: 'var(--accent-ink)', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
                     {room.unread_count}
                   </span>
                 )}
@@ -221,11 +221,11 @@ const ChatPage: React.FC = () => {
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
               <button onClick={() => navigate('/trade')}
-                style={{ background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
+                style={{ background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
                 <Zap size="1em" aria-hidden /> Trade
               </button>
               <button onClick={() => navigate('/signals')}
-                style={{ background: 'rgba(167,139,250,0.12)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 6, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
+                style={{ background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 6, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', padding: '5px 12px' }}>
                 <RadioTower size="1em" aria-hidden /> Signals
               </button>
             </div>

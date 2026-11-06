@@ -170,23 +170,23 @@ const MLDashboard: React.FC = () => {
             aria-label="Refresh ML-Ops status"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
                        font-bold text-[var(--link)] cursor-pointer transition-colors duration-150
-                       hover:bg-[rgba(59,130,246,0.25)] focus-visible:outline-none
+                       hover:bg-[rgb(var(--info-rgb) / 0.25)] focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.35)' }}
+            style={{ background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)' }}
           >
             <RefreshCw size={13} strokeWidth={2} aria-hidden /> Refresh
           </button>
           <button onClick={retrain} disabled={busy === 'retrain' || health?.can_retrain === false}
-            style={{ padding: '6px 14px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: busy === 'retrain' ? 'default' : 'pointer', opacity: health?.can_retrain === false ? 0.5 : 1 }}>
+            style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: busy === 'retrain' ? 'default' : 'pointer', opacity: health?.can_retrain === false ? 0.5 : 1 }}>
             {busy === 'retrain' ? 'Retraining…' : 'Trigger Retrain'}
           </button>
         </div>
       )}
     >
-      {msg && <div style={{ padding: '10px 14px', background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 16 }}>{msg}</div>}
+      {msg && <div style={{ padding: '10px 14px', background: 'var(--raised)', border: '1px solid var(--accent-edge)', borderRadius: 8, color: 'var(--link)', marginBottom: 16 }}>{msg}</div>}
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading pipeline…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: failedParts.length ? 4 : 0 }}>{err}</div>
           {/* Name the parts. A partial outage used to render no banner at all,
               and the tiles it fed simply went blank with no explanation. */}
@@ -219,7 +219,7 @@ const MLDashboard: React.FC = () => {
                   <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
                     <span style={{ fontWeight: 600, fontFamily: 'monospace', fontSize: 'var(--fs-body)'}}>{id}</span>
                     <button onClick={() => promote(id)} disabled={busy === `promote:${id}`}
-                      style={{ padding: '4px 12px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 6, color: 'var(--gain)', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer' }}>
+                      style={{ padding: '4px 12px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6, color: 'var(--gain)', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer' }}>
                       {busy === `promote:${id}` ? 'Promoting…' : 'Promote'}
                     </button>
                   </div>

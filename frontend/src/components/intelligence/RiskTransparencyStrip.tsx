@@ -24,7 +24,7 @@ const Cell: React.FC<{
   tone?: 'ok' | 'warn' | 'bad' | 'muted';
   title?: string;
 }> = ({ label, value, tone = 'muted', title }) => {
-  const fg = { ok: '#22c55e', warn: '#fbbf24', bad: '#f87171', muted: '#e2e8f0' }[tone];
+  const fg = { ok: 'var(--gain)', warn: 'var(--warn)', bad: 'var(--loss)', muted: 'var(--text-muted)' }[tone];
   return (
     <div title={title} style={{
       flex: 1, minWidth: 120, padding: '10px 12px',
@@ -58,7 +58,7 @@ export const RiskTransparencyStrip: React.FC = () => {
   return (
     <div style={{
       background: 'var(--surface)',
-      border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.4)' : 'var(--raised)'}`,
+      border: `1px solid ${killSwitch ? 'rgb(var(--loss-rgb) / 0.4)' : 'var(--raised)'}`,
       borderRadius: 12, padding: 16,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
@@ -67,8 +67,8 @@ export const RiskTransparencyStrip: React.FC = () => {
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
           textTransform: 'uppercase', letterSpacing: '0.06em',
           color: killSwitch ? 'var(--loss)' : 'var(--gain)',
-          background: killSwitch ? 'rgba(248,113,113,0.12)' : 'rgba(34,197,94,0.12)',
-          border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.35)' : 'rgba(34,197,94,0.3)'}`,
+          background: 'var(--raised)',
+          border: `1px solid ${killSwitch ? 'var(--loss)' : 'var(--gain)'}`,
         }}>
           {killSwitch ? <><Ban size="1em" aria-hidden="true" /> Kill switch active</> : <><Check size="1em" aria-hidden="true" /> Trading enabled</>}
         </span>

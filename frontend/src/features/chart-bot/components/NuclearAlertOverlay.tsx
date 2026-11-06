@@ -86,7 +86,9 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
       style={{
         ...s.alertPanel,
         borderColor: color,
-        background: `linear-gradient(135deg, rgba(255,0,51,0.15) 0%, rgba(6,13,24,0.97) 60%)`,
+        // A fixed dark slide-over: the ground is --solid (dark in every
+        // theme, by declaration) and its ink is --on-solid.
+        background: `linear-gradient(135deg, color-mix(in srgb, var(--loss) 11%, var(--surface)) 0%, var(--solid) 60%)`,
       }}
     >
       {/* Header */}
@@ -245,8 +247,8 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-body)', color: 'var(--text)', lineHeight: 1.6,
   },
   analogBox: {
-    background: 'rgba(251,191,36,0.06)',
-    border: '1px solid rgba(251,191,36,0.2)',
+    background: 'rgb(var(--warn-rgb) / 0.06)',
+    border: '1px solid rgb(var(--warn-rgb) / 0.2)',
     borderRadius: 6, padding: '10px 14px',
   },
   analogLabel: {

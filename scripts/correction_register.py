@@ -66,6 +66,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -1104,7 +1105,6 @@ def _p_a8() -> tuple[str, str]:
     ``model_checksums`` and concluded FIXED from 21 hits — almost all of them
     prose describing the problem. Counting mentions is not measuring integrity.
     """
-    import hashlib
     import json
 
     d = ROOT / "ml" / "saved_models"
@@ -2563,29 +2563,110 @@ def _p_f173() -> tuple[str, str]:
     )
 
 
+def _aria_label_line(src: str, marker: str) -> str:
+    """The first `aria-label=` line that also carries *marker*, or "".
+
+    A phrase that has been moved out of `aria-label` and into `title` still reads as a
+    correct accessible name to a source grep — jsdom and every screen reader disagree.
+    """
+    for line in src.splitlines():
+        if "aria-label=" in line and marker in line:
+            return line.strip()
+    return ""
+
+
 def _p_f187() -> tuple[str, str]:
     """Dashboard metrics must drill into the page that explains them.
 
     This probe counted `onClick` in Dashboard.tsx, found one, and reported that
     the metrics do not drill through. They do, and did before this audit
-    touched them: `StatCard` renders a react-router `<Link>` when given `to`,
-    and all eight tiles pass one. Counting the wrong mechanism produced a
-    confident wrong answer on a P2 line.
+    touched them: `StatCard` renders a react-router `<Link>` when given `to`.
+    Counting the wrong mechanism produced a confident wrong answer on a P2 line.
+
+    **Re-measured 2026-10-15, and the second answer was also wrong.**
+    The repair that followed the grep counted links in ONE file: the tile row.
+    The command strip added above that row (F-139/F-141) rendered six more
+    headline figures — equity, day P&L, max drawdown, open positions, net
+    exposure, unrealised — as plain text, and this probe reported FIXED anyway
+    because the tiles still carried their own `to=`. A count that a regression
+    elsewhere on the page cannot move is not a measurement of the page.
+
+    So the probe counts both surfaces, requires the destinations to be distinct
+    routes in the model (six links to one page is not drill-through), and keeps
+    the accessible-name, 44px-target and DOM-test requirements — the DOM test
+    resolves each figure by accessible name, which is what a source grep cannot
+    see.
     """
     page = _code("frontend/src/pages/Dashboard.tsx")
-    if not page:
-        return UNVERIFIED, "Dashboard.tsx not found"
-    linked_tiles = len(re.findall(r"<StatCard[^>]*\bto=", page, re.S))
-    accessible = "aria-label={`${label}: ${value}" in page
-    sized = "min-h-[44px]" in page
+    strip = _code("frontend/src/components/dashboard/CommandStrip.tsx")
+    model = _code("frontend/src/components/dashboard/commandStripModel.ts")
+    if not (page and strip and model):
+        missing = [
+            n
+            for n, f in (("Dashboard.tsx", page), ("CommandStrip.tsx", strip), ("commandStripModel.ts", model))
+            if not f
+        ]
+        return UNVERIFIED, f"dashboard surface incomplete: {', '.join(missing)}"
+    tiles = len(re.findall(r"<StatCard[^>]*\bto=", page, re.S))
+    # Every cell the strip renders must carry a figure key, and every figure key must have a
+    # destination. Counting only the linked ones would let a figure silently revert to text and
+    # still pass on the strength of the tiles — the exact failure this probe just made.
+    cells_total = len(re.findall(r"<Cell\b", strip, re.S))
+    cells_linked = len(re.findall(r"<Cell\b[^>]*\bfigure=", strip, re.S))
+    destinations = len(re.findall(r"href:\s*'", model))
+    routes = set(re.findall(r"href:\s*'([^']+)'", model))
+    # The accessible name must carry the reading AND the destination. Checking only for
+    # "${label}: ${value}" passed a variant that dropped "open <what it answers>", and
+    # checking the phrase anywhere in the file passed a variant that moved it out of
+    # `aria-label` and into `title` — a tooltip is not an accessible name. So the phrase
+    # is required on the `aria-label=` line itself.
+    accessible = bool(_aria_label_line(page, "toHint")) and bool(_aria_label_line(strip, "destination.answers"))
+    sized = "min-h-[44px]" in page and "min-h-[44px]" in strip
     proven = _exists("frontend/src/test/dashboard_heading_outline.test.tsx")
-    if linked_tiles >= 8 and accessible and sized and proven:
+    linked = tiles + cells_linked
+    complete = tiles >= 5 and cells_total >= 6 and cells_linked == cells_total and destinations >= cells_total
+    if linked >= 8 and complete and len(routes) >= 4 and accessible and sized and proven:
         return FIXED, (
-            f"{linked_tiles} headline figures are links to the page that explains them, "
-            "each with a 44px minimum target and an accessible name naming the figure, "
-            "its value and its destination"
+            f"{linked} headline figures are links to the page that explains them "
+            f"({tiles} tiles + {cells_linked}/{cells_total} command-strip figures across "
+            f"{len(routes)} distinct routes from {destinations} destinations), each with a 44px "
+            "minimum target and an accessible name naming the figure, its value and its destination"
         )
-    return OPEN, (f"linked_tiles={linked_tiles} accessible_name={accessible} target_44px={sized} dom_test={proven}")
+    return OPEN, (
+        f"linked_figures={linked} (tiles={tiles}, strip={cells_linked}/{cells_total}) "
+        f"destinations={destinations} distinct_routes={len(routes)} every_cell_linked="
+        f"{cells_linked == cells_total} accessible_name={accessible} target_44px={sized} dom_test={proven}"
+    )
+
+
+def _p_filtered_position_close_scope() -> tuple[str, str]:
+    """F-143: structural contract, backed by the rendered/caller regression suite.
+
+    This is not a venue execution attestation. A source-only probe cannot establish
+    broker completion; the UI tests prove its request set and uncertainty handling.
+    """
+    table = _code("frontend/src/components/panels/PositionsTable.tsx")
+    model = _code("frontend/src/lib/positions.ts")
+    if not table or not model:
+        return UNVERIFIED, "position table or shared view model not measured"
+    contracts = {
+        "no_account_wide_call": not re.search(r"tradingApi\.closeAllPositions\s*\(", table),
+        "reviewed_ids_sent": bool(re.search(r"await\s+tradingApi\.closePosition\(pos\.id\)", table)),
+        "snapshot_bound": bool(re.search(r"setCloseSnapshot\(filtered\.map", table)),
+        "review_guard": "positionBatchUnchanged(reviewed, current.positions)" in table,
+        "per_send_guard": "positionBatchUnchanged([pos], beforeSend.positions)" in table,
+        "keeps_unconfirmed_rows": not re.search(r"setPositions\(\s*\[\]\s*\)", table),
+        "positive_size_required": "p.size > 0" in model,
+        "caller_tests": _exists("frontend/src/test/trade_positions_are_operable.test.tsx"),
+    }
+    missing = [name for name, passed in contracts.items() if not passed]
+    if missing:
+        return OPEN, "filtered close contract missing: " + ", ".join(missing)
+    return FIXED, (
+        "review binds displayed IDs/sizes; each send uses closePosition(id), rechecks the current book, "
+        "and retains failed/unattempted rows; structural probe plus rendered/caller tests, "
+        "not an attestation of live broker completion"
+    )
 
 
 def _p_f172() -> tuple[str, str]:
@@ -2962,103 +3043,96 @@ def _p_suite_does_not_rewrite_models() -> tuple[str, str]:
     return OPEN, "; ".join(missing)
 
 
-def _model_path(name: str) -> Path:
-    """Resolve a model artifact like ``ml.model_paths.model_dir`` does."""
-    configured = os.getenv("ML_MODEL_DIR", "").strip()
-    return (Path(configured) if configured else ROOT / "ml" / "saved_models") / name
+_SHIPPED_ARTIFACT = "advanced_oos.pkl"
 
 
-def _model_training_time(path: Path) -> tuple[float | None, str]:
-    """Read the sha-bound model timestamp without importing the ML runtime."""
-    registry_path = _model_path("registry.json")
-    if not registry_path.exists():
-        return None, f"no provenance registry at {registry_path}"
+def _ml_runtime() -> tuple[object | None, str]:
+    """The ML runtime, or the reason it could not be imported.
+
+    Both model probes below read their evidence THROUGH this import rather than
+    through a local copy of the same logic, and that is a repair rather than a
+    preference. Until 2026-10-13 they kept their own `_model_path` /
+    `_model_training_time` / `_model_metadata` helpers — a second implementation
+    of "when was this model trained", reading `registry.json` directly and
+    preferring `validated_at` over `trained_at`. "Validated" is not "trained",
+    and the two differ by 87 days on the shipped artifact, so this file was
+    reporting a disagreement that the platform's own code (`ml.inference_engine.
+    _model_training_time`, which prefers `trained_at` and is bound to the active
+    registry entry) did not have. The register's prose had already been corrected
+    to describe the `trained_at` comparison while the code it describes went on
+    doing the old thing: a document claiming a fix the tree did not contain, in
+    the one file whose whole value is that its status column is measured. There
+    is now one implementation, and it is the one the platform trades on. When it
+    cannot be imported the probes report UNVERIFIED and say so, rather than
+    falling back to a second opinion nobody reviewed.
+    """
     try:
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
-        versions = registry["versions"]
-        if not isinstance(versions, dict):
-            raise TypeError("versions is not an object")
+        import ml.inference_engine as ie
+
+        return ie, ""
+    except Exception as exc:  # pragma: no cover - exercised by the fallback test
+        return None, f"the ML runtime could not be imported ({type(exc).__name__}: {exc})"
+
+
+def _active_artifact(ie: object) -> tuple[Path | None, str]:
+    """The active artifact path, resolved by the runtime's own seam.
+
+    `_saved` is the function `InferenceEngine` itself uses to find
+    `advanced_oos.pkl`, so a probe that resolves the path any other way can
+    measure bytes the platform never loads. Existence goes through `_exists`,
+    which the probe's tests isolate.
+    """
+    try:
+        path = Path(ie._saved(_SHIPPED_ARTIFACT))  # type: ignore[attr-defined]
     except Exception as exc:
-        return None, f"provenance registry is unreadable ({exc})"
-
-    try:
-        path.stat()
-        digest = hashlib.sha256()
-        with path.open("rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 20), b""):
-                digest.update(chunk)
-        artifact_sha = digest.hexdigest()
-    except OSError as exc:
-        return None, f"the model artifact could not be read ({exc})"
-
-    stamps: list[float] = []
-    matched = False
-    for entry in versions.values():
-        if not isinstance(entry, dict) or entry.get("sha256") != artifact_sha:
-            continue
-        matched = True
-        for field_name in ("trained_at", "registered_at"):
-            raw = entry.get(field_name)
-            if not isinstance(raw, str) or not raw.strip():
-                continue
-            try:
-                parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
-            except (TypeError, ValueError):
-                continue
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            stamps.append(parsed.timestamp())
-            break
-    if not matched:
-        return None, f"no registry entry matches this artifact's sha256 {artifact_sha[:12]}…"
-    if not stamps:
-        return None, "the matching registry entry records no usable trained_at/registered_at"
-    return min(stamps), ""
-
-
-def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
-    """Load the metadata JSON used by ``InferenceEngine._load_meta``."""
-    if not path.exists():
-        return {}, ""
-    try:
-        metadata = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return None, f"metadata is unreadable ({exc})"
-    if not isinstance(metadata, dict):
-        return None, "metadata is not an object"
-    return metadata, ""
+        return None, f"the active artifact path could not be resolved ({type(exc).__name__}: {exc})"
+    if not _exists(str(path)):
+        return None, f"the active artifact is not on disk here ({path})"
+    return path, ""
 
 
 def _p_meta_registry_agree() -> tuple[str, str]:
-    """Do the meta file and the registry agree on when the model was trained?
+    """Do the meta file and the registry agree on when the model was TRAINED?
 
-    Measured from both records, not stated: they are the two places this repo
-    keeps a training date, and nothing had ever compared them.
+    Only `trained_at` is evidence of training. `validated_at` is a different
+    fact and is deliberately not consulted — preferring it is what produced the
+    phantom 87-day disagreement, and a validation date cannot close a question
+    about when the bytes were trained. A missing or malformed `trained_at` is
+    UNVERIFIED, never agreement.
     """
+    ie, why_import = _ml_runtime()
+    if ie is None:
+        return UNVERIFIED, why_import
     try:
-        path = _model_path("advanced_oos.pkl")
-        if not path.exists():
-            return UNVERIFIED, "the active artifact is not on disk here"
-        provenance, why = _model_training_time(path)
+        path, why = _active_artifact(ie)
+        if path is None:
+            return UNVERIFIED, why
+        provenance, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
-        meta, why = _model_metadata(_model_path("advanced_oos_meta.json"))
-        if meta is None:
-            return UNVERIFIED, f"could not compare the two records ({why})"
-        raw = meta.get("validated_at") or meta.get("trained_at")
+        meta = ie.InferenceEngine()._load_meta()  # type: ignore[attr-defined]
+        if not isinstance(meta, dict):
+            return UNVERIFIED, "the meta file is not a metadata object"
+        raw = meta.get("trained_at")
         if not raw:
-            return UNVERIFIED, "the meta file states no trained_at timestamp — validation time is not training evidence"
+            return UNVERIFIED, (
+                "the meta file states no trained_at timestamp — validation time is not training evidence"
+            )
         try:
             meta_dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
         except (TypeError, ValueError) as exc:
             return UNVERIFIED, f"the meta trained_at timestamp is malformed ({type(exc).__name__})"
         if meta_dt.tzinfo is None:
             meta_dt = meta_dt.replace(tzinfo=timezone.utc)
-        meta_at = meta_dt.timestamp()
-        gap_days = abs(meta_at - provenance) / 86_400.0
+        gap_days = abs(meta_dt.timestamp() - provenance) / 86_400.0
         if gap_days <= 1.0:
-            return FIXED, f"the meta file and the registry agree to within {gap_days:.1f} day(s)"
-        return OWNER, (f"the meta file and the registry disagree by {gap_days:.0f} days about the same bytes")
+            return FIXED, (
+                f"the meta file's trained_at and the sha-bound registry agree to within {gap_days:.1f} day(s)"
+            )
+        return OWNER, (
+            f"the meta file's trained_at and the sha-bound registry disagree by {gap_days:.0f} days "
+            "about the same bytes"
+        )
     except Exception as exc:
         return UNVERIFIED, f"could not compare the two records ({type(exc).__name__}: {exc})"
 
@@ -3069,15 +3143,20 @@ def _p_shipped_model_age() -> tuple[str, str]:
     This probe reports OWNER work while the shipped artifact is past
     MODEL_MAX_AGE_DAYS. It is deliberately not satisfiable by editing a document
     — only by retraining and registering a model, or by the owner deciding the
-    limit should be different.
+    limit should be different. The age comes from the runtime's own sha-bound
+    `_model_training_time`, the same call the platform's staleness gate makes —
+    see `_ml_runtime` for why a second reader of the same registry was removed.
     """
+    ie, why_import = _ml_runtime()
+    if ie is None:
+        return UNVERIFIED, why_import
     try:
         import time as _time
 
-        path = _model_path("advanced_oos.pkl")
-        if not path.exists():
-            return UNVERIFIED, "the active artifact is not on disk here"
-        trained_at, why = _model_training_time(path)
+        path, why = _active_artifact(ie)
+        if path is None:
+            return UNVERIFIED, why
+        trained_at, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if trained_at is None:
             return OPEN, f"the shipped model has no usable provenance: {why}"
         age = (_time.time() - trained_at) / 86_400.0
@@ -3522,6 +3601,22 @@ def _p_field_has_no_label() -> tuple[str, str]:
 
 
 FINDINGS: list[Finding] = [
+    Finding(
+        "AUDIT-2026-10-F143",
+        "A symbol-scoped close confirmation called the account-wide endpoint",
+        "P1",
+        "Trading",
+        "audit-2026-10/FINDINGS.md — F-143 (namespaced to avoid legacy finding-ID collisions)",
+        "Close only a reviewed ID/size snapshot; refuse a changed or stale book before every send, "
+        "stop on the first uncertain outcome, and retain failed/unattempted positions. "
+        "The separate page-level account-wide action remains available.",
+        "Reproduce the old account-wide call from a symbol-scoped confirmation, then inject "
+        "changed size, stale feed (including mid-batch), new positions and partial outcomes. "
+        "A failed recovery read must not turn the book into an empty list.",
+        "cd frontend && npx vitest run src/test/trade_positions_are_operable.test.tsx",
+        _p_filtered_position_close_scope,
+        [S_UI],
+    ),
     Finding(
         "BALANCE-ZERO-RAISES",
         "A broker balance of exactly zero crashed the balance lookup, silently",

@@ -131,7 +131,7 @@ const TradingSection: React.FC = () => {
           {[
             { label: 'Balance', value: `$${account.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 }) ?? '—'}` },
             { label: 'Equity', value: `$${account.equity?.toLocaleString(undefined, { minimumFractionDigits: 2 }) ?? '—'}` },
-            { label: 'Daily P&L', value: `$${account.daily_pnl?.toFixed(2) ?? '—'}`, color: (account.daily_pnl ?? 0) >= 0 ? '#22c55e' : '#f87171' },
+            { label: 'Daily P&L', value: `$${account.daily_pnl?.toFixed(2) ?? '—'}`, color: (account.daily_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' },
           ].map(({ label, value, color }) => (
             <div key={label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>{label}</div>
@@ -253,7 +253,7 @@ const TradingSection: React.FC = () => {
           </div>
           {form.kill_switch_enabled ? (
             <div style={{
-              padding: '10px 14px', background: 'var(--loss)',
+              padding: '10px 14px', background: 'var(--raised)',
               border: '1px solid var(--loss)', borderRadius: 8, fontSize: 'var(--fs-body)', color: 'var(--loss)',
             }}>
               <AlertTriangle size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Kill switch is active. All automated trading is halted.

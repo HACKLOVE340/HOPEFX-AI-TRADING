@@ -67,7 +67,7 @@ const Sparkline: React.FC<{ history: number[] }> = ({ history }) => {
   const first = history[0];
   // An empty history renders flat rather than throwing (audit #38).
   const up    = last !== undefined && first !== undefined ? last >= first : true;
-  const color = up ? '#4ade80' : '#f87171';
+  const color = up ? 'var(--gain)' : 'var(--loss)';
 
   const min   = Math.min(...history);
   const max   = Math.max(...history);
@@ -244,7 +244,7 @@ const WatchlistPage: React.FC = () => {
     {
       key: 'symbol', header: 'Symbol', width: '22%',
       sortValue: (r) => r.symbol,
-      render: (r) => <span className="font-semibold text-slate-100">{r.symbol}</span>,
+      render: (r) => <span className="font-semibold text-strong">{r.symbol}</span>,
     },
     {
       key: 'bid', header: 'Bid', align: 'right', hideOnMobile: true,
@@ -259,7 +259,7 @@ const WatchlistPage: React.FC = () => {
     {
       key: 'mid', header: 'Mid', align: 'right',
       sortValue: (r) => r.mid,
-      render: (r) => <span className="font-semibold text-slate-50">{formatPrice(r.symbol, r.mid)}</span>,
+      render: (r) => <span className="font-semibold text-strong">{formatPrice(r.symbol, r.mid)}</span>,
     },
     {
       key: 'change', header: '24h', align: 'right',

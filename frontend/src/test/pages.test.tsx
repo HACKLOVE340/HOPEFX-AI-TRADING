@@ -588,7 +588,7 @@ describe('Trading page', () => {
 
   it('renders symbol selector with XAU/USD default', async () => {
     await renderTrading();
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Trading instrument' }) as HTMLSelectElement;
     expect(select.value).toBe('XAU/USD');
   });
 
@@ -755,7 +755,7 @@ describe('Trading page', () => {
 
   it('switching symbol updates selector value', async () => {
     await renderTrading();
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Trading instrument' }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'EUR/USD' } });
     expect(select.value).toBe('EUR/USD');
   });

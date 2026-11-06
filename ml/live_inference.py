@@ -116,11 +116,21 @@ class _FeatureCache:
     def _try_connect(self) -> None:
         if self._connected:
             return
+        # `_connected` means "an attempt has been made", not "a client exists": the hot
+        # path calls this on every get/set, and retrying a dead Redis there would pay a
+        # connect timeout per call. `_redis` is the client-or-None fact.
         self._connected = True
         try:
             import redis as _redis_lib
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. With none configured the in-memory LRU is
+            # the cache, and no loopback server is dialled to discover that.
+            url = redis_url_for_clients()
+            if not url:
+                logger.debug("Feature cache: REDIS_URL is not configured — using in-memory LRU")
+                return
             client = _redis_lib.from_url(url, socket_connect_timeout=1, socket_timeout=1)
             client.ping()
             self._redis = client
@@ -281,6 +291,40 @@ class AdvancedModelPredictor:
             registry = get_registry()
             active = registry.active_version()
             if not active:
+                # A pointer can name a record that must not serve — quarantined
+                # or retired — and `active_version()` refuses it on purpose.
+                # That is not "nothing is registered": if these are *tracked*
+                # bytes, the digest recorded for them still applies, and a
+                # mismatch is refused in every environment. Skipping the check
+                # here would bypass digest verification exactly when the
+                # registry says the model is unfit to serve.
+                declared = registry.declared_identity()
+                if declared is not None:
+                    declared_name, declared_path, declared_entry = declared
+                    if self.model_path.resolve() == Path(declared_path).resolve():
+                        if self._expected_registry_version and self._expected_registry_version != declared_name:
+                            logger.error(
+                                "REFUSING to load %s as %s: tracked registry identity is %s",
+                                self.model_path,
+                                self._expected_registry_version,
+                                declared_name,
+                            )
+                            return False
+                        ok, reason = registry.verify(declared_name)
+                        if not ok:
+                            logger.error("REFUSING tracked model %s: %s", declared_name, reason)
+                            return False
+                        horizon = resolve_target_horizon_bars(declared_entry)
+                        self._expected_registry_version = declared_name
+                        self._expected_target_horizon_bars = horizon
+                        self._version = declared_name
+                        self._target_horizon_bars = horizon
+                        logger.warning(
+                            "Loading tracked model %s with registry state %r (not serving); bytes verified",
+                            declared_name,
+                            declared_entry.get("state"),
+                        )
+                        return True
                 if _registry_required():
                     logger.error("REFUSING to load %s: ModelRegistry has no active version", self.model_path)
                     return False

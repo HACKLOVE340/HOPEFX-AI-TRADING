@@ -1,5 +1,5 @@
 // superadmin/ui.tsx — shared UI primitives for all superadmin sections
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertTriangle, Inbox } from 'lucide-react';
 // ── KPI Tile ──────────────────────────────────────────────────────────────────
 
@@ -56,7 +56,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       overflow: 'hidden',
     }}
     onMouseEnter={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = accent)}
-    onMouseLeave={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = '#1e293b')}
+    onMouseLeave={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)')}
   >
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
@@ -141,27 +141,27 @@ export const SectionCard: React.FC<SectionCardProps> = ({
 // ── Status Badge ──────────────────────────────────────────────────────────────
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
-  active:    { bg: 'var(--gain)', color: 'var(--gain)' },
-  running:   { bg: 'var(--gain)', color: 'var(--gain)' },
-  healthy:   { bg: 'var(--gain)', color: 'var(--gain)' },
-  ok:        { bg: 'var(--gain)', color: 'var(--gain)' },
-  online:    { bg: 'var(--gain)', color: 'var(--gain)' },
-  banned:    { bg: 'var(--loss)', color: 'var(--loss)' },
-  stopped:   { bg: 'var(--loss)', color: 'var(--loss)' },
-  critical:  { bg: 'var(--loss)', color: 'var(--loss)' },
-  error:     { bg: 'var(--loss)', color: 'var(--loss)' },
-  paused:    { bg: 'var(--warn)', color: 'var(--warn)' },
-  degraded:  { bg: 'var(--warn)', color: 'var(--warn)' },
-  warn:      { bg: 'var(--warn)', color: 'var(--warn)' },
+  active:    { bg: 'var(--raised)', color: 'var(--gain)' },
+  running:   { bg: 'var(--raised)', color: 'var(--gain)' },
+  healthy:   { bg: 'var(--raised)', color: 'var(--gain)' },
+  ok:        { bg: 'var(--raised)', color: 'var(--gain)' },
+  online:    { bg: 'var(--raised)', color: 'var(--gain)' },
+  banned:    { bg: 'var(--raised)', color: 'var(--loss)' },
+  stopped:   { bg: 'var(--raised)', color: 'var(--loss)' },
+  critical:  { bg: 'var(--raised)', color: 'var(--loss)' },
+  error:     { bg: 'var(--raised)', color: 'var(--loss)' },
+  paused:    { bg: 'var(--raised)', color: 'var(--warn)' },
+  degraded:  { bg: 'var(--raised)', color: 'var(--warn)' },
+  warn:      { bg: 'var(--raised)', color: 'var(--warn)' },
   training:  { bg: 'var(--accent-soft)', color: 'var(--link)' },
-  staged:    { bg: '#2e1065', color: 'var(--ai-model)' },
-  pending:   { bg: 'var(--warn)', color: 'var(--warn)' },
+  staged:    { bg: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))', color: 'var(--ai-model)' },
+  pending:   { bg: 'var(--raised)', color: 'var(--warn)' },
   inactive:  { bg: 'var(--raised)', color: 'var(--text-muted)' },
   retired:   { bg: 'var(--raised)', color: 'var(--text-muted)' },
 };
 
 export const StatusBadge: React.FC<{ status: string; size?: 'sm' | 'md' }> = ({ status, size = 'md' }) => {
-  const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: '#1e293b', color: '#94a3b8' };
+  const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: 'var(--raised)', color: 'var(--text-muted)' };
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 5,
@@ -189,9 +189,9 @@ const SEV_COLORS_DEFAULT = { bg: 'var(--raised)', color: 'var(--text-dim)' };
 
 const SEV_COLORS: Record<string, { bg: string; color: string }> = {
   low: SEV_COLORS_DEFAULT,
-  medium:   { bg: 'var(--warn)', color: 'var(--warn)' },
-  high:     { bg: '#7c2d12', color: '#fb923c' },
-  critical: { bg: 'var(--loss)', color: 'var(--loss)' },
+  medium:   { bg: 'var(--raised)', color: 'var(--warn)' },
+  high:     { bg: 'var(--raised)', color: 'var(--warn)' },
+  critical: { bg: 'var(--raised)', color: 'var(--loss)' },
 };
 
 export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => {
@@ -234,10 +234,10 @@ interface ActionBtnProps {
 
 const BTN_VARIANTS = {
   primary: { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
-  danger:  { bg: 'var(--loss)', color: 'var(--loss)', border: 'var(--loss)' },
+  danger:  { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
   ghost:   { bg: 'transparent', color: 'var(--text-dim)', border: 'var(--border-strong)' },
-  warning: { bg: 'var(--warn)', color: 'var(--warn)', border: '#d97706' },
-  success: { bg: 'var(--gain)', color: 'var(--gain)', border: 'var(--gain)' },
+  warning: { bg: 'var(--raised)', color: 'var(--warn)', border: 'var(--warn)' },
+  success: { bg: 'var(--raised)', color: 'var(--gain)', border: 'var(--gain)' },
 };
 
 export const ActionBtn: React.FC<ActionBtnProps> = ({
@@ -292,20 +292,34 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
 }
 
-export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
-    <input
-      {...rest}
-      style={{
-        background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
-        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
-        outline: 'none', width: '100%', boxSizing: 'border-box',
-        ...style,
-      }}
-    />
-  </div>
-);
+export const Input: React.FC<InputProps> = ({ label, style, id, ...rest }) => {
+  // The label used to be a sibling with no `for`: decoration, not a name. A screen
+  // reader announced "edit text" for every field on every superadmin screen, and
+  // no caller could reach the control by its label — which is why the sections
+  // that need it were querying by placeholder text. The id is generated unless the
+  // caller supplies one, so explicit ids are never clobbered.
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      {label && (
+        <label htmlFor={inputId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>
+          {label}
+        </label>
+      )}
+      <input
+        {...rest}
+        id={inputId}
+        style={{
+          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
+          color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
+          outline: 'none', width: '100%', boxSizing: 'border-box',
+          ...style,
+        }}
+      />
+    </div>
+  );
+};
 
 // ── Select ────────────────────────────────────────────────────────────────────
 
@@ -314,23 +328,34 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   options: { value: string; label: string }[];
 }
 
-export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
-    <select
-      {...rest}
-      style={{
-        background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
-        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
-        outline: 'none', width: '100%', boxSizing: 'border-box',
-        cursor: 'pointer',
-        ...style,
-      }}
-    >
-      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
-  </div>
-);
+export const Select: React.FC<SelectProps> = ({ label, options, style, id, ...rest }) => {
+  // Same association fix as Input, and for the same reason: a control whose label
+  // is a sibling without `for` has no accessible name.
+  const autoId = useId();
+  const selectId = id ?? autoId;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      {label && (
+        <label htmlFor={selectId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>
+          {label}
+        </label>
+      )}
+      <select
+        {...rest}
+        id={selectId}
+        style={{
+          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
+          color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
+          outline: 'none', width: '100%', boxSizing: 'border-box',
+          cursor: 'pointer',
+          ...style,
+        }}
+      >
+        {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+};
 
 // ── Toggle ────────────────────────────────────────────────────────────────────
 
@@ -358,7 +383,7 @@ interface ToggleProps {
  * An `aria-label` carrying a second copy of the string would pass the same
  * check and start lying at the first rename.
  */
-export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onChange, disabled, accent = '#22c55e' }) => {
+export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onChange, disabled, accent = 'var(--gain)' }) => {
   // One id per instance. 64 toggles share this component and several pages
   // render a dozen; a constant id would point every switch at the first one.
   const uid = React.useId();
@@ -391,7 +416,7 @@ export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onC
       onKeyDown={e => !disabled && (e.key === 'Enter' || e.key === ' ') && onChange(!checked)}
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? accent : '#374151',
+        background: checked ? accent : 'var(--border-strong)',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -525,7 +550,7 @@ export const SAStyles: React.FC = () => (
       from { opacity: 0; transform: translateY(6px); }
       to   { opacity: 1; transform: translateY(0); }
     }
-    .sa-row:hover { background: #0f1f35 !important; }
-    .sa-tab-btn:hover { background: #1e293b !important; }
+    .sa-row:hover { background: var(--surface-hover) !important; }
+    .sa-tab-btn:hover { background: var(--surface-hover) !important; }
   `}</style>
 );

@@ -1552,6 +1552,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/2026-10-10-cross-repository-integration-gates.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Cross-repository gate evidence for branch manus/hardening-p0: local fixtures, temporary state directories and TestClient only — no broker, credential, external target or live-trading access."
+
+[[document]]
 path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
 tier = "T3"
 owner = "hacklove340"
@@ -1846,6 +1853,30 @@ subject = "ai_risk_and_runner_remediation_plan"
 owner = "hacklove340"
 state = "active"
 note = "Provider-neutral security remediation sequence; planning only until private-disclosure and runner-source gates are resolved."
+
+[[document]]
+path = "docs/audit/prototypes/WP-07-step3-inspector/README.md"
+tier = "T3"
+subject = "wp07_step3_inspector_brief"
+owner = "hacklove340"
+state = "active"
+note = "Review brief and state map for the WP-07 step-3 evidence-inspector prototype (18 scenes): the container decision (route as the durable home, inline for hops, popover for provenance, drawer for a peek), the chain's endpoints, the state matrix, and what the traversal harness checks. Kept beside the prototype it describes."
+
+[[document]]
+path = "docs/audit/prototypes/WP-12-alert-to-incident/README.md"
+tier = "T3"
+subject = "wp12_alert_to_incident_prototype_brief"
+owner = "hacklove340"
+state = "active"
+note = "Review brief for the WP-12 alert-to-incident flow prototype beside it (the throwaway traversable artefact awaiting the owner's approval): the screens, the fixture provenance, and the frames the traversal harness checks. Restored with the prototype at b0f51ac after the directory was deleted against the do-not-delete rule; registered here because a document on disk with no registry entry is a blocking finding, which is how the omission was found."
+
+[[document]]
+path = "docs/audit/STEP_UP_AUTHORIZATION.md"
+tier = "T2"
+subject = "step_up_authorization_runbook"
+owner = "hacklove340"
+state = "active"
+note = "Operator runbook for stepped-up authorization (F-78): the HOPEFX_STEP_UP policy table, the challenge/verify/execute round trips, every named refusal and what it means, the explicit non-claims of the emulated matcher, and where the ledger records live. A test asserts this document exists and still describes the mechanism, so it cannot drift from the code silently."
 
 [[document]]
 path = "docs/ci_cd_pipeline.md"

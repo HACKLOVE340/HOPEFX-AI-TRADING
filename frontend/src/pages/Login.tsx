@@ -160,11 +160,11 @@ const Login: React.FC = () => {
     ...s.input,
     border: `1px solid ${
       error && !loading
-        ? (focusField === field ? '#ef4444' : '#7f1d1d')
-        : (focusField === field ? 'var(--link)' : '#334155')
+        ? (focusField === field ? 'var(--loss)' : '#7f1d1d')
+        : (focusField === field ? 'var(--link)' : 'var(--border-strong)')
     }`,
     boxShadow: focusField === field
-      ? (error && !loading ? '0 0 0 3px rgba(239,68,68,0.15)' : '0 0 0 3px rgba(59,130,246,0.15)')
+      ? (error && !loading ? '0 0 0 3px rgb(var(--loss-rgb) / 0.15)' : '0 0 0 3px rgb(var(--info-rgb) / 0.15)')
       : 'none',
   });
 
@@ -316,17 +316,18 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: '#070b14',
+    background: 'var(--bg)',   /* F-116: was #070b14 — a fixed dark ground under the theme's
+                                    ink, so in the light theme the sign-in card measured 1.07:1 */
     /* Enough padding so card never touches screen edges on any phone */
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
     position: 'relative',
     zIndex: 1,
-    background: 'rgba(20, 30, 48, 0.72)',
+    background: 'color-mix(in srgb, var(--surface) 88%, transparent)',
     backdropFilter: 'blur(14px)',
     WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(59,130,246,0.18)',
+    border: '1px solid rgb(var(--info-rgb) / 0.18)',
     borderRadius: 16,
     /* Responsive padding: 20px on narrow phones, 36px on wider screens */
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
@@ -340,8 +341,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)',
-    border: '1px solid rgba(59,130,246,0.3)',
+    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))',
+    border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
   },
@@ -380,14 +381,14 @@ const s: Record<string, React.CSSProperties> = {
   totpHint:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 6 },
   error: {
     display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgba(248,113,113,0.08)',
-    border: '1px solid rgba(248,113,113,0.25)',
+    background: 'rgb(var(--loss-rgb) / 0.08)',
+    border: '1px solid rgb(var(--loss-rgb) / 0.25)',
     borderRadius: 8, padding: '10px 14px',
     fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
-    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-    color: '#fff', border: 'none', borderRadius: 8,
+    background: 'linear-gradient(135deg, var(--info) 0%, var(--info) 100%)',
+    color: 'var(--text)', border: 'none', borderRadius: 8,
     padding: '14px', fontSize: 'var(--fs-value)', fontWeight: 700,
     cursor: 'pointer', marginTop: 4,
     /* 48px min height for comfortable touch */

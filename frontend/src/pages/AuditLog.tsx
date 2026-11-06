@@ -19,7 +19,7 @@ import { Badge, type BadgeVariant } from '../components/Badge';
 import { Spinner } from '../components/Spinner';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { EmptyState } from '../components/EmptyState';
-import { ArrowDownToLine, Search, Shield, Wrench } from 'lucide-react';
+import { ArrowDownToLine, Microscope, Search, Shield, Wrench } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface AuditEvent {
@@ -235,12 +235,17 @@ const AuditLog: React.FC = () => {
         subtitle={`${total.toLocaleString()} events total${liveCount > 0 ? ` · ${liveCount} live` : ''}`}
         actions={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button onClick={() => navigate('/audit-progress')}
+              title="Every finding, review surface, captured frame and injected-defect harness this audit has produced"
+              style={{ padding: '6px 13px', background: 'var(--accent-soft)', border: '1px solid var(--border-strong)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              <Microscope size="1em" aria-hidden /> Audit Progress
+            </button>
             <button onClick={() => navigate('/security')}
-              style={{ padding: '6px 13px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/auto-heal')}
-              style={{ padding: '6px 13px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.12)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Wrench size="1em" aria-hidden /> Auto-Heal
             </button>
             <button
@@ -367,7 +372,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--link)',
     border: 'none',
     borderRadius: 6,
-    color: '#fff',
+    color: 'var(--accent-ink)',
     cursor: 'pointer',
     fontSize: 'var(--fs-body)',
     fontWeight: 600,

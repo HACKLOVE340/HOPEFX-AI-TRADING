@@ -43,7 +43,7 @@ export const Spinner: React.FC<SpinnerProps> = ({
         style={{
           width: px,
           height: px,
-          border: `${Math.max(2, px / 8)}px solid rgba(255,255,255,0.1)`,
+          border: `${Math.max(2, px / 8)}px solid color-mix(in srgb, var(--text-faint) 30%, transparent)`,
           borderTopColor: color,
           ...style,
         }}

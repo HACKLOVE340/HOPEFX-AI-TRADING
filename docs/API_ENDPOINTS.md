@@ -129,6 +129,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/self/depths` | JWT | The explanation registers, and the rule they all obey (§5). | AI Core |
 | `GET` | `/api/ai-core/summary` | JWT | One request for the page header, so it does not need seven round trips. | AI Core |
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
+| `GET` | `/api/ai-core/tools` | JWT | What this surface may run, and — for everything else — why not (F-76). | AI Core governed actions |
 | `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
 | `GET` | `/api/ai-memory` | JWT | Everything remembered about the caller, by tier. | AI Memory |
 | `POST` | `/api/ai-memory/forget` | JWT | Delete everything remembered about the caller. | AI Memory |
@@ -329,6 +330,14 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |
+| `GET` | `/api/devices/actions` | JWT | What has been proposed and sent from this deployment, newest first. | Devices |
+| `GET` | `/api/devices/actions/{action_id}` | JWT |  | Devices |
+| `GET` | `/api/devices/inventory` | JWT | Every adapter this deployment knows, with how much is *proven* about it. | Devices |
+| `GET` | `/api/devices/ledger/summary` | JWT | What has been observed to work here — and, explicitly, that it authorizes nothing. | Devices |
+| `GET` | `/api/devices/operative/catalog` | JWT | What can be run right now, and — if nothing can — exactly what is missing. | Devices |
+| `POST` | `/api/devices/operative/jobs` | JWT | Submit one bounded job through the actuator, and report how it ended. | Devices |
+| `POST` | `/api/devices/operative/jobs/{job_id}/cancel` | JWT | Ask the runner to cancel a job. | Devices |
+| `GET` | `/api/devices/{device_id}/capability` | JWT | One device's honest capability state, with the reason for each state. | Devices |
 | `GET` | `/api/dom/` | None | Get all tracked symbols. | Depth of Market |
 | `GET` | `/api/dom/stats` | None | Get service statistics. | Depth of Market |
 | `GET` | `/api/dom/{symbol}` | None | Get order book for a symbol. | Depth of Market |
@@ -336,6 +345,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/dom/{symbol}/history` | None | Get order book history. | Depth of Market |
 | `GET` | `/api/dom/{symbol}/imbalance` | None | Get current imbalance. | Depth of Market |
 | `GET` | `/api/dom/{symbol}/visualization` | None | Get DOM visualization data. | Depth of Market |
+| `GET` | `/api/evidence/panels` | JWT | List the panels that can account for themselves | Panel evidence |
+| `GET` | `/api/evidence/panels/{panel_id}` | JWT | The evidence contract for one panel | Panel evidence |
 | `GET` | `/api/explain/latest` | JWT | Explain the latest signal | Explainability |
 | `GET` | `/api/explain/signal/{signal_id}` | JWT | Explain a specific signal | Explainability |
 | `GET` | `/api/explain/{signal_id}` | JWT | Explain a signal by ID or symbol (short-form alias) | Explainability |
@@ -353,6 +364,25 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/feed/{signal_id}/comment` | JWT | Add a comment to a feed signal. | Social Feed |
 | `GET` | `/api/feed/{signal_id}/comments` | None | Return all comments for a signal (public). | Social Feed |
 | `POST` | `/api/feed/{signal_id}/react` | JWT | Toggle a thumbs-up or thumbs-down reaction on a signal. | Social Feed |
+| `GET` | `/api/geospatial/catalogue` | JWT | Search the imagery catalogue for an area and window (GEO-006, GEO-007). | Geospatial |
+| `GET` | `/api/geospatial/catalogue/compare` | JWT | Compare two acquisitions — metadata unless both are actually held (EXT-134). | Geospatial |
+| `GET` | `/api/geospatial/catalogue/{product_id}` | JWT | What a multispectral product contains — without pretending to analyse it (EXT-133). | Geospatial |
+| `GET` | `/api/geospatial/evidence` | JWT | Export what was recorded, redacted, with the layers' attribution attached. | Geospatial |
+| `POST` | `/api/geospatial/follow/{device_id}/start` | JWT | Start a *bounded* follow — a duration and a fix budget, both required. | Geospatial |
+| `POST` | `/api/geospatial/follow/{device_id}/stop` | JWT | Stop a follow, recording why it stopped. | Geospatial |
+| `GET` | `/api/geospatial/layers` | JWT | Every layer this deployment knows, with the reason each is unusable. | Geospatial |
+| `GET` | `/api/geospatial/layers/budget` | JWT | Check a live-layer projection *before* a subscription is opened (EXT-142). | Geospatial |
+| `GET` | `/api/geospatial/location/{device_id}` | JWT | The latest recorded fix for one enrolled device, or the refusal that names why not. | Geospatial |
+| `POST` | `/api/geospatial/location/{device_id}/observations` | JWT | Record one position a source reported for one enrolled device. | Geospatial |
+| `GET` | `/api/geospatial/location/{device_id}/trajectory` | JWT | The recorded path, with its gaps stated rather than interpolated (DEV-006). | Geospatial |
+| `GET` | `/api/geospatial/places` | JWT | Place search — and the distinction that finding a place produces no view of it (GEO-001). | Geospatial |
+| `GET` | `/api/geospatial/shares` | JWT | Scoped shares: who may see which device, at what precision, until when. | Geospatial |
+| `POST` | `/api/geospatial/shares` | JWT | Create a scoped share, and show what the recipient would actually receive. | Geospatial |
+| `POST` | `/api/geospatial/shares/{share_id}/revoke` | JWT | Revoke a share. The recorded revocation is what stops the next read. | Geospatial |
+| `GET` | `/api/geospatial/surface` | JWT | The whole surface's state in one payload: what exists, what is missing, and why. | Geospatial |
+| `GET` | `/api/geospatial/watches` | JWT | Every watch this process holds, and what a restart did to none of them. | Geospatial |
+| `POST` | `/api/geospatial/watches` | JWT | Create a bounded watch over enrolled devices (a radius, a list, an expiry). | Geospatial |
+| `POST` | `/api/geospatial/watches/{watch_id}/evaluate` | JWT | Evaluate a watch against the fixes recorded so far — and report its own scope. | Geospatial |
 | `GET` | `/api/health/components` | None | Full structured component health report | Observability |
 | `GET` | `/api/health/deep` | None | Deep health check — real I/O probes against every dependency | Observability |
 | `GET` | `/api/health/live` | None | Liveness probe — always 200 if process is alive | Observability |
@@ -581,7 +611,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/payments/deposit` | JWT | Initiate a fiat deposit | Payments |
 | `POST` | `/api/payments/webhook` | None | Receive on-chain confirmation callbacks from a crypto payment processor | Payments, Payments |
 | `POST` | `/api/payments/withdraw` | JWT | Initiate a fiat withdrawal | Payments |
-| `GET` | `/api/performance/account` | JWT |  | Performance |
+| `GET` | `/api/performance/account` | JWT | This account's own record, counted from the same rows the trade list shows. | Performance |
 | `GET` | `/api/performance/account/equity-curve` | JWT |  | Performance |
 | `GET` | `/api/performance/account/weekly` | JWT | Seven-day results from this account's closed trades. | Performance |
 | `GET` | `/api/performance/attribution` | JWT | P&L attribution by factor | Performance |
@@ -632,16 +662,16 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/pricing/faq` | None | Pricing FAQ | Pricing |
 | `GET` | `/api/pricing/plans` | None | List all subscription plans with full feature matrix | Pricing |
 | `GET` | `/api/pricing/upgrade-path` | None | Available upgrade options from current tier | Pricing |
-| `GET` | `/api/profiles` | None | Return a paginated list of public trader profiles. | Profiles |
+| `GET` | `/api/profiles` | None | Return a paginated directory of trader profiles. | Profiles |
 | `GET` | `/api/profiles/avatar/{name}` | None | Serve a previously-uploaded avatar image by its stored filename. | Profiles |
 | `GET` | `/api/profiles/me` | JWT | Return the authenticated user's profile. | Profiles |
 | `PUT` | `/api/profiles/me` | JWT | Update the authenticated user's profile fields. | Profiles |
 | `POST` | `/api/profiles/me/avatar` | JWT | Store the uploaded avatar image and return its served URL. | Profiles |
-| `GET` | `/api/profiles/{trader_id}` | None | Return a public trader profile. Returns 404 when the trader does not exist. | Profiles |
-| `POST` | `/api/profiles/{trader_id}/follow` | JWT | Follow a trader (increments follower count). | Profiles |
-| `DELETE` | `/api/profiles/{trader_id}/follow` | JWT | Unfollow a trader. | Profiles |
-| `GET` | `/api/profiles/{trader_id}/followers` | None | Return follower count for a trader. | Profiles |
-| `GET` | `/api/profiles/{trader_id}/following` | None | Return following count for a trader. | Profiles |
+| `GET` | `/api/profiles/{trader_id}` | JWT | Return a public trader profile. 404 when the trader does not exist. | Profiles |
+| `POST` | `/api/profiles/{trader_id}/follow` | JWT | Follow a trader. Idempotent; 404 for an unknown trader; 400 for yourself. | Profiles |
+| `DELETE` | `/api/profiles/{trader_id}/follow` | JWT | Unfollow a trader. Removing a follow that is not there is not an error. | Profiles |
+| `GET` | `/api/profiles/{trader_id}/followers` | None | Return the traders following this trader, with their usernames. | Profiles |
+| `GET` | `/api/profiles/{trader_id}/following` | None | Return the traders this trader follows, with their usernames. | Profiles |
 | `GET` | `/api/profiles/{trader_id}/signals` | None | Return recent public signals for a trader. | Profiles |
 | `GET` | `/api/profiles/{trader_id}/stats` | None | Return performance stats for a trader. | Profiles |
 | `GET` | `/api/profiles/{trader_id}/strategies` | None | Return public strategies for a trader. | Profiles |
@@ -715,6 +745,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/supervisor/tasks/{task_id}/cancel` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/upgrades/propose` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/vision/interpret` | JWT | Read one camera frame and return a typed detection. | Safe Agent Platform |
+| `GET` | `/api/saved-views` | JWT | This caller's saved views | Saved views |
+| `POST` | `/api/saved-views` | JWT | Save a view | Saved views |
+| `GET` | `/api/saved-views/{view_id}` | JWT | One of this caller's views | Saved views |
+| `PATCH` | `/api/saved-views/{view_id}` | JWT | Change one of this caller's views | Saved views |
+| `DELETE` | `/api/saved-views/{view_id}` | JWT | Delete one of this caller's views | Saved views |
 | `GET` | `/api/scanner/criteria` | JWT |  | Market Scanner |
 | `POST` | `/api/scanner/criteria` | JWT |  | Market Scanner |
 | `DELETE` | `/api/scanner/criteria` | JWT |  | Market Scanner |
@@ -822,13 +857,17 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/stream/{symbol}/bars/{timeframe}` | None | Get aggregated bars for a symbol. | Streaming |
 | `GET` | `/api/stream/{symbol}/ticks` | None | Get recent ticks for a symbol. | Streaming |
 | `GET` | `/api/superadmin/alerting/channels` | JWT |  |  |
-| `GET` | `/api/superadmin/alerting/fired` | JWT |  |  |
-| `GET` | `/api/superadmin/alerting/history` | JWT |  |  |
+| `GET` | `/api/superadmin/alerting/fired` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
+| `GET` | `/api/superadmin/alerting/fired/{event_id}` | JWT | One fired alert and the context it can be explained with (WP-12). |  |
+| `POST` | `/api/superadmin/alerting/fired/{event_id}/acknowledge` | JWT | Acknowledge one fired alert, and record who did. |  |
+| `DELETE` | `/api/superadmin/alerting/fired/{event_id}/acknowledge` | JWT | Take an acknowledgement back — the undo behind the inline control. |  |
+| `GET` | `/api/superadmin/alerting/history` | JWT | Fired alerts, newest first, with the scope that produced this page. |  |
 | `GET` | `/api/superadmin/alerting/prometheus` | JWT | Return Prometheus scrape status and alert manager connectivity. |  |
 | `GET` | `/api/superadmin/alerting/rules` | JWT |  |  |
 | `POST` | `/api/superadmin/alerting/rules` | JWT |  |  |
 | `PATCH` | `/api/superadmin/alerting/rules/{rule_id}` | JWT |  |  |
 | `DELETE` | `/api/superadmin/alerting/rules/{rule_id}` | JWT |  |  |
+| `GET` | `/api/superadmin/alerting/rules/{rule_id}/incidents` | JWT | The reverse link: which fired incidents belong to this rule. |  |
 | `POST` | `/api/superadmin/alerting/rules/{rule_id}/silence` | JWT |  |  |
 | `POST` | `/api/superadmin/alerting/rules/{rule_id}/test` | JWT |  |  |
 | `GET` | `/api/superadmin/audit` | JWT |  |  |
@@ -1012,6 +1051,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `DELETE` | `/api/superadmin/security/sessions/user/{target_user_id}` | JWT |  |  |
 | `DELETE` | `/api/superadmin/security/sessions/{session_id}` | JWT |  |  |
 | `GET` | `/api/superadmin/security/threat-intel` | JWT |  |  |
+| `GET` | `/api/superadmin/step-up/attempts/{challenge_id}` | JWT | Every factor attempt for one challenge |  |
+| `POST` | `/api/superadmin/step-up/challenge` | JWT | Ask for a challenge bound to one operation |  |
+| `GET` | `/api/superadmin/step-up/emulation/measurement` | JWT | The measured behaviour of the emulated matcher |  |
+| `POST` | `/api/superadmin/step-up/enrol` | JWT | Enrol a reference (only where a matcher exists) |  |
+| `GET` | `/api/superadmin/step-up/status` | JWT | What this deployment would ask of you, before you try |  |
+| `POST` | `/api/superadmin/step-up/{challenge_id}/verify` | JWT | Answer a challenge with face frames and a TOTP code |  |
 | `GET` | `/api/superadmin/system-health/backups` | JWT |  |  |
 | `POST` | `/api/superadmin/system-health/backups/trigger` | JWT |  |  |
 | `GET` | `/api/superadmin/system-health/dependencies` | JWT | Return a dependency health graph for visualisation. |  |
@@ -1032,6 +1077,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/trading/accounts` | JWT | Every account with an open book (operator view) |  |
 | `GET` | `/api/superadmin/trading/accounts/{account_user_id}` | JWT | One named account's positions and balance (operator view) |  |
 | `GET` | `/api/superadmin/trading/engine/fills` | JWT | Persisted shared engine fills (operator view) |  |
+| `GET` | `/api/superadmin/trading/interventions` | JWT | Operator interventions, oldest decision first |  |
+| `POST` | `/api/superadmin/trading/interventions` | JWT | Request one operator intervention |  |
+| `GET` | `/api/superadmin/trading/interventions/{intervention_id}` | JWT | One intervention's full history |  |
+| `POST` | `/api/superadmin/trading/interventions/{intervention_id}/approve` | JWT | Authorize that exact request (second operator) |  |
+| `POST` | `/api/superadmin/trading/interventions/{intervention_id}/execute` | JWT | Execute with the approved reference |  |
 | `GET` | `/api/superadmin/trading/positions` | JWT | Every open position across all accounts (operator view) |  |
 | `GET` | `/api/superadmin/users` | JWT |  |  |
 | `POST` | `/api/superadmin/users/bulk/ban` | JWT | Ban multiple users in a single request. Skips superadmins. |  |
@@ -1111,8 +1161,10 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/ohlcv/{symbol:path}` | JWT | Get OHLCV candlestick data for a symbol | Trading |
 | `GET` | `/api/trading/orders` | JWT | List open and recent orders | Trading |
 | `POST` | `/api/trading/orders` | JWT | Place a market order | Trading |
+| `GET` | `/api/trading/orders/{order_id}` | JWT | Get one order record | Trading |
 | `PATCH` | `/api/trading/orders/{order_id}` | JWT | Modify price, quantity, SL, or TP on a pending order | Trading |
 | `DELETE` | `/api/trading/orders/{order_id}` | JWT | Cancel a pending or open order | Trading |
+| `GET` | `/api/trading/orders/{order_id}/risk-decision` | JWT | Why this order was permitted or refused | Trading |
 | `POST` | `/api/trading/paper/start` | JWT | Activate paper trading mode for the authenticated user. | Trading |
 | `POST` | `/api/trading/paper/stop` | JWT | Deactivate paper trading mode for the authenticated user. | Trading |
 | `GET` | `/api/trading/patterns` | JWT | Chart patterns for a symbol | Trading |
@@ -1129,6 +1181,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/regime` | JWT | Current market regime and active strategy | Trading |
 | `GET` | `/api/trading/regime/history` | JWT | Recent regime transition history | Trading |
 | `GET` | `/api/trading/risk` | JWT | Risk metrics snapshot | Trading |
+| `GET` | `/api/trading/risk-decisions/{decision_id}` | JWT | One pre-trade decision, by id | Trading |
 | `GET` | `/api/trading/risk-metrics` | JWT |  |  |
 | `GET` | `/api/trading/signals` | JWT | Active trading signals from the signal engine | Trading |
 | `GET` | `/api/trading/strategies` | JWT |  |  |

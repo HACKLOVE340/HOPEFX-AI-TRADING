@@ -1,0 +1,34 @@
+F-48 — cross-account read and delete on /api/signals/alerts
+============================================================
+Environment : dev stack, 2026-10-13 ~02:15 UTC
+  API       : uvicorn app:app :8000 (.venv, PAPER_RAISE_ON_STALE=false, RATE_LIMIT_DEFAULT_ENABLED=false)
+  Redis     : redislite redis-server :6379 with the password from .env
+  Database  : hopefx.db (scripts/bootstrap_dev.py, alembic head)
+  Accounts  : synthetic dev users only — trader@hopefx.io, admin@hopefx.io
+  Money     : no real account, no live broker, no payment. Alerts are in-memory SignalAlert records.
+Limitation  : the store is process-global and in-memory, so this is a cross-user authorisation defect,
+              not a database-wide disclosure, and it does not survive a restart.
+
+1. trader creates an alert
+   POST /api/signals/alerts        Authorization: Bearer <trader>
+   {"symbol":"XAUUSD","min_confidence":0.9}
+   -> {"alert_id":"753d4b2b-0adb-4650-83d4-e28665ee72b2","status":"created"}
+
+2. admin LISTS and sees the trader's alert
+   GET /api/signals/alerts         Authorization: Bearer <admin>
+   -> admin sees 1 alert(s): ['753d4b2b-0adb-4650-83d4-e28665ee72b2']
+   -> trader alert visible to admin: True
+
+3. admin DELETES the trader's alert
+   DELETE /api/signals/alerts/753d4b2b-0adb-4650-83d4-e28665ee72b2   Authorization: Bearer <admin>
+   -> {"status":"deleted","alert_id":"753d4b2b-0adb-4650-83d4-e28665ee72b2"} http=200
+
+4. the owner's alert is gone
+   GET /api/signals/alerts         Authorization: Bearer <trader>
+   -> trader still sees alert: False | total now 0
+
+Source: api/signals.py:635  def delete_alert(self, alert_id) -> deletes by id with no owner check
+        api/signals.py:641  def get_alerts(self, symbol=None) -> returns every alert, no user filter
+        api/signals.py       SignalAlert carries no user_id field
+Contrast: api/alerts.py has user_id on the record, an _get_owned_alert() helper, and answers 404 for
+        another user's id (verified: owner 200 / admin 404 on GET /api/alerts/<id>).

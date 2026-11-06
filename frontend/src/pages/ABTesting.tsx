@@ -109,7 +109,7 @@ const ABTesting: React.FC = () => {
             <Bot size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> AI Strategy
           </button>
           <button onClick={() => navigate('/walk-forward')}
-            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <TrendingUp size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Walk-Forward
           </button>
         </div></>}
@@ -223,11 +223,11 @@ const s: Record<string, React.CSSProperties> = {
   label: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', display:'block', marginBottom:6, marginTop:12 },
   select: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
   input: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
-  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
-  winnerBanner: { background:'rgba(74,222,128,0.08)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom:12 },
+  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'var(--accent-ink)', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
+  winnerBanner: { background:'color-mix(in srgb, var(--gain) 8%, var(--surface))', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom:12 },
   histRow: { display:'flex', gap:16, alignItems:'center', padding:'10px 12px', borderRadius:6, cursor:'pointer', flexWrap:'wrap' },
   errorBox: {
-    background:'rgba(248,113,113,0.1)', border:'1px solid var(--loss)', borderRadius:6,
+    background:'rgb(var(--loss-rgb) / 0.10)', border:'1px solid var(--loss)', borderRadius:6,
     padding:'8px 12px', marginTop:12, fontSize: 'var(--fs-body)', color:'var(--loss)',
   },
 };

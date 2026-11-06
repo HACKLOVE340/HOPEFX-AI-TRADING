@@ -42,6 +42,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
     class PlaceOrderRequest(BaseModel):
         side: str
         size: float
+        order_type: str = "MARKET"
         price: float | None = None
         stop_loss: float | None = None
         take_profit: float | None = None
@@ -258,12 +259,39 @@ def create_replay_router(engine: "ChartReplayEngine"):
 
     @router.post("/sessions/{session_id}/orders")
     async def place_order(session_id: str, req: PlaceOrderRequest):
-        """Place a practice order in the replay session."""
+        """Place a practice order in the replay session.
+
+        The order type is derived from the request rather than assumed. It used
+        to be left at MARKET whatever the caller sent, so a limit *price* was
+        accepted and ignored — the order filled at the bar's close — and the two
+        contradictions below were unanswerable: a MARKET order that names a limit
+        price, and a LIMIT order with no price. Each is now refused by name.
+        """
+        order_type = req.order_type.upper()
+        if order_type not in {"MARKET", "LIMIT"}:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Order type must be MARKET or LIMIT, not {req.order_type!r}",
+            )
+        if order_type == "MARKET" and req.price is not None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "A MARKET practice order fills at the replay bar's close; drop the price, or send "
+                    "order_type=LIMIT to have it filled at yours."
+                ),
+            )
+        if order_type == "LIMIT" and req.price is None:
+            raise HTTPException(status_code=400, detail="A LIMIT practice order needs the price it is limited to.")
+
         result = engine.place_practice_order(
             side=req.side,
             size=req.size,
+            order_type=order_type,
             price=req.price,
             session_id=session_id,
+            stop_loss=req.stop_loss,
+            take_profit=req.take_profit,
         )
         if result is None:
             raise HTTPException(status_code=400, detail="Could not place order")

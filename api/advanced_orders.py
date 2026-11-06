@@ -25,10 +25,37 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from api.auth import TokenPayload, get_current_user, require_role
+from execution.advanced_orders import AdvancedOrderRefused
 from pydantic import BaseModel, Field
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
+
+
+def _submitted(manager, order_id: str, user_id: str, message: str) -> dict:
+    """A submit reply that says who holds the order, not only that it was filed.
+
+    ``custody()`` on the manager is the deployment-wide verdict; ``custody`` on
+    the order is that order's own. They are rendered together because the
+    operator's question is "is my stop actually in place, and with whom" — and a
+    reply that says only "submitted successfully" answers neither (F-93).
+    """
+    order = manager.get_order(order_id, user_id=user_id) or {}
+    return {
+        "status": "success",
+        "order_id": order_id,
+        "message": message,
+        "custody": order.get("custody") or manager.custody(),
+        "native_error": order.get("native_error"),
+    }
+
+
+def _refused(exc: AdvancedOrderRefused) -> HTTPException:
+    """A submission nothing would hold is refused by name, not with a 500."""
+    return HTTPException(
+        status_code=409,
+        detail={"error": exc.reason, "statement": exc.statement},
+    )
 
 
 def _require_position_ownership(position_id: str, user_id: str) -> None:
@@ -147,11 +174,15 @@ async def submit_oco(request: OCORequest, user: TokenPayload = Depends(get_curre
             stop_loss_price=request.stop_loss_price,
             take_profit_price=request.take_profit_price,
         )
-        return {
-            "status": "success",
-            "order_id": order_id,
-            "message": "OCO order submitted successfully.",
-        }
+        return _submitted(
+            manager,
+            order_id,
+            user.sub,
+            "OCO order accepted: the stop-loss and take-profit are paired.",
+        )
+    except AdvancedOrderRefused as refused:
+        logger.warning("OCO refused: %s", refused)
+        raise _refused(refused) from refused
     except Exception as exc:
         logger.error("OCO submission failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -180,11 +211,15 @@ async def submit_trailing_stop(request: TrailingStopRequest, user: TokenPayload 
             trail_distance_pips=request.trail_distance_pips,
             activation_price=request.activation_price,
         )
-        return {
-            "status": "success",
-            "order_id": order_id,
-            "message": "Trailing stop order submitted successfully.",
-        }
+        return _submitted(
+            manager,
+            order_id,
+            user.sub,
+            "Trailing stop accepted: the stop will follow the market.",
+        )
+    except AdvancedOrderRefused as refused:
+        logger.warning("Trailing stop refused: %s", refused)
+        raise _refused(refused) from refused
     except Exception as exc:
         logger.error("Trailing stop submission failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -221,11 +256,15 @@ async def submit_stop_limit(request: StopLimitRequest, user: TokenPayload = Depe
             limit_price=request.limit_price,
             expires_at=expires,
         )
-        return {
-            "status": "success",
-            "order_id": order_id,
-            "message": "Stop-limit order submitted successfully.",
-        }
+        return _submitted(
+            manager,
+            order_id,
+            user.sub,
+            "Stop-limit accepted: it triggers at the stop and rests at the limit.",
+        )
+    except AdvancedOrderRefused as refused:
+        logger.warning("Stop-limit refused: %s", refused)
+        raise _refused(refused) from refused
     except Exception as exc:
         logger.error("Stop-limit submission failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -269,6 +308,11 @@ async def list_active_orders(
     return {
         "count": len(orders),
         "orders": orders,
+        # The live verdict for this deployment: who would hold an order submitted
+        # now, and whether anything would monitor it (F-93). It travels with the
+        # list because an order listed while `held_by` is `none` would be a record
+        # of protection that does not exist.
+        "custody": manager.custody(),
     }
 
 

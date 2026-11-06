@@ -84,10 +84,17 @@ const FALLBACK_PLANS: Plan[] = [
   { id: 'elite',        name: 'Elite',        price_usd: 10000, features: ['Everything in Enterprise', 'Dedicated support'] },
 ];
 
-const CRYPTO_META: Record<CryptoOption, { name: string; color: string; icon: React.ReactNode; networks?: USDTNetwork[] }> = {
-  BTC:  { name: 'Bitcoin',  color: '#f7931a', icon: '₿' },
-  ETH:  { name: 'Ethereum', color: '#627eea', icon: 'Ξ' },
-  USDT: { name: 'Tether',   color: '#26a17b', icon: '₮', networks: ['TRC20', 'ERC20', 'BEP20'] },
+/**
+ * `color` is the BRAND MARK — a border, a fill, a bar. `ink` is what paints a
+ * GLYPH. They are not the same value: #f7931a measures 1.92:1 as text on the
+ * light card (F-122), and a brand colour is not allowed to be illegible just
+ * because it is authentic. The ink token keeps the hue and moves the
+ * lightness per theme/scope.
+ */
+const CRYPTO_META: Record<CryptoOption, { name: string; color: string; ink: string; icon: React.ReactNode; networks?: USDTNetwork[] }> = {
+  BTC:  { name: 'Bitcoin',  color: '#f7931a', ink: 'var(--coin-btc)',  icon: '₿' },
+  ETH:  { name: 'Ethereum', color: '#627eea', ink: 'var(--coin-eth)',  icon: 'Ξ' },
+  USDT: { name: 'Tether',   color: 'var(--coin-usdt)', ink: 'var(--coin-usdt)', icon: '₮', networks: ['TRC20', 'ERC20', 'BEP20'] },
 };
 
 /** Status-poll cadence. Exported so a test advances real time by the real
@@ -156,7 +163,7 @@ function parseRates(data: unknown): Record<CryptoOption, number> {
 const PlanCard: React.FC<{ plan: Plan; selected: boolean; onSelect: () => void }> = ({
   plan, selected, onSelect,
 }) => {
-  const accent = PLAN_COLORS[plan.id as keyof typeof PLAN_COLORS] ?? '#475569';
+  const accent = PLAN_COLORS[plan.id as keyof typeof PLAN_COLORS] ?? 'var(--text-faint)';
   return (
     <div onClick={onSelect} style={{
       background: selected ? 'var(--accent-soft)' : 'var(--raised)',
@@ -193,7 +200,7 @@ const CryptoButton: React.FC<{ currency: CryptoOption; selected: boolean; onSele
       background: selected ? meta.color + '18' : 'var(--raised)',
       borderRadius: 10, cursor: 'pointer', flex: 1, minWidth: 100,
     }}>
-      <span style={{ fontSize: 'var(--fs-head)', color: meta.color }}>{meta.icon}</span>
+      <span style={{ fontSize: 'var(--fs-head)', color: meta.ink }}>{meta.icon}</span>
       <div style={{ textAlign: 'left' }}>
         <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{meta.name}</div>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{currency}</div>
@@ -446,9 +453,9 @@ const CryptoCheckout: React.FC = () => {
               {(['TRC20', 'ERC20', 'BEP20'] as USDTNetwork[]).map(n => (
                 <button key={n} onClick={() => setUsdtNetwork(n)} style={{
                   padding: '5px 14px', borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer',
-                  background: usdtNetwork === n ? '#26a17b22' : 'transparent',
-                  border: '1px solid ' + (usdtNetwork === n ? '#26a17b' : 'var(--border-strong)'),
-                  color: usdtNetwork === n ? '#26a17b' : 'var(--text-dim)',
+                  background: usdtNetwork === n ? 'color-mix(in srgb, var(--coin-usdt) 13%, var(--surface))' : 'transparent',
+                  border: '1px solid ' + (usdtNetwork === n ? 'var(--coin-usdt)' : 'var(--border-strong)'),
+                  color: usdtNetwork === n ? 'var(--coin-usdt)' : 'var(--text-dim)',
                 }}>{n}</button>
               ))}
             </div>
@@ -492,8 +499,8 @@ const CryptoCheckout: React.FC = () => {
         <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
           { label: 'Wallet', icon: CreditCard,       href: '/wallet',   color: 'var(--focus)' },
           { label: 'Pricing', icon: Gem,      href: '/pricing',  color: 'var(--ai-model)' },
-          { label: 'Settings', icon: Settings,    href: '/settings', color: '#34d399' },
-          { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: '#fbbf24' },
+          { label: 'Settings', icon: Settings,    href: '/settings', color: 'var(--gain)' },
+          { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: 'var(--warn)' },
         ]}/>
       </PageShell>
     );
@@ -508,7 +515,7 @@ const CryptoCheckout: React.FC = () => {
 
         <div style={st.card}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-            <span style={{ color: meta.color, fontSize: 'var(--fs-display-sm)' }}>{meta.icon}</span>
+            <span style={{ color: meta.ink, fontSize: 'var(--fs-display-sm)' }}>{meta.icon}</span>
             <div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Send exactly</div>
               <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)' }}>
@@ -554,7 +561,7 @@ const CryptoCheckout: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+          <div style={{ background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
             padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--warn)', marginBottom: 14 }}>
             <AlertTriangle size="1em" aria-hidden /> Send only <strong>{selectedCrypto}</strong> on the{' '}
             <strong>{depositInfo.network.toUpperCase()}</strong> network.
@@ -703,7 +710,7 @@ const st: Record<string, React.CSSProperties> = {
   section:    { marginBottom: 28 },
   sectionTitle: { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: '0 0 12px' },
   card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 16 },
-  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: '#fff', border: 'none',
+  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
     borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' },
   backBtn:    { background: 'none', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '6px 14px', cursor: 'pointer' },
@@ -711,9 +718,9 @@ const st: Record<string, React.CSSProperties> = {
     color: 'var(--text)', fontSize: 'var(--fs-body)', padding: '5px 12px', cursor: 'pointer' },
   headerLink: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none',
     padding: '6px 14px', border: '1px solid var(--border-strong)', borderRadius: 6 },
-  warnBox:    { background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+  warnBox:    { background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16 },
-  errorBox:   { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+  errorBox:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
 };
 

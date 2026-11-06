@@ -1817,12 +1817,30 @@ _BROADCASTER_SPECS: list[tuple[str, Any]] = []
 # Strong references to broadcaster tasks so they are not garbage-collected.
 _broadcaster_tasks: list[asyncio.Task] = []  # type: ignore[type-arg]
 
+#: Set while the application is shutting down. The restart policy below is right
+#: for production — a broadcaster that dies at 09:00 should come back without an
+#: operator — and wrong at shutdown: restarting a task after the loop has taken
+#: its cancellation snapshot is how a process that should exit in a second sits
+#: in `SIGTERM` until it is killed. Nothing cancelled these tasks at all until
+#: `stop_broadcasters()` existed, so the only thing that ever stopped them was
+#: the interpreter tearing the loop down.
+_broadcasters_stopping: bool = False
+
+#: How long shutdown waits for a cancelled broadcaster before naming it as a
+#: straggler and continuing. Bounded on purpose: a task that will not stop must
+#: not hold the process open, and it must be reported by name rather than
+#: silently abandoned.
+_BROADCASTER_STOP_TIMEOUT_S: float = float(os.getenv("WS_BROADCASTER_STOP_TIMEOUT_S", "5"))
+
 
 def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type-arg]
-    """Restart any broadcaster that exits unexpectedly."""
+    """Restart any broadcaster that exits unexpectedly — but never during shutdown."""
     name = task.get_name()
     if task.cancelled():
         logger.debug("WS broadcaster task %r was cancelled", name)
+        return
+    if _broadcasters_stopping:
+        logger.debug("WS broadcaster %r ended during shutdown — not restarting", name)
         return
 
     exc = task.exception() if not task.cancelled() else None
@@ -1847,8 +1865,9 @@ def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type
 
 def start_broadcasters() -> None:
     """Start background tasks (call once from app lifespan)."""
-    global _broadcaster_tasks, _BROADCASTER_SPECS
+    global _broadcaster_tasks, _BROADCASTER_SPECS, _broadcasters_stopping
     loop = asyncio.get_running_loop()
+    _broadcasters_stopping = False
 
     _BROADCASTER_SPECS = [
         ("price_broadcaster", _price_broadcaster),
@@ -1865,6 +1884,46 @@ def start_broadcasters() -> None:
         _broadcaster_tasks.append(task)
 
     logger.info("WS live broadcasters started (price → account → signal → heartbeat → chart-bot)")
+
+
+async def stop_broadcasters(timeout: float | None = None) -> list[str]:
+    """Stop the broadcasters, and say by name which ones would not stop.
+
+    Called from the application's shutdown. Without it the tasks ran until the
+    event loop was destroyed, which meant: no orderly release of the EventBus
+    subscriptions they hold, and a `TestClient` teardown that could sit for the
+    interpreter's remaining patience instead of returning. Returns the names of
+    tasks that were still running when the deadline passed — a straggler is
+    reported, never hidden, and never waited on indefinitely.
+    """
+    global _broadcasters_stopping
+    _broadcasters_stopping = True
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:  # pragma: no cover — shutdown outside a loop
+        return []
+
+    # Only tasks on this loop: a task from another loop cannot be cancelled from
+    # here, and `app.py`'s task sweep carries the same guard for the same reason.
+    pending = [t for t in _broadcaster_tasks if not t.done() and getattr(t, "get_loop", lambda: loop)() is loop]
+    for task in pending:
+        task.cancel()
+
+    stragglers: list[str] = []
+    if pending:
+        _, still_running = await asyncio.wait(pending, timeout=timeout or _BROADCASTER_STOP_TIMEOUT_S)
+        stragglers = sorted(t.get_name() for t in still_running)
+        if stragglers:
+            logger.warning(
+                "WS broadcasters did not stop within %.0fs: %s — continuing shutdown; "
+                "these tasks hold their EventBus subscriptions until the loop closes",
+                timeout or _BROADCASTER_STOP_TIMEOUT_S,
+                ", ".join(stragglers),
+            )
+        else:
+            logger.info("WS live broadcasters stopped (%d)", len(pending))
+    return stragglers
 
 
 # ─── Endpoint ─────────────────────────────────────────────────────────────────

@@ -1,0 +1,61 @@
+{
+  "role": "trader",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 7000,
+  "at": "2026-10-13T02:32:55.986Z",
+  "fixture_symbols": [
+    "EURUSD",
+    "XAUUSD"
+  ],
+  "fixture_source": "signed-in account positions",
+  "pages": [
+    {
+      "route": "/orders",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [
+        "/orders/fae7c60d-4c7f-4143-a811-48656d007199",
+        "/orders/4e012dc3-1954-49ea-b50b-b51a7138e489"
+      ],
+      "anchor_labels": [
+        "Inspect"
+      ],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "Oct 13, 01:49 EURUSD SELL — 0.2 1.0815799005599247 0.2 FILLED Inspect",
+          "detail_anchors": [
+            {
+              "href": "/orders/fae7c60d-4c7f-4143-a811-48656d007199",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        },
+        {
+          "tag": "tr",
+          "text": "Oct 13, 01:49 XAUUSD BUY — 0.1 3300.5683748321826 0.1 FILLED Inspect",
+          "detail_anchors": [
+            {
+              "href": "/orders/4e012dc3-1954-49ea-b50b-b51a7138e489",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07b-shots/_orders-trader.png"
+    }
+  ],
+  "clickthrough": {
+    "from": "/orders/fae7c60d-4c7f-4143-a811-48656d007199",
+    "path": "/orders/fae7c60d-4c7f-4143-a811-48656d007199",
+    "heading": "EURUSD FILLED",
+    "empty_state": false,
+    "text_sample": "Orders EURUSD fae7c60d EURUSD FILLED FILLED SELL · MARKET · placed 43m ago All orders FAE7C60D-4C7F-4143-A811-48656D007199 Filled of ordered 0.2 / 0.2 Fully filled ORDERED 0.2 FILLED 0.2 REMAINING 0 FILL PRICE 1.08 NOTIONAL $0.22 at the fill price ORDER Instrument EURUSD Side SELL Type MARKET Status FILLED Stop attached — Placed Oct 13, 01:49 FILL Ordered quantity 0.2 Filled quantity 0.2 Remaining 0 Average price 1.08 Notional filled $0.22 Filled at — A dash means the source did not record the value — this page never prints a zero in its place, because on an order record a zero filled quantity",
+    "cards": 24,
+    "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07b-shots/detail_orders_fae7c60d-4c7f-4143-a811-48656d007199-trader.png"
+  }
+}

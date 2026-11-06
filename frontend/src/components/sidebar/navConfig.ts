@@ -17,12 +17,12 @@ export type NavGroup =
 
 import type { LucideIcon } from 'lucide-react';
 import {
+  Bot,
   Activity,
   BarChart3,
   Bell,
   BellRing,
   BookOpen,
-  Bot,
   Boxes,
   Brain,
   Briefcase,
@@ -46,7 +46,9 @@ import {
   Link2,
   Medal,
   MessageSquare,
+  MapPin,
   Microscope,
+  Fingerprint,
   Newspaper,
   NotebookPen,
   PieChart,
@@ -225,6 +227,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/correlation',  label: 'Correlation',    icon: Link2, group: 'analytics', plan: 'professional', featureKey: 'correlation', hub: 'analytics' },
   { path: '/indicators',   label: 'Indicators',     icon: Ruler, group: 'analytics', plan: 'professional', featureKey: 'indicators', hub: 'analytics' },
   { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'analytics', plan: 'professional', featureKey: 'pattern-detector', hub: 'ai' },
+  { path: '/backtest',     label: 'Backtest',       icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'backtest', hub: 'analytics' },
   { path: '/walk-forward', label: 'Walk-Forward',   icon: LineChart, group: 'analytics', plan: 'professional', featureKey: 'walk-forward', hub: 'analytics' },
   { path: '/ab-testing',   label: 'A/B Testing',    icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'ab-testing', hub: 'analytics' },
   { path: '/tca',          label: 'TCA',            icon: PieChart, group: 'analytics', plan: 'professional', featureKey: 'tca', hub: 'analytics' },
@@ -254,6 +257,26 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/settings',       label: 'Settings',         icon: Settings, group: 'account', plan: 'free',     featureKey: 'settings'       },
 
   // ── Admin (admin + superadmin) ────────────────────────────────────────────
+  // The audit's own progress page. It is listed here for the same reason the
+  // Audit Log is: the reviewer's material should be one click from the reviewer's
+  // landing page. `hub: 'operations'` keeps the sidebar column at its curated
+  // length — it is reachable from the Operations hub, by name in search, and from the
+  // Audit Log page's own header.
+  { path: '/audit-progress', label: 'Audit Progress', icon: Microscope, group: 'admin', adminOnly: true, hub: 'operations' },
+  // Step-up authorization (F-84): the operator's side of the proof that replaces
+  // a session as evidence of presence. Same treatment as Audit Progress — named in
+  // search, reachable from the Operations hub, and not one more line in a sidebar
+  // column that is already 68 entries long.
+  { path: '/step-up', label: 'Step-Up Authorization', icon: Fingerprint, group: 'admin', adminOnly: true, hub: 'operations' },
+  // The map and location surface (api/geospatial.py, devices/location.py,
+  // devices/maplayers.py). Same treatment as Audit Progress and Step-Up: named in
+  // search, reachable from the Operations hub, and not one more line in a sidebar
+  // column that is already long.
+  { path: '/geospatial', label: 'Map & Location', icon: MapPin, group: 'admin', adminOnly: true, hub: 'operations' },
+  // The supervised-agent operations surface. Same treatment as the three above:
+  // named in search, reachable from the AI hub (it is the operator's side of the
+  // agent programme), and not one more line in the sidebar column.
+  { path: '/ai-operations', label: 'AI Operations', icon: Bot, group: 'admin', adminOnly: true, hub: 'ai' },
   { path: '/admin',      label: 'Admin Panel',     icon: Wrench, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/audit',      label: 'Audit Log',       icon: ScrollText, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/security',   label: 'Security Operations', icon: ShieldCheck, group: 'admin', adminOnly: true, hub: 'operations' },

@@ -213,7 +213,7 @@ function Stage(props: {
           <StatusDot status={tone === 'ok' ? 'ok' : tone === 'warn' ? 'degraded' : 'offline'} size="sm" />
         </div>
         <div style={{ fontSize: 'var(--fs-body)', color: TONE_COLOUR[tone], marginTop: 2 }}>{headline}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.6 }}>{detail}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.6 }}>{detail}</div>
       </div>
     </div>
   );
@@ -335,7 +335,7 @@ export default function BotOperations() {
     padding: '8px 4px', borderBottom: '1px solid color-mix(in srgb, var(--border) 45%, transparent)',
     fontSize: 'var(--fs-body)', alignItems: 'center',
   };
-  const dim: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 'var(--fs-caption)' };
+  const dim: React.CSSProperties = { color: 'var(--text-dim)', fontSize: 'var(--fs-label)' };
 
   return (
     <PageShell
@@ -355,7 +355,7 @@ export default function BotOperations() {
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px',
               borderRadius: 8, border: '1px solid var(--border)', background: 'transparent',
-              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-caption)',
+              color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-label)',
             }}
           >
             <RefreshCw size="1em" aria-hidden /> Refresh
@@ -549,7 +549,7 @@ export default function BotOperations() {
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)' }}>
                     {GATE_STAGE_LABELS[name] ?? name}
                   </div>
-                  <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', lineHeight: 1.55 }}>{check.message}</div>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.55 }}>{check.message}</div>
                 </div>
               </div>
             ))}
@@ -573,7 +573,7 @@ export default function BotOperations() {
               ].map(([label, value]) => (
                 <div key={label}>
                   <div style={{ ...dim, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
-                  <div style={{ fontSize: 'var(--fs-h3, 1.05rem)', color: 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+                  <div style={{ fontSize: 'var(--fs-title)', color: 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
                 </div>
               ))}
             </div>
@@ -677,8 +677,12 @@ export default function BotOperations() {
 function controlStyle(busy: boolean, tint = 'var(--link)'): React.CSSProperties {
   return {
     display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px',
-    borderRadius: 9, border: `1px solid color-mix(in srgb, ${tint} 45%, transparent)`,
-    background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint,
+    borderRadius: 9, border: `1px solid color-mix(in srgb, ${tint} 45%, var(--surface))`,
+    // F-123: 12% of the tint over the card left --loss at 4.49:1 on its own
+    // wash in the dark theme — a hundredth short, which is still short. Mixed
+    // onto the surface rather than onto transparent so the ground is the same
+    // on any parent, and 8% clears it (4.73:1 dark, 5.41:1 light).
+    background: `color-mix(in srgb, ${tint} 8%, var(--surface))`, color: tint,
     cursor: busy ? 'progress' : 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
     opacity: busy ? 0.7 : 1,
   };

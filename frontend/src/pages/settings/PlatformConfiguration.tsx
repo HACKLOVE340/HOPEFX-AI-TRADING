@@ -1333,12 +1333,12 @@ const KillSwitchTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformCo
 const TEST_CATEGORY_META: { key: string; label: string; desc: string; accent: string }[] = [
   { key: 'unit',        label: 'Unit Tests',        desc: 'Fast isolated tests for individual functions and classes', accent: 'var(--link)' },
   { key: 'api',         label: 'API Tests',         desc: 'FastAPI endpoint integration tests', accent: 'var(--accent)' },
-  { key: 'broker',      label: 'Broker Tests',      desc: 'Broker connector and order routing tests', accent: '#f59e0b' },
-  { key: 'risk',        label: 'Risk Tests',        desc: 'Risk manager, gatekeeper, and drawdown tests', accent: '#ef4444' },
-  { key: 'ml',          label: 'ML / AI Tests',     desc: 'Model inference, training pipeline, and signal filter tests', accent: '#10b981' },
-  { key: 'security',    label: 'Security Tests',    desc: 'Auth, JWT, self-healer, and integrity tests', accent: '#dc2626' },
-  { key: 'performance', label: 'Performance Tests', desc: 'Latency and throughput benchmarks (slow)', accent: '#64748b' },
-  { key: 'e2e',         label: 'End-to-End Tests',  desc: 'Full pipeline tests — require live broker connection', accent: '#64748b' },
+  { key: 'broker',      label: 'Broker Tests',      desc: 'Broker connector and order routing tests', accent: 'var(--warn)' },
+  { key: 'risk',        label: 'Risk Tests',        desc: 'Risk manager, gatekeeper, and drawdown tests', accent: 'var(--loss)' },
+  { key: 'ml',          label: 'ML / AI Tests',     desc: 'Model inference, training pipeline, and signal filter tests', accent: 'var(--gain)' },
+  { key: 'security',    label: 'Security Tests',    desc: 'Auth, JWT, self-healer, and integrity tests', accent: 'var(--loss)' },
+  { key: 'performance', label: 'Performance Tests', desc: 'Latency and throughput benchmarks (slow)', accent: 'var(--text-muted)' },
+  { key: 'e2e',         label: 'End-to-End Tests',  desc: 'Full pipeline tests — require live broker connection', accent: 'var(--text-muted)' },
 ];
 
 const HealingTab: React.FC<{
@@ -1530,7 +1530,7 @@ const HealingTab: React.FC<{
           <Button variant="secondary" onClick={onReindexTests}>Re-index Test Files</Button>
         </div>
         {actionMsg && (
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', padding: '8px 12px', background: '#0c1a2e', borderRadius: 6, border: '1px solid #1e3a5f' }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', padding: '8px 12px', background: 'var(--raised)', borderRadius: 6, border: '1px solid var(--accent-edge)' }}>
             {actionMsg}
           </div>
         )}
@@ -2416,7 +2416,7 @@ const InfrastructureTab: React.FC = () => {
   };
 
   const statusColor = (s: string) =>
-    s === 'healthy' || s === 'ok' ? '#22c55e' : s === 'degraded' || s === 'warning' ? '#f59e0b' : '#ef4444';
+    s === 'healthy' || s === 'ok' ? 'var(--gain)' : s === 'degraded' || s === 'warning' ? 'var(--warn)' : 'var(--loss)';
 
   return (
     <>
@@ -2497,7 +2497,7 @@ const InfrastructureTab: React.FC = () => {
               padding: '12px 14px', marginBottom: 12,
             }}
           >
-            <div style={{ fontSize: 'var(--fs-body)', color: '#fecaca', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 10 }}>
               No pattern set — this will evict <strong>every key</strong> in Redis, including live
               sessions and cached market data. Continue?
             </div>
@@ -2613,7 +2613,7 @@ const DiagnosticsTab: React.FC = () => {
   };
 
   const score = summary ? Number(summary.health_score ?? 0) : null;
-  const scoreColor = score === null ? '#94a3b8' : score >= 90 ? '#22c55e' : score >= 70 ? '#f59e0b' : '#ef4444';
+  const scoreColor = score === null ? 'var(--text-muted)' : score >= 90 ? 'var(--gain)' : score >= 70 ? 'var(--warn)' : 'var(--loss)';
 
   return (
     <>
@@ -2632,11 +2632,11 @@ const DiagnosticsTab: React.FC = () => {
             role="alertdialog"
             aria-label="Confirm auto-remediation"
             style={{
-              background: '#451a03', border: '1px solid #d97706', borderRadius: 8,
+              background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
               padding: '12px 14px', marginBottom: 12,
             }}
           >
-            <div style={{ fontSize: 'var(--fs-body)', color: '#fed7aa', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', marginBottom: 10 }}>
               Auto-remediation applies corrective actions to live platform state without a preview.
               Run it now?
             </div>
@@ -2656,11 +2656,11 @@ const DiagnosticsTab: React.FC = () => {
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {[
               { label: 'Health Score', value: score !== null ? `${score}%` : '—', color: scoreColor },
-              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: '#94a3b8' },
-              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: '#22c55e' },
-              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: '#f59e0b' },
-              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: '#ef4444' },
-              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: '#dc2626' },
+              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: 'var(--text-muted)' },
+              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: 'var(--gain)' },
+              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: 'var(--warn)' },
+              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: 'var(--loss)' },
+              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: 'var(--loss)' },
             ].map((m) => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
                 <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
@@ -2674,7 +2674,7 @@ const DiagnosticsTab: React.FC = () => {
         <Card>
           <SectionHeader icon={<AlertTriangle size={18} aria-hidden />} title="Top Issues" />
           {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 8 }}>
+            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--raised)', border: '1px solid var(--loss)', marginBottom: 8 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{issue.message}</div>
               {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>Fix: {issue.remediation}</div>}
@@ -2692,8 +2692,8 @@ const DiagnosticsTab: React.FC = () => {
             <div key={i} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '8px 12px', borderRadius: 6, marginBottom: 4,
-              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
-              border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
+              background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'color-mix(in srgb, var(--warn) 12%, var(--surface))' : 'var(--loss)',
+              border: `1px solid ${r.status === 'ok' ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))'}`,
             }}>
               <div>
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>

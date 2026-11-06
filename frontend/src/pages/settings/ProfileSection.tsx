@@ -221,7 +221,7 @@ const ProfileSection: React.FC = () => {
               onClick={() => navigate('/profile')}
               style={{
                 padding: '8px 16px', borderRadius: 8,
-                background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
+                background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
                 color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 6,
                 fontFamily: 'inherit',
@@ -236,7 +236,7 @@ const ProfileSection: React.FC = () => {
               }}
               style={{
                 padding: '8px 16px', borderRadius: 8,
-                background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
+                background: 'color-mix(in srgb, var(--ai-model) 10%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.1)',
                 color: 'var(--ai-model)', fontSize: 'var(--fs-body)', cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 6,
               }}
@@ -247,7 +247,7 @@ const ProfileSection: React.FC = () => {
               href="/docs"
               style={{
                 padding: '8px 16px', borderRadius: 8,
-                background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)',
+                background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.1)',
                 color: 'var(--gain)', fontSize: 'var(--fs-body)', textDecoration: 'none',
                 display: 'inline-flex', alignItems: 'center', gap: 6,
               }}

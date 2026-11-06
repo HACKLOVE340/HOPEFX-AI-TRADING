@@ -90,7 +90,25 @@ def test_place_order_is_refused_even_with_approval_when_not_live():
             approved=approval,
             approval_context=binding,
         )
-    assert excinfo.value.reason_codes == ("human_approval_required",)
+    # The first refusal: the deployment is not live, so this tool may not run here
+    # whatever approval is presented. The reason names the gate that refused — the
+    # approval above is a registry-issued, correctly bound ref, so the approval
+    # gate passed, and reporting `human_approval_required` would tell an operator
+    # to obtain an approval they are already holding.
+    # `tests/unit/test_tool_authorization_binding.py` pins the same case to the
+    # same code.
+    assert excinfo.value.reason_codes == ("live_tool_requires_live_mode",)
+
+    # The docstring's claim is that these are two *independent* refusals. Taking the
+    # approval away checks the other one: the same non-live bus now refuses at the
+    # approval gate, before the deployment gate is reached.
+    with pytest.raises(ToolDenied) as unapproved:
+        bus.invoke(
+            "markets_execution.place_order",
+            operator="tester",
+            allowed_actions={"markets_execution.place_order"},
+        )
+    assert unapproved.value.reason_codes == ("human_approval_required",)
 
 
 def test_place_order_in_live_mode_with_approval_still_has_no_handler():
@@ -118,7 +136,12 @@ def test_place_order_in_live_mode_with_approval_still_has_no_handler():
             approved=approval,
             approval_context=binding,
         )
-    assert excinfo.value.reason_codes == ("human_approval_required",)
+    # Both gates cleared — the approval is bound and this deployment is live — so
+    # the refusal that remains is the true one: nothing is wired behind the name.
+    # This assertion used to demand `human_approval_required`, which is the reason
+    # for a missing or unbound approval and is what the same call returns without
+    # one; the exact-bound test below is the same path and pins the same code.
+    assert excinfo.value.reason_codes == ("tool_not_implemented",)
 
 
 def test_place_order_is_unimplemented_even_after_exact_bound_approval():

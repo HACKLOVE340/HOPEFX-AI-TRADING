@@ -74,7 +74,7 @@ function highlightFormula(formula: string): React.ReactNode[] {
 
 const FormulaHighlight: React.FC<{ formula: string }> = ({ formula }) => (
   <div style={{
-    background: '#0a0f1a', border: '1px solid var(--raised)', borderRadius: 6,
+    background: 'var(--sunken)', border: '1px solid var(--raised)', borderRadius: 6,
     padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', lineHeight: 1.6,
     marginTop: 6, minHeight: 36, wordBreak: 'break-all',
   }}>
@@ -203,7 +203,7 @@ const CustomIndicators: React.FC = () => {
         actions={
           <div style={{ display:'flex', gap:8, alignItems:'center' }}>
             <Link to="/ai-chart"
-              style={{ background:'rgba(59,130,246,0.12)', border:'1px solid rgba(59,130,246,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--link-rgb) / 0.12)', border:'1px solid rgb(var(--link-rgb) / 0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/ai-strategy"
@@ -211,11 +211,11 @@ const CustomIndicators: React.FC = () => {
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <Link to="/walk-forward"
-              style={{ background:'rgba(96,165,250,0.12)', border:'1px solid rgba(96,165,250,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--link-rgb) / 0.12)', border:'1px solid rgb(var(--link-rgb) / 0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/pattern-detector"
-              style={{ background:'rgba(251,191,36,0.12)', border:'1px solid rgba(251,191,36,0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'color-mix(in srgb, var(--warn) 12%, var(--surface))', border:'1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <Search size="1em" aria-hidden /> Patterns
             </Link>
           </div>
@@ -274,7 +274,11 @@ const CustomIndicators: React.FC = () => {
           <div style={s.divider} />
           <label id="customindicators-save-as-label" htmlFor="customindicators-save-as" style={s.label}>Save as</label>
           <input id="customindicators-save-as" aria-labelledby="customindicators-save-as-label" style={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="My EMA Ratio" />
-          <button style={{ ...s.btn, background:'var(--border-strong)', marginTop:8 }} onClick={save}>Save Indicator</button>
+          {/* F-122: the override repainted the ground but s.btn's ink (--accent-ink)
+              stayed, and --border-strong is a BORDER token with no ink partner:
+              white on #bfbab0 measured 1.93:1. A secondary button is a raised
+              ground with the body ink — both halves move together. */}
+          <button style={{ ...s.btn, background:'var(--raised)', border:'1px solid var(--border-strong)', color:'var(--text)', marginTop:8 }} onClick={save}>Save Indicator</button>
         </div>
 
         {/* Preview chart */}
@@ -316,7 +320,7 @@ const CustomIndicators: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
         { label: 'AI Strategy',     href: '/ai-strategy',      icon: Bot, color: tokenColor('--ai-model') },
-        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
+        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: 'var(--info)' },
         { label: 'Pattern Detector',href: '/pattern-detector', icon: Search, color: tokenColor('--warn') },
         { label: 'Walk-Forward',    href: '/walk-forward',     icon: BarChart3, color: tokenColor('--link') },
         { label: 'Marketplace',     href: '/marketplace',      icon: ShoppingCart, color: tokenColor('--warn') },
@@ -329,20 +333,20 @@ const s: Record<string, React.CSSProperties> = {
   // `page`, `header`, `title` and `subtitle` were deleted on 2026-09-18 —
   // unread since this page moved to PageShell, which draws its own header.
   grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, marginBottom:20 },
-  card: { background:tokenColor('--raised'), borderRadius:12, padding:24, border:'1px solid #334155', marginBottom:20 },
-  cardTitle: { fontSize:13, fontWeight:600, color:tokenColor('--text-dim'), textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
-  label: { fontSize:12, color:tokenColor('--text-dim'), display:'block', marginBottom:6, marginTop:12 },
-  textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
-  input: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
-  select: { flex:1, background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize:14, outline:'none' },
-  btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
-  exBtn: { background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:6, color:tokenColor('--text-dim'), padding:'4px 10px', fontSize:11, cursor:'pointer' },
-  divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
-  error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--loss'), marginTop:8 },
-  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:12, color:tokenColor('--gain'), marginTop:8 },
-  placeholder: { color:tokenColor('--text-muted'), fontSize:13, textAlign:'center', padding:32 },
+  card: { background:'var(--raised)', borderRadius:12, padding:24, border:'1px solid var(--border-strong)', marginBottom:20 },
+  cardTitle: { fontSize:13, fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
+  label: { fontSize:12, color:'var(--text-dim)', display:'block', marginBottom:6, marginTop:12 },
+  textarea: { width:'100%', background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'10px 12px', fontSize:13, outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
+  input: { width:'100%', background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize:14, outline:'none', boxSizing:'border-box' },
+  select: { flex:1, background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize:14, outline:'none' },
+  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'var(--accent-ink)', padding:'10px', fontSize:14, cursor:'pointer', fontWeight:600 },
+  exBtn: { background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-dim)', padding:'4px 10px', fontSize:11, cursor:'pointer' },
+  divider: { height:1, background:'var(--border-strong)', margin:'16px 0' },
+  error: { background:'rgb(var(--loss-rgb) / 0.10)', border:'1px solid var(--loss)', borderRadius:6, padding:'6px 10px', fontSize:12, color:'var(--loss)', marginTop:8 },
+  success: { background:'color-mix(in srgb, var(--gain) 10%, var(--surface))', border:'1px solid var(--gain)', borderRadius:6, padding:'6px 10px', fontSize:12, color:'var(--gain)', marginTop:8 },
+  placeholder: { color:'var(--text-muted)', fontSize:13, textAlign:'center', padding:32 },
   indRow: { display:'flex', alignItems:'center', gap:12, padding:'10px 0', borderBottom:'1px solid #0f172a' },
-  delBtn: { background:'transparent', border:'1px solid #334155', borderRadius:5, color:tokenColor('--loss'), padding:'3px 8px', fontSize:11, cursor:'pointer' },
+  delBtn: { background:'transparent', border:'1px solid var(--border-strong)', borderRadius:5, color:'var(--loss)', padding:'3px 8px', fontSize:11, cursor:'pointer' },
 };
 
 export default CustomIndicators;

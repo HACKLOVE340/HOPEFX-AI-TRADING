@@ -22,6 +22,7 @@ No mocks, stubs, or synthetic data in production code paths.
 from __future__ import annotations
 
 import os
+import time
 import uuid
 
 import pytest
@@ -472,13 +473,58 @@ class TestTokenRefresh:
         r = client.post("/api/auth/refresh", json={"refresh_token": "not-a-real-token"})
         assert r.status_code == 401
 
-    def test_refresh_token_cannot_be_reused(self, client):
-        """After rotation the old refresh token must be rejected."""
+    def test_refresh_token_cannot_be_reused(self, client, monkeypatch):
+        """After rotation the old refresh token must be rejected.
+
+        2026-10-13 (WP-05, F-46): ``refresh()`` answers a re-presentation that
+        arrives *inside* the rotation grace window with the pair it already
+        issued, so two refreshers racing on one page load (the axios
+        interceptor and the WebSocket handshake) no longer log the user out.
+        The window is bounded and switchable, so this test pins the strict
+        contract by switching it off, and the two tests below assert the
+        window's other half — it replays the same pair, and it expires.
+        """
+        monkeypatch.setenv("REFRESH_ROTATION_GRACE_SECONDS", "0")
         tokens = self._login_tokens(client)
         old_refresh = tokens["refresh_token"]
         client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
+        # The rotation's own cookie was set on this client, and the router
+        # deliberately heals a stale body token with a valid cookie (WP-05).
+        # This test is about the token itself, so the caller must present only
+        # the consumed token — clear the jar.
+        client.cookies.clear()
         r2 = client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
         assert r2.status_code == 401
+
+    def test_a_racing_refresher_is_answered_with_the_same_pair(self, client, monkeypatch):
+        """F-46: the second refresher gets the pair that already exists.
+
+        It does not mint a third one — the replay is the rotation's own output,
+        so a replayer gains no credential the first client was not just given.
+        """
+        monkeypatch.setenv("REFRESH_ROTATION_GRACE_SECONDS", "30")
+        tokens = self._login_tokens(client)
+        old_refresh = tokens["refresh_token"]
+
+        first = client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
+        assert first.status_code == 200, first.text
+        second = client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
+        assert second.status_code == 200, second.text
+        assert second.json()["access_token"] == first.json()["access_token"], (
+            "the window must replay the pair it issued, not issue a new one"
+        )
+        assert second.json()["refresh_token"] == first.json()["refresh_token"]
+
+    def test_the_replay_window_is_time_bounded(self, client, monkeypatch):
+        """Once the window closes the consumed token is dead again."""
+        monkeypatch.setenv("REFRESH_ROTATION_GRACE_SECONDS", "0.05")
+        tokens = self._login_tokens(client)
+        old_refresh = tokens["refresh_token"]
+        assert client.post("/api/auth/refresh", json={"refresh_token": old_refresh}).status_code == 200
+        time.sleep(0.06)
+        client.cookies.clear()  # present the token alone, not the rotated cookie
+        replay = client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
+        assert replay.status_code == 401, "the rotated token outlived its grace window"
 
     def test_old_access_token_revoked_after_refresh(self, client):
         """After token rotation the old access token must be blacklisted.

@@ -133,8 +133,8 @@ const AccessibilitySection: React.FC = () => {
         </button>
         <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
           {[
-            { label: 'Profit', color: form.color_blind_mode === 'none' ? '#22c55e' : form.color_blind_mode === 'deuteranopia' ? '#0077bb' : form.color_blind_mode === 'protanopia' ? '#0077bb' : '#009988' },
-            { label: 'Loss',   color: form.color_blind_mode === 'none' ? '#f87171' : form.color_blind_mode === 'deuteranopia' ? '#ee7733' : form.color_blind_mode === 'protanopia' ? '#ee3377' : '#cc3311' },
+            { label: 'Profit', color: form.color_blind_mode === 'none' ? 'var(--gain)' : form.color_blind_mode === 'deuteranopia' ? '#0077bb' : form.color_blind_mode === 'protanopia' ? '#0077bb' : '#009988' },
+            { label: 'Loss',   color: form.color_blind_mode === 'none' ? 'var(--loss)' : form.color_blind_mode === 'deuteranopia' ? '#ee7733' : form.color_blind_mode === 'protanopia' ? '#ee3377' : '#cc3311' },
             { label: 'Signal', color: form.color_blind_mode === 'none' ? 'var(--link)' : '#aa3377' },
           ].map(({ label, color }) => (
             <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

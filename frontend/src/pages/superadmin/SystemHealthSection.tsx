@@ -146,8 +146,8 @@ const SystemHealthSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon={<CheckCircle2 size={18} aria-hidden />} accent={downServices > 0 ? '#f87171' : '#22c55e'} />
-        <KpiTile label="Down Services" value={downServices} icon={<XCircle size={18} aria-hidden />} accent={downServices > 0 ? '#ef4444' : '#22c55e'} />
+        <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon={<CheckCircle2 size={18} aria-hidden />} accent={downServices > 0 ? 'var(--loss)' : 'var(--gain)'} />
+        <KpiTile label="Down Services" value={downServices} icon={<XCircle size={18} aria-hidden />} accent={downServices > 0 ? 'var(--loss)' : 'var(--gain)'} />
         <KpiTile label="Active Jobs" value={activeJobs} icon={<AlarmClock size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Active API Keys" value={activeKeys} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
@@ -170,7 +170,7 @@ const SystemHealthSection: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
           {services.map(svc => (
             <div key={svc.name} style={{
-              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
+              background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? 'rgb(var(--gain-rgb) / 0.2)' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
               borderRadius: 12, padding: '16px 18px',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -193,7 +193,7 @@ const SystemHealthSection: React.FC = () => {
                 </div>
               </div>
               {svc.error && (
-                <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgba(248,113,113,0.05)', padding: '4px 8px', borderRadius: 4 }}>
+                <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgb(var(--loss-rgb) / 0.05)', padding: '4px 8px', borderRadius: 4 }}>
                   {svc.error}
                 </div>
               )}

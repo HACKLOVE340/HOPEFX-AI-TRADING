@@ -442,6 +442,18 @@ async def _login_rate_limit_dep(request: Request) -> None:
     _check_ip_rate_limit(_get_client_ip(request))
 
 
+def get_auth_service():
+    """The registered auth service, or ``None`` if none is installed yet.
+
+    :func:`_svc` raises for a request path, which is right for a route. Callers
+    that need to *skip* when auth is not up — the step-up second-factor check,
+    which must report "unavailable" rather than raise — need a non-raising
+    accessor, and reaching into the module global from outside is how this
+    becomes three copies of the same private access.
+    """
+    return _auth_service
+
+
 def _svc():
     if _auth_service is None:
         raise HTTPException(status_code=503, detail="Auth service not initialised") from None
@@ -546,7 +558,12 @@ def _get_current_user_id(
     try:
         import jwt
 
-        from auth.service import TokenRevocationUnavailable, _get_secret, is_access_token_revoked
+        from auth.service import (
+            AUTH_STORE_UNAVAILABLE_DETAIL,
+            TokenRevocationUnavailable,
+            _get_secret,
+            is_access_token_revoked,
+        )
 
         secret = _get_secret()  # raises RuntimeError if unset or too short
         payload = jwt.decode(
@@ -567,7 +584,7 @@ def _get_current_user_id(
         logger.error("Token revocation status unavailable; rejecting request: %s", exc)
         raise HTTPException(
             status_code=503,
-            detail="Authentication service temporarily unavailable",
+            detail=AUTH_STORE_UNAVAILABLE_DETAIL,
         ) from exc
     except RuntimeError as exc:
         # Misconfigured secret — do not mask as 401
@@ -772,7 +789,18 @@ async def login(
         )
     except Exception as _login_exc:
         logger.error("Login service error for %s: %s", resolved_email, _login_exc, exc_info=True)
-        raise HTTPException(status_code=503, detail="Authentication service temporarily unavailable") from _login_exc
+        # This handler is deliberately broad — login can fail for many reasons
+        # and none of them should be an unhandled 500. Only one of them is the
+        # revocation store, and saying so is the difference between an operator
+        # checking Redis and an operator guessing (F-33).
+        from auth.service import AUTH_STORE_UNAVAILABLE_DETAIL, TokenRevocationUnavailable
+
+        _detail = (
+            AUTH_STORE_UNAVAILABLE_DETAIL
+            if isinstance(_login_exc, TokenRevocationUnavailable)
+            else "Authentication service temporarily unavailable"
+        )
+        raise HTTPException(status_code=503, detail=_detail) from _login_exc
 
     if not ok:
         raise HTTPException(status_code=401, detail=msg)
@@ -850,7 +878,9 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
     # the login endpoint.
     _check_ip_rate_limit(_get_client_ip(request), kind="refresh")
     # Resolve token: body → cookie → 401
-    refresh_token = body.refresh_token or request.cookies.get("hopefx_refresh_token")
+    body_token = body.refresh_token or None
+    cookie_token = request.cookies.get("hopefx_refresh_token") or None
+    refresh_token = body_token or cookie_token
     if not refresh_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -875,14 +905,45 @@ async def refresh(body: RefreshRequest, request: Request, response: Response):
             )
         )
     except Exception as exc:
-        from auth.service import TokenRevocationUnavailable
+        from auth.service import AUTH_STORE_UNAVAILABLE_DETAIL, TokenRevocationUnavailable
 
         if isinstance(exc, TokenRevocationUnavailable):
             raise HTTPException(
                 status_code=503,
-                detail="Authentication service temporarily unavailable",
+                detail=AUTH_STORE_UNAVAILABLE_DETAIL,
             ) from exc
         raise
+    if not ok and body_token and cookie_token and cookie_token != body_token:
+        # Healing retry: a stale body token (the page rotated in another tab, or
+        # the WebSocket handshake rotated while a REST call held the old one)
+        # must not end a session whose refresh cookie is still valid. Only this
+        # direction is allowed — a rejected *cookie* never makes a body token
+        # acceptable, and a token revoked without being rotated is refused here
+        # exactly as it was before.
+        try:
+            healed_ok, healed_msg, healed_tokens = await asyncio.to_thread(
+                functools.partial(
+                    _svc().refresh,
+                    cookie_token,
+                    ip_address=_client_ip(request),
+                    old_access_token=old_access_token,
+                )
+            )
+        except Exception as exc:
+            from auth.service import AUTH_STORE_UNAVAILABLE_DETAIL, TokenRevocationUnavailable
+
+            if isinstance(exc, TokenRevocationUnavailable):
+                raise HTTPException(
+                    status_code=503,
+                    detail=AUTH_STORE_UNAVAILABLE_DETAIL,
+                ) from exc
+            raise
+        if healed_ok:
+            logger.info(
+                "refresh: the body token was refused (%s) but this request's refresh cookie was valid — session healed",
+                msg,
+            )
+            ok, msg, tokens = healed_ok, healed_msg, healed_tokens
     if not ok:
         raise HTTPException(status_code=401, detail=msg) from None
     # Rotate the access token cookie to match the new token TTL exactly.

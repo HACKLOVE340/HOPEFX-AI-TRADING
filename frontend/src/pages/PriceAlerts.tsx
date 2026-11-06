@@ -278,7 +278,7 @@ const PriceAlerts: React.FC = () => {
         </button>
         <button onClick={() => setTab('live')} style={{ ...s.tab, ...(tab === 'live' ? s.tabActive : {}) }}>
           Live Triggers {wsTriggered.length > 0 && (
-            <span style={{ marginLeft: 6, background: 'var(--warn)', color: '#fff', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
+            <span style={{ marginLeft: 6, background: 'var(--warn)', color: 'var(--on-warn)', borderRadius: 10, fontSize: 'var(--fs-micro)', padding: '1px 6px', fontWeight: 700 }}>
               {wsTriggered.length}
             </span>
           )}
@@ -297,7 +297,7 @@ const PriceAlerts: React.FC = () => {
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No alerts yet</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Use the form above to create your first price alert.</div>
             <button onClick={() => navigate('/watchlist')}
-              style={{ padding: '7px 18px', background: 'rgba(251,191,36,0.15)', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+              style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--warn) 14%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.4)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
               <Eye size="1em" aria-hidden /> Watchlist
             </button>
           </div>
@@ -315,9 +315,16 @@ const PriceAlerts: React.FC = () => {
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginRight: 12 }}>
               Triggered {alert.trigger_count}×
             </div>
+            <a
+              href={`/alerts/${encodeURIComponent(alert.id)}`}
+              aria-label={`Inspect alert ${alert.name}`}
+              className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
+            >
+              Inspect
+            </a>
             <button
               onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(alert.symbol) } } })}
-              style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}
+              style={{ background: 'rgb(var(--link-rgb) / 0.12)', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '4px 10px', cursor: 'pointer', marginRight: 6 }}
               title={`Trade ${alert.symbol}`}
             >
               <Zap size="1em" aria-hidden /> Trade
@@ -363,7 +370,7 @@ const PriceAlerts: React.FC = () => {
               </span>
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: toSlashSymbol(t.symbol) } } })}
-                style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.4)', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
+                style={{ background: 'color-mix(in srgb, var(--warn) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--warn) 14%, var(--surface))', borderRadius: 5, color: 'var(--warn)', fontSize: 'var(--fs-label)', fontWeight: 800, padding: '4px 10px', cursor: 'pointer', marginLeft: 8 }}
               >
                 <Zap size="1em" aria-hidden /> Trade Now
               </button>
@@ -406,7 +413,7 @@ const s: Record<string, React.CSSProperties> = {
   header:           { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
   title:            { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
-  createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
+  createBtn:        { background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 18px' },
   card:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
   cardTitle:        { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 16px' },
   formGrid:         { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 },
@@ -415,17 +422,17 @@ const s: Record<string, React.CSSProperties> = {
   select:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   channelRow:       { display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' },
   channelBtn:       { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', padding: '6px 14px', fontSize: 'var(--fs-body)'},
-  channelBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
-  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
+  channelBtnActive: { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
+  saveBtn:          { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--on-gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 24px', marginTop: 8 },
   tabs:             { display: 'flex', gap: 8, marginBottom: 16 },
   tab:              { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:        { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabActive:        { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   alertRow:         { display: 'flex', alignItems: 'center', gap: 12, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', marginBottom: 8 },
   statusDot:        { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
   iconBtn:          { background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-value)', cursor: 'pointer', padding: '4px 6px' },
   historyRow:       { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--border)' },
   historyMeta:      { color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginBottom: 12 },
-  errorBox:         { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  errorBox:         { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
   empty:            { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
 };
 

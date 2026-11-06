@@ -71,9 +71,9 @@ function injectDashboardCSS() {
 const WsStatusBar = memo(({ status }: { status: string }) => {
   const color =
     status === 'connected'     ? 'var(--gain)' :
-    status === 'connecting'    ? '#fbbf24' :
+    status === 'connecting'    ? 'var(--warn)' :
     status === 'error'         ? '#ff0033' :
-    status === 'unavailable'   ? '#f97316' : '#475569';
+    status === 'unavailable'   ? 'var(--loss)' : 'var(--text-dim)';
   const label =
     status === 'connected'     ? 'LIVE' :
     status === 'connecting'    ? 'CONNECTING…' :
@@ -135,7 +135,7 @@ const NuclearDashboard = memo(() => {
   if (isMobile) return <NuclearMobileView />;
 
   return (
-    <div style={s.root}>
+    <div data-surface="ai" style={s.root}>
       {/* Nuclear alert overlay (fixed, above everything) */}
       <NuclearAlertOverlay />
 
@@ -152,13 +152,13 @@ const NuclearDashboard = memo(() => {
       <div style={{
         display: 'flex', justifyContent: 'flex-end',
         padding: '4px 12px', borderBottom: '1px solid var(--surface)',
-        background: '#020408', gap: 8,
+        background: 'var(--sunken)', gap: 8,
       }}>
         <button
           onClick={handleExplainToggle}
           style={{
             padding: '4px 12px', borderRadius: 4,
-            background: showExplainPanel ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
+            background: showExplainPanel ? 'color-mix(in srgb, var(--ai-model) 15%, var(--surface))' : 'var(--surface-hover)',
             border: `1px solid ${showExplainPanel ? 'var(--accent)' : 'var(--raised)'}`,
             color: showExplainPanel ? 'var(--ai-model)' : 'var(--text-muted)',
             fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'monospace',
@@ -196,7 +196,7 @@ const s: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: '#020408',
+    background: 'var(--sunken)',
     color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui, sans-serif',
     overflow: 'hidden',
@@ -205,7 +205,7 @@ const s: Record<string, React.CSSProperties> = {
   wsBar: {
     display: 'flex', alignItems: 'center', gap: 8,
     padding: '4px 16px',
-    background: '#060d18',
+    background: 'var(--sunken)',
     borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },
@@ -242,6 +242,6 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
     overflowY: 'auto',
     borderLeft: '1px solid var(--raised)',
-    background: 'rgba(6,13,24,0.97)',
+    background: 'var(--solid)',
   },
 };

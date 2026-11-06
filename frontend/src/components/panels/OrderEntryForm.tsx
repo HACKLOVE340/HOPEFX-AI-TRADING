@@ -17,6 +17,7 @@ import { tradingApi } from '../../hooks/useApi';
 import { Panel } from '../ui/Panel';
 import { withPanelGuard } from '../ui/withPanelGuard';
 import { fmtPrice, cn, extractApiError, describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
+import { PreTradeRisk } from './PreTradeRisk';
 import { useConfirm } from '../ConfirmDialog';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { AlertTriangle } from 'lucide-react';
@@ -418,9 +419,9 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
           The backend PreTradeGate will also block the order, but we disable
           the form here so the trader gets immediate feedback before submitting. */}
       {isBlackout && (
-        <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded bg-loss border border-loss">
-          <AlertTriangle size={14} aria-hidden className="text-loss" />
-          <span className="text-[11px] text-loss font-semibold">
+        <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded bg-[var(--loss)] border border-[var(--loss)]">
+          <AlertTriangle size={14} aria-hidden className="text-[var(--on-danger)]" />
+          <span className="text-[11px] text-[var(--on-danger)] font-semibold">
             Trading paused — high-impact event blackout active
           </span>
         </div>
@@ -484,14 +485,14 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               className={cn(
                 'py-2 rounded font-bold text-[13px] border transition-colors',
                 side === s && s === 'buy'
-                  ? 'bg-[var(--bull)]/15 border-[var(--bull)]/50 text-[var(--bull)]'
+                  ? 'bg-[var(--raised)] border-[var(--bull)]/50 text-[var(--bull)]'
                   : side === s && s === 'sell'
-                  ? 'bg-[var(--bear)]/15 border-[var(--bear)]/50 text-[var(--bear)]'
+                  ? 'bg-[var(--raised)] border-[var(--bear)]/50 text-[var(--bear)]'
                   : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
               )}
             >
               {s === 'buy' ? '▲ Buy' : '▼ Sell'}
-              <span className="ml-1 text-[9px] opacity-50" aria-hidden="true">
+              <span className="ml-1 text-[9px]" aria-hidden="true">
                 {s === 'buy' ? 'B' : 'S'}
               </span>
             </button>
@@ -571,6 +572,18 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
         {/* Risk preview */}
         <RiskPreview side={side} entry={entryPrice} sl={sl} tp={tp} qty={qty} />
 
+        {/* What the server will check, and how much room is left — before the button.
+            The ticket used to communicate the limits only by tripping them: the refusal
+            arrived as `403 Risk check failed: Size 4250.00 exceeds maximum 2000.00`. This
+            reads the same config the gate reads (GET /api/trading/risk-limits). */}
+        <PreTradeRisk
+          symbol={symbol}
+          side={side}
+          quantity={parseFloat(qty) || 0}
+          entryPrice={entryPrice}
+          stopLoss={parseFloat(sl) > 0 ? parseFloat(sl) : undefined}
+        />
+
         {/* Submit — also disabled during macro blackout windows */}
         <button
           type="submit"
@@ -580,8 +593,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             'w-full py-2.5 rounded font-bold text-[13px] border-none transition-colors',
             'disabled:opacity-40 disabled:cursor-not-allowed',
             side === 'buy'
-              ? 'bg-[var(--bull)] text-[var(--surface)] hover:bg-[#00c853]'
-              : 'bg-[var(--bear)] text-white hover:bg-[#d50000]',
+              ? 'bg-[var(--bull)] text-[var(--on-gain)] hover:brightness-110'
+              : 'bg-[var(--bear)] text-[var(--on-danger)] hover:brightness-110',
           )}
         >
           {isBlackout
@@ -598,8 +611,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             className={cn(
               'px-3 py-2 rounded text-[11px] font-medium border',
               result.ok
-                ? 'bg-[var(--bull)]/10 border-[var(--bull)]/20 text-[var(--bull)]'
-                : 'bg-[var(--bear)]/10 border-[var(--bear)]/20 text-[var(--bear)]',
+                ? 'bg-[var(--raised)] border-[var(--bull)]/20 text-[var(--bull)]'
+                : 'bg-[var(--raised)] border-[var(--bear)]/20 text-[var(--bear)]',
             )}
           >
             {result.msg}

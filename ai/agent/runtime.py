@@ -111,10 +111,7 @@ def execute(
             max_workers=min(max_parallel, len(ready)),
             thread_name_prefix="hopefx-ai-orchestrator",
         ) as pool:
-            futures = {
-                pool.submit(contextvars.copy_context().run, _invoke, task_id): task_id
-                for task_id in ready
-            }
+            futures = {pool.submit(contextvars.copy_context().run, _invoke, task_id): task_id for task_id in ready}
             for future in as_completed(futures):
                 task_id = futures[future]
                 try:

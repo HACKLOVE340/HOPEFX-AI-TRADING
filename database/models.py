@@ -2220,6 +2220,24 @@ if SQLALCHEMY_AVAILABLE:
         setup_quality = Column(String(20), nullable=True)  # "A","B","C"
         lessons_learned = Column(Text, nullable=True)
         screenshot_url = Column(String(500), nullable=True)
+        # ── The trade snapshot (F-49) ────────────────────────────────────────
+        # `api/journal.py` answers with a model that requires these, and this
+        # table did not have them: every read of a stored row raised
+        # ValidationError, so the journal was empty for every account and the
+        # single-entry route answered 500. The route names settle which shape is
+        # canonical — `/api/journal/trades` — so the snapshot is added here and
+        # the note columns above are untouched. All nullable: an entry that
+        # records no trade is a note, and an unrecorded value stays absent
+        # rather than becoming zero.
+        symbol = Column(String(32), nullable=True)
+        side = Column(String(16), nullable=True)
+        entry_price = Column(Float, nullable=True)
+        exit_price = Column(Float, nullable=True)
+        size = Column(Float, nullable=True)
+        pnl = Column(Float, nullable=True)
+        opened_at = Column(DateTime(timezone=True), nullable=True)
+        closed_at = Column(DateTime(timezone=True), nullable=True)
+        followed_rules = Column(Boolean, nullable=True)
         created_at = Column(
             DateTime(timezone=True),
             server_default=func.now(),
@@ -2513,4 +2531,51 @@ else:
 
     class UserProfile:  # type: ignore[no-redef]
         __tablename__ = "user_profiles"
+        __table__ = type("T", (), {"columns": []})()
+
+
+# ── Follow — the trader→trader relation ───────────────────────────────────────
+#
+# `POST /api/profiles/{id}/follow` used to be a pair of integer increments on
+# the in-memory TraderProfile, so three things were true at once (audit F-42):
+# following a trader who does not exist returned 200 and still moved the
+# caller's counter, following twice counted twice, and `GET .../followers`
+# answered with a count beside an always-empty list. A follow is a relationship
+# between two accounts, so it is a row.
+#
+# No foreign key to `users.id` on purpose: a followee is resolved against both
+# the user table and the in-memory profile store (which is where an account
+# created through the profile API lives), and a constraint naming only one of
+# those two sources would make the relation table the arbiter of an identity
+# question it cannot see. Existence is checked at the API boundary instead,
+# where a wrong id produces 404 rather than an integrity error.
+if SQLALCHEMY_AVAILABLE:
+
+    class Follow(Base):
+        """One row per (follower, followee) pair. The counters are counts of these."""
+
+        __tablename__ = "follows"
+
+        id = Column(Integer, primary_key=True, autoincrement=True)
+        follower_id = Column(String(36), nullable=False, index=True)
+        followee_id = Column(String(36), nullable=False, index=True)
+        created_at = Column(
+            DateTime(timezone=True),
+            server_default=func.now(),
+            nullable=False,
+        )
+
+        __table_args__ = (UniqueConstraint("follower_id", "followee_id", name="uq_follows_pair"),)
+
+        def to_dict(self) -> dict:
+            return {
+                "follower_id": self.follower_id,
+                "followee_id": self.followee_id,
+                "created_at": self.created_at.isoformat() if self.created_at else None,
+            }
+
+else:
+
+    class Follow:  # type: ignore[no-redef]
+        __tablename__ = "follows"
         __table__ = type("T", (), {"columns": []})()

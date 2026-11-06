@@ -150,7 +150,7 @@ const NotificationsPage: React.FC = () => {
          last two colour literals in this file. */
       badge={unreadCount > 0 ? (
         <span style={{
-          fontSize: 'var(--fs-label)', background: 'var(--link)', color: 'var(--bg)',
+          fontSize: 'var(--fs-label)', background: 'var(--link)', color: 'var(--accent-ink)',
           borderRadius: 12, padding: '2px 8px', fontWeight: 700,
         }}>
           {unreadCount}
@@ -170,8 +170,8 @@ const NotificationsPage: React.FC = () => {
               aria-pressed={voiceAlerts}
               style={{
                 padding: '6px 13px',
-                background: voiceAlerts ? 'rgba(96,165,250,0.14)' : 'rgba(100,116,139,0.12)',
-                border: `1px solid ${voiceAlerts ? 'rgba(96,165,250,0.5)' : 'rgba(100,116,139,0.35)'}`,
+                background: voiceAlerts ? 'rgb(var(--link-rgb) / 0.14)' : 'rgba(100,116,139,0.12)',
+                border: `1px solid ${voiceAlerts ? 'rgb(var(--link-rgb) / 0.5)' : 'rgba(100,116,139,0.35)'}`,
                 borderRadius: 7, color: voiceAlerts ? 'var(--link)' : 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer',
               }}>
               {voiceAlerts ? <><Volume2 size="1em" aria-hidden /> Spoken alerts on</> : <><Volume1 size="1em" aria-hidden /> Spoken alerts off</>}
@@ -218,8 +218,13 @@ const NotificationsPage: React.FC = () => {
           key={n.id}
           onClick={() => { if (!n.read) markRead(n.id); }}
           style={{
-            background: n.read ? 'var(--surface)' : '#0f1e35',
-            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-soft)'}`,
+            // F-103: this was a hardcoded dark navy. The rest of the row uses
+            // theme ink, so under Light an unread notification rendered dark
+            // ink on a dark card — measured at 1.13:1, nine elements. An
+            // "unread" highlight is emphasis, and the palette already has an
+            // emphasis tint that follows the theme.
+            background: n.read ? 'var(--surface)' : 'var(--accent-soft)',
+            border: `1px solid ${n.read ? 'var(--raised)' : 'var(--accent-edge)'}`,
             borderRadius: 10, padding: '14px 16px', marginBottom: 10,
             cursor: n.read ? 'default' : 'pointer',
             display: 'flex', gap: 14, alignItems: 'flex-start',
@@ -237,7 +242,7 @@ const NotificationsPage: React.FC = () => {
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDateTime(n.created_at)}</span>
                 <button
                   onClick={e => { e.stopPropagation(); deleteNotif(n.id); }}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', fontSize: 'var(--fs-value)', lineHeight: 1, padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)', lineHeight: 1, padding: 0 }}
                   title="Delete"
                 >×</button>
               </div>
@@ -252,7 +257,13 @@ const NotificationsPage: React.FC = () => {
               {(n.type === 'trade' || n.type === 'alert' || n.type === 'ai') && (
                 <button
                   onClick={e => { e.stopPropagation(); navigate('/trade'); }}
-                  style={{ background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
+                  /* F-126 addendum: an opaque plate, not a third veil. This chip sits on an unread row that
+                     is itself a --link veil, so the chip's own veil composited to a ground where --link
+                     measured 4.33:1 (light, build #9, /notifications). The veil-cap table assumes ONE veil;
+                     pinning the chip's ground to --surface measures 6.09:1 and still reads as a plate on the
+                     tinted row. Arithmetic and the census stack: FINDINGS F-126, "a chip veil on a stack of
+                     two veils". */
+                  style={{ background: 'var(--surface)', border: '1px solid rgb(var(--link-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
                 >
                   <Zap size="1em" aria-hidden /> Trade
                 </button>

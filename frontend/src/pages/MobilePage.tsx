@@ -94,10 +94,19 @@ const PlatformCard: React.FC<PlatformCardProps> = ({ platform, version, url, qr,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
           width: '100%', background: isIos ? '#1c1c1e' : '#0f3460',
           border: `1px solid ${isIos ? '#3a3a3c' : '#1a5276'}`,
-          borderRadius: 10, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', fontWeight: 600,
+          borderRadius: 10,
+          // F-122: the disabled state was `opacity: .5` on the whole control,
+          // which dragged the label to 2.47:1 and 2.60:1 — an alpha does not
+          // know what it is dimming. The badge ground is a fixed dark brand
+          // surface, so the ink comes from --on-solid; the DISABLED state
+          // keeps a legible ink of its own (5.48:1) instead of a wash.
+          color: url ? 'var(--on-solid)' : 'var(--on-solid-dim)',
+          fontSize: 'var(--fs-body)', fontWeight: 600,
           padding: '11px 0', textDecoration: 'none',
-          opacity: url ? 1 : 0.5, cursor: url ? 'pointer' : 'not-allowed',
+          cursor: url ? 'pointer' : 'not-allowed',
         }}
+        aria-disabled={url ? undefined : true}
+        tabIndex={url ? undefined : -1}
       >
         <Download size="1em" aria-hidden />
         {isIos ? 'Download on App Store' : 'Get it on Google Play'}
@@ -129,7 +138,7 @@ const SessionRow: React.FC<{
       <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
         {session.device_name || 'Unknown Device'}
         {session.is_current && (
-          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: 'var(--gain)', border: '1px solid #166534', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--gain)', background: 'var(--raised)', border: '1px solid var(--gain)', borderRadius: 4, padding: '1px 6px', fontWeight: 700 }}>
             Current
           </span>
         )}
@@ -285,7 +294,7 @@ const MobilePage: React.FC = () => {
             <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span style={{
                 width: 20, height: 20, borderRadius: '50%',
-                background: 'var(--gain)', border: '1px solid #166534',
+                background: 'var(--raised)', border: '1px solid var(--gain)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 'var(--fs-micro)', color: 'var(--gain)', flexShrink: 0, fontWeight: 700,
               }}><Check size="1em" aria-hidden /></span>
@@ -335,8 +344,8 @@ const MobilePage: React.FC = () => {
           <div style={{
             marginTop: 10, fontSize: 'var(--fs-body)', padding: '8px 12px', borderRadius: 7,
             background: tokenOk ? 'var(--gain)' : 'var(--loss)',
-            border: `1px solid ${tokenOk ? '#166534' : 'var(--loss)'}`,
-            color: tokenOk ? 'var(--gain)' : 'var(--loss)',
+            border: `1px solid ${tokenOk ? 'rgb(var(--gain-rgb) / .12)' : 'var(--loss)'}`,
+            color: tokenOk ? 'var(--on-gain)' : 'var(--on-danger)',
           }}>
             {tokenMsg}
           </div>
@@ -379,11 +388,11 @@ const MobilePage: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" links={[
-        { label: 'Security',      href: '/settings?tab=security', icon: ShieldCheck, color: '#f87171' },
-        { label: 'Notifications', href: '/notifications',         icon: Bell, color: '#f59e0b' },
+        { label: 'Security',      href: '/settings?tab=security', icon: ShieldCheck, color: 'var(--loss)' },
+        { label: 'Notifications', href: '/notifications',         icon: Bell, color: 'var(--warn)' },
         { label: 'Profile',       href: '/profile',               icon: User, color: 'var(--focus)' },
-        { label: 'Settings',      href: '/settings',              icon: Settings, color: '#94a3b8' },
-        { label: 'Dashboard',     href: '/dashboard',             icon: BarChart3, color: '#4ade80' },
+        { label: 'Settings',      href: '/settings',              icon: Settings, color: 'var(--text-muted)' },
+        { label: 'Dashboard',     href: '/dashboard',             icon: BarChart3, color: 'var(--gain)' },
       ]} />
     </PageShell>
   );

@@ -1,0 +1,5882 @@
+{
+  "role": "superadmin",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 8000,
+  "forced_theme": "light",
+  "worst_frame": true,
+  "instrument": "computed styles, content-scoped, WCAG 2.1",
+  "pages": [
+    {
+      "route": "/dashboard",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 131,
+      "ground_histogram": {
+        "#f4f2ee": 15,
+        "#7f642b": 1,
+        "#eceae5": 42,
+        "#ffffff": 62,
+        "#f1efea": 4,
+        "#ebe7df": 1,
+        "#e4e9e2": 2,
+        "#ebe6ec": 1,
+        "#ece8de": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 14,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 132
+        },
+        {
+          "y": 720,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 79
+        },
+        {
+          "y": 1440,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 49
+        },
+        {
+          "y": 2160,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 8
+        },
+        {
+          "y": 2880,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_dashboard.jpg"
+    },
+    {
+      "route": "/home",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 131,
+      "ground_histogram": {
+        "#f4f2ee": 15,
+        "#7f642b": 1,
+        "#eceae5": 42,
+        "#ffffff": 62,
+        "#f1efea": 4,
+        "#ebe7df": 1,
+        "#e4e9e2": 2,
+        "#ebe6ec": 1,
+        "#ece8de": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 14,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 132
+        },
+        {
+          "y": 720,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 79
+        },
+        {
+          "y": 1440,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 49
+        },
+        {
+          "y": 2160,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 8
+        },
+        {
+          "y": 2880,
+          "docH": 2531,
+          "items": 132,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_home.jpg"
+    },
+    {
+      "route": "/trade",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 101,
+      "ground_histogram": {
+        "#f4f2ee": 34,
+        "#ffffff": 51,
+        "#ede8fa": 1,
+        "#dcd8d0": 5,
+        "#eceae5": 5,
+        "#e7e2d7": 2,
+        "#f1ede6": 2,
+        "#09774b": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 3,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1277,
+          "items": 101,
+          "unmeasured": 101
+        },
+        {
+          "y": 720,
+          "docH": 1277,
+          "items": 101,
+          "unmeasured": 17
+        },
+        {
+          "y": 1440,
+          "docH": 1277,
+          "items": 101,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_trade.jpg"
+    },
+    {
+      "route": "/portfolio",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 116,
+      "ground_histogram": {
+        "#f4f2ee": 13,
+        "#e7e2d7": 1,
+        "#ffffff": 99,
+        "#ebe6dc": 1,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1857,
+          "items": 116,
+          "unmeasured": 116
+        },
+        {
+          "y": 720,
+          "docH": 1857,
+          "items": 116,
+          "unmeasured": 43
+        },
+        {
+          "y": 1440,
+          "docH": 1857,
+          "items": 116,
+          "unmeasured": 14
+        },
+        {
+          "y": 2160,
+          "docH": 1857,
+          "items": 116,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_portfolio.jpg"
+    },
+    {
+      "route": "/orders",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 19,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#ffffff": 12,
+        "#7f642b": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 19
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_orders.jpg"
+    },
+    {
+      "route": "/positions/:id",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 17,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#ffffff": 10,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 17,
+          "unmeasured": 17
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 17,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 17,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_positions__id.jpg"
+    },
+    {
+      "route": "/ai",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 33,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#e7e2d7": 1,
+        "#ffffff": 26
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 33,
+          "unmeasured": 33
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 33,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 33,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ai.jpg"
+    },
+    {
+      "route": "/analytics",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 43,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#e7e2d7": 1,
+        "#ffffff": 36
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 43,
+          "unmeasured": 43
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 43,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 43,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_analytics.jpg"
+    },
+    {
+      "route": "/community",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 25,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#e7e2d7": 1,
+        "#ffffff": 18
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 25
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_community.jpg"
+    },
+    {
+      "route": "/account",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 35,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#e7e2d7": 1,
+        "#ffffff": 28
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 35,
+          "unmeasured": 35
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 35,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 35,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_account.jpg"
+    },
+    {
+      "route": "/operations",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 43,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#e7e2d7": 1,
+        "#ffffff": 36
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 43,
+          "unmeasured": 43
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 43,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 43,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_operations.jpg"
+    },
+    {
+      "route": "/watchlist",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 29,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#ffffff": 23,
+        "#f7f5f1": 1,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 11,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 1,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 40,
+          "unmeasured": 40
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 40,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 40,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_watchlist.jpg"
+    },
+    {
+      "route": "/calendar",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 25,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#ffffff": 18,
+        "#f1efea": 1,
+        "#e7e2d7": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 25
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_calendar.jpg"
+    },
+    {
+      "route": "/alerts",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 18,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#7a5a17": 1,
+        "#e7e2d7": 1,
+        "#ffffff": 10,
+        "#eee9dd": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 18
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_alerts.jpg"
+    },
+    {
+      "route": "/system-status",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 81,
+      "ground_histogram": {
+        "#f4f2ee": 9,
+        "#87620e": 3,
+        "#f5f2ec": 2,
+        "#ffffff": 67
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 81
+        },
+        {
+          "y": 720,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 48
+        },
+        {
+          "y": 1440,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 12
+        },
+        {
+          "y": 2160,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_system-status.jpg"
+    },
+    {
+      "route": "/status",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 81,
+      "ground_histogram": {
+        "#f4f2ee": 9,
+        "#87620e": 3,
+        "#f5f2ec": 2,
+        "#ffffff": 67
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 81
+        },
+        {
+          "y": 720,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 48
+        },
+        {
+          "y": 1440,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 12
+        },
+        {
+          "y": 2160,
+          "docH": 1982,
+          "items": 81,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_status.jpg"
+    },
+    {
+      "route": "/ai-chart",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 67,
+      "ground_histogram": {
+        "#0a1628": 41,
+        "#08090c": 13,
+        "#161a20": 3,
+        "#040609": 1,
+        "#0b0d10": 1,
+        "#101318": 8
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 7,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1093,
+          "items": 74,
+          "unmeasured": 74
+        },
+        {
+          "y": 720,
+          "docH": 1093,
+          "items": 74,
+          "unmeasured": 14
+        },
+        {
+          "y": 1440,
+          "docH": 1093,
+          "items": 74,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ai-chart.jpg"
+    },
+    {
+      "route": "/ai-charts",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 41,
+      "ground_histogram": {
+        "#0a1628": 15,
+        "#08090c": 14,
+        "#161a20": 2,
+        "#040609": 1,
+        "#0b0d10": 1,
+        "#101318": 8
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 7,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1093,
+          "items": 48,
+          "unmeasured": 48
+        },
+        {
+          "y": 720,
+          "docH": 1093,
+          "items": 48,
+          "unmeasured": 9
+        },
+        {
+          "y": 1440,
+          "docH": 1093,
+          "items": 48,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ai-charts.jpg"
+    },
+    {
+      "route": "/ai-chart-dashboard",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 0,
+      "ground_histogram": {},
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1174,
+          "items": 10,
+          "unmeasured": 10
+        },
+        {
+          "y": 720,
+          "docH": 1174,
+          "items": 10,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 1174,
+          "items": 10,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ai-chart-dashboard.jpg"
+    },
+    {
+      "route": "/terminal",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 75,
+      "ground_histogram": {
+        "#f4f2ee": 21,
+        "#e7e2d7": 2,
+        "#ffffff": 48,
+        "#f1ede6": 3,
+        "#09774b": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 2,
+        "hidden": 7,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 83,
+          "unmeasured": 83
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 83,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 83,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_terminal.jpg"
+    },
+    {
+      "route": "/trading",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 41,
+      "ground_histogram": {
+        "#0a1628": 15,
+        "#08090c": 14,
+        "#161a20": 2,
+        "#040609": 1,
+        "#0b0d10": 1,
+        "#101318": 8
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 7,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1093,
+          "items": 48,
+          "unmeasured": 48
+        },
+        {
+          "y": 720,
+          "docH": 1093,
+          "items": 48,
+          "unmeasured": 9
+        },
+        {
+          "y": 1440,
+          "docH": 1093,
+          "items": 48,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_trading.jpg"
+    },
+    {
+      "route": "/bot",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 117,
+      "ground_histogram": {
+        "#f4f2ee": 24,
+        "#ffffff": 90,
+        "#f4f2ec": 2,
+        "#f9eeef": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1722,
+          "items": 117,
+          "unmeasured": 117
+        },
+        {
+          "y": 720,
+          "docH": 1722,
+          "items": 117,
+          "unmeasured": 49
+        },
+        {
+          "y": 1440,
+          "docH": 1722,
+          "items": 117,
+          "unmeasured": 2
+        },
+        {
+          "y": 2160,
+          "docH": 1722,
+          "items": 117,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_bot.jpg"
+    },
+    {
+      "route": "/nuclear",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 79,
+      "ground_histogram": {
+        "#0b0d10": 12,
+        "#281b20": 1,
+        "#08090c": 16,
+        "#171b21": 5,
+        "#4c412d": 1,
+        "#060d18": 27,
+        "#2fbf71": 1,
+        "#101318": 16
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 2,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1455,
+          "items": 81,
+          "unmeasured": 81
+        },
+        {
+          "y": 720,
+          "docH": 1455,
+          "items": 81,
+          "unmeasured": 31
+        },
+        {
+          "y": 1440,
+          "docH": 1455,
+          "items": 81,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1455,
+          "items": 81,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_nuclear.jpg"
+    },
+    {
+      "route": "/geopolitical",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 100,
+      "ground_histogram": {
+        "#f4f2ee": 14,
+        "#f0ecfb": 1,
+        "#e8e3d9": 1,
+        "#fbf3f3": 1,
+        "#e7f1ec": 1,
+        "#0d141e": 41,
+        "#2fbf71": 1,
+        "#171b21": 4,
+        "#20303a": 1,
+        "#141b25": 9,
+        "#281b20": 1,
+        "#121923": 5,
+        "#241822": 1,
+        "#241c1c": 1,
+        "#0f2632": 1,
+        "#18251e": 1,
+        "#ffffff": 16
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 6,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 1,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1435,
+          "items": 100,
+          "unmeasured": 100
+        },
+        {
+          "y": 720,
+          "docH": 1435,
+          "items": 100,
+          "unmeasured": 29
+        },
+        {
+          "y": 1440,
+          "docH": 1435,
+          "items": 100,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_geopolitical.jpg"
+    },
+    {
+      "route": "/journal",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 31,
+      "ground_histogram": {
+        "#f4f2ee": 13,
+        "#ffffff": 18
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 9,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 40,
+          "unmeasured": 40
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 40,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 40,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_journal.jpg"
+    },
+    {
+      "route": "/prop-firm",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 32,
+      "ground_histogram": {
+        "#f4f2ee": 9,
+        "#f3efe7": 1,
+        "#e7f1ec": 1,
+        "#147745": 1,
+        "#ffffff": 20
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 32,
+          "unmeasured": 32
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 32,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 32,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_prop-firm.jpg"
+    },
+    {
+      "route": "/copy-trading",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 15,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#e7e2d7": 1,
+        "#ffffff": 9,
+        "#f3efe7": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 18
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_copy-trading.jpg"
+    },
+    {
+      "route": "/risk-calculator",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 41,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#ede8fa": 1,
+        "#e1edf4": 1,
+        "#e3efe9": 1,
+        "#f1ece2": 1,
+        "#ffffff": 31
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 17,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1053,
+          "items": 58,
+          "unmeasured": 58
+        },
+        {
+          "y": 720,
+          "docH": 1053,
+          "items": 58,
+          "unmeasured": 8
+        },
+        {
+          "y": 1440,
+          "docH": 1053,
+          "items": 58,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_risk-calculator.jpg"
+    },
+    {
+      "route": "/risk-calc",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 41,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#ede8fa": 1,
+        "#e1edf4": 1,
+        "#e3efe9": 1,
+        "#f1ece2": 1,
+        "#ffffff": 31
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 17,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1053,
+          "items": 58,
+          "unmeasured": 58
+        },
+        {
+          "y": 720,
+          "docH": 1053,
+          "items": 58,
+          "unmeasured": 8
+        },
+        {
+          "y": 1440,
+          "docH": 1053,
+          "items": 58,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_risk-calc.jpg"
+    },
+    {
+      "route": "/intelligence",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 145,
+      "ground_histogram": {
+        "#0b0d10": 42,
+        "#161a20": 35,
+        "#101318": 54,
+        "#1a2d2b": 1,
+        "#162842": 1,
+        "#11211d": 8,
+        "#161a1f": 3,
+        "#171b21": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 8,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1848,
+          "items": 145,
+          "unmeasured": 145
+        },
+        {
+          "y": 720,
+          "docH": 1848,
+          "items": 145,
+          "unmeasured": 60
+        },
+        {
+          "y": 1440,
+          "docH": 1848,
+          "items": 145,
+          "unmeasured": 9
+        },
+        {
+          "y": 2160,
+          "docH": 1848,
+          "items": 145,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_intelligence.jpg"
+    },
+    {
+      "route": "/performance",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 63,
+      "ground_histogram": {
+        "#f4f2ee": 17,
+        "#ffffff": 45,
+        "#f1ede6": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1176,
+          "items": 63,
+          "unmeasured": 63
+        },
+        {
+          "y": 720,
+          "docH": 1176,
+          "items": 63,
+          "unmeasured": 19
+        },
+        {
+          "y": 1440,
+          "docH": 1176,
+          "items": 63,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_performance.jpg"
+    },
+    {
+      "route": "/pnl",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 61,
+      "ground_histogram": {
+        "#f4f2ee": 7,
+        "#ebf4f1": 1,
+        "#dcd8d0": 1,
+        "#ffffff": 46,
+        "#eff5f2": 2,
+        "#f6f3ef": 1,
+        "#f5f2fc": 1,
+        "#f7f4ee": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1352,
+          "items": 61,
+          "unmeasured": 61
+        },
+        {
+          "y": 720,
+          "docH": 1352,
+          "items": 61,
+          "unmeasured": 18
+        },
+        {
+          "y": 1440,
+          "docH": 1352,
+          "items": 61,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_pnl.jpg"
+    },
+    {
+      "route": "/ai-strategy",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 35,
+      "ground_histogram": {
+        "#0b0d10": 5,
+        "#2b2519": 1,
+        "#142823": 1,
+        "#161a20": 9,
+        "#786c56": 1,
+        "#101318": 18
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 1,
+      "below_live": 0,
+      "below_disabled_exempt": 1,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 8,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 1,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1010,
+          "items": 43,
+          "unmeasured": 43
+        },
+        {
+          "y": 720,
+          "docH": 1050,
+          "items": 43,
+          "unmeasured": 6
+        },
+        {
+          "y": 1440,
+          "docH": 1050,
+          "items": 43,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [
+        {
+          "rect": {
+            "x": 310,
+            "y": 635,
+            "w": 1038,
+            "h": 58
+          },
+          "text": "Generate strategy",
+          "tag": "button",
+          "cls": "",
+          "chain": [
+            "body.app-shell-active[#f4f2ee]",
+            "div.app-shell-scroller[#0b0d10]",
+            "div.[#161a20]",
+            "button.[#d9be8c op0.5]"
+          ],
+          "fg": "#14100a",
+          "bg": "#786c56",
+          "size": 13.5,
+          "weight": 600,
+          "large": false,
+          "ratio": 3.67,
+          "floor": 4.5,
+          "below": true,
+          "disabled": true,
+          "overImage": false,
+          "overCanvas": false
+        }
+      ],
+      "screenshot": "_ai-strategy.jpg"
+    },
+    {
+      "route": "/correlation",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 18,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#ffffff": 11,
+        "#7a5a17": 1,
+        "#ede8fa": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 18
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 18,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_correlation.jpg"
+    },
+    {
+      "route": "/indicators",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 0,
+      "ground_histogram": {},
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 10,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 10,
+          "unmeasured": 10
+        },
+        {
+          "y": 720,
+          "docH": 1082,
+          "items": 10,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 1082,
+          "items": 10,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_indicators.jpg"
+    },
+    {
+      "route": "/pattern-detector",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 442,
+      "ground_histogram": {
+        "#0b0d10": 11,
+        "#161a20": 231,
+        "#d9be8c": 2,
+        "#2fbf71": 9,
+        "#101318": 178,
+        "#e7595d": 11
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 41,
+        "hidden": 6,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 7,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 448
+        },
+        {
+          "y": 720,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 336
+        },
+        {
+          "y": 1440,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 261
+        },
+        {
+          "y": 2160,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 186
+        },
+        {
+          "y": 2880,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 108
+        },
+        {
+          "y": 3600,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 18
+        },
+        {
+          "y": 4320,
+          "docH": 4152,
+          "items": 448,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_pattern-detector.jpg"
+    },
+    {
+      "route": "/walk-forward",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 15,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#ffffff": 11,
+        "#7a5a17": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 15
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_walk-forward.jpg"
+    },
+    {
+      "route": "/ab-testing",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 28,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#d7ebeb": 1,
+        "#e4ddeb": 1,
+        "#ffffff": 21,
+        "#7a5a17": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 22,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 937,
+          "items": 50,
+          "unmeasured": 50
+        },
+        {
+          "y": 720,
+          "docH": 937,
+          "items": 50,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 937,
+          "items": 50,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ab-testing.jpg"
+    },
+    {
+      "route": "/tca",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 54,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#e7e1ec": 1,
+        "#ffffff": 44,
+        "#e3efe9": 1,
+        "#f8eaeb": 1,
+        "#eceae5": 2,
+        "#ebe6dc": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1136,
+          "items": 57,
+          "unmeasured": 57
+        },
+        {
+          "y": 720,
+          "docH": 1136,
+          "items": 57,
+          "unmeasured": 10
+        },
+        {
+          "y": 1440,
+          "docH": 1136,
+          "items": 57,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_tca.jpg"
+    },
+    {
+      "route": "/leaderboard",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 41,
+      "ground_histogram": {
+        "#f4f2ee": 19,
+        "#ffffff": 19,
+        "#7a5a17": 1,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1023,
+          "items": 41,
+          "unmeasured": 41
+        },
+        {
+          "y": 720,
+          "docH": 1023,
+          "items": 41,
+          "unmeasured": 2
+        },
+        {
+          "y": 1440,
+          "docH": 1023,
+          "items": 41,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_leaderboard.jpg"
+    },
+    {
+      "route": "/signals",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 34,
+      "ground_histogram": {
+        "#f4f2ee": 7,
+        "#7a5a17": 1,
+        "#ffffff": 24,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_signals.jpg"
+    },
+    {
+      "route": "/feed",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 34,
+      "ground_histogram": {
+        "#f4f2ee": 7,
+        "#7a5a17": 1,
+        "#ffffff": 24,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_feed.jpg"
+    },
+    {
+      "route": "/social",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 34,
+      "ground_histogram": {
+        "#f4f2ee": 7,
+        "#7a5a17": 1,
+        "#ffffff": 24,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_social.jpg"
+    },
+    {
+      "route": "/social-feed",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 34,
+      "ground_histogram": {
+        "#f4f2ee": 7,
+        "#7a5a17": 1,
+        "#ffffff": 24,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 948,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_social-feed.jpg"
+    },
+    {
+      "route": "/marketplace",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 92,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#ede8fa": 1,
+        "#7a5a17": 1,
+        "#ffffff": 77,
+        "#f1ede6": 8
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 5,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1045,
+          "items": 97,
+          "unmeasured": 97
+        },
+        {
+          "y": 720,
+          "docH": 1045,
+          "items": 97,
+          "unmeasured": 8
+        },
+        {
+          "y": 1440,
+          "docH": 1045,
+          "items": 97,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_marketplace.jpg"
+    },
+    {
+      "route": "/affiliate",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 28,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#ffffff": 24,
+        "#7a5a17": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 28,
+          "unmeasured": 28
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 28,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 28,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_affiliate.jpg"
+    },
+    {
+      "route": "/research",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 24,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#7f642b": 1,
+        "#ffffff": 18,
+        "#deece5": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 24,
+          "unmeasured": 24
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 24,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 24,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_research.jpg"
+    },
+    {
+      "route": "/teams",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 16,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#f1ece2": 1,
+        "#e3efe9": 1,
+        "#7a5a17": 1,
+        "#ffffff": 10
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 16,
+          "unmeasured": 16
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 16,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 16,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_teams.jpg"
+    },
+    {
+      "route": "/replay",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 25,
+      "ground_histogram": {
+        "#f4f2ee": 10,
+        "#e1edf4": 1,
+        "#ede8fa": 1,
+        "#e3efe9": 1,
+        "#7a5a17": 1,
+        "#ffffff": 10,
+        "#d9e9f1": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 25
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 25,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_replay.jpg"
+    },
+    {
+      "route": "/profile",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 37,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#f1ede6": 1,
+        "#ffffff": 28,
+        "#e1edf4": 1,
+        "#f1ece2": 1,
+        "#e6f0f6": 1,
+        "#f1efea": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 37,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_profile.jpg"
+    },
+    {
+      "route": "/profile/:id",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 12,
+      "ground_histogram": {
+        "#f4f2ee": 2,
+        "#ffffff": 10
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 12
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_profile__id.jpg"
+    },
+    {
+      "route": "/wallet",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 57,
+      "ground_histogram": {
+        "#f4f2ee": 23,
+        "#ffffff": 33,
+        "#147745": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1116,
+          "items": 57,
+          "unmeasured": 57
+        },
+        {
+          "y": 720,
+          "docH": 1116,
+          "items": 57,
+          "unmeasured": 9
+        },
+        {
+          "y": 1440,
+          "docH": 1116,
+          "items": 57,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_wallet.jpg"
+    },
+    {
+      "route": "/sub-accounts",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 31,
+      "ground_histogram": {
+        "#f4f2ee": 10,
+        "#e1edf4": 1,
+        "#7a5a17": 3,
+        "#ffffff": 17
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1215,
+          "items": 31,
+          "unmeasured": 31
+        },
+        {
+          "y": 720,
+          "docH": 1215,
+          "items": 31,
+          "unmeasured": 10
+        },
+        {
+          "y": 1440,
+          "docH": 1215,
+          "items": 31,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_sub-accounts.jpg"
+    },
+    {
+      "route": "/elite",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 50,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#e4ddeb": 1,
+        "#d7ebeb": 1,
+        "#f1ece2": 1,
+        "#ffffff": 41,
+        "#87620e": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 15,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1622,
+          "items": 65,
+          "unmeasured": 65
+        },
+        {
+          "y": 720,
+          "docH": 1622,
+          "items": 65,
+          "unmeasured": 16
+        },
+        {
+          "y": 1440,
+          "docH": 1622,
+          "items": 65,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1622,
+          "items": 65,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_elite.jpg"
+    },
+    {
+      "route": "/checkout",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 58,
+      "ground_histogram": {
+        "#f4f2ee": 14,
+        "#e7e2d7": 6,
+        "#ffffff": 34,
+        "#f4e9da": 3,
+        "#7a5a17": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 923,
+          "items": 58,
+          "unmeasured": 58
+        },
+        {
+          "y": 720,
+          "docH": 923,
+          "items": 58,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 923,
+          "items": 58,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_checkout.jpg"
+    },
+    {
+      "route": "/upgrade",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 172,
+      "ground_histogram": {
+        "#f4f2ee": 34,
+        "#f1efea": 1,
+        "#ffffff": 129,
+        "#dddcda": 1,
+        "#7a5a17": 2,
+        "#7f642b": 3,
+        "#87620e": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 6,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 3308,
+          "items": 172,
+          "unmeasured": 172
+        },
+        {
+          "y": 720,
+          "docH": 3308,
+          "items": 172,
+          "unmeasured": 87
+        },
+        {
+          "y": 1440,
+          "docH": 3308,
+          "items": 172,
+          "unmeasured": 50
+        },
+        {
+          "y": 2160,
+          "docH": 3308,
+          "items": 172,
+          "unmeasured": 27
+        },
+        {
+          "y": 2880,
+          "docH": 3308,
+          "items": 172,
+          "unmeasured": 9
+        },
+        {
+          "y": 3600,
+          "docH": 3308,
+          "items": 172,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_upgrade.jpg"
+    },
+    {
+      "route": "/docs",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 79,
+      "ground_histogram": {
+        "#f4f2ee": 23,
+        "#f1f7f4": 1,
+        "#ffffff": 55
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2448,
+          "items": 79,
+          "unmeasured": 79
+        },
+        {
+          "y": 720,
+          "docH": 2448,
+          "items": 79,
+          "unmeasured": 53
+        },
+        {
+          "y": 1440,
+          "docH": 2448,
+          "items": 79,
+          "unmeasured": 30
+        },
+        {
+          "y": 2160,
+          "docH": 2448,
+          "items": 79,
+          "unmeasured": 2
+        },
+        {
+          "y": 2880,
+          "docH": 2448,
+          "items": 79,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_docs.jpg"
+    },
+    {
+      "route": "/settings",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 5,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#7a5a17": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 5,
+          "unmeasured": 5
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 5,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 5,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_settings.jpg"
+    },
+    {
+      "route": "/2fa-setup",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 21,
+      "ground_histogram": {
+        "#f4f2ee": 11,
+        "#ffffff": 9,
+        "#7a5a17": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 2,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 21
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_2fa-setup.jpg"
+    },
+    {
+      "route": "/notifications",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 26,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#7a5a17": 1,
+        "#e3e3e2": 2,
+        "#e7e2d7": 9,
+        "#ffffff": 10,
+        "#dcd4c4": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 1,
+      "below_live": 1,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 26,
+          "unmeasured": 26
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 26,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 26,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [
+        {
+          "rect": {
+            "x": 335,
+            "y": 166,
+            "w": 54,
+            "h": 36
+          },
+          "text": "Trade",
+          "tag": "button",
+          "cls": "",
+          "chain": [
+            "body.app-shell-active[#f4f2ee]",
+            "div.[#8a6d2f/0.12]",
+            "button.[#7a5a17/0.1]"
+          ],
+          "fg": "#7a5a17",
+          "bg": "#dcd4c4",
+          "size": 11,
+          "weight": 700,
+          "large": false,
+          "ratio": 4.33,
+          "floor": 4.5,
+          "below": true,
+          "disabled": false,
+          "overImage": false,
+          "overCanvas": false
+        }
+      ],
+      "below_all": [
+        {
+          "rect": {
+            "x": 335,
+            "y": 166,
+            "w": 54,
+            "h": 36
+          },
+          "text": "Trade",
+          "tag": "button",
+          "cls": "",
+          "chain": [
+            "body.app-shell-active[#f4f2ee]",
+            "div.[#8a6d2f/0.12]",
+            "button.[#7a5a17/0.1]"
+          ],
+          "fg": "#7a5a17",
+          "bg": "#dcd4c4",
+          "size": 11,
+          "weight": 700,
+          "large": false,
+          "ratio": 4.33,
+          "floor": 4.5,
+          "below": true,
+          "disabled": false,
+          "overImage": false,
+          "overCanvas": false
+        }
+      ],
+      "exempt_examples": [],
+      "screenshot": "_notifications.jpg"
+    },
+    {
+      "route": "/support",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 15,
+      "ground_histogram": {
+        "#f4f2ee": 2,
+        "#7f642b": 1,
+        "#ffffff": 12
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 15
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_support.jpg"
+    },
+    {
+      "route": "/kyc",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 59,
+      "ground_histogram": {
+        "#f4f2ee": 15,
+        "#dcdad5": 1,
+        "#7f642b": 1,
+        "#ffffff": 42
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1772,
+          "items": 59,
+          "unmeasured": 59
+        },
+        {
+          "y": 720,
+          "docH": 1772,
+          "items": 59,
+          "unmeasured": 31
+        },
+        {
+          "y": 1440,
+          "docH": 1772,
+          "items": 59,
+          "unmeasured": 8
+        },
+        {
+          "y": 2160,
+          "docH": 1772,
+          "items": 59,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_kyc.jpg"
+    },
+    {
+      "route": "/chat",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 21,
+      "ground_histogram": {
+        "#f4f2ee": 9,
+        "#ffffff": 10,
+        "#e1edf4": 1,
+        "#ede8fa": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 21
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_chat.jpg"
+    },
+    {
+      "route": "/ai-assistant",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 33,
+      "ground_histogram": {
+        "#0b0d10": 8,
+        "#0a161f": 8,
+        "#161a20": 1,
+        "#101318": 16
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1046,
+          "items": 33,
+          "unmeasured": 33
+        },
+        {
+          "y": 720,
+          "docH": 1046,
+          "items": 33,
+          "unmeasured": 10
+        },
+        {
+          "y": 1440,
+          "docH": 1046,
+          "items": 33,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ai-assistant.jpg"
+    },
+    {
+      "route": "/mobile",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 43,
+      "ground_histogram": {
+        "#f4f2ee": 13,
+        "#e2dbce": 1,
+        "#ffffff": 27,
+        "#1c1c1e": 1,
+        "#0f3460": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1567,
+          "items": 43,
+          "unmeasured": 43
+        },
+        {
+          "y": 720,
+          "docH": 1567,
+          "items": 43,
+          "unmeasured": 18
+        },
+        {
+          "y": 1440,
+          "docH": 1567,
+          "items": 43,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1567,
+          "items": 43,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_mobile.jpg"
+    },
+    {
+      "route": "/academy",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 120,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#eeeeed": 1,
+        "#ffffff": 98,
+        "#efebe3": 15
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1627,
+          "items": 120,
+          "unmeasured": 120
+        },
+        {
+          "y": 720,
+          "docH": 1627,
+          "items": 120,
+          "unmeasured": 50
+        },
+        {
+          "y": 1440,
+          "docH": 1627,
+          "items": 120,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1627,
+          "items": 120,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_academy.jpg"
+    },
+    {
+      "route": "/admin",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 80,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#e7e2d7": 1,
+        "#ffffff": 73,
+        "#e0ede7": 1,
+        "#87620e": 1,
+        "#bfb295": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 1,
+      "below_live": 0,
+      "below_disabled_exempt": 1,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 1,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1628,
+          "items": 80,
+          "unmeasured": 80
+        },
+        {
+          "y": 720,
+          "docH": 1628,
+          "items": 80,
+          "unmeasured": 31
+        },
+        {
+          "y": 1440,
+          "docH": 1628,
+          "items": 80,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1628,
+          "items": 80,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [
+        {
+          "rect": {
+            "x": 858,
+            "y": 1177,
+            "w": 515,
+            "h": 48
+          },
+          "text": "Send to All Users",
+          "tag": "button",
+          "cls": "",
+          "chain": [
+            "body.app-shell-active[#f4f2ee]",
+            "div.[#ffffff]",
+            "button.[#7f642b op0.5]"
+          ],
+          "fg": "#ffffff",
+          "bg": "#bfb295",
+          "size": 12,
+          "weight": 700,
+          "large": false,
+          "ratio": 2.1,
+          "floor": 4.5,
+          "below": true,
+          "disabled": true,
+          "overImage": false,
+          "overCanvas": false
+        }
+      ],
+      "screenshot": "_admin.jpg"
+    },
+    {
+      "route": "/audit",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 268,
+      "ground_histogram": {
+        "#f4f2ee": 205,
+        "#e7e2d7": 1,
+        "#f9eeef": 1,
+        "#e3efe9": 1,
+        "#7a5a17": 1,
+        "#ffffff": 9,
+        "#dcdad5": 50
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 268
+        },
+        {
+          "y": 720,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 180
+        },
+        {
+          "y": 1440,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 105
+        },
+        {
+          "y": 2160,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 30
+        },
+        {
+          "y": 2880,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_audit.jpg"
+    },
+    {
+      "route": "/audit-log",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 268,
+      "ground_histogram": {
+        "#f4f2ee": 205,
+        "#e7e2d7": 1,
+        "#f9eeef": 1,
+        "#e3efe9": 1,
+        "#7a5a17": 1,
+        "#ffffff": 9,
+        "#dcdad5": 50
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 268
+        },
+        {
+          "y": 720,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 180
+        },
+        {
+          "y": 1440,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 105
+        },
+        {
+          "y": 2160,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 30
+        },
+        {
+          "y": 2880,
+          "docH": 2697,
+          "items": 268,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_audit-log.jpg"
+    },
+    {
+      "route": "/backtest",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 37,
+      "ground_histogram": {
+        "#0b0d10": 5,
+        "#2b2519": 1,
+        "#142823": 1,
+        "#161a20": 11,
+        "#786c56": 1,
+        "#101318": 18
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 1,
+      "below_live": 0,
+      "below_disabled_exempt": 1,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 2,
+        "hidden": 8,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 1,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1050,
+          "items": 45,
+          "unmeasured": 45
+        },
+        {
+          "y": 720,
+          "docH": 1050,
+          "items": 45,
+          "unmeasured": 12
+        },
+        {
+          "y": 1440,
+          "docH": 1050,
+          "items": 45,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [
+        {
+          "rect": {
+            "x": 310,
+            "y": 675,
+            "w": 1038,
+            "h": 58
+          },
+          "text": "Generate strategy",
+          "tag": "button",
+          "cls": "",
+          "chain": [
+            "body.app-shell-active[#f4f2ee]",
+            "div.app-shell-scroller[#0b0d10]",
+            "div.[#161a20]",
+            "button.[#d9be8c op0.5]"
+          ],
+          "fg": "#14100a",
+          "bg": "#786c56",
+          "size": 13.5,
+          "weight": 600,
+          "large": false,
+          "ratio": 3.67,
+          "floor": 4.5,
+          "below": true,
+          "disabled": true,
+          "overImage": false,
+          "overCanvas": false
+        }
+      ],
+      "screenshot": "_backtest.jpg"
+    },
+    {
+      "route": "/security",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 36,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#e1edf4": 1,
+        "#ede8fa": 1,
+        "#b52f34": 1,
+        "#ffffff": 28,
+        "#f1efea": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1137,
+          "items": 43,
+          "unmeasured": 43
+        },
+        {
+          "y": 720,
+          "docH": 1137,
+          "items": 43,
+          "unmeasured": 17
+        },
+        {
+          "y": 1440,
+          "docH": 1137,
+          "items": 43,
+          "unmeasured": 6
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_security.jpg"
+    },
+    {
+      "route": "/auto-heal",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 44,
+      "ground_histogram": {
+        "#f4f2ee": 6,
+        "#ffffff": 31,
+        "#e1edf4": 1,
+        "#7f642b": 3,
+        "#f1efea": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 2,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 945,
+          "items": 44,
+          "unmeasured": 44
+        },
+        {
+          "y": 720,
+          "docH": 945,
+          "items": 44,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 945,
+          "items": 44,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_auto-heal.jpg"
+    },
+    {
+      "route": "/observability",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 316,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#e7e2d7": 1,
+        "#7f642b": 1,
+        "#ffffff": 303,
+        "#b52f34": 1,
+        "#ebe6dc": 1,
+        "#f3efe7": 1,
+        "#f8f6f1": 2,
+        "#f1ede6": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 12,
+        "hidden": 160,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2364,
+          "items": 476,
+          "unmeasured": 476
+        },
+        {
+          "y": 720,
+          "docH": 2364,
+          "items": 476,
+          "unmeasured": 263
+        },
+        {
+          "y": 1440,
+          "docH": 2364,
+          "items": 476,
+          "unmeasured": 110
+        },
+        {
+          "y": 2160,
+          "docH": 2364,
+          "items": 476,
+          "unmeasured": 0
+        },
+        {
+          "y": 2880,
+          "docH": 2364,
+          "items": 476,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_observability.jpg"
+    },
+    {
+      "route": "/ml-ops",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 29,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#d9e9f1": 1,
+        "#deece5": 1,
+        "#ffffff": 22
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 29,
+          "unmeasured": 29
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 29,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 29,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ml-ops.jpg"
+    },
+    {
+      "route": "/ai-core",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 107,
+      "ground_histogram": {
+        "#0b0d10": 3,
+        "#161a20": 9,
+        "#1e1d19": 1,
+        "#0f1217": 54,
+        "#101318": 38,
+        "#222220": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 3,
+        "hidden": 9,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2638,
+          "items": 116,
+          "unmeasured": 116
+        },
+        {
+          "y": 720,
+          "docH": 2638,
+          "items": 116,
+          "unmeasured": 66
+        },
+        {
+          "y": 1440,
+          "docH": 2638,
+          "items": 116,
+          "unmeasured": 30
+        },
+        {
+          "y": 2160,
+          "docH": 2638,
+          "items": 116,
+          "unmeasured": 9
+        },
+        {
+          "y": 2880,
+          "docH": 3612,
+          "items": 116,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_ai-core.jpg"
+    },
+    {
+      "route": "/support-console",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 15,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#ffffff": 11
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 15
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 15,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_support-console.jpg"
+    },
+    {
+      "route": "/strategy-builder",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 12,
+      "ground_histogram": {
+        "#0b0d10": 3,
+        "#222133": 1,
+        "#101318": 8
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 12
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_strategy-builder.jpg"
+    },
+    {
+      "route": "/transparency",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 38,
+      "ground_histogram": {
+        "#f4f2ee": 5,
+        "#e7e2d7": 1,
+        "#ffffff": 31,
+        "#7f642b": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 38,
+          "unmeasured": 38
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 38,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 38,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_transparency.jpg"
+    },
+    {
+      "route": "/news",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 21,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#d9e9f1": 1,
+        "#ffffff": 17
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 21
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_news.jpg"
+    },
+    {
+      "route": "/whitelabel",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 21,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#f4f2ec": 1,
+        "#f5f3ee": 1,
+        "#7a5a17": 1,
+        "#ffffff": 15
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 21
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 21,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_whitelabel.jpg"
+    },
+    {
+      "route": "/master-control",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 184,
+      "ground_histogram": {
+        "#f4f2ee": 57,
+        "#ffffff": 124,
+        "#b6b3ac": 1,
+        "#f1ede6": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 2,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 190
+        },
+        {
+          "y": 720,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 118
+        },
+        {
+          "y": 1440,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 52
+        },
+        {
+          "y": 2160,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 3
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_master-control.jpg"
+    },
+    {
+      "route": "/superadmin",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 184,
+      "ground_histogram": {
+        "#f4f2ee": 57,
+        "#ffffff": 124,
+        "#b6b3ac": 1,
+        "#f1ede6": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 2,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 190
+        },
+        {
+          "y": 720,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 118
+        },
+        {
+          "y": 1440,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 52
+        },
+        {
+          "y": 2160,
+          "docH": 2153,
+          "items": 190,
+          "unmeasured": 3
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_superadmin.jpg"
+    },
+    {
+      "route": "/reliability",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 36,
+      "ground_histogram": {
+        "#f4f2ee": 15,
+        "#e2dbce": 1,
+        "#f9eeef": 1,
+        "#ecf4f0": 1,
+        "#ffffff": 15,
+        "#f7e8e9": 1,
+        "#f7f5f2": 1,
+        "#e7e2d7": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 11,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 1,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 37,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_reliability.jpg"
+    },
+    {
+      "route": "/system-reliability",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 136,
+      "ground_histogram": {
+        "#f4f2ee": 14,
+        "#e2dbce": 1,
+        "#f9eeef": 1,
+        "#ecf4f0": 1,
+        "#ffffff": 44,
+        "#eee9dd": 13,
+        "#f1efea": 1,
+        "#e7e2d7": 1,
+        "#deece5": 42,
+        "#e0ede7": 14,
+        "#efebe0": 4
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 29,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 137
+        },
+        {
+          "y": 720,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 44
+        },
+        {
+          "y": 1440,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_system-reliability.jpg"
+    },
+    {
+      "route": "/this-page-does-not-exist",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 10,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#dcd8d0": 1,
+        "#7a5a17": 1,
+        "#e1e7e8": 5
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 6,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 1
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 11,
+          "unmeasured": 11
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 11,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 11,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_this-page-does-not-exist.jpg"
+    },
+    {
+      "route": "/",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 203,
+      "ground_histogram": {
+        "#f4f2ee": 48,
+        "#7f642b": 9,
+        "#fbfaf8": 17,
+        "#f2f0ea": 1,
+        "#ffffff": 109,
+        "#f8f7f5": 13,
+        "#e7f1ec": 1,
+        "#f0ece6": 3,
+        "#f3efe7": 1,
+        "#147745": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 10,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 2,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 1
+      },
+      "bands": 9,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 205
+        },
+        {
+          "y": 720,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 159
+        },
+        {
+          "y": 1440,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 149
+        },
+        {
+          "y": 2160,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 134
+        },
+        {
+          "y": 2880,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 116
+        },
+        {
+          "y": 3600,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 49
+        },
+        {
+          "y": 4320,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 33
+        },
+        {
+          "y": 5040,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 0
+        },
+        {
+          "y": 5760,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_.jpg"
+    },
+    {
+      "route": "/landing",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 203,
+      "ground_histogram": {
+        "#f4f2ee": 48,
+        "#7f642b": 9,
+        "#fbfaf8": 17,
+        "#f2f0ea": 1,
+        "#ffffff": 109,
+        "#f8f7f5": 13,
+        "#e7f1ec": 1,
+        "#f0ece6": 3,
+        "#f3efe7": 1,
+        "#147745": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 10,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 1
+      },
+      "bands": 9,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 205
+        },
+        {
+          "y": 720,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 159
+        },
+        {
+          "y": 1440,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 149
+        },
+        {
+          "y": 2160,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 134
+        },
+        {
+          "y": 2880,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 116
+        },
+        {
+          "y": 3600,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 49
+        },
+        {
+          "y": 4320,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 33
+        },
+        {
+          "y": 5040,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 0
+        },
+        {
+          "y": 5760,
+          "docH": 5144,
+          "items": 205,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_landing.jpg"
+    },
+    {
+      "route": "/login",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 17,
+      "ground_histogram": {
+        "#fefdfd": 14,
+        "#ffffff": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 4,
+        "hidden": 2,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 19
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_login.jpg"
+    },
+    {
+      "route": "/register",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 16,
+      "ground_histogram": {
+        "#fefdfd": 13,
+        "#ffffff": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 7,
+        "hidden": 3,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 19
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 19,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_register.jpg"
+    },
+    {
+      "route": "/forgot-password",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 10,
+      "ground_histogram": {
+        "#ffffff": 10
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 4,
+        "hidden": 2,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 12
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 12,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_forgot-password.jpg"
+    },
+    {
+      "route": "/reset-password",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 8,
+      "ground_histogram": {
+        "#ffffff": 8
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 4,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 9,
+          "unmeasured": 9
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 9,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 9,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_reset-password.jpg"
+    },
+    {
+      "route": "/onboarding",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 16,
+      "ground_histogram": {
+        "#f4f2ee": 4,
+        "#ffffff": 11,
+        "#c8b894": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 1,
+      "below_live": 0,
+      "below_disabled_exempt": 1,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 4,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 2,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 17,
+          "unmeasured": 17
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 17,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 17,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [
+        {
+          "rect": {
+            "x": 885,
+            "y": 700,
+            "w": 92,
+            "h": 40
+          },
+          "text": "Next ›",
+          "tag": "button",
+          "cls": "",
+          "chain": [
+            "body.[#f4f2ee]",
+            "div.[#f4f2ee]",
+            "button.[#87620e op0.4]"
+          ],
+          "fg": "#fdf7ea",
+          "bg": "#c8b894",
+          "size": 13,
+          "weight": 700,
+          "large": false,
+          "ratio": 1.82,
+          "floor": 4.5,
+          "below": true,
+          "disabled": true,
+          "overImage": false,
+          "overCanvas": false
+        }
+      ],
+      "screenshot": "_onboarding.jpg"
+    },
+    {
+      "route": "/pricing",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 175,
+      "ground_histogram": {
+        "#f4f2ee": 34,
+        "#f1efea": 1,
+        "#ffffff": 132,
+        "#dddcda": 1,
+        "#7a5a17": 2,
+        "#7f642b": 3,
+        "#87620e": 2
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 5,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2416,
+          "items": 176,
+          "unmeasured": 176
+        },
+        {
+          "y": 720,
+          "docH": 2416,
+          "items": 176,
+          "unmeasured": 60
+        },
+        {
+          "y": 1440,
+          "docH": 2416,
+          "items": 176,
+          "unmeasured": 24
+        },
+        {
+          "y": 2160,
+          "docH": 2416,
+          "items": 176,
+          "unmeasured": 0
+        },
+        {
+          "y": 2880,
+          "docH": 2416,
+          "items": 176,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_pricing.jpg"
+    },
+    {
+      "route": "/terms",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 44,
+      "ground_histogram": {
+        "#ffffff": 44
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 6,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2928,
+          "items": 44,
+          "unmeasured": 44
+        },
+        {
+          "y": 720,
+          "docH": 2928,
+          "items": 44,
+          "unmeasured": 32
+        },
+        {
+          "y": 1440,
+          "docH": 2928,
+          "items": 44,
+          "unmeasured": 23
+        },
+        {
+          "y": 2160,
+          "docH": 2928,
+          "items": 44,
+          "unmeasured": 13
+        },
+        {
+          "y": 2880,
+          "docH": 2928,
+          "items": 44,
+          "unmeasured": 0
+        },
+        {
+          "y": 3600,
+          "docH": 2928,
+          "items": 44,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_terms.jpg"
+    },
+    {
+      "route": "/risk-disclosure",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 37,
+      "ground_histogram": {
+        "#ffffff": 34,
+        "#f9eeef": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2689,
+          "items": 37,
+          "unmeasured": 37
+        },
+        {
+          "y": 720,
+          "docH": 2689,
+          "items": 37,
+          "unmeasured": 27
+        },
+        {
+          "y": 1440,
+          "docH": 2689,
+          "items": 37,
+          "unmeasured": 18
+        },
+        {
+          "y": 2160,
+          "docH": 2689,
+          "items": 37,
+          "unmeasured": 9
+        },
+        {
+          "y": 2880,
+          "docH": 2689,
+          "items": 37,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_risk-disclosure.jpg"
+    },
+    {
+      "route": "/privacy",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 120,
+      "ground_histogram": {
+        "#ffffff": 119,
+        "#e6f0f6": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 4,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 7,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 121
+        },
+        {
+          "y": 720,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 89
+        },
+        {
+          "y": 1440,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 63
+        },
+        {
+          "y": 2160,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 33
+        },
+        {
+          "y": 2880,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 13
+        },
+        {
+          "y": 3600,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 0
+        },
+        {
+          "y": 4320,
+          "docH": 3722,
+          "items": 121,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_privacy.jpg"
+    }
+  ],
+  "finishedAt": "2026-10-14T15:39:52.894Z"
+}

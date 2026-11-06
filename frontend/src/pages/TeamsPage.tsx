@@ -59,12 +59,12 @@ interface TeamPerformance {
 
 /** Fallback for an unrecognised role, named so it is not itself an index
     access (audit #38). Value unchanged — same as `viewer`. */
-const ROLE_COLORS_DEFAULT = { bg: '#64748b22', color: 'var(--text-dim)' };
+const ROLE_COLORS_DEFAULT = { bg: 'rgb(var(--border-strong-rgb) / 0.13)', color: 'var(--text-dim)' };
 
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
-  owner:   { bg: '#f59e0b22', color: 'var(--warn)' },
-  manager: { bg: '#8b5cf622', color: 'var(--accent)' },
-  trader:  { bg: '#3b82f622', color: 'var(--link)' },
+  owner:   { bg: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', color: 'var(--warn)' },
+  manager: { bg: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', color: 'var(--accent)' },
+  trader:  { bg: 'color-mix(in srgb, var(--info) 13%, var(--surface))', color: 'var(--link)' },
   viewer:  ROLE_COLORS_DEFAULT,
 };
 
@@ -153,7 +153,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
             style={{ padding: '8px 16px', background: 'none', border: 'none', cursor: 'pointer',
               fontSize: 'var(--fs-body)', fontWeight: tab === t ? 600 : 400,
               color: tab === t ? 'var(--accent)' : 'var(--text-muted)',
-              borderBottom: tab === t ? '2px solid #8b5cf6' : '2px solid transparent',
+              borderBottom: tab === t ? '2px solid var(--accent)' : '2px solid transparent',
               textTransform: 'capitalize' }}>
             {t}
           </button>
@@ -178,7 +178,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                   <option value="viewer">Viewer</option>
                 </select>
                 <button onClick={() => inviteMut.mutate()} disabled={!inviteEmail.trim() || inviteMut.isPending}
-                  style={{ padding: '8px 14px', background: 'var(--accent)', color: '#fff', border: 'none',
+                  style={{ padding: '8px 14px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!inviteEmail.trim() || inviteMut.isPending) ? 0.5 : 1 }}>
                   Invite
@@ -220,8 +220,8 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                 </div>
                 {isOwner && m.role !== 'owner' && (
                   <button onClick={() => removeMut.mutate(m.user_id)}
-                    style={{ padding: '4px 8px', background: '#ef444422', color: 'var(--loss)',
-                      border: '1px solid #ef444444', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                    style={{ padding: '4px 8px', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)',
+                      border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                     Remove
                   </button>
                 )}
@@ -235,7 +235,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
             <StatCard label="Total P&L" value={`$${fmtPrice(perf.total_pnl)}`}
-              color={(perf.total_pnl ?? 0) >= 0 ? '#22c55e' : '#ef4444'} />
+              color={(perf.total_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)'} />
             <StatCard label="Win Rate" value={Number.isFinite(perf.win_rate) ? `${(perf.win_rate * 100).toFixed(1)}%` : '—'} />
             <StatCard label="Total Trades" value={(perf.total_trades ?? 0).toString()} />
             <StatCard label="Sharpe" value={fmtRatio(perf.sharpe)} />
@@ -304,15 +304,15 @@ const TeamsPage: React.FC = () => {
       subtitle="Collaborative trading with shared strategies and P&L — enterprise tier"
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.12)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           <button onClick={() => navigate('/copy-trading')}
-            style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Repeat size="1em" aria-hidden /> Copy Trading
           </button>
           <button onClick={() => setShowCreate(s => !s)}
-            style={{ padding: '9px 18px', background: 'var(--link)', color: '#fff', border: 'none',
+            style={{ padding: '9px 18px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             + New Team
           </button>
@@ -323,7 +323,7 @@ const TeamsPage: React.FC = () => {
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: 'var(--raised)', border: '1px solid #06b6d444', borderRadius: 12,
+        <div style={{ background: 'var(--raised)', border: '1px solid color-mix(in srgb, var(--info) 27%, transparent)', borderRadius: 12,
           padding: 20, marginBottom: 20 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -336,7 +336,7 @@ const TeamsPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={!newName.trim() || createMut.isPending}
-              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: (!newName.trim() || createMut.isPending) ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create'}
@@ -371,14 +371,19 @@ const TeamsPage: React.FC = () => {
             {teams.map(t => (
               <div key={t.team_id} onClick={() => setSelected(t)}
                 style={{
-                  background: selected?.team_id === t.team_id ? '#0c2340' : 'var(--raised)',
+                  background: selected?.team_id === t.team_id ? 'color-mix(in srgb, var(--accent) 12%, var(--surface))' : 'var(--raised)',
                   border: `1px solid ${selected?.team_id === t.team_id ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{t.name}</span>
+                  {/* status chip: the ink and its fill are the same role, so the fill is
+                      pinned to a surface (F-111) — a veil of the ink's own colour lets the
+                      page ground lighten it, and 0.13 measured under AA on --bg */}
                   <span style={{ fontSize: 'var(--fs-label)', color: t.status === 'active' ? 'var(--gain)' : 'var(--loss)',
-                    background: t.status === 'active' ? '#22c55e22' : '#ef444422',
+                    background: t.status === 'active'
+                      ? 'color-mix(in srgb, var(--gain) 13%, var(--surface))'
+                      : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
                     padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                     {t.status}
                   </span>

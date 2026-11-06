@@ -304,6 +304,32 @@ def test_verify_model_still_refuses_a_non_active_state(two_versions, monkeypatch
 
 
 def test_verify_model_passes_on_the_shipped_registry_unchanged():
-    """The shipped registry has bar counts, so live validation refuses it."""
+    """The committed bundle proves identity, and cannot certify live outcomes.
+
+    This test measures the tree as committed, so the assertions below name the
+    committed shape instead of whichever symptom a half-written sidecar would
+    produce. It previously asserted that live validation refused with
+    ``model_sha256`` in the text — which is only true while the shipped
+    ``advanced_oos_meta.json`` is *missing* its digest field, i.e. the test
+    passed only on a damaged bundle and failed on the committed one. Measured
+    both ways: sidecar digest removed → that assertion passes; committed tree →
+    live validation refuses because the artifact-bound trade ledger is absent,
+    which is the refusal that actually describes this bundle.
+    """
+    from ml.artifact_provenance import sidecar_digest
+
+    sidecar = json.loads(Path(verify_model._META).read_text())
+    recorded, why = sidecar_digest(sidecar)
+    assert recorded is not None, f"the shipped sidecar records no artifact digest: {why}"
+
+    ledger = Path(verify_model._META).parent / "trade_evidence.json"
+    assert not ledger.exists(), (
+        f"{ledger} is committed. This test asserts the bundle that ships without a "
+        "trade ledger; adding one changes what live validation refuses, so update "
+        "this test deliberately rather than letting it measure a stray file."
+    )
+
     assert verify_model.verify(ci_quarantine=True) == []
-    assert any("model_sha256" in refusal for refusal in verify_model.verify())
+    refusals = verify_model.verify()
+    assert refusals, "live validation accepted a bundle with no artifact-bound trade ledger"
+    assert any("trade_evidence.json" in refusal for refusal in refusals), refusals

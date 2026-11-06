@@ -63,9 +63,7 @@ def _encode_value(key: str, value: Any) -> str:
         return serialized
     fernet = _fernet()
     if fernet is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage"
-        )
+        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
     return json.dumps(fernet.encrypt(serialized.encode()).decode())
 
 

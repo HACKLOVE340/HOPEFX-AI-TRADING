@@ -1,0 +1,1828 @@
+{
+  "generated_from": "audit-2026-10/spec/DISPLAY-PLAN.md",
+  "generated_by": "scripts/build_panel_registry.py",
+  "schema": 1,
+  "panel_count": 64,
+  "panel_ids": [
+    "pod-strip-pinned",
+    "performance-panel",
+    "risk-panel",
+    "attribution-panel",
+    "correlation-co-movement-panel",
+    "execution-quality-panel",
+    "research-queue-panel",
+    "transport-bar",
+    "chart-pane",
+    "strategy-session-panel",
+    "session-blotter",
+    "regime-panel",
+    "stress-panel",
+    "buy-and-sell-side-by-side",
+    "depth-ladder",
+    "order-flow-panels",
+    "time-sales",
+    "pre-trade-risk-strip",
+    "working-orders-panel",
+    "blotter-grid",
+    "position-detail-the-existing-orphan-page",
+    "cash-balances-panel",
+    "sub-account-allocation-panel",
+    "audit-trail-panel",
+    "control-bands-table",
+    "var-cvar-panel",
+    "stress-panel--portfolio",
+    "attribution-panel--portfolio",
+    "liquidity-panel",
+    "rebalance-panel",
+    "multi-pane-workspace",
+    "instrument-context-strip",
+    "sentiment-panel",
+    "economic-calendar-strip",
+    "screener-panel",
+    "strategy-registry",
+    "backtest-runner",
+    "model-registry-panel",
+    "experiment-panel",
+    "anomaly-panel",
+    "time-range-variables-bar",
+    "service-health-matrix",
+    "incident-timeline",
+    "data-quality-panel",
+    "approval-change-panel",
+    "platform-control-panel",
+    "kyc-user-review-queue",
+    "risk-control-administration",
+    "feature-flag-panel",
+    "broadcast-communications-panel",
+    "signal-stream",
+    "signal-performance-panel",
+    "copy-trading-panel",
+    "leaderboard-panel",
+    "obligation-strip",
+    "session-device-register",
+    "api-key-panel",
+    "notification-panel",
+    "data-export-panel",
+    "mobile-panel-replaces-the-marketing-copy",
+    "header-strip-pinned",
+    "stat-tiles-comparative",
+    "open-risk-panel",
+    "activity-panel"
+  ],
+  "panels": [
+    {
+      "title": "Pod strip (pinned)",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "Period P&L, MTD/YTD, realised vs unrealised, VaR 95 %, worst stress loss, open exceptions, data freshness.",
+      "controls": "Time-range control (1D/1W/1M/YTD/custom), benchmark selector, currency toggle.",
+      "drill_down": "Click any tile → the contributing trades/positions list, filtered, in place.",
+      "endpoints": [
+        "/api/performance/summary",
+        "/api/portfolio/risk/factor-report",
+        "/api/portfolio/rebalancer/status"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'strip' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "pod-strip-pinned"
+    },
+    {
+      "title": "Performance panel",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "Equity curve with drawdown ribbon, period table (day/week/month), rolling 30-day Sharpe, best/worst contribution.",
+      "controls": "Range brush, overlay benchmark, log/linear axis, export PNG/CSV.",
+      "drill_down": "Brush a period → the trades in that period, in place.",
+      "endpoints": [
+        "/api/performance/account/equity-curve",
+        "/api/pnl/drawdown-curve",
+        "/api/performance/account/weekly"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'form' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "performance-panel"
+    },
+    {
+      "title": "Risk panel",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "VaR (3 methods) vs CVaR, utilisation against the eight configurable control bands (single-name, sector, top-5, cash, VaR, ES, days-to-liquidate, worst stress), breach history.",
+      "controls": "Band editor with warning/critical thresholds, scenario picker, backtest window.",
+      "drill_down": "Click a band → the positions driving it; click a breach → the event log rows.",
+      "endpoints": [
+        "/api/admin/risk-settings",
+        "/api/portfolio/risk/factor-report",
+        "/api/portfolio/factor/var"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'history' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "risk-panel"
+    },
+    {
+      "title": "Attribution panel",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "P&L stacked by strategy/desk/symbol, factor attribution, net vs gross, cost drag.",
+      "controls": "Group-by selector (strategy, symbol, venue, hour-of-day), contribution vs absolute toggle.",
+      "drill_down": "Click a bar → its trades; click a factor → the exposure that produced it.",
+      "endpoints": [
+        "/api/portfolio/factor/attribute",
+        "/api/portfolio/factor/exposures",
+        "/api/tca/stats"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "attribution-panel"
+    },
+    {
+      "title": "Correlation / co-movement panel",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "Correlation matrix with hierarchical clustering, rolling correlation of the top pairs, diversification benefit.",
+      "controls": "Window selector (30/90/250 d), asset-class filter, \"show only > 0.7\" quick filter.",
+      "drill_down": "Click a cell → the two instruments' overlayed series and the position that links them.",
+      "endpoints": [
+        "/api/analysis/correlation",
+        "/api/advanced/correlation",
+        "/api/portfolio/allocator/correlation"
+      ],
+      "type": "matrix",
+      "type_basis": "keyword 'matrix' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "correlation-co-movement-panel"
+    },
+    {
+      "title": "Execution quality panel",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "Slippage distribution vs arrival price, per-venue fill ratios, latency percentiles, rejected-order reasons.",
+      "controls": "Venue filter, side filter, session filter, saved views.",
+      "drill_down": "Click a bar → the order in the blotter, in place.",
+      "endpoints": [
+        "/api/transparency/executions",
+        "/api/tca/stats",
+        "/api/tca/alerts"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'tiles' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "execution-quality-panel"
+    },
+    {
+      "title": "Research queue panel",
+      "page": "/analytics",
+      "routes": [
+        "/analytics"
+      ],
+      "page_class": "The analysis hub (`/analytics`) — the page the brief calls out",
+      "purpose": "Candidate strategies with walk-forward / Monte-Carlo status, promotion gates, last model card, drift alarms.",
+      "controls": "Run/pause a study, open the report, promote/demote (with an explicit confirmation step).",
+      "drill_down": "Click a row → that study's full report on this page, not a redirect.",
+      "endpoints": [
+        "/api/backtesting/multi-symbol/latest",
+        "/api/ml/model-card",
+        "/api/ml/model-drift",
+        "/api/strategies/dynamic/health"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'queue' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "research-queue-panel"
+    },
+    {
+      "title": "Transport bar",
+      "page": "/replay",
+      "routes": [
+        "/replay"
+      ],
+      "page_class": "Replay (`/replay`) — a session controller, not a signpost",
+      "purpose": "Play/pause, 1×/2×/5×/10× speed, step-one-bar, jump-to-timestamp, session clock and progress.",
+      "controls": "Keyboard: space = play/pause, ←/→ = step, `[`/`]` = speed. Never binds Enter to a destructive action.",
+      "drill_down": "—",
+      "endpoints": [
+        "/api/replay/sessions/:id/play",
+        "/api/replay/sessions/:id/pause",
+        "/api/replay/sessions/:id/resume",
+        "/api/replay/sessions/:id/speed",
+        "/api/replay/sessions/:id/stop"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "transport-bar"
+    },
+    {
+      "title": "Chart pane",
+      "page": "/replay",
+      "routes": [
+        "/replay"
+      ],
+      "page_class": "Replay (`/replay`) — a session controller, not a signpost",
+      "purpose": "The replayed instrument at the session clock, with the strategy's trades and signals marked on the bars.",
+      "controls": "Symbol/timeframe switch, indicator overlay picker, drawing tools, \"follow clock\" lock.",
+      "drill_down": "Click a marker → that trade's detail drawer.",
+      "endpoints": [
+        "/api/trading/ohlcv/{symbol}",
+        "/api/replay/sessions/:id/summary"
+      ],
+      "type": "chart",
+      "type_basis": "keyword 'chart' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "chart-pane"
+    },
+    {
+      "title": "Strategy / session panel",
+      "page": "/replay",
+      "routes": [
+        "/replay"
+      ],
+      "page_class": "Replay (`/replay`) — a session controller, not a signpost",
+      "purpose": "Which strategy is being replayed, its parameters, the current position, running P&L for the session.",
+      "controls": "Parameter editor, save/load parameter sets, clone a session.",
+      "drill_down": "Click a parameter → its definition and the last change.",
+      "endpoints": [
+        "/api/strategies/dynamic/list",
+        "/api/strategies/dynamic/versions",
+        "/api/replay/sessions/:id/summary"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "strategy-session-panel"
+    },
+    {
+      "title": "Session blotter",
+      "page": "/replay",
+      "routes": [
+        "/replay"
+      ],
+      "page_class": "Replay (`/replay`) — a session controller, not a signpost",
+      "purpose": "Every simulated fill with time, side, qty, price, slippage vs the replayed book, running equity.",
+      "controls": "Column configuration, filter by side, sort, CSV export, saved views.",
+      "drill_down": "Click a row → the fill's full context (book snapshot at that clock).",
+      "endpoints": [
+        "/api/replay/sessions/:id/orders",
+        "/api/orders/advanced/:id"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'blotter' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "session-blotter"
+    },
+    {
+      "title": "Regime panel",
+      "page": "/replay",
+      "routes": [
+        "/replay"
+      ],
+      "page_class": "Replay (`/replay`) — a session controller, not a signpost",
+      "purpose": "The market regime the replay is passing through (trend/range/vol bucket) with the strategy's behaviour per regime.",
+      "controls": "Regime definition toggle, colour-blind-safe palette.",
+      "drill_down": "Click a regime band → the trades taken inside it.",
+      "endpoints": [
+        "/api/replay/regimes",
+        "/api/trading/regime"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "regime-panel"
+    },
+    {
+      "title": "Stress panel",
+      "page": "/replay",
+      "routes": [
+        "/replay"
+      ],
+      "page_class": "Replay (`/replay`) — a session controller, not a signpost",
+      "purpose": "Historical stress windows replayed against the current parameter set: worst path, time-to-recovery, max drawdown.",
+      "controls": "Scenario picker, run/pause, compare two runs side by side.",
+      "drill_down": "Click a scenario → its equity path on the chart pane.",
+      "endpoints": [
+        "/api/replay/stress",
+        "/api/replay/stress/:id"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "stress-panel"
+    },
+    {
+      "title": "Buy and sell, side by side",
+      "page": "/terminal",
+      "routes": [
+        "/terminal",
+        "/trade"
+      ],
+      "page_class": "Order entry (`/terminal`, `/trade`) — two surfaces, one book",
+      "purpose": "Two full tickets — not a toggle — each with qty, price, TIF, reduce-only, post-only and the resulting margin/risk impact.",
+      "controls": "Quick qty (1R, 2R, % of equity), price ±tick, hotkeys per side, explicit arming for any one-click send.",
+      "drill_down": "—",
+      "endpoints": [
+        "/api/orders/advanced/stop-limit",
+        "/api/orders/advanced/trailing-stop",
+        "/api/orders/advanced/oco",
+        "/api/orders/advanced/active",
+        "/api/orders/advanced/health"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'ticket' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "buy-and-sell-side-by-side"
+    },
+    {
+      "title": "Depth ladder",
+      "page": "/terminal",
+      "routes": [
+        "/terminal",
+        "/trade"
+      ],
+      "page_class": "Order entry (`/terminal`, `/trade`) — two surfaces, one book",
+      "purpose": "Price / size / aggregate, imbalance shading, click-to-trade with the ticket price filled in.",
+      "controls": "Tick aggregation, one-click arm, colour-blind-safe imbalance shading (never colour alone).",
+      "drill_down": "Click a level → the order-flow profile at that price.",
+      "endpoints": [
+        "/api/dom",
+        "/api/dom/:id/visualization",
+        "/api/dom/:id/imbalance"
+      ],
+      "type": "ladder",
+      "type_basis": "keyword 'depth ladder' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "depth-ladder"
+    },
+    {
+      "title": "Order-flow panels",
+      "page": "/terminal",
+      "routes": [
+        "/terminal",
+        "/trade"
+      ],
+      "page_class": "Order entry (`/terminal`, `/trade`) — two surfaces, one book",
+      "purpose": "Footprint per bar, cumulative delta, large-print markers, velocity.",
+      "controls": "Bar size, session filter, threshold for \"large\".",
+      "drill_down": "Click a footprint cell → the prints inside it.",
+      "endpoints": [
+        "/api/orderflow/:id/footprint",
+        "/api/orderflow/:id/delta",
+        "/api/orderflow/:id/levels",
+        "/api/orderflow/stats"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "order-flow-panels"
+    },
+    {
+      "title": "Time & sales",
+      "page": "/terminal",
+      "routes": [
+        "/terminal",
+        "/trade"
+      ],
+      "page_class": "Order entry (`/terminal`, `/trade`) — two surfaces, one book",
+      "purpose": "Tape with aggressor colouring, size histogram, large-print highlights, velocity metrics.",
+      "controls": "Filter by size, freeze/pause, sound-off default.",
+      "drill_down": "Click a print → that order in the blotter (when identifiable).",
+      "endpoints": [
+        "/api/timesales/:id/recent",
+        "/api/timesales/:id/aggressor",
+        "/api/timesales/:id/large",
+        "/api/timesales/:id/velocity"
+      ],
+      "type": "tape",
+      "type_basis": "keyword 'time & sales' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "time-sales"
+    },
+    {
+      "title": "Pre-trade risk strip",
+      "page": "/terminal",
+      "routes": [
+        "/terminal",
+        "/trade"
+      ],
+      "page_class": "Order entry (`/terminal`, `/trade`) — two surfaces, one book",
+      "purpose": "Post-trade exposure, margin after the order, limit utilisation against the control bands, kill-switch state.",
+      "controls": "What-if qty, scenario stress of the pending order.",
+      "drill_down": "Click a band → the positions that use it.",
+      "endpoints": [
+        "/api/risk/live-price/:symbol",
+        "/api/admin/risk-settings",
+        "/api/portfolio/risk/factor-report"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'strip' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "pre-trade-risk-strip"
+    },
+    {
+      "title": "Working orders panel",
+      "page": "/terminal",
+      "routes": [
+        "/terminal",
+        "/trade"
+      ],
+      "page_class": "Order entry (`/terminal`, `/trade`) — two surfaces, one book",
+      "purpose": "Open orders with % filled, remaining, age, modify/cancel in place, bulk cancel with confirmation.",
+      "controls": "Saved filters, column config, drag-to-reprice.",
+      "drill_down": "Click an order → its full lifecycle and audit trail.",
+      "endpoints": [
+        "/api/trading/orders",
+        "/api/orders/advanced/active",
+        "/api/orders/advanced/:id"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "working-orders-panel"
+    },
+    {
+      "title": "Blotter grid",
+      "page": "/orders",
+      "routes": [
+        "/orders",
+        "/positions/:id",
+        "/wallet"
+      ],
+      "page_class": "Blotter (`/orders`, `/positions/:id`, `/wallet`) — the record the platform cannot currently reach",
+      "purpose": "Clock time, symbol, side, type, qty, limit, filled, avg price, venue, TIF, reduce-only, status, strategy/PM attribution, slippage.",
+      "controls": "Column configuration with named saved views, filter-group-sort, bulk actions, CSV/Excel export.",
+      "drill_down": "**Row → `/positions/:id` / order detail, in place** (drawer) and by deep link.",
+      "endpoints": [
+        "/api/trading/orders",
+        "/api/orders/advanced/:id",
+        "/api/trades",
+        "/api/billing/transactions"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'blotter' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "blotter-grid"
+    },
+    {
+      "title": "Position detail (the existing orphan page)",
+      "page": "/orders",
+      "routes": [
+        "/orders",
+        "/positions/:id",
+        "/wallet"
+      ],
+      "page_class": "Blotter (`/orders`, `/positions/:id`, `/wallet`) — the record the platform cannot currently reach",
+      "purpose": "Open/closed legs, average price, margin, liquidation distance, related orders, realised vs unrealised split, lifecycle timeline.",
+      "controls": "Partial close, amend stop/target, scale in/out — each with the risk delta shown before confirmation.",
+      "drill_down": "Links to the instrument's own page and the strategy that opened it.",
+      "endpoints": [
+        "/api/trading/positions/{position_id}",
+        "/api/portfolio/summary",
+        "/api/orders/advanced/oco"
+      ],
+      "type": "timeline",
+      "type_basis": "keyword 'timeline' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "position-detail-the-existing-orphan-page"
+    },
+    {
+      "title": "Cash & balances panel",
+      "page": "/orders",
+      "routes": [
+        "/orders",
+        "/positions/:id",
+        "/wallet"
+      ],
+      "page_class": "Blotter (`/orders`, `/positions/:id`, `/wallet`) — the record the platform cannot currently reach",
+      "purpose": "Balance, equity, margin used/free, per-currency lines, unsettled items, fee accruals.",
+      "controls": "Currency filter, deposit/withdraw entry points (simulated in this build), reconciliation view.",
+      "drill_down": "Click a line → its transaction list.",
+      "endpoints": [
+        "/api/trading/balance",
+        "/api/billing/transactions",
+        "/api/accounts/sub-accounts"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "cash-balances-panel"
+    },
+    {
+      "title": "Sub-account / allocation panel",
+      "page": "/orders",
+      "routes": [
+        "/orders",
+        "/positions/:id",
+        "/wallet"
+      ],
+      "page_class": "Blotter (`/orders`, `/positions/:id`, `/wallet`) — the record the platform cannot currently reach",
+      "purpose": "Sub-accounts with weights, transfers between them, per-book performance.",
+      "controls": "Create/transfer (with explicit confirmation), allocation table editor.",
+      "drill_down": "Click a sub-account → its own blotter view.",
+      "endpoints": [
+        "/api/accounts/sub-accounts",
+        "/api/accounts/sub-accounts/:id/transfer"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'form' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "sub-account-allocation-panel"
+    },
+    {
+      "title": "Audit trail panel",
+      "page": "/orders",
+      "routes": [
+        "/orders",
+        "/positions/:id",
+        "/wallet"
+      ],
+      "page_class": "Blotter (`/orders`, `/positions/:id`, `/wallet`) — the record the platform cannot currently reach",
+      "purpose": "Who changed what and when: order amendments, cancels, parameter changes, kill-switch events.",
+      "controls": "Filter by actor/entity/time, export for compliance.",
+      "drill_down": "Click an entry → the before/after state.",
+      "endpoints": [
+        "/api/superadmin/audit",
+        "/api/admin/audit-log"
+      ],
+      "type": "timeline",
+      "type_basis": "keyword 'audit trail' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "audit-trail-panel"
+    },
+    {
+      "title": "Control bands table",
+      "page": "/portfolio",
+      "routes": [
+        "/portfolio",
+        "/performance",
+        "/pnl",
+        "/risk-calculator",
+        "/correlation"
+      ],
+      "page_class": "Portfolio & risk (`/portfolio`, `/performance`, `/pnl`, `/risk-calculator`, `/correlation`, `/analytics`)",
+      "purpose": "Eight configurable controls (single-name 8/10 %, sector 20/25 %, top-5 30/35 %, cash 5/10 %, VaR 2.0/2.5 %, ES 2.5/3.5 %, days-to-liquidate 1/3, worst stress 7/10 %) with live utilisation, green/amber/red.",
+      "controls": "Threshold editor (with an audit entry), per-book overrides, alert routing.",
+      "drill_down": "Click a band → the positions driving the breach and the trades that caused it.",
+      "endpoints": [
+        "/api/admin/risk-settings",
+        "/api/portfolio/risk/factor-report",
+        "/api/admin/risk-settings"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'table' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "control-bands-table"
+    },
+    {
+      "title": "VaR / CVaR panel",
+      "page": "/portfolio",
+      "routes": [
+        "/portfolio",
+        "/performance",
+        "/pnl",
+        "/risk-calculator",
+        "/correlation"
+      ],
+      "page_class": "Portfolio & risk (`/portfolio`, `/performance`, `/pnl`, `/risk-calculator`, `/correlation`, `/analytics`)",
+      "purpose": "VaR by three methods, CVaR, rolling VaR, backtest traffic-light (Kupiec POF), exceedance chart.",
+      "controls": "Confidence and horizon controls, method comparison, backtest window.",
+      "drill_down": "Click an exceedance → the day's positions and P&L decomposition.",
+      "endpoints": [
+        "/api/portfolio/factor/var",
+        "/api/risk/metrics",
+        "/api/superadmin/reliability/metrics"
+      ],
+      "type": "chart",
+      "type_basis": "keyword 'chart' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "var-cvar-panel"
+    },
+    {
+      "title": "Stress panel",
+      "page": "/portfolio",
+      "routes": [
+        "/portfolio",
+        "/performance",
+        "/pnl",
+        "/risk-calculator",
+        "/correlation"
+      ],
+      "page_class": "Portfolio & risk (`/portfolio`, `/performance`, `/pnl`, `/risk-calculator`, `/correlation`, `/analytics`)",
+      "purpose": "Scenario grid (rate shock, vol shock, correlation→1, gap risk) with loss per book and per day.",
+      "controls": "Scenario editor, run, save, compare with today's book.",
+      "drill_down": "Click a scenario → the worst-contributing positions.",
+      "endpoints": [
+        "/api/portfolio/risk/factor-report",
+        "/api/replay/stress"
+      ],
+      "type": "matrix",
+      "type_basis": "keyword 'correlation' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "stress-panel--portfolio"
+    },
+    {
+      "title": "Attribution panel",
+      "page": "/portfolio",
+      "routes": [
+        "/portfolio",
+        "/performance",
+        "/pnl",
+        "/risk-calculator",
+        "/correlation"
+      ],
+      "page_class": "Portfolio & risk (`/portfolio`, `/performance`, `/pnl`, `/risk-calculator`, `/correlation`, `/analytics`)",
+      "purpose": "Return decomposition by factor, sector, instrument, and by strategy vs implementation (gross/net/costs).",
+      "controls": "Group-by, period, benchmark-relative toggle.",
+      "drill_down": "Click a contributor → its trade list.",
+      "endpoints": [
+        "/api/portfolio/factor/attribute",
+        "/api/portfolio/factor/exposures"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "attribution-panel--portfolio"
+    },
+    {
+      "title": "Liquidity panel",
+      "page": "/portfolio",
+      "routes": [
+        "/portfolio",
+        "/performance",
+        "/pnl",
+        "/risk-calculator",
+        "/correlation"
+      ],
+      "page_class": "Portfolio & risk (`/portfolio`, `/performance`, `/pnl`, `/risk-calculator`, `/correlation`, `/analytics`)",
+      "purpose": "Days-to-liquidate per name (position ÷ ADV), concentration by venue, open-order coverage of the book.",
+      "controls": "ADV window, participation-rate assumption.",
+      "drill_down": "Click a name → its order and fill history.",
+      "endpoints": [
+        "/api/portfolio/summary",
+        "/api/timesales/stats"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "liquidity-panel"
+    },
+    {
+      "title": "Rebalance panel",
+      "page": "/portfolio",
+      "routes": [
+        "/portfolio",
+        "/performance",
+        "/pnl",
+        "/risk-calculator",
+        "/correlation"
+      ],
+      "page_class": "Portfolio & risk (`/portfolio`, `/performance`, `/pnl`, `/risk-calculator`, `/correlation`, `/analytics`)",
+      "purpose": "Target vs current weights, drift, proposed trades with cost estimate, one-click \"preview\" (never silent execution).",
+      "controls": "Target editor, drift threshold, trade list export.",
+      "drill_down": "Click a proposed trade → the ticket, pre-filled, in place.",
+      "endpoints": [
+        "/api/portfolio/rebalancer/weights",
+        "/api/portfolio/rebalancer/status",
+        "/api/portfolio/allocator/weights",
+        "/api/portfolio/allocator/pods"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "rebalance-panel"
+    },
+    {
+      "title": "Multi-pane workspace",
+      "page": "/ai-chart",
+      "routes": [
+        "/ai-chart",
+        "/watchlist",
+        "/news",
+        "/calendar"
+      ],
+      "page_class": "Market data (`/ai-chart`, `/watchlist`, `/news`, `/calendar`) — instruments, not pages",
+      "purpose": "Two-to-four panes, each with its own symbol/timeframe, linked by crosshair and zoom; layouts saveable and reloadable.",
+      "controls": "Pane split/close, symbol drag between panes, layout save (named), Ctrl+K command palette for symbols and commands.",
+      "drill_down": "Click a pane title → the instrument's own page (which should exist).",
+      "endpoints": [
+        "/api/trading/symbols",
+        "/api/watchlist"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "multi-pane-workspace"
+    },
+    {
+      "title": "Instrument context strip",
+      "page": "/ai-chart",
+      "routes": [
+        "/ai-chart",
+        "/watchlist",
+        "/news",
+        "/calendar"
+      ],
+      "page_class": "Market data (`/ai-chart`, `/watchlist`, `/news`, `/calendar`) — instruments, not pages",
+      "purpose": "Spread, session state, day range, ATR, next scheduled event, exposure in the book, open orders.",
+      "controls": "Add to watchlist, add alert, open ticket — all in place (not navigation).",
+      "drill_down": "Click exposure → the positions in that instrument.",
+      "endpoints": [
+        "/api/trading/prices",
+        "/api/calendar/high-impact",
+        "/api/trading/positions"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'strip' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "instrument-context-strip"
+    },
+    {
+      "title": "Sentiment panel",
+      "page": "/ai-chart",
+      "routes": [
+        "/ai-chart",
+        "/watchlist",
+        "/news",
+        "/calendar"
+      ],
+      "page_class": "Market data (`/ai-chart`, `/watchlist`, `/news`, `/calendar`) — instruments, not pages",
+      "purpose": "Headlines scored, by instrument and by theme, with source attribution and a staleness stamp.",
+      "controls": "Theme filter, threshold, mute a source.",
+      "drill_down": "Click a headline → its full text and the instruments it moved.",
+      "endpoints": [
+        "/api/news/latest",
+        "/api/news/geopolitical/signal",
+        "/api/data-layer/sentiment"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "sentiment-panel"
+    },
+    {
+      "title": "Economic calendar strip",
+      "page": "/ai-chart",
+      "routes": [
+        "/ai-chart",
+        "/watchlist",
+        "/news",
+        "/calendar"
+      ],
+      "page_class": "Market data (`/ai-chart`, `/watchlist`, `/news`, `/calendar`) — instruments, not pages",
+      "purpose": "Releases with consensus/prior/actual, impact, and the book's exposure at that time.",
+      "controls": "Impact filter, hide past, timezone.",
+      "drill_down": "Click an event → the price reaction and the strategy behaviour around it.",
+      "endpoints": [
+        "/api/calendar/high-impact",
+        "/api/calendar/events"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'strip' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "economic-calendar-strip"
+    },
+    {
+      "title": "Screener panel",
+      "page": "/ai-chart",
+      "routes": [
+        "/ai-chart",
+        "/watchlist",
+        "/news",
+        "/calendar"
+      ],
+      "page_class": "Market data (`/ai-chart`, `/watchlist`, `/news`, `/calendar`) — instruments, not pages",
+      "purpose": "Instrument table scored by the platform's own signals (momentum, volatility, regime, liquidity) with sortable columns.",
+      "controls": "Column config, saved screens, export.",
+      "drill_down": "Click a row → the instrument's chart pane, in place.",
+      "endpoints": [
+        "/api/scanner/opportunities",
+        "/api/scanner/scan",
+        "/api/custom-indicators"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'form' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "screener-panel"
+    },
+    {
+      "title": "Strategy registry",
+      "page": "/ai-strategy",
+      "routes": [
+        "/ai-strategy",
+        "/bot",
+        "/backtest",
+        "/strategy-builder"
+      ],
+      "page_class": "Strategy, ML and backtest (`/ai-strategy`, `/bot`, `/backtest`, `/strategy-builder`, `/intelligence`)",
+      "purpose": "Every strategy with state (active/paused/paper), capital, today's P&L, health, version, last change.",
+      "controls": "Activate/deactivate with an explicit confirmation, parameter editing, version pin, clone.",
+      "drill_down": "Click a strategy → its own detail with trades, signals and parameters.",
+      "endpoints": [
+        "/api/strategies/dynamic/list",
+        "/api/strategies/dynamic/active",
+        "/api/strategies/dynamic/activate",
+        "/api/strategies/dynamic/deactivate",
+        "/api/strategies/dynamic/versions",
+        "/api/strategies/dynamic/health"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "strategy-registry"
+    },
+    {
+      "title": "Backtest runner",
+      "page": "/ai-strategy",
+      "routes": [
+        "/ai-strategy",
+        "/bot",
+        "/backtest",
+        "/strategy-builder"
+      ],
+      "page_class": "Strategy, ML and backtest (`/ai-strategy`, `/bot`, `/backtest`, `/strategy-builder`, `/intelligence`)",
+      "purpose": "Parameter sweep or single run, progress, results table, equity vs benchmark, per-symbol breakdown, Monte-Carlo distribution, downloadable PDF and share link.",
+      "controls": "Run/pause/stop, queue, parameter grid editor, compare two runs, promote a run into the registry.",
+      "drill_down": "Click a run → its full report here (a report page, not a JSON file).",
+      "endpoints": [
+        "/api/backtesting/multi-symbol",
+        "/api/backtesting/:id/monte-carlo",
+        "/api/backtesting/:id/report.pdf",
+        "/api/backtesting/:id/share",
+        "/api/backtesting/multi-symbol/latest",
+        "/api/backtesting/reconciled/investigation"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'table' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "backtest-runner"
+    },
+    {
+      "title": "Model registry panel",
+      "page": "/ai-strategy",
+      "routes": [
+        "/ai-strategy",
+        "/bot",
+        "/backtest",
+        "/strategy-builder"
+      ],
+      "page_class": "Strategy, ML and backtest (`/ai-strategy`, `/bot`, `/backtest`, `/strategy-builder`, `/intelligence`)",
+      "purpose": "Model cards (features, training window, metrics, owner), promotion state, drift monitors, calibration plots.",
+      "controls": "Promote/rollback with an approval step, export a model card, open the training job.",
+      "drill_down": "Click a model → its card and drift history.",
+      "endpoints": [
+        "/api/ml/model-card",
+        "/api/ml/model-drift",
+        "/api/ml/training-jobs",
+        "/api/ml/training-jobs/:id",
+        "/api/ml/explain/:id"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "model-registry-panel"
+    },
+    {
+      "title": "Experiment panel",
+      "page": "/ai-strategy",
+      "routes": [
+        "/ai-strategy",
+        "/bot",
+        "/backtest",
+        "/strategy-builder"
+      ],
+      "page_class": "Strategy, ML and backtest (`/ai-strategy`, `/bot`, `/backtest`, `/strategy-builder`, `/intelligence`)",
+      "purpose": "A/B tests between models/strategies with the metric under test, sample size, significance, and a verdict.",
+      "controls": "Create an experiment, set the split, stop early (with the cost shown).",
+      "drill_down": "Click an experiment → per-arm performance and the trades behind it.",
+      "endpoints": [
+        "/api/ml/ab-tests",
+        "/api/ml/ab-tests/:id",
+        "/api/ml/ab-tests/:id/result",
+        "/api/ml/ab-tests"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "experiment-panel"
+    },
+    {
+      "title": "Anomaly panel",
+      "page": "/ai-strategy",
+      "routes": [
+        "/ai-strategy",
+        "/bot",
+        "/backtest",
+        "/strategy-builder"
+      ],
+      "page_class": "Strategy, ML and backtest (`/ai-strategy`, `/bot`, `/backtest`, `/strategy-builder`, `/intelligence`)",
+      "purpose": "Anomaly model configuration, fit/retrain controls, scored alerts with feature attribution.",
+      "controls": "Threshold editor, retrain, reset, export the alert list.",
+      "drill_down": "Click an alert → the score breakdown and the window that triggered it.",
+      "endpoints": [
+        "/api/ml/anomaly/config",
+        "/api/ml/anomaly/fit",
+        "/api/ml/anomaly/retrain",
+        "/api/ml/anomaly/flag",
+        "/api/ml/anomaly/score",
+        "/api/ml/anomaly/report/:id"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "anomaly-panel"
+    },
+    {
+      "title": "Time range + variables bar",
+      "page": "/observability",
+      "routes": [
+        "/observability",
+        "/operations",
+        "/system-status"
+      ],
+      "page_class": "Operations and observability (`/observability`, `/operations`, `/system-status`)",
+      "purpose": "Global time range, refresh interval, environment/host/queue variables applied to every panel.",
+      "controls": "Range picker with relative/absolute, auto-refresh, share a view with the variables baked in.",
+      "drill_down": "—",
+      "endpoints": [
+        "/api/observability/metrics",
+        "/api/health/live",
+        "/api/health/ready"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'queue' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "time-range-variables-bar"
+    },
+    {
+      "title": "Service health matrix",
+      "page": "/observability",
+      "routes": [
+        "/observability",
+        "/operations",
+        "/system-status"
+      ],
+      "page_class": "Operations and observability (`/observability`, `/operations`, `/system-status`)",
+      "purpose": "Every service with status, latency percentiles, error rate, saturation, last deploy — sortable, colour+icon.",
+      "controls": "Filter by status, pin a service, alert on a threshold from the panel itself.",
+      "drill_down": "Click a service → its traces, logs and metrics in place.",
+      "endpoints": [
+        "/api/superadmin/system-health/services",
+        "/api/health/deep",
+        "/api/admin/monitoring",
+        "/api/superadmin/engine/status"
+      ],
+      "type": "matrix",
+      "type_basis": "keyword 'matrix' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "service-health-matrix"
+    },
+    {
+      "title": "Incident timeline",
+      "page": "/observability",
+      "routes": [
+        "/observability",
+        "/operations",
+        "/system-status"
+      ],
+      "page_class": "Operations and observability (`/observability`, `/operations`, `/system-status`)",
+      "purpose": "Open and closed incidents with duration, blast radius, timeline of events, owner.",
+      "controls": "Acknowledge, annotate, link a post-mortem, export.",
+      "drill_down": "Click an incident → its runbook and the metric that fired.",
+      "endpoints": [
+        "/api/admin/logs",
+        "/api/superadmin/audit",
+        "/api/chaos/status"
+      ],
+      "type": "timeline",
+      "type_basis": "keyword 'timeline' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "incident-timeline"
+    },
+    {
+      "title": "Data-quality panel",
+      "page": "/observability",
+      "routes": [
+        "/observability",
+        "/operations",
+        "/system-status"
+      ],
+      "page_class": "Operations and observability (`/observability`, `/operations`, `/system-status`)",
+      "purpose": "Feed freshness per source, gaps, stale symbols, circuit-breaker states, last good tick.",
+      "controls": "Per-feed mute, retry, threshold.",
+      "drill_down": "Click a feed → its failure history and the pages affected.",
+      "endpoints": [
+        "/api/data-layer/feeds",
+        "/api/data-layer/quality",
+        "/api/superadmin/reliability/metrics"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "data-quality-panel"
+    },
+    {
+      "title": "Approval & change panel",
+      "page": "/observability",
+      "routes": [
+        "/observability",
+        "/operations",
+        "/system-status"
+      ],
+      "page_class": "Operations and observability (`/observability`, `/operations`, `/system-status`)",
+      "purpose": "Pending approvals (deploys, parameter changes, promotions) with requester, diff and expiry.",
+      "controls": "Approve/reject with a reason; two-person rule where configured.",
+      "drill_down": "Click a request → the diff and the audit entry.",
+      "endpoints": [
+        "/api/safe-platform/approvals",
+        "/api/admin/feature-flags",
+        "/api/admin/audit-log"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "approval-change-panel"
+    },
+    {
+      "title": "Platform control panel",
+      "page": "/superadmin",
+      "routes": [
+        "/superadmin",
+        "/master-control",
+        "/security",
+        "/kyc",
+        "/admin"
+      ],
+      "page_class": "Superadmin and compliance (`/superadmin`, `/master-control`, `/security`, `/kyc`, `/admin`)",
+      "purpose": "Engine state, maintenance mode, safe-mode, kill-switch state, deployment versions per service.",
+      "controls": "Every state-changing control requires an explicit two-step confirm with a reason field; the kill-switch is never a single click.",
+      "drill_down": "Click a service → its configuration diff.",
+      "endpoints": [
+        "/api/superadmin/engine/status",
+        "/api/admin/maintenance",
+        "/api/kill-switch/status",
+        "/api/superadmin/engine/kill-switch"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'form' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "platform-control-panel"
+    },
+    {
+      "title": "KYC / user review queue",
+      "page": "/superadmin",
+      "routes": [
+        "/superadmin",
+        "/master-control",
+        "/security",
+        "/kyc",
+        "/admin"
+      ],
+      "page_class": "Superadmin and compliance (`/superadmin`, `/master-control`, `/security`, `/kyc`, `/admin`)",
+      "purpose": "Applications with documents, risk score, checks, SLA clock, decision history.",
+      "controls": "Approve/reject/escalate with a reason; bulk actions on filtered sets.",
+      "drill_down": "Click an applicant → full file with links to their sessions and audit trail.",
+      "endpoints": [
+        "/api/admin/kyc/pending",
+        "/api/admin/kyc/:id",
+        "/api/superadmin/users",
+        "/api/superadmin/audit"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'queue' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "kyc-user-review-queue"
+    },
+    {
+      "title": "Risk-control administration",
+      "page": "/superadmin",
+      "routes": [
+        "/superadmin",
+        "/master-control",
+        "/security",
+        "/kyc",
+        "/admin"
+      ],
+      "page_class": "Superadmin and compliance (`/superadmin`, `/master-control`, `/security`, `/kyc`, `/admin`)",
+      "purpose": "The control bands and their per-book overrides, with who changed what and when.",
+      "controls": "Edit thresholds (audited), simulate the change against current exposure before saving.",
+      "drill_down": "Click a control → its breach history.",
+      "endpoints": [
+        "/api/admin/risk-settings",
+        "/api/admin/risk-settings",
+        "/api/superadmin/audit"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "risk-control-administration"
+    },
+    {
+      "title": "Feature-flag panel",
+      "page": "/superadmin",
+      "routes": [
+        "/superadmin",
+        "/master-control",
+        "/security",
+        "/kyc",
+        "/admin"
+      ],
+      "page_class": "Superadmin and compliance (`/superadmin`, `/master-control`, `/security`, `/kyc`, `/admin`)",
+      "purpose": "Flags with state, scope (user/plan/percentage), owner, last change, kill-switch link.",
+      "controls": "Enable/disable/override with an audit entry; schedule a change.",
+      "drill_down": "Click a flag → its evaluation history.",
+      "endpoints": [
+        "/api/admin/feature-flags",
+        "/api/admin/feature-flags/:id/enable",
+        "/api/admin/feature-flags/:id/disable",
+        "/api/admin/feature-flags/:id/override"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "feature-flag-panel"
+    },
+    {
+      "title": "Broadcast & communications panel",
+      "page": "/superadmin",
+      "routes": [
+        "/superadmin",
+        "/master-control",
+        "/security",
+        "/kyc",
+        "/admin"
+      ],
+      "page_class": "Superadmin and compliance (`/superadmin`, `/master-control`, `/security`, `/kyc`, `/admin`)",
+      "purpose": "User communications with audience, template, delivery status, rollback.",
+      "controls": "Compose, preview, schedule, send (two-person rule for wide audiences).",
+      "drill_down": "Click a broadcast → delivery report.",
+      "endpoints": [
+        "/api/admin/broadcast",
+        "/api/ai-notifications",
+        "/api/admin/activity"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "broadcast-communications-panel"
+    },
+    {
+      "title": "Signal stream",
+      "page": "/signals",
+      "routes": [
+        "/signals",
+        "/feed",
+        "/leaderboard",
+        "/marketplace"
+      ],
+      "page_class": "Community and signals (`/signals`, `/feed`, `/leaderboard`, `/marketplace`)",
+      "purpose": "Signals with instrument, direction, confidence, originating model/author, age, and a one-click paper trade that shows the ticket inline.",
+      "controls": "Filter by instrument/direction/confidence, saved filters, mute an author, sort by age or score.",
+      "drill_down": "Click a signal → its full rationale, the features that drove it, and its outcome so far.",
+      "endpoints": [
+        "/api/signals",
+        "/api/signals/analytics",
+        "/api/signals/engine",
+        "/api/ml/explain/:id"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'ticket' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "signal-stream"
+    },
+    {
+      "title": "Signal performance panel",
+      "page": "/signals",
+      "routes": [
+        "/signals",
+        "/feed",
+        "/leaderboard",
+        "/marketplace"
+      ],
+      "page_class": "Community and signals (`/signals`, `/feed`, `/leaderboard`, `/marketplace`)",
+      "purpose": "Hit rate and expectancy per author/strategy/model, measured on closed outcomes, with sample sizes.",
+      "controls": "Window, minimum sample size, benchmark comparison.",
+      "drill_down": "Click a row → the signals behind the statistic.",
+      "endpoints": [
+        "/api/signals/summary",
+        "/api/leaderboard/{trader_id}/stats"
+      ],
+      "type": "form",
+      "type_basis": "keyword 'form' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "signal-performance-panel"
+    },
+    {
+      "title": "Copy-trading panel",
+      "page": "/signals",
+      "routes": [
+        "/signals",
+        "/feed",
+        "/leaderboard",
+        "/marketplace"
+      ],
+      "page_class": "Community and signals (`/signals`, `/feed`, `/leaderboard`, `/marketplace`)",
+      "purpose": "Providers with risk metrics, fee, max drawdown, allocation controls, and the current mirror status.",
+      "controls": "Allocate/deallocate with limits shown, pause copying, per-provider caps.",
+      "drill_down": "Click a provider → their track record and your mirrored trades.",
+      "endpoints": [
+        "/api/copy-trading/status",
+        "/api/copy-trading/masters",
+        "/api/copy-trading/my-copies"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "copy-trading-panel"
+    },
+    {
+      "title": "Leaderboard panel",
+      "page": "/signals",
+      "routes": [
+        "/signals",
+        "/feed",
+        "/leaderboard",
+        "/marketplace"
+      ],
+      "page_class": "Community and signals (`/signals`, `/feed`, `/leaderboard`, `/marketplace`)",
+      "purpose": "Ranked participants with the metric, period and sample size explicit; filters by instrument and style.",
+      "controls": "Period/metric selectors, minimum trade count, exclude demo accounts.",
+      "drill_down": "Click a participant → their equity curve, positions and disclosure.",
+      "endpoints": [
+        "/api/leaderboard",
+        "/api/leaderboard/{trader_id}/stats"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "leaderboard-panel"
+    },
+    {
+      "title": "Obligation strip",
+      "page": "/account",
+      "routes": [
+        "/account",
+        "/settings",
+        "/2fa-setup",
+        "/mobile",
+        "/profile"
+      ],
+      "page_class": "Account, settings and mobile (`/account`, `/settings`, `/2fa-setup`, `/mobile`, `/profile`)",
+      "purpose": "2FA state, KYC state, unsettled items, expiring sessions, outstanding invoices — always visible at the top.",
+      "controls": "Fix-now links that open the relevant panel in place.",
+      "drill_down": "Click an obligation → the control that clears it.",
+      "endpoints": [
+        "/api/2fa/status",
+        "/api/kyc/status",
+        "/api/billing/transactions",
+        "/api/billing/invoices"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'strip' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "obligation-strip"
+    },
+    {
+      "title": "Session & device register",
+      "page": "/account",
+      "routes": [
+        "/account",
+        "/settings",
+        "/2fa-setup",
+        "/mobile",
+        "/profile"
+      ],
+      "page_class": "Account, settings and mobile (`/account`, `/settings`, `/2fa-setup`, `/mobile`, `/profile`)",
+      "purpose": "Every active session with device, IP, last seen, location; revoke one or all.",
+      "controls": "Revoke with confirmation, \"sign out everywhere\" that states the consequence.",
+      "drill_down": "Click a session → its recent activity.",
+      "endpoints": [
+        "/api/auth/sessions",
+        "/api/auth/logout-all",
+        "/api/auth/sessions"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "session-device-register"
+    },
+    {
+      "title": "API-key panel",
+      "page": "/account",
+      "routes": [
+        "/account",
+        "/settings",
+        "/2fa-setup",
+        "/mobile",
+        "/profile"
+      ],
+      "page_class": "Account, settings and mobile (`/account`, `/settings`, `/2fa-setup`, `/mobile`, `/profile`)",
+      "purpose": "Keys with scope, created, last used, expiry; create/rotate/revoke.",
+      "controls": "Scope editor, copy-once display, rotation reminder.",
+      "drill_down": "Click a key → its call log.",
+      "endpoints": [
+        "/api/settings/api-keys",
+        "/api/superadmin/compliance/audit-trail"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "api-key-panel"
+    },
+    {
+      "title": "Notification panel",
+      "page": "/account",
+      "routes": [
+        "/account",
+        "/settings",
+        "/2fa-setup",
+        "/mobile",
+        "/profile"
+      ],
+      "page_class": "Account, settings and mobile (`/account`, `/settings`, `/2fa-setup`, `/mobile`, `/profile`)",
+      "purpose": "Channel matrix (in-app, email, webhook) × event type, with quiet hours and a test send.",
+      "controls": "Matrix editor, test button, per-event severity.",
+      "drill_down": "Click a channel → its delivery history.",
+      "endpoints": [
+        "/api/notifications/preferences",
+        "/api/ai-notifications",
+        "/api/alerts/active"
+      ],
+      "type": "matrix",
+      "type_basis": "keyword 'matrix' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "notification-panel"
+    },
+    {
+      "title": "Data & export panel",
+      "page": "/account",
+      "routes": [
+        "/account",
+        "/settings",
+        "/2fa-setup",
+        "/mobile",
+        "/profile"
+      ],
+      "page_class": "Account, settings and mobile (`/account`, `/settings`, `/2fa-setup`, `/mobile`, `/profile`)",
+      "purpose": "Download personal data and trade history; delete-account request with the consequences spelled out.",
+      "controls": "Export (CSV/JSON), request deletion, cancel a pending deletion.",
+      "drill_down": "—",
+      "endpoints": [
+        "/api/settings/privacy/export",
+        "/api/settings/privacy",
+        "/api/superadmin/gdpr/requests"
+      ],
+      "type": "table",
+      "type_basis": "keyword 'history' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "data-export-panel"
+    },
+    {
+      "title": "Mobile panel (replaces the marketing copy)",
+      "page": "/account",
+      "routes": [
+        "/account",
+        "/settings",
+        "/2fa-setup",
+        "/mobile",
+        "/profile"
+      ],
+      "page_class": "Account, settings and mobile (`/account`, `/settings`, `/2fa-setup`, `/mobile`, `/profile`)",
+      "purpose": "Pair a device (QR), push-notification state, offline cache size, biometric-lock state, app version and update channel.",
+      "controls": "Pair/unpair, re-send a push test, clear the local cache.",
+      "drill_down": "Click a device → its last sync and notification history.",
+      "endpoints": [
+        "/api/mobile/sessions",
+        "/api/mobile/push-token",
+        "/api/notifications/preferences"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "mobile-panel-replaces-the-marketing-copy"
+    },
+    {
+      "title": "Header strip (pinned)",
+      "page": "/dashboard",
+      "routes": [
+        "/dashboard",
+        "/home"
+      ],
+      "page_class": "The pod home (`/dashboard`, `/home`) — every tile comparative, every tile openable",
+      "purpose": "AUM/equity, day P&L, MTD, VaR 95 %, open-order count, open incidents, data freshness — sticky across the shell.",
+      "controls": "Time range and benchmark selectors that apply to every panel below.",
+      "drill_down": "Click any figure → the panel that decomposes it.",
+      "endpoints": [
+        "/api/portfolio/summary",
+        "/api/trading/performance/summary",
+        "/api/risk/metrics",
+        "/api/orders/advanced/active"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'strip' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "header-strip-pinned"
+    },
+    {
+      "title": "Stat tiles, comparative",
+      "page": "/dashboard",
+      "routes": [
+        "/dashboard",
+        "/home"
+      ],
+      "page_class": "The pod home (`/dashboard`, `/home`) — every tile comparative, every tile openable",
+      "purpose": "Every tile gains a prior-period comparison, a sparkline and a delta with direction semantics (text + arrow, never colour alone).",
+      "controls": "Click a tile to expand its panel; long-press for the definition and the source endpoint.",
+      "drill_down": "Click → the trades/positions behind the number.",
+      "endpoints": [
+        "/api/performance/summary",
+        "/api/pnl/drawdown-curve",
+        "/api/portfolio/summary"
+      ],
+      "type": "strip",
+      "type_basis": "keyword 'tiles' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "stat-tiles-comparative"
+    },
+    {
+      "title": "Open risk panel",
+      "page": "/dashboard",
+      "routes": [
+        "/dashboard",
+        "/home"
+      ],
+      "page_class": "The pod home (`/dashboard`, `/home`) — every tile comparative, every tile openable",
+      "purpose": "Exposure vs the control bands, largest single-name and sector positions, margin headroom.",
+      "controls": "Threshold view, what-if scenario.",
+      "drill_down": "Click a breach → the positions.",
+      "endpoints": [
+        "/api/admin/risk-settings",
+        "/api/portfolio/risk/factor-report"
+      ],
+      "type": "unknown",
+      "type_basis": null,
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "open-risk-panel"
+    },
+    {
+      "title": "Activity panel",
+      "page": "/dashboard",
+      "routes": [
+        "/dashboard",
+        "/home"
+      ],
+      "page_class": "The pod home (`/dashboard`, `/home`) — every tile comparative, every tile openable",
+      "purpose": "Orders, fills, signals and alerts in one merged, filterable timeline (the user's own actions first).",
+      "controls": "Filter by type, symbol, source; mark all read.",
+      "drill_down": "Click an item → the record it refers to.",
+      "endpoints": [
+        "/api/trading/orders",
+        "/api/signals",
+        "/api/alerts/active",
+        "/api/superadmin/audit"
+      ],
+      "type": "timeline",
+      "type_basis": "keyword 'timeline' in the panel's own title/purpose",
+      "unstated": [
+        "permission",
+        "source_dataset",
+        "calculation_or_model_version",
+        "related_entity_ids"
+      ],
+      "panel_id": "activity-panel"
+    }
+  ]
+}

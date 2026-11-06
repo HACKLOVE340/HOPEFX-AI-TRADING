@@ -236,11 +236,11 @@ const AIStrategyGenerator: React.FC = () => {
       actions={
         <>
           <button onClick={() => navigate('/pattern-detector')}
-            style={{ padding: '6px 13px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             Patterns
           </button>
           <button onClick={() => navigate('/ab-testing')}
-            style={{ padding: '6px 13px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             A/B Test
           </button>
         </>
@@ -253,7 +253,7 @@ const AIStrategyGenerator: React.FC = () => {
         </div>
       )}
       {llmStatus === 'unavailable' && (
-        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
           <strong>AI backend not configured.</strong>{' '}
           {llmDetail
             ? <span>{llmDetail}</span>
@@ -262,7 +262,7 @@ const AIStrategyGenerator: React.FC = () => {
         </div>
       )}
       {llmStatus === 'ok' && llmBackend && (
-        <div style={{ background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#86efac' }}>
+        <div style={{ background: 'var(--gain)', border: '1px solid var(--gain)', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--on-gain)' }}>
           AI backend: <strong>{llmBackend}</strong>{llmModel ? ` · ${llmModel}` : ''} — ready
         </div>
       )}
@@ -422,8 +422,8 @@ const AIStrategyGenerator: React.FC = () => {
                       }).catch(() => {});
                     }}
                     style={{
-                      background: copied ? 'rgba(34,197,94,0.1)' : 'rgba(59,130,246,0.1)',
-                      border: `1px solid ${copied ? '#22c55e40' : '#3b82f640'}`,
+                      background: copied ? 'color-mix(in srgb, var(--gain) 10%, var(--surface))' : 'rgb(var(--info-rgb) / 0.1)',
+                      border: `1px solid ${copied ? 'rgb(var(--gain-rgb) / 0.25)' : 'rgb(var(--info-rgb) / 0.25)'}`,
                       borderRadius: 5, color: copied ? 'var(--gain)' : 'var(--link)',
                       fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer', padding: '3px 10px',
                       fontFamily: 'inherit', transition: 'all 0.2s',
@@ -449,7 +449,7 @@ const AIStrategyGenerator: React.FC = () => {
                 <button
                   onClick={() => navigate('/walk-forward')}
                   style={{
-                    background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
+                    background: 'color-mix(in srgb, var(--ai-model) 10%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.1)',
                     borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600,
                     cursor: 'pointer', padding: '9px 16px', fontFamily: 'inherit',
                   }}
@@ -503,20 +503,20 @@ const s: Record<string, React.CSSProperties> = {
   examples:      { display: 'flex', flexDirection: 'column', gap: 6, margin: '12px 0 16px' },
   examplesLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 4 },
   exampleBtn:    { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 10px', textAlign: 'left' },
-  btn:           { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
+  btn:           { background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
   resultHeader:  { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 },
   strategyName:  { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
-  badge:         { background: '#166534', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
+  badge:         { background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
   metricsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 20 },
-  metricCard:    { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' },
+  metricCard:    { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: '12px 16px' },
   codeDetails:   { marginBottom: 20 },
   codeSummary:   { cursor: 'pointer', color: 'var(--link)', fontSize: 'var(--fs-body)', padding: '8px 0' },
-  code:          { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 8 },
+  code:          { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 8, padding: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 8 },
   deployRow:     { display: 'flex', alignItems: 'center', gap: 16 },
-  deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
-  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
+  deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--on-gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
+  errorBox:      { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
-  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' },
   delBtn:        { background: 'transparent', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
 };

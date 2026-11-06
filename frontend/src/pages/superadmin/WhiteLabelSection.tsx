@@ -275,8 +275,8 @@ const TenantDrawer: React.FC<TenantDrawerProps> = ({ tenant: initial, onClose, o
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 {[
                   { label: 'API Calls Today',  value: (usage.api_calls_today ?? 0).toLocaleString(), icon: <Plug size={16} aria-hidden />, color: 'var(--link)' },
-                  { label: 'Active Users',     value: usage.active_users ?? 0,                       icon: <Users size={16} aria-hidden />, color: '#22c55e' },
-                  { label: 'Storage',          value: `${(usage.storage_mb ?? 0).toFixed(1)} MB`,    icon: <Save size={16} aria-hidden />, color: '#f59e0b' },
+                  { label: 'Active Users',     value: usage.active_users ?? 0,                       icon: <Users size={16} aria-hidden />, color: 'var(--gain)' },
+                  { label: 'Storage',          value: `${(usage.storage_mb ?? 0).toFixed(1)} MB`,    icon: <Save size={16} aria-hidden />, color: 'var(--warn)' },
                   { label: 'Bandwidth',        value: `${(usage.bandwidth_mb ?? 0).toFixed(1)} MB`,  icon: <Radio size={16} aria-hidden />, color: 'var(--accent)' },
                   { label: 'Trades Today',     value: (usage.trades_today ?? 0).toLocaleString(),    icon: <BarChart3 size={16} aria-hidden />, color: 'var(--link)' },
                 ].map(m => (
@@ -342,7 +342,7 @@ const CreateTenantForm: React.FC<CreateTenantFormProps> = ({ onClose, onCreated 
             </div>
           </div>
         </div>
-        {err && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 6, background: 'var(--loss)', color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>{err}</div>}
+        {err && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 6, background: 'var(--raised)', color: 'var(--loss)', fontSize: 'var(--fs-body)'}}>{err}</div>}
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
           <ActionBtn label="Cancel" onClick={onClose} variant="ghost" style={{ flex: 1 }} />
           <ActionBtn label={saving ? 'Creating…' : 'Create Tenant'} onClick={create} variant="primary" loading={saving} style={{ flex: 2 }} />

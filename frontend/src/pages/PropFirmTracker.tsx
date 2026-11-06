@@ -243,14 +243,17 @@ const PropFirmTracker: React.FC = () => {
     : status.paused ? <AlertTriangle size="1em" aria-label="Paused" />
     : <CheckCircle2 size="1em" aria-label="Within limits" />;
 
+  /* F-122: the kill-switch branch painted --loss on --loss — the ink WAS the
+     ground. Each solid fill now carries its own on-colour; the paused branch
+     keeps its fixed dark well (#fcd34d on color-mix(in srgb, var(--warn) 14%, var(--surface)) = 10.85:1). */
   const bannerStyle: React.CSSProperties = !status ? {} : {
-    background: status.kill_switch_active ? tokenColor('--loss')
-      : status.paused ? '#431407'
-      : tokenColor('--gain'),
-    border: `1px solid ${status.kill_switch_active ? tokenColor('--loss') : status.paused ? tokenColor('--warn') : tokenColor('--gain')}`,
-    color: status.kill_switch_active ? tokenColor('--loss')
+    background: status.kill_switch_active ? 'var(--loss)'
+      : status.paused ? 'color-mix(in srgb, var(--warn) 14%, var(--surface))'
+      : 'var(--gain)',
+    border: `1px solid ${status.kill_switch_active ? 'var(--loss)' : status.paused ? 'var(--warn)' : 'var(--gain)'}`,
+    color: status.kill_switch_active ? 'var(--on-danger)'
       : status.paused ? '#fcd34d'
-      : '#86efac',
+      : 'var(--on-gain)',
   };
 
   const errorMsg = error ? extractApiError(error, 'An error occurred') : null;
@@ -283,13 +286,13 @@ const PropFirmTracker: React.FC = () => {
         <>
           <button
             onClick={() => navigate('/risk-calculator')}
-            style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '6px 12px', cursor: 'pointer' }}
+            style={{ background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '6px 12px', cursor: 'pointer' }}
           >
             Risk Calc
           </button>
           <button
             onClick={() => navigate('/trade')}
-            style={{ background: 'rgba(74,222,128,0.1)', border: '1px solid rgba(74,222,128,0.3)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '6px 12px', cursor: 'pointer' }}
+            style={{ background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.3)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '6px 12px', cursor: 'pointer' }}
           >
             Trade
           </button>
@@ -316,7 +319,7 @@ const PropFirmTracker: React.FC = () => {
               <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No challenge history yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Complete a challenge phase to see your history here.</div>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '6px 16px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             </div>
@@ -357,7 +360,7 @@ const PropFirmTracker: React.FC = () => {
           {(enabled && !alertsQ.isLoading && (alertsQ.data ?? []).length > 0) && (alertsQ.data ?? []).map(alert => {
             const acknowledgement = acknowledgements[alert.alert_id];
             return (
-            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : '#431407', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div key={alert.alert_id} style={{ background: alert.severity === 'critical' ? 'var(--loss)' : 'color-mix(in srgb, var(--warn) 14%, var(--surface))', border: `1px solid ${alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)'}`, borderRadius: 8, padding: '12px 16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: alert.severity === 'critical' ? 'var(--loss)' : 'var(--warn)', marginBottom: 4 }}>
                   {alert.severity === 'critical' ? <Siren size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />} {alert.alert_type}
@@ -390,7 +393,7 @@ const PropFirmTracker: React.FC = () => {
               <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>No daily stats yet</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Trade to start building your daily P&amp;L record.</div>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 16px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '6px 16px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             </div>
@@ -503,16 +506,16 @@ const PropFirmTracker: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page:        { padding: 24, maxWidth: 700, margin: '0 auto' },
   header:      { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 },
-  title:       { fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: 0, flex: 1 },
-  loading:     { textAlign: 'center', color: tokenColor('--text-muted'), padding: 48 },
-  notice:      { background: tokenColor('--raised'), border: '1px solid var(--border-strong)', borderRadius: 8, color: tokenColor('--text-dim'), padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)' },
-  errorBox:    { background: tokenColor('--loss'), border: '1px solid #7f1d1d', borderRadius: 8, color: tokenColor('--loss'), padding: '12px 16px', marginBottom: 16, fontSize: 13 },
+  title:       { fontSize: 22, fontWeight: 700, color: 'var(--text)', margin: 0, flex: 1 },
+  loading:     { textAlign: 'center', color: 'var(--text-muted)', padding: 48 },
+  notice:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)' },
+  errorBox:    { background: 'var(--loss)', border: '1px solid var(--on-danger)', borderRadius: 8, color: 'var(--on-danger)', padding: '12px 16px', marginBottom: 16, fontSize: 13 },
   banner:      { borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14, fontWeight: 500 },
   equityGrid:  { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
-  equityCard:  { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 16px' },
-  equityLabel: { fontSize: 11, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
-  equityValue: { fontSize: 22, fontWeight: 700, fontFamily: 'monospace', color: '#f1f5f9' },
-  progressCard:{ background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
+  equityCard:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
+  equityLabel: { fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
+  equityValue: { fontSize: 22, fontWeight: 700, fontFamily: 'monospace', color: 'var(--text)' },
+  progressCard:{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: '20px 24px', marginBottom: 16 },
   pnlRow:      { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0' },
 };
 

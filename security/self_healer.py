@@ -203,8 +203,14 @@ async def _get_redis() -> Any | None:
             try:
                 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
+                from cache.redis_client import redis_url_for_clients
+
+                # F-33: one source for the URL — the fallback must not dial loopback.
+                _sh_url = redis_url_for_clients()
+                if not _sh_url:
+                    return None
                 _redis_client = aioredis.from_url(
-                    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    _sh_url,
                     decode_responses=True,
                 )
             except Exception as exc:

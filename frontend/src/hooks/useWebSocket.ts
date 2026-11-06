@@ -10,7 +10,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
-import { tradingApi } from './useApi';
+import { authApi, tradingApi } from './useApi';
 import { getWsBase } from '../lib/utils';
 import type { PriceTick, Position, Signal, AccountMetrics, MicrostructureSnapshot } from '../types';
 import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert, AiJobUpdate } from '../store';
@@ -150,30 +150,15 @@ export function useWebSocket(enabled = true) {
           const sendAuth = async () => {
             let token = getState().token;
             if (!token) {
-              try {
-                // Cookie-blocked embeds never carry the refresh cookie —
-                // send the in-memory refresh token in the body as well.
-                const storedRefresh = getState().refreshToken;
-                const res = await fetch('/api/auth/refresh', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
-                });
-                if (res.ok) {
-                  const data = await res.json() as { access_token?: string; refresh_token?: string; user?: import('../types').User };
-                  if (data.refresh_token) getState().setRefreshToken(data.refresh_token);
-                  if (data.access_token) {
-                    // Refresh response may not include user — use persisted user from store.
-                    const existingUser = getState().user;
-                    const user = data.user ?? existingUser;
-                    if (user) {
-                      getState().setAuth(data.access_token, user);
-                    }
-                    token = data.access_token;
-                  }
-                }
-              } catch { /* refresh failed — WS will retry */ }
+              // ONE refresher per page (F-46). This handshake used to POST
+              // /api/auth/refresh itself, outside the deduplicated promise in
+              // useApi.ts, so a cold load with an expired token rotated twice:
+              // one caller got the pair, the other was answered 401 — which the
+              // REST interceptor treats as a definite rejection and ends the
+              // session with it. restoreSession() goes through the shared
+              // single-flight path and writes the new token into the store, so
+              // the socket and every pending REST call converge on one rotation.
+              token = await authApi.restoreSession();
             }
             if (token && wsRef.current?.readyState === WebSocket.OPEN) {
               wsRef.current.send(JSON.stringify({ type: 'auth', token: `Bearer ${token}` }));

@@ -109,7 +109,7 @@ function renderText(text: string): React.ReactNode {
       if (m.index > last) parts.push(line.slice(last, m.index));
       const tok = m[0];
       if (tok.startsWith('**')) parts.push(<strong key={`b${i}-${k}`}>{tok.slice(2, -2)}</strong>);
-      else parts.push(<code key={`c${i}-${k}`} style={{ background: 'rgba(148,163,184,0.18)', borderRadius: 4, padding: '0 4px', fontSize: '0.92em' }}>{tok.slice(1, -1)}</code>);
+      else parts.push(<code key={`c${i}-${k}`} style={{ background: 'rgb(var(--slate-400-rgb) / 0.18)', borderRadius: 4, padding: '0 4px', fontSize: '0.92em' }}>{tok.slice(1, -1)}</code>);
       last = m.index + tok.length;
       k++;
     }
@@ -340,9 +340,18 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           hubContext,
         );
       } else {
+        // The non-streaming path gets its own controller, registered in the same
+        // ref the stop button reads — the request is a 90 s+ turn on a CPU model,
+        // so "no way to stop it" was a real cost. The context is the SIXTH
+        // argument and the signal the FIFTH, matching `aiAssistantApi.send`:
+        // passing the context as the signal is what broke the production build
+        // (TS2345) and silently dropped cancellation.
+        const controller = new AbortController();
+        streamAbortRef.current = controller;
+        setCanCancel(true);
         const res = generationId
-          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext)
-          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext);
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, controller.signal, hubContext)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, controller.signal, hubContext);
         const data = (res.data ?? {}) as ChatReply;
         const reply = data.response ?? 'No response.';
         const servedBy = data.mode === 'offline'
@@ -406,7 +415,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
       releaseOperation();
       if (mountedRef.current) { setSending(false); inputRef.current?.focus(); }
     }
-  }, [attachments, sessionId, generationId, releaseOperation]);
+  }, [attachments, sessionId, generationId, hubContext, releaseOperation]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
     const files = imageFilesFrom(e.clipboardData).filter(f => (f.type || '').startsWith('image/'));
@@ -475,7 +484,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 onClick={() => void send(s)}
                 style={{
                   display: 'block', width: '100%', textAlign: 'left', marginBottom: 8,
-                  background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
+                  background: 'rgb(var(--info-rgb) / 0.10)', border: '1px solid rgb(var(--info-rgb) / 0.30)',
                   borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
               >
@@ -518,12 +527,12 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           const own = t.role === 'user';
           return (
             <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
-              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : '#16233a' }}>
+              <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : 'var(--raised)' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
               <div style={{
                 maxWidth: '78%',
-                background: own ? 'var(--accent-soft)' : '#16233a',
+                background: own ? 'var(--accent-soft)' : 'var(--raised)',
                 border: `1px solid ${own ? '#1e4a7f' : t.failed ? 'var(--warn)' : '#243b5a'}`,
                 borderRadius: own ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                 padding: pad, fontSize: fs, color: 'var(--text)', lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
@@ -558,7 +567,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'var(--raised)' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}

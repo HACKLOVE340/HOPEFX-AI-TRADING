@@ -40,16 +40,17 @@ const EquityStats = memo(() => {
   const _dds      = curve.map((p) => p.drawdown).filter((d) => Number.isFinite(d));
   const maxDD     = _dds.length ? Math.min(..._dds) : 0;
 
-  const pnlColor = dailyPnl >= 0 ? tokenColor('--bull') : tokenColor('--loss');
-  const ddColor  = drawdown < -2 ? tokenColor('--loss') : drawdown < -1 ? tokenColor('--warn') : tokenColor('--text-muted');
+  // CSS colours: resolve in the cascade, not through tokenColor().
+  const pnlColor = dailyPnl >= 0 ? 'var(--gain)' : 'var(--loss)';
+  const ddColor  = drawdown < -2 ? 'var(--loss)' : drawdown < -1 ? 'var(--warn)' : 'var(--text-muted)';
 
   return (
     <div style={s.statsRow}>
-      <StatCell label="EQUITY"    value={`$${equity.toLocaleString('en', { minimumFractionDigits: 2 })}`} color="#f1f5f9" />
+      <StatCell label="EQUITY"    value={`$${equity.toLocaleString('en', { minimumFractionDigits: 2 })}`} color="var(--text)" />
       <StatCell label="DAILY P&L" value={`${dailyPnl >= 0 ? '+' : ''}$${dailyPnl.toFixed(2)}`} color={pnlColor} />
       <StatCell label="DRAWDOWN"  value={`${drawdown.toFixed(2)}%`} color={ddColor} />
-      <StatCell label="MAX DD"    value={`${maxDD.toFixed(2)}%`}    color={maxDD < -3 ? tokenColor('--loss') : tokenColor('--text-muted')} />
-      <StatCell label="BALANCE"   value={`$${balance.toLocaleString('en', { minimumFractionDigits: 2 })}`} color={tokenColor('--text-dim')} />
+      <StatCell label="MAX DD"    value={`${maxDD.toFixed(2)}%`}    color={maxDD < -3 ? 'var(--loss)' : 'var(--text-muted)'} />
+      <StatCell label="BALANCE"   value={`$${balance.toLocaleString('en', { minimumFractionDigits: 2 })}`} color={'var(--text-dim)'} />
     </div>
   );
 });
@@ -241,7 +242,7 @@ export default NuclearEquityPanel;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     height: 200, display: 'flex', flexDirection: 'column',
-    background: tokenColor('--sunken'),
+    background: 'var(--sunken)',
     borderTop: '1px solid #1a2e4a',
     flexShrink: 0,
   },
@@ -252,7 +253,7 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   title: {
-    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: tokenColor('--text-muted'),
+    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)',
     flexShrink: 0,
   },
   statsRow: {
@@ -262,7 +263,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', flexDirection: 'column', gap: 1,
   },
   statLabel: {
-    fontSize: 8, color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 8, color: 'var(--text-muted)'  /* F-115: a border token used as ink measured 1.71:1 on --sunken */, letterSpacing: 1.5, fontWeight: 700,
   },
   statValue: {
     fontSize: 12, fontWeight: 700, fontFamily: 'monospace',

@@ -78,6 +78,22 @@ Authenticate and receive a JWT access token.
 ### POST /api/auth/refresh
 Refresh an expired access token using a refresh token.
 
+Rotation: the response carries a new refresh token and the value you sent is
+refused from then on. Two bounded exceptions exist so that a page whose own two
+refreshers race cannot log a valid user out (F-46):
+
+- a re-presentation of the token that was *just* rotated, within
+  `REFRESH_ROTATION_GRACE_SECONDS` (default 30, `0` disables the window), is
+  answered with the **same** pair the rotation already issued — no new pair is
+  minted. Outside the window it is a 401, as before;
+- a stale *body* token accompanied by a valid `hopefx_refresh_token` cookie is
+  retried once with the cookie. The reverse direction does not exist: a cookie
+  that is refused never makes a body token acceptable.
+
+`POST /api/auth/logout` and `/api/auth/logout-all` purge the window, so a
+revoked token is never replayable. Send the refresh token in the JSON body
+(`{"refresh_token": "..."}`); the cookie is honoured when the body is absent.
+
 ### POST /api/auth/logout
 Invalidate the current token.
 

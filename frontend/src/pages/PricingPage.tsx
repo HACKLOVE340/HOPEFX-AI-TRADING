@@ -70,6 +70,17 @@ const FEATURE_LABELS: Record<string, string> = {
 
 const ALL_FEATURES = Object.keys(FEATURE_LABELS);
 
+/** F-115: each plan's accent is a *fill* here, so the badge's ink has to be that
+ *  token's on-colour. `color: 'var(--text)'` measured 1.86:1 on `--accent` and
+ *  1.70:1 on `--warn` in the dark theme. */
+const PLAN_ON_ACCENT: Record<string, string> = {
+  free:         'var(--bg)',
+  starter:      'var(--accent-ink)',
+  professional: 'var(--accent-ink)',
+  enterprise:   'var(--accent-ink)',
+  elite:        'var(--on-warn)',
+};
+
 const PLAN_ACCENTS: Record<string, string> = {
   free:         'var(--text-muted)',
   starter:      'var(--link)',
@@ -110,7 +121,8 @@ interface PlanCardProps {
 }
 
 function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
-  const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
+  const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
+  const onAccent = PLAN_ON_ACCENT[plan.id] ?? 'var(--text)';
   const badge  = plan.badge ?? PLAN_BADGES[plan.id] ?? null;
   const isFree = plan.price_usd_monthly === 0;
 
@@ -124,7 +136,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       {badge && (
         <div style={{
           position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-          background: accent, color: '#fff', fontSize: 'var(--fs-label)', fontWeight: 700,
+          background: accent, color: onAccent, fontSize: 'var(--fs-label)', fontWeight: 700,
           padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap',
         }}>{badge}</div>
       )}
@@ -167,8 +179,18 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       <button onClick={onSelect} style={{
         width: '100%', padding: '11px 0', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700,
         cursor: 'pointer', border: 'none', marginBottom: 24,
-        background: isActive ? accent + '22' : accent,
-        color: isActive ? accent : '#fff', transition: 'opacity 0.15s',
+        // F-123: `accent + '22'` was hex-alpha string surgery on a token (it
+        // silently produced `var(--link)22` — no tint at all), and the ink was
+        // a literal #fff on fills that are LIGHT in the dark theme: 1.80:1 on
+        // --link, 2.04 on --warn, 2.24 on --accent. PLAN_ON_ACCENT already
+        // carried the right pairing and was read one line above, unused.
+        background: isActive ? `color-mix(in srgb, ${accent} 22%, var(--surface))` : accent,
+        // The ACTIVE pill is a 22% tint of the plan colour, and the plan colour
+        // itself as ink on that tint measured 4.14:1 (the free plan's
+        // 'Current Plan'). --text-strong on the same tint: 9.6-10.2 dark,
+        // 13.7-13.9 light — and the card's 2px border already carries the plan
+        // colour, so nothing is lost.
+        color: isActive ? 'var(--text-strong)' : onAccent, transition: 'opacity 0.15s',
       }}>
         {isActive ? 'Current Plan' : isFree ? 'Get Started' : 'Upgrade'}
       </button>
@@ -234,7 +256,7 @@ function ComparisonTable({ plans }: { plans: PlanData[] }) {
               Feature
             </th>
             {plans.map(p => {
-              const accent = PLAN_ACCENTS[p.id] ?? '#475569';
+              const accent = PLAN_ACCENTS[p.id] ?? 'var(--text-faint)';
               return (
                 <th key={p.id} style={{ textAlign: 'center', padding: '12px 8px',
                   color: accent, fontWeight: 700, borderBottom: '1px solid var(--border-strong)',
@@ -492,7 +514,7 @@ const PricingPage: React.FC = () => {
             <div style={{ display: 'flex', gap: 0, borderRadius: 8, overflow: 'hidden',
               border: '1px solid var(--border-strong)' }}>
               {plans.map((plan, i) => {
-                const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
+                const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
                 return (
                   <div key={plan.id} onClick={() => handleSelect(plan.id)} style={{
                     flex: 1, padding: '16px 12px', textAlign: 'center', cursor: 'pointer',
@@ -526,10 +548,10 @@ const PricingPage: React.FC = () => {
 
       <CrossLinkBar title="Explore" links={[
         { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
-        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: '#f97316' },
-        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: '#94a3b8' },
-        { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
-        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: '#f59e0b' },
+        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: 'var(--warn)' },
+        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: 'var(--text-muted)' },
+        { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
       ]} style={{ marginBottom: 32 }} />
 
       {/* CTA footer */}
@@ -543,7 +565,7 @@ const PricingPage: React.FC = () => {
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           {!isAuth && (
             <Link to="/register" style={{
-              padding: '12px 32px', background: 'var(--accent)', color: '#fff', border: 'none',
+              padding: '12px 32px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-value)', fontWeight: 700, textDecoration: 'none', display: 'inline-block',
             }}>
               Start for free

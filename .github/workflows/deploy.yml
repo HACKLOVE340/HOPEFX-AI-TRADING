@@ -14,9 +14,27 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    # All four are declared because the deploy job's guard below requires them and
+    # the verifier resolves each against the GitHub API. Until 2026-10-13 only
+    # `deploy_sha` was declared while the guard tested `verified_commit`,
+    # `verified_run_id`, `verified_artifact_id` and `verified_artifact_digest` —
+    # inputs that therefore never existed, so every manual dispatch failed its own
+    # guard and the manual deployment path could not run at all.
     inputs:
-      deploy_sha:
-        description: 40-character commit SHA to deploy
+      verified_commit:
+        description: 40-character lowercase commit SHA the evidence describes
+        required: true
+        type: string
+      verified_run_id:
+        description: The successful CI run id that produced the evidence
+        required: true
+        type: string
+      verified_artifact_id:
+        description: The deployment-evidence artifact id from that run
+        required: true
+        type: string
+      verified_artifact_digest:
+        description: The artifact's sha256 digest (sha256:<64 hex>)
         required: true
         type: string
 
@@ -142,7 +160,7 @@ jobs:
        github.event.inputs.verified_artifact_digest != '')
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
-      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.deploy_sha }}
+      DEPLOY_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.verified_commit }}
     steps:
       - name: Download the verified immutable image archive
         if: ${{ env.VPS_HOST != '' }}
@@ -185,10 +203,12 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          envs: DEPLOY_SHA
+          # One `envs:` key. Until 2026-10-13 there were two and YAML kept the
+          # second, so the deploy commit never reached the remote script — which
+          # `set -u` then aborted on. The deploy job could not run at all.
+          envs: DEPLOY_COMMIT,EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
           command_timeout: 30m
           script_stop: true
-          envs: EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
           script: |
             set -euo pipefail
             expected_commit="${EXPECTED_COMMIT:?missing commit-bound evidence}"
@@ -196,12 +216,12 @@ jobs:
             expected_archive_sha256="${EXPECTED_ARCHIVE_SHA256:?missing archive hash evidence}"
             image_archive="/tmp/hopefx-deployment-image-${expected_commit}.tar"
             cd "${{ secrets.VPS_APP_DIR }}"
-            if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "[ci] ERROR: DEPLOY_SHA must be a 40-character lowercase commit SHA"
+            if [[ ! "$DEPLOY_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "[ci] ERROR: DEPLOY_COMMIT must be a 40-character lowercase commit SHA"
               exit 1
             fi
-            echo "[ci] fetching verified commit $DEPLOY_SHA..."
-            git fetch --no-tags origin "$DEPLOY_SHA"
+            echo "[ci] fetching verified commit $DEPLOY_COMMIT..."
+            git fetch --no-tags origin "$DEPLOY_COMMIT"
             # Record any drift before discarding it. `reset --hard` is the right
             # call — the server must match the commit being deployed — but doing
             # it silently means edits made directly on the box vanish with no
@@ -209,18 +229,28 @@ jobs:
             # locally-modified tracked files, and a reset would have destroyed
             # them unrecorded. Costs nothing when the tree is clean.
             if ! git diff --quiet HEAD 2>/dev/null; then
-              drift="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S).patch"
-              if ! git diff --binary HEAD > "$drift"; then
-                echo "[ci] ERROR: could not preserve server drift; refusing destructive reset"
+              # Both artifacts go in one directory, and the tracked half closes with
+              # `fi`. Until 2026-10-13 this block closed with `}`, which is not bash:
+              # the whole remote script failed to parse (`syntax error near
+              # unexpected token '}'`), so this deploy step could never run — and the
+              # untracked archive was written to `"$drift/untracked.tar.gz"`, a path
+              # whose parent was a *file*, so it would have failed anyway.
+              drift_dir="/tmp/hopefx-drift-$(date -u +%Y%m%d-%H%M%S)"
+              mkdir -p "$drift_dir" || {
+                echo "[ci] ERROR: could not create the drift directory; refusing destructive reset"
                 exit 1
               }
+              if ! git diff --binary HEAD > "$drift_dir/tracked.patch"; then
+                echo "[ci] ERROR: could not preserve server drift; refusing destructive reset"
+                exit 1
+              fi
               git ls-files --others --exclude-standard -z | tar --null --files-from=- \
-                --create --gzip --file="$drift/untracked.tar.gz" || {
+                --create --gzip --file="$drift_dir/untracked.tar.gz" || {
                 echo "[ci] ERROR: could not preserve untracked drift" >&2
                 exit 1
               }
               git status --porcelain | head -40
-              echo "[ci] preserved server drift in $drift"
+              echo "[ci] preserved server drift in $drift_dir"
             fi
             # Safe after the tracked patch and untracked archive are durably written.
             git clean -fd
@@ -228,15 +258,15 @@ jobs:
               echo "[ci] ERROR: evidence commit is not available on the deployment host"
               exit 1
             fi
-            if ! git cat-file -e "$DEPLOY_SHA^{commit}"; then
-              echo "[ci] ERROR: fetched DEPLOY_SHA is not a commit"
+            if ! git cat-file -e "${DEPLOY_COMMIT}^{commit}"; then
+              echo "[ci] ERROR: fetched DEPLOY_COMMIT is not a commit object"
               exit 1
             fi
-            git reset --hard "$DEPLOY_SHA"
-            if [[ "$(git rev-parse HEAD)" != "$DEPLOY_SHA" ]]; then
-              echo "[ci] ERROR: server checkout is not the requested DEPLOY_SHA"
+            git reset --hard "$DEPLOY_COMMIT"
+            test "$(git rev-parse HEAD)" = "$DEPLOY_COMMIT" || {
+              echo "[ci] ERROR: server checkout is not DEPLOY_COMMIT after reset"
               exit 1
-            fi
+            }
             echo "[ci] running deploy script..."
             DEPLOY_IMAGE_ARCHIVE="$image_archive" \
             DEPLOY_IMAGE_REF="hopefx/ai-trading:ci-${expected_commit}" \

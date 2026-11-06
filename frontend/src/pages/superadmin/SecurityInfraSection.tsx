@@ -75,8 +75,8 @@ interface ThreatIndicator {
 }
 
 const STATUS_COLOR = (s: string) =>
-  s === 'running' || s === 'healthy' ? '#4ade80' :
-  s === 'unknown' ? '#fbbf24' : '#f87171';
+  s === 'running' || s === 'healthy' ? 'var(--gain)' :
+  s === 'unknown' ? 'var(--warn)' : 'var(--loss)';
 
 const SecurityInfraSection: React.FC = () => {
   const [healer, setHealer]     = useState<SelfHealerStatus | null>(null);
@@ -194,7 +194,7 @@ const SecurityInfraSection: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
         <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
         <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent='var(--focus)' />
-        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? '#f87171' : '#22c55e'} />
+        <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? 'var(--loss)' : 'var(--gain)'} />
         <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
@@ -222,10 +222,10 @@ const SecurityInfraSection: React.FC = () => {
               {[
                 { label: 'Status',          value: healer.status,                    color: STATUS_COLOR(healer.status) },
                 { label: 'Tracked Files',   value: healer.tracked_files,             color: 'var(--focus)' },
-                { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: '#94a3b8' },
+                { label: 'Last Scan',       value: fmtDate(healer.last_scan),        color: 'var(--text-muted)' },
                 { label: 'Patches Applied', value: healer.patches_applied,           color: 'var(--ai-model)' },
-                { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? '#f87171' : '#22c55e' },
-                { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? '#f87171' : '#22c55e' },
+                { label: 'Quarantined',     value: healer.quarantined?.length ?? 0,  color: healer.quarantined?.length ? 'var(--loss)' : 'var(--gain)' },
+                { label: 'Violations',      value: healer.violations?.length ?? 0,   color: healer.violations?.length ? 'var(--loss)' : 'var(--gain)' },
               ].map(item => (
                 <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
@@ -237,7 +237,7 @@ const SecurityInfraSection: React.FC = () => {
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--loss)', marginBottom: 8 }}><AlertTriangle size="1em" aria-hidden /> Integrity Violations</div>
                 {healer.violations.map((v, i) => (
-                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
+                  <div key={i} style={{ background: 'rgb(var(--loss-rgb) / 0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
                     <div style={{ fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--loss)' }}>{v.file}</div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2 }}>{v.reason} · {fmtDate(v.detected_at)}</div>
                   </div>
@@ -257,10 +257,10 @@ const SecurityInfraSection: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
             {[
               { label: 'Status',          value: av.status,                                    color: STATUS_COLOR(av.status) },
-              { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: '#94a3b8' },
+              { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: 'var(--text-muted)' },
               { label: 'Files Scanned',   value: (av.files_scanned ?? 0).toLocaleString(),     color: 'var(--focus)' },
-              { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? '#f87171' : '#22c55e' },
-              { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? '#22c55e' : '#64748b' },
+              { label: 'Threats Found',   value: av.threats_found ?? 0,                        color: av.threats_found ? 'var(--loss)' : 'var(--gain)' },
+              { label: 'ClamAV',          value: av.clamav_available ? 'Available' : 'N/A',   color: av.clamav_available ? 'var(--gain)' : 'var(--text-muted)' },
               /* Rendered the literal string "undefined": the API never sent
                  yara_rules_loaded, and `String(undefined)` is "undefined". It
                  sends it now; the fallback keeps a missing field readable
@@ -374,7 +374,7 @@ const SecurityInfraSection: React.FC = () => {
                 </thead>
                 <tbody>
                   {threatIntel.map((ti, i) => {
-                    const sevColor = ti.severity === 'critical' ? '#f87171' : ti.severity === 'high' ? '#f97316' : ti.severity === 'medium' ? '#fbbf24' : '#94a3b8';
+                    const sevColor = ti.severity === 'critical' ? 'var(--loss)' : ti.severity === 'high' ? 'var(--degraded)' : ti.severity === 'medium' ? 'var(--warn)' : 'var(--text-muted)';
                     return (
                       <tr key={i} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                         <td style={{ padding: '8px 12px' }}>

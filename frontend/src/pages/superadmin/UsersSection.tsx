@@ -265,7 +265,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         )}
 
         {msg && (
-          <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
+          <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--on-gain)' : 'var(--on-danger)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
             {msg === 'Done' ? <><CheckCircle2 size="1em" aria-hidden="true" /> Action completed successfully</> : <><XCircle size="1em" aria-hidden="true" /> {msg}</>}
           </div>
         )}
@@ -456,7 +456,7 @@ const UsersSection: React.FC = () => {
         {checkedIds.size > 0 && (
           <div style={{
             display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            background: '#0f1f35', border: '1px solid #1e3a5f',
+            background: 'var(--raised)', border: '1px solid var(--accent-edge)',
             borderRadius: 8, padding: '10px 14px', marginBottom: 12,
           }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--focus)', fontWeight: 600 }}>
@@ -498,7 +498,7 @@ const UsersSection: React.FC = () => {
                   const rs = roleStyle(u.role);
                   const isChecked = checkedIds.has(u.user_id);
                   return (
-                    <tr key={u.user_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)', transition: 'background 0.1s', background: isChecked ? '#0f1f35' : undefined }}>
+                    <tr key={u.user_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)', transition: 'background 0.1s', background: isChecked ? 'var(--raised)' : undefined }}>
                       <td style={{ padding: '10px 12px' }} onClick={e => e.stopPropagation()}>
                         {/* Named by its row. Twenty checkboxes all announced
                             "checkbox" is a list nobody can act on. */}

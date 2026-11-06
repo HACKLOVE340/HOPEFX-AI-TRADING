@@ -53,11 +53,16 @@ _DB_KEY_PREFIX = "status:uptime:"  # pragma: allowlist secret
 def _get_redis():
     """Return a Redis client or None if unavailable."""
     try:
-        import os as _os
-
         import redis as _redis
 
-        url = _os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: "or None if unavailable" now includes "not configured" — the page shows an
+        # unconfigured cache as unavailable instead of dialling loopback and calling
+        # whatever answers there the app's Redis.
+        from cache.redis_client import redis_url_for_clients
+
+        url = redis_url_for_clients()
+        if not url:
+            return None
         client = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
         client.ping()
         return client
@@ -552,12 +557,14 @@ async def _run_checks() -> dict[str, Any]:
         return {"status": "healthy", "message": f"Connected ({db_url.split('://')[0]})"}
 
     async def _check_cache() -> dict:
-        import os as _os
-
         try:
             import redis as _redis
 
-            url = _os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            url = redis_url_for_clients()
+            if not url:
+                return {"status": "degraded", "message": "Redis not configured (REDIS_URL unset) — in-process fallback"}
             r = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
             info = r.info("server")
             version = info.get("redis_version", "?")
@@ -765,12 +772,16 @@ async def paper_trading_status():
             return default
 
     _clock_unmeasured = bool(clock_status.get("unmeasured"))
-    _clock_elapsed = None if _clock_unmeasured else _f(
-        starter_status.get("elapsed_days", clock_status.get("elapsed_days"))
+    _clock_elapsed = (
+        None if _clock_unmeasured else _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days")))
     )
-    _clock_remaining = None if _clock_unmeasured else max(
-        0.0,
-        30.0 - _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days", 30.0))),
+    _clock_remaining = (
+        None
+        if _clock_unmeasured
+        else max(
+            0.0,
+            30.0 - _f(starter_status.get("elapsed_days", clock_status.get("elapsed_days", 30.0))),
+        )
     )
 
     return {

@@ -53,9 +53,9 @@ export function useConfirm(): (opts: ConfirmOptions) => Promise<boolean> {
 // ── Variant styles ────────────────────────────────────────────────────────────
 
 const CONFIRM_BTN: Record<string, React.CSSProperties> = {
-  default: { background: 'var(--accent)', border: '1px solid #3b82f6', color: '#fff' },
-  danger:  { background: 'var(--loss)', border: '1px solid var(--loss)', color: 'var(--loss)' },
-  warning: { background: 'var(--warn)', border: '1px solid var(--warn)', color: '#fde68a' },
+  default: { background: 'var(--accent)', border: '1px solid var(--info)', color: 'var(--accent-ink)' },
+  danger:  { background: 'var(--raised)', border: '1px solid var(--loss)', color: 'var(--loss)' },
+  warning: { background: 'var(--warn)', border: '1px solid var(--warn)', color: 'var(--on-warn)' },
 };
 
 // ── Dialog component ──────────────────────────────────────────────────────────
@@ -178,7 +178,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
             {/* Icon */}
             <div style={{
               width: 44, height: 44, borderRadius: 12, marginBottom: 16,
-              background: variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? '#431407' : 'var(--accent-soft)',
+              background: variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? 'color-mix(in srgb, var(--warn) 14%, var(--surface))' : 'var(--accent-soft)',
               border: `1px solid ${variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? 'var(--warn)' : 'var(--accent)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-head)',
             }}>
@@ -204,8 +204,8 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
                   borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 600, padding: '9px 18px',
                 }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#475569'; (e.currentTarget as HTMLButtonElement).style.color = '#f1f5f9'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155'; (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLButtonElement).style.color = '#f1f5f9'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
               >
                 {opts.cancelLabel ?? 'Cancel'}
               </button>

@@ -26,6 +26,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/transparency': 'Every claim this platform makes, with the measurement behind it.',
   '/correlation': 'What in your book moves together — and is therefore one bet.',
   '/indicators': 'Build and test your own indicators against real history.',
+  '/backtest': 'Run one strategy over a range on this deployment\'s own history.',
   '/walk-forward': 'Does the strategy survive out of sample, or only in it?',
   '/ab-testing': 'Two strategies, the same market, side by side.',
   '/tca': 'Execution quality: slippage, spread and commission versus expected.',
@@ -61,6 +62,10 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
 
   '/admin': 'User, plan and platform administration.',
   '/audit': 'Every privileged action, who took it and when.',
+  '/audit-progress': 'What this audit has found, fixed, and is still waiting on you for.',
+  '/geospatial': 'Where this deployment\'s assets are — and the reasons it gives for what it will not claim.',
+  '/ai-operations': 'What the supervised agents have been asked to do, who approved it, and what has actually run — kept deliberately separate.',
+  '/step-up': 'Prove the operator is present for one named operation: face, second factor, one proof, spent once.',
   '/security': 'Threats seen, blocked and pending review.',
   '/auto-heal': 'What the platform repaired without being asked.',
   '/observability': 'Metrics, traces and the health of every component.',

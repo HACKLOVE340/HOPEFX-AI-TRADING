@@ -30,11 +30,11 @@ const TD_CROSS_LINKS = [
   { label: 'Trade',           href: '/trade',           icon: Zap, color: 'var(--link)' },
   { label: 'Portfolio',       href: '/portfolio',       icon: BarChart3, color: 'var(--accent)' },
   { label: 'Performance',     href: '/performance',     icon: TrendingUp, color: 'var(--link)' },
-  { label: 'AI Strategy',     href: '/ai-strategy',     icon: Bot, color: '#f59e0b' },
-  { label: 'Journal',         href: '/journal',         icon: NotebookPen, color: '#10b981' },
-  { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield,  color: '#ec4899' },
-  { label: 'Watchlist',       href: '/watchlist',       icon: Eye,  color: '#38bdf8' },
-  { label: 'Signals',         href: '/signals',         icon: Radio, color: '#a78bfa' },
+  { label: 'AI Strategy',     href: '/ai-strategy',     icon: Bot, color: 'var(--warn)' },
+  { label: 'Journal',         href: '/journal',         icon: NotebookPen, color: 'var(--gain)' },
+  { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield,  color: 'var(--accent)' },
+  { label: 'Watchlist',       href: '/watchlist',       icon: Eye,  color: 'var(--info)' },
+  { label: 'Signals',         href: '/signals',         icon: Radio, color: 'var(--ai-model)' },
 ];
 // useBootstrapData and useWebSocket are intentionally NOT imported here —
 // both are managed globally in AppShell (App.tsx) to prevent duplicate
@@ -51,26 +51,27 @@ const QuickActionBar: React.FC = () => {
   const navigate = useNavigate();
   const positions = useStore((s) => s.positions ?? []);
   const unrealisedPnl = positions.reduce((sum: number, p) => sum + (p.unrealized_pnl ?? 0), 0);
-  const pnlColor = unrealisedPnl >= 0 ? '#22c55e' : '#ef4444';
+  const pnlColor = unrealisedPnl >= 0 ? 'var(--gain)' : 'var(--loss)';
 
   const actions = [
     { label: 'Trade', icon: Zap,           path: '/trade',           color: 'var(--link)' },
     { label: 'Portfolio', icon: BarChart3,       path: '/portfolio',       color: 'var(--accent)' },
     { label: 'Analytics', icon: TrendingUp,       path: '/performance',     color: 'var(--link)' },
-    { label: 'AI Strategy', icon: Brain,     path: '/ai-strategy',     color: '#f59e0b' },
-    { label: 'Geopolitical', icon: Globe,    path: '/geopolitical',    color: '#f97316' },
-    { label: 'Journal', icon: NotebookPen,         path: '/journal',         color: '#10b981' },
-    { label: 'Risk Calc', icon: Shield,       path: '/risk-calculator', color: '#ec4899' },
-    { label: 'Signals', icon: RadioTower,         path: '/signals',         color: '#a78bfa' },
-    { label: 'Copy Trading', icon: Repeat,    path: '/copy-trading',    color: '#34d399' },
-    { label: 'Watchlist', icon: Eye,       path: '/watchlist',       color: '#38bdf8' },
+    { label: 'AI Strategy', icon: Brain,     path: '/ai-strategy',     color: 'var(--warn)' },
+    { label: 'Geopolitical', icon: Globe,    path: '/geopolitical',    color: 'var(--warn)' },
+    { label: 'Journal', icon: NotebookPen,         path: '/journal',         color: 'var(--gain)' },
+    { label: 'Risk Calc', icon: Shield,       path: '/risk-calculator', color: 'var(--accent)' },
+    { label: 'Signals', icon: RadioTower,         path: '/signals',         color: 'var(--ai-model)' },
+    { label: 'Copy Trading', icon: Repeat,    path: '/copy-trading',    color: 'var(--gain)' },
+    { label: 'Watchlist', icon: Eye,       path: '/watchlist',       color: 'var(--info)' },
   ];
 
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 8,
       padding: '4px 8px',
-      background: 'rgba(6,13,24,0.8)',
+      background: 'var(--surface)',   // F-111: was rgba(6,13,24,.8) — a
+      // hardcoded dark strip over a light page, 1.48–2.04:1 for the ink on it
       borderBottom: '1px solid var(--raised)',
       overflowX: 'auto', flexShrink: 0,
     }}>
@@ -79,12 +80,12 @@ const QuickActionBar: React.FC = () => {
         <Link
           to="/dashboard"
           style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textDecoration: 'none', fontWeight: 600, letterSpacing: 0.5 }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#64748b'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
         >
           HOME
         </Link>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--raised)' }}>›</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>›</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: 0.5 }}>TERMINAL</span>
       </div>
 
@@ -134,7 +135,7 @@ const QuickActionBar: React.FC = () => {
           }}
           onMouseLeave={(e) => {
             (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-            (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8';
+            (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)';
             (e.currentTarget as HTMLButtonElement).style.borderColor = `${color}30`;
           }}
         >
@@ -256,7 +257,7 @@ function DashboardInner() {
       <CrossLinkBar
         links={TD_CROSS_LINKS}
         title="Quick Nav"
-        style={{ padding: '8px 8px 10px', margin: 0, borderTop: '1px solid var(--raised)', background: 'rgba(6,13,24,0.8)', flexShrink: 0 }}
+        style={{ padding: '8px 8px 10px', margin: 0, borderTop: '1px solid var(--raised)', background: 'var(--surface)', flexShrink: 0 }}
       />
     </div>
   );

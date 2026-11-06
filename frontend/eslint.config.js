@@ -166,6 +166,22 @@ export default tseslint.config(
     },
   },
 
+  // The private, hash-attested braces patch is CommonJS, as is its unmodified
+  // upstream fixture corpus. Keep linting the code with the actual runtime's
+  // globals; do not force browser/ES-module rules onto a Node dependency.
+  {
+    files: ['vendor/braces/**/*.js'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { require: 'readonly', module: 'readonly', exports: 'readonly', console: 'readonly' },
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['vendor/braces/upstream-test/*.js'],
+    languageOptions: { globals: { describe: 'readonly', it: 'readonly' } },
+  },
+
   // Tests may do things application code should not.
   {
     files: ['**/*.test.{ts,tsx}', 'src/test/**', 'e2e/**'],

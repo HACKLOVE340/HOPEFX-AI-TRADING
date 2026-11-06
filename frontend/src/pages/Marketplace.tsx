@@ -232,7 +232,7 @@ const Marketplace: React.FC = () => {
       actions={
         <button
           onClick={() => navigate('/ai-strategy')}
-          style={{ background:'rgba(167,139,250,0.12)', border:'1px solid rgba(167,139,250,0.35)', borderRadius:8, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'8px 18px', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}
+          style={{ background:'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border:'1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius:8, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'8px 18px', cursor:'pointer', display:'inline-flex', alignItems:'center', gap:6 }}
         >
           <Bot size={14} aria-hidden />
           Build Your Own Strategy
@@ -254,9 +254,9 @@ const Marketplace: React.FC = () => {
             <input aria-label="Search strategies" type="search" placeholder="Search strategies…" value={search} onChange={e=>setSearch(e.target.value)} style={st.searchInput}/>
             <select aria-label="Sort strategies" value={sortBy} onChange={e=>setSortBy(e.target.value as SortOption)} style={st.select}><option value="popular">Most popular</option><option value="rating">Highest rated</option><option value="newest">Newest</option><option value="price_low">Price: low → high</option><option value="price_high">Price: high → low</option></select>
           </div>
-          <div style={st.categoryRow}>{CATEGORIES.map(c=><button key={c} onClick={()=>setCategory(c)} style={{...st.categoryPill,background:category===c?'var(--link)':'var(--raised)',color:category===c?'#fff':'var(--text-dim)',border:`1px solid ${category===c?'var(--link)':'var(--border-strong)'}`}}>{c==='all'?'All':c.replace('_',' ')}</button>)}</div>
+          <div style={st.categoryRow}>{CATEGORIES.map(c=><button key={c} onClick={()=>setCategory(c)} style={{...st.categoryPill,background:category===c?'var(--link)':'var(--raised)',color:category===c?'var(--accent-ink)':'var(--text-dim)',border:`1px solid ${category===c?'var(--link)':'var(--border-strong)'}`}}>{c==='all'?'All':c.replace('_',' ')}</button>)}</div>
           {loadErr&&<div style={st.errorBox}>{loadErr}</div>}
-          {loading?<p style={{color:'var(--text-muted)',padding:'40px 0'}}>Loading strategies…</p>:!loadErr&&visible.length===0?(<div style={{padding:'40px 0',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:12}}><div style={{fontSize:36}}><ShoppingCart size="1em" aria-hidden /></div><p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',fontWeight:600,margin:0}}>No strategies match your filters.</p><p style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)',margin:0}}>Try clearing your filters or browse all categories.</p><button onClick={()=>{setSearch('');setCategory('all');}} style={{padding:'7px 18px',background:'rgba(59,130,246,0.15)',border:'1px solid rgba(59,130,246,0.4)',borderRadius:8,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:700,cursor:'pointer',marginTop:4}}>Clear Filters</button></div>):(
+          {loading?<p style={{color:'var(--text-muted)',padding:'40px 0'}}>Loading strategies…</p>:!loadErr&&visible.length===0?(<div style={{padding:'40px 0',textAlign:'center',display:'flex',flexDirection:'column',alignItems:'center',gap:12}}><div style={{fontSize:36}}><ShoppingCart size="1em" aria-hidden /></div><p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',fontWeight:600,margin:0}}>No strategies match your filters.</p><p style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)',margin:0}}>Try clearing your filters or browse all categories.</p><button onClick={()=>{setSearch('');setCategory('all');}} style={{padding:'7px 18px',background:'color-mix(in srgb, var(--info) 15%, var(--surface))',border:'1px solid rgb(var(--info-rgb) / 0.4)',borderRadius:8,color:'var(--link)',fontSize: 'var(--fs-body)',fontWeight:700,cursor:'pointer',marginTop:4}}>Clear Filters</button></div>):(
             <div style={st.grid}>{visible.map(s=><StrategyCard key={s.strategy_id} strategy={s} onSelect={handleSelect}/>)}</div>
           )}
         </>
@@ -314,9 +314,9 @@ const st: Record<string,React.CSSProperties> = {
   modalHeader:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:16},
   modalTitle:{fontSize: 'var(--fs-head)',fontWeight:700,color:'var(--text-strong)',margin:0},
   modalPrice:{textAlign:'right',flexShrink:0,marginLeft:16},
-  subscribeBtn:{width:'100%',padding:14,background:'var(--link)',color:'#fff',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
-  purchaseError:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',marginTop:10,fontSize: 'var(--fs-body)',color:'var(--loss)'},
-  errorBox:{background:'rgba(248,113,113,0.1)',border:'1px solid var(--loss)',borderRadius:8,padding:'10px 14px',marginBottom:16,fontSize: 'var(--fs-body)',color:'var(--loss)'},
+  subscribeBtn:{width:'100%',padding:14,background:'var(--link)',color:'var(--accent-ink)',border:'none',borderRadius:8,fontSize: 'var(--fs-value)',fontWeight:600,cursor:'pointer'},
+  purchaseError:{background:'rgb(var(--loss-rgb) / 0.10)',border:'1px solid var(--loss)',borderRadius:6,padding:'8px 12px',marginTop:10,fontSize: 'var(--fs-body)',color:'var(--loss)'},
+  errorBox:{background:'rgb(var(--loss-rgb) / 0.10)',border:'1px solid var(--loss)',borderRadius:8,padding:'10px 14px',marginBottom:16,fontSize: 'var(--fs-body)',color:'var(--loss)'},
   reviewsTitle:{fontSize: 'var(--fs-value)',fontWeight:600,color:'var(--text)',marginBottom:12},
   reviewCard:{background:'var(--surface)',border:'1px solid var(--border)',borderRadius:8,padding:'12px 14px',marginBottom:10},
   reviewHeader:{display:'flex',alignItems:'center'},

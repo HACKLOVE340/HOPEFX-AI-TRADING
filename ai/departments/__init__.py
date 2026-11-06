@@ -57,7 +57,9 @@ from . import (
 #: `memory/`, which had been a tuple of strings.
 #: Bumped again when the chat assistant's read-only tools landed (2026-10-02)
 #: and when bounded internal research was added (2026-10-11).
-PERMISSIONS_VERSION: Final = "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
+PERMISSIONS_VERSION: Final = (
+    "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
+)
 ACTION_VERSION: Final = "1.0.0"
 
 

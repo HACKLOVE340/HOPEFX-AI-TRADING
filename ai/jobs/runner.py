@@ -45,6 +45,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import os
 import threading
 import time
 import uuid
@@ -78,6 +79,7 @@ def configured_max_concurrent() -> int:
         logger.warning("HOPEFX_AI_MAX_CONCURRENT outside 1..24; using %s", DEFAULT_MAX_CONCURRENT)
         return DEFAULT_MAX_CONCURRENT
     return value
+
 
 #: Jobs waiting for a slot. Past this, submit refuses rather than queues.
 DEFAULT_MAX_QUEUED = 16
@@ -285,7 +287,12 @@ class JobRunner:
             raise ValueError("a job needs a prompt")
         if not isinstance(operator, str) or not operator.strip():
             raise ValueError("a job needs an operator")
-        if not isinstance(timeout_s, (int, float)) or isinstance(timeout_s, bool) or not math.isfinite(timeout_s) or timeout_s <= 0:
+        if (
+            not isinstance(timeout_s, (int, float))
+            or isinstance(timeout_s, bool)
+            or not math.isfinite(timeout_s)
+            or timeout_s <= 0
+        ):
             raise ValueError("timeout_s must be a positive finite number")
         from ai.hub.contracts import PRIORITIES
 

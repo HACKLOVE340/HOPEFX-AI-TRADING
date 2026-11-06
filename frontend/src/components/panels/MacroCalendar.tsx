@@ -53,8 +53,19 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
     <div
       className={cn(
         'flex flex-col gap-1.5 py-2.5 px-4 border-b border-[var(--border)] last:border-0 transition-colors',
-        isPast      && 'opacity-50',
-        isImminent  && 'bg-warn border-l-2 border-l-[#ffb800]',
+        // F-123: dimming a row to 50% dims its TEXT to 50% — the past-event
+        // rows measured 2.42:1 in light (a --loss value at half opacity on
+        // white). A row that has happened is recessed by its ground instead,
+        // and every ink keeps the ratio it was chosen for (>=4.8 both themes).
+        isPast      && 'bg-[color-mix(in_srgb,var(--text-muted)_5%,var(--surface))]',
+        // F-123: `bg-warn` is a solid fill, and it landed under the row's own
+        // inks — the time (#f5a524 on #f5a524, 1.00:1), the event name
+        // (1.70), the country and 'Gold Impact' (1.71). An emphasis wash
+        // belongs on the surface, and 8% keeps every ink the row uses above
+        // 4.5 (measured: text 13.1, dim 7.0, muted 4.8, faint 4.5 in dark;
+        // 14.4 / 6.9 / 5.6 / 5.0 in light). border-l-warn replaces the last
+        // #ffb800 literal on the panel.
+        isImminent  && 'bg-[color-mix(in_srgb,var(--warn)_6%,var(--surface))] border-l-2 border-l-warn',
       )}
     >
       {/* Top row: time + impact badge */}
@@ -75,7 +86,9 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
             <button
               onClick={onPlanTrade}
               className="text-[9px] font-bold px-1.5 py-0.5 rounded"
-              style={{ background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
+              // 6%, not 12%: the veil gate cannot see this element's parent from the
+              // line, so it holds it to the conservative page-ground cap for --warn.
+              style={{ background: 'color-mix(in srgb, var(--warn) 6%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', color: 'var(--warn)', cursor: 'pointer' }}
             >
               <Zap size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Plan
             </button>
@@ -150,8 +163,8 @@ export function MacroCalendar() {
       <div className="flex flex-col h-full overflow-y-auto scrollbar-terminal">
         {/* Blackout banner */}
         {isBlackout && (
-          <div className="flex items-center gap-2 px-4 py-2 bg-loss border-b border-loss">
-            <span className="text-[10px] text-loss font-semibold">
+          <div className="flex items-center gap-2 px-4 py-2 bg-[var(--loss)] border-b border-[var(--loss)]">
+            <span className="text-[10px] text-[var(--on-danger)] font-semibold">
               Trading blackout window active — high-impact event imminent
             </span>
           </div>

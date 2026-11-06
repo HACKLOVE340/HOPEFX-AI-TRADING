@@ -8,6 +8,8 @@
 #   pip install -r requirements.txt    # flexible install (development)
 #
 # Do NOT edit manually. Regenerate when upgrading dependencies.
+# 2026-10-15: approved security delta regenerated from a constrained production-3.12
+# resolution by scripts/refresh_security_lock.py; all other pins/OS markers retained.
 absl-py==2.5.0
     # via tensorboard
 aiodns==4.0.4
@@ -405,7 +407,7 @@ msgpack==1.2.2
     # via
     #   -r requirements.txt
     #   locust
-multidict==6.9.0
+multidict==6.9.1
     # via
     #   aiohttp
     #   yarl
@@ -502,7 +504,7 @@ nvidia-nvshmem-cu13==3.4.5
     # via torch
 nvidia-nvtx==13.0.85
     # via cuda-toolkit
-oauthlib==3.3.1
+oauthlib==4.0.0
     # via requests-oauthlib
 onnxruntime==1.30.0
     # via
@@ -999,7 +1001,7 @@ websockets==13.1
     #   -r requirements.txt
     #   uvicorn
     #   yfinance
-werkzeug==3.1.8
+werkzeug==3.1.9
     # via
     #   -r requirements.txt
     #   flask

@@ -63,6 +63,13 @@ const TradingTerminal  = React.lazy(() => import('./pages/Trading'));
 const Trade            = React.lazy(() => import('./pages/Trade'));
 const Portfolio        = React.lazy(() => import('./pages/Portfolio'));
 const PositionDetail   = React.lazy(() => import('./pages/PositionDetail'));
+const OrderDetail      = React.lazy(() => import('./pages/OrderDetail'));
+const TradeDetail      = React.lazy(() => import('./pages/TradeDetail'));
+const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
+// The superadmin alerting pilot (WP-12), approved 2026-10-13. Both are record
+// pages: durable, linkable, and guarded to the surfaces that may read them.
+const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
+const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
 const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
@@ -86,6 +93,7 @@ const PnLDashboard         = React.lazy(() => import('./pages/PnLDashboard'));
 const AIStrategyGenerator  = React.lazy(() => import('./pages/AIStrategyGenerator'));
 const CorrelationDashboard = React.lazy(() => import('./pages/CorrelationDashboard'));
 const CustomIndicators     = React.lazy(() => import('./pages/CustomIndicators'));
+const Backtest             = React.lazy(() => import('./pages/Backtest'));
 const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
 const ABTesting            = React.lazy(() => import('./pages/ABTesting'));
 const TCADashboard         = React.lazy(() => import('./pages/TCADashboard'));
@@ -126,6 +134,10 @@ const Academy             = React.lazy(() => import('./pages/Academy'));
 // ── Admin-only (legacy /admin route redirects to /audit — the admin landing) ──
 const AdminPanel        = React.lazy(() => import('./pages/AdminPanel'));
 const AuditLog          = React.lazy(() => import('./pages/AuditLog'));
+const AuditProgress     = React.lazy(() => import('./pages/AuditProgress'));
+const Geospatial        = React.lazy(() => import('./pages/Geospatial'));
+const AIOperations      = React.lazy(() => import('./pages/AIOperations'));
+const StepUpAuthorization = React.lazy(() => import('./pages/StepUpAuthorization'));
 const SecurityDashboard = React.lazy(() => import('./pages/SecurityDashboard'));
 const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
 const Observability = React.lazy(() => import('./pages/Observability'));
@@ -255,7 +267,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
 
         <div style={{
           width: 48, height: 48, borderRadius: '50%',
-          background: '#ff3b5c22', border: '1px solid #ff3b5c44',
+          background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.27)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           marginBottom: 16,
         }}>
@@ -285,7 +297,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
           onClick={this.handleReset}
           style={{
             background: 'var(--link)', border: 'none', borderRadius: 8,
-            color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
+            color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
             padding: '10px 24px', transition: 'background 0.2s',
           }}
           onMouseOver={(e) => { (e.target as HTMLButtonElement).style.background = 'var(--accent)'; }}
@@ -346,9 +358,9 @@ const NoLiveFeedBanner: React.FC = () => {
         : 'No live broker feed — prices updating via REST (30 s). Connect a broker in Settings.';
 
   // Always amber — this is an informational notice, not an error state.
-  const bg     = '#451a03';
-  const border = '#78350f';
-  const color  = '#fbbf24';
+  const bg     = 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
+  const border = 'color-mix(in srgb, var(--warn) 45%, transparent)';
+  const color  = 'var(--warn)';
 
   return (
     <div
@@ -571,6 +583,10 @@ const AppShell: React.FC = () => {
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
             <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
+            {/* The blotter's rows had no destination: an order could be cancelled
+                and amended through /orders/{order_id} but not read. Gated as trade,
+                exactly like the list it comes from. */}
+            <Route path="/orders/:id"  element={wrap(gated('trade',        <OrderDetail />))} />
             {/* The first drill-down in the app. 87 routes and, until this one,
                 exactly one took a parameter — which is why a large product read
                 as a shallow one. Gated as portfolio: a position detail is
@@ -589,6 +605,14 @@ const AppShell: React.FC = () => {
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
+            {/* Reads /api/alerts/{id} — the ownership-checked family the list uses,
+                not the unscoped /api/signals/alerts store (see F-48). */}
+            <Route path="/alerts/:id"   element={wrap(gated('alerts',       <AlertDetail />))} />
+            {/* Superadmin alerting: one fired incident, and every incident from a
+                rule. Guarded like the surface they belong to, not like /alerts
+                (which is a trader's price alerts — a different record entirely). */}
+            <Route path="/alerting/fired/:eventId"            element={wrap(superAdminOnly(<AlertIncident />))} />
+            <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
             <Route path="/status"        element={<Navigate to="/system-status" replace />} />
@@ -602,13 +626,21 @@ const AppShell: React.FC = () => {
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
             {/* /trading kept as alias for backward compat */}
-            <Route path="/trading"            element={<Navigate to="/ai-chart" replace />} />
+            {/* `/trading` is answered with a charting page one line above, under a URL that
+                names the trading surface. `/trade` is that surface — the paper trading
+                terminal, reachable on the free tier — so the alias points there. The
+                charting alias keeps its own name at `/ai-charts`. (F-39) */}
+            <Route path="/trading"            element={<Navigate to="/trade" replace />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
 
             {/* Tools */}
             <Route path="/journal"           element={wrap(gated('journal',         <TradeJournal />))} />
+            {/* A journal row can carry a symbol, a side and a P&L — and not the two
+                prices the P&L came from, nor the note written about it. Gated as
+                journal: it is the journal's own record. */}
+            <Route path="/journal/:id"       element={wrap(gated('journal',         <TradeDetail />))} />
             <Route path="/prop-firm"         element={wrap(gated('prop-firm',       <PropFirmTracker />))} />
             <Route path="/copy-trading"      element={wrap(gated('copy-trading',    <CopyTrading />))} />
             {/* /risk-calculator = canonical; /risk-calc kept as alias */}
@@ -672,8 +704,34 @@ const AppShell: React.FC = () => {
             {/* Admin */}
             <Route path="/admin"        element={wrap(adminOnly(<AdminPanel />))} />
             <Route path="/audit"        element={wrap(adminOnly(<AuditLog />))} />
+            {/* The audit's own progress: every finding, review surface, captured
+                frame and injected-defect harness, read from the artifacts. */}
+            <Route path="/audit-progress" element={wrap(adminOnly(<AuditProgress />))} />
+            {/* The map and location surface: what this deployment's assets report,
+                what imagery it can ask for, and what it refuses to claim. Admin-tier
+                like the rest of the reviewer's material; the acting controls inside
+                it need a superadmin with a verified second factor, which the backend
+                enforces and the page surfaces as the refusal it is. */}
+            <Route path="/geospatial"    element={wrap(adminOnly(<Geospatial />))} />
+            {/* The supervised-agent operations surface (api/safe_agent_platform.py).
+                Fifteen of that module's write routes had no caller on any screen — a
+                task could be planned, approved, executed and rolled back only by curl.
+                Admin-tier to read; the execute, rollback and model-routing controls
+                inside it need a superadmin with a verified second factor, which the
+                backend enforces and the page states before the click. */}
+            <Route path="/ai-operations" element={wrap(adminOnly(<AIOperations />))} />
+            {/* Step-up authorization: the operator's side of the mechanism that
+                replaces the session as proof of presence. Superadmin-only, because
+                every route behind it requires a superadmin with a verified second
+                factor — the page would render nothing but 403s for anyone else. */}
+            <Route path="/step-up"       element={wrap(superAdminOnly(<StepUpAuthorization />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
-            <Route path="/backtest"     element={<Navigate to="/ai-strategy" replace />} />
+            {/* A backtest is an operation, not a redirect. `/backtest` used to send the
+                reader to `/ai-strategy`, which generates a strategy and displays the backtest
+                the generator happened to run — it cannot run one. Four pages link here
+                ("Test the generated strategy", "Single-strategy run", "Test a research
+                idea"), and they landed back on the page they came from. This one runs it. */}
+            <Route path="/backtest"     element={wrap(gated('backtest', <Backtest />))} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />
             <Route path="/auto-heal"    element={wrap(adminOnly(<AutoHealDashboard />))} />
             {/* One page, not two components side by side. `Observability`
@@ -697,15 +755,15 @@ const AppShell: React.FC = () => {
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
 
-            {/* Fallback — authenticated users see 404 page, others redirect to /login */}
-            <Route
-              path="*"
-              element={
-                isAuth
-                  ? <NotFound />
-                  : <Navigate to="/login" replace />
-              }
-            />
+            {/* Fallback — runs the SAME session-restore path as every other route.
+                Reading isAuth here directly made a full page load of an unknown
+                path redirect a SIGNED-IN user to the login form: isAuthenticated
+                is deliberately false until the restore round-trip finishes, and
+                this route never waited for it (F-124 — measured as
+                `auth-lost / still-signed-out` on /this-page-does-not-exist by the
+                rendered-contrast walk, the only row in the walk that failed).
+                AuthGuard also preserves the attempted path in `state.from`. */}
+            <Route path="*" element={<AuthGuard><NotFound /></AuthGuard>} />
           </Routes>
         </Suspense>
         </div>

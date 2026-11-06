@@ -45,12 +45,12 @@ const ALL_FEATURES = [
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const statusColor = (s: string) => ({
-  active:     '#4ade80',
-  trial:      '#facc15',
-  suspended:  '#f87171',
-  pending:    '#94a3b8',
-  terminated: '#475569',
-}[s] ?? '#94a3b8');
+  active:     'var(--gain)',
+  trial:      'var(--warn)',
+  suspended:  'var(--loss)',
+  pending:    'var(--text-faint)',
+  terminated: 'var(--text-muted)',
+}[s] ?? 'var(--text-faint)');
 
 // ─── Create Tenant Modal ──────────────────────────────────────────────────────
 
@@ -163,12 +163,12 @@ const PreviewPanel: React.FC<{ tenant: Tenant; onClose: () => void }> = ({ tenan
           <div style={{ background: color, padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
             {tenant.theme.logo_url
               ? <img src={tenant.theme.logo_url} alt="logo" style={{ height: 28 }} />
-              : <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(255,255,255,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: '#fff', fontSize: 'var(--fs-body)'}}>
+              : <div style={{ width: 28, height: 28, borderRadius: 6, background: 'var(--raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                   {tenant.name.slice(0, 2).toUpperCase()}
                 </div>
             }
-            <span style={{ fontWeight: 700, color: '#fff', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
-            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'rgba(255,255,255,0.7)' }}>Powered by HOPEFX</span>
+            <span style={{ fontWeight: 700, color: 'var(--text)', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
+            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'var(--on-solid-dim)' }}>Powered by HOPEFX</span>
           </div>
           {/* Theme preview — shows how the tenant's brand colours apply to the dashboard */}
           <div style={{ padding: 20 }}>
@@ -215,7 +215,7 @@ const TenantRow: React.FC<{
         <div style={{
           width: 40, height: 40, borderRadius: 8, flexShrink: 0,
           background: color, display: 'flex', alignItems: 'center',
-          justifyContent: 'center', fontWeight: 800, color: '#fff', fontSize: 'var(--fs-body)',
+          justifyContent: 'center', fontWeight: 800, color: 'var(--text)', fontSize: 'var(--fs-body)',
         }}>
           {tenant.name.slice(0, 2).toUpperCase()}
         </div>
@@ -318,11 +318,11 @@ const WhitelabelAdmin: React.FC = () => {
       subtitle="Manage prop-firm and reseller branded deployments."
       actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => navigate('/trade')}
-            style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--link) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--link) 30%, transparent)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Zap size="1em" aria-hidden /> Trade
           </button>
           <button onClick={() => navigate('/performance')}
-            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <BarChart3 size="1em" aria-hidden /> Performance
           </button>
           <button style={s.createBtn} onClick={() => setCreating(true)}>+ New Tenant</button>
@@ -368,7 +368,7 @@ const WhitelabelAdmin: React.FC = () => {
           return (
             <button
               key={f}
-              style={{ ...s.statCard, ...(filter === f ? { border: '1px solid #3b82f6' } : {}) }}
+              style={{ ...s.statCard, ...(filter === f ? { border: '1px solid var(--info)' } : {}) }}
               onClick={() => setFilter(f)}
             >
               <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: f === 'all' ? 'var(--text-strong)' : statusColor(f) }}>{count}</div>
@@ -420,7 +420,7 @@ const s: Record<string, React.CSSProperties> = {
   subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
   createBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: 'var(--accent-ink)', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   statsRow: { display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' },
   statCard: {
@@ -446,13 +446,13 @@ const s: Record<string, React.CSSProperties> = {
   dim:   { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 },
   empty: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 48 },
   apiKeyBanner: {
-    background: 'rgba(74,222,128,0.1)', border: '1px solid var(--gain)', borderRadius: 8,
+    background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid var(--gain)', borderRadius: 8,
     padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--gain)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     wordBreak: 'break-all',
   },
   errorBanner: {
-    background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8,
+    background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     wordBreak: 'break-all',
@@ -491,7 +491,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   saveBtn: {
     flex: 1, background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: 'var(--accent-ink)', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   cancelBtn: {
     flex: 1, background: 'var(--surface-hover)', border: 'none', borderRadius: 8,

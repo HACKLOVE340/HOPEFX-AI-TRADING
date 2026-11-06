@@ -94,6 +94,34 @@ _EXCLUDE_TESTS: Final[tuple[str, ...]] = (
     "--glob",
     "!**/test/**",
 )
+#: What counts as a production *caller*: source, and only source.
+#:
+#: This screen previously searched every file ripgrep could read, so a symbol
+#: named in a Markdown document counted as a caller. `docs/**` was excluded
+#: early, but `audit-2026-10/**` was not, and the audit documents name the very
+#: symbols under review — which is the worst possible corpus for this question.
+#: The consequence was measured rather than argued: `perf.bounded_concurrency`
+#: reported two production files naming `DEFAULT_MAX_CONCURRENT` when only one
+#: does, so the row silently left the flagged list and two tests in
+#: `test_capability_screen_triage.py` failed for months of commits — in the
+#: pristine worktree as well as this one. A parameter default is not a call, and
+#: prose is not a call either; both signals exist so that neither hides a row.
+_SOURCE_GLOBS: Final[tuple[str, ...]] = (
+    "--glob",
+    "*.py",
+    "--glob",
+    "*.ts",
+    "--glob",
+    "*.tsx",
+    "--glob",
+    "*.js",
+    "--glob",
+    "*.jsx",
+    "--glob",
+    "*.mjs",
+    "--glob",
+    "*.cjs",
+)
 
 
 class SweepBroken(RuntimeError):
@@ -134,7 +162,7 @@ class Row:
 
 
 def _files_naming(symbol: str, *, exclude_tests: bool, repo: Path) -> list[str]:
-    cmd = ["rg", "-l", "--no-messages", re.escape(symbol), *_EXCLUDE]
+    cmd = ["rg", "-l", "--no-messages", re.escape(symbol), *_SOURCE_GLOBS, *_EXCLUDE]
     if exclude_tests:
         cmd += list(_EXCLUDE_TESTS)
     # An explicit path, and stdin closed. Without BOTH, ripgrep reads stdin and

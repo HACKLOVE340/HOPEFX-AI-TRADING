@@ -1,0 +1,82 @@
+{
+  "base": "http://127.0.0.1:8000",
+  "pages": [
+    {
+      "route": "/trade",
+      "all_links": [
+        {
+          "href": "/dashboard",
+          "text": ""
+        },
+        {
+          "href": "/dashboard",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/watchlist",
+          "text": "Watchlist"
+        },
+        {
+          "href": "/portfolio",
+          "text": "Portfolio"
+        },
+        {
+          "href": "/risk-calculator",
+          "text": "Risk Calc"
+        },
+        {
+          "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+          "text": "Inspect"
+        },
+        {
+          "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e",
+          "text": "Inspect"
+        },
+        {
+          "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+          "text": "Inspect"
+        },
+        {
+          "href": "/terminal",
+          "text": "Trading Terminal"
+        },
+        {
+          "href": "/dashboard",
+          "text": "Dashboard"
+        },
+        {
+          "href": "/watchlist",
+          "text": "Watchlist"
+        },
+        {
+          "href": "/risk-calculator",
+          "text": "Risk Calculator"
+        },
+        {
+          "href": "/journal",
+          "text": "Trade Journal"
+        },
+        {
+          "href": "/copy-trading",
+          "text": "Copy Trading"
+        },
+        {
+          "href": "/docs",
+          "text": "DocumentationReference for every endpoint, flag and setting."
+        },
+        {
+          "href": "/dashboard",
+          "text": "DashboardWhere the session starts: balance, open risk, and what moved while you were away."
+        },
+        {
+          "href": "/portfolio",
+          "text": "PortfolioEverything you are holding, what it is worth now, and what it has cost you."
+        },
+        {
+          "href": "/watchlist",
+          "text": "WatchlistThe instruments you are tracking, with the levels you said mattered."
+        }
+      ]
+    }
+  ]
+}

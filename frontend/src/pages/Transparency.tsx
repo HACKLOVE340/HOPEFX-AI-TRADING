@@ -109,7 +109,7 @@ const Transparency: React.FC = () => {
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
       )}
 
       {!loading && (
@@ -135,7 +135,7 @@ const Transparency: React.FC = () => {
                     padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
                     fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'capitalize',
                     background: filter === f ? 'var(--accent)' : 'var(--surface)',
-                    color: filter === f ? 'var(--on-accent)' : 'var(--text-dim)',
+                    color: filter === f ? 'var(--accent-ink)' : 'var(--text-dim)',
                     border: `1px solid ${filter === f ? 'var(--accent-edge)' : 'var(--border-strong)'}`,
                   }}
                 >

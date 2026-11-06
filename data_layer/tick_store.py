@@ -89,7 +89,11 @@ UTC = timezone.utc
 
 # ── Environment configuration ────────────────────────────────────────────────
 _TIMESCALEDB_URL: str = os.getenv("TIMESCALEDB_URL", "")
-_REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+def _redis_url() -> str:
+    """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
 _REDIS_RETENTION_MS: int = int(os.getenv("TICK_REDIS_RETENTION_MS", str(48 * 3600 * 1000)))
 _MEMORY_MAX: int = int(os.getenv("TICK_MEMORY_MAX", "10000"))
 _FORCE_BACKEND: str = os.getenv("TICK_STORE_BACKEND", "").lower()
@@ -655,8 +659,14 @@ class TickStore:
                 logger.warning("TickStore: TimescaleDB unavailable (%s) — trying Redis", exc)
 
         if _FORCE_BACKEND == "redis" or not _FORCE_BACKEND:
+            # F-33: no URL configured → straight to memory, without warning about a
+            # Redis that was never asked for.
+            _url = _redis_url()
+            if not _url:
+                logger.debug("TickStore: REDIS_URL is not configured — using memory backend")
+                return _MemoryBackend()
             try:
-                b = _RedisTimeSeriesBackend(_REDIS_URL)
+                b = _RedisTimeSeriesBackend(_url)
                 b._client.ping()  # confirm Redis is reachable
                 return b
             except Exception as exc:

@@ -14,6 +14,7 @@ import { severityColor, actionColor } from '../types/nuclear';
 import type { NuclearState, NuclearRiskData, NuclearEvent } from '../types/nuclear';
 import NuclearDecisionTrace from './NuclearDecisionTrace';
 import { Shield } from 'lucide-react';
+import { onColour } from '../../../lib/tokenColor';
 
 /** Guard .toFixed against undefined/NaN risk fields (partial WS payloads). */
 const safeFixed = (v: number | null | undefined, dec: number): string =>
@@ -44,7 +45,7 @@ const RLDecisionCard = memo(({ nuclear }: { nuclear: NuclearState }) => {
     <div style={{ ...s.card, borderColor: color }}>
       <div style={s.cardHeader}>
         <span style={s.cardTitle}>RL DECISION</span>
-        <span style={{ ...s.rlBadge, background: color, color: '#000' }}>
+        <span style={{ ...s.rlBadge, background: color, color: onColour(color) }}>
           {nuclear.rl_action_label}
         </span>
       </div>
@@ -261,7 +262,7 @@ export default NuclearExplainPanel;
 const s: Record<string, React.CSSProperties> = {
   panel: {
     width: 300, flexShrink: 0,
-    background: '#060d18',
+    background: 'var(--sunken)',
     borderLeft: '1px solid var(--raised)',
     display: 'flex', flexDirection: 'column',
     height: '100%', overflow: 'hidden',

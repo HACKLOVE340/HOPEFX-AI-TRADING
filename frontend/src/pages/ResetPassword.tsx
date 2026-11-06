@@ -14,7 +14,7 @@ import { extractApiError } from '../lib/utils';
 const NO_STRENGTH = { score: 0, label: '', color: 'var(--border-strong)' };
 
 function measureStrength(pw: string): { score: number; label: string; color: string } {
-  if (!pw) return { score: 0, label: '', color: '#334155' };
+  if (!pw) return { score: 0, label: '', color: 'var(--text-faint)' };
   let score = 0;
   if (pw.length >= 8)  score++;
   if (pw.length >= 12) score++;
@@ -24,10 +24,10 @@ function measureStrength(pw: string): { score: number; label: string; color: str
   score = Math.min(score, 4);
   const map = [
     NO_STRENGTH,
-    { score: 1, label: 'Weak',   color: '#ef4444' },
-    { score: 2, label: 'Fair',   color: '#f59e0b' },
+    { score: 1, label: 'Weak',   color: 'var(--loss)' },
+    { score: 2, label: 'Fair',   color: 'var(--warn)' },
     { score: 3, label: 'Good',   color: 'var(--link)' },
-    { score: 4, label: 'Strong', color: '#22c55e' },
+    { score: 4, label: 'Strong', color: 'var(--gain)' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
   // weakest rating, never `undefined` (audit #38).
@@ -106,8 +106,8 @@ const ResetPassword: React.FC = () => {
 
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
-    border:    `1px solid ${focusField === field ? 'var(--link)' : '#334155'}`,
-    boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
+    border:    `1px solid ${focusField === field ? 'var(--link)' : 'var(--border-strong)'}`,
+    boxShadow: focusField === field ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
   });
 
   return (
@@ -191,9 +191,9 @@ const ResetPassword: React.FC = () => {
                       paddingRight: 44,
                       border: `1px solid ${
                         confirm && confirm !== password
-                          ? 'rgba(248,113,113,0.5)'
+                          ? 'rgb(var(--loss-rgb) / 0.5)'
                           : confirm && confirm === password
-                            ? 'rgba(34,197,94,0.5)'
+                            ? 'rgb(var(--gain-rgb) / 0.5)'
                             : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                       }`,
                     }}
@@ -241,7 +241,7 @@ const ResetPassword: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'radial-gradient(ellipse at 50% 0%,rgba(59,130,246,0.06) 0%,var(--surface) 60%)',
+    background: 'radial-gradient(ellipse at 50% 0%,rgb(var(--info-rgb) / 0.06) 0%,var(--surface) 60%)',
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
@@ -253,7 +253,7 @@ const s: Record<string, React.CSSProperties> = {
   logoLink: { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textDecoration: 'none', marginBottom: 20 },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
+    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
@@ -278,12 +278,12 @@ const s: Record<string, React.CSSProperties> = {
   },
   error: {
     display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.25)',
+    background: 'rgb(var(--loss-rgb) / 0.08)', border: '1px solid rgb(var(--loss-rgb) / 0.25)',
     borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
-    background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
-    color: '#fff', border: 'none', borderRadius: 8, padding: '14px',
+    background: 'linear-gradient(135deg,var(--info) 0%,var(--info) 100%)',
+    color: 'var(--text)', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer',
     minHeight: 48, width: '100%',
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,

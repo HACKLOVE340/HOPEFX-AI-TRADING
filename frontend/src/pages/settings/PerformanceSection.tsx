@@ -107,9 +107,9 @@ function fmtUptime(seconds: number): string {
 }
 
 function pctColor(pct: number, warn = 70, danger = 90): string {
-  if (pct >= danger) return '#f87171';
-  if (pct >= warn)   return '#fbbf24';
-  return '#4ade80';
+  if (pct >= danger) return 'var(--loss)';
+  if (pct >= warn)   return 'var(--warn)';
+  return 'var(--gain)';
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -193,7 +193,7 @@ const PerformanceSection: React.FC = () => {
   );
 
   if (error && !data) return (
-    <div style={{ padding: 20, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8 }}>
+    <div style={{ padding: 20, color: 'var(--loss)', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8 }}>
       {error}
     </div>
   );
@@ -337,12 +337,12 @@ const PerformanceSection: React.FC = () => {
             <MetricRow
               label="Errors in / out"
               value={`${net.errin} / ${net.errout}`}
-              color={net.errin + net.errout > 0 ? '#f87171' : '#4ade80'}
+              color={net.errin + net.errout > 0 ? 'var(--loss)' : 'var(--gain)'}
             />
             <MetricRow
               label="Drops in / out"
               value={`${net.dropin} / ${net.dropout}`}
-              color={net.dropin + net.dropout > 0 ? '#fbbf24' : '#4ade80'}
+              color={net.dropin + net.dropout > 0 ? 'var(--warn)' : 'var(--gain)'}
             />
           </div>
         </Card>
@@ -357,7 +357,7 @@ const PerformanceSection: React.FC = () => {
               <MetricRow
                 label="Latency"
                 value={`${redis.latency_ms} ms`}
-                color={redis.latency_ms! < 5 ? '#4ade80' : redis.latency_ms! < 20 ? '#fbbf24' : '#f87171'}
+                color={redis.latency_ms! < 5 ? 'var(--gain)' : redis.latency_ms! < 20 ? 'var(--warn)' : 'var(--loss)'}
               />
               <MetricRow label="Version" value={redis.version ?? '—'} />
               <MetricRow label="Memory used" value={`${redis.used_memory_mb} MB`} />
@@ -385,7 +385,7 @@ const PerformanceSection: React.FC = () => {
               <MetricRow
                 label="Overflow"
                 value={String(db.overflow)}
-                color={db.overflow > 0 ? '#fbbf24' : '#4ade80'}
+                color={db.overflow > 0 ? 'var(--warn)' : 'var(--gain)'}
               />
             )}
           </div>
@@ -417,7 +417,7 @@ const PerformanceSection: React.FC = () => {
                   />
                   <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{c.name}</span>
                   {c.critical && (
-                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' }}>
+                    <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)' }}>
                       CRITICAL
                     </span>
                   )}

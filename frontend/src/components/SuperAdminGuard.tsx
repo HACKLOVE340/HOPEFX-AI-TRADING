@@ -97,7 +97,7 @@ const SuperAdminGuard: React.FC<Props> = ({ children }) => {
             <button
               onClick={() => navigate('/admin')}
               style={{
-                background: 'var(--accent-soft)', border: '1px solid #1e3a5f', borderRadius: 8,
+                background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)', borderRadius: 8,
                 color: 'var(--link)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '10px 20px',
               }}

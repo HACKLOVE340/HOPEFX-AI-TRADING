@@ -64,7 +64,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   >
     <div style={{
       width: 64, height: 64, borderRadius: 16,
-      background: 'rgba(30,41,59,0.8)',
+      background: 'var(--surface-hover)',
       border: '1px solid var(--border)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontSize: 'var(--fs-hero)', lineHeight: 1,
@@ -115,19 +115,19 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
               minHeight: 44, fontSize: 'var(--fs-body)', color: 'var(--text-faint)',
               padding: '0 14px', borderRadius: 8,
               border: '1px solid var(--border)',
-              background: 'rgba(30,41,59,0.5)',
+              background: 'var(--surface-hover)',
               textDecoration: 'none', cursor: 'pointer',
               transition: 'color 0.15s, border-color 0.15s',
             }}
             onMouseEnter={(e) => {
               const el = e.currentTarget as HTMLAnchorElement;
-              el.style.color = '#94a3b8';
-              el.style.borderColor = '#334155';
+              el.style.color = 'var(--text-faint)';
+              el.style.borderColor = 'var(--border-strong)';
             }}
             onMouseLeave={(e) => {
               const el = e.currentTarget as HTMLAnchorElement;
-              el.style.color = '#475569';
-              el.style.borderColor = '#1e293b';
+              el.style.color = 'var(--text-faint)';
+              el.style.borderColor = 'var(--border)';
             }}
           >
             {l.icon && <span>{l.icon}</span>}

@@ -9,6 +9,7 @@ research handlers.  Results are evidence-shaped: every item carries its source,
 a locator when the source supplies one, retrieval time, and a freshness state.
 Missing metadata is reported as partial/unavailable rather than guessed.
 """
+
 from __future__ import annotations
 
 import re
@@ -85,11 +86,14 @@ def _normalise_item(
     if isinstance(raw, dict):
         get = raw.get
     elif isinstance(raw, (str, bytes)):
+
         def get(key: str, default: Any = None) -> Any:
             return raw if key in {"title", "headline", "name"} else default
     else:
+
         def get(key: str, default: Any = None) -> Any:
             return getattr(raw, key, default)
+
     title = str(get("title", get("headline", get("name", ""))) or "").strip()
     body = str(get("summary", get("description", get("body", ""))) or "").strip()
     if not title and not body:
@@ -129,7 +133,13 @@ def _doc_items(query: str, now: datetime) -> list[dict[str, Any]]:
         except OSError:
             as_of = None
         item = _normalise_item(
-            {"title": section.heading, "body": section.body, "source": section.source, "locator": f"{section.source}#{_slugify(section.heading)}", "timestamp": as_of},
+            {
+                "title": section.heading,
+                "body": section.body,
+                "source": section.source,
+                "locator": f"{section.source}#{_slugify(section.heading)}",
+                "timestamp": as_of,
+            },
             source_kind="documentation",
             source_default="repository documentation",
             now=now,
@@ -193,8 +203,16 @@ def search_internal_research(
                 trusted = {
                     key: (value.get(key) if isinstance(value, dict) else getattr(value, key, None))
                     for key in (
-                        "title", "headline", "name", "summary", "description", "body",
-                        "published_at", "publishedAt", "scheduled_time", "timestamp",
+                        "title",
+                        "headline",
+                        "name",
+                        "summary",
+                        "description",
+                        "body",
+                        "published_at",
+                        "publishedAt",
+                        "scheduled_time",
+                        "timestamp",
                     )
                 }
                 item = _normalise_item(trusted, source_kind=kind, source_default=kind, now=retrieved)
@@ -222,7 +240,9 @@ def search_internal_research(
         "query": query,
         "scope": "signed-in-user",
         "retrieved_at": retrieved_at,
-        "freshness": "stale" if "stale" in freshness and "fresh" not in freshness else ("fresh" if "fresh" in freshness else "unknown"),
+        "freshness": "stale"
+        if "stale" in freshness and "fresh" not in freshness
+        else ("fresh" if "fresh" in freshness else "unknown"),
         "items": items,
         "sources": sorted(sources),
         "partial": bool(errors or "unknown" in freshness),

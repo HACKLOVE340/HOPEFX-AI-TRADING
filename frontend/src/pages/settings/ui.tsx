@@ -65,7 +65,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? 'var(--gain)' : '#374151',
+        background: checked ? 'var(--gain)' : 'var(--border-strong)',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -141,7 +141,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
         ...style,
       }}
       onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--link)'; props.onFocus?.(e); }}
-      onBlur={(e) => { e.currentTarget.style.borderColor = '#334155'; props.onBlur?.(e); }}
+      onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-strong)'; props.onBlur?.(e); }}
     />
   </div>
 );
@@ -226,13 +226,21 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button: React.FC<ButtonProps> = ({
   variant = 'primary', size = 'md', loading, children, style, disabled, ...props
 }) => {
+  // Filled variants take their ink from the on-fill token that pairs with the
+  // fill (F-113), and the secondary slab is a themed surface rather than a fixed
+  // slate: `#1e293b` under `var(--text)` measured 1.1:1 on the light theme, and
+  // this kit renders the buttons that delete accounts, revoke API keys and change
+  // broker credentials -- on every settings page that uses it.
   const bg = variant === 'primary' ? 'var(--link)'
-    : variant === 'danger' ? '#dc2626'
-    : variant === 'secondary' ? '#1e293b'
+    : variant === 'danger' ? 'var(--loss)'
+    : variant === 'secondary' ? 'var(--surface-hover)'
     : 'transparent';
-  const border = variant === 'secondary' ? '1px solid #334155'
+  const border = variant === 'secondary' ? '1px solid var(--border-strong)'
     : variant === 'ghost' ? '1px solid transparent'
     : 'none';
+  const ink = variant === 'primary' ? 'var(--accent-ink)'
+    : variant === 'danger' ? 'var(--on-danger)'
+    : 'var(--text)';
   // 44px minimum target (rubric: touch-target-size, CRITICAL). `sm` was
   // ~26px tall — and this kit renders the buttons that delete accounts, revoke
   // API keys and change broker credentials.
@@ -248,7 +256,7 @@ export const Button: React.FC<ButtonProps> = ({
       style={{
         padding, fontSize, fontWeight: 600, background: bg, border,
         minHeight: size === 'lg' ? 52 : 44,
-        borderRadius: 8, color: '#fff', cursor: disabled || loading ? 'not-allowed' : 'pointer',
+        borderRadius: 8, color: ink, cursor: disabled || loading ? 'not-allowed' : 'pointer',
         opacity: disabled || loading ? 0.6 : 1, transition: 'opacity 0.15s, transform 0.1s',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         ...style,
@@ -256,8 +264,8 @@ export const Button: React.FC<ButtonProps> = ({
     >
       {loading && (
         <span style={{
-          width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)',
-          borderTopColor: '#fff', borderRadius: '50%',
+          width: 14, height: 14, border: `2px solid ${ink}`, borderTopColor: 'transparent',
+          borderRadius: '50%',
           animation: 'spin 0.7s linear infinite', flexShrink: 0,
         }} />
       )}
@@ -275,10 +283,10 @@ interface StatusBadgeProps {
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
   const colors = {
-    ok:      { bg: '#052e16', border: '#166534', text: '#22c55e' },
-    error:   { bg: '#450a0a', border: '#7f1d1d', text: '#f87171' },
-    warning: { bg: '#451a03', border: '#78350f', text: '#fbbf24' },
-    info:    { bg: '#0c1a2e', border: 'var(--accent-soft)', text: 'var(--focus)' },
+    ok:      { bg: 'var(--raised)', border: 'var(--gain)', text: 'var(--gain)' },
+    error:   { bg: 'var(--raised)', border: 'var(--loss)', text: 'var(--loss)' },
+    warning: { bg: 'var(--raised)', border: 'var(--warn)', text: 'var(--warn)' },
+    info:    { bg: 'var(--raised)', border: 'var(--accent-soft)', text: 'var(--focus)' },
   }[status];
   return (
     <span style={{

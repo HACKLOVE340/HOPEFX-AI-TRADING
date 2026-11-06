@@ -44,11 +44,11 @@ const KYC_STATUS_COLORS_DEFAULT = { color: 'var(--text-muted)', bg: 'var(--raise
 
 const KYC_STATUS_COLORS: Record<string, { color: string; bg: string }> = {
   unverified: KYC_STATUS_COLORS_DEFAULT,
-  pending:      { color: 'var(--warn)', bg: 'var(--warn)' },
+  pending:      { color: 'var(--warn)', bg: 'var(--raised)' },
   submitted:    { color: 'var(--link)', bg: 'var(--accent-soft)' },
-  under_review: { color: 'var(--ai-model)', bg: '#2e1065' },
-  approved:     { color: 'var(--gain)', bg: 'var(--gain)' },
-  rejected:     { color: 'var(--loss)', bg: 'var(--loss)' },
+  under_review: { color: 'var(--ai-model)', bg: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))' },
+  approved:     { color: 'var(--gain)', bg: 'var(--raised)' },
+  rejected:     { color: 'var(--loss)', bg: 'var(--raised)' },
 };
 
 const ComplianceSection: React.FC = () => {

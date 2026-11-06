@@ -23,7 +23,7 @@ interface FeatureScore {
 
 const ImportanceBar = memo(({ feature }: { feature: FeatureScore }) => {
   const pct   = Math.round(feature.importance * 100);
-  const color = feature.direction === 'bearish' ? '#ef4444'
+  const color = feature.direction === 'bearish' ? 'var(--bear)'
               : feature.direction === 'bullish' ? 'var(--gain)'
               : '#64748b';
   const [hovered, setHovered] = React.useState(false);
@@ -67,7 +67,7 @@ const DecisionTrace = memo(({ steps }: { steps: string[] }) => (
         >
           <span style={{
             ...s.traceText,
-            color: isDecision ? (isWarning ? 'var(--loss)' : '#86efac') : 'var(--text-dim)',
+            color: isDecision ? (isWarning ? 'var(--loss)' : 'var(--on-gain)') : 'var(--text-dim)',
             fontWeight: isDecision ? 700 : 400,
           }}>
             {step}
@@ -199,7 +199,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   tooltip: {
     position: 'absolute', bottom: '100%', left: 0, right: 0,
-    background: '#0f1f35', border: '1px solid var(--raised)',
+    background: 'var(--raised)', border: '1px solid var(--raised)',
     borderRadius: 4, padding: '6px 8px',
     fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', lineHeight: 1.5,
     zIndex: 10, pointerEvents: 'none',

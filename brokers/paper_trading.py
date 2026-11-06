@@ -80,16 +80,47 @@ def _quote_age_seconds(tick: object) -> float | None:
     return time.time() - stamp
 
 
+def raise_on_stale_enabled() -> bool:
+    """Whether a stale or seeded price must refuse the fill. One reader, one default.
+
+    **Default: True — refuse.** This used to be read in two places with two
+    different defaults: here (`"false"`, warn-and-fill) and in
+    `core/account_registry.py` (`"true"`, refuse). Which behaviour an order got
+    therefore depended on which constructor built the broker, not on the
+    environment: the process-wide broker from `brokers/factory.py` /
+    `brokers/manager.py` / `core/startup_factories.py` filled at the seeded
+    constant in `market_prices` while the same order through the per-user
+    registry was refused with `StalePriceError`. The class docstring below
+    documented the *other* default, so the code and its own documentation
+    disagreed as well (audit F-132).
+
+    Fail closed is the only direction that is defensible for a number that is
+    about to become a fill price: a paper fill at a fixed seed produces P&L that
+    no feed ever supported, and nothing downstream can tell it apart from a real
+    one afterwards.
+
+    ``PAPER_RAISE_ON_STALE=false`` is the explicit, opt-in offline/demo mode:
+    static-price demos only, whose results cannot validate performance.
+    """
+    raw = os.getenv("PAPER_RAISE_ON_STALE")
+    if raw is None:
+        return True
+    # Only an explicit opt-out turns the guard off. An empty string, a typo or a
+    # value this reader does not recognise is not an opt-out, and treating it as
+    # one would let a misconfigured deployment fill at a seeded price silently.
+    return raw.strip().lower() not in {"0", "false", "no", "off"}
+
+
 class StalePriceError(RuntimeError):
-    """Raised when the paper broker's price feed is stale and PAPER_RAISE_ON_STALE=true.
+    """Raised when the paper broker has no current price to fill at.
 
     In live-adjacent paper trading (e.g. shadow mode alongside a live account)
-    filling orders at a stale price produces misleading P&L. Set
-    PAPER_RAISE_ON_STALE=true to block fills instead of silently using
-    an outdated price.
+    filling orders at a stale price produces misleading P&L, so a stale or
+    seeded price blocks the fill by default.
 
-    Set PAPER_RAISE_ON_STALE=false (default) to retain the legacy warn-and-fill
-    behaviour for offline demo / backtesting scenarios.
+    ``PAPER_RAISE_ON_STALE=false`` restores the legacy warn-and-fill behaviour
+    for offline demo / backtesting scenarios. Feed the broker a real price with
+    ``update_market_price()`` or ``set_price_feed()`` to fill without it.
     """
 
 
@@ -449,12 +480,9 @@ class PaperTradingBroker(BrokerConnector):
         self._fed_symbols: set[str] = set()
         self._price_stale_secs = float(os.getenv("PAPER_PRICE_STALE_SECONDS", "120"))
         # When True, raise StalePriceError instead of filling at a stale/fallback price.
-        # Default False to preserve offline demo / backtest behaviour.
-        self._raise_on_stale: bool = os.getenv("PAPER_RAISE_ON_STALE", "false").lower() in (
-            "1",
-            "true",
-            "yes",
-        )
+        # Reads `raise_on_stale_enabled()` — the same reader and the same
+        # fail-closed default the per-user registry uses (F-132).
+        self._raise_on_stale: bool = raise_on_stale_enabled()
 
         # Optional price feed / engine — set via set_price_feed().
         # Queried in place_order() to refresh prices before filling.

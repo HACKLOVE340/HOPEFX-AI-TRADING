@@ -25,20 +25,26 @@ import { PageShell } from '../components/system/PageShell';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+// Every trade field is nullable because the API answers with the same model for
+// a note as for a trade: the columns were added to a table that had been storing
+// notes (F-49), and a value that was never recorded comes back as null rather
+// than as a zero or a default. The render path below therefore shows absence as
+// absence — and `followed_rules === false` is the only value that means the
+// trader recorded a rule deviation.
 interface JournalEntry {
-  trade_id: string;
-  symbol: string;
-  side: string;
-  entry_price: number;
+  trade_id: string | null;
+  symbol: string | null;
+  side: string | null;
+  entry_price: number | null;
   exit_price: number | null;
-  size: number;
+  size: number | null;
   pnl: number | null;
-  opened_at: string;
+  opened_at: string | null;
   closed_at: string | null;
   notes: string;
   tags: string[];
   emotion: string | null;
-  followed_rules: boolean;
+  followed_rules: boolean | null;
   rule_deviation: string | null;
 }
 
@@ -84,8 +90,8 @@ function fmt(n: number | null | undefined, d = 2): string {
 }
 
 function pnlColor(pnl: number | null): string {
-  if (pnl === null) return '#94a3b8';
-  return pnl >= 0 ? '#4ade80' : '#f87171';
+  if (pnl === null) return 'var(--text-muted)';
+  return pnl >= 0 ? 'var(--gain)' : 'var(--loss)';
 }
 
 /**
@@ -348,25 +354,37 @@ const TradeJournal: React.FC = () => {
               {/* Header row */}
               <div style={s.tradeHeader}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ ...s.sideBadge, background: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)', color: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)' }}>
-                    {entry.side.toUpperCase()}
+                  <span style={{ ...s.sideBadge, background: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)', color: entry.side === 'long' ? 'var(--on-gain)' : 'var(--on-danger)' }}>
+                    {(entry.side ?? '').toUpperCase() || '—'}
                   </span>
-                  <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
+                  <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? 'No trade'}</span>
                   {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
-                  {!entry.followed_rules && <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> Rule deviation</span>}
+                  {/* Only `false` is a recorded deviation. `null` means the trader never
+                      recorded a self-assessment, which is a different fact and must not be
+                      rendered as one. */}
+                  {entry.followed_rules === false && <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> Rule deviation</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                     {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                   </span>
-                  {entry.closed_at && (
+                  {entry.closed_at && entry.symbol && (
                     <button
                       onClick={() => navigate('/trade', { state: { signal: { symbol: entry.symbol, direction: entry.side === 'long' ? 'BUY' : 'SELL' } } })}
-                      style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
+                      style={{ background: 'rgb(var(--link-rgb) / 0.12)', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
                       title="Open a new trade with the same symbol and direction"
                     >
                       <Repeat size="1em" aria-hidden /> Re-trade
                     </button>
+                  )}
+                  {entry.trade_id && (
+                  <a
+                    href={`/journal/${encodeURIComponent(entry.trade_id)}`}
+                    aria-label={`Inspect journal entry ${entry.trade_id ?? ''}${entry.symbol ? ` for ${entry.symbol}` : ''}`}
+                    className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
+                  >
+                    Inspect
+                  </a>
                   )}
                   <button onClick={() => editing === entry.trade_id ? setEditing(null) : startEdit(entry)} style={s.editBtn}>
                     {editing === entry.trade_id ? 'Cancel' : 'Edit'}
@@ -378,8 +396,8 @@ const TradeJournal: React.FC = () => {
               <div style={s.priceRow}>
                 <span style={s.priceItem}>Entry: <strong>{fmt(entry.entry_price)}</strong></span>
                 {entry.exit_price && <span style={s.priceItem}>Exit: <strong>{fmt(entry.exit_price)}</strong></span>}
-                <span style={s.priceItem}>Size: <strong>{entry.size}</strong></span>
-                <span style={s.priceItem}>{new Date(entry.opened_at).toLocaleDateString()}</span>
+                <span style={s.priceItem}>Size: <strong>{entry.size === null ? '—' : entry.size}</strong></span>
+                <span style={s.priceItem}>{entry.opened_at ? new Date(entry.opened_at).toLocaleDateString() : 'Opened: —'}</span>
               </div>
 
               {/* Tags */}
@@ -473,7 +491,7 @@ const TradeJournal: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {(stats.by_emotion ?? []).map((e) => {
                   const pct = Math.min(Math.max(e.win_rate, 0), 100);
-                  const color = pct >= 50 ? '#4ade80' : '#f87171';
+                  const color = pct >= 50 ? 'var(--gain)' : 'var(--loss)';
                   return (
                     <div key={e.tag} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ width: 110, fontSize: 'var(--fs-label)', color: 'var(--text-dim)', textAlign: 'right', flexShrink: 0 }}>
@@ -527,13 +545,13 @@ const TradeJournal: React.FC = () => {
                   <div key={entry.trade_id} style={{ ...s.tradeCard, border: '1px solid var(--loss)' }}>
                     <div style={s.tradeHeader}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{entry.side.toUpperCase()}</span>
-                        <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
+                        <span style={{ ...s.sideBadge, background: 'var(--raised)', color: 'var(--loss)' }}>{(entry.side ?? '').toUpperCase() || '—'}</span>
+                        <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? 'No trade'}</span>
                         <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> {entry.rule_deviation ?? 'Rule deviation'}</span>
                         {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{new Date(entry.opened_at).toLocaleDateString()}</span>
+                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{entry.opened_at ? new Date(entry.opened_at).toLocaleDateString() : 'Opened: —'}</span>
                         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                           {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                         </span>
@@ -594,13 +612,13 @@ const s: Record<string, React.CSSProperties> = {
   subtitle:        { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabs:            { display: 'flex', gap: 8, marginBottom: 20 },
   tab:             { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:       { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabActive:       { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   filterRow:       { marginBottom: 16 },
   select:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   tradeCard:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px', marginBottom: 10 },
   tradeHeader:     { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   sideBadge:       { borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px' },
-  deviationBadge:  { background: 'var(--loss)', color: 'var(--loss)', fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4 },
+  deviationBadge:  { background: 'var(--raised)', color: 'var(--loss)', fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4 },
   emotionBadge:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 600, padding: '1px 6px', textTransform: 'capitalize' as const },
   priceRow:        { display: 'flex', gap: 16, marginBottom: 8 },
   priceItem:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
@@ -614,9 +632,9 @@ const s: Record<string, React.CSSProperties> = {
   input:           { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)', boxSizing: 'border-box' },
   tagPicker:       { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 },
   tagPickerBtn:    { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
-  tagPickerBtnActive: { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
-  saveBtn:         { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '8px 20px', marginTop: 8 },
-  saveErrBox:      { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 6, padding: '6px 10px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 8 },
+  tagPickerBtnActive: { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
+  saveBtn:         { background: 'var(--gain)', border: 'none', borderRadius: 8, color: 'var(--on-gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '8px 20px', marginTop: 8 },
+  saveErrBox:      { background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 6, padding: '6px 10px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 8 },
   statsGrid:       { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 24 },
   statCard:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px' },
   sectionTitle:    { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '20px 0 10px' },

@@ -29,7 +29,7 @@ repos:
         # retrained model artifacts. Both trees are committed on purpose
         # (see CLAUDE.md); this exclusion is what makes that decision and this
         # hook consistent, instead of unbuildable.
-        exclude: ^(dashboard/dist/|ml/saved_models/|ml/rl_models/)
+        exclude: ^(dashboard/dist/|ml/saved_models/|ml/rl_models/|frontend/src/assets/ai-core/library-gold-head\.png$|audit-2026-10/prototypes/HOPEFX_AI_CORE_REFERENCE\.html$)
       - id: check-json
         # devcontainer.json uses JSONC (comments) — excluded; kept as plain JSON now.
         exclude: ^\.devcontainer/
@@ -191,7 +191,7 @@ repos:
         name: Block plaintext credentials
         language: script
         entry: scripts/check_secrets.sh
-        types: [yaml]
+        files: '\.(ya?ml|env|ini|cfg|conf)$'
         pass_filenames: false
         stages: [pre-commit]
 

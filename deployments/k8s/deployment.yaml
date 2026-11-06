@@ -34,7 +34,8 @@ spec:
       containers:
       - name: api
         # Use the reviewed source-commit identity; never fall back to mutable latest.
-        image: hopefx/ai-trading:bced13408e9ccbbe9982187f0329fe7cd37f52b7
+        # Same rule as k8s/k8s-deployment.yaml: the released bytes, by digest.
+        image: hopefx/ai-trading@sha256:${HOPEFX_RELEASE_DIGEST}
         ports:
         - containerPort: 8000
         envFrom:

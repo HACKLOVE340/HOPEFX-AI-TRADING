@@ -251,13 +251,24 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
         try:
             import redis as _redis_sync
 
-            _r = _redis_sync.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
-                socket_connect_timeout=1,
-                socket_timeout=1,
-            )
-            lockdown = _r.get("lockdown:active")
-            _r.close()
+            from cache.redis_client import redis_url_for_clients
+
+            _lockdown_url = redis_url_for_clients()
+            if not _lockdown_url:
+                # F-33: with no Redis configured there is no latch to read. That is not a
+                # lockdown verdict, and it is not a reason to dial a server the deployment
+                # never chose: readiness proceeds exactly as it does when Redis is
+                # unreachable (the branch below), and the log says which it was.
+                logger.debug("Readiness: REDIS_URL is not configured — lockdown state not consulted")
+                lockdown = None
+            else:
+                _r = _redis_sync.from_url(
+                    _lockdown_url,
+                    socket_connect_timeout=1,
+                    socket_timeout=1,
+                )
+                lockdown = _r.get("lockdown:active")
+                _r.close()
             if lockdown and lockdown.decode() == "true":
                 logger.warning("Readiness: lockdown active — pod not ready")
                 return _JSONResponse(

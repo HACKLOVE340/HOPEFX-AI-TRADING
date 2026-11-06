@@ -109,7 +109,7 @@ const FEATURES: Feature[] = [
     desc: 'Live DXY, 10Y/2Y yield spread, and CPI from FRED feed directly into the ML feature matrix.',
   },
   {
-    icon: <CreditCard size={22} />, accent: '#f59e0b',
+    icon: <CreditCard size={22} />, accent: 'var(--warn)',
     title: 'Crypto Payments',
     desc: 'Subscribe with Bitcoin, Ethereum, or USDT (TRC20/ERC20/BEP20). No card required.',
   },
@@ -464,7 +464,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Logo */}
         <a href="/" className="flex items-center gap-2 shrink-0">
-          <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
+          <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
             <Activity size={14} className="text-accent" />
           </div>
           <span className="text-lg font-bold tracking-tight text-strong">
@@ -571,7 +571,7 @@ function Hero() {
           initial={{ opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-accent text-xs font-semibold px-4 py-1.5 rounded-full mb-8 tracking-wide"
+          className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-accent text-xs font-semibold px-4 py-1.5 rounded-full mb-8 tracking-wide"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse-fast" />
           AI-Powered Trading Platform
@@ -824,7 +824,7 @@ function PricingSection() {
             </button>
             <span className={`text-sm font-medium ${annual ? 'text-strong' : 'text-muted'}`}>
               Annual
-              <span className="ml-2 text-2xs font-bold text-gain bg-[color-mix(in_srgb,var(--gain)_10%,transparent)] border border-[color-mix(in_srgb,var(--gain)_30%,transparent)] px-2 py-0.5 rounded-full">
+              <span className="ml-2 text-2xs font-bold text-gain bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--gain)_30%,transparent)] px-2 py-0.5 rounded-full">
                 Save {savingsPct}%
               </span>
             </span>
@@ -973,7 +973,7 @@ function TestimonialsSection() {
                 <p className="text-sm text-ink leading-relaxed italic flex-1 mb-5">{t.text}</p>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] flex items-center justify-center text-xs font-bold text-accent shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] flex items-center justify-center text-xs font-bold text-accent shrink-0">
                     {t.avatar}
                   </div>
                   <div>
@@ -999,7 +999,7 @@ function CTABand() {
       <div className="absolute inset-0 bg-grid-terminal opacity-40 pointer-events-none" />
       <Reveal>
         <div className="relative max-w-3xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
+          <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
             <span className="w-1.5 h-1.5 rounded-full bg-warn animate-pulse-fast" />
             Limited Elite spots available
           </div>
@@ -1019,7 +1019,7 @@ function CTABand() {
             </a>
             <a
               href="/register?plan=elite"
-              className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
+              className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Unlock Elite <Eye size={16} />
             </a>
@@ -1049,7 +1049,7 @@ function Footer() {
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <a href="/" className="flex items-center gap-2 mb-3 w-fit">
-              <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
                 <Activity size={14} className="text-accent" />
               </div>
               <span className="text-lg font-bold text-strong">
@@ -1234,12 +1234,15 @@ function SignalStrip() {
 // win_rate is returned as a percentage (e.g. 62.5) by the backend.
 
 interface PlatformStats {
-  total_trades?: number;
+  /** Closed trades on record. null = the store could not be read (not zero). */
+  total_trades?: number | null;
+  /** Equity-curve intervals — a different quantity, shown under its own name. */
+  equity_samples?: number | null;
   /** Win rate as a percentage 0–100 */
   win_rate?: number | null;
   avg_return_pct?: number | null;
   sharpe?: number | null;
-  max_drawdown_pct?: number;
+  max_drawdown_pct?: number | null;
   start_date?: string;
   note?: string;
 }
@@ -1287,9 +1290,15 @@ function PlatformStatsBar() {
   // Hide bar entirely if the API is unavailable (don't show stale/empty data)
   if (!stats) return null;
 
+  // The badge used to be unconditional: a stack whose engine had never traded
+  // still advertised "Live data" over a row of em dashes. It now needs a
+  // measured sample behind it.
+  const measured = typeof stats.equity_samples === 'number' && stats.equity_samples > 0;
+
   // win_rate from backend is already a percentage (e.g. 62.5), not 0–1
   const items = [
-    { label: 'Total trades',  value: stats.total_trades != null ? stats.total_trades.toLocaleString() : '—' },
+    { label: 'Closed trades', value: stats.total_trades != null ? stats.total_trades.toLocaleString() : '—' },
+    { label: 'Equity samples', value: stats.equity_samples != null ? stats.equity_samples.toLocaleString() : '—' },
     { label: 'Win rate',      value: stats.win_rate != null ? `${stats.win_rate.toFixed(1)}%` : '—' },
     { label: 'Avg return',    value: stats.avg_return_pct != null ? `${stats.avg_return_pct > 0 ? '+' : ''}${stats.avg_return_pct.toFixed(2)}%` : '—' },
     { label: 'Max drawdown',  value: stats.max_drawdown_pct != null ? `${stats.max_drawdown_pct.toFixed(1)}%` : '—' },
@@ -1305,9 +1314,13 @@ function PlatformStatsBar() {
             <span className="text-xs font-mono font-bold text-strong tabular-nums">{item.value}</span>
           </div>
         ))}
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-bull animate-pulse-fast" />
-          <span className="text-2xs text-muted">Live data</span>
+        <div className="flex items-center gap-1.5" title={stats.note ?? undefined}>
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${measured ? 'bg-bull animate-pulse-fast' : 'bg-muted'}`}
+          />
+          <span className="text-2xs text-muted">
+            {measured ? 'Live data' : 'Awaiting first sample'}
+          </span>
         </div>
       </div>
     </div>
