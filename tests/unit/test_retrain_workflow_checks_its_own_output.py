@@ -232,3 +232,21 @@ def test_full_retrain_reports_candidate_readiness_separately_from_refused_promot
     assert 'state=promotion_refused' in run
     assert "genuine artifact-bound realized-trade evidence" in run
     assert "no registry state was changed" in run
+
+
+@pytest.mark.parametrize("workflow_file", ["retrain.yml", "quarterly_retrain.yml"])
+def test_full_retrain_packages_review_bundle_without_claiming_activation(workflow_file):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"]["full-retrain"]
+    package = _step(job, "Package review-only candidate bundle")
+    upload = _step(job, "Upload review-only candidate bundle")
+    run = package.get("run") or ""
+
+    assert "scripts/ci/package_model_bundle.py" in run
+    assert '--run-id "$GITHUB_RUN_ID"' in run
+    assert '--source-commit "$GITHUB_SHA"' in run
+    assert "--source-manifest data/approved_sources/manifest.json" in run
+    assert package["env"]["RETRAIN_BUNDLE_ARCHIVE"] == "${{ runner.temp }}/retrain-model-bundle.zip"
+    assert upload["with"]["path"] == "${{ runner.temp }}/retrain-model-bundle.zip"
+    assert "activate_model_bundle.py" not in "\n".join(step.get("run", "") for step in job["steps"])
+    assert "promotion_refused" in (_step(job, "Promotion handoff").get("run") or "")

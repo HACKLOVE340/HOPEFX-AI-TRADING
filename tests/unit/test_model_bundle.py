@@ -53,7 +53,13 @@ def _write_manifest(tmp_path: Path, entries: list[dict]) -> Path:
     approved_root = tmp_path / "data" / "approved_sources"
     approved_root.mkdir(parents=True, exist_ok=True)
     path = approved_root / "manifest.json"
-    path.write_text(json.dumps({"exports": entries}), encoding="utf-8")
+    approved_sources: dict[str, list[str]] = {}
+    for entry in entries:
+        approved_sources.setdefault(entry["source"], []).append(entry["canonical_symbol"])
+    path.write_text(
+        json.dumps({"approved_sources": approved_sources, "exports": entries}),
+        encoding="utf-8",
+    )
     return path
 
 
@@ -80,7 +86,7 @@ def test_approved_daily_sources_rejects_stale_or_short_history(tmp_path):
         approved_daily_sources(manifest, as_of="2026-11-06", max_age_days=1)
 
     _, short_history_entry = _write_source(approved_root, "EURUSD", first_date="2024-01-01")
-    manifest.write_text(json.dumps({"exports": [short_history_entry]}), encoding="utf-8")
+    manifest = _write_manifest(tmp_path, [short_history_entry])
     with pytest.raises(ValueError, match="six years"):
         approved_daily_sources(manifest, as_of="2026-11-06")
 
