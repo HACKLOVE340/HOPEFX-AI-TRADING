@@ -215,15 +215,21 @@ export function PresencePicture({ presence, channels, onOpen, aiBudget = null, o
         {/* core glow at the chest, pulsing with presence intensity */}
         <div className="ppic-core" aria-hidden="true" />
 
-        {/* presence reason, as a visible caption under the state dot */}
-        <p className="ppic-reason">{presence.reason}</p>
-
-        {budgetLine !== null && (
-          <p className="ppic-budget">{budgetLine}</p>
-        )}
+        {/* The presence panel's captions — one stack inside the painted
+            panel, so the words never spill across a neighbouring panel's
+            glass (the 2026-11-06 screenshot showed the reason crossing into
+            the agents slab and turning to mud). The full reason stays in the
+            title for hover and is unchanged for screen readers; the visual
+            clamp is presentation only. */}
+        <div className="ppic-captions">
+          <p className="ppic-reason" title={shown.reason}>{shown.reason}</p>
+          {budgetLine !== null && (
+            <p className="ppic-budget">{budgetLine}</p>
+          )}
+        </div>
 
         {level === null && (
-          <p className="ppic-unmeasured">Risk headroom not measured</p>
+          <p className="ppic-unmeasured" title="Risk headroom not measured">Risk headroom not measured</p>
         )}
 
         {/* 3. panel hotspots */}

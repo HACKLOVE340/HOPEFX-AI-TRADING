@@ -114,6 +114,17 @@ describe('PresencePicture — live state', () => {
     expect(screen.getByText('Trading is paused by the kill switch.')).toBeTruthy();
   });
 
+  it('keeps the captions inside the presence panel, with the full reason on hover', () => {
+    // Regression (2026-11-06 screenshot): the reason used to start high and
+    // run long, spilling across the agents panel's glass and turning to mud.
+    const { container } = renderPicture(presence({ reason: 'The connection is lost. Everything on screen is frozen.' }));
+    const stack = container.querySelector('.ppic-captions');
+    expect(stack).not.toBeNull();
+    const reason = container.querySelector('.ppic-reason');
+    expect(stack?.contains(reason)).toBe(true);
+    expect(reason?.getAttribute('title')).toBe('The connection is lost. Everything on screen is frozen.');
+  });
+
   it('keeps the risk lamps dark and says so when headroom was not measured', () => {
     const { container } = renderPicture(presence({ riskHeadroom: null }));
     expect(container.querySelector('.ppic-lamp')).toBeNull();

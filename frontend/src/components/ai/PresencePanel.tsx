@@ -337,7 +337,11 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
         : data.provider
           ? `Answered by ${[data.provider, data.model].filter(Boolean).join(' ')}.`
           : 'The answering model was not identified.';
-      turn.say([answer || 'The assistant returned no answer.', provenance, data.notice].filter(Boolean).join(' '));
+      // The offline answer already ends with its own honest caveat, and the
+      // workspace chat renders the fix-it notice separately — joining the
+      // notice here said every word twice (the 2026-11-06 screenshot's
+      // duplicated wall of guidance).
+      turn.say([answer || 'The assistant returned no answer.', provenance].filter(Boolean).join(' '));
       setTranscript([...turn.transcript]);
     } catch (error) {
       if (controller.signal.aborted) return;

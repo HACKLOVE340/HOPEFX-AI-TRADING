@@ -1036,7 +1036,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             aria-label="Workspace"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(12, 1fr)',
+              // minmax(0,1fr), not 1fr: a bare 1fr track has an auto minimum,
+              // so a long sentence or an underscored kind (agent_activity)
+              // widened the panel past the stage and the stage clipped it
+              // mid-word — the 2026-11-06 screenshot cut "understood" in
+              // half. The 1128 grid already used minmax; this one now agrees.
+              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
               gap: 'var(--space-12)',
               alignContent: 'start',
               maxHeight: '100%',

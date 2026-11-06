@@ -197,35 +197,49 @@
 }
 
 /* live caption under the presence dot */
-.ppic-reason {
+/* The caption stack lives INSIDE the presence panel's painted bounds
+   (17.4% left, 28.3% top, 15.5% wide) — crossing into the agents slab made
+   the words unreadable over two layers of glass. */
+.ppic-captions {
   position: absolute;
   left: 17.4%;
-  top: 27.6%;
-  width: 17%;
-  margin: 0;
-  padding: 0.4em 0.6em;
-  border-radius: 6px;
-  font-size: clamp(9px, 0.85vw, 12px);
-  line-height: 1.35;
-  color: color-mix(in srgb, var(--text, white) 88%, white);
-  background: color-mix(in srgb, var(--bg, var(--surface, black)) 66%, black);
-  backdrop-filter: blur(5px);
+  top: 28.3%;
+  width: 15.5%;
+  display: grid;
+  gap: 6px;
+  z-index: 2;
   pointer-events: none;
 }
-
-.ppic-budget {
-  position: absolute;
-  left: 17.4%;
-  top: 32.4%;
-  width: 17%;
+.ppic-reason {
   margin: 0;
   padding: 0.4em 0.6em;
   border-radius: 6px;
-  font-size: clamp(9px, 0.85vw, 12px);
+  border: 1px solid color-mix(in srgb, var(--scene-glow) 26%, transparent);
+  font-size: clamp(9px, 0.8vw, 11.5px);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--text, white) 88%, white);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 72%, black);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  text-shadow: 0 1px 2px color-mix(in srgb, black 60%, transparent);
+  /* Presentation-only clamp: five lines, then an ellipsis. The full reason
+     stays in the title attribute and in the accessibility tree. */
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ppic-budget {
+  margin: 0;
+  padding: 0.4em 0.6em;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--scene-glow) 18%, transparent);
+  font-size: clamp(9px, 0.8vw, 11.5px);
   color: color-mix(in srgb, var(--text, white) 78%, white);
   background: color-mix(in srgb, var(--bg, var(--surface, black)) 60%, black);
-  backdrop-filter: blur(5px);
-  pointer-events: none;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  text-shadow: 0 1px 2px color-mix(in srgb, black 60%, transparent);
 }
 
 .ppic-unmeasured {
@@ -234,10 +248,16 @@
   top: 58.8%;
   width: 17%;
   margin: 0;
-  font-size: clamp(9px, 0.85vw, 12px);
-  color: color-mix(in srgb, var(--text) 60%, transparent);
+  padding: 0.4em 0.6em;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--scene-glow) 22%, transparent);
+  font-size: clamp(9px, 0.8vw, 11.5px);
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 66%, black);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   pointer-events: none;
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 80%, transparent);
+  text-shadow: 0 1px 2px color-mix(in srgb, black 60%, transparent);
 }
 
 /* hotspots: transparent, focusable, and visibly outlined on focus or hover */

@@ -41,6 +41,11 @@ describe('the head answers beyond local plane commands', () => {
     render(<PresencePanel ready providersReachable={0} />);
     ask('What is my account balance?');
     expect(await screen.findByText(/No model answered; this is the platform reference/i)).toBeTruthy();
+    // The stage must not also speak the server's fix-it notice: the answer
+    // already carries its own offline caveat, and the workspace chat renders
+    // the notice separately — saying it twice was the duplicated wall of
+    // guidance in the 2026-11-06 screenshot.
+    expect(screen.queryByText(/No provider configured/)).toBeNull();
   });
 
   it('keeps layout commands local and free of model calls', async () => {
