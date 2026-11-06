@@ -16,6 +16,7 @@ import { readVoicePreferences } from '../hub/voicePrefs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
 import { publishSpeech, SILENT } from '../hub/speechBus';
+import { attachVoiceLevel, detachVoiceLevel } from '../hub/voiceLevel';
 import { claimVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
 import { pronounce } from '../hub/pronunciation';
 
@@ -457,6 +458,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
     const audio = audioRef.current;
     if (!audio) return;
     audioRef.current = null;
+    detachVoiceLevel();
     try {
       audio.pause();
       if (audio.src) URL.revokeObjectURL(audio.src);
@@ -588,6 +590,11 @@ export function useVoice(lang = 'en-US'): UseVoice {
             objectUrl = URL.createObjectURL(response.data as Blob);
             const audio = new Audio(objectUrl);
             audioRef.current = audio;
+            // Measure the voice while it plays (ADR 0050): the presence core
+            // tracks the level the operator actually hears. Attaching can
+            // fail on browsers without the audio API; it then measures
+            // nothing and playback is untouched.
+            attachVoiceLevel(audio);
             audio.ontimeupdate = () => {
               if (!lease.isCurrent()) return;
               const duration = audio.duration;

@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import signal
 import sys
@@ -93,6 +94,24 @@ _MAX_FILLS: int = int(os.environ.get("PAPER_MAX_FILLS", "0"))
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _parse_provider_time(value: Any) -> float | None:
+    """Parse an ISO-8601 provider timestamp (e.g. OANDA's ``time`` field).
+
+    Returns a Unix epoch, or None when the value is absent, unreadable, or
+    naive — a timezone-aware stamp is the contract, because a naive stamp
+    silently re-bases freshness onto whichever machine parses it.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return None
+    return stamp.timestamp()
+
+
 class OandaPricePoll:
     """
     Polls OANDA v20 REST for the latest bid/ask on a single instrument.
@@ -101,8 +120,10 @@ class OandaPricePoll:
     running in a minimal environment (CI, dev machine without API keys for
     streaming providers).
 
-    Falls back to the paper broker's internal price table when OANDA
-    credentials are absent so the runner still produces fills in offline mode.
+    There is no offline fallback: without OANDA credentials the poller
+    returns None and the runner idles. The broker's seed table is not a
+    market, and promoting it into a synthetic tick priced fills with a
+    number nobody observed (gap register §25).
     """
 
     def __init__(self, symbol: str) -> None:
@@ -141,7 +162,12 @@ class OandaPricePoll:
 
     async def fetch(self) -> dict[str, float] | None:
         """
-        Return {"bid": float, "ask": float, "mid": float} or None on failure.
+        Return {"bid", "ask", "mid", "provider_ts"} or None on failure.
+
+        ``provider_ts`` is OANDA's own quote timestamp as a Unix epoch — the
+        time the price was made, not the time we read it. A quote without one
+        is not a quote: freshness judgements downstream would silently read
+        the receive clock and a frozen feed would look fresh forever.
         """
         if not self._session or not self._api_key:
             return None
@@ -165,7 +191,10 @@ class OandaPricePoll:
                 if bid <= 0 or ask <= 0:
                     return None
                 mid = (bid + ask) / 2.0
-                return {"bid": bid, "ask": ask, "mid": mid}
+                provider_ts = _parse_provider_time(p.get("time"))
+                if provider_ts is None:
+                    return None
+                return {"bid": bid, "ask": ask, "mid": mid, "provider_ts": provider_ts}
         except Exception as exc:
             logger.debug("OandaPricePoll: fetch error: %s", exc)
             return None
@@ -700,25 +729,41 @@ class PaperRunner:
             while not self._stop_event.is_set():
                 tick = await poller.fetch()
 
-                if tick is None:
-                    # Offline fallback: use paper broker's last known price
-                    tick = self._offline_tick()
-
+                # A quoteless runner idles. It used to promote the paper
+                # broker's seed/reference price into a synthetic tick here,
+                # which priced fills with a number nobody observed — the
+                # runner's fills measured the fallback table, not the market.
                 if tick is None:
                     await asyncio.sleep(_TICK_INTERVAL_S)
                     continue
 
                 mid = tick["mid"]
+                bid = tick["bid"]
+                ask = tick["ask"]
+                provider_ts = tick["provider_ts"]
                 now_ts = time.time()
+                if not (
+                    math.isfinite(bid) and bid > 0
+                    and math.isfinite(ask) and ask > 0
+                    and math.isfinite(mid) and mid > 0
+                    and ask >= bid
+                    and math.isfinite(provider_ts) and 0 < provider_ts <= now_ts + 5
+                ):
+                    logger.warning("PaperRunner: quote failed evidence checks — idling this interval.")
+                    await asyncio.sleep(_TICK_INTERVAL_S)
+                    continue
 
-                # Publish tick to event bus so other subscribers can use it
+                # Publish tick to event bus so other subscribers can use it.
+                # The timestamp is the provider's; the receive clock is carried
+                # separately and is not a substitute for either.
                 await bus.publish_tick(
                     {
                         "symbol": _SYMBOL,
-                        "bid": tick.get("bid", mid),
-                        "ask": tick.get("ask", mid),
+                        "bid": bid,
+                        "ask": ask,
                         "mid": mid,
-                        "timestamp": now_ts,
+                        "timestamp": provider_ts,
+                        "received_at": now_ts,
                         "source": "oanda_rest_poll",
                     }
                 )
@@ -738,6 +783,14 @@ class PaperRunner:
                             "direction": signal_dict["direction"],
                             "units": _ORDER_UNITS,
                             "mid": mid,
+                            # The quote evidence itself, so the router can
+                            # judge provenance and freshness instead of
+                            # pricing the fill from the signal that requested
+                            # it (register §25).
+                            "bid": bid,
+                            "ask": ask,
+                            "quote_ts": provider_ts,
+                            "quote_source": "oanda_rest_poll",
                             "confidence": signal_dict["confidence"],
                             "timestamp": signal_dict["timestamp"],
                         },
@@ -758,22 +811,6 @@ class PaperRunner:
                     break
 
                 await asyncio.sleep(_TICK_INTERVAL_S)
-
-    def _offline_tick(self) -> dict[str, float] | None:
-        """
-        Return a tick from the paper broker's internal price table.
-
-        Used when OANDA credentials are absent so the runner still produces
-        fills in a fully offline environment.
-        """
-        if self._router is None or self._router._paper_broker is None:
-            return None
-        broker = self._router._paper_broker
-        paper_symbol = _SYMBOL.replace("/", "")
-        price = broker.market_prices.get(paper_symbol, 0.0)
-        if price <= 0:
-            return None
-        return {"bid": price, "ask": price, "mid": price}
 
     # ── shutdown ──────────────────────────────────────────────────────────────
 

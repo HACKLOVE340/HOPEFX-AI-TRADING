@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import uuid
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 UTC = timezone.utc
@@ -166,6 +168,20 @@ class _OandaFallback:
 # ─────────────────────────────────────────────────────────────────────────────
 # FIX Router
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+#: The only tick provenance a paper fill may be priced from. A quote whose
+#: source is not in this set is a synthetic, a seed, or a rumour — none of
+#: those may price an execution.
+_TRUSTED_QUOTE_SOURCES = frozenset({"oanda_rest_poll", "oanda_stream"})
+
+
+class PaperQuoteRefused(Exception):
+    """The order_request carried no quote evidence a paper fill may trust."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class FIXRouter:
@@ -387,6 +403,40 @@ class FIXRouter:
                 type(exc).__name__,
             )
 
+    async def _refuse_paper_quote(self, symbol: str, direction: str, reason: str) -> None:
+        """Refuse one paper order for quote-evidence failure — without halting.
+
+        The latch (`_refuse_paper_order`) is for a broken venue; this is for a
+        quote that did not prove itself. Counted, published, and the router
+        lives to price the next order properly.
+        """
+        logger.warning(
+            "FIXRouter: paper order refused on quote evidence — order=%d symbol=%s "
+            "direction=%s reason=%s",
+            self._order_count,
+            symbol,
+            direction,
+            reason,
+        )
+        try:
+            await bus.publish_breach(
+                {
+                    "reason": "paper_quote_refused",
+                    "order_seq": self._order_count,
+                    "symbol": symbol,
+                    "direction": direction,
+                    "error_type": reason,
+                    "error": "Paper order refused: quote evidence failed checks",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                }
+            )
+        except Exception as exc:
+            logger.error(
+                "FIXRouter: quote-refusal alert was not delivered (reason=%s): %s",
+                reason,
+                type(exc).__name__,
+            )
+
     async def _latch_unknown_fix_outcome(
         self,
         cl_ord_id: str,
@@ -479,6 +529,12 @@ class FIXRouter:
                 return
             try:
                 fill = await self._send_paper(symbol, direction, units, order_request)
+            except PaperQuoteRefused as exc:
+                # Bad quote evidence is a feed condition, not a router fault:
+                # refuse this order and stay up for the next one. Halting here
+                # would let one stale poll take the paper venue down.
+                await self._refuse_paper_quote(symbol, direction, exc.reason)
+                return
             except Exception as exc:
                 await self._refuse_paper_order(symbol, direction, type(exc).__name__)
                 return
@@ -610,9 +666,12 @@ class FIXRouter:
         """
         Route an order through PaperTradingBroker and return a normalised fill dict.
 
-        Updates the broker's market price from the order_request mid price (if
-        present) so fills reflect the current signal price rather than the
-        broker's stale fallback table.
+        The fill is priced only by a quote that proves itself: finite positive
+        bid/ask, ordered spread, a timezone-true provider timestamp that is
+        neither future nor stale, and a source on the trusted list. Evidence
+        that fails is refused (fail closed) — the order request no longer
+        prices its own fill by stamping its signal mid into the broker's
+        freshness table (register §25).
         """
         from brokers.base import OrderSide, OrderType
 
@@ -623,10 +682,42 @@ class FIXRouter:
         # Normalise symbol: XAU/USD → XAUUSD for the paper broker's price table
         paper_symbol = symbol.replace("/", "")
 
-        # Inject the current mid price from the signal so fills are realistic
-        mid_price = float(order_request.get("mid", 0.0))
-        if mid_price > 0 and hasattr(broker, "update_market_price"):
-            broker.update_market_price(paper_symbol, mid_price)
+        # Quote evidence, judged at the door. Mid-only requests — the old
+        # shape — carry no bid/ask and are refused: a single number cannot
+        # prove a spread, and a spread cannot be fabricated later.
+        try:
+            mid_price = float(order_request.get("mid", 0.0))
+            bid = float(order_request.get("bid", 0.0))
+            ask = float(order_request.get("ask", 0.0))
+            quote_ts = float(order_request.get("quote_ts", 0.0))
+        except (TypeError, ValueError):
+            raise PaperQuoteRefused("quote_evidence_unreadable") from None
+        quote_source = order_request.get("quote_source", "")
+        if not all(math.isfinite(v) for v in (mid_price, bid, ask, quote_ts)):
+            # Named before positivity: NaN fails every comparison, so a NaN
+            # bid reported as "missing" would hide a corrupted feed behind a
+            # benign-sounding reason.
+            raise PaperQuoteRefused("quote_evidence_non_finite")
+        if not (mid_price > 0 and bid > 0 and ask > 0):
+            raise PaperQuoteRefused("quote_evidence_missing")
+        if ask < bid:
+            raise PaperQuoteRefused("quote_spread_inverted")
+        if quote_source not in _TRUSTED_QUOTE_SOURCES:
+            raise PaperQuoteRefused("quote_source_untrusted")
+        if quote_ts <= 0 or quote_ts > time.time() + 5:
+            raise PaperQuoteRefused("quote_timestamp_future_or_invalid")
+        stale_secs = getattr(broker, "_price_stale_secs", 120.0)
+        if stale_secs > 0 and time.time() - quote_ts > stale_secs:
+            raise PaperQuoteRefused("quote_stale")
+
+        # Submit the observation through the broker's timestamp-aware gate —
+        # the same checks the broker applies to any live tick. A refusal here
+        # means the broker itself does not believe this quote.
+        observation = SimpleNamespace(
+            symbol=paper_symbol, bid=bid, ask=ask, mid=mid_price, timestamp=quote_ts
+        )
+        if not broker.observe_tick(observation, symbol=paper_symbol):
+            raise PaperQuoteRefused("quote_rejected_by_broker")
 
         t0 = time.monotonic()
         side = OrderSide.BUY if direction == "BUY" else OrderSide.SELL

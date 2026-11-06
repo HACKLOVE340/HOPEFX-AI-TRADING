@@ -511,6 +511,22 @@ is absolute and the parallax moves the whole frame so no control drifts. The
 one decorative number in the engine — the speech envelope — is written down,
 bounded, and gated, because the line between presentation and fabrication
 should be a documented line, not a vibe.
+
+**The one synthetic number is gone; the paper venue cannot price its own
+fills.** ADR 0050 demoted the speech envelope to a documented fallback: the
+cloud TTS element is owned, therefore analysable, therefore measured — the
+presence core now tracks the RMS of the voice the operator actually hears,
+polled on a lane no React component re-renders for. And the gap register's
+§25 contract (paper execution quote provenance) now holds on this branch too:
+the paper runner no longer promotes the broker's seed table into synthetic
+ticks (a quoteless runner idles; a quote without a provider timestamp is not
+a quote), the order request carries the quote's own bid/ask/timestamp/source,
+and the paper FIXRouter judges that evidence at the door — mid-only, non-
+finite, inverted, untrusted, future, or stale quotes are refused fail-closed
+without halting the router, and fills are priced only through the broker's
+timestamp-aware observe_tick gate. The risk manager refuses NaN and infinite
+equity, prices, and quantities at the choke point, where `nan <= 0` used to
+wave them through to a minted approval token.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

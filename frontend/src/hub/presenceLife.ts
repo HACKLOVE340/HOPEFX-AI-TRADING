@@ -75,6 +75,13 @@ export interface PresenceLifeScene {
   tone: PresenceLifeTone;
   intensity: number;
   speaking: boolean;
+  /**
+   * The measured output level of the voice the operator actually hears
+   * (0..1), or null while nobody measures it — the Web Speech path, an
+   * unsupported browser, a failed attach. Null is not zero: the engine falls
+   * back to its documented envelope rather than pinning the core to silence.
+   */
+  speechLevel?: number | null;
   channels: Record<string, number>;
 }
 
@@ -201,6 +208,8 @@ export class PresenceLife {
   private time = 0;
   private spawnCarry = 0;
   private flare = 0;
+  /** The voice energy this frame displays: measured when measured exists. */
+  private voice = 0;
   /** Frames the renderer actually drew — visible to tests and the hook. */
   framesDrawn = 0;
 
@@ -230,9 +239,18 @@ export class PresenceLife {
   tick(dt: number): void {
     this.time += dt;
     this.flare = Math.max(0, this.flare - dt * 1.4);
+    // The honesty hierarchy for the voice the core displays:
+    //   measured level  >  documented envelope  >  silence.
+    // A measured level replaces the synthetic one the moment it exists;
+    // null never masquerades as a silent room.
+    this.voice = this.scene.speaking
+      ? this.scene.speechLevel !== null && this.scene.speechLevel !== undefined
+        ? Math.min(1, Math.max(0.05, this.scene.speechLevel))
+        : speechEnvelope(this.time)
+      : 0;
     if (this.scene.speaking) {
-      // Speech keeps the core eager: a flare floor the envelope can lift.
-      this.flare = Math.max(this.flare, 0.15 * speechEnvelope(this.time));
+      // Speech keeps the core eager: a flare floor the voice energy lifts.
+      this.flare = Math.max(this.flare, 0.10 + 0.30 * this.voice);
     }
 
     // Spawn motes along the base ring. Rate follows intensity — an idle
@@ -282,7 +300,7 @@ export class PresenceLife {
     if (state === 'offline' || tone === 'dead') return;
 
     const breath = 0.5 - 0.5 * Math.cos((2 * Math.PI * this.time) / BREATH_PERIOD);
-    const envelope = this.scene.speaking ? speechEnvelope(this.time) : 0;
+    const envelope = this.voice;
     const toneColor = this.palette[TONE_KEY[tone]];
 
     // 1. Aura — the figure's breathing field.

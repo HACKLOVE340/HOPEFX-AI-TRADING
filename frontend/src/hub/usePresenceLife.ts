@@ -27,6 +27,7 @@ import {
   PICTURE_SPACE,
   resolvePalette,
 } from './presenceLife';
+import { currentVoiceLevel } from './voiceLevel';
 import type { Presence } from './presence';
 import type { PresenceChannels } from './presence';
 
@@ -134,6 +135,9 @@ export function usePresenceLife(
         tone: p.tone,
         intensity: Math.min(1, Math.max(0, p.intensity)),
         speaking: s,
+        // Polled, not subscribed: a level changes sixty times a second and
+        // only pixels consume it.
+        speechLevel: currentVoiceLevel(),
         channels: (c ?? fallbackChannels(p)) as unknown as Record<string, number>,
       });
       engine.tick(dt);

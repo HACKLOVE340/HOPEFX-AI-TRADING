@@ -179,3 +179,110 @@ describe('PresencePicture — the life layer mounts as presentation', () => {
     expect(container.querySelector('figure.ppic')?.getAttribute('data-life')).toBe('still');
   });
 });
+
+// ── ADR 0050: the voice the core shows is the voice the operator hears ──────
+
+describe('voiceLevel — measured, never estimated', () => {
+  it('clamps measurements into 0..1 and turns nothing-measurable into null', async () => {
+    vi.resetModules();
+    const mod = await import('../hub/voiceLevel');
+    expect(mod.currentVoiceLevel()).toBeNull();
+    mod.publishVoiceLevel(0.42);
+    expect(mod.currentVoiceLevel()).toBe(0.42);
+    mod.publishVoiceLevel(5);
+    expect(mod.currentVoiceLevel()).toBe(1);
+    mod.publishVoiceLevel(Number.NaN);
+    expect(mod.currentVoiceLevel()).toBeNull();
+    mod.publishVoiceLevel(null);
+    expect(mod.currentVoiceLevel()).toBeNull();
+  });
+
+  it('measures the owned audio element while it plays, and detaches cleanly', async () => {
+    vi.resetModules();
+    // jsdom's native rAF exists but never fires; force a timer-backed one so
+    // the measurement loop actually steps.
+    const win = window as unknown as { requestAnimationFrame?: (cb: (t: number) => void) => number; cancelAnimationFrame?: (id: number) => void; AudioContext?: unknown };
+    win.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 0) as unknown as number;
+    win.cancelAnimationFrame = (id) => window.clearTimeout(id as unknown as ReturnType<typeof setTimeout>);
+    class FakeAnalyser {
+      fftSize = 256;
+      buf = new Float32Array(256);
+      connect() { /* wired */ }
+      disconnect() { /* torn down */ }
+      getFloatTimeDomainData(target: Float32Array) { target.set(this.buf); }
+    }
+    const analyser = new FakeAnalyser();
+    for (let i = 0; i < analyser.buf.length; i += 1) analyser.buf[i] = 0.2 * Math.sin((i / analyser.buf.length) * Math.PI * 6);
+    class FakeSource { connect() { /* wired */ } disconnect() { /* torn down */ } }
+    class FakeCtx {
+      destination = {};
+      analyserInstance = analyser;
+      resume() { return Promise.resolve(); }
+      createMediaElementSource() { return new FakeSource(); }
+      createAnalyser() { return this.analyserInstance; }
+    }
+    win.AudioContext = FakeCtx;
+
+    const mod = await import('../hub/voiceLevel');
+    const el = document.createElement('audio');
+    mod.attachVoiceLevel(el);
+    await new Promise((r) => setTimeout(r, 20));
+    const measured = mod.currentVoiceLevel();
+    expect(measured).not.toBeNull();
+    expect(measured!).toBeGreaterThan(0.3); // rms of a 0.2 sine ≈ 0.141 → ×2.5 ≈ 0.35
+    expect(measured!).toBeLessThanOrEqual(1);
+
+    mod.detachVoiceLevel();
+    expect(mod.currentVoiceLevel()).toBeNull();
+    delete win.AudioContext;
+  });
+
+  it('attaches nothing and reports null when the browser has no audio API', async () => {
+    vi.resetModules();
+    const mod = await import('../hub/voiceLevel');
+    const el = document.createElement('audio');
+    mod.attachVoiceLevel(el); // jsdom: no AudioContext — must not throw
+    expect(mod.currentVoiceLevel()).toBeNull();
+  });
+});
+
+describe('PresenceLife — the voice hierarchy: measured > documented > silence', () => {
+  const PALETTE = { glow: 'white', glowBright: 'white', ok: 'white', info: 'white', warn: 'white', bad: 'white', faint: 'white' };
+
+  it('a measured level drives the core in place of the synthetic envelope', () => {
+    const loud = new PresenceLife();
+    loud.setPalette(PALETTE);
+    loud.setScene({ state: 'speaking', tone: 'ok', intensity: 0.4, speaking: true, speechLevel: 0.9, channels: {} });
+    loud.tick(0.1);
+    const loudFlare = loud.coreFlare;
+    const quiet = new PresenceLife();
+    quiet.setPalette(PALETTE);
+    quiet.setScene({ state: 'speaking', tone: 'ok', intensity: 0.4, speaking: true, speechLevel: 0.1, channels: {} });
+    quiet.tick(0.1);
+    // The floor is 0.10 + 0.30·level; decay has not touched a fresh flare.
+    expect(loudFlare).toBeCloseTo(0.10 + 0.30 * 0.9, 5);
+    expect(quiet.coreFlare).toBeCloseTo(0.10 + 0.30 * 0.1, 5);
+    expect(loudFlare).toBeGreaterThan(quiet.coreFlare);
+  });
+
+  it('null level never masquerades as a silent room — the envelope carries it', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({ state: 'speaking', tone: 'ok', intensity: 0.4, speaking: true, speechLevel: null, channels: {} });
+    engine.tick(0.1);
+    // Envelope floor is bounded in [0.10+0.30·0.05, 0.10+0.30·1]; a pinned-zero
+    // lie would read 0.
+    expect(engine.coreFlare).toBeGreaterThanOrEqual(0.10);
+    expect(engine.coreFlare).toBeLessThanOrEqual(0.40);
+  });
+
+  it('silence when nothing is speaking, whatever was measured before', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({ state: 'speaking', tone: 'ok', intensity: 0.4, speaking: true, speechLevel: 1, channels: {} });
+    engine.tick(0.1);
+    engine.setScene({ state: 'speaking', tone: 'ok', intensity: 0.4, speaking: false, speechLevel: 1, channels: {} });
+    engine.tick(2);
+    expect(engine.coreFlare).toBe(0);
+  });
+});

@@ -309,22 +309,18 @@ class TestPaperRunnerGuards:
         monkeypatch.setenv("PAPER_TRADING", "true")
         _mod().PaperRunner._enforce_paper_mode()
 
-    def test_offline_tick_without_router_is_none(self):
-        runner = _mod().PaperRunner()
-        assert runner._offline_tick() is None
+    def test_the_broker_seed_table_is_never_a_tick(self):
+        """The offline-tick promotion is gone, all three doors of it.
 
-    def test_offline_tick_reads_paper_broker_price(self):
-        pr = _mod()
-        runner = pr.PaperRunner()
-        broker = SimpleNamespace(market_prices={"XAUUSD": 2050.5})
-        runner._router = SimpleNamespace(_paper_broker=broker)
-        tick = runner._offline_tick()
-        assert tick == {"bid": 2050.5, "ask": 2050.5, "mid": 2050.5}
-
-    def test_offline_tick_with_no_price_is_none(self):
+        _offline_tick() used to dress the broker's fallback table as a quote
+        (with router, without price, with price — three tests pinned each
+        door). A seed price is not a market: without a fresh observation the
+        runner idles (gap register §25).
+        """
         runner = _mod().PaperRunner()
-        runner._router = SimpleNamespace(_paper_broker=SimpleNamespace(market_prices={}))
-        assert runner._offline_tick() is None
+        assert not hasattr(runner, "_offline_tick"), (
+            "_offline_tick promoted broker seed prices into synthetic ticks"
+        )
 
     def test_shutdown_survives_router_error_and_cancels_tasks(self):
         pr = _mod()

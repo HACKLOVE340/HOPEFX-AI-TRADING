@@ -18,6 +18,8 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest import mock
 
+import time
+
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -54,8 +56,8 @@ class _Session:
         self.closed = True
 
 
-def _price(bid: str, ask: str) -> dict:
-    return {"prices": [{"bids": [{"price": bid}], "asks": [{"price": ask}]}]}
+def _price(bid: str, ask: str, when: str = "2026-11-06T12:00:00.000000+00:00") -> dict:
+    return {"prices": [{"bids": [{"price": bid}], "asks": [{"price": ask}], "time": when}]}
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +88,7 @@ class TestOandaPricePoll:
         assert out["bid"] == pytest.approx(2000.0)
         assert out["ask"] == pytest.approx(2000.4)
         assert out["mid"] == pytest.approx(2000.2)
+        assert isinstance(out["provider_ts"], float)
 
     def test_http_error_is_none(self):
         poll = _mod().OandaPricePoll("XAU/USD")
@@ -99,6 +102,13 @@ class TestOandaPricePoll:
         poll._session = _Session(_Resp(200, {"prices": []}))
         assert asyncio.run(poll.fetch()) is None
         poll._session = _Session(_Resp(200, _price("0", "2000")))
+        assert asyncio.run(poll.fetch()) is None
+
+    def test_quote_without_provider_time_is_none(self):
+        """Freshness is a property of the quote; a stamp-less quote is refused."""
+        poll = _mod().OandaPricePoll("XAU/USD")
+        poll._api_key = "k"
+        poll._session = _Session(_Resp(200, _price("2000.0", "2000.4", when="")))
         assert asyncio.run(poll.fetch()) is None
 
     def test_transport_exception_is_none(self):
@@ -262,7 +272,7 @@ class TestTickLoop:
             calls["n"] += 1
             if calls["n"] >= 2:
                 runner._stop_event.set()
-            return {"bid": 2000.0, "ask": 2000.2, "mid": 2000.1}
+            return {"bid": 2000.0, "ask": 2000.2, "mid": 2000.1, "provider_ts": time.time()}
 
         with (
             mock.patch.object(pr.OandaPricePoll, "fetch", _fetch),
@@ -290,11 +300,13 @@ class TestTickLoop:
 
         with (
             mock.patch.object(pr.OandaPricePoll, "fetch", _fetch),
-            mock.patch.object(runner, "_offline_tick", return_value=None),
             mock.patch.object(pr, "_TICK_INTERVAL_S", 0),
         ):
             asyncio.run(runner._tick_loop())
+        # No quote and no fallback: the runner idles. There is no offline
+        # price to fall back to any more — a seed table is not a market.
         runner._signal_engine.on_tick.assert_not_called()
+        assert not hasattr(runner, "_offline_tick")
 
     def test_loop_stops_at_max_fills(self):
         pr = _mod()
@@ -303,7 +315,7 @@ class TestTickLoop:
         bus = SimpleNamespace(publish_tick=mock.AsyncMock(), publish_signal=mock.AsyncMock(), publish=mock.AsyncMock())
 
         async def _fetch(self_):
-            return {"bid": 1.0, "ask": 1.0, "mid": 1.0}
+            return {"bid": 1.0, "ask": 1.0, "mid": 1.0, "provider_ts": time.time()}
 
         with (
             mock.patch.object(pr.OandaPricePoll, "fetch", _fetch),

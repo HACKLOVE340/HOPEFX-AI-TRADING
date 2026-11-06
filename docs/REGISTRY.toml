@@ -4461,6 +4461,13 @@ tier = "T2"
 subject = "0049-the-presence-is-alive-exactly-as-much-as-the-evidence-is-alive"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/decisions/0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears.md"
+tier = "T2"
+subject = "0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears"
+owner = "hacklove340"
+state = "draft"
 [[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
@@ -4808,6 +4815,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0049.md"
 tier = "T2"
 subject = "0049"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0050.md"
+tier = "T2"
+subject = "0050"
 owner = "hacklove340"
 state = "draft"
 [[document]]
