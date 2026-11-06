@@ -62,6 +62,19 @@ export const SIDEBAR_LANE = 'app-sidebar';
  */
 export const ASK_DOCK_LANE = 'hub-ask-dock';
 
+/**
+ * The Platform tasks pill's lane.
+ *
+ * The collapsed governed-task pill is fixed at left 16 / bottom 16 (z 40) —
+ * the same left-bottom corner as the ask dock's input and the ⌘K hint.
+ * Before it joined this registry the corner stacked three controls blind:
+ * the hint (z 8000) sat directly on top of the pill, and both landed on the
+ * input's first words. The pill claims where it actually sits — base corner
+ * at rest, lifted while a lane is below it — so the hint reads it like any
+ * other lane and stacks above it instead of through it.
+ */
+export const AI_TASKS_LANE = 'ai-tasks-pill';
+
 /** The clearance a control keeps between itself and a lane it avoids, in px. */
 export const LANE_GAP_PX = 16;
 

@@ -9,10 +9,16 @@
  * of three read-only ToolBus actions.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
 import { TASK_KIND_LABEL, terminalAnnouncement, useAiTasks } from './aiTasks';
+import { AI_TASKS_LANE, LANE_GAP_PX, readLanes, releaseLane, reserveLane, subscribeLanes } from './floatingLanes';
 import './AiTaskPanel.css';
+
+/** The pill's resting offset, mirrored from `.ai-tasks` in AiTaskPanel.css. */
+const BASE_BOTTOM = 16;
+/** Held in tests without a layout engine: the pill renders 119x40 in Chromium. */
+export const PILL_MEASURED = { width: 119, height: 40 };
 
 const STEP_LABEL: Record<string, string> = {
   pending: 'waiting',
@@ -32,6 +38,73 @@ const STATUS_LABEL: Record<string, string> = {
 export function AiTaskPanel() {
   const { tasks, error, starting, start, cancel } = useAiTasks();
   const [open, setOpen] = useState(false);
+  // The pill is a persistent corner control, and the corner is contested: the
+  // ask dock's strip runs underneath it and the ⌘K hint used to sit exactly
+  // on top of it (measured at 1440x781: hint x24-124 over pill x16-135, both
+  // across the input's first words). It joins the lane registry with the
+  // same two duties as every other floater — avoid claimed lanes in its
+  // corner, and claim where it actually sits so others can avoid it.
+  const pillRef = useRef<HTMLElement | null>(null);
+  const [laneFloor, setLaneFloor] = useState(0);
+
+  // Avoid: lift above bottom-edge lanes (the ask dock's strip), settling back
+  // the moment they release. Lanes that own a whole side — the sidebar's —
+  // are chrome under this pill's z-order, not corner occupants, and never
+  // lift it: the same measured rule the ⌘K hint follows, after the first cut
+  // of that rule put the hint off the top of the screen.
+  useEffect(() => {
+    const settle = () => {
+      const el = pillRef.current;
+      if (!el) return;
+      const vh = window.innerHeight;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      const bottomRegionY = (2 / 3) * vh;
+      let floor = 0;
+      for (let pass = 0; pass < 5; pass++) {
+        const at = { x: rect.x, y: vh - (BASE_BOTTOM + floor) - rect.height, width: rect.width, height: rect.height };
+        const hit = readLanes(AI_TASKS_LANE).find(
+          (l) => l.y >= bottomRegionY && l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height,
+        );
+        if (!hit) break;
+        const next = vh - hit.y + LANE_GAP_PX - BASE_BOTTOM;
+        if (next <= floor) break;
+        floor = next;
+      }
+      setLaneFloor(floor);
+    };
+    settle();
+    return subscribeLanes(settle);
+  }, []);
+
+  // Claim where the pill actually is, base corner at rest, lifted while a
+  // lane is below it — so the ⌘K hint reads this lane and stacks above it
+  // instead of rendering straight through it. x/width/height come from the
+  // box; y is derived from the floor because a bottom-only move keeps
+  // x/width/height but the point of this claim is the y that just changed.
+  useEffect(() => {
+    const publish = () => {
+      const el = pillRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        reserveLane(AI_TASKS_LANE, {
+          x: r.x,
+          y: window.innerHeight - (BASE_BOTTOM + laneFloor) - r.height,
+          width: r.width,
+          height: r.height,
+        });
+      }
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    return () => {
+      window.removeEventListener('resize', publish);
+      releaseLane(AI_TASKS_LANE);
+    };
+    // `open` changes the section's height (the result body is in-flow below
+    // the pill), so the claim re-publishes for it too.
+  }, [laneFloor, open]);
   // The completion announcement: the newest terminal task, one measured
   // sentence. Its own role=status region — scoped to task completions, not a
   // second mouth for the presence's announcements (a11yLiveRegion's rule:
@@ -40,7 +113,12 @@ export function AiTaskPanel() {
   const lastTerminal = tasks.find((task) => task.status !== 'running' && task.terminal_at !== null);
 
   return (
-    <section className="ai-tasks" aria-label="Governed platform tasks">
+    <section
+      ref={pillRef}
+      className="ai-tasks"
+      style={{ bottom: BASE_BOTTOM + laneFloor }}
+      aria-label="Governed platform tasks"
+    >
       <button
         type="button"
         className={`ai-tasks__pill ${HIT_AREA} ${FOCUS_RING}`}

@@ -36,6 +36,7 @@ import { ASK_DOCK_LANE, LANE_GAP_PX, clearLanes, releaseLane, reserveLane, readL
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { PresenceStage } from '../hub/PresenceStage';
 import { CommandPalette } from '../components/CommandPalette';
+import { AiTaskPanel, PILL_MEASURED } from '../hub/AiTaskPanel';
 import { summonPresence } from '../hub/presenceSummons';
 import { useStore } from '../store';
 
@@ -360,5 +361,88 @@ describe('the ask dock claims its strip, and the corner floaters yield', () => {
 
     unmount();
     expect(readLanes()).not.toContainEqual(DOCK_STRIP);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+   The Platform tasks pill is the third occupant of the left-bottom corner.
+
+   Found by magnifying the fixed-dock screenshot: the pill (fixed, left 16 /
+   bottom 16, z 40) was there all along — the ⌘K hint at z 8000 sat directly
+   on top of it, so "fixing" the hint revealed the pile-up underneath. Three
+   controls, one corner: the pill now avoids bottom-edge lanes and claims
+   where it actually sits, so the hint stacks above it instead of through it.
+   ──────────────────────────────────────────────────────────────────────────── */
+const PILL_RECT = { x: 16, y: 944, width: PILL_MEASURED.width, height: PILL_MEASURED.height };
+
+/* The pill's box must exist at mount — the claim publishes on mount, and a
+   box mocked only after render publishes nothing. A prototype spy answers
+   for the section (and, when given one, for the hint) from the first read. */
+function installCornerBoxes(hintRect?: DOMRect) {
+  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.tagName === 'SECTION') {
+      return {
+        ...PILL_RECT, top: PILL_RECT.y, left: PILL_RECT.x,
+        right: PILL_RECT.x + PILL_RECT.width, bottom: PILL_RECT.y + PILL_RECT.height, toJSON: () => ({}),
+      } as DOMRect;
+    }
+    if (hintRect && this.getAttribute?.('title')?.includes('command palette')) return hintRect;
+    return { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
+  });
+}
+
+describe('the Platform tasks pill joins the registry', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('lifts above the ask dock and settles back, and claims where it actually is', () => {
+    installCornerBoxes();
+    render(<AiTaskPanel />);
+    const section = screen.getByRole('button', { name: /platform tasks/i }).closest('section')!;
+    // Resting claim, from the mount publish.
+    expect(readLanes()).toContainEqual(PILL_RECT);
+
+    act(() => reserveLane(ASK_DOCK_LANE, DOCK_STRIP));
+    // Style bottom 91 = base 16 + floor 75: the pill's bottom edge lands one
+    // LANE_GAP above the strip — derived, not a round number that overshoots.
+    expect(section.style.bottom).toBe(`${VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX}px`);
+    // The claim followed the lift: same box, y recomputed for the new bottom.
+    const liftedClaim = readLanes().find((l) => l.x === PILL_RECT.x);
+    expect(liftedClaim).toBeDefined();
+    expect(liftedClaim!.y).toBe(VIEWPORT.height - (VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX) - PILL_RECT.height);
+
+    act(() => releaseLane(ASK_DOCK_LANE));
+    expect(section.style.bottom).toBe('16px');
+    expect(readLanes()).toContainEqual(PILL_RECT);
+  });
+
+  it('a side rail never lifts it', () => {
+    installCornerBoxes();
+    render(<AiTaskPanel />);
+    const section = screen.getByRole('button', { name: /platform tasks/i }).closest('section')!;
+    act(() => reserveLane('app-sidebar', { x: 0, y: 32, width: 310, height: 748 }));
+    expect(section.style.bottom).toBe('16px');
+  });
+
+  it('the hint stacks above the lifted pill instead of rendering through it', () => {
+    installCornerBoxes({
+      x: 24, y: 723, width: 100, height: 34, top: 723, left: 24, right: 124, bottom: 757, toJSON: () => ({}),
+    } as DOMRect);
+    render(
+      <MemoryRouter>
+        <CommandPalette />
+      </MemoryRouter>,
+    );
+    render(<AiTaskPanel />);
+    const hint = screen.getByTitle('Open command palette (Cmd+K)');
+    const section = screen.getByRole('button', { name: /platform tasks/i }).closest('section')!;
+
+    // With the dock up, both floaters lift; the pill claims its lifted lane
+    // and the hint reads it, so the corner stacks: dock, pill, hint.
+    act(() => reserveLane(ASK_DOCK_LANE, DOCK_STRIP));
+    const pillBottom = Number.parseInt(section.style.bottom, 10);
+    const pillLaneY = VIEWPORT.height - pillBottom - PILL_RECT.height;
+    expect(Number.parseInt(hint.style.bottom, 10)).toBe(VIEWPORT.height - pillLaneY + LANE_GAP_PX);
   });
 });
