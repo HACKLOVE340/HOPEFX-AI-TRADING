@@ -473,6 +473,15 @@ way its docstring promised. What remains of the finding is exactly what it
 says: venue evidence — one practice order through
 `scripts/record_venue_evidence.py oanda`, which needs OANDA practice
 credentials and nothing else.
+
+**The order ticket's offline dropdown was the last hand list, and it is no
+longer.** `OrderEntryForm` imported nothing and carried five symbols of its
+own — a list nobody verified, agreeing with the gate's old eight only by
+omitting four instruments the deployment prices (ADR 0047). It now reuses the
+strip's verified fallback: one offline default, one verification path, from
+the catalogue through the broadcast set to the gate. The pattern from 0043 is
+finally closed everywhere it appeared: no surface of this platform carries a
+hand-maintained list of instruments.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

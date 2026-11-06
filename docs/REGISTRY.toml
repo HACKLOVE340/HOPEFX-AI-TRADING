@@ -4440,6 +4440,13 @@ tier = "T2"
 subject = "0046-the-order-gate-permits-what-the-terminal-can-offer-and-nothing-it-cannot-price"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/decisions/0047-the-order-ticket-s-offline-dropdown-is-the-verified-strip-fallback-not-a-third-list.md"
+tier = "T2"
+subject = "0047-the-order-ticket-s-offline-dropdown-is-the-verified-strip-fallback-not-a-third-list"
+owner = "hacklove340"
+state = "draft"
 [[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
@@ -4766,6 +4773,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0046.md"
 tier = "T2"
 subject = "0046"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0047.md"
+tier = "T2"
+subject = "0047"
 owner = "hacklove340"
 state = "draft"
 [[document]]

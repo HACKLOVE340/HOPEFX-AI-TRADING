@@ -189,4 +189,12 @@ describe('Trade.tsx asks instead of copying', () => {
     const specs = await import('../hooks/useInstrumentSpecs.ts?raw').then((m) => m.default);
     expect(specs).toContain('FALLBACK_TRADEABLE_SYMBOLS');
   });
+
+  it('the order ticket’s offline dropdown is the same verified fallback, not a third list (ADR 0047)', async () => {
+    const src = await import('../components/panels/OrderEntryForm.tsx?raw').then((m) => m.default);
+    expect(src).toContain('FALLBACK_TRADEABLE_SYMBOLS');
+    // The five-symbol list this used to carry is gone from the page.
+    expect(src).not.toContain("const FALLBACK_SYMBOLS");
+    expect(src).not.toContain("'USD/JPY'");
+  });
 });
