@@ -1,0 +1,124 @@
+# Multi-symbol model promotion design
+
+**Status:** Proposed for owner review  
+**Date:** 2026-11-06  
+**Scope:** Scheduled retraining, candidate evidence, registry promotion, and model
+serving selection. This design does not enable live trading.
+
+## Goal
+
+Retrain on the available approved daily histories for multiple instruments and
+automatically activate a new per-symbol model bundle only when every candidate
+in the bundle passes the existing promotion requirements. A failed, incomplete,
+or unverifiable candidate must leave every currently serving model and pointer
+unchanged.
+
+The initial bundle is the complete set of instruments with valid daily exports
+in `data/approved_sources/manifest.json`: XAUUSD, EURUSD, GBPUSD, USDJPY,
+AUDUSD, USDCHF, BTC/USD, and ETH/USD. The 14-symbol training universe is not
+proof that all 14 have approved datasets. Unsupported symbols are excluded
+until approved, validated histories are available; the workflow must not silently
+substitute futures or Yahoo Finance data for spot instruments.
+
+## Current constraints
+
+- The scheduled full-retrain workflows currently train a single XAUUSD
+  candidate and run `scripts/ci/gate_candidate_model.py`. That gate does not
+  register or promote candidates.
+- `ModelRegistry` currently serves one `active_version` through `current.pkl`.
+  Merely storing multiple symbols in candidate metadata does not provide
+  per-symbol model selection.
+- Registry promotion checks freshness, serving provenance, statistical
+  thresholds, skill over the same OOS base rate, P&L reconciliation, artifact
+  digest, and artifact-bound realized trade evidence. The workflow does not
+  currently create valid realized-trade or reconciliation evidence.
+- The convenience XAUUSD training CSV's sidecar says its vendor provenance must
+  be supplied separately. Multi-symbol training must use exports whose hashes
+  and source records are verified against the approved-source manifest, or fail
+  closed.
+
+## Proposed flow
+
+1. On the scheduled run, fetch or refresh the approved daily exports through
+   the existing market-export pipeline, then validate each source, instrument,
+   timeframe, date range, row quality, and content hash against generated
+   provenance. Do not fetch or train from unapproved symbols.
+2. Train one isolated candidate per instrument. Each candidate records the
+   exact source hash, instrument, timeframe, target horizon, train/OOS boundary,
+   data end, model digest, and OOS metrics. Candidate training must not write
+   into the serving model directory.
+3. Before any serving-state mutation, validate the entire proposed bundle:
+   every configured instrument has a candidate and all existing recency,
+   integrity, statistical, base-rate-skill, Sharpe, and realized trade-evidence
+   checks pass. Trade evidence must be real, cost-adjusted, and bound to that
+   exact artifact; classification bars or fabricated/synthetic evidence do not
+   satisfy it. P&L reconciliation remains a required gate and may not be
+   replaced by CI-generated claims.
+4. Persist a versioned registry mapping each symbol to its active model and
+   evidence. Serving resolves the requested symbol to that entry and refuses
+   missing, mismatched, stale, or integrity-failed mappings. Preserve the
+   current registry and serving contract for existing installations during a
+   tested migration.
+5. Commit the new bundle state atomically only after all candidates and the
+   serving mappings are prepared and verified. If a candidate, validation,
+   reconciliation, or pointer update fails, restore or retain the prior
+   registry and every prior serving pointer. Report the exact refusal; never
+   report a promotion that did not occur.
+6. Automated promotion changes model selection only. `SIGNAL_ENGINE_SYMBOLS`,
+   live broker configuration, live-trading opt-ins, risk gates, and kill
+   switches remain unchanged.
+
+## Failure and retry behavior
+
+- Missing data, stale data, a bad source hash, missing metrics or trade evidence,
+  failed P&L reconciliation, or any failed per-symbol gate is terminal for that
+  bundle: no active mapping changes.
+- A transient source-fetch failure may be retried by the existing fetch
+  mechanism. A repeated workflow run must use fresh source hashes and a unique
+  candidate identity; it must not overwrite registered model bytes or silently
+  reuse evidence from another candidate.
+- Registry/pointer update errors must be observable and must not yield success.
+  The prior bundle remains the served bundle.
+- CI without authenticated, real reconciliation and realized-trade evidence
+  must refuse promotion. No credentials or fabricated evidence are added to the
+  repository to make the workflow green.
+
+## Implementation boundaries
+
+- Add a bundle-level promotion operation that validates every candidate before
+  changing registry state; do not loop over the existing single-model
+  `promote()` method, because partial promotion would violate all-or-nothing
+  semantics.
+- Store evidence references per candidate and bind every evidence document to
+  the candidate digest. Keep existing fail-closed checks; do not lower
+  thresholds or make an absent measurement equivalent to zero.
+- Update all serving consumers to use the symbol-aware registry contract, with
+  regression coverage for legacy registry migration, unknown symbols, stale
+  candidates, artifact tampering, partial candidate failure, and atomic
+  promotion failure.
+- Update retrain workflows and documentation together. A readiness check is not
+  a successful promotion; workflow status must distinguish candidate-ready,
+  promotion-refused, and promotion-complete states.
+
+## Acceptance criteria
+
+- The full scheduled retrain consumes at least two verified, multi-year
+  instrument histories and refreshes the histories so the data-end freshness
+  gate remains meaningful.
+- Each candidate has independently verifiable source and artifact provenance,
+  out-of-sample skill, Sharpe, and artifact-bound realized trade evidence.
+- No serving mapping changes unless every member of the configured promotion
+  bundle passes every existing gate.
+- Injecting a failure at each bundle-validation and activation boundary proves
+  that the prior active mappings remain unchanged.
+- Inference selects only the model mapped to the requested symbol and refuses
+  unknown or invalid mappings.
+- No live-trading configuration or risk control is changed.
+
+## Owner review needed
+
+Approve or revise this design before implementation. In particular, confirm
+that the initial promotion bundle should include all eight currently manifested
+daily exports and that promotion is all-or-nothing across that bundle. Real
+trade-evidence and reconciliation inputs remain external prerequisites; their
+absence must block activation rather than be simulated.
