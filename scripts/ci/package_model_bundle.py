@@ -69,7 +69,7 @@ def _candidate_files(candidate_dir: Path, symbol: str, root: Path) -> list[Path]
         raise ValueError(f"{symbol} candidate contains a symlink")
     if any(not entry.is_file() for entry in entries):
         raise ValueError(f"{symbol} candidate contains a non-file entry")
-    allowed_names = set((*_REQUIRED_CANDIDATE_FILES, *_OPTIONAL_CANDIDATE_FILES))
+    allowed_names = {*_REQUIRED_CANDIDATE_FILES, *_OPTIONAL_CANDIDATE_FILES}
     unexpected = sorted(entry.name for entry in entries if entry.name not in allowed_names)
     if unexpected:
         raise ValueError(f"{symbol} candidate contains unexpected files: {unexpected}")
@@ -133,9 +133,11 @@ def build_bundle_archive(
     root_entries = list(root.iterdir())
     expected_dirs = {symbol.replace("/", "-") for symbol in symbols}
     actual_dirs = {entry.name for entry in root_entries if entry.is_dir()}
-    if any(entry.is_symlink() for entry in root_entries) or any(
-        not entry.is_dir() for entry in root_entries
-    ) or actual_dirs != expected_dirs:
+    if (
+        any(entry.is_symlink() for entry in root_entries)
+        or any(not entry.is_dir() for entry in root_entries)
+        or actual_dirs != expected_dirs
+    ):
         raise ValueError(
             "candidate directory set mismatch: "
             f"missing={sorted(expected_dirs - actual_dirs)}, extra={sorted(actual_dirs - expected_dirs)}"
@@ -203,9 +205,7 @@ def build_bundle_archive(
         "authenticated_provenance": False,
         "activation_eligible": False,
     }
-    members["bundle-manifest.json"] = (
-        json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n"
-    ).encode()
+    members["bundle-manifest.json"] = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary_name = tempfile.mkstemp(prefix=".model-bundle-", suffix=".zip", dir=output.parent)

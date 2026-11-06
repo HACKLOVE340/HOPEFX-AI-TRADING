@@ -177,9 +177,7 @@ def test_full_retrain_trains_and_gates_the_complete_multi_symbol_bundle(
 
 
 @pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
-def test_full_retrain_refreshes_all_approved_daily_sources(
-    workflow_file, job_name, train_step_name, check_step_name
-):
+def test_full_retrain_refreshes_all_approved_daily_sources(workflow_file, job_name, train_step_name, check_step_name):
     doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
     job = doc["jobs"][job_name]
     refresh = _step(job, "Refresh approved daily market history")
@@ -194,9 +192,8 @@ def test_full_retrain_refreshes_all_approved_daily_sources(
 def test_full_retrain_candidate_upload_excludes_registry(workflow_file, job_name, train_step_name, check_step_name):
     doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
     job = doc["jobs"][job_name]
-    uploads = [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
-    assert uploads
-    paths = str(uploads[-1].get("with", {}).get("path", ""))
+    upload = _step(job, "Upload training artefacts")
+    paths = str(upload.get("with", {}).get("path", ""))
     assert "${{ runner.temp }}/retrain-full/" in paths
     assert "registry.json" not in paths
 
@@ -205,11 +202,7 @@ def test_full_retrain_candidate_upload_excludes_registry(workflow_file, job_name
 def test_retrain_workflow_uses_only_hash_locked_ml_dependencies(workflow_file):
     doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
     full_job = doc["jobs"]["full-retrain"]
-    install_name = (
-        "Install ML dependencies"
-        if workflow_file == "retrain.yml"
-        else "Install dependencies"
-    )
+    install_name = "Install ML dependencies" if workflow_file == "retrain.yml" else "Install dependencies"
     install = _step(full_job, install_name)
     run = install.get("run") or ""
 
@@ -228,8 +221,8 @@ def test_full_retrain_reports_candidate_readiness_separately_from_refused_promot
     assert handoff.get("id") == "promotion_handoff"
     assert outputs["candidate_state"] == "${{ steps.promotion_handoff.outputs.candidate_state }}"
     assert outputs["promotion_state"] == "${{ steps.promotion_handoff.outputs.state }}"
-    assert 'candidate_state=candidate_ready' in run
-    assert 'state=promotion_refused' in run
+    assert "candidate_state=candidate_ready" in run
+    assert "state=promotion_refused" in run
     assert "genuine artifact-bound realized-trade evidence" in run
     assert "no registry state was changed" in run
 
