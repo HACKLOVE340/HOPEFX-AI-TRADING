@@ -1,0 +1,151 @@
+{
+  "harness": "audit-2026-10/inject_geospatial_page_defects.py",
+  "suite": "frontend/src/test/geospatial_surface_shows_and_refuses.test.tsx",
+  "browser_harness": "audit-2026-10/browser/geospatial-render.mjs",
+  "target": [
+    "frontend/src/pages/Geospatial.tsx",
+    "frontend/src/components/sidebar/navConfig.ts"
+  ],
+  "at": "2026-10-14T01:57:10.835186+00:00",
+  "injected": 7,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "the page ships but is never added to the Operations hub",
+      "expected": {
+        "browser": [
+          "the Operations hub links the page"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "browser": [
+          "the Operations hub links the page",
+          "the page becomes legible within 20 s of the click",
+          "the click lands on the page and not on a guard",
+          "the app route renders the page inside the shell",
+          "the page renders all six panels by name",
+          "the page leads with the four measurements",
+          "the catalogue control is on the page"
+        ]
+      },
+      "caught_by": [
+        "browser"
+      ]
+    },
+    {
+      "label": "the title stops naming the surface",
+      "expected": {
+        "browser": [
+          "the page becomes legible within 20 s of the click"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "browser": [
+          "the page becomes legible within 20 s of the click",
+          "the app route renders the page inside the shell"
+        ]
+      },
+      "caught_by": [
+        "browser"
+      ]
+    },
+    {
+      "label": "a panel is renamed away",
+      "expected": {
+        "browser": [
+          "the page renders all six panels by name"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "browser": [
+          "the page renders all six panels by name"
+        ]
+      },
+      "caught_by": [
+        "browser"
+      ]
+    },
+    {
+      "label": "a refusal is caught and shown as a success",
+      "expected": {
+        "vitest": [
+          "shows a refused share as the refusal it is, with the backend message"
+        ],
+        "browser": [
+          "an impossible bounding box is refused on screen"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "vitest": [
+          "shows a refused share as the refusal it is, with the backend message"
+        ],
+        "browser": [
+          "an impossible bounding box is refused on screen",
+          "the refusal names the coordinate problem"
+        ]
+      },
+      "caught_by": [
+        "vitest",
+        "browser"
+      ]
+    },
+    {
+      "label": "an unknown cost is printed as zero",
+      "expected": {
+        "vitest": [
+          "prints an unknown cost as not measured and names the unpriced layers"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "vitest": [
+          "prints an unknown cost as not measured and names the unpriced layers"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "an unmeasured device is given a fix at (0, 0)",
+      "expected": {
+        "vitest": [
+          "renders an unmeasured device as unmeasured and never as a coordinate"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "vitest": [
+          "renders an unmeasured device as unmeasured and never as a coordinate"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "a catalogue refusal is badged as a live feed",
+      "expected": {
+        "vitest": [
+          "renders the imagery refusal as a state with its code, not as an empty result"
+        ]
+      },
+      "result": "CAUGHT",
+      "fired": {
+        "vitest": [
+          "renders the imagery refusal as a state with its code, not as an empty result"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    }
+  ],
+  "note": "Each defect was injected on its own against a hash-verified backup and restored before the next; the tree was compared by hash after every restore. The bundle the running platform serves was rebuilt from the restored sources afterwards, and both detectors were re-run green."
+}

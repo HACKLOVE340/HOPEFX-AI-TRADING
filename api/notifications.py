@@ -13,16 +13,11 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-
-if TYPE_CHECKING:
-    from redis.client import Redis
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -34,16 +29,18 @@ _NOTIF_PREFIX = "hopefx:notif:"
 _PREFS_PREFIX = "hopefx:notif:prefs:"
 
 
-def _redis() -> Redis[Any] | None:
+def _redis():
     try:
-        import os
-        from redis.client import Redis
+        import redis as _r
 
-        c = Redis.from_url(
-            redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
-            socket_connect_timeout=1,
-            socket_timeout=1,
-        )
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL; with none configured the in-process store
+        # below is the whole store, rather than a loopback server nobody chose.
+        url = redis_url_for_clients()
+        if not url:
+            return None
+        c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
         c.ping()
         return c
     except Exception:

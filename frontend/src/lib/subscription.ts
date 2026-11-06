@@ -118,6 +118,10 @@ export const PLAN_FEATURES: Record<string, Plan> = {
   indicators:          'professional',
   'pattern-detector':  'professional',
   'walk-forward':      'professional',
+  // Same tier as walk-forward, and the same reason: POST /api/backtesting/run
+  // depends on require_plan('professional') on the server. The page is where that
+  // operation is reached, so the page carries the gate the operation enforces.
+  'backtest':          'professional',
   'ab-testing':   'professional',
   tca:            'professional',
   nuclear:        'professional',
@@ -204,11 +208,14 @@ export const PLAN_LABELS: Record<Plan, string> = {
 };
 
 export const PLAN_COLORS: Record<Plan, string> = {
-  free:         '#475569',
+  // F-123: #475569 is a slate literal, and it is read as an INK (the plan chip,
+  // the sidebar badge, the gate's heading): 2.38:1 on the dark theme's surface.
+  // --text-dim is the neutral role it was standing in for, in both themes.
+  free:         'var(--text-dim)',
   starter:      'var(--link)',
   professional: 'var(--accent)',
   enterprise:   'var(--link)',
-  elite:        '#f59e0b',
+  elite:        'var(--warn)',
 };
 
 // PLAN_PRICES was removed (audit #59). It was exported and never read — a
@@ -224,15 +231,15 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_COLORS: Record<UserRole, string> = {
-  user:       '#475569',
+  user:       'var(--text-dim)',
   trader:     'var(--link)',
   admin:      'var(--accent)',
-  superadmin: '#ef4444',
+  superadmin: 'var(--loss)',
 };
 
 export const ROLE_BADGE_STYLES: Record<UserRole, { bg: string; color: string; border: string }> = {
-  user:       { bg: '#1e293b', color: '#94a3b8', border: '#334155' },
-  trader:     { bg: 'var(--accent-soft)', color: 'var(--focus)', border: 'var(--accent)' },
-  admin:      { bg: '#2e1065', color: '#c084fc', border: '#7c3aed' },
-  superadmin: { bg: '#450a0a', color: '#fca5a5', border: '#dc2626' },
+  user:       { bg: 'var(--raised)', color: 'var(--text-muted)', border: 'var(--border)' },
+  trader:     { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
+  admin:      { bg: 'var(--raised)', color: 'var(--ai-model)', border: 'var(--ai-model)' },
+  superadmin: { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
 };

@@ -1,0 +1,324 @@
+{
+  "harness": "audit-2026-10/inject_colour_token_defects.py",
+  "suite": "frontend/src/test/design_tokens.test.ts",
+  "suite_as_vitest_names_it": [
+    "src/test/design_tokens.test.ts",
+    "src/test/no_chip_is_its_own_ink.test.ts",
+    "src/test/theme_blind_ink.test.ts",
+    "src/test/alpha_tokens.test.ts",
+    "src/test/onfill_ink.test.ts",
+    "src/test/ground_literal_ink.test.ts"
+  ],
+  "rule": "F-38: every text token clears 4.5:1 on every surface, in every theme block. F-43: the neutral ramp is a per-theme variable and each step carries the value of the role token it stands for.",
+  "target": [
+    "frontend/src/index.css",
+    "frontend/src/pages/Login.tsx",
+    "frontend/src/pages/SocialFeed.tsx",
+    "frontend/src/pages/Wallet.tsx",
+    "frontend/src/pages/superadmin/ui.tsx",
+    "frontend/tailwind.config.ts"
+  ],
+  "at": "2026-10-14T09:44:29.481291+00:00",
+  "injected": 30,
+  "caught": 26,
+  "expected_green": 2,
+  "survived": [
+    "F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)",
+    "F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface"
+  ],
+  "bad": 2,
+  "verdict": "FAIL",
+  "defects": [
+    {
+      "label": "F-38: light --text-faint goes back to #7d786f (3.65:1 on the sunken well)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-38: light --gain goes back to #178a50 (the money colour, 3.65:1)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-38: dark --text-muted goes back to #7a8087 (4.19:1 on --raised)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-38: AI surface --text-faint goes back to #6e7681 (3.76:1 on surface-hover)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-43: a light ramp step stops carrying the role token's value",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-43: the light theme stops declaring a ramp step (slate-100)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-43: a neutral family goes back to a literal ramp instead of the variable",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m603|\u001b[39m         \u001b[35mnew\u001b[39m \u001b[33mRegExp\u001b[39m(\u001b[32m`^\\\\s*\u001b[39m\u001b[36m${\u001b[39mfamily\u001b[36m}\u001b[39m\u001b[32m:\\\\s*ramp,\\\\s*$`\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'm'\u001b[39m)\u001b[33m,\u001b[39m",
+        "    \u001b[90m604|\u001b[39m       )\u001b[33m;\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-105: --on-danger goes back to near-white in the dark theme (3.30:1 on the bright red fill)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-105: the accent tint gets strong enough to spoil the link ink on it",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-105: a chip goes back to ink-and-fill on the same token (invisible text)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m172|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m173|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-104: terminal.raised goes back to a literal, so a light page keeps a dark panel",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-104: the light theme's --raised-rgb drifts from --raised",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-104: the AI surface's --surface-rgb drifts from --surface",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-108/F-105: a class string goes back to inking a family on its own tint",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m254|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m255|\u001b[39m })\u001b[33m;\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-109: light --focus goes back to #8a6d2f (4.05:1 wherever it is used as ink)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-105(b): the direction badge's ink goes back to BEING its fill, through a conditional (the form the first gate walked past at 1.00:1)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m172|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m173|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-116: the sign-in page's ground goes back to a fixed near-black under the theme's ink (1.07:1 in the light theme)",
+      "expected": "CAUGHT",
+      "result": "GREEN",
+      "verdict": "BAD",
+      "named_the_rule": false,
+      "tail": [
+        "\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m6 passed\u001b[39m\u001b[22m\u001b[90m (6)\u001b[39m",
+        "\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m51 passed\u001b[39m\u001b[22m\u001b[90m (51)\u001b[39m",
+        "\u001b[2m   Start at \u001b[22m 09:40:43",
+        "\u001b[2m   Duration \u001b[22m 13.63s\u001b[2m (transform 418ms, setup 1.12s, import 629ms, tests 2.92s, environment 7.44s)\u001b[22m"
+      ]
+    },
+    {
+      "label": "F-116: the sign-in card goes back to 72% of a fixed navy instead of a theme surface",
+      "expected": "CAUGHT",
+      "result": "GREEN",
+      "verdict": "BAD",
+      "named_the_rule": false,
+      "tail": [
+        "\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m6 passed\u001b[39m\u001b[22m\u001b[90m (6)\u001b[39m",
+        "\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m51 passed\u001b[39m\u001b[22m\u001b[90m (51)\u001b[39m",
+        "\u001b[2m   Start at \u001b[22m 09:40:58",
+        "\u001b[2m   Duration \u001b[22m 12.69s\u001b[2m (transform 460ms, setup 1.32s, import 474ms, tests 2.63s, environment 6.85s)\u001b[22m"
+      ]
+    },
+    {
+      "label": "F-114: the deposit control goes back to a literal white ink on a token fill (2.38:1 in the dark theme)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m158|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m159|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-114: the AI scope keeps its own bright --warn but inks it with the light theme's dark amber",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-114: the AI scope keeps the bright fill and drops the on-ink, so the light theme inks it near-white",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m248|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m249|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-106: the AI surface stops declaring --bear, so the light theme hands a dark surface its own red",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-106: light --info goes back under the floor (the token the gate never measured)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-107: a page paints its text with a literal again \u2014 right in the dark theme, 1.45:1 in the light one",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-102: the AI surface stops carrying the ramp step slate-300, so it inherits the theme's",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "F-102: the AI surface's slate-300 drifts from its --text, back to the light ramp's value",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "a COMMENT states the old failing value \u2014 prose is not a declaration",
+      "expected": "GREEN",
+      "result": "GREEN",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": []
+    },
+    {
+      "label": "a ramp step is redeclared with different spacing (tolerated, not a defect)",
+      "expected": "GREEN",
+      "result": "GREEN",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": []
+    },
+    {
+      "label": "F-112: the light palette stops declaring --bear-rgb, so every `bg-[var(--bear)]/n` on it compiles to invalid-at-computed-value-time CSS and paints nothing at all",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m135|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m136|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "F-113: the AI surface declares --gain but not the ink that sits on it, so the light theme paints its near-white --on-gain on a bright fill",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m248|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m249|\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af\u001b[22m\u001b[39m"
+      ]
+    }
+  ],
+  "note": "Each injection was applied alone against a hash-verified backup and restored before the next; the tree was compared by hash after every restore, and the suite was re-run green from the restored sources. Two of the nine must NOT be caught: a comment quoting the old failing values (prose is not a declaration) and a redeclared ramp step with different spacing."
+}

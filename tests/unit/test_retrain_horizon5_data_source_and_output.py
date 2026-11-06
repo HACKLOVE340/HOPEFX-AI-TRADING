@@ -20,6 +20,8 @@ case fails at argument parsing or at a patched boundary before any write.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -127,6 +129,28 @@ def test_a_missing_cached_csv_refuses_before_training(monkeypatch, tmp_path):
     assert launched == []
 
 
+def test_approved_source_digest_mismatch_refuses_before_training(monkeypatch, tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text("timestamp_utc,open,high,low,close\n", encoding="utf-8")
+    args = _parse(
+        monkeypatch,
+        "--cached-csv",
+        str(source),
+        "--source-sha256",
+        "0" * 64,
+        "--output-dir",
+        str(tmp_path / "candidate"),
+    )
+    launched: list = []
+    monkeypatch.setattr(rh5.subprocess, "run", lambda *a, **k: launched.append(a))
+
+    with pytest.raises(SystemExit) as exc:
+        rh5.run_training(args)
+
+    assert exc.value.code != 0
+    assert launched == []
+
+
 # ── fetch_gold_ohlcv: no silent futures fallback ───────────────────────────────
 
 
@@ -186,6 +210,29 @@ def test_every_wrapper_write_lands_in_the_output_dir(monkeypatch, tmp_path):
     assert written == ["advanced_oos_meta.json", "horizon5_meta.json", "horizon5_training_report.json"], written
     after = {p.name: p.read_bytes() for p in _PACKAGED.iterdir() if p.is_file()}
     assert after == before, "write_horizon_meta touched ml/saved_models"
+
+
+def test_source_provenance_is_written_to_candidate_metadata(monkeypatch, tmp_path):
+    source = tmp_path / "approved.csv"
+    source.write_text("timestamp_utc,open,high,low,close\n", encoding="utf-8")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    args = _parse(
+        monkeypatch,
+        "--cached-csv",
+        str(source),
+        "--symbol",
+        "EURUSD",
+        "--source-sha256",
+        digest,
+        "--output-dir",
+        str(tmp_path / "candidate"),
+    )
+
+    rh5.write_horizon_meta(args, {"oos": {}, "feature_count": 1})
+
+    meta = json.loads((tmp_path / "candidate" / "advanced_oos_meta.json").read_text())
+    assert meta["symbol"] == "EURUSD"
+    assert meta["source_sha256"] == digest
 
 
 def test_train_advanced_model_dir_flag_redirects_model_dir(monkeypatch, tmp_path):

@@ -1,0 +1,116 @@
+{
+  "harness": "audit-2026-10/browser/prototype-traverse.mjs",
+  "prototype": "docs/audit/prototypes/WP-12-alert-to-incident/alert-to-incident.html",
+  "at": "2026-10-14T00:39:04.374325+00:00",
+  "control_script": "audit-2026-10/browser/prototype-inject-defects.py",
+  "baseline": {
+    "verdict": "PASS",
+    "checks_run": 30
+  },
+  "injections": [
+    {
+      "label": "row double-fire: the guard removed, so a button click renders twice",
+      "expected": [
+        "a row button click renders once"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a row button click renders once"
+      ],
+      "failures": [
+        "a row button click renders once (renders=2)"
+      ]
+    },
+    {
+      "label": "wrapping rows: auto table layout, no nowrap/ellipsis",
+      "expected": [
+        "ultra rows are 28px",
+        "no viewport scrolls horizontally"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no viewport scrolls horizontally"
+      ],
+      "failures": [
+        "no viewport scrolls horizontally (375+620px,768+227px)"
+      ]
+    },
+    {
+      "label": "the hard-coded scene list: the export claims every scene was opened",
+      "expected": [
+        "export reports the 3 scenes opened",
+        "export names the 7 not opened"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "export reports the 3 scenes opened",
+        "export names the 7 not opened"
+      ],
+      "failures": [
+        "export reports the 3 scenes opened (opened=10)",
+        "export names the 7 not opened (not_opened=0)"
+      ]
+    },
+    {
+      "label": "a leaked `undefined` in a cell (both tables share the template)",
+      "expected": [
+        "no scene renders an unmeasured value"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no scene renders an unmeasured value",
+        "every scene has content"
+      ],
+      "failures": [
+        "no scene renders an unmeasured value (list-measured:undefined,list-empty:undefined,incidents-of-rule:undefined)",
+        "every scene has content (list-measured,list-empty,incidents-of-rule)"
+      ]
+    },
+    {
+      "label": "the responsive column rule removed, so the narrow viewport shows clipped columns",
+      "expected": [
+        "the narrow viewport hides the secondary columns"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the narrow viewport hides the secondary columns"
+      ],
+      "failures": [
+        "the narrow viewport hides the secondary columns ({\"viewport\":375,\"rule_present\":true,\"rule_display\":\"table-cell\",\"when_display\":\"table-cell\",\"main_width\":373,\"document_scrolls\":true})"
+      ]
+    },
+    {
+      "label": "two-line rows (the pre-fix grid): the secondary identifier back inside the row",
+      "expected": [
+        "ultra rows are 28px"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "ultra rows are 28px"
+      ],
+      "failures": [
+        "ultra rows are 28px (measured=32)"
+      ]
+    },
+    {
+      "label": "the pre-fix review opener: parked over the product frame",
+      "expected": [
+        "the review opener is hidden while the panel is open",
+        "the identity chip stays inside the product frame"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the review opener is hidden while the panel is open",
+        "the review opener is reachable once the panel is collapsed"
+      ],
+      "failures": [
+        "the review opener is hidden while the panel is open (display=block over_frame=true)",
+        "the review opener is reachable once the panel is collapsed (display=flex over_frame=true panel=none)"
+      ]
+    }
+  ],
+  "survived": [],
+  "injected": 7,
+  "bad": 0,
+  "verdict": "PASS"
+}

@@ -144,6 +144,34 @@ class TestTheGateCanPassAndCanFail:
         assert vm.main() == 1
 
 
+class TestCiQuarantineSidecarIdentity:
+    def test_quarantine_allows_a_sidecar_with_no_digest_fields(self, tree: ModelTree) -> None:
+        for field in ("model_sha256", "artifact_sha256"):
+            tree.meta.pop(field, None)
+        tree.write()
+
+        assert vm.verify(ci_quarantine=True) == []
+
+    @pytest.mark.parametrize(
+        "sidecar",
+        [
+            {"model_sha256": PKL_SHA, "artifact_sha256": "f" * 64},
+            {"model_sha256": None},
+        ],
+    )
+    def test_quarantine_rejects_present_but_invalid_or_conflicting_digest_fields(
+        self, tree: ModelTree, sidecar: dict[str, Any]
+    ) -> None:
+        tree.meta.pop("model_sha256", None)
+        tree.meta.pop("artifact_sha256", None)
+        tree.meta.update(sidecar)
+        tree.write()
+
+        failures = vm.verify(ci_quarantine=True)
+
+        assert any("advanced_oos_meta.json digest does not match" in item for item in failures)
+
+
 class TestTheRegistryMustBeReadableBeforeAnythingElse:
     def test_a_missing_registry_is_the_only_thing_reported(self, tree: ModelTree) -> None:
         """Reporting six consequential failures when the cause is one missing

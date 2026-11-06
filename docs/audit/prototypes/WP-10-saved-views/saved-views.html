@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WP-10 — Saved views: filter a blotter, save it, come back to it (review surface)</title>
+<!--
+  WP-10 review surface (flow-prototype v2.0.1). Throwaway: read-only, no server,
+  no network, no build. Every network effect is a deterministic local mock and is
+  labelled as one in the "Mocks and proof boundary" panel.
+
+  Tokens are the platform's own (frontend/src/index.css): --surface #14171b,
+  --border #23272e, --accent #c9a96a, --bull #22c55e, --bear #f43f5e,
+  --text-strong #f7f8f9, light --surface #ffffff / --border #dcd8d0.
+  Density tiers are the platform's three (ultra 28px rows, promax 40, comfortable 52).
+
+  The contract this prototype is built against was landed first, as the backend
+  half of WP-10 (commit daf6eb5): /api/saved-views (list/create/read/patch/
+  delete, owner-scoped, 404 for another account's id) and GET /api/trading/orders
+  filtered in one scope with total_unfiltered + applied_filters + scope echoed.
+  Every fixture below is that response shape, not an invention.
+-->
+<style>
+:root{
+  --surface:#14171b; --surface-hover:#1d2127; --border:#23272e; --border-strong:#343a43;
+  --hairline:#1b1f24; --accent:#c9a96a; --accent-ink:#0a0c0e; --accent-soft:rgba(201,169,106,.14);
+  --bull:#22c55e; --bear:#f43f5e; --text:#c9ccd1; --text-strong:#f7f8f9; --text-muted:#8a9099;
+  --ground:#101215; --warn:#e0a23c; --radius:10px;
+  --row-ultra:28px; --row-promax:40px; --row-comfortable:52px;
+  --font:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+html[data-theme="light"]{
+  --surface:#ffffff; --surface-hover:#f1efea; --border:#dcd8d0; --border-strong:#bfbab0;
+  --hairline:#e8e5df; --text:#3c3a36; --text-strong:#1b1a18; --text-muted:#6c6862; --ground:#f4f2ee;
+  --accent-soft:rgba(201,169,106,.20);
+}
+html[data-density="ultra"]{ --row:var(--row-ultra); --pad:4px 8px; --fs:12px; }
+html[data-density="promax"]{ --row:var(--row-promax); --pad:8px 10px; --fs:13.5px; }
+html[data-density="comfortable"]{ --row:var(--row-comfortable); --pad:12px 12px; --fs:15px; }
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground);color:var(--text);font-family:var(--font);font-size:var(--fs,12px)}
+body{display:flex;gap:0;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:5px 10px}
+button:hover{background:var(--surface-hover)}
+button[aria-pressed="true"],button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.ghost{background:transparent;border-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+h1{font-size:16px;margin:0 0 2px}
+h2{font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)}
+.shell{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--ground)}
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface)}
+.top .sub{color:var(--text-muted);font-size:11px}
+main{padding:14px 16px 28px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.panel h3{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:var(--pad);border-bottom:1px solid var(--hairline);text-align:left;white-space:nowrap;height:var(--row)}
+th{color:var(--text-muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+tbody tr:hover{background:var(--surface-hover)}
+td.num,th.num{text-align:right}
+.buy{color:var(--bull)} .sell{color:var(--bear)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:1px 7px;border:1px solid var(--border);border-radius:999px;font-size:11px;color:var(--text)}
+.pill.on{border-color:var(--accent);background:var(--accent-soft);color:var(--text-strong)}
+.pill.warn{border-color:var(--warn);color:var(--warn)}
+.pill.bad{border-color:var(--bear);color:var(--bear)}
+.counts{font-size:11.5px;color:var(--text-muted)}
+.counts b{color:var(--text-strong);font-variant-numeric:tabular-nums}
+.counts.unmeasured b{color:var(--text-muted)}
+.hint{color:var(--text-muted);font-size:11px}
+.empty{padding:20px;text-align:center;color:var(--text-muted);border:1px dashed var(--border);border-radius:var(--radius)}
+.field{display:flex;flex-direction:column;gap:4px;min-width:150px}
+.field label{font-size:11px;color:var(--text-muted)}
+.field input,.field select{background:var(--ground);border:1px solid var(--border);border-radius:8px;padding:6px 8px}
+.err{color:var(--bear);font-size:11.5px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--border);background:var(--ground);border-radius:999px;padding:2px 8px;font-size:11px}
+.chip button{border:0;background:transparent;padding:0 2px;color:var(--text-muted)}
+dialog{border:1px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--text);padding:0;max-width:560px;width:92vw}
+dialog::backdrop{background:rgba(5,6,8,.62)}
+.dlg-body{padding:16px}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border)}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.cols label{display:flex;gap:6px;align-items:center;background:var(--ground);border:1px solid var(--border);border-radius:8px;padding:5px 8px}
+aside#review{width:340px;flex:0 0 340px;border-left:1px solid var(--border);background:var(--surface);
+  display:flex;flex-direction:column;gap:10px;padding:12px;height:100vh;overflow:auto;font-size:11.5px}
+aside#review.collapsed{display:none}
+/* The toggle exists only to bring a collapsed panel back, and it owns a strip of
+   its own on the right edge rather than floating over the blotter's last column
+   or over the panel's own export area — a control that covers the content it
+   reviews is a defect, not a convention. */
+#revToggle{display:none}
+body.rev-collapsed #revToggle{display:block;position:fixed;right:0;top:50%;
+  transform:translateY(-50%);z-index:60;writing-mode:vertical-rl;letter-spacing:.06em;
+  border-radius:10px 0 0 10px;padding:12px 7px}
+body.rev-collapsed .shell{padding-right:36px}
+.devbox{border:1px dashed var(--border-strong);border-radius:var(--radius);padding:10px;background:var(--ground)}
+.devbox h3{color:var(--accent);margin-bottom:6px}
+.scene-grid{display:grid;grid-template-columns:1fr;gap:3px}
+.scene-grid label{display:flex;gap:6px;align-items:center;padding:2px 4px;border-radius:6px}
+.scene-grid label:hover{background:var(--surface-hover)}
+.scene-grid input{accent-color:var(--accent)}
+#notes{width:100%;min-height:54px;background:var(--ground);border:1px solid var(--border);border-radius:8px;color:inherit;padding:6px}
+#verdictJSON{width:100%;min-height:70px;background:var(--ground);border:1px solid var(--border);border-radius:8px;
+  color:var(--text-muted);font-family:var(--mono);font-size:10.5px;padding:6px}
+.rowpick{display:flex;gap:6px;flex-wrap:wrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){
+  .panel,.pill,button{transition:background-color .13s ease,border-color .13s ease,color .13s ease}
+  dialog{transition:opacity .12s ease}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+@media (max-width:1100px){ aside#review{position:fixed;right:0;top:0;z-index:50;box-shadow:-18px 0 40px rgba(0,0,0,.45)} }
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <header class="top">
+    <strong>HOPEFX</strong>
+    <span class="sub" id="route">/orders · superadmin view · saved views (WP-10 prototype)</span>
+    <span style="flex:1"></span>
+    <span class="pill" id="clock">fixture time 2026-10-13T14:05Z</span>
+    <span class="pill" id="roleLabel">role: trader (account trader-1)</span>
+    <button id="themeBtn" class="ghost" type="button">theme: dark</button>
+  </header>
+  <main id="main" tabindex="-1">
+    <noscript><p>This review surface needs JavaScript to render its scenes.</p></noscript>
+  </main>
+</div>
+
+<button id="revToggle" type="button" aria-expanded="true" aria-controls="review">Review panel</button>
+
+<aside id="review" aria-label="Review surface">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">Review</h2>
+    <button id="revCollapse" type="button" class="ghost">collapse</button>
+  </div>
+  <div class="devbox">
+    <h3>Developer controls — not product UI</h3>
+    <p class="hint">Scenes are deterministic: no timing luck, no network, no hidden gestures.</p>
+    <div class="scene-grid" role="radiogroup" aria-label="Scene">
+      <label><input type="radio" name="scene" value="blotter-measured" checked> blotter · measured</label>
+      <label><input type="radio" name="scene" value="blotter-filtered"> blotter · filtered (counts rule)</label>
+      <label><input type="radio" name="scene" value="blotter-empty"> blotter · 0 match the filter</label>
+      <label><input type="radio" name="scene" value="blotter-loading"> blotter · loading</label>
+      <label><input type="radio" name="scene" value="blotter-unavailable"> blotter · store unavailable</label>
+      <label><input type="radio" name="scene" value="blotter-view-applied"> view applied · filter overrides it</label>
+      <label><input type="radio" name="scene" value="save-view"> save this view (modal)</label>
+      <label><input type="radio" name="scene" value="save-view-invalid"> save refused (server validation)</label>
+      <label><input type="radio" name="scene" value="views-list"> my saved views</label>
+      <label><input type="radio" name="scene" value="view-conflict"> conflict · stale revision</label>
+      <label><input type="radio" name="scene" value="view-not-yours"> another account's view id</label>
+      <label><input type="radio" name="scene" value="column-config"> columns</label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="hint">role</span>
+      <label><input type="radio" name="role" value="trader" checked> trader</label>
+      <label><input type="radio" name="role" value="viewer"> viewer (no trader role)</label>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <span class="hint">density</span>
+      <label><input type="radio" name="density" value="ultra" checked> ultra</label>
+      <label><input type="radio" name="density" value="promax"> promax</label>
+      <label><input type="radio" name="density" value="comfortable"> comfortable</label>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <span class="hint">viewport stage</span>
+      <label><input type="radio" name="vp" value="375"> 375</label>
+      <label><input type="radio" name="vp" value="768"> 768</label>
+      <label><input type="radio" name="vp" value="1440" checked> 1440</label>
+    </div>
+    <p class="hint" id="stageNote">stage: 1440px</p>
+  </div>
+
+  <div class="devbox">
+    <h3>Mocks and proof boundary</h3>
+    <ul style="margin:0;padding-left:16px">
+      <li>Every response below is a <b>local fixture</b> shaped like the landed contract (<span class="mono">daf6eb5</span>), not a live call.</li>
+      <li>The counts rule is demonstrated against the fixture's own numbers: page = slice of the filtered set; total = that set; total_unfiltered = the account's whole book.</li>
+      <li>Latency, refusals and the 409 conflict are injected on purpose; nothing here waits on a real service.</li>
+      <li><b>Not evidenced here:</b> the real store's durability, real Redis, real broker fills. Those are the backend half's tests.</li>
+    </ul>
+  </div>
+
+  <div class="devbox">
+    <h3>Transition notes</h3>
+    <div id="annot"></div>
+  </div>
+
+  <div class="devbox">
+    <h3>Decision</h3>
+    <div class="row">
+      <button data-verdict="approve" type="button">approve</button>
+      <button data-verdict="revise" type="button">revise</button>
+      <button data-verdict="reject" type="button">reject</button>
+    </div>
+    <label class="hint" for="notes">notes</label>
+    <textarea id="notes" placeholder="What would you change?"></textarea>
+    <div class="row" style="margin-top:6px">
+      <button id="export" type="button" class="primary">export verdict</button>
+      <span class="hint" id="exportNote"></span>
+    </div>
+    <textarea id="verdictJSON" readonly aria-label="Verdict payload"></textarea>
+  </div>
+</aside>
+
+<!-- ══ fixtures: the landed contract's response shape ═══════════════════════ -->
+<script>
+const ACCOUNT = 'trader-1';
+const ALL_ORDERS = [
+  {order_id:'o-8841', symbol:'EURUSD', side:'buy',  quantity:1.0, price:1.0842, status:'open',      created_at:'2026-10-13T13:41:02Z'},
+  {order_id:'o-8842', symbol:'EURUSD', side:'sell', quantity:0.5, price:1.0851, status:'open',      created_at:'2026-10-13T13:44:19Z'},
+  {order_id:'o-8843', symbol:'GBPUSD', side:'buy',  quantity:2.0, price:1.2713, status:'open',      created_at:'2026-10-13T13:52:41Z'},
+  {order_id:'o-8836', symbol:'EURUSD', side:'buy',  quantity:1.5, price:1.0798, status:'filled',    created_at:'2026-10-13T12:15:07Z'},
+  {order_id:'o-8837', symbol:'GBPUSD', side:'buy',  quantity:1.0, price:1.2690, status:'filled',    created_at:'2026-10-13T12:31:55Z'},
+  {order_id:'o-8831', symbol:'XAUUSD', side:'sell', quantity:0.2, price:2651.4, status:'cancelled', created_at:'2026-10-13T11:02:30Z'},
+  {order_id:'o-8829', symbol:'USDJPY', side:'sell', quantity:1.0, price:149.82, status:'filled',    created_at:'2026-10-13T10:40:11Z'},
+];
+// A saved view as the landed store returns it: canonical columns, validated filters.
+const VIEW_EURUSD_BUYS = {
+  view_id:'sv_9f3c1a77b2e4d508', resource:'orders', name:'EURUSD buys',
+  filters:{symbol:'EURUSD', side:'buy'}, columns:['order_id','symbol','side','quantity','price','status','created_at'],
+  sort:'-created_at', is_default:true, revision:2,
+  created_at:'2026-10-13T13:20:11+00:00', updated_at:'2026-10-13T13:58:02+00:00',
+};
+const MY_VIEWS = [
+  VIEW_EURUSD_BUYS,
+  {view_id:'sv_1b2c3d4e5f607182', resource:'orders', name:'Open only', filters:{status:'open'},
+   columns:['order_id','symbol','side','quantity','status'], sort:null, is_default:false, revision:1,
+   created_at:'2026-10-13T13:22:40+00:00', updated_at:'2026-10-13T13:22:40+00:00'},
+  {view_id:'sv_77aa66bb55cc44dd', resource:'positions', name:'Long book', filters:{side:'long'},
+   columns:['position_id','symbol','side','quantity','unrealized_pnl'], sort:'-unrealized_pnl',
+   is_default:true, revision:1, created_at:'2026-10-13T12:02:03+00:00', updated_at:'2026-10-13T12:02:03+00:00'},
+];
+
+/* The scope rule, implemented once and used by every scene that shows numbers:
+   gather unfiltered -> filter once -> the page is a slice of THAT set. */
+function scopeOrders(filters){
+  const applied = {...filters};
+  const matches = (o)=>{
+    if (applied.status && o.status !== applied.status) return false;
+    if (applied.side && o.side !== applied.side) return false;
+    if (applied.symbol && o.symbol !== applied.symbol) return false;
+    return true;
+  };
+  const filtered = ALL_ORDERS.filter(matches);
+  return {applied, filtered, total_unfiltered: ALL_ORDERS.length};
+}
+function ordersResponse({filters={}, limit=50, offset=0, view=null}){
+  const effective = view ? {...view.filters, ...filters} : {...filters};
+  const {applied, filtered, total_unfiltered} = scopeOrders(effective);
+  const page = filtered.slice(offset, offset+limit);
+  return {
+    orders: page, count: page.length, total: filtered.length, total_unfiltered,
+    offset, limit, applied_filters: applied,
+    scope: {resource:'orders', user:ACCOUNT, view_id: view? view.view_id : null,
+            view_name: view? view.name : null,
+            counted_from:'the same filtered collection this page was sliced from'},
+  };
+}
+</script>
+
+<script>
+/* ── state ────────────────────────────────────────────────────────────────── */
+const state = {
+  scene:'blotter-measured', role:'trader', density:'ultra', vp:'1440', theme:'dark',
+  filters:{}, view:null, columns:['order_id','symbol','side','quantity','price','status','created_at'],
+  sort:'-created_at', draft:{name:'', columns:[], makeDefault:false},
+  scenesOpened:new Set(), verdict:null, notes:'', lastFocus:null, exportNote:'',
+};
+
+const COLUMN_LABEL = {order_id:'Order', symbol:'Symbol', side:'Side', quantity:'Qty', price:'Price',
+  status:'Status', created_at:'Created'};
+
+/* ── helpers ──────────────────────────────────────────────────────────────── */
+const esc = (s)=>String(s).replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = (n)=>n.toFixed(4);
+const countsLine = (r)=> `${r.count} shown · <b>${r.total}</b> match this scope · <b>${r.total_unfiltered}</b> in the account`;
+const chip = (label, on, attrs='')=>`<button class="chip${on?' on':''}" ${attrs}>${esc(label)}</button>`;
+function filterChips(){
+  const ents = Object.entries(state.filters).filter(([,v])=>v!==undefined && v!==null && v!=='');
+  if (!ents.length) return `<span class="hint">no filters applied — this is the whole book</span>`;
+  return ents.map(([k,v])=>`<span class="chip">${esc(k)}=${esc(v)}
+    <button type="button" data-drop="${esc(k)}" aria-label="Remove ${esc(k)} filter">×</button></span>`).join('');
+}
+
+/* ── scenes ───────────────────────────────────────────────────────────────── */
+function blotterChrome({disabled=false}={}){
+  return `<div class="panel">
+    <div class="spread">
+      <div class="row">
+        <button type="button" id="filterSymbol" ${disabled?'disabled':''}>filter: symbol = EURUSD</button>
+        <button type="button" id="filterSide" ${disabled?'disabled':''}>filter: side = buy</button>
+        <button type="button" id="clearFilters" ${disabled?'disabled':''}>clear filters</button>
+      </div>
+      <div class="row">
+        <label class="field"><span class="hint">view</span>
+          <select id="viewPick" ${disabled?'disabled':''}>
+            <option value="">(no saved view)</option>
+            ${MY_VIEWS.filter(v=>v.resource==='orders').map(v=>
+              `<option value="${v.view_id}"${state.view&&state.view.view_id===v.view_id?' selected':''}>${esc(v.name)}${v.is_default?' · default':''}</option>`).join('')}
+          </select></label>
+        <button type="button" id="openSave" ${disabled?'disabled':''}>save this view…</button>
+        <button type="button" id="openColumns" ${disabled?'disabled':''}>columns…</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px" id="appliedRow">
+      <span class="hint">applied:</span> ${filterChips()}
+      ${state.view?`<span class="pill on">view: ${esc(state.view.name)} · revision ${state.view.revision}</span>`:''}
+    </div>
+  </div>`;
+}
+function blotterTable(resp, {badge=null}={}){
+  const cols = resp.scope.cols || state.columns;
+  const head = cols.map(c=>`<th${['quantity','price'].includes(c)?' class="num"':''} scope="col">${esc(COLUMN_LABEL[c]||c)}</th>`).join('');
+  const body = resp.orders.map(o=>`<tr data-order="${esc(o.order_id)}">${cols.map(c=>{
+    const v = o[c];
+    if (c==='side') return `<td class="${esc(v)}">${esc(v)}</td>`;
+    if (c==='quantity') return `<td class="num">${esc(v.toFixed(1))}</td>`;
+    if (c==='price') return `<td class="num">${money(Number(v))}</td>`;
+    if (c==='created_at') return `<td>${esc(String(v).replace('T',' ').replace('Z','Z'))}</td>`;
+    return `<td>${esc(v)}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="panel">
+    <div class="spread">
+      <h3 style="margin:0">Orders</h3>
+      <span class="counts" id="counts">${countsLine(resp)}</span>
+    </div>
+    ${badge?`<p class="hint" style="margin:6px 0 0">${badge}</p>`:''}
+    <table><caption class="sr">Orders in the current scope</caption>
+      <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+  </div>`;
+}
+function unavailableCounts(){
+  return `<span class="counts unmeasured" id="counts">count not measured — the saved-view store could not be read</span>`;
+}
+
+const scenes = {
+  'blotter-measured'(){
+    const resp = ordersResponse({filters:{}, view:null});
+    return {html: blotterChrome()+blotterTable(resp), note:'Provider: whole book. No filter, no view. The counts line names the same three numbers the response carries (count/total/total_unfiltered).', focus:'#main'};
+  },
+  'blotter-filtered'(){
+    state.filters = {symbol:'EURUSD', side:'buy'};
+    const resp = ordersResponse({filters:state.filters});
+    return {html: blotterChrome()+blotterTable(resp),
+      note:'Provider: symbol+side. The page is a slice of the filtered set, so the count the person sees and the total beside it come from one scope — the rule research C05 warns about.', focus:'#counts'};
+  },
+  'blotter-empty'(){
+    state.filters = {symbol:'AUDNZD'};
+    const resp = ordersResponse({filters:state.filters});
+    return {html: blotterChrome()+`<div class="panel">
+        <div class="spread"><h3 style="margin:0">Orders</h3><span class="counts" id="counts">${countsLine(resp)}</span></div>
+        <div class="empty" style="margin-top:10px">
+          <p><b>0 orders match this filter.</b></p>
+          <p class="hint">The account holds ${resp.total_unfiltered} orders — this is a filter that matches none of them,
+          not an account with nothing in it.</p>
+          <button type="button" id="clearFilters">clear filters</button>
+        </div></div>`,
+      note:'Empty is not absent. The panel says 0 match and separately names the account total, and offers the way back.', focus:'#counts'};
+  },
+  'blotter-loading'(){
+    state.filters = {};
+    return {html: blotterChrome({disabled:true})+`<div class="panel">
+        <div class="spread"><h3 style="margin:0">Orders</h3><span class="counts unmeasured" id="counts">count not measured yet — the read is in flight</span></div>
+        <table><thead><tr>${state.columns.map(c=>`<th>${esc(COLUMN_LABEL[c]||c)}</th>`).join('')}</tr></thead>
+        <tbody>${Array.from({length:5}).map(()=>`<tr>${state.columns.map(()=>'<td><span style="display:inline-block;width:52px;height:8px;background:var(--border);border-radius:4px"></span></td>').join('')}</tr>`).join('')}</tbody></table>
+        <p class="hint" style="margin-top:8px" role="status">Loading the account book… the counts stay unmeasured until the read returns.</p>
+      </div>`, note:'Loading: skeleton rows, and the counts say "not measured yet" rather than 0 — a spinner next to a zero is a claim the read already failed.', focus:'#main'};
+  },
+  'blotter-unavailable'(){
+    return {html: blotterChrome({disabled:true})+`<div class="panel">
+        <div class="spread"><h3 style="margin:0">Orders</h3>${unavailableCounts()}</div>
+        <div class="empty" style="margin-top:10px" role="alert">
+          <p><b>The order store could not be read.</b></p>
+          <p class="hint">503 from <span class="mono">GET /api/trading/orders</span> — <span class="mono">saved_view_store_unavailable</span>.
+          This is not a claim that your orders are gone, and no count is shown.</p>
+          <button type="button" id="retryRead">retry the read</button>
+        </div></div>`,
+      note:'Unavailable is its own state: it must never render as an empty book or a measured zero (F-50).', focus:'[role="alert"]'};
+  },
+  'blotter-view-applied'(){
+    state.view = VIEW_EURUSD_BUYS;
+    state.filters = {};             // no explicit filter yet
+    const withView = ordersResponse({filters:{}, view:state.view});
+    state.filters = {symbol:'GBPUSD'};   // the operator then clicks a column filter
+    const overridden = ordersResponse({filters:state.filters, view:state.view});
+    return {html: blotterChrome()+blotterTable(overridden, {badge:
+        'A click in the table wins over the saved view: applied filters are <span class="mono">symbol=GBPUSD</span> even though the view says <span class="mono">symbol=EURUSD, side=buy</span>. The view is still selected and its name is still shown, so the difference is visible rather than silent.'})
+      + `<div class="panel"><h3>Before the click</h3><span class="counts">${countsLine(withView)}</span>
+         <p class="hint">view applied → ${esc(JSON.stringify(withView.applied_filters))}</p></div>`,
+      note:'Applying a view is a link: ?view=sv_… on the URL, so the scope survives a reload and can be pasted to a colleague.', focus:'#appliedRow'};
+  },
+  'save-view'(){
+    state.lastFocus = 'openSave';
+    return {html: blotterChrome()+`<dialog id="dlg" open aria-labelledby="dlgTitle">
+        <div class="dlg-body">
+          <h1 id="dlgTitle">Save this view</h1>
+          <p class="hint">It is stored on your account, not in this browser — a filter that only exists here cannot be shared or linked.</p>
+          <div class="row" style="margin-top:10px">
+            <label class="field"><span class="hint">name</span>
+              <input id="viewName" value="EURUSD buys" maxlength="64"></label>
+            <label class="field"><span class="hint">sort</span>
+              <select id="viewSort"><option>-created_at</option><option>created_at</option><option>-price</option></select></label>
+          </div>
+          <p class="hint" style="margin-top:10px">filters stored: <span class="mono" id="filterPreview">${esc(JSON.stringify(state.filters))}</span></p>
+          <h3 style="margin-top:12px">columns (canonical order is enforced)</h3>
+          <div class="cols">${['order_id','symbol','side','quantity','price','status','created_at'].map(c=>
+            `<label><input type="checkbox" ${state.columns.includes(c)?'checked':''} value="${c}"> ${esc(COLUMN_LABEL[c])}</label>`).join('')}</div>
+          <label class="row" style="margin-top:10px"><input type="checkbox" id="makeDefault"> make this my default orders view</label>
+          <p class="err" id="saveErr" hidden></p>
+        </div>
+        <div class="dlg-foot">
+          <button type="button" id="cancelSave">cancel</button>
+          <button type="button" class="primary" id="confirmSave">save view</button>
+        </div></dialog>`,
+      note:'Modal, not a page: the blotter behind it keeps the scope the person is saving, and cancelling costs nothing. Escape closes and focus returns to the button that opened it.', focus:'#viewName'};
+  },
+  'save-view-invalid'(){
+    const resp = {html: scenes['save-view']().html, note:''};
+    return {html: resp.html.replace('<p class="err" id="saveErr" hidden></p>',
+        `<p class="err" id="saveErr" role="alert">invalid_saved_view: "orders" has no filter named "pnl"; it accepts ["side", "status", "symbol"]</p>`),
+      note:'The server refused the view it would have stored: a saved view is a query the platform runs later, unattended. The refusal names what the resource does accept, in the panel the person was already using.', focus:'[role="alert"]'};
+  },
+  'views-list'(){
+    state.lastFocus = 'main';
+    return {html:`<div class="panel">
+        <div class="spread"><h3 style="margin:0">My saved views</h3>
+          <span class="counts">${MY_VIEWS.length} views · owner <b>${ACCOUNT}</b></span></div>
+        <p class="hint">Yours alone: another account's view id answers 404, not 403 — a 403 would confirm it exists.</p>
+        <table><thead><tr><th>Name</th><th>Resource</th><th>Filters</th><th>Columns</th><th>Default</th><th>Revision</th><th></th></tr></thead>
+        <tbody>${MY_VIEWS.map(v=>`<tr data-view="${v.view_id}">
+          <td>${esc(v.name)}</td><td>${esc(v.resource)}</td>
+          <td class="mono">${esc(JSON.stringify(v.filters))}</td>
+          <td>${esc(v.columns.map(c=>COLUMN_LABEL[c]||c).join(', '))}</td>
+          <td>${v.is_default?'<span class="pill on">default</span>':'<span class="hint">—</span>'}</td>
+          <td class="num">${v.revision}</td>
+          <td class="row"><button type="button" data-rename="${v.view_id}">rename</button>
+              <button type="button" data-delete="${v.view_id}">delete</button></td></tr>`).join('')}</tbody></table>
+        <p class="hint" style="margin-top:8px">Rename and delete carry the revision they read, so a change made elsewhere in the meantime is a named conflict rather than a lost edit.</p>
+      </div>`,
+      note:'The list is the management surface; applying a view happens where the records are, not here.', focus:'#main'};
+  },
+  'view-conflict'(){
+    return {html:`<div class="panel">
+        <h3>Conflict</h3>
+        <p class="err" role="alert">revision_conflict: this view is at revision <b>3</b>, not 2; somebody else changed it — reload before writing</p>
+        <p class="hint">Two tabs, one view. The platform refuses the write instead of letting the later tab silently discard the earlier edit.</p>
+        <div class="row" style="margin-top:10px">
+          <button type="button" class="primary" id="reloadView">reload this view</button>
+          <button type="button" id="keepMine">keep my change (re-read, then write)</button>
+        </div></div>`,
+      note:'A conflict is shown where the person was working, with both ways forward named. Nothing is merged silently.', focus:'[role="alert"]'};
+  },
+  'view-not-yours'(){
+    return {html:`<div class="panel">
+        <h3>That view is not yours</h3>
+        <p role="alert"><b>no saved view <span class="mono">sv_77aa66bb55cc44dd</span> belongs to this account; that is not a claim it does not exist.</b></p>
+        <p class="hint">404 from <span class="mono">GET /api/saved-views/sv_77aa66bb55cc44dd</span>. The wording matters: the platform did not verify the view is absent, only that it is not this account's.</p>
+        <button type="button" id="backToList">back to my views</button></div>`,
+      note:'404 keeps another account\'s ids unenumerable while the copy avoids claiming absence.', focus:'[role="alert"]'};
+  },
+  'column-config'(){
+    return {html: blotterChrome()+`<dialog id="dlg" open aria-labelledby="colTitle">
+        <div class="dlg-body">
+          <h1 id="colTitle">Columns</h1>
+          <p class="hint">Stored in canonical order: two views showing the same columns store the same selection, so "these are the same view" is answerable.</p>
+          <div class="cols" style="margin-top:10px">${['order_id','symbol','side','quantity','price','status','created_at'].map(c=>
+            `<label><input type="checkbox" ${state.columns.includes(c)?'checked':''} value="${c}"> ${esc(COLUMN_LABEL[c])}</label>`).join('')}</div>
+          <p class="hint" style="margin-top:10px">Saved columns: <span class="mono">${esc(JSON.stringify(state.columns))}</span></p>
+        </div>
+        <div class="dlg-foot"><button type="button" id="cancelSave">cancel</button>
+          <button type="button" class="primary" id="applyColumns">apply</button></div></dialog>`,
+      note:'Column choice is a view property, not a global setting: the person who wants fewer columns on the blotter does not rearrange anyone else\'s.', focus:'#colTitle'};
+  },
+};
+
+/* ── render ───────────────────────────────────────────────────────────────── */
+let lastNote = '';
+function render(){
+  const scene = scenes[state.scene] || scenes['blotter-measured'];
+  const built = scene();
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.density = state.density;
+  document.getElementById('main').innerHTML = built.html;
+  document.getElementById('route').textContent =
+    `/orders · ${state.role === 'trader' ? 'trader' : 'viewer'} · ${state.scene} · density ${state.density} · stage ${state.vp}px`;
+  document.getElementById('roleLabel').textContent = `role: ${state.role} (account ${ACCOUNT})`;
+  document.getElementById('themeBtn').textContent = `theme: ${state.theme}`;
+  document.getElementById('annot').innerHTML =
+    `<p><b>scene:</b> ${esc(state.scene)}</p><p class="hint">${built.note}</p>` +
+    `<p class="hint"><b>container:</b> ${state.scene.includes('save-view')||state.scene==='column-config' ? 'modal' :
+      state.scene==='views-list'||state.scene==='view-conflict'||state.scene==='view-not-yours' ? 'inline panel' : 'table + inline filter chips'}</p>` +
+    `<p class="hint"><b>motion:</b> ${window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced — transitions disabled' : 'background/border fades only, ~130ms'}</p>` +
+    `<p class="hint"><b>haptic:</b> save = selection haptic on confirm; conflict = warning haptic once; delete = none (reversible only by asking again)</p>` +
+    `<p class="hint"><b>keyboard:</b> Tab reaches filters → table → view controls; Escape closes a modal and restores focus to its opener</p>`;
+  state.scenesOpened.add(state.scene);
+  syncStage();
+  if (built.focus){
+    const el = document.querySelector(`main ${built.focus}`) || document.getElementById('main');
+    if (el && state.scene !== lastNote){ /* move focus only when the scene changes */ }
+  }
+  lastNote = state.scene;
+  wire();
+}
+window.render = render;
+
+/* ── interaction (the parts that are not mocks) ───────────────────────────── */
+function setFilters(next){ state.filters = next; render(); }
+function wire(){
+  document.getElementById('filterSymbol')?.addEventListener('click', ()=>{ state.view=null; setFilters({...state.filters, symbol:'EURUSD'}); });
+  document.getElementById('filterSide')?.addEventListener('click', ()=>{ state.view=null; setFilters({...state.filters, side:'buy'}); });
+  document.getElementById('clearFilters')?.addEventListener('click', ()=>{ state.view=null; setFilters({}); });
+  document.querySelectorAll('[data-drop]').forEach(b=>b.addEventListener('click', ()=>{
+    const k = b.dataset.drop; const next = {...state.filters}; delete next[k]; setFilters(next);
+  }));
+  document.getElementById('viewPick')?.addEventListener('change', (e)=>{
+    const id = e.target.value;
+    state.view = id ? MY_VIEWS.find(v=>v.view_id===id) : null;
+    state.filters = {}; render();
+  });
+  document.getElementById('openSave')?.addEventListener('click', ()=>{ state.lastFocus='openSave'; state.scene='save-view'; document.querySelector('input[name="scene"][value="save-view"]').checked = true; render(); });
+  document.getElementById('openColumns')?.addEventListener('click', ()=>{ state.lastFocus='openColumns'; state.scene='column-config'; document.querySelector('input[name="scene"][value="column-config"]').checked = true; render(); });
+  document.getElementById('cancelSave')?.addEventListener('click', closeModal);
+  document.getElementById('applyColumns')?.addEventListener('click', ()=>{
+    const picked = [...document.querySelectorAll('#dlg .cols input:checked')].map(i=>i.value);
+    const canonical = ['order_id','symbol','side','quantity','price','status','created_at']
+      .filter(c=>picked.includes(c));
+    if (canonical.length) state.columns = canonical;
+    closeModal();
+  });
+  document.getElementById('confirmSave')?.addEventListener('click', ()=>{
+    const name = (document.getElementById('viewName')?.value || '').trim();
+    const err = document.getElementById('saveErr');
+    if (!name && err){ err.hidden = false; err.textContent = 'a saved view needs a name'; err.setAttribute('role','alert'); return; }
+    closeModal();
+  });
+  document.getElementById('dlg')?.addEventListener('keydown', (e)=>{ if (e.key === 'Escape'){ e.preventDefault(); closeModal(); } });
+  document.getElementById('export')?.addEventListener('click', exportVerdict);
+  document.querySelectorAll('[data-verdict]').forEach(b=>b.addEventListener('click', ()=>{
+    state.verdict = b.dataset.verdict;
+    document.querySelectorAll('[data-verdict]').forEach(o=>o.setAttribute('aria-pressed', String(o===b)));
+    exportVerdict();
+  }));
+  document.getElementById('notes')?.addEventListener('input', (e)=>{ state.notes = e.target.value; });
+  document.getElementById('themeBtn')?.addEventListener('click', ()=>{ state.theme = state.theme==='dark'?'light':'dark'; render(); });
+}
+function closeModal(){
+  const opener = state.lastFocus;
+  state.scene = 'blotter-measured'; state.view = state.view || null;
+  const radio = document.querySelector('input[name="scene"][value="blotter-measured"]');
+  if (radio) radio.checked = true;
+  render();
+  // focus restoration is part of the flow, not a nicety
+  const el = opener ? document.getElementById(opener) : null;
+  if (el) el.focus();
+}
+function exportVerdict(){
+  const opened = [...state.scenesOpened];
+  const all = [...document.querySelectorAll('input[name="scene"]')].map(i=>i.value);
+  const payload = {
+    prototype:'WP-10-saved-views', verdict:state.verdict, notes:state.notes,
+    scenes_opened:opened, scenes_not_opened_count: all.length - opened.length,
+    viewport:state.vp, density:state.density, role:state.role, theme:state.theme,
+    counts_rule:{count:ordersResponse({filters:state.filters, view:state.view}).count,
+                 total:ordersResponse({filters:state.filters, view:state.view}).total,
+                 total_unfiltered:ordersResponse({filters:state.filters, view:state.view}).total_unfiltered},
+    mocks:['orders fixture (7 rows)','saved views fixture (3)','injected latency/refusal/conflict'],
+    at:new Date().toISOString(),
+  };
+  const ta = document.getElementById('verdictJSON');
+  if (ta) ta.value = JSON.stringify(payload, null, 2);
+  state.exportNote = `exported: ${opened.length} scene(s) opened, verdict ${state.verdict || '(none chosen)'}`;
+  const note = document.getElementById('exportNote');
+  if (note) note.textContent = state.exportNote;
+}
+/* the width readout the harness asks the page for, rather than re-deriving it */
+function syncStage(){
+  const note = document.getElementById('stageNote');
+  if (!note) return null;
+  const shellW = document.getElementById('shell').getBoundingClientRect().width;
+  const panelW = 340;
+  const stageRoom = Math.round(shellW);
+  const enough = stageRoom >= Number(state.vp);
+  note.textContent = `stage: ${state.vp}px stage · ${stageRoom}px available${enough?'':' — narrower than the stage, layout reflows'}`;
+  note.classList.toggle('warn', !enough);
+  syncStage.last = {requested:Number(state.vp), available:stageRoom, warns:!enough};
+  return syncStage.last;
+}
+window.syncStage = syncStage;
+
+/* ── review-panel plumbing ────────────────────────────────────────────────── */
+document.querySelectorAll('input[name="scene"]').forEach(r=>r.addEventListener('change', ()=>{
+  state.scene = r.value; if (!r.value.startsWith('blotter-view')) state.view = null;
+  if (r.value === 'blotter-measured') state.filters = {};
+  render();
+}));
+document.querySelectorAll('input[name="role"]').forEach(r=>r.addEventListener('change', ()=>{ state.role = r.value; render(); }));
+document.querySelectorAll('input[name="density"]').forEach(r=>r.addEventListener('change', ()=>{ state.density = r.value; render(); }));
+document.querySelectorAll('input[name="vp"]').forEach(r=>r.addEventListener('change', ()=>{ state.vp = r.value; render(); }));
+document.getElementById('revCollapse').addEventListener('click', ()=>{
+  document.getElementById('review').classList.add('collapsed');
+  document.body.classList.add('rev-collapsed');
+  document.getElementById('revToggle').setAttribute('aria-expanded','false');
+});
+document.getElementById('revToggle').addEventListener('click', ()=>{
+  document.body.classList.remove('rev-collapsed');
+  document.getElementById('review').classList.remove('collapsed');
+  document.getElementById('revToggle').setAttribute('aria-expanded','true');
+  document.getElementById('revCollapse').focus();
+});
+render();
+</script>
+</body>
+</html>

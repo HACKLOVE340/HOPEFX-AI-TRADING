@@ -60,6 +60,32 @@ except ImportError:
 # Default: 1%.  Set MAX_RISK_PCT_PER_TRADE=0.005 for 0.5%, etc.
 _MAX_RISK_PCT_PER_TRADE: float = float(os.getenv("MAX_RISK_PCT_PER_TRADE", "0.01"))
 
+# ── The gate's published check sequence ───────────────────────────────────────
+# This tuple is the *contract*: ``GET /api/trading/risk-limits`` reports exactly
+# this sequence, so the order ticket can name what would refuse an order before
+# the order is placed.  ``PreTradeGate.check()`` verifies the names it actually
+# ran against this tuple before it returns anything — if a check is added,
+# removed or reordered without updating this list, the gate raises
+# RiskManagerError and the order is blocked.  A published sequence that the code
+# no longer runs would be a description of a gate that does not exist; blocking
+# is the fail-closed answer to that.
+#
+# The in-body section comments number 1–10 because ``position_state`` was
+# inserted unnumbered after the halt check; eleven checks actually run.
+GATE_CHECKS: tuple[str, ...] = (
+    "kill_switch",
+    "trading_halted",
+    "position_state",
+    "daily_loss_limit",
+    "max_drawdown",
+    "cvar_pre_trade",
+    "position_size",
+    "max_open_positions",
+    "validate_trade",
+    "risk_per_trade_cap",
+    "loss_streak",
+)
+
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -293,6 +319,16 @@ class PreTradeGate:
             fn=self._check_loss_streak,
             checks_passed=checks_passed,
         )
+
+        # The published sequence and the executed sequence must be the same list.
+        # Drift here means `GET /api/trading/risk-limits` (and anything else that
+        # reads GATE_CHECKS) would describe a gate that is not the one running.
+        if tuple(checks_passed) != GATE_CHECKS:
+            raise RiskManagerError(
+                "PreTradeGate check sequence drifted from GATE_CHECKS: "
+                f"ran={tuple(checks_passed)} published={GATE_CHECKS}. "
+                "Update GATE_CHECKS in risk/pre_trade_gate.py; the order is blocked until then."
+            )
 
         logger.info(
             "PRE-TRADE GATE PASSED | symbol=%s side=%s qty=%.4f strategy=%s checks=%s cvar=%s dd=%.4f",

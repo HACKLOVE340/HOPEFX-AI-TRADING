@@ -1,0 +1,12 @@
+/ai-strategy
+/sub-accounts
+/auto-heal
+/superadmin
+/master-control
+/pattern-detector
+/docs
+/wallet
+/notifications
+/observability
+/risk-calc
+/profile/:id

@@ -60,24 +60,26 @@ def _registry_required() -> bool:
     return os.getenv("APP_ENV", "development").strip().lower() not in _LOCAL_ENVIRONMENTS
 
 
-def _active_registry_identity() -> tuple[Path, str, int | None] | None:
+def _active_registry_identity(symbol: str | None = None) -> tuple[Path, str, int | None] | None:
     """The promoted serving identity, or None. Kept for callers that ask only that."""
-    path, name, horizon, _caveat = _serving_registry_identity()
+    path, name, horizon, _caveat = _serving_registry_identity(symbol)
     if not name:
         return None
     return path, name, horizon
 
 
-def _serving_registry_identity() -> tuple[Path, str, int | None, str]:
+def _serving_registry_identity(symbol: str | None = None) -> tuple[Path, str, int | None, str]:
     """The model this process may serve, and the caveat attached to it.
 
-    Two sources, in order: a promoted model (state `active`), or — when nothing
-    is promoted and the platform is in paper mode — the registry's recorded
-    `serving.paper` substitute. The fourth element is the caveat: empty for a
-    promoted model, and the registry's own wording for a paper substitute, so
-    every caller holds the reason the model is being served without evidence.
+    Three sources, in order: the symbol's promoted model when a per-symbol map
+    names one (a symbol argument asks for the exact artifact mapped to it, not
+    the global pointer), else the globally promoted model (state `active`), or —
+    when nothing is promoted and the platform is in paper mode — the registry's
+    recorded `serving.paper` substitute. The fourth element is the caveat: empty
+    for a promoted model, and the registry's own wording for a paper substitute,
+    so every caller holds the reason the model is being served without evidence.
 
-    No third path. A loader that invented a fallback would be choosing a model
+    No fourth path. A loader that invented a fallback would be choosing a model
     nobody recorded, which is how an unmeasured artifact ends up in front of a
     trader with a version label it never had.
     """
@@ -85,10 +87,10 @@ def _serving_registry_identity() -> tuple[Path, str, int | None, str]:
         from ml.model_registry import get_registry, resolve_target_horizon_bars
 
         registry = get_registry()
-        active = registry.active_version()
+        active = registry.active_version_for_symbol(symbol) if symbol is not None else registry.active_version()
         if active:
             name = str(active.get("name") or "").strip()
-            path = registry.active_path()
+            path = registry.active_path_for_symbol(symbol) if symbol is not None else registry.active_path()
             if name and path is not None:
                 return Path(path), name, resolve_target_horizon_bars(active), ""
 
@@ -358,10 +360,21 @@ class AdvancedModelPredictor:
                 logger.error("REFUSING to load %s: %s", self.model_path, mismatch)
                 return False
             if not active:
-                # Nothing is promoted. Paper inference may serve the model the
-                # registry itself records as its paper substitute — same bytes,
-                # same digest check, and the caveat stays attached. Live never
-                # reaches this branch: `paper_serving()` is None outside paper mode.
+                # Nothing is promoted. Two recorded identities can still speak
+                # for the loaded bytes, checked in order:
+                #
+                # 1. The paper substitute — the registry's own serving intent
+                #    for paper mode. Same bytes, same digest check, and the
+                #    caveat stays attached. Live never reaches it:
+                #    `paper_serving()` is None outside paper mode.
+                # 2. A tracked record that must not serve — quarantined or
+                #    retired — which `active_version()` refuses on purpose.
+                #    That is not "nothing is registered": if these are tracked
+                #    bytes, the digest recorded for them still applies, and a
+                #    mismatch is refused in every environment. Skipping the
+                #    check here would bypass digest verification exactly when
+                #    the registry says the model is unfit to serve; the load
+                #    carries "not serving" on its face.
                 paper = registry.paper_serving()
                 if paper:
                     paper_path = registry.paper_serving_path()
@@ -386,6 +399,33 @@ class AdvancedModelPredictor:
                             "Serving %s as a PAPER substitute under a recorded caveat: %s",
                             paper_name,
                             paper.get("label") or "",
+                        )
+                        return True
+                declared = registry.declared_identity()
+                if declared is not None:
+                    declared_name, declared_path, declared_entry = declared
+                    if self.model_path.resolve() == Path(declared_path).resolve():
+                        if self._expected_registry_version and self._expected_registry_version != declared_name:
+                            logger.error(
+                                "REFUSING to load %s as %s: tracked registry identity is %s",
+                                self.model_path,
+                                self._expected_registry_version,
+                                declared_name,
+                            )
+                            return False
+                        ok, reason = registry.verify(declared_name)
+                        if not ok:
+                            logger.error("REFUSING tracked model %s: %s", declared_name, reason)
+                            return False
+                        horizon = resolve_target_horizon_bars(declared_entry)
+                        self._expected_registry_version = declared_name
+                        self._expected_target_horizon_bars = horizon
+                        self._version = declared_name
+                        self._target_horizon_bars = horizon
+                        logger.warning(
+                            "Loading tracked model %s with registry state %r (not serving); bytes verified",
+                            declared_name,
+                            declared_entry.get("state"),
                         )
                         return True
                 if _registry_required():
@@ -777,17 +817,50 @@ class AdvancedModelPredictor:
 # ── Module-level singleton ────────────────────────────────────────────────────
 # Loaded lazily on first access so import cost is zero.
 _predictor: AdvancedModelPredictor | None = None
+_symbol_predictors: dict[str, AdvancedModelPredictor] = {}
+_MAX_SYMBOL_PREDICTORS = 32
 
 
 def _install_advanced_predictor(predictor: AdvancedModelPredictor | None) -> None:
     """Install a verified hot-reload candidate, or clear a refused singleton."""
-    global _predictor
+    global _predictor, _symbol_predictors
     _predictor = predictor
+    _symbol_predictors = {}
 
 
-def get_advanced_predictor() -> AdvancedModelPredictor:
-    """Return a singleton that follows the current registry serving identity."""
+def get_advanced_predictor(symbol: str | None = None) -> AdvancedModelPredictor:
+    """Return the predictor bound to the registry artifact for ``symbol``."""
     global _predictor
+    if symbol is not None:
+        identity = _active_registry_identity(symbol)
+        if identity is None:
+            label = str(symbol).strip().upper()
+            logger.error("No active registry model is mapped to %s; refusing model fallback", label)
+            token = hashlib.sha256(label.encode("utf-8")).hexdigest()[:16]
+            return AdvancedModelPredictor(
+                model_path=_SAVED / ".unmapped-symbol" / f"{token}.pkl",
+                model_version=f"unmapped-symbol:{token}",
+            )
+
+        desired_path, desired_version, desired_horizon = identity
+        key = symbol.strip().upper()
+        predictor = _symbol_predictors.get(key)
+        if (
+            predictor is None
+            or predictor.version != desired_version
+            or predictor.model_path.resolve() != desired_path.resolve()
+            or predictor.target_horizon_bars != desired_horizon
+        ):
+            predictor = AdvancedModelPredictor(
+                model_path=desired_path,
+                model_version=desired_version,
+                target_horizon_bars=desired_horizon,
+            )
+            _symbol_predictors[key] = predictor
+            if len(_symbol_predictors) > _MAX_SYMBOL_PREDICTORS:
+                del _symbol_predictors[next(iter(_symbol_predictors))]
+        return predictor
+
     identity = _active_registry_identity()
 
     if _predictor is None:
@@ -879,7 +952,7 @@ class LiveInferenceLoop:
         self.threshold_long = threshold_long
         self.threshold_short = threshold_short
 
-        self._predictor = get_advanced_predictor()
+        self._predictor = get_advanced_predictor(self.symbol)
         self._callbacks: list[Callable[[dict[str, Any]], None]] = []
         self._running: bool = False
         self._tick_count: int = 0
@@ -1030,7 +1103,7 @@ class LiveInferenceLoop:
         macro = await self._fetch_macro(model_ohlcv)
 
         # Observe promotion/rollback in long-lived loops without process restart.
-        self._predictor = get_advanced_predictor()
+        self._predictor = get_advanced_predictor(self.symbol)
 
         eligibility = self._check_model_eligibility(model_ohlcv)
         self._last_eligibility_code = eligibility.code

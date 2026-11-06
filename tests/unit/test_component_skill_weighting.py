@@ -485,7 +485,7 @@ def test_inference_engine_does_not_blend_an_unmeasured_online_learner():
     scorer = _Scorer()
     engine._predictor = scorer
     engine._get_online_learner = lambda: SimpleNamespace(predict_proba=lambda o: 0.99)
-    engine._check_model_staleness = lambda: False
+    engine._check_model_staleness = lambda *args, **kwargs: False
     engine._build_features = (
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
     )
@@ -535,7 +535,7 @@ def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
     scorer = _Scorer()
     engine._predictor = scorer
     engine._get_online_learner = lambda: None
-    engine._check_model_staleness = lambda: False
+    engine._check_model_staleness = lambda *args, **kwargs: False
     engine._get_data_layer_nudge = lambda: 0.022
     engine._build_features = (
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
@@ -737,3 +737,32 @@ def test_signal_engine_anomaly_weighting_is_not_skill_gated(monkeypatch):
 
     monkeypatch.setattr(se, "_get_anomaly_store", lambda: SimpleNamespace(update_and_score=lambda df: 0.5))
     assert se._apply_anomaly_weighting(0.7, None, "XAUUSD") == pytest.approx(0.6)
+
+
+def test_a_non_serving_record_is_reported_with_its_state_not_as_absent():
+    """A quarantined incumbent is a record, not an absence.
+
+    The report has two different answers — "nothing is registered" and "the
+    registered record may not serve" — and a surface that collapses them tells
+    an operator to go and find a model when the evidence is already on file.
+    This asserts the state travels with the verdict, so the next reader can
+    tell which of the two they are looking at.
+    """
+    from ml.component_skill import active_model_weight
+    from ml.model_registry import get_registry
+
+    registry = get_registry()
+    declared = registry.declared_identity()
+    if declared is None:
+        pytest.skip("this tree declares no registry identity")
+    if registry.active_version() is not None:
+        pytest.skip("this tree has a serving model; the non-serving path is not reached")
+
+    name, _path, entry = declared
+    reported = active_model_weight()
+
+    assert reported.weight == 0.0 and reported.passed is False, reported
+    assert reported.name == name
+    assert f"state={entry.get('state')!r}" in reported.reason, reported.reason
+    assert "oos_auc_ci_low" in reported.reason, reported.reason
+    assert reported.identity == entry.get("sha256")

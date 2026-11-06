@@ -284,6 +284,36 @@ def _enforce_tls(redis_url: str) -> str:
     return redis_url
 
 
+def redis_url_for_clients() -> str:
+    """The configured single-node Redis URL, for a caller that must build its own client.
+
+    Why this exists (F-33). Thirty-six call sites across thirty-one modules wrote
+    ``os.getenv("REDIS_URL", "redis://localhost:6379/0")``. Two things were wrong with
+    that, and neither is cosmetic:
+
+      * with ``REDIS_URL`` unset — a state this module treats as *no Redis configured*,
+        and reports as such through :func:`redis_unavailable_reason` — those callers
+        silently talked to loopback. The operator's configuration said one thing and the
+        worker did another, which is this finding's own shape one step smaller;
+      * a client built from a bare ``os.getenv`` **bypassed this module**: no
+        :func:`_enforce_tls` (so a plaintext ``redis://`` URL that production must refuse
+        was accepted), and no :func:`inject_redis_password` (so a deployment whose
+        credential lives in ``REDIS_PASSWORD`` connected unauthenticated and logged an
+        auth error as if the server were down).
+
+    Returns ``""`` when nothing is configured — it never invents a host. A caller that
+    receives ``""`` must *degrade*: skip the cache, return None, or report the store as
+    unconfigured. Passing ``""`` to ``from_url`` is a programming error, not a fallback.
+
+    Cluster and sentinel modes are not URL-expressible; a caller that needs those must use
+    :func:`get_redis` (or :func:`get_sync_redis`) rather than build a client from a URL.
+    """
+    url = os.getenv("REDIS_URL", "").strip()
+    if not url:
+        return ""
+    return _enforce_tls(inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None))
+
+
 async def _try_direct(
     redis_url: str,
     decode_responses: bool,
@@ -695,6 +725,41 @@ async def execute_with_readonly_retry(
 _fakeredis_instance: Any | None = None
 
 
+#: Environments in which an unreachable Redis may be replaced by the in-process
+#: substitute. Matches the development vocabulary in
+#: `config/startup_validator.py::_is_development` ("development", "dev", "test");
+#: anything else — staging, production, or a typo — is treated as non-development
+#: and therefore fails closed.
+_DEV_ENVIRONMENTS = frozenset({"development", "dev", "test"})
+
+
+def _may_substitute_redis() -> bool:
+    """Whether an unreachable Redis may be replaced by the in-process substitute.
+
+    Only in a development or test environment. Anywhere else the substitute is
+    **refused** and `get_sync_redis()` returns `None` — which is what its own
+    docstring already promises ("Falls back gracefully to None when Redis is
+    unavailable") and what every caller's `if r is None` branch was written for.
+
+    This is a safety rule, not a preference. The substitute is a *working* store
+    that is empty and dies with the process, and a caller holding it cannot tell
+    it from a real one. So a reader that asks it for a count, a latch, a flag or
+    an absence receives a confident wrong answer. Measured (F-50): with `REDIS_URL`
+    pointing at a closed port, `GET /api/superadmin/alerting/fired` answered
+    `availability: "measured"`, `total: 0` — *no alert has ever fired* — and a
+    per-incident request answered `404 unknown_incident`, out of a store that had
+    never answered at all. In development that is a convenience; in production it
+    is a report about the state of the system that nothing measured. Refusing it
+    turns a silent wrong answer into a visible failure, which is the direction
+    this platform fails in everywhere else.
+
+    `kill_switch.py` never had this exposure: `_get_latch_redis()` builds its own
+    client and returns `None` on failure, and its broadcast flag goes CRITICAL
+    when it does — verified by reading it, not assumed.
+    """
+    return os.getenv("APP_ENV", "development").strip().lower() in _DEV_ENVIRONMENTS
+
+
 def _get_or_create_fakeredis() -> Any:
     """Return the process-wide fakeredis instance, creating it on first call."""
     global _fakeredis_instance
@@ -723,8 +788,12 @@ def get_sync_redis() -> Any | None:
         logger.debug("redis package not available for sync client")
         return None
 
-    redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    password = os.getenv("REDIS_PASSWORD", "") or None
+    # F-33: this read used to default to `redis://localhost:6379/0`, which made the
+    # guard below dead code — `redis_url` could never be empty, so a deployment that
+    # says "no Redis" got a loopback dial instead of the None every caller here
+    # handles. It also bypassed this module's TLS rule and password injection.
+    # The helper applies both and returns "" when nothing is configured.
+    redis_url = redis_url_for_clients()
 
     if not redis_url.strip():
         # An empty REDIS_URL is how a deployment says "no Redis", not an
@@ -732,8 +801,6 @@ def get_sync_redis() -> Any | None:
         # here already handles.
         logger.debug("REDIS_URL is empty — treating this deployment as having no Redis")
         return None
-
-    redis_url = inject_redis_password(redis_url, password)
 
     try:
         client = _redis_sync.Redis.from_url(
@@ -745,6 +812,25 @@ def get_sync_redis() -> Any | None:
         client.ping()
         return client
     except Exception as exc:
+        if not _may_substitute_redis():
+            # F-50: outside development the substitute is refused outright. The
+            # caller gets None — the documented "Redis unavailable" answer — so a
+            # count, a latch or an absence cannot be read out of an empty
+            # in-process store. It is logged at CRITICAL because in these
+            # environments this is a dependency outage, and callers that were
+            # silently reading empty values will now fail visibly; an operator
+            # needs that in the log before they need it in an incident.
+            logger.critical(
+                "Redis unreachable and APP_ENV is not a development environment — refusing "
+                "the in-process substitute, returning None (%s). Callers relying on a client "
+                "will report unavailable rather than empty. Check REDIS_URL / REDIS_PASSWORD.",
+                exc,
+            )
+            _set_unavailable_reason(
+                "connect_failed",
+                "no reachable Redis and the in-process substitute is refused outside development",
+            )
+            return None
         logger.debug("Sync Redis connection failed: %s — trying fakeredis fallback", exc)
         # In development/CI environments without a real Redis server, use
         # fakeredis as an in-process drop-in so all cache-dependent code paths
@@ -756,6 +842,28 @@ def get_sync_redis() -> Any | None:
         except ImportError:
             logger.debug("fakeredis not installed — Redis unavailable")
             return None
+
+
+def is_redis_substitute(client: Any) -> bool:
+    """Whether ``client`` is the in-process fakeredis substitute, not a server.
+
+    ``get_sync_redis()`` falls back to fakeredis when no real server answers, so
+    a caller holding a client cannot tell "connected, and the store is empty"
+    from "not connected, and this is a process-local stand-in that will be empty
+    and will not survive the process". Readings differ enormously between those
+    two. Anything that reports a count, a total or a "nothing has happened" has
+    to ask this first.
+
+    The substitute is deliberately still returned — 33 modules rely on it in
+    development and CI, and 18 test files pin that behaviour — so the fix is to
+    make the substitution *visible* to callers rather than to change what they
+    receive. Detected structurally: a fakeredis instance's class comes from the
+    ``fakeredis`` package, a real one's from ``redis``.
+    """
+    if client is None:
+        return False
+    module = type(client).__module__ or ""
+    return module.split(".")[0] == "fakeredis"
 
 
 # ── Aliases ───────────────────────────────────────────────────────────────────

@@ -100,7 +100,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any, SupportsInt, cast
+from typing import Any, Sequence, SupportsInt, cast
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +233,22 @@ def _positive_whole_number(raw: object) -> int | None:
     return parsed if parsed > 0 else None
 
 
+def _canonical_symbol(value: object) -> str:
+    """Normalize documented symbol punctuation without accepting Unicode lookalikes."""
+    return "".join(char for char in str(value or "").upper() if char.isascii() and char.isalnum())
+
+
+def _entry_symbols(entry: dict[str, Any]) -> set[str]:
+    """Return canonical instrument identities explicitly declared by an entry."""
+    values: list[object] = []
+    if entry.get("symbol"):
+        values.append(entry["symbol"])
+    symbols = entry.get("symbols")
+    if isinstance(symbols, (list, tuple, set)):
+        values.extend(symbols)
+    return {canonical for value in values if (canonical := _canonical_symbol(value))}
+
+
 # ── SHA-256 helper ────────────────────────────────────────────────────────────
 
 
@@ -331,6 +347,7 @@ class ModelRegistry:
         symbols: list[str] | tuple[str, ...] | None = None,
         timeframe_s: int | None = None,
         target_horizon_bars: int | None = None,
+        trade_evidence_path: Path | None = None,
     ) -> dict[str, Any]:
         """
         Register a model artifact in the manifest.
@@ -432,6 +449,14 @@ class ModelRegistry:
             if parsed_horizon is None:
                 raise ValueError("target_horizon_bars must be a positive whole number")
             entry["target_horizon_bars"] = parsed_horizon
+        if trade_evidence_path is not None:
+            evidence_path = Path(trade_evidence_path)
+            if evidence_path.is_symlink():
+                raise ValueError("trade_evidence_path must not be a symlink")
+            resolved_evidence = evidence_path.resolve()
+            if resolved_evidence.parent != file_path.resolve().parent:
+                raise ValueError("trade_evidence_path must be beside the registered artifact")
+            entry["trade_evidence_file"] = str(resolved_evidence)
 
         # Absent stays absent: the promotion gate reads a missing value as
         # "not measured" and refuses, where a 0.0 default would read as a
@@ -603,7 +628,134 @@ class ModelRegistry:
             logger.warning("ModelRegistry: P&L reconciliation check failed: %s", exc)
             return False, f"P&L reconciliation gate unavailable: {exc}"
 
+    def _preflight_promotion(self, name: str, entry: dict[str, Any]) -> Path:
+        """Run every serving promotion gate without mutating registry state."""
+        fresh, fresh_reason = self._data_recency_check(entry)
+        if not fresh:
+            raise StaleTrainingDataError(f"Promotion gate BLOCKED for '{name}': {fresh_reason}")
+
+        provenance_ok, provenance_reason = self._serving_provenance_check(entry)
+        if not provenance_ok:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': serving provenance: {provenance_reason}")
+
+        passed, reason = self._gate_check(entry)
+        if not passed:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {reason}")
+
+        skilled, skill_reason = self._base_rate_skill_check(entry)
+        if not skilled:
+            raise NoSkillOverBaseRateError(f"Promotion gate BLOCKED for '{name}': {skill_reason}")
+
+        pnl_passed, pnl_reason = self._pnl_reconciliation_check()
+        if not pnl_passed:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {pnl_reason}")
+
+        artifact = self._require_artifact(name, entry)
+        if sha256_file(artifact) != entry.get("sha256"):
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': model artifact checksum has changed")
+
+        evidence_value = entry.get("trade_evidence_file")
+        evidence_path = Path(str(evidence_value)) if evidence_value else self._path.parent / "trade_evidence.json"
+        if evidence_path.is_symlink() or not evidence_path.is_file():
+            raise RuntimeError(
+                f"Promotion gate BLOCKED for '{name}': candidate-bound trade evidence is absent or symlinked"
+            )
+        if evidence_value and evidence_path.resolve().parent != artifact.resolve().parent:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': trade evidence is not beside its artifact")
+
+        from ml.verify_model import validate_trade_evidence
+
+        declared_symbols = _entry_symbols(entry)
+        expected_symbol = next(iter(declared_symbols)) if len(declared_symbols) == 1 else None
+        verified, evidence_reason, metrics = validate_trade_evidence(
+            evidence_path,
+            entry.get("sha256", ""),
+            expected_symbol=expected_symbol,
+        )
+        if not verified:
+            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {evidence_reason}")
+
+        claimed_n = entry.get("n_trades")
+        claimed_sharpe = entry.get("sharpe")
+        try:
+            sharpe_matches = claimed_sharpe is not None and math.isclose(
+                float(claimed_sharpe), metrics["sharpe"], rel_tol=0.005, abs_tol=0.005
+            )
+        except (TypeError, ValueError, OverflowError):
+            sharpe_matches = False
+        if claimed_n != metrics["n_trades"] or not sharpe_matches:
+            raise RuntimeError(
+                f"Promotion gate BLOCKED for '{name}': reported trade count/Sharpe disagrees with verified evidence"
+            )
+        return artifact
+
+    @contextlib.contextmanager
+    def _promotion_lock(self):
+        """Serialize promotions across threads and processes sharing this registry."""
+        lock_path = self._path.parent / ".model_registry.promotion.lock"
+        try:
+            import fcntl
+        except ImportError as exc:
+            raise RuntimeError("model promotion requires a platform with advisory file locking") from exc
+
+        with lock_path.open("a+b") as lock_file:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+    def _capture_symlink(self) -> tuple[bool, str | None]:
+        """Capture the exact legacy serving link before a pointer transition."""
+        symlink = self._path.parent / _SYMLINK_NAME
+        if symlink.is_symlink():
+            return True, os.readlink(symlink)
+        if symlink.exists():
+            raise RuntimeError(f"refusing promotion because {symlink} exists but is not a symlink")
+        return False, None
+
+    def _restore_symlink(self, snapshot: tuple[bool, str | None]) -> None:
+        """Restore the prior legacy link after a failed pointer transition."""
+        existed, target = snapshot
+        symlink = self._path.parent / _SYMLINK_NAME
+        if not existed:
+            if symlink.is_symlink():
+                symlink.unlink()
+            return
+        if target is None:
+            raise RuntimeError("prior serving symlink snapshot has no target")
+        temp_link = self._path.parent / f".current_restore_{os.getpid()}.pkl"
+        if temp_link.exists() or temp_link.is_symlink():
+            temp_link.unlink()
+        temp_link.symlink_to(target)
+        temp_link.replace(symlink)
+
+    def _save_with_pointer(self, old_manifest: dict[str, Any], new_manifest: dict[str, Any], artifact: Path) -> None:
+        """Commit manifest and legacy pointer, restoring both on pointer failure."""
+        symlink_snapshot = self._capture_symlink()
+        self._save(new_manifest)
+        try:
+            self._update_symlink(artifact)
+        except Exception as exc:
+            try:
+                self._save(old_manifest)
+                self._restore_symlink(symlink_snapshot)
+            except Exception as rollback_exc:
+                logger.critical(
+                    "ModelRegistry: promotion pointer failed and rollback was incomplete: %s",
+                    rollback_exc,
+                )
+                raise RuntimeError(
+                    f"promotion pointer failed ({exc}); registry/pointer rollback failed ({rollback_exc})"
+                ) from exc
+            raise RuntimeError(f"promotion pointer update failed; prior registry and pointer restored: {exc}") from exc
+
     def promote(self, name: str) -> dict[str, Any]:
+        """Promote one legacy single-model candidate; bundle registries require promote_bundle()."""
+        with self._promotion_lock():
+            return self._promote_locked(name)
+
+    def _promote_locked(self, name: str) -> dict[str, Any]:
         """
         Promote *name* to the active (serving) state.
 
@@ -658,67 +810,15 @@ class ModelRegistry:
         FileNotFoundError: If the artifact the entry names does not exist.
         """
         manifest = self._load()
+        if manifest.get("active_models"):
+            raise RuntimeError("single-model promotion is disabled for bundle registries; use promote_bundle()")
         if name not in manifest["versions"]:
             raise KeyError(f"Version '{name}' not found in registry")
 
         entry = manifest["versions"][name]
+        artifact = self._preflight_promotion(name, entry)
+        old_manifest = json.loads(json.dumps(manifest))
 
-        # Gate 0: training-data recency. rollback() deliberately does not run
-        # this, so an emergency restore of a validated model stays possible.
-        fresh, fresh_reason = self._data_recency_check(entry)
-        if not fresh:
-            raise StaleTrainingDataError(f"Promotion gate BLOCKED for '{name}': {fresh_reason}")
-
-        # Gate 0b: an artifact cannot become active before its serving contract
-        # says which instrument, bar duration, and target horizon it was validated on.
-        provenance_ok, provenance_reason = self._serving_provenance_check(entry)
-        if not provenance_ok:
-            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': serving provenance: {provenance_reason}")
-
-        # Gate 1: OOS accuracy, p-value, Sharpe
-        passed, reason = self._gate_check(entry)
-        if not passed:
-            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {reason}")
-
-        # Gate 1b: skill over the base rate of the same OOS window. Gate 1's
-        # thresholds are absolute, so a constant predictor on a trending window
-        # can clear them; this one cannot be cleared that way.
-        skilled, skill_reason = self._base_rate_skill_check(entry)
-        if not skilled:
-            raise NoSkillOverBaseRateError(f"Promotion gate BLOCKED for '{name}': {skill_reason}")
-
-        # Gate 2: P&L reconciliation — ledger vs broker must agree
-        pnl_passed, pnl_reason = self._pnl_reconciliation_check()
-        if not pnl_passed:
-            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {pnl_reason}")
-
-        artifact = self._require_artifact(name, entry)
-        if sha256_file(artifact) != entry.get("sha256"):
-            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': model artifact checksum has changed")
-
-        # The classification holdout counts bars, not broker executions.
-        # Recompute the cost-adjusted Sharpe from an artifact-bound ledger
-        # before a manifest or serving pointer can be changed.
-        from ml.verify_model import validate_trade_evidence
-
-        evidence_path = self._path.parent / "trade_evidence.json"
-        verified, evidence_reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
-        if not verified:
-            raise RuntimeError(f"Promotion gate BLOCKED for '{name}': {evidence_reason}")
-        claimed_n = entry.get("n_trades")
-        claimed_sharpe = entry.get("sharpe")
-        if (
-            claimed_n != metrics["n_trades"]
-            or claimed_sharpe is None
-            or not math.isclose(float(claimed_sharpe), metrics["sharpe"], rel_tol=0.005, abs_tol=0.005)
-        ):
-            raise RuntimeError(
-                f"Promotion gate BLOCKED for '{name}': reported trade count/Sharpe disagrees with verified evidence"
-            )
-
-        # Resolve before mutating anything: an entry naming no artifact cannot
-        # be served, and recording it as active would be a promotion that did
-        # not happen.
         # Retire the currently serving model
         prev_active = manifest.get("active_version")
         if prev_active and prev_active != name:
@@ -735,10 +835,7 @@ class ModelRegistry:
         entry["state"] = STATE_ACTIVE
         entry["promoted_at"] = now
         manifest["active_version"] = name
-        self._save(manifest)
-
-        # Atomic symlink update
-        self._update_symlink(artifact)
+        self._save_with_pointer(old_manifest, manifest, artifact)
 
         logger.info(
             "ModelRegistry: promoted '%s' to active  sha256=%s…",
@@ -758,6 +855,120 @@ class ModelRegistry:
             logger.debug("ModelRegistry: performance monitor notify failed: %s", _mon_exc)
 
         return entry
+
+    def promote_bundle(
+        self,
+        candidate_names: Sequence[str],
+        *,
+        expected_symbols: Sequence[str],
+    ) -> dict[str, dict[str, Any]]:
+        """Atomically activate one fully validated candidate per expected symbol.
+
+        Every candidate is preflighted before any registry or serving pointer is
+        changed. Bundle manifests retain ``active_version`` as the XAUUSD
+        compatibility pointer while ``active_models`` is authoritative for
+        symbol-specific inference.
+        """
+        with self._promotion_lock():
+            return self._promote_bundle_locked(candidate_names, expected_symbols=expected_symbols)
+
+    def _promote_bundle_locked(
+        self,
+        candidate_names: Sequence[str],
+        *,
+        expected_symbols: Sequence[str],
+    ) -> dict[str, dict[str, Any]]:
+        if isinstance(candidate_names, (str, bytes)) or isinstance(expected_symbols, (str, bytes)):
+            raise RuntimeError("Promotion gate BLOCKED: candidate names and expected symbols must be sequences")
+        names = list(candidate_names)
+        symbols = list(expected_symbols)
+        canonical_symbols = [_canonical_symbol(symbol) for symbol in symbols]
+        if (
+            not names
+            or len(names) != len(symbols)
+            or len(set(names)) != len(names)
+            or any(not isinstance(name, str) or not name.strip() for name in names)
+            or any(not symbol for symbol in canonical_symbols)
+            or len(set(canonical_symbols)) != len(canonical_symbols)
+            or "XAUUSD" not in canonical_symbols
+        ):
+            raise RuntimeError(
+                "Promotion gate BLOCKED: bundle symbol set must be unique and candidate names unique, "
+                "including XAUUSD for the legacy serving pointer"
+            )
+
+        manifest = self._load()
+        versions = manifest.get("versions")
+        if not isinstance(versions, dict):
+            raise RuntimeError("Promotion gate BLOCKED: registry versions are unreadable")
+
+        expected_by_canonical = dict(zip(canonical_symbols, symbols, strict=True))
+        candidate_by_symbol: dict[str, str] = {}
+        artifacts: dict[str, Path] = {}
+        digests: set[str] = set()
+        for name in names:
+            entry = versions.get(name)
+            if not isinstance(entry, dict):
+                raise KeyError(f"Version '{name}' not found in registry")
+            if entry.get("state") != STATE_STAGING:
+                raise RuntimeError(f"Promotion gate BLOCKED for '{name}': candidate is not in staging state")
+            declared = _entry_symbols(entry)
+            if len(declared) != 1:
+                raise RuntimeError(
+                    f"Promotion gate BLOCKED for '{name}': bundle candidates must declare exactly one symbol"
+                )
+            symbol = next(iter(declared))
+            if symbol not in expected_by_canonical:
+                raise RuntimeError(f"Promotion gate BLOCKED for '{name}': symbol set differs from requested bundle")
+            if symbol in candidate_by_symbol:
+                raise RuntimeError(f"Promotion gate BLOCKED: more than one candidate declares {symbol}")
+            candidate_by_symbol[symbol] = name
+            artifacts[name] = self._preflight_promotion(name, entry)
+            digest = str(entry.get("sha256") or "").lower()
+            if digest in digests:
+                raise RuntimeError("Promotion gate BLOCKED: candidates share an artifact digest")
+            digests.add(digest)
+
+        if set(candidate_by_symbol) != set(canonical_symbols):
+            raise RuntimeError("Promotion gate BLOCKED: candidate symbol set is incomplete or does not match expected symbol set")
+
+        xau_name = candidate_by_symbol["XAUUSD"]
+        old_manifest = json.loads(json.dumps(manifest))
+        now = datetime.now(UTC).isoformat()
+        active_models = {symbol: candidate_by_symbol[canonical] for canonical, symbol in expected_by_canonical.items()}
+        previously_active = set()
+        prior_mapping = manifest.get("active_models")
+        if isinstance(prior_mapping, dict):
+            previously_active.update(name for name in prior_mapping.values() if isinstance(name, str))
+        if isinstance(manifest.get("active_version"), str):
+            previously_active.add(manifest["active_version"])
+
+        for old_name in previously_active - set(names):
+            old_entry = versions.get(old_name)
+            if isinstance(old_entry, dict) and is_active_state(old_entry.get("state")):
+                old_entry["state"] = STATE_RETIRED
+                old_entry["authoritative"] = False
+
+        for name in names:
+            entry = versions[name]
+            entry["state"] = STATE_ACTIVE
+            entry["promoted_at"] = now
+            entry["authoritative"] = name == xau_name
+
+        manifest["active_models"] = active_models
+        manifest["active_version"] = xau_name
+        manifest["authoritative_version"] = xau_name
+        self._save_with_pointer(old_manifest, manifest, artifacts[xau_name])
+
+        previous = old_manifest.get("active_version")
+        try:
+            from ml.performance_monitor import get_monitor
+
+            get_monitor().on_model_promoted(new_version=xau_name, previous_version=previous)
+        except Exception as exc:
+            logger.error("ModelRegistry: bundle promotion succeeded but monitor notification failed: %s", exc)
+
+        return {name: dict(versions[name]) for name in names}
 
     def load_model(self, name: str) -> Any:
         """Integrity-check and load a registered artifact for shadow/research use.
@@ -844,7 +1055,11 @@ class ModelRegistry:
             tmp_link.replace(symlink)
             logger.info("ModelRegistry: symlink %s → %s", symlink.name, abs_target.name)
         except (OSError, NotImplementedError) as exc:
-            logger.warning("ModelRegistry: symlink update failed (%s); skipping symlink", exc)
+            with contextlib.suppress(OSError):
+                if tmp_link.exists() or tmp_link.is_symlink():
+                    tmp_link.unlink()
+            logger.error("ModelRegistry: symlink update failed; refusing promotion: %s", exc)
+            raise RuntimeError(f"serving symlink update failed: {exc}") from exc
 
     # ── Integrity verification ────────────────────────────────────────────────
 
@@ -1204,6 +1419,84 @@ class ModelRegistry:
             return None
         return self._resolve_artifact(entry)
 
+    def active_version_for_symbol(self, symbol: str) -> dict[str, Any] | None:
+        """Return the active model explicitly mapped to *symbol*, or refuse.
+
+        New manifests use ``active_models`` with canonical symbol keys. Legacy
+        manifests remain readable, but their single active entry is eligible
+        only for symbols that entry explicitly declares.
+        """
+        requested = _canonical_symbol(symbol)
+        if not requested:
+            return None
+
+        manifest = self._load()
+        versions = manifest.get("versions")
+        if not isinstance(versions, dict):
+            return None
+
+        active_models = manifest.get("active_models")
+        if active_models is None:
+            name = manifest.get("active_version")
+            entry = versions.get(name) if isinstance(name, str) else None
+            if not isinstance(entry, dict) or not is_active_state(entry.get("state")):
+                return None
+            return entry if requested in _entry_symbols(entry) else None
+
+        if not isinstance(active_models, dict):
+            return None
+        matches = [
+            name
+            for key, name in active_models.items()
+            if isinstance(key, str) and _canonical_symbol(key) == requested
+        ]
+        if len(matches) != 1 or not isinstance(matches[0], str):
+            return None
+
+        entry = versions.get(matches[0])
+        if not isinstance(entry, dict) or not is_active_state(entry.get("state")):
+            return None
+        if requested not in _entry_symbols(entry):
+            return None
+        return entry
+
+    def active_path_for_symbol(self, symbol: str) -> Path | None:
+        """Return the artifact path mapped to *symbol* without cross-symbol fallback."""
+        entry = self.active_version_for_symbol(symbol)
+        if not entry:
+            return None
+        return self._resolve_artifact(entry)
+
+    def declared_identity(self) -> tuple[str, Path, dict[str, Any]] | None:
+        """The manifest's declared record: its name, artifact path and entry, *whatever state is in*.
+
+        ``active_version()`` answers the serving question, and refuses a
+        quarantined, retired or otherwise non-active pointer on purpose — bytes
+        in that state must not serve. That is not the same question as "which
+        record does this manifest claim, and where are its bytes?", which three
+        callers have to answer:
+
+        * ``api/superadmin/ml_ai.py`` quotes the incumbent's OOS accuracy and
+          must quote the same record's baseline beside it;
+        * ``ml/component_skill.py`` names the evidence a model lacks rather
+          than reporting "no registered model" for a record that exists;
+        * ``ml/live_inference.py`` refuses bytes that do not match the digest
+          recorded for them, which does not depend on whether they may serve.
+
+        Returning the entry here never implies it may serve: the state travels
+        with it, and ``active_version()`` remains the only serving pointer.
+        ``None`` when the manifest names nothing, or names a version it does not
+        describe.
+        """
+        manifest = self._load()
+        name = manifest.get("authoritative_version") or manifest.get("active_version")
+        if not isinstance(name, str) or not name.strip():
+            return None
+        entry = manifest.get("versions", {}).get(name)
+        if not isinstance(entry, dict):
+            return None
+        return name, self._resolve_artifact(entry), dict(entry)
+
     def list_versions(self) -> dict[str, dict[str, Any]]:
         """Return all registered versions keyed by name."""
         return dict(self._load()["versions"])
@@ -1295,6 +1588,10 @@ class ModelRegistry:
         FROM while the manifest named the one rolled back TO (A0 dry run).
         """
         manifest = self._load()
+        if manifest.get("active_models"):
+            raise RuntimeError(
+                "single-model rollback is disabled for bundle registries; a complete validated bundle rollback is required"
+            )
         if name not in manifest["versions"]:
             raise KeyError(f"Version '{name}' not found in registry")
 
@@ -1321,6 +1618,8 @@ class ModelRegistry:
         if sha256_file(artifact) != entry.get("sha256"):
             raise RuntimeError(f"Rollback refused for '{name}': model artifact checksum has changed")
 
+        old_manifest = json.loads(json.dumps(manifest))
+
         # Retire the current active version
         prev_active = manifest.get("active_version")
         if prev_active and prev_active != name:
@@ -1333,9 +1632,7 @@ class ModelRegistry:
         entry["state"] = STATE_ACTIVE
         entry["promoted_at"] = datetime.now(UTC).isoformat()
         manifest["active_version"] = name
-        self._save(manifest)
-
-        self._update_symlink(artifact)
+        self._save_with_pointer(old_manifest, manifest, artifact)
         symlink = self._path.parent / _SYMLINK_NAME
         if symlink.resolve() != artifact.resolve():
             logger.error(

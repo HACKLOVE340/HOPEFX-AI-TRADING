@@ -1,0 +1,3276 @@
+{
+  "measured_at": "2026-10-15T03:59:53.561408+00:00",
+  "target_python": "3.12 production lock; SDK tests executed on the available CPython 3.11 interpreter",
+  "lock_sha256": "666db4ea174168b3639f6f06fc1075299b33777e692db39718d88991cdf1bf1c",
+  "changed_pins": {
+    "multidict": [
+      "6.9.0",
+      "6.9.1"
+    ],
+    "oauthlib": [
+      "3.3.1",
+      "4.0.0"
+    ],
+    "werkzeug": [
+      "3.1.8",
+      "3.1.9"
+    ]
+  },
+  "unchanged_package_set": 298,
+  "version_changes_only": 3,
+  "all_original_os_markers_preserved": true,
+  "generator": "uv 0.13.1 constrained metadata resolution for Python 3.12; scripts/refresh_security_lock.py applies only the approved delta",
+  "broad_host_relock_rejected": "pip-compile on host 3.11 would downgrade numpy/scipy/xgboost/shap/contourpy; it was not adopted",
+  "before_unique_package_advisory_pairs": [
+    [
+      "chromadb",
+      "PYSEC-2026-311"
+    ],
+    [
+      "chromadb",
+      "PYSEC-2026-3813"
+    ],
+    [
+      "chromadb",
+      "PYSEC-2026-3814"
+    ],
+    [
+      "chromadb",
+      "PYSEC-2026-3815"
+    ],
+    [
+      "ecdsa",
+      "PYSEC-2026-1325"
+    ],
+    [
+      "multidict",
+      "CVE-2026-104874"
+    ],
+    [
+      "nltk",
+      "PYSEC-2026-3740"
+    ],
+    [
+      "oauthlib",
+      "PYSEC-2026-4114"
+    ],
+    [
+      "werkzeug",
+      "CVE-2026-102598"
+    ]
+  ],
+  "after_unique_package_advisory_pairs": [
+    [
+      "chromadb",
+      "PYSEC-2026-311"
+    ],
+    [
+      "chromadb",
+      "PYSEC-2026-3813"
+    ],
+    [
+      "chromadb",
+      "PYSEC-2026-3814"
+    ],
+    [
+      "chromadb",
+      "PYSEC-2026-3815"
+    ],
+    [
+      "ecdsa",
+      "PYSEC-2026-1325"
+    ],
+    [
+      "nltk",
+      "PYSEC-2026-3740"
+    ]
+  ],
+  "after_fixable_pairs": [],
+  "raw_before": {
+    "dependencies": [
+      {
+        "name": "absl-py",
+        "version": "2.5.0",
+        "vulns": []
+      },
+      {
+        "name": "aiodns",
+        "version": "4.0.4",
+        "vulns": []
+      },
+      {
+        "name": "aiofiles",
+        "version": "25.1.0",
+        "vulns": []
+      },
+      {
+        "name": "aiohappyeyeballs",
+        "version": "2.7.1",
+        "vulns": []
+      },
+      {
+        "name": "aiohttp",
+        "version": "3.14.3",
+        "vulns": []
+      },
+      {
+        "name": "aiosignal",
+        "version": "1.4.0",
+        "vulns": []
+      },
+      {
+        "name": "aiosqlite",
+        "version": "0.22.1",
+        "vulns": []
+      },
+      {
+        "name": "alembic",
+        "version": "1.20.0",
+        "vulns": []
+      },
+      {
+        "name": "amqp",
+        "version": "5.4.0",
+        "vulns": []
+      },
+      {
+        "name": "annotated-doc",
+        "version": "0.0.5",
+        "vulns": []
+      },
+      {
+        "name": "annotated-types",
+        "version": "0.8.0",
+        "vulns": []
+      },
+      {
+        "name": "anyio",
+        "version": "4.15.1",
+        "vulns": []
+      },
+      {
+        "name": "argon2-cffi",
+        "version": "23.1.0",
+        "vulns": []
+      },
+      {
+        "name": "argon2-cffi-bindings",
+        "version": "26.1.0",
+        "vulns": []
+      },
+      {
+        "name": "asgiref",
+        "version": "3.12.1",
+        "vulns": []
+      },
+      {
+        "name": "asn1crypto",
+        "version": "1.5.1",
+        "vulns": []
+      },
+      {
+        "name": "asttokens",
+        "version": "3.0.2",
+        "vulns": []
+      },
+      {
+        "name": "asyncpg",
+        "version": "0.31.0",
+        "vulns": []
+      },
+      {
+        "name": "attrs",
+        "version": "26.1.0",
+        "vulns": []
+      },
+      {
+        "name": "base58",
+        "version": "2.1.1",
+        "vulns": []
+      },
+      {
+        "name": "bcrypt",
+        "version": "5.0.0",
+        "vulns": []
+      },
+      {
+        "name": "beautifulsoup4",
+        "version": "4.15.0",
+        "vulns": []
+      },
+      {
+        "name": "bidict",
+        "version": "0.24.1",
+        "vulns": []
+      },
+      {
+        "name": "billiard",
+        "version": "4.3.0",
+        "vulns": []
+      },
+      {
+        "name": "blinker",
+        "version": "1.9.0",
+        "vulns": []
+      },
+      {
+        "name": "brotli",
+        "version": "1.2.0",
+        "vulns": []
+      },
+      {
+        "name": "build",
+        "version": "1.6.1",
+        "vulns": []
+      },
+      {
+        "name": "cbor2",
+        "version": "5.9.0",
+        "vulns": []
+      },
+      {
+        "name": "ccxt",
+        "version": "4.5.18",
+        "vulns": []
+      },
+      {
+        "name": "celery",
+        "version": "5.6.3",
+        "vulns": []
+      },
+      {
+        "name": "certifi",
+        "version": "2026.7.22",
+        "vulns": []
+      },
+      {
+        "name": "cffi",
+        "version": "2.1.1",
+        "vulns": []
+      },
+      {
+        "name": "charset-normalizer",
+        "version": "3.5.1",
+        "vulns": []
+      },
+      {
+        "name": "chromadb",
+        "version": "1.5.9",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-311",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2026-45829",
+              "GHSA-f4j7-r4q5-qw2c"
+            ],
+            "description": "A pre-authentication, code injection vulnerability in version 1.0.0 or later of the ChromaDB Python project allows an unauthenticated attacker to run arbitrary code on the server by sending a malicious model repository and trust_remote_code set to true in the\u00a0/api/v2/tenants/{tenant}/databases/{db}/collections endpoint."
+          },
+          {
+            "id": "PYSEC-2026-311",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2026-45829",
+              "GHSA-f4j7-r4q5-qw2c"
+            ],
+            "description": "A pre-authentication, code injection vulnerability in version 1.0.0 or later of the ChromaDB Python project allows an unauthenticated attacker to run arbitrary code on the server by sending a malicious model repository and trust_remote_code set to true in the\u00a0/api/v2/tenants/{tenant}/databases/{db}/collections endpoint."
+          },
+          {
+            "id": "PYSEC-2026-3814",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2026-45833",
+              "GHSA-36p7-vc44-83pf"
+            ],
+            "description": "A code injection vulnerability in version 0.4.17 or later of the ChromaDB Python project allows an authenticated attacker to run arbitrary code on the server by sending a malicious model repository and trust_remote_code set to true in the\u00a0/api/v2/tenants/default_tenant/databases/default_database/collections/{collection_id} if they have the UPDATE_COLLECTION permission."
+          },
+          {
+            "id": "PYSEC-2026-3815",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-xph7-9rjv-w5fr",
+              "CVE-2026-45831"
+            ],
+            "description": "The SimpleRBACAuthorizationProvider authorization provider in versions 0.5.0 or later of the ChromaDB Python project evaluates whether a user holds a given permission but never checks which tenant, database, or collection that permission applies to allowing users to perform cross tenant actions."
+          },
+          {
+            "id": "PYSEC-2026-3813",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-2wm9-hf6c-p5cr",
+              "CVE-2026-45830"
+            ],
+            "description": "A lack of authorization validation in version 0.4.17 or later of the ChromaDB Python project allows any authenticated users to arbitrarily read, write, update, or delete data in any tenant's collection regardless of which tenant they belong to."
+          }
+        ]
+      },
+      {
+        "name": "circuitbreaker",
+        "version": "2.1.3",
+        "vulns": []
+      },
+      {
+        "name": "clamd",
+        "version": "1.0.2",
+        "vulns": []
+      },
+      {
+        "name": "click",
+        "version": "8.5.0",
+        "vulns": []
+      },
+      {
+        "name": "click-didyoumean",
+        "version": "0.3.1",
+        "vulns": []
+      },
+      {
+        "name": "click-plugins",
+        "version": "1.1.1.2",
+        "vulns": []
+      },
+      {
+        "name": "click-repl",
+        "version": "0.4.0",
+        "vulns": []
+      },
+      {
+        "name": "cloudpickle",
+        "version": "3.1.2",
+        "vulns": []
+      },
+      {
+        "name": "coincurve",
+        "version": "20.0.0",
+        "vulns": []
+      },
+      {
+        "name": "colorlog",
+        "version": "6.12.0",
+        "vulns": []
+      },
+      {
+        "name": "configargparse",
+        "version": "1.7.7",
+        "vulns": []
+      },
+      {
+        "name": "contourpy",
+        "version": "1.4.0",
+        "vulns": []
+      },
+      {
+        "name": "crcmod",
+        "version": "1.7",
+        "vulns": []
+      },
+      {
+        "name": "cross-web",
+        "version": "0.7.0",
+        "vulns": []
+      },
+      {
+        "name": "cryptography",
+        "version": "50.0.1",
+        "vulns": []
+      },
+      {
+        "name": "cuda-bindings",
+        "version": "13.4.2",
+        "vulns": []
+      },
+      {
+        "name": "cuda-pathfinder",
+        "version": "1.8.2",
+        "vulns": []
+      },
+      {
+        "name": "cuda-toolkit",
+        "version": "13.0.3.0",
+        "vulns": []
+      },
+      {
+        "name": "curl-cffi",
+        "version": "0.16.3",
+        "vulns": []
+      },
+      {
+        "name": "cycler",
+        "version": "0.12.1",
+        "vulns": []
+      },
+      {
+        "name": "defusedxml",
+        "version": "0.7.1",
+        "vulns": []
+      },
+      {
+        "name": "deprecated",
+        "version": "1.3.1",
+        "vulns": []
+      },
+      {
+        "name": "dnspython",
+        "version": "2.8.0",
+        "vulns": []
+      },
+      {
+        "name": "durationpy",
+        "version": "0.11",
+        "vulns": []
+      },
+      {
+        "name": "ecdsa",
+        "version": "0.19.2",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-1325",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-wj6h-64fc-37mp",
+              "CVE-2024-23342"
+            ],
+            "description": "python-ecdsa has been found to be subject to a Minerva timing attack on the P-256 curve. Using the `ecdsa.SigningKey.sign_digest()` API function and timing signatures an attacker can leak the internal nonce which may allow for private key discovery. Both ECDSA signatures, key generation, and ECDH operations are affected. ECDSA signature verification is unaffected. The python-ecdsa project considers side channel attacks out of scope for the project and there is no planned fix."
+          },
+          {
+            "id": "PYSEC-2026-1325",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-wj6h-64fc-37mp",
+              "CVE-2024-23342"
+            ],
+            "description": "python-ecdsa has been found to be subject to a Minerva timing attack on the P-256 curve. Using the `ecdsa.SigningKey.sign_digest()` API function and timing signatures an attacker can leak the internal nonce which may allow for private key discovery. Both ECDSA signatures, key generation, and ECDH operations are affected. ECDSA signature verification is unaffected. The python-ecdsa project considers side channel attacks out of scope for the project and there is no planned fix."
+          }
+        ]
+      },
+      {
+        "name": "ed25519-blake2b",
+        "version": "1.4.1",
+        "vulns": []
+      },
+      {
+        "name": "email-validator",
+        "version": "2.3.0",
+        "vulns": []
+      },
+      {
+        "name": "eventkit",
+        "version": "1.0.3",
+        "vulns": []
+      },
+      {
+        "name": "executing",
+        "version": "2.2.1",
+        "vulns": []
+      },
+      {
+        "name": "farama-notifications",
+        "version": "0.0.6",
+        "vulns": []
+      },
+      {
+        "name": "fastapi",
+        "version": "0.141.1",
+        "vulns": []
+      },
+      {
+        "name": "fastjsonschema",
+        "version": "2.22.2",
+        "vulns": []
+      },
+      {
+        "name": "feedparser",
+        "version": "6.0.14",
+        "vulns": []
+      },
+      {
+        "name": "feedparser-sgmllib",
+        "version": "2.1.0",
+        "vulns": []
+      },
+      {
+        "name": "filelock",
+        "version": "4.0.1",
+        "vulns": []
+      },
+      {
+        "name": "flask",
+        "version": "3.1.3",
+        "vulns": []
+      },
+      {
+        "name": "flask-cors",
+        "version": "6.0.5",
+        "vulns": []
+      },
+      {
+        "name": "flask-login",
+        "version": "0.6.3",
+        "vulns": []
+      },
+      {
+        "name": "flatbuffers",
+        "version": "25.12.19",
+        "vulns": []
+      },
+      {
+        "name": "fonttools",
+        "version": "4.65.0",
+        "vulns": []
+      },
+      {
+        "name": "formulaic",
+        "version": "1.2.2",
+        "vulns": []
+      },
+      {
+        "name": "frozenlist",
+        "version": "1.8.0",
+        "vulns": []
+      },
+      {
+        "name": "fsspec",
+        "version": "2026.9.0",
+        "vulns": []
+      },
+      {
+        "name": "gevent",
+        "version": "26.9.0",
+        "vulns": []
+      },
+      {
+        "name": "geventhttpclient",
+        "version": "2.3.9",
+        "vulns": []
+      },
+      {
+        "name": "googleapis-common-protos",
+        "version": "1.75.3",
+        "vulns": []
+      },
+      {
+        "name": "graphql-core",
+        "version": "3.2.12",
+        "vulns": []
+      },
+      {
+        "name": "greenlet",
+        "version": "3.5.6",
+        "vulns": []
+      },
+      {
+        "name": "grpcio",
+        "version": "1.84.0",
+        "vulns": []
+      },
+      {
+        "name": "gymnasium",
+        "version": "1.3.0",
+        "vulns": []
+      },
+      {
+        "name": "h11",
+        "version": "0.16.0",
+        "vulns": []
+      },
+      {
+        "name": "hdwallet",
+        "version": "3.6.1",
+        "vulns": []
+      },
+      {
+        "name": "hf-xet",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "hmmlearn",
+        "version": "0.3.3",
+        "vulns": []
+      },
+      {
+        "name": "httpcore",
+        "version": "1.0.9",
+        "vulns": []
+      },
+      {
+        "name": "httpcore2",
+        "version": "2.13.0",
+        "vulns": []
+      },
+      {
+        "name": "httptools",
+        "version": "0.8.0",
+        "vulns": []
+      },
+      {
+        "name": "httpx",
+        "version": "0.28.1",
+        "vulns": []
+      },
+      {
+        "name": "httpx2",
+        "version": "2.13.0",
+        "vulns": []
+      },
+      {
+        "name": "huggingface-hub",
+        "version": "1.32.0",
+        "vulns": []
+      },
+      {
+        "name": "ib-insync",
+        "version": "0.9.86",
+        "vulns": []
+      },
+      {
+        "name": "idna",
+        "version": "3.20",
+        "vulns": []
+      },
+      {
+        "name": "importlib-resources",
+        "version": "7.1.0",
+        "vulns": []
+      },
+      {
+        "name": "iniconfig",
+        "version": "2.3.0",
+        "vulns": []
+      },
+      {
+        "name": "interface-meta",
+        "version": "2.0.1",
+        "vulns": []
+      },
+      {
+        "name": "ipython",
+        "version": "9.17.1",
+        "vulns": []
+      },
+      {
+        "name": "ipython-pygments-lexers",
+        "version": "1.1.1",
+        "vulns": []
+      },
+      {
+        "name": "itsdangerous",
+        "version": "2.2.0",
+        "vulns": []
+      },
+      {
+        "name": "jaraco-classes",
+        "version": "3.4.0",
+        "vulns": []
+      },
+      {
+        "name": "jaraco-context",
+        "version": "6.1.2",
+        "vulns": []
+      },
+      {
+        "name": "jaraco-functools",
+        "version": "4.6.0",
+        "vulns": []
+      },
+      {
+        "name": "jedi",
+        "version": "0.20.0",
+        "vulns": []
+      },
+      {
+        "name": "jeepney",
+        "version": "0.9.0",
+        "vulns": []
+      },
+      {
+        "name": "jinja2",
+        "version": "3.1.6",
+        "vulns": []
+      },
+      {
+        "name": "jiter",
+        "version": "0.17.0",
+        "vulns": []
+      },
+      {
+        "name": "joblib",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "jsonschema",
+        "version": "4.26.0",
+        "vulns": []
+      },
+      {
+        "name": "jsonschema-specifications",
+        "version": "2025.9.1",
+        "vulns": []
+      },
+      {
+        "name": "jupyter-core",
+        "version": "5.9.1",
+        "vulns": []
+      },
+      {
+        "name": "keyring",
+        "version": "25.7.0",
+        "vulns": []
+      },
+      {
+        "name": "kiwisolver",
+        "version": "1.5.1",
+        "vulns": []
+      },
+      {
+        "name": "kombu",
+        "version": "5.6.2",
+        "vulns": []
+      },
+      {
+        "name": "kubernetes",
+        "version": "36.0.3",
+        "vulns": []
+      },
+      {
+        "name": "kubernetes-asyncio",
+        "version": "36.1.0",
+        "vulns": []
+      },
+      {
+        "name": "lightgbm",
+        "version": "4.7.0",
+        "vulns": []
+      },
+      {
+        "name": "limits",
+        "version": "5.8.0",
+        "vulns": []
+      },
+      {
+        "name": "llvmlite",
+        "version": "0.49.0",
+        "vulns": []
+      },
+      {
+        "name": "locust",
+        "version": "2.46.6",
+        "vulns": []
+      },
+      {
+        "name": "lxml",
+        "version": "6.1.3",
+        "vulns": []
+      },
+      {
+        "name": "lz4",
+        "version": "4.4.5",
+        "vulns": []
+      },
+      {
+        "name": "mako",
+        "version": "1.4.1",
+        "vulns": []
+      },
+      {
+        "name": "markdown",
+        "version": "3.10.3",
+        "vulns": []
+      },
+      {
+        "name": "markdown-it-py",
+        "version": "4.2.0",
+        "vulns": []
+      },
+      {
+        "name": "markupsafe",
+        "version": "3.0.3",
+        "vulns": []
+      },
+      {
+        "name": "matplotlib",
+        "version": "3.11.2",
+        "vulns": []
+      },
+      {
+        "name": "matplotlib-inline",
+        "version": "0.2.2",
+        "vulns": []
+      },
+      {
+        "name": "mdurl",
+        "version": "0.1.2",
+        "vulns": []
+      },
+      {
+        "name": "mmh3",
+        "version": "5.3.0",
+        "vulns": []
+      },
+      {
+        "name": "more-itertools",
+        "version": "11.1.0",
+        "vulns": []
+      },
+      {
+        "name": "mpmath",
+        "version": "1.3.0",
+        "vulns": []
+      },
+      {
+        "name": "msgpack",
+        "version": "1.2.2",
+        "vulns": []
+      },
+      {
+        "name": "multidict",
+        "version": "6.9.0",
+        "vulns": [
+          {
+            "id": "CVE-2026-104874",
+            "fix_versions": [
+              "6.9.1"
+            ],
+            "aliases": [
+              "GHSA-54p9-h82j-f925"
+            ],
+            "description": "## Description  A reference leak in the items-view union and subtraction operators of aio-libs/multidict 6.7.0 through 6.9.0 (C extension) lets a remote client drive unbounded, unreclaimable memory growth by having each operand element leak one key-identity object and one value object. The reflected-union path (`operand | d.items()`, `multidict_itemsview_or2_impl`) and the subtraction path (`d.items() - operand`, `multidict_itemsview_sub1_impl`) parse each element into new strong references but release only the tuple wrapper, never the identity and value. Servers in the aio-libs stack build these views over attacker-supplied HTTP headers and query strings, so the operand size is under remote control. Forced garbage collection does not recover the leaked objects, so resident memory rises monotonically until the process is killed.  ---  ## Root Cause  `_multidict_itemsview_parse_item()` returns **new** references: a fresh identity via `md_calc_identity()` and a fresh value via `Py_NewRef()`. The `or2_impl` first parse loop requests both but clears only `arg`:  ```c // views.h:565 \u2014 or2_impl first parse loop while ((st = PyIter_NextItem(iter, &arg)) > 0) {     int tmp = _multidict_itemsview_parse_item(         self, arg, &identity, NULL, &value);   // identity + value: new refs     if (tmp < 0) goto fail;     else if (tmp > 0) {         if (_set_add(tmp_set, identity, value) < 0) goto fail;     }     Py_CLEAR(arg);                             // :575 clears arg ONLY } ```  `_set_add()` builds its own tuple with `PyTuple_Pack` and `Py_DECREF`s it, so it never borrows the loop's `identity`/`value`. On the next iteration those variables are overwritten, so the previous references are lost permanently. The `sub1_impl` first loop (`:686-696`) has the identical omission.  This is an editing slip, not an ownership contract: every sibling path clears all three references per iteration, `and1_impl` (`:304-306`), `and2_impl` (`:389-391`), `or1_impl` (`:506-508`), and the second (`md_next`) loops of both functions (`:605-607`, `:726-728`). PR #1413 added a `Py_DECREF(tpl)` to the *second* loop of `or2`/`sub1`, fixing a different temporary-tuple leak; it never touched the first parse loop, so this leak remains on `master`.  `views.h` is byte-identical between `v6.6.0` and `v6.7.0`, yet 6.6.4 does not leak and 6.7.0 does. The regression is behavioural, introduced by a key-identity ownership change in `hashtable.h` across that boundary that made `md_calc_identity()` return a fresh strong reference the unchanged parse loop never releases.  ---  ## Reproduction Environment  | Item | Value | |------|-------| | **Runtime** | CPython 3.14.6 | | **multidict** | 6.9.0 (PyPI binary wheel, C extension) | | **OS** | macOS (darwin 25.6.0, arm64) |  ---  ## Proof of Concept  ### POC Source Code  #### poc_refcount.py \u2014 leak proof with intersection control  ```python import sys, gc from multidict import CIMultiDict  def probe(name, run_op):     d = CIMultiDict(); d[\"seed\"] = \"x\"     value = object()                 # unique sentinel     N = 100000     operand = [(\"k%d\" % i, value) for i in range(N)]     gc.collect(); before = sys.getrefcount(value)     run_op(d, operand)     gc.collect(); after = sys.getrefcount(value)     print(f\"[{name}] leaked strong refs = {after - before}\")  probe(\"or2  operand | items\", lambda d, o: o | d.items())    # reflected union probe(\"sub1 items - operand\", lambda d, o: d.items() - o)    # subtraction probe(\"and2 items & operand\", lambda d, o: d.items() & o)    # CONTROL: clears, expect 0 ```  #### poc_dispatch.py \u2014 maps which paths leak  ```python import sys, gc from multidict import CIMultiDict  def probe(name, fn):     d = CIMultiDict(); d[\"seed\"] = \"x\"     v = object(); N = 50000     operand = [(\"k%d\" % i, v) for i in range(N)]     gc.collect(); before = sys.getrefcount(v)     fn(d, operand); gc.collect(); after = sys.getrefcount(v)     print(f\"{name:35s} leaked={after - before}\")  probe(\"operand | d.items()  (or2)\",  lambda d, o: o | d.items()) probe(\"d.items() | operand  (or1)\",  lambda d, o: d.items() | o) probe(\"d.items() - operand  (sub1)\", lambda d, o: d.items() - o) probe(\"operand - d.items()  (rsub)\", lambda d, o: set(o) - d.items()) probe(\"d.items() & operand  (and)\",  lambda d, o: d.items() & o) ```  #### poc_rss.py \u2014 availability consequence  ```python import sys, gc, resource from multidict import CIMultiDict  def rss_mb():     r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss     return r / (1024 * 1024) if sys.platform == \"darwin\" else r / 1024  d = CIMultiDict(); d[\"seed\"] = \"x\" gc.collect(); print(f\"start RSS = {rss_mb():.1f} MB\") for i in range(200):     operand = [(f\"k{i}_{j}\", f\"v{i}_{j}\") for j in range(50000)]     _ = operand | d.items()     del operand     gc.collect()                     # prove GC cannot reclaim the leak     if (i + 1) % 40 == 0:         print(f\"after {(i+1)*50000:>9,} elements: RSS = {rss_mb():.1f} MB\") ```  ### Execution Steps  1. `python3 -m venv venv` (CPython 3.10+). 2. `./venv/bin/pip install \"multidict==6.9.0\"` (installs the C-extension wheel). 3. From a directory that is **not** a multidict checkout, run each script with `./venv/bin/python`.  ### Actual Execution Evidence  ``` [or2  operand | items] leaked strong refs = 100000 [sub1 items - operand] leaked strong refs = 100000 [and2 items & operand] leaked strong refs = 0        <- control ```  ``` operand | d.items()  (or2)          leaked=50000 d.items() | operand  (or1)          leaked=0 d.items() - operand  (sub1)         leaked=50000 operand - d.items()  (rsub)         leaked=0 d.items() & operand  (and)          leaked=0 ```  ``` start RSS = 15.6 MB after 2,000,000 elements: RSS = 288.1 MB after 6,000,000 elements: RSS = 776.8 MB after 10,000,000 elements: RSS = 1266.8 MB   (gc.collect() every iteration) ```  ### Version-boundary evidence  Same `poc_dispatch.py`, PyPI wheels, identical environment. Last-clean is `6.6.4`; first-affected is `6.7.0`:  ``` 6.6.4 : or2=0      sub1=0      others=0   (clean, last 6.6.x) 6.7.0 : or2=50000  sub1=50000  others=0   (AFFECTED, first) 6.9.0 : or2=50000  sub1=50000  others=0   (affected) ```  The clean 6.6.x releases return correct set-operation results, so the zero leak reflects correct memory management, not a broken path.  ### Analysis of Results  The operand holds exactly `N` references to one sentinel value; after the union its refcount rises by another `N` and stays there post-GC, so each element leaked one strong reference. Subtraction shows the identical delta. The intersection control, which clears `identity` and `value`, leaks zero; the only code difference is the two missing `Py_CLEAR` calls, so the leak is caused by that omission and not the harness. RSS climbs from 15.6 MB to 1266.8 MB (~250 MB per 2M elements) despite per-iteration GC, confirming the objects are unreachable by the cyclic collector.  ---  ## Impact  A process that evaluates items-view unions or subtractions over remote-influenced operands leaks one identity plus one value object per element, permanently. In the aio-libs stack multidict backs HTTP headers and query strings, so an attacker who enlarges the operand (for example, many repeated header items compared against a fixed allow/deny set) forces steady, unrecoverable heap growth and can eventually exhaust memory in a long-lived server. This is an availability defect only; results stay correct and no data is exposed.  Reachability depends on the application evaluating `operand | view.items()` (reflected union) or `view.items() - operand` (subtraction) over a sequence of 2-tuples whose count is remote-influenced. The forward union `view.items() | operand` routes to `or1_impl`, which clears correctly and does not leak; a non-tuple operand element takes the `parse_item` early-return and does not leak. Set algebra over items views is not the most common multidict usage, which bounds exposure and is why this is Medium, not High. This is distinct from PR #1413, which fixed a temporary-tuple leak in the second loop and did not release these per-element objects.  ---  ## Remediation  **Recommended fix.** Clear the two per-element references at the end of the first parse loop in both functions, exactly as every sibling path does. In `or2_impl` (`views.h:575`) and `sub1_impl` (`views.h:696`), replace the lone `Py_CLEAR(arg);` with:  ```c     Py_CLEAR(arg);     Py_CLEAR(identity);     Py_CLEAR(value); ```  This is an in-repo change to a static internal function; it alters no public API, type, or signature, and asks callers to change nothing. A leak test in the existing `tests/test_leaks.py` style would lock it in.  **Workaround.** Avoid `operand | view.items()` and `view.items() - operand` on attacker-influenced operands, or install with `MULTIDICT_NO_EXTENSIONS=1` to use the unaffected pure-Python build.  ---"
+          }
+        ]
+      },
+      {
+        "name": "multitasking",
+        "version": "0.0.13",
+        "vulns": []
+      },
+      {
+        "name": "narwhals",
+        "version": "2.26.0",
+        "vulns": []
+      },
+      {
+        "name": "nbformat",
+        "version": "5.11.1",
+        "vulns": []
+      },
+      {
+        "name": "nest-asyncio",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "networkx",
+        "version": "3.6.1",
+        "vulns": []
+      },
+      {
+        "name": "nltk",
+        "version": "3.10.3",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-3740",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2026-81726",
+              "GHSA-8mgp-746c-j5xp"
+            ],
+            "description": "### Summary  Several model-artifact APIs still treat caller-controlled model paths as ordinary filenames even when NLTK path security is enforced. The same outside-root paths are rejected by guarded helpers, but these public read and write flows still use raw file APIs.  ### Details  - **Vulnerability type:** File sandbox bypass - **Affected component:** `TransitionParser.train`, `TransitionParser.parse`, `AveragedPerceptron.save`, `AveragedPerceptron.load`, `PerceptronTagger.save_to_json`, `save_maxent_params` - **Affected versions:** Published `3.9.4` and current source `v3.10.0-rc2` both reproduced. - **Patched versions:** Not yet patched - **Root cause:** Model import and export helpers use built-in `open()` on caller-controlled paths instead of pathsec-aware helpers.  `TransitionParser.train()` writes outside allowed roots, `TransitionParser.parse()` reads outside allowed roots, `AveragedPerceptron` bypasses the sandbox in both directions, and adjacent read-side helpers in the same family already show the intended guarded behavior. I confirmed outside-root reads and writes while `pathsec.open()` or the guarded sibling helpers rejected the same paths.  ### PoC  **Preconditions** - The application enables `pathsec` enforcement and lets untrusted workflows choose model import or export paths.  **Steps** 1. Enable `pathsec.ENFORCE=True` and restrict allowed roots to a dedicated sandbox directory. 2. Use public model import or export APIs with paths that point outside that root. 3. Observe the same paths are rejected by negative-control guarded helpers such as `pathsec.open()`, `PerceptronTagger.load_from_json()`, or `load_maxent_params()`. 4. Observe the vulnerable APIs still read or write outside-root files successfully.  **Minimal reproducible excerpt**  ```text transition_train_exists True transition_parse_loader_read_bytes 13 averaged_load_keys ['bias'] maxent_save wrote ['alwayson.tab', 'labels.txt'] ```  ### Impact  Consumers that rely on `pathsec` for local containment can be tricked into reading or overwriting files outside approved roots through normal model persistence and loading APIs.  ### Remediation  Route all model-path file access through `nltk.pathsec.open()` or existing pathsec-aware helpers, and add regression tests that pair each vulnerable API with a negative control on the same path."
+          }
+        ]
+      },
+      {
+        "name": "numba",
+        "version": "0.67.0",
+        "vulns": []
+      },
+      {
+        "name": "numpy",
+        "version": "2.5.3",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cublas",
+        "version": "13.1.1.3",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cuda-cupti",
+        "version": "13.0.85",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cuda-nvrtc",
+        "version": "13.0.88",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cuda-runtime",
+        "version": "13.0.96",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cudnn-cu13",
+        "version": "9.24.0.43",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cufft",
+        "version": "12.0.0.61",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cufile",
+        "version": "1.15.1.6",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-curand",
+        "version": "10.4.0.35",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cusolver",
+        "version": "12.0.4.66",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cusparse",
+        "version": "12.6.3.3",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cusparselt-cu13",
+        "version": "0.8.1",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nccl-cu13",
+        "version": "2.30.7",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nvjitlink",
+        "version": "13.4.92",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nvshmem-cu13",
+        "version": "3.4.5",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nvtx",
+        "version": "13.0.85",
+        "vulns": []
+      },
+      {
+        "name": "oauthlib",
+        "version": "3.3.1",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-4114",
+            "fix_versions": [
+              "4.0.0"
+            ],
+            "aliases": [
+              "CVE-2026-49265",
+              "GHSA-xpv3-w29h-x7cv"
+            ],
+            "description": "## Summary  A timing side-channel vulnerability exists in the PKCE (RFC 7636) implementation  of the Authorization Code Grant flow. The `code_challenge_method_plain` function  uses Python's standard `==` operator for string comparison instead of a  constant-time comparison function, potentially allowing timing-based attacks.  ## Affected Component  - File: `oauthlib/oauth2/rfc6749/grant_types/authorization_code.py` - Functions: `code_challenge_method_plain`, `code_challenge_method_s256` - Vulnerability Type: CWE-208 (Observable Timing Discrepancy)  ## Technical Details  Python's `==` operator uses short-circuit evaluation when comparing strings: 1. Returns `False` immediately if lengths differ 2. Compares characters left-to-right, stopping at first mismatch  This means comparison time varies linearly with the length of the common prefix  between the attacker-supplied verifier and the stored challenge, creating a  measurable timing oracle.  ## Proof of Concept  Tested locally against oauthlib source (network jitter eliminated to isolate  pure Python execution time):  | Input | Result | Time (10M iterations) | |---|---|---| | Wrong first char (`B` + `A`*49) | Fast reject | 0.34106s | | 49 chars correct (`A`*49 + `B`) | Deep compare | 0.37847s | | **Difference** | | **0.03741s** |  The ~37ms delta over 10M iterations corresponds to nanosecond-level differences  per call, which are statistically exploitable under controlled conditions.  ## Attack Scenario  1. Attacker intercepts `authorization_code` via Custom URI Scheme Hijacking 2. PKCE blocks token request \u2014 attacker lacks `code_verifier` 3. Attacker sends repeated requests to `/token` endpoint measuring response times 4. Using timing oracle, attacker recovers `code_verifier` character by character 5. Attacker obtains Access Token \u2192 Account Takeover  > **Note:** Practical exploitability is limited due to the single-use nature of  > authorization codes and real-world network noise. However, the vulnerable  > pattern should be corrected as a defense-in-depth measure.  ## Recommended Fix  Replace `==` with `hmac.compare_digest()` for constant-time comparison:  cr: Elvin Latifli"
+          },
+          {
+            "id": "PYSEC-2026-4114",
+            "fix_versions": [
+              "4.0.0"
+            ],
+            "aliases": [
+              "CVE-2026-49265",
+              "GHSA-xpv3-w29h-x7cv"
+            ],
+            "description": "## Summary  A timing side-channel vulnerability exists in the PKCE (RFC 7636) implementation  of the Authorization Code Grant flow. The `code_challenge_method_plain` function  uses Python's standard `==` operator for string comparison instead of a  constant-time comparison function, potentially allowing timing-based attacks.  ## Affected Component  - File: `oauthlib/oauth2/rfc6749/grant_types/authorization_code.py` - Functions: `code_challenge_method_plain`, `code_challenge_method_s256` - Vulnerability Type: CWE-208 (Observable Timing Discrepancy)  ## Technical Details  Python's `==` operator uses short-circuit evaluation when comparing strings: 1. Returns `False` immediately if lengths differ 2. Compares characters left-to-right, stopping at first mismatch  This means comparison time varies linearly with the length of the common prefix  between the attacker-supplied verifier and the stored challenge, creating a  measurable timing oracle.  ## Proof of Concept  Tested locally against oauthlib source (network jitter eliminated to isolate  pure Python execution time):  | Input | Result | Time (10M iterations) | |---|---|---| | Wrong first char (`B` + `A`*49) | Fast reject | 0.34106s | | 49 chars correct (`A`*49 + `B`) | Deep compare | 0.37847s | | **Difference** | | **0.03741s** |  The ~37ms delta over 10M iterations corresponds to nanosecond-level differences  per call, which are statistically exploitable under controlled conditions.  ## Attack Scenario  1. Attacker intercepts `authorization_code` via Custom URI Scheme Hijacking 2. PKCE blocks token request \u2014 attacker lacks `code_verifier` 3. Attacker sends repeated requests to `/token` endpoint measuring response times 4. Using timing oracle, attacker recovers `code_verifier` character by character 5. Attacker obtains Access Token \u2192 Account Takeover  > **Note:** Practical exploitability is limited due to the single-use nature of  > authorization codes and real-world network noise. However, the vulnerable  > pattern should be corrected as a defense-in-depth measure.  ## Recommended Fix  Replace `==` with `hmac.compare_digest()` for constant-time comparison:  cr: Elvin Latifli"
+          }
+        ]
+      },
+      {
+        "name": "onnxruntime",
+        "version": "1.30.0",
+        "vulns": []
+      },
+      {
+        "name": "openai",
+        "version": "3.16.2",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-api",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-exporter-otlp-proto-common",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-exporter-otlp-proto-grpc",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-exporter-otlp-proto-http",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-aiohttp-client",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-asgi",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-fastapi",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-redis",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-sqlalchemy",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-propagator-b3",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-proto",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-sdk",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-semantic-conventions",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-util-http",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "optuna",
+        "version": "5.0.0",
+        "vulns": []
+      },
+      {
+        "name": "orjson",
+        "version": "3.12.0",
+        "vulns": []
+      },
+      {
+        "name": "overrides",
+        "version": "7.7.0",
+        "vulns": []
+      },
+      {
+        "name": "packaging",
+        "version": "26.3",
+        "vulns": []
+      },
+      {
+        "name": "pandas",
+        "version": "3.0.6",
+        "vulns": []
+      },
+      {
+        "name": "parso",
+        "version": "0.8.7",
+        "vulns": []
+      },
+      {
+        "name": "passlib",
+        "version": "1.7.4",
+        "vulns": []
+      },
+      {
+        "name": "patsy",
+        "version": "1.0.3",
+        "vulns": []
+      },
+      {
+        "name": "peewee",
+        "version": "4.5.1",
+        "vulns": []
+      },
+      {
+        "name": "pexpect",
+        "version": "4.9.0",
+        "vulns": []
+      },
+      {
+        "name": "pillow",
+        "version": "12.3.0",
+        "vulns": []
+      },
+      {
+        "name": "platformdirs",
+        "version": "4.11.11",
+        "vulns": []
+      },
+      {
+        "name": "plotly",
+        "version": "7.1.0",
+        "vulns": []
+      },
+      {
+        "name": "pluggy",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "prometheus-client",
+        "version": "0.26.0",
+        "vulns": []
+      },
+      {
+        "name": "prompt-toolkit",
+        "version": "3.0.53",
+        "vulns": []
+      },
+      {
+        "name": "propcache",
+        "version": "0.5.4",
+        "vulns": []
+      },
+      {
+        "name": "protobuf",
+        "version": "7.36.2",
+        "vulns": []
+      },
+      {
+        "name": "psutil",
+        "version": "7.2.2",
+        "vulns": []
+      },
+      {
+        "name": "psycopg2-binary",
+        "version": "2.9.13",
+        "vulns": []
+      },
+      {
+        "name": "ptyprocess",
+        "version": "0.7.0",
+        "vulns": []
+      },
+      {
+        "name": "pure-eval",
+        "version": "0.2.4",
+        "vulns": []
+      },
+      {
+        "name": "pybase64",
+        "version": "1.5.0",
+        "vulns": []
+      },
+      {
+        "name": "pycares",
+        "version": "5.0.1",
+        "vulns": []
+      },
+      {
+        "name": "pycparser",
+        "version": "3.0",
+        "vulns": []
+      },
+      {
+        "name": "pycryptodome",
+        "version": "3.23.0",
+        "vulns": []
+      },
+      {
+        "name": "pydantic",
+        "version": "2.13.5",
+        "vulns": []
+      },
+      {
+        "name": "pydantic-core",
+        "version": "2.46.5",
+        "vulns": []
+      },
+      {
+        "name": "pydantic-settings",
+        "version": "2.15.0",
+        "vulns": []
+      },
+      {
+        "name": "pygments",
+        "version": "2.21.0",
+        "vulns": []
+      },
+      {
+        "name": "pyjwt",
+        "version": "2.15.1",
+        "vulns": []
+      },
+      {
+        "name": "pynacl",
+        "version": "1.6.2",
+        "vulns": []
+      },
+      {
+        "name": "pyotp",
+        "version": "2.10.0",
+        "vulns": []
+      },
+      {
+        "name": "pyparsing",
+        "version": "3.3.3",
+        "vulns": []
+      },
+      {
+        "name": "pypika",
+        "version": "0.51.1",
+        "vulns": []
+      },
+      {
+        "name": "pyproject-hooks",
+        "version": "1.3.3",
+        "vulns": []
+      },
+      {
+        "name": "pytest",
+        "version": "9.1.1",
+        "vulns": []
+      },
+      {
+        "name": "python-dateutil",
+        "version": "2.9.0.post0",
+        "vulns": []
+      },
+      {
+        "name": "python-dotenv",
+        "version": "1.2.3",
+        "vulns": []
+      },
+      {
+        "name": "python-engineio",
+        "version": "4.14.0",
+        "vulns": []
+      },
+      {
+        "name": "python-http-client",
+        "version": "3.3.7",
+        "vulns": []
+      },
+      {
+        "name": "python-multipart",
+        "version": "0.0.32",
+        "vulns": []
+      },
+      {
+        "name": "python-socketio",
+        "version": "5.17.0",
+        "vulns": []
+      },
+      {
+        "name": "python-telegram-bot",
+        "version": "22.8",
+        "vulns": []
+      },
+      {
+        "name": "pytimeparse",
+        "version": "1.1.8",
+        "vulns": []
+      },
+      {
+        "name": "pytz",
+        "version": "2026.3.post1",
+        "vulns": []
+      },
+      {
+        "name": "pyyaml",
+        "version": "6.0.3",
+        "vulns": []
+      },
+      {
+        "name": "pyzmq",
+        "version": "27.2.0",
+        "vulns": []
+      },
+      {
+        "name": "quickfix",
+        "version": "1.15.1",
+        "vulns": []
+      },
+      {
+        "name": "redis",
+        "version": "6.4.0",
+        "vulns": []
+      },
+      {
+        "name": "referencing",
+        "version": "0.37.0",
+        "vulns": []
+      },
+      {
+        "name": "regex",
+        "version": "2026.9.10",
+        "vulns": []
+      },
+      {
+        "name": "reportlab",
+        "version": "5.0.1",
+        "vulns": []
+      },
+      {
+        "name": "requests",
+        "version": "2.34.2",
+        "vulns": []
+      },
+      {
+        "name": "requests-oauthlib",
+        "version": "2.0.0",
+        "vulns": []
+      },
+      {
+        "name": "rich",
+        "version": "15.0.0",
+        "vulns": []
+      },
+      {
+        "name": "rpds-py",
+        "version": "2026.6.3",
+        "vulns": []
+      },
+      {
+        "name": "safetensors",
+        "version": "0.8.0",
+        "vulns": []
+      },
+      {
+        "name": "scikit-learn",
+        "version": "1.9.1",
+        "vulns": []
+      },
+      {
+        "name": "scipy",
+        "version": "1.18.1",
+        "vulns": []
+      },
+      {
+        "name": "seaborn",
+        "version": "0.13.2",
+        "vulns": []
+      },
+      {
+        "name": "secretstorage",
+        "version": "3.5.0",
+        "vulns": []
+      },
+      {
+        "name": "sendgrid",
+        "version": "6.12.5",
+        "vulns": []
+      },
+      {
+        "name": "sentence-transformers",
+        "version": "5.7.0",
+        "vulns": []
+      },
+      {
+        "name": "sentry-sdk",
+        "version": "2.69.2",
+        "vulns": []
+      },
+      {
+        "name": "shap",
+        "version": "0.52.0",
+        "vulns": []
+      },
+      {
+        "name": "shellingham",
+        "version": "1.5.4",
+        "vulns": []
+      },
+      {
+        "name": "simple-websocket",
+        "version": "1.1.0",
+        "vulns": []
+      },
+      {
+        "name": "simplefix",
+        "version": "1.0.17",
+        "vulns": []
+      },
+      {
+        "name": "six",
+        "version": "1.17.0",
+        "vulns": []
+      },
+      {
+        "name": "slicer",
+        "version": "0.0.8",
+        "vulns": []
+      },
+      {
+        "name": "slowapi",
+        "version": "0.1.10",
+        "vulns": []
+      },
+      {
+        "name": "sniffio",
+        "version": "1.3.1",
+        "vulns": []
+      },
+      {
+        "name": "soupsieve",
+        "version": "2.9.2",
+        "vulns": []
+      },
+      {
+        "name": "sqlalchemy",
+        "version": "2.0.54",
+        "vulns": []
+      },
+      {
+        "name": "stable-baselines3",
+        "version": "2.9.0",
+        "vulns": []
+      },
+      {
+        "name": "stack-data",
+        "version": "0.6.3",
+        "vulns": []
+      },
+      {
+        "name": "starlette",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "statsmodels",
+        "version": "0.15.0",
+        "vulns": []
+      },
+      {
+        "name": "strawberry-graphql",
+        "version": "0.327.7",
+        "vulns": []
+      },
+      {
+        "name": "stripe",
+        "version": "15.6.1",
+        "vulns": []
+      },
+      {
+        "name": "structlog",
+        "version": "26.1.0",
+        "vulns": []
+      },
+      {
+        "name": "sympy",
+        "version": "1.14.0",
+        "vulns": []
+      },
+      {
+        "name": "ta",
+        "version": "0.11.0",
+        "vulns": []
+      },
+      {
+        "name": "tenacity",
+        "version": "9.1.4",
+        "vulns": []
+      },
+      {
+        "name": "tensorboard",
+        "version": "2.21.0",
+        "vulns": []
+      },
+      {
+        "name": "tensorboard-data-server",
+        "version": "0.7.2",
+        "vulns": []
+      },
+      {
+        "name": "textblob",
+        "version": "0.20.1",
+        "vulns": []
+      },
+      {
+        "name": "threadpoolctl",
+        "version": "3.7.0",
+        "vulns": []
+      },
+      {
+        "name": "tokenizers",
+        "version": "0.23.2",
+        "vulns": []
+      },
+      {
+        "name": "torch",
+        "version": "2.14.0",
+        "vulns": []
+      },
+      {
+        "name": "tqdm",
+        "version": "4.70.1",
+        "vulns": []
+      },
+      {
+        "name": "traitlets",
+        "version": "5.16.1",
+        "vulns": []
+      },
+      {
+        "name": "transformers",
+        "version": "5.17.0",
+        "vulns": []
+      },
+      {
+        "name": "triton",
+        "version": "3.8.0",
+        "vulns": []
+      },
+      {
+        "name": "truststore",
+        "version": "0.10.4",
+        "vulns": []
+      },
+      {
+        "name": "twelvedata",
+        "version": "1.4.0",
+        "vulns": []
+      },
+      {
+        "name": "typer",
+        "version": "0.27.2",
+        "vulns": []
+      },
+      {
+        "name": "typing-extensions",
+        "version": "4.16.0",
+        "vulns": []
+      },
+      {
+        "name": "typing-inspection",
+        "version": "0.4.4",
+        "vulns": []
+      },
+      {
+        "name": "tzdata",
+        "version": "2026.4",
+        "vulns": []
+      },
+      {
+        "name": "tzlocal",
+        "version": "5.4.4",
+        "vulns": []
+      },
+      {
+        "name": "urllib3",
+        "version": "2.8.0",
+        "vulns": []
+      },
+      {
+        "name": "uvicorn",
+        "version": "0.53.0",
+        "vulns": []
+      },
+      {
+        "name": "uvloop",
+        "version": "0.22.1",
+        "vulns": []
+      },
+      {
+        "name": "vadersentiment",
+        "version": "3.3.2",
+        "vulns": []
+      },
+      {
+        "name": "vine",
+        "version": "5.1.0",
+        "vulns": []
+      },
+      {
+        "name": "watchfiles",
+        "version": "1.3.0",
+        "vulns": []
+      },
+      {
+        "name": "wcwidth",
+        "version": "0.8.4",
+        "vulns": []
+      },
+      {
+        "name": "websocket-client",
+        "version": "1.9.2",
+        "vulns": []
+      },
+      {
+        "name": "websockets",
+        "version": "13.1",
+        "vulns": []
+      },
+      {
+        "name": "werkzeug",
+        "version": "3.1.8",
+        "vulns": [
+          {
+            "id": "CVE-2026-102598",
+            "fix_versions": [
+              "3.1.9"
+            ],
+            "aliases": [
+              "GHSA-g6x2-hccm-hh4m"
+            ],
+            "description": "Werkzeug's `safe_join` function allows Windows device names as filenames when they have an empty ADS marker on NTFS.  This was previously reported as https://github.com/pallets/werkzeug/security/advisories/GHSA-hgf8-39gv-g3f2, but the added filtering failed to account for the fact Windows allows special device names with an empty ADS marker, such as `NUL:`.  `send_from_directory` uses `safe_join` to safely serve files at user-specified paths under a directory. If the application is running on Windows and NTFS, and the requested path ends with a special device name, the file will be opened successfully, but reading will hang indefinitely."
+          }
+        ]
+      },
+      {
+        "name": "wheel",
+        "version": "0.48.0",
+        "vulns": []
+      },
+      {
+        "name": "wrapt",
+        "version": "2.4.1",
+        "vulns": []
+      },
+      {
+        "name": "wsproto",
+        "version": "1.3.2",
+        "vulns": []
+      },
+      {
+        "name": "xgboost",
+        "version": "3.4.1",
+        "vulns": []
+      },
+      {
+        "name": "yara-python",
+        "version": "4.5.4",
+        "vulns": []
+      },
+      {
+        "name": "yarl",
+        "version": "1.25.1",
+        "vulns": []
+      },
+      {
+        "name": "yfinance",
+        "version": "1.7.0",
+        "vulns": []
+      },
+      {
+        "name": "zipp",
+        "version": "4.1.0",
+        "vulns": []
+      },
+      {
+        "name": "zope-event",
+        "version": "6.2",
+        "vulns": []
+      },
+      {
+        "name": "zope-interface",
+        "version": "8.6",
+        "vulns": []
+      }
+    ],
+    "fixes": []
+  },
+  "raw_after": {
+    "dependencies": [
+      {
+        "name": "absl-py",
+        "version": "2.5.0",
+        "vulns": []
+      },
+      {
+        "name": "aiodns",
+        "version": "4.0.4",
+        "vulns": []
+      },
+      {
+        "name": "aiofiles",
+        "version": "25.1.0",
+        "vulns": []
+      },
+      {
+        "name": "aiohappyeyeballs",
+        "version": "2.7.1",
+        "vulns": []
+      },
+      {
+        "name": "aiohttp",
+        "version": "3.14.3",
+        "vulns": []
+      },
+      {
+        "name": "aiosignal",
+        "version": "1.4.0",
+        "vulns": []
+      },
+      {
+        "name": "aiosqlite",
+        "version": "0.22.1",
+        "vulns": []
+      },
+      {
+        "name": "alembic",
+        "version": "1.20.0",
+        "vulns": []
+      },
+      {
+        "name": "amqp",
+        "version": "5.4.0",
+        "vulns": []
+      },
+      {
+        "name": "annotated-doc",
+        "version": "0.0.5",
+        "vulns": []
+      },
+      {
+        "name": "annotated-types",
+        "version": "0.8.0",
+        "vulns": []
+      },
+      {
+        "name": "anyio",
+        "version": "4.15.1",
+        "vulns": []
+      },
+      {
+        "name": "argon2-cffi",
+        "version": "23.1.0",
+        "vulns": []
+      },
+      {
+        "name": "argon2-cffi-bindings",
+        "version": "26.1.0",
+        "vulns": []
+      },
+      {
+        "name": "asgiref",
+        "version": "3.12.1",
+        "vulns": []
+      },
+      {
+        "name": "asn1crypto",
+        "version": "1.5.1",
+        "vulns": []
+      },
+      {
+        "name": "asttokens",
+        "version": "3.0.2",
+        "vulns": []
+      },
+      {
+        "name": "asyncpg",
+        "version": "0.31.0",
+        "vulns": []
+      },
+      {
+        "name": "attrs",
+        "version": "26.1.0",
+        "vulns": []
+      },
+      {
+        "name": "base58",
+        "version": "2.1.1",
+        "vulns": []
+      },
+      {
+        "name": "bcrypt",
+        "version": "5.0.0",
+        "vulns": []
+      },
+      {
+        "name": "beautifulsoup4",
+        "version": "4.15.0",
+        "vulns": []
+      },
+      {
+        "name": "bidict",
+        "version": "0.24.1",
+        "vulns": []
+      },
+      {
+        "name": "billiard",
+        "version": "4.3.0",
+        "vulns": []
+      },
+      {
+        "name": "blinker",
+        "version": "1.9.0",
+        "vulns": []
+      },
+      {
+        "name": "brotli",
+        "version": "1.2.0",
+        "vulns": []
+      },
+      {
+        "name": "build",
+        "version": "1.6.1",
+        "vulns": []
+      },
+      {
+        "name": "cbor2",
+        "version": "5.9.0",
+        "vulns": []
+      },
+      {
+        "name": "ccxt",
+        "version": "4.5.18",
+        "vulns": []
+      },
+      {
+        "name": "celery",
+        "version": "5.6.3",
+        "vulns": []
+      },
+      {
+        "name": "certifi",
+        "version": "2026.7.22",
+        "vulns": []
+      },
+      {
+        "name": "cffi",
+        "version": "2.1.1",
+        "vulns": []
+      },
+      {
+        "name": "charset-normalizer",
+        "version": "3.5.1",
+        "vulns": []
+      },
+      {
+        "name": "chromadb",
+        "version": "1.5.9",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-311",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-f4j7-r4q5-qw2c",
+              "CVE-2026-45829"
+            ],
+            "description": "A pre-authentication, code injection vulnerability in version 1.0.0 or later of the ChromaDB Python project allows an unauthenticated attacker to run arbitrary code on the server by sending a malicious model repository and trust_remote_code set to true in the\u00a0/api/v2/tenants/{tenant}/databases/{db}/collections endpoint."
+          },
+          {
+            "id": "PYSEC-2026-311",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-f4j7-r4q5-qw2c",
+              "CVE-2026-45829"
+            ],
+            "description": "A pre-authentication, code injection vulnerability in version 1.0.0 or later of the ChromaDB Python project allows an unauthenticated attacker to run arbitrary code on the server by sending a malicious model repository and trust_remote_code set to true in the\u00a0/api/v2/tenants/{tenant}/databases/{db}/collections endpoint."
+          },
+          {
+            "id": "PYSEC-2026-3814",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-36p7-vc44-83pf",
+              "CVE-2026-45833"
+            ],
+            "description": "A code injection vulnerability in version 0.4.17 or later of the ChromaDB Python project allows an authenticated attacker to run arbitrary code on the server by sending a malicious model repository and trust_remote_code set to true in the\u00a0/api/v2/tenants/default_tenant/databases/default_database/collections/{collection_id} if they have the UPDATE_COLLECTION permission."
+          },
+          {
+            "id": "PYSEC-2026-3815",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2026-45831",
+              "GHSA-xph7-9rjv-w5fr"
+            ],
+            "description": "The SimpleRBACAuthorizationProvider authorization provider in versions 0.5.0 or later of the ChromaDB Python project evaluates whether a user holds a given permission but never checks which tenant, database, or collection that permission applies to allowing users to perform cross tenant actions."
+          },
+          {
+            "id": "PYSEC-2026-3813",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-2wm9-hf6c-p5cr",
+              "CVE-2026-45830"
+            ],
+            "description": "A lack of authorization validation in version 0.4.17 or later of the ChromaDB Python project allows any authenticated users to arbitrarily read, write, update, or delete data in any tenant's collection regardless of which tenant they belong to."
+          }
+        ]
+      },
+      {
+        "name": "circuitbreaker",
+        "version": "2.1.3",
+        "vulns": []
+      },
+      {
+        "name": "clamd",
+        "version": "1.0.2",
+        "vulns": []
+      },
+      {
+        "name": "click",
+        "version": "8.5.0",
+        "vulns": []
+      },
+      {
+        "name": "click-didyoumean",
+        "version": "0.3.1",
+        "vulns": []
+      },
+      {
+        "name": "click-plugins",
+        "version": "1.1.1.2",
+        "vulns": []
+      },
+      {
+        "name": "click-repl",
+        "version": "0.4.0",
+        "vulns": []
+      },
+      {
+        "name": "cloudpickle",
+        "version": "3.1.2",
+        "vulns": []
+      },
+      {
+        "name": "coincurve",
+        "version": "20.0.0",
+        "vulns": []
+      },
+      {
+        "name": "colorlog",
+        "version": "6.12.0",
+        "vulns": []
+      },
+      {
+        "name": "configargparse",
+        "version": "1.7.7",
+        "vulns": []
+      },
+      {
+        "name": "contourpy",
+        "version": "1.4.0",
+        "vulns": []
+      },
+      {
+        "name": "crcmod",
+        "version": "1.7",
+        "vulns": []
+      },
+      {
+        "name": "cross-web",
+        "version": "0.7.0",
+        "vulns": []
+      },
+      {
+        "name": "cryptography",
+        "version": "50.0.1",
+        "vulns": []
+      },
+      {
+        "name": "cuda-bindings",
+        "version": "13.4.2",
+        "vulns": []
+      },
+      {
+        "name": "cuda-pathfinder",
+        "version": "1.8.2",
+        "vulns": []
+      },
+      {
+        "name": "cuda-toolkit",
+        "version": "13.0.3.0",
+        "vulns": []
+      },
+      {
+        "name": "curl-cffi",
+        "version": "0.16.3",
+        "vulns": []
+      },
+      {
+        "name": "cycler",
+        "version": "0.12.1",
+        "vulns": []
+      },
+      {
+        "name": "defusedxml",
+        "version": "0.7.1",
+        "vulns": []
+      },
+      {
+        "name": "deprecated",
+        "version": "1.3.1",
+        "vulns": []
+      },
+      {
+        "name": "dnspython",
+        "version": "2.8.0",
+        "vulns": []
+      },
+      {
+        "name": "durationpy",
+        "version": "0.11",
+        "vulns": []
+      },
+      {
+        "name": "ecdsa",
+        "version": "0.19.2",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-1325",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2024-23342",
+              "GHSA-wj6h-64fc-37mp"
+            ],
+            "description": "python-ecdsa has been found to be subject to a Minerva timing attack on the P-256 curve. Using the `ecdsa.SigningKey.sign_digest()` API function and timing signatures an attacker can leak the internal nonce which may allow for private key discovery. Both ECDSA signatures, key generation, and ECDH operations are affected. ECDSA signature verification is unaffected. The python-ecdsa project considers side channel attacks out of scope for the project and there is no planned fix."
+          },
+          {
+            "id": "PYSEC-2026-1325",
+            "fix_versions": [],
+            "aliases": [
+              "CVE-2024-23342",
+              "GHSA-wj6h-64fc-37mp"
+            ],
+            "description": "python-ecdsa has been found to be subject to a Minerva timing attack on the P-256 curve. Using the `ecdsa.SigningKey.sign_digest()` API function and timing signatures an attacker can leak the internal nonce which may allow for private key discovery. Both ECDSA signatures, key generation, and ECDH operations are affected. ECDSA signature verification is unaffected. The python-ecdsa project considers side channel attacks out of scope for the project and there is no planned fix."
+          }
+        ]
+      },
+      {
+        "name": "ed25519-blake2b",
+        "version": "1.4.1",
+        "vulns": []
+      },
+      {
+        "name": "email-validator",
+        "version": "2.3.0",
+        "vulns": []
+      },
+      {
+        "name": "eventkit",
+        "version": "1.0.3",
+        "vulns": []
+      },
+      {
+        "name": "executing",
+        "version": "2.2.1",
+        "vulns": []
+      },
+      {
+        "name": "farama-notifications",
+        "version": "0.0.6",
+        "vulns": []
+      },
+      {
+        "name": "fastapi",
+        "version": "0.141.1",
+        "vulns": []
+      },
+      {
+        "name": "fastjsonschema",
+        "version": "2.22.2",
+        "vulns": []
+      },
+      {
+        "name": "feedparser",
+        "version": "6.0.14",
+        "vulns": []
+      },
+      {
+        "name": "feedparser-sgmllib",
+        "version": "2.1.0",
+        "vulns": []
+      },
+      {
+        "name": "filelock",
+        "version": "4.0.1",
+        "vulns": []
+      },
+      {
+        "name": "flask",
+        "version": "3.1.3",
+        "vulns": []
+      },
+      {
+        "name": "flask-cors",
+        "version": "6.0.5",
+        "vulns": []
+      },
+      {
+        "name": "flask-login",
+        "version": "0.6.3",
+        "vulns": []
+      },
+      {
+        "name": "flatbuffers",
+        "version": "25.12.19",
+        "vulns": []
+      },
+      {
+        "name": "fonttools",
+        "version": "4.65.0",
+        "vulns": []
+      },
+      {
+        "name": "formulaic",
+        "version": "1.2.2",
+        "vulns": []
+      },
+      {
+        "name": "frozenlist",
+        "version": "1.8.0",
+        "vulns": []
+      },
+      {
+        "name": "fsspec",
+        "version": "2026.9.0",
+        "vulns": []
+      },
+      {
+        "name": "gevent",
+        "version": "26.9.0",
+        "vulns": []
+      },
+      {
+        "name": "geventhttpclient",
+        "version": "2.3.9",
+        "vulns": []
+      },
+      {
+        "name": "googleapis-common-protos",
+        "version": "1.75.3",
+        "vulns": []
+      },
+      {
+        "name": "graphql-core",
+        "version": "3.2.12",
+        "vulns": []
+      },
+      {
+        "name": "greenlet",
+        "version": "3.5.6",
+        "vulns": []
+      },
+      {
+        "name": "grpcio",
+        "version": "1.84.0",
+        "vulns": []
+      },
+      {
+        "name": "gymnasium",
+        "version": "1.3.0",
+        "vulns": []
+      },
+      {
+        "name": "h11",
+        "version": "0.16.0",
+        "vulns": []
+      },
+      {
+        "name": "hdwallet",
+        "version": "3.6.1",
+        "vulns": []
+      },
+      {
+        "name": "hf-xet",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "hmmlearn",
+        "version": "0.3.3",
+        "vulns": []
+      },
+      {
+        "name": "httpcore",
+        "version": "1.0.9",
+        "vulns": []
+      },
+      {
+        "name": "httpcore2",
+        "version": "2.13.0",
+        "vulns": []
+      },
+      {
+        "name": "httptools",
+        "version": "0.8.0",
+        "vulns": []
+      },
+      {
+        "name": "httpx",
+        "version": "0.28.1",
+        "vulns": []
+      },
+      {
+        "name": "httpx2",
+        "version": "2.13.0",
+        "vulns": []
+      },
+      {
+        "name": "huggingface-hub",
+        "version": "1.32.0",
+        "vulns": []
+      },
+      {
+        "name": "ib-insync",
+        "version": "0.9.86",
+        "vulns": []
+      },
+      {
+        "name": "idna",
+        "version": "3.20",
+        "vulns": []
+      },
+      {
+        "name": "importlib-resources",
+        "version": "7.1.0",
+        "vulns": []
+      },
+      {
+        "name": "iniconfig",
+        "version": "2.3.0",
+        "vulns": []
+      },
+      {
+        "name": "interface-meta",
+        "version": "2.0.1",
+        "vulns": []
+      },
+      {
+        "name": "ipython",
+        "version": "9.17.1",
+        "vulns": []
+      },
+      {
+        "name": "ipython-pygments-lexers",
+        "version": "1.1.1",
+        "vulns": []
+      },
+      {
+        "name": "itsdangerous",
+        "version": "2.2.0",
+        "vulns": []
+      },
+      {
+        "name": "jaraco-classes",
+        "version": "3.4.0",
+        "vulns": []
+      },
+      {
+        "name": "jaraco-context",
+        "version": "6.1.2",
+        "vulns": []
+      },
+      {
+        "name": "jaraco-functools",
+        "version": "4.6.0",
+        "vulns": []
+      },
+      {
+        "name": "jedi",
+        "version": "0.20.0",
+        "vulns": []
+      },
+      {
+        "name": "jeepney",
+        "version": "0.9.0",
+        "vulns": []
+      },
+      {
+        "name": "jinja2",
+        "version": "3.1.6",
+        "vulns": []
+      },
+      {
+        "name": "jiter",
+        "version": "0.17.0",
+        "vulns": []
+      },
+      {
+        "name": "joblib",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "jsonschema",
+        "version": "4.26.0",
+        "vulns": []
+      },
+      {
+        "name": "jsonschema-specifications",
+        "version": "2025.9.1",
+        "vulns": []
+      },
+      {
+        "name": "jupyter-core",
+        "version": "5.9.1",
+        "vulns": []
+      },
+      {
+        "name": "keyring",
+        "version": "25.7.0",
+        "vulns": []
+      },
+      {
+        "name": "kiwisolver",
+        "version": "1.5.1",
+        "vulns": []
+      },
+      {
+        "name": "kombu",
+        "version": "5.6.2",
+        "vulns": []
+      },
+      {
+        "name": "kubernetes",
+        "version": "36.0.3",
+        "vulns": []
+      },
+      {
+        "name": "kubernetes-asyncio",
+        "version": "36.1.0",
+        "vulns": []
+      },
+      {
+        "name": "lightgbm",
+        "version": "4.7.0",
+        "vulns": []
+      },
+      {
+        "name": "limits",
+        "version": "5.8.0",
+        "vulns": []
+      },
+      {
+        "name": "llvmlite",
+        "version": "0.49.0",
+        "vulns": []
+      },
+      {
+        "name": "locust",
+        "version": "2.46.6",
+        "vulns": []
+      },
+      {
+        "name": "lxml",
+        "version": "6.1.3",
+        "vulns": []
+      },
+      {
+        "name": "lz4",
+        "version": "4.4.5",
+        "vulns": []
+      },
+      {
+        "name": "mako",
+        "version": "1.4.1",
+        "vulns": []
+      },
+      {
+        "name": "markdown",
+        "version": "3.10.3",
+        "vulns": []
+      },
+      {
+        "name": "markdown-it-py",
+        "version": "4.2.0",
+        "vulns": []
+      },
+      {
+        "name": "markupsafe",
+        "version": "3.0.3",
+        "vulns": []
+      },
+      {
+        "name": "matplotlib",
+        "version": "3.11.2",
+        "vulns": []
+      },
+      {
+        "name": "matplotlib-inline",
+        "version": "0.2.2",
+        "vulns": []
+      },
+      {
+        "name": "mdurl",
+        "version": "0.1.2",
+        "vulns": []
+      },
+      {
+        "name": "mmh3",
+        "version": "5.3.0",
+        "vulns": []
+      },
+      {
+        "name": "more-itertools",
+        "version": "11.1.0",
+        "vulns": []
+      },
+      {
+        "name": "mpmath",
+        "version": "1.3.0",
+        "vulns": []
+      },
+      {
+        "name": "msgpack",
+        "version": "1.2.2",
+        "vulns": []
+      },
+      {
+        "name": "multidict",
+        "version": "6.9.1",
+        "vulns": []
+      },
+      {
+        "name": "multitasking",
+        "version": "0.0.13",
+        "vulns": []
+      },
+      {
+        "name": "narwhals",
+        "version": "2.26.0",
+        "vulns": []
+      },
+      {
+        "name": "nbformat",
+        "version": "5.11.1",
+        "vulns": []
+      },
+      {
+        "name": "nest-asyncio",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "networkx",
+        "version": "3.6.1",
+        "vulns": []
+      },
+      {
+        "name": "nltk",
+        "version": "3.10.3",
+        "vulns": [
+          {
+            "id": "PYSEC-2026-3740",
+            "fix_versions": [],
+            "aliases": [
+              "GHSA-8mgp-746c-j5xp",
+              "CVE-2026-81726"
+            ],
+            "description": "### Summary  Several model-artifact APIs still treat caller-controlled model paths as ordinary filenames even when NLTK path security is enforced. The same outside-root paths are rejected by guarded helpers, but these public read and write flows still use raw file APIs.  ### Details  - **Vulnerability type:** File sandbox bypass - **Affected component:** `TransitionParser.train`, `TransitionParser.parse`, `AveragedPerceptron.save`, `AveragedPerceptron.load`, `PerceptronTagger.save_to_json`, `save_maxent_params` - **Affected versions:** Published `3.9.4` and current source `v3.10.0-rc2` both reproduced. - **Patched versions:** Not yet patched - **Root cause:** Model import and export helpers use built-in `open()` on caller-controlled paths instead of pathsec-aware helpers.  `TransitionParser.train()` writes outside allowed roots, `TransitionParser.parse()` reads outside allowed roots, `AveragedPerceptron` bypasses the sandbox in both directions, and adjacent read-side helpers in the same family already show the intended guarded behavior. I confirmed outside-root reads and writes while `pathsec.open()` or the guarded sibling helpers rejected the same paths.  ### PoC  **Preconditions** - The application enables `pathsec` enforcement and lets untrusted workflows choose model import or export paths.  **Steps** 1. Enable `pathsec.ENFORCE=True` and restrict allowed roots to a dedicated sandbox directory. 2. Use public model import or export APIs with paths that point outside that root. 3. Observe the same paths are rejected by negative-control guarded helpers such as `pathsec.open()`, `PerceptronTagger.load_from_json()`, or `load_maxent_params()`. 4. Observe the vulnerable APIs still read or write outside-root files successfully.  **Minimal reproducible excerpt**  ```text transition_train_exists True transition_parse_loader_read_bytes 13 averaged_load_keys ['bias'] maxent_save wrote ['alwayson.tab', 'labels.txt'] ```  ### Impact  Consumers that rely on `pathsec` for local containment can be tricked into reading or overwriting files outside approved roots through normal model persistence and loading APIs.  ### Remediation  Route all model-path file access through `nltk.pathsec.open()` or existing pathsec-aware helpers, and add regression tests that pair each vulnerable API with a negative control on the same path."
+          }
+        ]
+      },
+      {
+        "name": "numba",
+        "version": "0.67.0",
+        "vulns": []
+      },
+      {
+        "name": "numpy",
+        "version": "2.5.3",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cublas",
+        "version": "13.1.1.3",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cuda-cupti",
+        "version": "13.0.85",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cuda-nvrtc",
+        "version": "13.0.88",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cuda-runtime",
+        "version": "13.0.96",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cudnn-cu13",
+        "version": "9.24.0.43",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cufft",
+        "version": "12.0.0.61",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cufile",
+        "version": "1.15.1.6",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-curand",
+        "version": "10.4.0.35",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cusolver",
+        "version": "12.0.4.66",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cusparse",
+        "version": "12.6.3.3",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-cusparselt-cu13",
+        "version": "0.8.1",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nccl-cu13",
+        "version": "2.30.7",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nvjitlink",
+        "version": "13.4.92",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nvshmem-cu13",
+        "version": "3.4.5",
+        "vulns": []
+      },
+      {
+        "name": "nvidia-nvtx",
+        "version": "13.0.85",
+        "vulns": []
+      },
+      {
+        "name": "oauthlib",
+        "version": "4.0.0",
+        "vulns": []
+      },
+      {
+        "name": "onnxruntime",
+        "version": "1.30.0",
+        "vulns": []
+      },
+      {
+        "name": "openai",
+        "version": "3.16.2",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-api",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-exporter-otlp-proto-common",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-exporter-otlp-proto-grpc",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-exporter-otlp-proto-http",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-aiohttp-client",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-asgi",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-fastapi",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-redis",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-instrumentation-sqlalchemy",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-propagator-b3",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-proto",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-sdk",
+        "version": "1.44.0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-semantic-conventions",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "opentelemetry-util-http",
+        "version": "0.65b0",
+        "vulns": []
+      },
+      {
+        "name": "optuna",
+        "version": "5.0.0",
+        "vulns": []
+      },
+      {
+        "name": "orjson",
+        "version": "3.12.0",
+        "vulns": []
+      },
+      {
+        "name": "overrides",
+        "version": "7.7.0",
+        "vulns": []
+      },
+      {
+        "name": "packaging",
+        "version": "26.3",
+        "vulns": []
+      },
+      {
+        "name": "pandas",
+        "version": "3.0.6",
+        "vulns": []
+      },
+      {
+        "name": "parso",
+        "version": "0.8.7",
+        "vulns": []
+      },
+      {
+        "name": "passlib",
+        "version": "1.7.4",
+        "vulns": []
+      },
+      {
+        "name": "patsy",
+        "version": "1.0.3",
+        "vulns": []
+      },
+      {
+        "name": "peewee",
+        "version": "4.5.1",
+        "vulns": []
+      },
+      {
+        "name": "pexpect",
+        "version": "4.9.0",
+        "vulns": []
+      },
+      {
+        "name": "pillow",
+        "version": "12.3.0",
+        "vulns": []
+      },
+      {
+        "name": "platformdirs",
+        "version": "4.11.11",
+        "vulns": []
+      },
+      {
+        "name": "plotly",
+        "version": "7.1.0",
+        "vulns": []
+      },
+      {
+        "name": "pluggy",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "prometheus-client",
+        "version": "0.26.0",
+        "vulns": []
+      },
+      {
+        "name": "prompt-toolkit",
+        "version": "3.0.53",
+        "vulns": []
+      },
+      {
+        "name": "propcache",
+        "version": "0.5.4",
+        "vulns": []
+      },
+      {
+        "name": "protobuf",
+        "version": "7.36.2",
+        "vulns": []
+      },
+      {
+        "name": "psutil",
+        "version": "7.2.2",
+        "vulns": []
+      },
+      {
+        "name": "psycopg2-binary",
+        "version": "2.9.13",
+        "vulns": []
+      },
+      {
+        "name": "ptyprocess",
+        "version": "0.7.0",
+        "vulns": []
+      },
+      {
+        "name": "pure-eval",
+        "version": "0.2.4",
+        "vulns": []
+      },
+      {
+        "name": "pybase64",
+        "version": "1.5.0",
+        "vulns": []
+      },
+      {
+        "name": "pycares",
+        "version": "5.0.1",
+        "vulns": []
+      },
+      {
+        "name": "pycparser",
+        "version": "3.0",
+        "vulns": []
+      },
+      {
+        "name": "pycryptodome",
+        "version": "3.23.0",
+        "vulns": []
+      },
+      {
+        "name": "pydantic",
+        "version": "2.13.5",
+        "vulns": []
+      },
+      {
+        "name": "pydantic-core",
+        "version": "2.46.5",
+        "vulns": []
+      },
+      {
+        "name": "pydantic-settings",
+        "version": "2.15.0",
+        "vulns": []
+      },
+      {
+        "name": "pygments",
+        "version": "2.21.0",
+        "vulns": []
+      },
+      {
+        "name": "pyjwt",
+        "version": "2.15.1",
+        "vulns": []
+      },
+      {
+        "name": "pynacl",
+        "version": "1.6.2",
+        "vulns": []
+      },
+      {
+        "name": "pyotp",
+        "version": "2.10.0",
+        "vulns": []
+      },
+      {
+        "name": "pyparsing",
+        "version": "3.3.3",
+        "vulns": []
+      },
+      {
+        "name": "pypika",
+        "version": "0.51.1",
+        "vulns": []
+      },
+      {
+        "name": "pyproject-hooks",
+        "version": "1.3.3",
+        "vulns": []
+      },
+      {
+        "name": "pytest",
+        "version": "9.1.1",
+        "vulns": []
+      },
+      {
+        "name": "python-dateutil",
+        "version": "2.9.0.post0",
+        "vulns": []
+      },
+      {
+        "name": "python-dotenv",
+        "version": "1.2.3",
+        "vulns": []
+      },
+      {
+        "name": "python-engineio",
+        "version": "4.14.0",
+        "vulns": []
+      },
+      {
+        "name": "python-http-client",
+        "version": "3.3.7",
+        "vulns": []
+      },
+      {
+        "name": "python-multipart",
+        "version": "0.0.32",
+        "vulns": []
+      },
+      {
+        "name": "python-socketio",
+        "version": "5.17.0",
+        "vulns": []
+      },
+      {
+        "name": "python-telegram-bot",
+        "version": "22.8",
+        "vulns": []
+      },
+      {
+        "name": "pytimeparse",
+        "version": "1.1.8",
+        "vulns": []
+      },
+      {
+        "name": "pytz",
+        "version": "2026.3.post1",
+        "vulns": []
+      },
+      {
+        "name": "pyyaml",
+        "version": "6.0.3",
+        "vulns": []
+      },
+      {
+        "name": "pyzmq",
+        "version": "27.2.0",
+        "vulns": []
+      },
+      {
+        "name": "quickfix",
+        "version": "1.15.1",
+        "vulns": []
+      },
+      {
+        "name": "redis",
+        "version": "6.4.0",
+        "vulns": []
+      },
+      {
+        "name": "referencing",
+        "version": "0.37.0",
+        "vulns": []
+      },
+      {
+        "name": "regex",
+        "version": "2026.9.10",
+        "vulns": []
+      },
+      {
+        "name": "reportlab",
+        "version": "5.0.1",
+        "vulns": []
+      },
+      {
+        "name": "requests",
+        "version": "2.34.2",
+        "vulns": []
+      },
+      {
+        "name": "requests-oauthlib",
+        "version": "2.0.0",
+        "vulns": []
+      },
+      {
+        "name": "rich",
+        "version": "15.0.0",
+        "vulns": []
+      },
+      {
+        "name": "rpds-py",
+        "version": "2026.6.3",
+        "vulns": []
+      },
+      {
+        "name": "safetensors",
+        "version": "0.8.0",
+        "vulns": []
+      },
+      {
+        "name": "scikit-learn",
+        "version": "1.9.1",
+        "vulns": []
+      },
+      {
+        "name": "scipy",
+        "version": "1.18.1",
+        "vulns": []
+      },
+      {
+        "name": "seaborn",
+        "version": "0.13.2",
+        "vulns": []
+      },
+      {
+        "name": "secretstorage",
+        "version": "3.5.0",
+        "vulns": []
+      },
+      {
+        "name": "sendgrid",
+        "version": "6.12.5",
+        "vulns": []
+      },
+      {
+        "name": "sentence-transformers",
+        "version": "5.7.0",
+        "vulns": []
+      },
+      {
+        "name": "sentry-sdk",
+        "version": "2.69.2",
+        "vulns": []
+      },
+      {
+        "name": "shap",
+        "version": "0.52.0",
+        "vulns": []
+      },
+      {
+        "name": "shellingham",
+        "version": "1.5.4",
+        "vulns": []
+      },
+      {
+        "name": "simple-websocket",
+        "version": "1.1.0",
+        "vulns": []
+      },
+      {
+        "name": "simplefix",
+        "version": "1.0.17",
+        "vulns": []
+      },
+      {
+        "name": "six",
+        "version": "1.17.0",
+        "vulns": []
+      },
+      {
+        "name": "slicer",
+        "version": "0.0.8",
+        "vulns": []
+      },
+      {
+        "name": "slowapi",
+        "version": "0.1.10",
+        "vulns": []
+      },
+      {
+        "name": "sniffio",
+        "version": "1.3.1",
+        "vulns": []
+      },
+      {
+        "name": "soupsieve",
+        "version": "2.9.2",
+        "vulns": []
+      },
+      {
+        "name": "sqlalchemy",
+        "version": "2.0.54",
+        "vulns": []
+      },
+      {
+        "name": "stable-baselines3",
+        "version": "2.9.0",
+        "vulns": []
+      },
+      {
+        "name": "stack-data",
+        "version": "0.6.3",
+        "vulns": []
+      },
+      {
+        "name": "starlette",
+        "version": "1.6.0",
+        "vulns": []
+      },
+      {
+        "name": "statsmodels",
+        "version": "0.15.0",
+        "vulns": []
+      },
+      {
+        "name": "strawberry-graphql",
+        "version": "0.327.7",
+        "vulns": []
+      },
+      {
+        "name": "stripe",
+        "version": "15.6.1",
+        "vulns": []
+      },
+      {
+        "name": "structlog",
+        "version": "26.1.0",
+        "vulns": []
+      },
+      {
+        "name": "sympy",
+        "version": "1.14.0",
+        "vulns": []
+      },
+      {
+        "name": "ta",
+        "version": "0.11.0",
+        "vulns": []
+      },
+      {
+        "name": "tenacity",
+        "version": "9.1.4",
+        "vulns": []
+      },
+      {
+        "name": "tensorboard",
+        "version": "2.21.0",
+        "vulns": []
+      },
+      {
+        "name": "tensorboard-data-server",
+        "version": "0.7.2",
+        "vulns": []
+      },
+      {
+        "name": "textblob",
+        "version": "0.20.1",
+        "vulns": []
+      },
+      {
+        "name": "threadpoolctl",
+        "version": "3.7.0",
+        "vulns": []
+      },
+      {
+        "name": "tokenizers",
+        "version": "0.23.2",
+        "vulns": []
+      },
+      {
+        "name": "torch",
+        "version": "2.14.0",
+        "vulns": []
+      },
+      {
+        "name": "tqdm",
+        "version": "4.70.1",
+        "vulns": []
+      },
+      {
+        "name": "traitlets",
+        "version": "5.16.1",
+        "vulns": []
+      },
+      {
+        "name": "transformers",
+        "version": "5.17.0",
+        "vulns": []
+      },
+      {
+        "name": "triton",
+        "version": "3.8.0",
+        "vulns": []
+      },
+      {
+        "name": "truststore",
+        "version": "0.10.4",
+        "vulns": []
+      },
+      {
+        "name": "twelvedata",
+        "version": "1.4.0",
+        "vulns": []
+      },
+      {
+        "name": "typer",
+        "version": "0.27.2",
+        "vulns": []
+      },
+      {
+        "name": "typing-extensions",
+        "version": "4.16.0",
+        "vulns": []
+      },
+      {
+        "name": "typing-inspection",
+        "version": "0.4.4",
+        "vulns": []
+      },
+      {
+        "name": "tzdata",
+        "version": "2026.4",
+        "vulns": []
+      },
+      {
+        "name": "tzlocal",
+        "version": "5.4.4",
+        "vulns": []
+      },
+      {
+        "name": "urllib3",
+        "version": "2.8.0",
+        "vulns": []
+      },
+      {
+        "name": "uvicorn",
+        "version": "0.53.0",
+        "vulns": []
+      },
+      {
+        "name": "uvloop",
+        "version": "0.22.1",
+        "vulns": []
+      },
+      {
+        "name": "vadersentiment",
+        "version": "3.3.2",
+        "vulns": []
+      },
+      {
+        "name": "vine",
+        "version": "5.1.0",
+        "vulns": []
+      },
+      {
+        "name": "watchfiles",
+        "version": "1.3.0",
+        "vulns": []
+      },
+      {
+        "name": "wcwidth",
+        "version": "0.8.4",
+        "vulns": []
+      },
+      {
+        "name": "websocket-client",
+        "version": "1.9.2",
+        "vulns": []
+      },
+      {
+        "name": "websockets",
+        "version": "13.1",
+        "vulns": []
+      },
+      {
+        "name": "werkzeug",
+        "version": "3.1.9",
+        "vulns": []
+      },
+      {
+        "name": "wheel",
+        "version": "0.48.0",
+        "vulns": []
+      },
+      {
+        "name": "wrapt",
+        "version": "2.4.1",
+        "vulns": []
+      },
+      {
+        "name": "wsproto",
+        "version": "1.3.2",
+        "vulns": []
+      },
+      {
+        "name": "xgboost",
+        "version": "3.4.1",
+        "vulns": []
+      },
+      {
+        "name": "yara-python",
+        "version": "4.5.4",
+        "vulns": []
+      },
+      {
+        "name": "yarl",
+        "version": "1.25.1",
+        "vulns": []
+      },
+      {
+        "name": "yfinance",
+        "version": "1.7.0",
+        "vulns": []
+      },
+      {
+        "name": "zipp",
+        "version": "4.1.0",
+        "vulns": []
+      },
+      {
+        "name": "zope-event",
+        "version": "6.2",
+        "vulns": []
+      },
+      {
+        "name": "zope-interface",
+        "version": "8.6",
+        "vulns": []
+      }
+    ],
+    "fixes": []
+  },
+  "audited_lock_sha256_before_provenance_comment": "94357043d6ae5c5a59ef75bb8d813c628c5c41603ff7ce90628f30f5dafc1235",
+  "post_audit_change": "provenance comment only; every audited name/version matches the final lock"
+}

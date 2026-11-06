@@ -181,7 +181,11 @@ def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenP
         jti = payload.get("jti")
         if jti:
             try:
-                from auth.service import TokenRevocationUnavailable, is_access_token_revoked
+                from auth.service import (
+                    AUTH_STORE_UNAVAILABLE_DETAIL,
+                    TokenRevocationUnavailable,
+                    is_access_token_revoked,
+                )
 
                 if is_access_token_revoked(jti):
                     raise HTTPException(
@@ -193,7 +197,7 @@ def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenP
                 logger.error("Token revocation status unavailable; rejecting request: %s", exc)
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Authentication service temporarily unavailable",
+                    detail=AUTH_STORE_UNAVAILABLE_DETAIL,
                 ) from exc
             except HTTPException:
                 raise

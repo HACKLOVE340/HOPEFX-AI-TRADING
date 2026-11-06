@@ -39,7 +39,7 @@ type StrengthTier = (typeof STRENGTH_ORDER)[number];
 type Direction    = 'buy' | 'sell' | 'hold';
 
 const STRENGTH_COLOR: Record<StrengthTier, string> = {
-  very_strong: 'var(--gain)', strong: 'var(--gain)', moderate: 'var(--warn)', weak: '#fb923c', very_weak: 'var(--loss)',
+  very_strong: 'var(--gain)', strong: 'var(--gain)', moderate: 'var(--warn)', weak: 'var(--degraded)', very_weak: 'var(--loss)',
 };
 const DIR_COLOR: Record<Direction, string> = { buy: 'var(--gain)', sell: 'var(--loss)', hold: 'var(--text-dim)' };
 

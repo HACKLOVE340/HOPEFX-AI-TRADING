@@ -284,9 +284,10 @@ class TestUpdateSymlink:
         symlink = registry._path.parent / "current.pkl"
         assert symlink.exists() or symlink.is_symlink()
 
-    def test_symlink_handles_os_error(self, registry, artifact):
+    def test_symlink_failure_is_not_reported_as_success(self, registry, artifact):
         with patch("pathlib.Path.symlink_to", side_effect=OSError("no symlinks")):
-            registry._update_symlink(artifact)  # must not raise
+            with pytest.raises(RuntimeError, match="serving symlink update failed"):
+                registry._update_symlink(artifact)
 
     def test_symlink_replaces_existing(self, registry, artifact, tmp_path):
         # Create a second artifact

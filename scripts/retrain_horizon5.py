@@ -81,6 +81,7 @@ Environment variables
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import logging
@@ -253,6 +254,11 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--source-sha256",
+        default=None,
+        help="Expected SHA-256 from the approved-source manifest; mismatch refuses training.",
+    )
+    parser.add_argument(
         "--verify-only",
         action="store_true",
         help=(
@@ -303,6 +309,24 @@ def _require_cached_csv(args: argparse.Namespace) -> None:
             path,
         )
         sys.exit(1)
+    expected_digest = getattr(args, "source_sha256", None)
+    if expected_digest is not None:
+        if not isinstance(expected_digest, str) or len(expected_digest) != 64:
+            logger.error("Expected source SHA-256 must be 64 hexadecimal characters")
+            sys.exit(1)
+        try:
+            int(expected_digest, 16)
+        except ValueError:
+            logger.error("Expected source SHA-256 must be hexadecimal")
+            sys.exit(1)
+        digest_builder = hashlib.sha256()
+        with path.open("rb") as source_file:
+            for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                digest_builder.update(chunk)
+        digest = digest_builder.hexdigest()
+        if digest.lower() != expected_digest.lower():
+            logger.error("Approved source SHA-256 mismatch for %s", path)
+            sys.exit(1)
 
 
 def require_fresh_training_data(args: argparse.Namespace) -> None:
@@ -508,6 +532,7 @@ def write_horizon_meta(args: argparse.Namespace, report: dict) -> None:
         "years": args.years,
         "oos_years": args.oos_years,
         "symbol": args.symbol,
+        "source_sha256": getattr(args, "source_sha256", None),
         "macro_features": not args.no_macro,
         "stacking": args.stacking,
         "trained_at": now_iso,
@@ -573,10 +598,20 @@ def write_horizon_meta(args: argparse.Namespace, report: dict) -> None:
 
     update: dict = {
         "horizon": args.horizon,
+        "symbol": args.symbol,
         "feature_count": meta["feature_count"],
         "validated_at": now_iso,
         "note": meta["note"],
     }
+    if meta["source_sha256"] is not None:
+        update["source_sha256"] = meta["source_sha256"].lower()
+    artifact_path = out_dir / "advanced_oos.pkl"
+    if artifact_path.is_file():
+        artifact_digest = hashlib.sha256()
+        with artifact_path.open("rb") as artifact_file:
+            for chunk in iter(lambda: artifact_file.read(1024 * 1024), b""):
+                artifact_digest.update(chunk)
+        update["artifact_sha256"] = artifact_digest.hexdigest()
     # Only overwrite OOS metrics when the new run actually produced them.
     # Smoke/CI runs with tiny datasets produce an empty OOS set (n=0), which
     # would otherwise clobber the real production values with null.

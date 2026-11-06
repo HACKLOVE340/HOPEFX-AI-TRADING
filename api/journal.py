@@ -85,19 +85,30 @@ TRADE_TAGS = [
 
 
 class JournalEntry(BaseModel):
-    trade_id: str
-    symbol: str
-    side: str
-    entry_price: float
+    """One journal entry: a trade snapshot, and the note written about it.
+
+    Every trade field is optional because this table also holds notes that were
+    never attached to a trade — `trade_id` is nullable by design — and because
+    the columns were added to the table after it had been storing notes (F-49).
+    A field that was never recorded reads as ``None`` here rather than as a zero
+    or a default that would look like a measurement: the frontend renders an
+    absent value as an em dash, and `followed_rules` distinguishes "did not
+    record a self-assessment" from "recorded that the rules were followed".
+    """
+
+    trade_id: str | None = None
+    symbol: str | None = None
+    side: str | None = None
+    entry_price: float | None = None
     exit_price: float | None = None
-    size: float
+    size: float | None = None
     pnl: float | None = None
-    opened_at: str
+    opened_at: str | None = None
     closed_at: str | None = None
     notes: str = ""
     tags: list[str] = Field(default_factory=list)
     emotion: str | None = None
-    followed_rules: bool = True
+    followed_rules: bool | None = None
     rule_deviation: str | None = None
     screenshot_url: AnyHttpUrl | None = None
     created_at: str = Field(
@@ -145,14 +156,48 @@ import json as _json
 
 
 def _row_to_dict(row) -> dict:
-    """Convert a DB row to a plain dict, deserialising JSON tags."""
-    d = dict(row._mapping)
-    if isinstance(d.get("tags"), str):
+    """Convert a DB row to the shape `JournalEntry` describes.
+
+    Three conversions, each of which was a defect on its own: the timestamp
+    columns come back from the driver as `datetime` objects while the model
+    declares strings, `tags` is JSON text, and NULL is not an empty list.
+    """
+    # A row from the driver and a plain mapping carry the same information, and
+    # this adapter is the only place that knows the difference. `_row_to_dict`
+    # is also the seam a test uses to hand it a stored row without a database,
+    # which is how the F-49 read path is asserted in isolation.
+    mapping = getattr(row, "_mapping", None)
+    d = dict(mapping if mapping is not None else row)
+    for key, value in list(d.items()):
+        if isinstance(value, datetime):
+            d[key] = value.isoformat()
+    tags = d.get("tags")
+    if isinstance(tags, str):
         try:
-            d["tags"] = _json.loads(d["tags"])
-        except Exception:
+            d["tags"] = _json.loads(tags)
+        except ValueError:
             d["tags"] = []
+    elif tags is None:
+        d["tags"] = []
     return d
+
+
+def _as_timestamp(value: str | None, field: str) -> datetime | None:
+    """Parse a caller-supplied ISO timestamp, refusing rather than guessing.
+
+    The columns are DateTime, so passing the string straight through would rely
+    on SQLite's loose typing and would fail on Postgres.
+    """
+    if value is None or value == "":
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field} must be an ISO-8601 timestamp; got {value!r}",
+        ) from exc
+    return parsed
 
 
 from sqlalchemy import text as _text
@@ -209,36 +254,64 @@ async def create_entry(
         raise HTTPException(status_code=503, detail="Database unavailable")
     try:
         now = datetime.now(UTC)
-        if not entry.trade_id:
-            entry.trade_id = str(uuid.uuid4())
+        supplied_trade_id = (entry.trade_id or "").strip()
+        if supplied_trade_id:
+            # A journal entry may point at a ledger row. If the caller names one,
+            # it has to exist: the previous behaviour let the foreign key raise,
+            # which surfaced a raw IntegrityError as a generic 500 instead of
+            # saying "no such trade". `trades` being empty is not this route's
+            # defect to hide — it is the honest answer.
+            exists = db.execute(
+                _text("SELECT 1 FROM trades WHERE trade_id = :tid"),
+                {"tid": supplied_trade_id},
+            ).fetchone()
+            if exists is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=(
+                        f"no trade {supplied_trade_id!r} is recorded, so a journal entry cannot "
+                        "refer to it; omit trade_id to write a standalone note, or record the "
+                        "trade first"
+                    ),
+                )
+        entry.trade_id = supplied_trade_id or str(uuid.uuid4())
         entry.created_at = now.isoformat()
         entry.updated_at = now.isoformat()
-        tags_json = _json.dumps(entry.tags or [])
         db.execute(
             _text(
                 "INSERT INTO trade_journal "
-                "(user_id, trade_id, title, notes, tags, emotion, rating, "
-                "setup_quality, lessons_learned, screenshot_url, created_at, updated_at) "
-                "VALUES (:uid, :trade_id, :title, :notes, :tags, :emotion, :rating, "
-                ":setup_quality, :lessons_learned, :screenshot_url, :created_at, :updated_at)"
+                "(user_id, trade_id, notes, tags, emotion, lessons_learned, screenshot_url, "
+                "symbol, side, entry_price, exit_price, size, pnl, opened_at, closed_at, "
+                "followed_rules, created_at, updated_at) "
+                "VALUES (:uid, :trade_id, :notes, :tags, :emotion, :lessons_learned, "
+                ":screenshot_url, :symbol, :side, :entry_price, :exit_price, :size, :pnl, "
+                ":opened_at, :closed_at, :followed_rules, :created_at, :updated_at)"
             ),
             {
                 "uid": user.sub,
                 "trade_id": entry.trade_id,
-                "title": None,
                 "notes": entry.notes,
-                "tags": tags_json,
+                "tags": _json.dumps(entry.tags or []),
                 "emotion": entry.emotion,
-                "rating": None,
-                "setup_quality": None,
                 "lessons_learned": entry.rule_deviation,
-                "screenshot_url": entry.screenshot_url,
+                "screenshot_url": str(entry.screenshot_url) if entry.screenshot_url else None,
+                "symbol": entry.symbol,
+                "side": entry.side,
+                "entry_price": entry.entry_price,
+                "exit_price": entry.exit_price,
+                "size": entry.size,
+                "pnl": entry.pnl,
+                "opened_at": _as_timestamp(entry.opened_at, "opened_at"),
+                "closed_at": _as_timestamp(entry.closed_at, "closed_at"),
+                "followed_rules": entry.followed_rules,
                 "created_at": now,
                 "updated_at": now,
             },
         )
         db.commit()
         return entry
+    except HTTPException:
+        raise
     except Exception as exc:
         db.rollback()
         logger.error("create_entry error: %s", exc)
@@ -295,7 +368,18 @@ async def update_entry(
         if "rule_deviation" in data:
             updates["lessons_learned"] = data["rule_deviation"]
         if "screenshot_url" in data:
-            updates["screenshot_url"] = data["screenshot_url"]
+            updates["screenshot_url"] = str(data["screenshot_url"])
+        # `JournalUpdate` declared these three and the handler silently dropped
+        # them: a caller closing a trade got a 200 and no change. A field the
+        # model accepts is either stored or refused.
+        if "exit_price" in data:
+            updates["exit_price"] = data["exit_price"]
+        if "pnl" in data:
+            updates["pnl"] = data["pnl"]
+        if "followed_rules" in data:
+            updates["followed_rules"] = data["followed_rules"]
+        if "closed_at" in data:
+            updates["closed_at"] = _as_timestamp(data["closed_at"], "closed_at")
         set_clause = ", ".join(f"{k} = :{k}" for k in updates)
         updates["trade_id"] = trade_id
         db.execute(
@@ -322,15 +406,12 @@ async def update_entry(
 async def get_stats(user: TokenPayload = Depends(get_current_user)) -> JournalStats:
     db = _get_db()
     if db is None:
-        return JournalStats(
-            total_trades=0,
-            win_rate=0,
-            avg_pnl=0,
-            best_trade_pnl=0,
-            worst_trade_pnl=0,
-            by_tag=[],
-            by_emotion=[],
-            rule_deviation_count=0,
+        # Not a zero: the same doctrine the alerting and performance surfaces
+        # follow — "the store could not be read" and "the store is empty" are
+        # different facts, and only the second is a measurement.
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable; these statistics are not measured here",
         )
     try:
         # Join trade_journal with trades to get PnL
@@ -346,6 +427,8 @@ async def get_stats(user: TokenPayload = Depends(get_current_user)) -> JournalSt
         entries = [_row_to_dict(r) for r in rows]
         closed = [e for e in entries if e.get("realized_pnl") is not None]
         if not closed:
+            # Readable and genuinely empty — this one *is* a measurement, and it
+            # stays a zero with empty groupings.
             return JournalStats(
                 total_trades=0,
                 win_rate=0,

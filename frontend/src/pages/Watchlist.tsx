@@ -259,7 +259,7 @@ const WatchlistPage: React.FC = () => {
     {
       key: 'mid', header: 'Mid', align: 'right',
       sortValue: (r) => r.mid,
-      render: (r) => <span className="font-semibold text-slate-50">{formatPrice(r.symbol, r.mid)}</span>,
+      render: (r) => <span className="font-semibold text-strong">{formatPrice(r.symbol, r.mid)}</span>,
     },
     {
       key: 'change', header: '24h', align: 'right',

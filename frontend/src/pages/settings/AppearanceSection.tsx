@@ -109,7 +109,7 @@ const AppearanceSection: React.FC = () => {
               style={{
                 flex: 1, padding: '14px 8px', borderRadius: 10, cursor: 'pointer',
                 border: `2px solid ${form.theme === t ? 'var(--link)' : 'var(--border-strong)'}`,
-                background: form.theme === t ? '#0c1a2e' : 'var(--surface)',
+                background: form.theme === t ? 'var(--raised)' : 'var(--surface)',
                 color: form.theme === t ? 'var(--link)' : 'var(--text-muted)',
                 fontSize: 'var(--fs-body)', fontWeight: 600, transition: 'all 0.15s',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-6)',
@@ -153,7 +153,7 @@ const AppearanceSection: React.FC = () => {
                   style={{
                     flex: '1 1 140px', padding: '12px 10px', borderRadius: 10, cursor: 'pointer',
                     border: `2px solid ${selected ? 'var(--link)' : 'var(--border)'}`,
-                    background: selected ? 'var(--surface-raised)' : 'var(--surface)',
+                    background: selected ? 'var(--raised)' : 'var(--surface)',
                     color: selected ? 'var(--link)' : 'var(--text-muted)',
                     fontSize: 'var(--fs-body)', fontWeight: 600, transition: 'border-color .15s, color .15s',
                     display: 'grid', gap: 'var(--space-4)', textAlign: 'left',

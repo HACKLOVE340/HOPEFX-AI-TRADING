@@ -23,6 +23,7 @@ import { NAV_ITEMS, NAV_GROUPS, visibleHubs, topLevelItems } from './navConfig';
 import { hubEnabled } from '../../hub/flag';
 import type { NavItem } from './navConfig';
 import { authApi, notificationsApi } from '../../hooks/useApi';
+import BuildStamp from '../system/BuildStamp';
 import type { Plan } from '../../lib/subscription';
 import { SIDEBAR_LANE, releaseLane, reserveLane } from '../../hub/floatingLanes';
 
@@ -30,9 +31,9 @@ import { SIDEBAR_LANE, releaseLane, reserveLane } from '../../hub/floatingLanes'
 const WsDot: React.FC = () => {
   const status = useStore(selectWsStatus);
   const color =
-    status === 'connected'  ? '#22c55e' :
-    status === 'connecting' ? '#fbbf24' :
-    status === 'error'      ? '#f87171' : '#475569';
+    status === 'connected'  ? 'var(--gain)' :
+    status === 'connecting' ? 'var(--warn)' :
+    status === 'error'      ? 'var(--loss)' : 'var(--text-dim)';
   return (
     <span
       title={`WebSocket: ${status}`}
@@ -52,7 +53,7 @@ const PlanBadge: React.FC<{ plan: Plan; role: string }> = ({ plan, role }) => {
     return (
       <span style={{
         fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-        background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f',
+        background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)',
         textTransform: 'uppercase', letterSpacing: '0.05em',
       }}>
         ADMIN
@@ -63,7 +64,10 @@ const PlanBadge: React.FC<{ plan: Plan; role: string }> = ({ plan, role }) => {
   return (
     <span style={{
       fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px', borderRadius: 4,
-      background: `${color}18`, color, border: `1px solid ${color}40`,
+      // F-123: same hex-alpha surgery as the academy chip; color-mix keeps the
+      // ground and the border when the plan colour is a token.
+      background: `color-mix(in srgb, ${color} 10%, var(--surface))`, color,
+      border: `1px solid color-mix(in srgb, ${color} 35%, var(--surface))`,
       textTransform: 'uppercase', letterSpacing: '0.05em',
     }}>
       {PLAN_LABELS[plan]}
@@ -128,9 +132,9 @@ const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
 
   const isLive = mode === 'live';
   const label = isLive ? 'LIVE' : 'PAPER';
-  const bg    = isLive ? 'rgba(34,197,94,0.12)'  : 'rgba(251,191,36,0.12)';
-  const color = isLive ? '#22c55e'                : '#fbbf24';
-  const border = isLive ? 'rgba(34,197,94,0.35)' : 'rgba(251,191,36,0.35)';
+  const bg    = isLive ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))'  : 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
+  const color = isLive ? 'var(--gain)'                : 'var(--warn)';
+  const border = isLive ? 'rgb(var(--gain-rgb) / 0.35)' : 'rgb(var(--warn-rgb) / 0.35)';
 
   if (collapsed) {
     return (
@@ -271,7 +275,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
         {item.path === '/notifications' && unreadCount > 0 && (
           <span style={{
             minWidth: 16, height: 16, borderRadius: 8,
-            background: 'var(--loss)', color: '#fff',
+            background: 'var(--loss)', color: 'var(--on-danger)',
             fontSize: 'var(--fs-micro)', fontWeight: 800, lineHeight: '16px',
             textAlign: 'center', padding: '0 4px', flexShrink: 0,
           }}>
@@ -520,7 +524,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
     <aside ref={asideRef} style={{
       width: collapsed ? 60 : 224,
       background: 'var(--surface, var(--raised))',
-      borderRight: '1px solid var(--border, var(--border-strong))',
+      borderRight: '1px solid var(--border)',
       display: 'flex', flexDirection: 'column', flexShrink: 0,
       transition: 'width 0.2s ease', overflow: 'hidden',
       height: '100%',
@@ -529,7 +533,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
       {/* Logo / header */}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 14px', borderBottom: '1px solid var(--border, var(--border-strong))',
+        padding: '0 14px', borderBottom: '1px solid var(--border)',
         minHeight: 56, flexShrink: 0,
         paddingTop: 'env(safe-area-inset-top, 0px)',
       }}>
@@ -581,7 +585,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         <style>{`
           .hopefx-pin { opacity: 0; transition: opacity 0.12s, color 0.12s; }
           .hopefx-navrow:hover .hopefx-pin { opacity: 0.7; }
-          .hopefx-pin:hover { opacity: 1 !important; color: #fbbf24 !important; }
+          .hopefx-pin:hover { opacity: 1 !important; color: var(--warn) !important; }
           .hopefx-pin.pinned { opacity: 1; }
         `}</style>
 
@@ -711,7 +715,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
 
       {/* Footer */}
       <div style={{
-        borderTop: '1px solid var(--border, var(--border-strong))',
+        borderTop: '1px solid var(--border)',
         padding: collapsed ? '10px 0' : '12px 14px',
         display: 'flex',
         flexDirection: 'column',
@@ -796,6 +800,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                 <LogIn size={13} strokeWidth={2} aria-hidden />
               </button>
             )}
+            <div style={{ paddingBottom: 4 }}>
+              <BuildStamp />
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'center' }}>
                 <NavLink to="/" onClick={onNavigate} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}>

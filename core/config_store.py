@@ -34,53 +34,12 @@ import os
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any, Protocol, cast
-
-from redis_url import inject_redis_password, redis_url_with_password
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 _REDIS_KEY_PREFIX = "hopefx:config:"
 _REDIS_PUBSUB_CHANNEL = "hopefx:config:changed"
-
-
-class _RedisClient(Protocol):
-    """Redis operations used by the configuration store."""
-
-    def get(self, name: str) -> str | None: ...
-
-    def set(self, name: str, value: str) -> bool | None: ...
-
-    def publish(self, channel: str, message: str) -> int: ...
-
-    def delete(self, *names: str) -> int: ...
-
-
-class _RedisModule(Protocol):
-    """Minimal Redis module surface needed to construct the optional client."""
-
-    def from_url(
-        self,
-        url: str,
-        *,
-        decode_responses: bool,
-        socket_timeout: int,
-        socket_connect_timeout: int,
-    ) -> _RedisClient: ...
-
-
-class _DatabaseSession(Protocol):
-    """Database session methods used by the config store."""
-
-    def add(self, instance: object) -> None: ...
-
-    def query(self, *entities: object) -> Any: ...
-
-    def commit(self) -> None: ...
-
-    def rollback(self) -> None: ...
-
-    def close(self) -> None: ...
 
 
 class ConfigStore:
@@ -97,7 +56,7 @@ class ConfigStore:
 
     # ── Redis helpers ─────────────────────────────────────────────────────────
 
-    def _redis(self) -> _RedisClient | None:
+    def _redis(self):
         """
         Return a synchronous Redis client, or None if unavailable.
 
@@ -108,17 +67,25 @@ class ConfigStore:
         try:
             import redis as _redis
 
-            redis_module = cast(_RedisModule, _redis)
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. With none configured there is no cache to
+            # build, and this store is explicitly allowed to fall back to the DB.
+            url = redis_url_for_clients()
+            if not url:
+                logger.debug("ConfigStore: REDIS_URL is not configured — using the DB path")
+                return None
             password = os.getenv("REDIS_PASSWORD", "") or None
 
             # Inject password into URL when not already embedded.
             # Shared helper: the inline version raised ValueError on an empty or
             # schemeless REDIS_URL instead of degrading.
+            from cache.redis_client import inject_redis_password
+
             url = inject_redis_password(url, password)
 
-            return redis_module.from_url(
-                redis_url_with_password(url),
+            return _redis.from_url(
+                url,
                 decode_responses=True,
                 socket_timeout=2,
                 socket_connect_timeout=2,
@@ -132,14 +99,13 @@ class ConfigStore:
 
     # ── DB helpers ────────────────────────────────────────────────────────────
 
-    def _db_session(self) -> _DatabaseSession | None:
+    def _db_session(self):
         """Return a SQLAlchemy session, or None if DB unavailable."""
         try:
             from core.app_state import app_state
 
-            session_factory = app_state.db_session_factory
-            if session_factory is not None:
-                return cast(_DatabaseSession, session_factory())  # pylint: disable=not-callable
+            if app_state and app_state.db_session_factory:
+                return app_state.db_session_factory()  # pylint: disable=not-callable
         except Exception as _exc:
             logger.debug("Suppressed exception: %s", _exc)
         return None

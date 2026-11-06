@@ -78,9 +78,9 @@ const fmtPrice = (n: number): string =>
   Number.isFinite(n) ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 
 function confidenceColor(c: number): string {
-  if (c >= 0.7) return '#4ade80';
-  if (c >= 0.5) return '#facc15';
-  return '#f87171';
+  if (c >= 0.7) return 'var(--gain)';
+  if (c >= 0.5) return 'var(--warn)';
+  return 'var(--loss)';
 }
 
 function riskReward(entry: number, target: number, stop: number): string {
@@ -102,7 +102,11 @@ interface PatternCardProps {
 const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) => {
   const bullish = pattern.direction === 'bullish';
   const neutral = pattern.direction === 'neutral';
-  const dirColor = neutral ? '#94a3b8' : bullish ? '#4ade80' : '#f87171';
+  // F-110: this was a ternary of literals — 'var(--gain)' / 'var(--loss)' — which is why
+  // neither the sweep nor its gate could see it: the hex is not the value of a
+  // `color` key, it is one branch of an expression. It is an ink ON A SOLID FILL
+  // (`background` below), so it takes the fill's own on-colour.
+  const dirInk = neutral ? 'var(--text-muted)' : bullish ? 'var(--on-gain)' : 'var(--on-danger)';
   const barColor = confidenceColor(pattern.confidence);
   const pct = Math.round(pattern.confidence * 100);
 
@@ -116,8 +120,8 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 8px', borderRadius: 20,
           background: neutral ? 'var(--raised)' : bullish ? 'var(--gain)' : 'var(--loss)',
-          color: dirColor,
-          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? '#166534' : 'var(--loss)'}`,
+          color: dirInk,
+          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? 'var(--gain)' : 'var(--loss)'}`,
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
         }}>
@@ -175,8 +179,11 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
           style={{
             width: '100%', padding: '8px 0', borderRadius: 7, cursor: 'pointer', fontWeight: 700,
             fontSize: 'var(--fs-body)', fontFamily: 'inherit',
-            background: bullish ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)',
-            border: `1px solid ${bullish ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)'}`,
+            // F-105's measured rule, in the ternary form: a texture of the hue under
+            // its own ink cannot clear the floor at any alpha, so the ground is the
+            // neutral panel and the hue is carried by the ink and the edge.
+            background: 'var(--raised)',
+            border: `1px solid ${bullish ? 'var(--gain)' : 'var(--loss)'}`,
             color: bullish ? 'var(--gain)' : 'var(--loss)',
           }}
         >
@@ -380,7 +387,7 @@ const PatternDetector: React.FC = () => {
               <span style={{ marginBottom: 'var(--space-12)' }}><TrendingDown size={32} aria-hidden /></span>
               <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
-                <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
+                <strong style={{ color: 'var(--warn)' }}>{data.symbol}</strong> / {timeframe}
                 {typeof data.bars === 'number' ? ` — only ${data.bars} bar${data.bars === 1 ? '' : 's'}` : ''}.
               </p>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
@@ -461,11 +468,11 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: '#fff' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid var(--info)', color: 'var(--accent-ink)' },
 
   scanBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600,
+    color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
   scanBtnDisabled: { opacity: 0.6, cursor: 'not-allowed' },

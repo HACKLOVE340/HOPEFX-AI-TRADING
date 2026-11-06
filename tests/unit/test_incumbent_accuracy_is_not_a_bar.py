@@ -185,6 +185,11 @@ def test_superadmin_status_quotes_the_baseline_with_the_accuracy():
     }
     registry = MagicMock()
     registry.active_version.return_value = incumbent
+    # The merged status reads the baseline from the registry's DECLARED
+    # identity (main's tree) — an unconfigured MagicMock unpacks as an empty
+    # triple and the baseline silently degrades to None, which is the failure
+    # this fixture existed to catch.
+    registry.declared_identity.return_value = ("xgb_horizon5_v3", "advanced_oos.pkl", incumbent)
     with patch("ml.model_registry.get_registry", return_value=registry):
         body = asyncio.run(get_ml_status(user=None))
     assert body["accuracy_baseline"] == pytest.approx(55.16)
@@ -207,3 +212,22 @@ def test_the_retired_aliases_say_why_they_were_retired(name):
     assert "xgb_horizon5_v3" in entry["retired_reason"]
     assert entry["retired_at"].startswith("2026-11-05")
     assert entry["authoritative"] is False
+
+
+def test_superadmin_status_names_the_record_its_baseline_came_from():
+    """55.16 belongs to a named entry, and that entry has a state.
+
+    Quoting a baseline without its model is the same defect as quoting an
+    accuracy without its baseline, one level up: the figure has to say which
+    record it came from, and that record's state is what tells the reader
+    whether it may serve.
+    """
+    from api.superadmin.ml_ai import get_ml_status
+
+    manifest = json.loads(REGISTRY.read_text())
+    declared = manifest.get("authoritative_version") or manifest.get("active_version")
+    assert declared, "the registry declares no identity"
+
+    body = asyncio.run(get_ml_status(user=None))
+    assert body["accuracy_baseline_source"] == declared
+    assert body["accuracy_baseline_state"] == manifest["versions"][declared]["state"]

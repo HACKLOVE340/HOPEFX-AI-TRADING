@@ -1,0 +1,43 @@
+{
+  "finding": "F-82 \u2014 the default rate limit metered bytes as if they were work",
+  "captured_at": "2026-10-13T17:20:49+00:00",
+  "environment": {
+    "command": "uvicorn app:app --host 0.0.0.0 --port 8000 (development, STARTUP_GATE=false)",
+    "rate_limit": "RATE_GLOBAL_DEFAULT = 120 per minute per caller (rate_limiting_configuration.py)",
+    "metered_path": "/manifest.webmanifest (deliberately metered: it is not in the static-asset suffix set)",
+    "exempt_paths": "/review/evidence/*.png (served from disk) and the rest of the SPA's JS/CSS/fonts",
+    "caller": "one client IP, one process, no other traffic between the two bursts"
+  },
+  "burst_1": {
+    "requests": 144,
+    "assets": "44 requests (4 /review/ loads + 40 frames)",
+    "refusals": 0,
+    "note": "under the 120/min budget, so no refusal was expected on either path"
+  },
+  "burst_2": {
+    "requests": 280,
+    "asset": {
+      "path_class": "/review/evidence/*.png",
+      "sent": 140,
+      "status_counts": {
+        "200": 140
+      }
+    },
+    "metered": {
+      "path_class": "/manifest.webmanifest",
+      "sent": 140,
+      "status_counts": {
+        "200": 9,
+        "429": 131
+      }
+    },
+    "reading": "same client, same minute, interleaved one-for-one: the allowance is genuinely spent (131 refusals on the metered path \u2014 a limiter that never refuses would prove nothing about the exemption), and not one of the 140 asset requests spent it."
+  },
+  "unit_controls": {
+    "suite": "tests/unit/test_the_rate_limit_meters_work_not_bytes.py",
+    "result": "6 passed",
+    "injector": "audit-2026-10/inject_rate_limit_defects.py -> 4 injected, 4 caught, 0 survived",
+    "evidence": "audit-2026-10/design/rate-limit-injected-defects.json"
+  },
+  "not_claimed": "The counter is Redis-backed and shared across processes; the Redis instance here is an emulated stand-in (fakeredis), labelled as such. The exemption list is a static-asset suffix set, not a firewall \u2014 /api/chart/x.png (an image an API route generates) stays metered, because work is work."
+}

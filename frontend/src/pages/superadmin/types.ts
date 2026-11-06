@@ -39,7 +39,10 @@ export type SuperAdminTab =
   | 'audit-trail'
   | 'security-infra'
   | 'auto-healing'
-  | 'reliability';
+  | 'reliability'
+  // The operative surface: what this deployment can actually do, and the control
+  // that does it. Reading is admin; submitting and cancelling are superadmin+2FA.
+  | 'devices';
 
 export interface PlatformOverview {
   total_users: number;

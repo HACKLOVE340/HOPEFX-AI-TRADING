@@ -230,6 +230,8 @@ def register_routers(
     from api.ai_core_tasks import router as ai_core_tasks_router
     from api.ai_core_thread import router as ai_core_thread_router
     from api.telephony_webhook import router as telephony_webhook_router
+    from api.devices import router as devices_router
+    from api.geospatial import router as geospatial_router
     from api.ai_memory import router as ai_memory_router
     from api.ai_notifications import router as ai_notifications_router
     from api.brain import router as brain_router
@@ -360,6 +362,8 @@ def register_routers(
         ai_core_jobs_router,
         ai_core_thread_router,
         telephony_webhook_router,
+        devices_router,
+        geospatial_router,
         ai_notifications_router,
         ai_memory_router,
         support_router,
@@ -611,6 +615,15 @@ def register_routers(
         logger.info("P&L dashboard router registered (/api/pnl)")
     except Exception as _pnl_err:
         logger.warning("P&L dashboard router not registered: %s", _pnl_err)
+
+    # ── Saved views (/api/saved-views) ────────────────────────────────────────
+    try:
+        from api.saved_views import router as saved_views_router
+
+        _include_router_deduped(app, saved_views_router)
+        logger.info("Saved views router registered (/api/saved-views)")
+    except Exception as _sv_err:
+        logger.warning("Saved views router not registered: %s", _sv_err)
 
     # ── Risk Calculator (/api/risk/live-price, /api/risk/calculator) ──────────
     try:
@@ -1028,6 +1041,32 @@ def register_routers(
         logger.info("No-Code Builder router registered (/api/nocode)")
     except Exception as _nocode_err:
         logger.warning("No-Code Builder router not registered: %s", _nocode_err)
+
+    # ── Panel Evidence Router (/api/evidence) ────────────────────────────────────
+    # Where a panel's numbers come from, so a surface can account for itself
+    # instead of presenting a figure with no provenance. The registry it serves
+    # is generated from audit-2026-10/spec/DISPLAY-PLAN.md by
+    # scripts/build_panel_registry.py.
+    #
+    # Registered HERE, with the other routers and above the /api/v1/* alias
+    # loop, for two reasons that were both measured rather than assumed:
+    #
+    #   1. Something included after `register_page_routes(app)` is unreachable.
+    #      That call ends by adding the SPA catch-all `/{full_path:path}` and a
+    #      StaticFiles mount at "/"; Starlette matches in registration order, so
+    #      the catch-all matched first and answered its own
+    #      `{"detail": "No route for GET /api/evidence/panels"}` — while
+    #      `iter_api_routes(app.routes)` listed the route as present. Resolving
+    #      is not the same as being reachable.
+    #   2. The alias loop below walks the route table once, at this point. A
+    #      router added afterwards silently gets no /api/v1/ alias.
+    try:
+        from api.evidence import router as evidence_router
+
+        _include_router_deduped(app, evidence_router)
+        logger.info("Panel evidence router registered (/api/evidence)")
+    except Exception as _evidence_err:
+        logger.warning("Panel evidence router not registered: %s", _evidence_err)
 
     # ── API v1 versioned prefix ��───────────────────────────────────────────────
     # Mount a thin /api/v1/* prefix that re-exports the existing /api/* routes.

@@ -256,6 +256,7 @@ class AsyncConnectionPool:
         self._session_factory: async_sessionmaker | None = None
         self.metrics = AsyncPoolMetrics()
         self._connected: bool = False
+        self._owner_loop: asyncio.AbstractEventLoop | None = None
 
     async def connect(self) -> None:
         """Create the async engine and session factory."""
@@ -302,6 +303,7 @@ class AsyncConnectionPool:
             autoflush=False,
             autocommit=False,
         )
+        self._owner_loop = asyncio.get_running_loop()
         self._connected = True
         logger.info(
             "AsyncConnectionPool connected: url=%s pool_size=%d max_overflow=%d",
@@ -315,7 +317,13 @@ class AsyncConnectionPool:
         if self._engine:
             await self._engine.dispose()
             self._connected = False
+            self._owner_loop = None
             logger.info("AsyncConnectionPool closed")
+
+    @property
+    def owner_loop(self) -> asyncio.AbstractEventLoop | None:
+        """The loop that created this engine; a worker must not rebind it."""
+        return self._owner_loop
 
     async def __aenter__(self) -> AsyncConnectionPool:
         await self.connect()

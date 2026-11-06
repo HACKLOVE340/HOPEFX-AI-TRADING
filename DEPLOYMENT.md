@@ -37,7 +37,10 @@ supporting artifacts are listed under [Supporting artifacts](#supporting-artifac
 - Linux server (Ubuntu 22.04+ recommended)
 - Python 3.12 (must match the Docker image — `python:3.12-slim`)
 - Redis 7+
-- PostgreSQL 16+ (for production; SQLite used automatically in development)
+- PostgreSQL (the bundled Compose service is pinned to 15; keep the major version
+  compatible with its existing data volume and use a planned dump/restore or
+  `pg_upgrade` before changing major versions; SQLite is used automatically in
+  development)
 - Docker + Docker Compose (recommended)
 - 4+ GB RAM (8 GB recommended for ML training)
 - 20+ GB disk space

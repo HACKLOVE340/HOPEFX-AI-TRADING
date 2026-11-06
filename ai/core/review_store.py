@@ -79,10 +79,10 @@ def decide_task(operator: str, task_id: str, *, decision: str, note: str) -> dic
     scan_output(f"{task_id}\n{decision}\n{note}")
     with _LOCK:
         rows, _ = _read(operator)
-        for row in rows:
-            if row.get("id") != task_id:
+        for stored_row in rows:
+            if stored_row.get("id") != task_id:
                 continue
-            decided = dict(row)
+            decided = dict(stored_row)
             decided.update(
                 {
                     "updated_at": _now(),

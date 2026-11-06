@@ -67,6 +67,13 @@ const TradingTerminal  = React.lazy(() => import('./pages/Trading'));
 const Trade            = React.lazy(() => import('./pages/Trade'));
 const Portfolio        = React.lazy(() => import('./pages/Portfolio'));
 const PositionDetail   = React.lazy(() => import('./pages/PositionDetail'));
+const OrderDetail      = React.lazy(() => import('./pages/OrderDetail'));
+const TradeDetail      = React.lazy(() => import('./pages/TradeDetail'));
+const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
+// The superadmin alerting pilot (WP-12), approved 2026-10-13. Both are record
+// pages: durable, linkable, and guarded to the surfaces that may read them.
+const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
+const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
 const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
@@ -88,6 +95,7 @@ const RiskCalculator   = React.lazy(() => import('./pages/RiskCalculator'));
 const Performance          = React.lazy(() => import('./pages/Performance'));
 const PnLDashboard         = React.lazy(() => import('./pages/PnLDashboard'));
 const AIStrategyGenerator  = React.lazy(() => import('./pages/AIStrategyGenerator'));
+const Backtest            = React.lazy(() => import('./pages/Backtest'));
 const CorrelationDashboard = React.lazy(() => import('./pages/CorrelationDashboard'));
 const CustomIndicators     = React.lazy(() => import('./pages/CustomIndicators'));
 const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
@@ -589,6 +597,10 @@ const AppShell: React.FC = () => {
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
             <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
+            {/* The blotter's rows had no destination: an order could be cancelled
+                and amended through /orders/{order_id} but not read. Gated as trade,
+                exactly like the list it comes from. */}
+            <Route path="/orders/:id"  element={wrap(gated('trade',        <OrderDetail />))} />
             {/* The first drill-down in the app. 87 routes and, until this one,
                 exactly one took a parameter — which is why a large product read
                 as a shallow one. Gated as portfolio: a position detail is
@@ -607,6 +619,14 @@ const AppShell: React.FC = () => {
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
+            {/* Reads /api/alerts/{id} — the ownership-checked family the list uses,
+                not the unscoped /api/signals/alerts store (see F-48). */}
+            <Route path="/alerts/:id"   element={wrap(gated('alerts',       <AlertDetail />))} />
+            {/* Superadmin alerting: one fired incident, and every incident from a
+                rule. Guarded like the surface they belong to, not like /alerts
+                (which is a trader's price alerts — a different record entirely). */}
+            <Route path="/alerting/fired/:eventId"            element={wrap(superAdminOnly(<AlertIncident />))} />
+            <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
             <Route path="/status"        element={<Navigate to="/system-status" replace />} />
@@ -627,14 +647,18 @@ const AppShell: React.FC = () => {
             <Route path="/ai-chart-dashboard" element={<LegacyTab tab="dashboard" />} />
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
-            {/* /trading kept as alias for backward compat */}
-            <Route path="/trading"            element={<Navigate to="/trading-terminal" replace />} />
+            {/* /trading is the trade surface; the charting alias keeps its own name. */}
+            <Route path="/trading"            element={<Navigate to="/trade" replace />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
 
             {/* Tools */}
             <Route path="/journal"           element={wrap(gated('journal',         <TradeJournal />))} />
+            {/* A journal row can carry a symbol, a side and a P&L — and not the two
+                prices the P&L came from, nor the note written about it. Gated as
+                journal: it is the journal's own record. */}
+            <Route path="/journal/:id"       element={wrap(gated('journal',         <TradeDetail />))} />
             <Route path="/prop-firm"         element={wrap(gated('prop-firm',       <PropFirmTracker />))} />
             <Route path="/copy-trading"      element={wrap(gated('copy-trading',    <CopyTrading />))} />
             {/* /risk-calculator = canonical; /risk-calc kept as alias */}
@@ -699,7 +723,7 @@ const AppShell: React.FC = () => {
             <Route path="/admin"        element={wrap(adminOnly(<AdminPanel />))} />
             <Route path="/audit"        element={wrap(adminOnly(<AuditLog />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
-            <Route path="/backtest"     element={<Navigate to="/ai-strategy" replace />} />
+            <Route path="/backtest"     element={wrap(gated('backtest', <Backtest />))} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />
             <Route path="/auto-heal"    element={wrap(adminOnly(<AutoHealDashboard />))} />
             {/* One page, not two components side by side. `Observability`

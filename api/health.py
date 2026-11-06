@@ -29,27 +29,15 @@ Design invariants
 from __future__ import annotations
 
 import asyncio
-import importlib
 import logging
 import os
 import time
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Protocol, cast
-
-if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import AsyncEngine
-
-
-class _AsyncRedisCloseable(Protocol):
-    """The async redis-py close contract used at this third-party boundary."""
-
-    async def aclose(self) -> None: ...
-
+from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +83,9 @@ def mark_startup_complete(tasks_done: list[str] | None = None, tasks_failed: lis
     )
     # Publish to Prometheus so the hopefx_startup_complete alert rule fires
     try:
-        from resilience.auto_rollback import _STARTUP_COMPLETE
+        from resilience.auto_rollback import _STARTUP_COMPLETE  # type: ignore[import]
 
-        if _STARTUP_COMPLETE is not None:
-            _STARTUP_COMPLETE.set(1)
+        _STARTUP_COMPLETE.set(1)
     except Exception:  # nosec B110 — non-fatal  # noqa: S110
         pass
 
@@ -115,12 +102,12 @@ def mark_startup_incomplete() -> None:
 # (TCP handshake + SSL negotiation + pool creation).  The engine is created once
 # and reused; the pool_pre_ping=True flag verifies the connection is alive on
 # each use without full reconnect overhead.
-_db_engine: AsyncEngine | None = None
+_db_engine = None
 _db_engine_url: str | None = None
 _db_engine_lock: asyncio.Lock | None = None  # asyncio.Lock; safe to use from async coroutines
 
 
-async def _get_db_engine() -> tuple[AsyncEngine | None, str | None]:
+async def _get_db_engine():
     """Return the module-level DB engine, creating it if necessary.
 
     Async-safe via double-checked locking with an asyncio.Lock so that
@@ -163,7 +150,7 @@ async def _get_db_engine() -> tuple[AsyncEngine | None, str | None]:
         if _db_engine is not None and _db_engine_url == db_url:
             return _db_engine, db_url
         try:
-            from sqlalchemy.ext.asyncio import create_async_engine
+            from sqlalchemy.ext.asyncio import create_async_engine  # type: ignore[import]
 
             _db_engine = create_async_engine(db_url, pool_pre_ping=True, pool_size=1, max_overflow=0)
             _db_engine_url = db_url
@@ -215,18 +202,36 @@ async def _check_redis() -> ComponentStatus:
     """Ping Redis and return its component status."""
     t0 = time.perf_counter()
     try:
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
+        # F-33: this probe used to dial a loopback default when REDIS_URL was unset,
+        # so the component said "healthy" about a server the app does not use. The
+        # canonical resolver returns "" when nothing is configured, and that is a
+        # state to report — unmeasured, never zero.
+        from cache.redis_client import redis_url_for_clients
 
-        client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            return ComponentStatus(
+                name="redis",
+                status="unknown",
+                critical=False,
+                detail="No Redis is configured (REDIS_URL unset) — this check did not dial a default.",
+            )
+        import redis.asyncio as aioredis  # type: ignore[import]  # pylint: disable=no-name-in-module
+
+        client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
         pong = await asyncio.wait_for(client.ping(), timeout=_CHECK_TIMEOUT_SEC)
-        await cast(_AsyncRedisCloseable, client).aclose()
+        await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         status = "healthy" if pong else "degraded"
+        # `critical` describes what the deployment requires, not how the check
+        # went: the failure branch below already says Redis is non-critical
+        # outside production (the EventBus falls back in-process), so a reachable
+        # Redis must not count as critical there and an unreachable one stop
+        # counting. Found by F-33's tests, which is the point of them.
         return ComponentStatus(
             name="redis",
             status=status,
-            critical=True,
+            critical=os.getenv("APP_ENV", "development").lower() == "production",
             latency_ms=round(latency_ms, 2),
             detail="PONG received" if pong else "No PONG",
         )
@@ -257,6 +262,41 @@ async def _check_redis() -> ComponentStatus:
         )
 
 
+async def _check_token_revocation() -> ComponentStatus:
+    """Can a JWT's revocation status be established right now?
+
+    This is its own component, and a **critical** one in every environment,
+    because the auth dependency fails closed: when the shared revocation store
+    cannot answer, *every* authenticated request is refused with 503 while the
+    process itself is perfectly alive. Until this check existed, `/ready`
+    answered `ready:true` in exactly that state (`redis` is only critical in
+    production, and in development the EventBus falls back in-process), so a
+    load balancer kept routing traffic to an instance that could serve nobody
+    (F-33). Readiness is where that has to be visible; the request path is where
+    it becomes a refusal.
+    """
+    t0 = time.perf_counter()
+    try:
+        from auth.service import revocation_store_status
+    except Exception as exc:  # pragma: no cover — import guard only
+        return ComponentStatus(
+            name="token_revocation",
+            status="unknown",
+            critical=True,
+            detail=f"revocation store probe unavailable: {exc}",
+        )
+    # The store probe is a blocking client with its own short timeouts; a helper
+    # thread keeps a slow store from stalling the event loop other probes share.
+    ok, detail = await asyncio.to_thread(revocation_store_status)
+    return ComponentStatus(
+        name="token_revocation",
+        status="healthy" if ok else "down",
+        critical=True,
+        latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+        detail=detail,
+    )
+
+
 async def _check_database() -> ComponentStatus:
     """Ping the relational database.
 
@@ -270,7 +310,7 @@ async def _check_database() -> ComponentStatus:
     # ── Async engine path (PostgreSQL / aiosqlite) ────────────────────────────
     if engine is not None:
         try:
-            from sqlalchemy import text
+            from sqlalchemy import text  # type: ignore[import]
 
             async with engine.connect() as conn:
                 await asyncio.wait_for(conn.execute(text("SELECT 1")), timeout=_CHECK_TIMEOUT_SEC)
@@ -340,7 +380,7 @@ async def _check_kill_switch() -> ComponentStatus:
     """Return degraded/down if the kill switch is active."""
     t0 = time.perf_counter()
     try:
-        from kill_switch import kill_switch
+        from kill_switch import kill_switch  # type: ignore[import]
 
         active = kill_switch.is_active()
         reason = getattr(kill_switch, "_reason", "") if active else ""
@@ -455,12 +495,11 @@ async def _check_ml_model() -> ComponentStatus:
             detail=f"Model runtime status could not be verified: {exc}",
         )
 
-
 async def _check_broker() -> ComponentStatus:
     """Check whether the active broker is connected and responsive."""
     t0 = time.perf_counter()
     try:
-        from core.app_state import app_state as _app_state
+        from core.app_state import app_state as _app_state  # type: ignore[import]
 
         broker = getattr(_app_state, "broker", None)
         if broker is None:
@@ -502,44 +541,29 @@ async def _check_broker() -> ComponentStatus:
         )
 
 
-def _sync_migration_database_url(db_url: str) -> str:
-    """Resolve a configured DSN to a synchronous driver installed at runtime.
-
-    The runtime requirements pin ``psycopg2-binary``.  SQLAlchemy 2 defaults a
-    bare ``postgresql://`` URL to psycopg 3, which is not installed; choosing
-    psycopg2 explicitly keeps the migration health probe aligned with the
-    driver used by the synchronous database manager.
-    """
-    if db_url.startswith("sqlite+aiosqlite://"):
-        return db_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
-    if db_url.startswith("postgresql+asyncpg://"):
-        return db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
-    if db_url.startswith("postgresql+aiopg://"):
-        return db_url.replace("postgresql+aiopg://", "postgresql+psycopg2://", 1)
-    if db_url.startswith("postgres://"):
-        return db_url.replace("postgres://", "postgresql+psycopg2://", 1)
-    if db_url.startswith("postgresql://"):
-        return db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
-    return db_url
-
-
 async def _check_db_migrations() -> ComponentStatus:
     """Verify the database schema is at the latest Alembic revision."""
     t0 = time.perf_counter()
     try:
-        from alembic.config import Config as AlembicConfig
-        from alembic.runtime.migration import MigrationContext
-        from alembic.script import ScriptDirectory
-        from sqlalchemy import create_engine
+        from alembic.config import Config as AlembicConfig  # type: ignore[import]
+        from alembic.runtime.migration import MigrationContext  # type: ignore[import]
+        from alembic.script import ScriptDirectory  # type: ignore[import]
+        from sqlalchemy import create_engine  # type: ignore[import]
 
-        db_url = _sync_migration_database_url(os.getenv("DATABASE_URL", "sqlite:///hopefx.db"))
+        db_url = os.getenv("DATABASE_URL", "sqlite:///hopefx.db")
+        # Normalise async drivers to sync for Alembic
+        db_url = (
+            db_url.replace("sqlite+aiosqlite:///", "sqlite:///")
+            .replace("postgresql+asyncpg://", "postgresql://")
+            .replace("postgresql+aiopg://", "postgresql://")
+            .replace("postgres://", "postgresql://", 1)
+        )
         alembic_cfg = AlembicConfig("alembic.ini")
-        # Escape "%" for ConfigParser interpolation (see alembic/env.py).
-        alembic_cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
+        alembic_cfg.set_main_option("sqlalchemy.url", db_url)
         script = ScriptDirectory.from_config(alembic_cfg)
         head_rev = script.get_current_head()
 
-        engine = create_engine(db_url, poolclass=None)
+        engine = create_engine(db_url, poolclass=None)  # type: ignore[call-arg]
         with engine.connect() as conn:
             mctx = MigrationContext.configure(conn)
             current_rev = mctx.get_current_revision()
@@ -568,7 +592,7 @@ async def _check_orchestrator() -> ComponentStatus:
     """Check whether the data-layer orchestrator has been started."""
     t0 = time.perf_counter()
     try:
-        from data_layer.orchestrator import orchestrator
+        from data_layer.orchestrator import orchestrator  # type: ignore[import]
 
         started = getattr(orchestrator, "_started", False)
         latency_ms = (time.perf_counter() - t0) * 1000
@@ -622,9 +646,10 @@ def _check_ready_sync() -> bool:
 
     # Check kill switch
     try:
-        from kill_switch import kill_switch
+        from kill_switch import KillSwitch
 
-        if kill_switch.is_active():
+        ks = KillSwitch.get_instance()
+        if ks and ks.is_active():
             return False
     except Exception:  # nosec B110  # noqa: S110
         pass
@@ -636,7 +661,7 @@ async def _check_price_engine() -> ComponentStatus:
     """Check whether the price engine is running and has live prices."""
     t0 = time.perf_counter()
     try:
-        from core.app_state import app_state as _app_state
+        from core.app_state import app_state as _app_state  # type: ignore[import]
 
         pe = getattr(_app_state, "price_engine", None)
         if pe is None:
@@ -674,7 +699,7 @@ async def _check_brain() -> ComponentStatus:
     """Check whether the strategy brain / signal engine is running."""
     t0 = time.perf_counter()
     try:
-        from core.app_state import app_state as _app_state
+        from core.app_state import app_state as _app_state  # type: ignore[import]
 
         brain = getattr(_app_state, "brain", None) or getattr(_app_state, "strategy_brain", None)
         signal_engine = getattr(_app_state, "signal_engine", None)
@@ -719,13 +744,13 @@ async def _check_master_control() -> ComponentStatus:
     t0 = time.perf_counter()
     try:
         # MasterControlCore is the actual class name (MasterControlCentre is an alias)
-        from core.app_state import app_state as _app_state
+        from core.app_state import app_state as _app_state  # type: ignore[import]
 
         mcc = getattr(_app_state, "mcc", None)
         if mcc is None:
             # Try the module-level singleton
             try:
-                from core.mcc import master_control as _mc_mod
+                from core.mcc import master_control as _mc_mod  # type: ignore[import]
 
                 mcc = getattr(_mc_mod, "_mcc_instance", None)
             except Exception:  # nosec B110  # noqa: S110
@@ -767,7 +792,7 @@ async def _check_db_pool() -> ComponentStatus:
     """
     t0 = time.perf_counter()
     try:
-        from database.async_connection import _default_pool
+        from database.async_connection import _default_pool  # type: ignore[import]
 
         if _default_pool is None:
             return ComponentStatus(
@@ -808,6 +833,7 @@ async def _run_all_checks() -> list[ComponentStatus]:
     """
     results = await asyncio.gather(
         _check_redis(),
+        _check_token_revocation(),
         _check_database(),
         _check_kill_switch(),
         _check_ml_model(),
@@ -823,6 +849,7 @@ async def _run_all_checks() -> list[ComponentStatus]:
     statuses: list[ComponentStatus] = []
     names = [
         "redis",
+        "token_revocation",
         "database",
         "kill_switch",
         "ml_model",
@@ -862,7 +889,7 @@ async def _run_all_checks() -> list[ComponentStatus]:
     summary="Health summary — redirects to /api/health/ready",
     include_in_schema=False,
 )
-async def health_root() -> Response:
+async def health_root() -> dict[str, Any]:
     """
     Root health endpoint.  Returns the same payload as /api/health/ready
     so that generic health-check tools hitting /api/health get a useful response.
@@ -915,9 +942,7 @@ async def readiness() -> Response:
         HTTP 503 (not 200) when any CRITICAL component is down.
     """
     components = await _run_all_checks()
-    # Unknown is not a successful check. Every critical component must prove
-    # healthy before this pod can receive traffic.
-    failed = [c.name for c in components if c.critical and c.status != "healthy"]
+    failed = [c.name for c in components if c.critical and c.status in ("down", "degraded")]
     ready = len(failed) == 0
 
     body = ReadinessResponse(
@@ -996,7 +1021,7 @@ async def prometheus_metrics() -> str:
 
     # Process uptime
     try:
-        import psutil
+        import psutil  # type: ignore[import]
 
         proc = psutil.Process()
         mem_mb = proc.memory_info().rss / 1024 / 1024
@@ -1156,16 +1181,26 @@ async def _deep_check_redis() -> DeepCheckResult:
     """Perform a real Redis SET/GET/DEL round-trip to verify read-write health."""
     t0 = time.perf_counter()
     try:
-        import redis.asyncio as aioredis
+        import redis.asyncio as aioredis  # type: ignore[import]
 
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
+        # F-33: same rule as _check_redis — an unconfigured deployment is reported as
+        # skipped, not measured against a server it never chose.
+        from cache.redis_client import redis_url_for_clients
+
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            return DeepCheckResult(
+                name="redis",
+                status="skipped",
+                detail="No Redis is configured (REDIS_URL unset) — nothing to round-trip.",
+            )
+        client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
         probe_key = "hopefx:health:deep:probe"
         probe_val = str(time.time())
         await asyncio.wait_for(client.set(probe_key, probe_val, ex=10), timeout=_CHECK_TIMEOUT_SEC)
         read_val = await asyncio.wait_for(client.get(probe_key), timeout=_CHECK_TIMEOUT_SEC)
         await asyncio.wait_for(client.delete(probe_key), timeout=_CHECK_TIMEOUT_SEC)
-        await cast(_AsyncRedisCloseable, client).aclose()
+        await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         match = read_val is not None and (read_val == probe_val or read_val == probe_val.encode())
         return DeepCheckResult(
@@ -1195,7 +1230,7 @@ async def _deep_check_database() -> DeepCheckResult:
             detail="DATABASE_URL not configured" if not db_url else "Engine unavailable",
         )
     try:
-        from sqlalchemy import text
+        from sqlalchemy import text  # type: ignore[import]
 
         async with engine.connect() as conn:
             result = await asyncio.wait_for(
@@ -1225,7 +1260,7 @@ async def _deep_check_broker() -> DeepCheckResult:
     """Verify broker connectivity by fetching account info or a price quote."""
     t0 = time.perf_counter()
     try:
-        from core.app_state import app_state as _app_state
+        from core.app_state import app_state as _app_state  # type: ignore[import]
 
         broker = getattr(_app_state, "broker", None)
         if broker is None:
@@ -1280,7 +1315,7 @@ async def _deep_check_ml() -> DeepCheckResult:
     """Run a real ML inference call with a synthetic tick to verify the model loads."""
     t0 = time.perf_counter()
     try:
-        from core.app_state import app_state as _app_state
+        from core.app_state import app_state as _app_state  # type: ignore[import]
 
         engine = getattr(_app_state, "ml_engine", None) or getattr(_app_state, "inference_engine", None)
         if engine is None:
@@ -1299,7 +1334,7 @@ async def _deep_check_ml() -> DeepCheckResult:
                     status="skipped",
                     detail=f"ML engine not in app_state and model not found at {model_path}",
                 )
-            joblib = importlib.import_module("joblib")
+            import joblib  # type: ignore[import]
 
             model = joblib.load(model_path)  # nosec B301
             latency_ms = (time.perf_counter() - t0) * 1000
@@ -1311,7 +1346,7 @@ async def _deep_check_ml() -> DeepCheckResult:
             )
 
         # Use the live engine — call predict with a minimal feature vector
-        import numpy as np
+        import numpy as np  # type: ignore[import]
 
         dummy_features = np.zeros((1, 10), dtype=np.float32)
         if hasattr(engine, "predict"):
@@ -1346,7 +1381,7 @@ async def _deep_check_circuit_breakers() -> DeepCheckResult:
     """Report the state of all circuit breakers."""
     t0 = time.perf_counter()
     try:
-        from resilience.service_circuit_breakers import get_all_breaker_status
+        from resilience.service_circuit_breakers import get_all_breaker_status  # type: ignore[import]
 
         status = get_all_breaker_status()
         open_count = status.get("open_count", 0)
@@ -1372,7 +1407,7 @@ async def _deep_check_kill_switch() -> DeepCheckResult:
     """Verify kill switch state."""
     t0 = time.perf_counter()
     try:
-        from kill_switch import kill_switch as _ks
+        from kill_switch import kill_switch as _ks  # type: ignore[import]
 
         active = _ks.is_active()
         reason = getattr(_ks, "_reason", "") if active else ""

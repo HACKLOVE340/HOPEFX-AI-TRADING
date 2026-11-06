@@ -1,0 +1,130 @@
+{
+  "harness": "audit-2026-10/inject_f84_defects.py",
+  "suite": "frontend/src/test/step_up_authorization_page.test.tsx",
+  "at": "2026-10-13T23:06:36.043173+00:00",
+  "worktree": "/tmp/f84-injection-worktree",
+  "injected": 11,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the emulated matcher stops being labelled",
+      "expected": [
+        "renders the mode, the matcher and the enrolment state"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "renders the mode, the matcher and the enrolment state"
+      ]
+    },
+    {
+      "label": "the emulated frame source is offered even where the deployment disabled it",
+      "expected": [
+        "does not offer a browser-side emulated frame source when the deployment disabled it"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "does not offer a browser-side emulated frame source when the deployment disabled it"
+      ]
+    },
+    {
+      "label": "frames are substituted from the emulated source regardless of the deployment flag",
+      "expected": [
+        "refuses to capture frames when the emulated path is disabled and the host has no camera"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "refuses to capture frames when the emulated path is disabled and the host has no camera"
+      ]
+    },
+    {
+      "label": "a refusal is collapsed into a sentence",
+      "expected": [
+        "names each failed check and shows the ledger it wrote",
+        "shows the backend\u2019s refusal when no challenge is issued"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "names each failed check and shows the ledger it wrote"
+      ]
+    },
+    {
+      "label": "an unread ledger renders as a challenge with zero attempts",
+      "expected": [
+        "renders an unread ledger as unread, never as zero attempts"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "renders an unread ledger as unread, never as zero attempts"
+      ]
+    },
+    {
+      "label": "the proof is presented as an approval reference",
+      "expected": [
+        "executes the approved operation with the proof reference it minted"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "executes the approved operation with the proof reference it minted"
+      ]
+    },
+    {
+      "label": "a policy that could not be read loses the reason",
+      "expected": [
+        "an unreachable policy is an outage, not an empty policy"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "an unreachable policy is an outage, not an empty policy"
+      ]
+    },
+    {
+      "label": "the refusal claims zero checks failed instead of saying no check ran",
+      "expected": [
+        "says no check ran when the request itself was refused, never \u201c0 check(s) failed\u201d"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "says no check ran when the request itself was refused, never \u201c0 check(s) failed\u201d"
+      ]
+    },
+    {
+      "label": "the page asks for a challenge it has nothing to bind",
+      "expected": [
+        "will not ask for a challenge until the operation is bound"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "will not ask for a challenge until the operation is bound",
+        "reports parameters that are not a JSON object instead of sending them"
+      ]
+    },
+    {
+      "label": "the scope is dropped from the free-form binding",
+      "expected": [
+        "sends the parameters when no intervention id is given"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "sends the parameters when no intervention id is given"
+      ]
+    },
+    {
+      "label": "the ledger's null proof is read with `in`, taking the page down",
+      "expected": [
+        "renders a ledger whose proof field is null without taking the page down"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "refuses to capture frames when the emulated path is disabled and the host has no camera",
+        "sends the intervention id and renders the nonce and the binding",
+        "names each failed check and shows the ledger it wrote",
+        "renders a ledger whose proof field is null without taking the page down",
+        "is shown with its binding and its matcher kind, and is what enables execution",
+        "executes the approved operation with the proof reference it minted",
+        "shows the execute route\u2019s refusal when the operation is refused"
+      ]
+    }
+  ]
+}

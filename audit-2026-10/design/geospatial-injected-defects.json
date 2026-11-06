@@ -1,0 +1,146 @@
+{
+  "harness": "audit-2026-10/inject_geospatial_defects.py",
+  "suite": "tests/unit/test_geospatial_surface_api.py",
+  "target": "api/geospatial.py",
+  "at": "2026-10-14T00:53:26.445854+00:00",
+  "injected": 13,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "a device with no recorded fix is placed at (0, 0)",
+      "expected": [
+        "test_a_device_with_no_fix_reads_as_unmeasured_not_as_zero"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_device_with_no_fix_reads_as_unmeasured_not_as_zero"
+      ]
+    },
+    {
+      "label": "the receipt time is presented as the source's observation time",
+      "expected": [
+        "test_an_omitted_observation_time_is_labelled_as_the_receipt_time"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_omitted_observation_time_is_labelled_as_the_receipt_time"
+      ]
+    },
+    {
+      "label": "an out-of-range coordinate is clamped instead of refused",
+      "expected": [
+        "test_a_coordinate_outside_the_space_is_refused"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_coordinate_outside_the_space_is_refused[body0-latitude",
+        "test_a_coordinate_outside_the_space_is_refused[body1-longitude"
+      ]
+    },
+    {
+      "label": "an emulated position is recorded with the label dropped",
+      "expected": [
+        "test_an_enabled_emulated_fix_is_recorded_and_marked"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_enabled_emulated_fix_is_recorded_and_marked"
+      ]
+    },
+    {
+      "label": "the share's precision reduction is skipped",
+      "expected": [
+        "test_a_share_coarsens_the_coordinate_before_the_recipient_sees_it"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_share_coarsens_the_coordinate_before_the_recipient_sees_it"
+      ]
+    },
+    {
+      "label": "an unenrolled device id is tracked anyway",
+      "expected": [
+        "test_an_unenrolled_device_is_refused_by_name"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unenrolled_device_is_refused_by_name",
+        "test_a_watch_needs_enrolled_devices",
+        "test_a_share_for_an_unenrolled_device_is_refused"
+      ]
+    },
+    {
+      "label": "the evidence export stops redacting",
+      "expected": [
+        "test_the_map_evidence_export_is_redacted"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_map_evidence_export_is_redacted"
+      ]
+    },
+    {
+      "label": "a follow ignores the operator's limits",
+      "expected": [
+        "test_a_follow_carries_its_own_limits_and_refuses_a_second_one"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_follow_carries_its_own_limits_and_refuses_a_second_one"
+      ]
+    },
+    {
+      "label": "a live overlay with no observation time is shown as a fresh reading",
+      "expected": [
+        "test_a_live_overlay_without_an_observation_time_is_unmeasured"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_live_overlay_without_an_observation_time_is_unmeasured"
+      ]
+    },
+    {
+      "label": "an unconfigured imagery catalogue reports nothing in the window",
+      "expected": [
+        "test_an_unconfigured_catalogue_says_so_instead_of_reporting_nothing_found"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unconfigured_catalogue_says_so_instead_of_reporting_nothing_found"
+      ]
+    },
+    {
+      "label": "a trajectory is drawn across a gap longer than the gap threshold",
+      "expected": [
+        "test_a_gap_between_two_recorded_fixes_is_reported_as_a_gap"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_gap_between_two_recorded_fixes_is_reported_as_a_gap"
+      ]
+    },
+    {
+      "label": "a watch evaluation drops which device it judged",
+      "expected": [
+        "test_a_watch_fires_on_a_recorded_fix_inside_its_radius"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_watch_fires_on_a_recorded_fix_inside_its_radius"
+      ]
+    },
+    {
+      "label": "the acting endpoint accepts an admin token without the second factor",
+      "expected": [
+        "test_recording_a_position_needs_the_second_factor"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_recording_a_position_needs_the_second_factor"
+      ]
+    }
+  ],
+  "note": "Each defect was injected on its own against a hash-verified backup and restored before the next; the tree was compared by hash after every restore."
+}

@@ -46,13 +46,18 @@ from typing import Any
 
 import pandas as pd
 from utils.redaction import redact_url
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
 _TIMEFRAME = os.getenv("OHLCV_STORE_TIMEFRAME", "H1")
 _MAX_BARS = int(os.getenv("OHLCV_STORE_MAX_BARS", "500"))
-_REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+
+
+def _redis_url() -> str:
+    """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
 
 
 def _bars_to_df(bars: list[dict[str, Any]]) -> pd.DataFrame | None:
@@ -122,8 +127,13 @@ class OHLCVStore:
             import redis as _redis_lib
             from market_data.redis_cache import MarketDataCache
 
+            # F-33: no URL configured → no cache, rather than a loopback guess.
+            _url = _redis_url()
+            if not _url:
+                logger.debug("OHLCVStore: REDIS_URL is not configured — using ring buffer")
+                return None
             r = _redis_lib.from_url(
-                redis_url_with_password(_REDIS_URL),
+                _url,
                 socket_connect_timeout=1,
                 socket_timeout=1,
                 decode_responses=False,
@@ -131,7 +141,7 @@ class OHLCVStore:
             r.ping()
             self._cache = MarketDataCache(r)
             self._redis_ok = True
-            logger.debug("OHLCVStore: Redis connected at %s", redact_url(_REDIS_URL))
+            logger.debug("OHLCVStore: Redis connected at %s", redact_url(_url))
         except Exception as exc:
             logger.debug("OHLCVStore: Redis unavailable (%s) — using ring buffer", exc)
             self._cache = None

@@ -161,9 +161,15 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
                              on the drift scale, so a number alone cannot carry
                              "the monitor is down"; this field does.
       accuracy_baseline    — always-majority accuracy on the same OOS window
-                             (0–100), from the active registry entry; None when
-                             never recorded. See ``_base_rate_fields``.
+                             (0–100), from the registry's declared entry; None
+                             when never recorded. See ``_base_rate_fields``.
       beats_base_rate      — True / False / None (unmeasured).
+      accuracy_baseline_source — the registry entry the baseline was read from,
+                             so the figures name their model.
+      accuracy_baseline_state  — that entry's state. "quarantined" means the
+                             figures are on the record while the model may not
+                             serve; the baseline is shown without implying the
+                             model is trading.
     """
     result: dict = {
         "status": "unavailable",
@@ -175,16 +181,30 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         "drift_score": None,
         "drift_state": "unmeasured",
         "accuracy_baseline": None,
+        "accuracy_baseline_source": None,
+        "accuracy_baseline_state": None,
         "beats_base_rate": None,
     }
 
-    # ── The accuracy's baseline, from the registry's active entry ─────────────
+    # ── The accuracy's baseline, from the registry's declared entry ───────────
     try:
         from ml.model_registry import get_registry
 
-        _base = _base_rate_fields(get_registry().active_version())
-        result["accuracy_baseline"] = _base["baseline_accuracy"]
-        result["beats_base_rate"] = _base["beats_base_rate"]
+        declared = get_registry().declared_identity()
+        if declared is None:
+            logger.warning("get_ml_status: the registry names no model identity; the baseline is unmeasured")
+        else:
+            declared_name, _declared_path, declared_entry = declared
+            _base = _base_rate_fields(declared_entry)
+            result["accuracy_baseline"] = _base["baseline_accuracy"]
+            result["beats_base_rate"] = _base["beats_base_rate"]
+            # The baseline belongs to a named record, and that record's state is
+            # what decides whether it may serve. Both travel with the figures so
+            # the tile cannot read as "this is what is trading" — a quarantined
+            # incumbent still has a baseline, and saying so is not the same as
+            # saying it is good enough to run.
+            result["accuracy_baseline_source"] = declared_name
+            result["accuracy_baseline_state"] = str(declared_entry.get("state") or "unknown")
     except Exception as exc:
         logger.warning("get_ml_status: registry unavailable for the accuracy baseline (%s)", exc)
 
@@ -248,7 +268,8 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
         registry = get_registry()
         versions = registry.list_versions()
-        active_version = registry._load().get("active_version")
+        declared = registry.declared_identity()
+        active_version = declared[0] if declared is not None else None
 
         # Pull live prediction counters from the inference engine if available
         predict_count_today = 0

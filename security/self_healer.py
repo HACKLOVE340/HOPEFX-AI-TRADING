@@ -29,8 +29,7 @@ Start from connect_to_life.py or global_fortress.py::
     from security.self_healer import SelfHealer
     healer = SelfHealer()
     _t = asyncio.create_task(healer.run())
-    _HELD_TASKS.add(_t)
-    _t.add_done_callback(_HELD_TASKS.discard)
+    _t.add_done_callback(lambda _: None)
 
 The FastAPI sub-router is mounted automatically when ``mount_router`` is
 called with the app instance.
@@ -61,7 +60,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -70,9 +68,6 @@ logger = logging.getLogger(__name__)
 _LOG_DIR = Path(__file__).parent.parent / "logs"
 _LOG_FILE = _LOG_DIR / "app.log"
 _file_handler_installed = False
-
-
-_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _ensure_file_logging() -> None:
@@ -208,8 +203,14 @@ async def _get_redis() -> Any | None:
             try:
                 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
+                from cache.redis_client import redis_url_for_clients
+
+                # F-33: one source for the URL — the fallback must not dial loopback.
+                _sh_url = redis_url_for_clients()
+                if not _sh_url:
+                    return None
                 _redis_client = aioredis.from_url(
-                    redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+                    _sh_url,
                     decode_responses=True,
                 )
             except Exception as exc:
@@ -525,8 +526,7 @@ class SelfHealer:
 
         healer = SelfHealer()
         _t = asyncio.create_task(healer.run())
-        _HELD_TASKS.add(_t)
-        _t.add_done_callback(_HELD_TASKS.discard)
+        _t.add_done_callback(lambda _: None)
         healer.mount_router(app)
     """
 
@@ -2241,8 +2241,7 @@ async def start_healer(app: FastAPI) -> None:
     """
     healer = get_healer()
     _t = asyncio.create_task(healer.run(), name="self-healer")
-    _HELD_TASKS.add(_t)
-    _t.add_done_callback(_HELD_TASKS.discard)
+    _t.add_done_callback(lambda _: None)
     logger.info("SelfHealer: background task started")
 
 

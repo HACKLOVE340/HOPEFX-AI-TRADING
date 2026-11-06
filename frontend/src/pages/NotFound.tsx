@@ -54,7 +54,7 @@ const NotFound: React.FC = () => {
           fontSize:    '6rem',
           fontWeight:  900,
           lineHeight:  1,
-          background:  'linear-gradient(135deg, #3b82f6, #8b5cf6)',
+          background:  'linear-gradient(135deg, var(--info), var(--ai-model))',
           WebkitBackgroundClip: 'text',
           WebkitTextFillColor:  'transparent',
           backgroundClip:       'text',
@@ -93,7 +93,7 @@ const NotFound: React.FC = () => {
             background:   'var(--link)',
             border:       'none',
             borderRadius: '8px',
-            color:        '#fff',
+            color:        'var(--accent-ink)',
             cursor:       'pointer',
             fontSize:     '0.875rem',
             fontWeight:   600,
@@ -121,13 +121,13 @@ const NotFound: React.FC = () => {
           }}
           onMouseEnter={(e) => {
             const btn = e.currentTarget as HTMLButtonElement;
-            btn.style.borderColor = '#475569';
+            btn.style.borderColor = 'var(--border-strong)';
             btn.style.color = '#f1f5f9';
           }}
           onMouseLeave={(e) => {
             const btn = e.currentTarget as HTMLButtonElement;
-            btn.style.borderColor = '#334155';
-            btn.style.color = '#94a3b8';
+            btn.style.borderColor = 'var(--border-strong)';
+            btn.style.color = 'var(--text-faint)';
           }}
         >
           Go Back
@@ -148,7 +148,7 @@ const NotFound: React.FC = () => {
               key={path}
               onClick={() => navigate(path)}
               style={{
-                background:   'rgba(59,130,246,0.08)',
+                background:   'rgb(var(--info-rgb) / 0.08)',
                 border:       '1px solid var(--border)',
                 borderRadius: '6px',
                 color:        'var(--text-muted)',

@@ -66,11 +66,13 @@ UTC = timezone.utc
 from typing import Any
 
 from pydantic import BaseModel
-from redis_url import redis_url_with_password
 
 # FastAPI types imported at module level so `from __future__ import annotations`
 # doesn't turn them into unresolvable forward references in endpoint signatures.
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+try:
+    from fastapi import APIRouter, BackgroundTasks, HTTPException
+except ImportError:  # pragma: no cover
+    APIRouter = BackgroundTasks = HTTPException = None  # type: ignore[assignment,misc]
 
 logger = logging.getLogger(__name__)
 
@@ -615,13 +617,15 @@ def create_replay_router():
     def _redis_client():
         try:
             import redis as _r
-            import os
 
-            c = _r.from_url(
-                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
-                socket_connect_timeout=1,
-                socket_timeout=1,
-            )
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. No Redis configured means sessions stay in
+            # the in-process `_SESSIONS` dict instead of on a loopback server.
+            url = redis_url_for_clients()
+            if not url:
+                return None
+            c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
             c.ping()
             return c
         except Exception:
@@ -675,42 +679,32 @@ def create_replay_router():
             with contextlib.suppress(Exception):  # nosec B110
                 rc.delete(f"hopefx:replay:{sid}")
 
-    def _build_bars(symbol: str, timeframe: str, start_date: str, end_date: str) -> list[dict[str, Any]]:
+    def _build_bars(symbol: str, timeframe: str, start_date: str, end_date: str) -> list[dict]:
         """Load OHLCV bars from the data layer or generate synthetic bars."""
         import random
         from datetime import datetime, timedelta
 
         try:
-            import pandas as pd
-
             from brokers.ohlcv_store import OHLCVStore
 
-            store = OHLCVStore(timeframe=timeframe)
-            bars_frame = store.get(symbol, bars=500, allow_partial=True)
-            if bars_frame is not None and not bars_frame.empty:
-                start_ts = pd.to_datetime(start_date, utc=True)
-                end_ts = pd.to_datetime(end_date, utc=True)
-                bars_frame = bars_frame.copy()
-                bars_frame.index = pd.to_datetime(bars_frame.index, utc=True)
-                bars_frame = bars_frame.loc[(bars_frame.index >= start_ts) & (bars_frame.index <= end_ts)]
-                if not bars_frame.empty:
-                    bars: list[dict[str, Any]] = []
-                    for timestamp, row in bars_frame.iterrows():
-                        if not isinstance(timestamp, datetime):
-                            raise ValueError(f"OHLCV index contains a non-datetime value: {timestamp!r}")
-                        bars.append(
-                            {
-                                "time": int(timestamp.timestamp()),
-                                "open": float(row["open"]),
-                                "high": float(row["high"]),
-                                "low": float(row["low"]),
-                                "close": float(row["close"]),
-                                "volume": float(row["volume"]),
-                            }
-                        )
-                    return bars
-        except Exception as exc:
-            logger.warning("Replay OHLCV store unavailable for %s: %s", symbol, exc)
+            store = OHLCVStore()
+            bars_raw = store.get_bars(symbol, timeframe, start_date, end_date)
+            if bars_raw:
+                return [
+                    {
+                        "time": int(b["timestamp"].timestamp())
+                        if hasattr(b.get("timestamp", 0), "timestamp")
+                        else int(b.get("time", 0)),
+                        "open": float(b["open"]),
+                        "high": float(b["high"]),
+                        "low": float(b["low"]),
+                        "close": float(b["close"]),
+                        "volume": float(b.get("volume", 0)),
+                    }
+                    for b in bars_raw
+                ]
+        except Exception:  # nosec B110  # noqa: S110
+            pass
 
         # Synthetic fallback — realistic random walk
         SEED_PRICES = {

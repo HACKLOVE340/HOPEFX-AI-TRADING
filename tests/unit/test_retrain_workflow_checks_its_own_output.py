@@ -145,20 +145,20 @@ _FULL_JOBS = [
     (
         "retrain.yml",
         "full-retrain",
-        "Run clean-window horizon-5 retrain candidate",
-        "Validate training artefacts (this run's own output)",
+        "Train isolated six-year candidates for all approved instruments",
+        "Candidate promotion-readiness gate",
     ),
     (
         "quarterly_retrain.yml",
         "full-retrain",
-        "Run quarterly clean-window horizon-5 retrain candidate",
-        "Validate training artefacts (this run's own output)",
+        "Train isolated six-year candidates for all approved instruments",
+        "Candidate promotion-readiness gate for the complete bundle",
     ),
 ]
 
 
 @pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
-def test_full_retrain_trains_and_verifies_one_isolated_candidate(
+def test_full_retrain_trains_and_gates_the_complete_multi_symbol_bundle(
     workflow_file, job_name, train_step_name, check_step_name
 ):
     doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
@@ -167,19 +167,79 @@ def test_full_retrain_trains_and_verifies_one_isolated_candidate(
     check = _step(job, check_step_name)
     train_run = train.get("run") or ""
     check_run = check.get("run") or ""
-    assert "retrain_horizon5.py" in train_run and "retrain_model.py" not in train_run
-    assert "--cached-csv" in train_run and "data/XAUUSD_40Y.csv" in train_run
-    assert _output_dir_arg(train_run) == _output_dir_arg(check_run)
+    assert "retrain_model_bundle.py" in train_run
+    assert "--years 6" in train_run and "--oos-years 2" in train_run
+    expected_symbols = "XAUUSD,EURUSD,GBPUSD,USDJPY,AUDUSD,USDCHF,BTC/USD,ETH/USD"
+    assert expected_symbols in train_run
+    assert "--bundle-dir" in check_run
     assert train["env"]["RETRAIN_FULL_DIR"] == "${{ runner.temp }}/retrain-full"
     assert check["env"]["RETRAIN_FULL_DIR"] == "${{ runner.temp }}/retrain-full"
+
+
+@pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
+def test_full_retrain_refreshes_all_approved_daily_sources(workflow_file, job_name, train_step_name, check_step_name):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"][job_name]
+    refresh = _step(job, "Refresh approved daily market history")
+    run = refresh.get("run") or ""
+
+    assert "fetch_approved_market_exports.py" in run
+    assert "--out data/approved_sources" in run
+    assert "BTC/USD,ETH/USD" in run
 
 
 @pytest.mark.parametrize("workflow_file,job_name,train_step_name,check_step_name", _FULL_JOBS)
 def test_full_retrain_candidate_upload_excludes_registry(workflow_file, job_name, train_step_name, check_step_name):
     doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
     job = doc["jobs"][job_name]
-    uploads = [step for step in job["steps"] if str(step.get("uses", "")).startswith("actions/upload-artifact@")]
-    assert uploads
-    paths = str(uploads[-1].get("with", {}).get("path", ""))
+    upload = _step(job, "Upload training artefacts")
+    paths = str(upload.get("with", {}).get("path", ""))
     assert "${{ runner.temp }}/retrain-full/" in paths
     assert "registry.json" not in paths
+
+
+@pytest.mark.parametrize("workflow_file", ["retrain.yml", "quarterly_retrain.yml"])
+def test_retrain_workflow_uses_only_hash_locked_ml_dependencies(workflow_file):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    full_job = doc["jobs"]["full-retrain"]
+    install_name = "Install ML dependencies" if workflow_file == "retrain.yml" else "Install dependencies"
+    install = _step(full_job, install_name)
+    run = install.get("run") or ""
+
+    assert "pip install --require-hashes -r requirements-ci.lock.txt" in run
+    assert ">=" not in run
+
+
+@pytest.mark.parametrize("workflow_file", ["retrain.yml", "quarterly_retrain.yml"])
+def test_full_retrain_reports_candidate_readiness_separately_from_refused_promotion(workflow_file):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"]["full-retrain"]
+    handoff = _step(job, "Promotion handoff")
+    outputs = job["outputs"]
+    run = handoff.get("run") or ""
+
+    assert handoff.get("id") == "promotion_handoff"
+    assert outputs["candidate_state"] == "${{ steps.promotion_handoff.outputs.candidate_state }}"
+    assert outputs["promotion_state"] == "${{ steps.promotion_handoff.outputs.state }}"
+    assert "candidate_state=candidate_ready" in run
+    assert "state=promotion_refused" in run
+    assert "genuine artifact-bound realized-trade evidence" in run
+    assert "no registry state was changed" in run
+
+
+@pytest.mark.parametrize("workflow_file", ["retrain.yml", "quarterly_retrain.yml"])
+def test_full_retrain_packages_review_bundle_without_claiming_activation(workflow_file):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"]["full-retrain"]
+    package = _step(job, "Package review-only candidate bundle")
+    upload = _step(job, "Upload review-only candidate bundle")
+    run = package.get("run") or ""
+
+    assert "scripts/ci/package_model_bundle.py" in run
+    assert '--run-id "$GITHUB_RUN_ID"' in run
+    assert '--source-commit "$GITHUB_SHA"' in run
+    assert "--source-manifest data/approved_sources/manifest.json" in run
+    assert package["env"]["RETRAIN_BUNDLE_ARCHIVE"] == "${{ runner.temp }}/retrain-model-bundle.zip"
+    assert upload["with"]["path"] == "${{ runner.temp }}/retrain-model-bundle.zip"
+    assert "activate_model_bundle.py" not in "\n".join(step.get("run", "") for step in job["steps"])
+    assert "promotion_refused" in (_step(job, "Promotion handoff").get("run") or "")

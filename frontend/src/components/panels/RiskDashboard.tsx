@@ -21,8 +21,8 @@ function KillSwitchBadge({ active }: { active: boolean }) {
       className={cn(
         'flex items-center gap-2 px-3 py-1.5 rounded border text-xs font-semibold uppercase tracking-wider',
         active
-          ? 'bg-[var(--bear)]/10 border-[var(--bear)]/30 text-[var(--bear)] animate-pulse'
-          : 'bg-[var(--bull)]/5 border-[var(--bull)]/20 text-[var(--bull)]',
+          ? 'bg-[var(--raised)] border-[var(--bear)]/30 text-[var(--bear)] animate-pulse'
+          : 'bg-[var(--raised)] border-[var(--bull)]/20 text-[var(--bull)]',
       )}
     >
       <span className={cn('w-1.5 h-1.5 rounded-full', active ? 'bg-[var(--bear)]' : 'bg-[var(--bull)]')} />
@@ -90,7 +90,7 @@ export function RiskDashboard() {
         <button
           onClick={() => navigate('/risk-calculator')}
           className="text-[10px] font-bold px-2 py-0.5 rounded"
-          style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
+          style={{ background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', color: 'var(--warn)', cursor: 'pointer' }}
         >
           <Shield size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Calculator
         </button>
@@ -109,7 +109,7 @@ export function RiskDashboard() {
             {
               label: 'Balance',
               value: `$${fmtPrice(account?.balance)}`,
-              color: '#e2e8f0',
+              color: 'var(--text)',
             },
             {
               label: 'Equity',
@@ -119,12 +119,12 @@ export function RiskDashboard() {
             {
               label: 'Daily P&L',
               value: account ? fmtPctRaw(account.daily_pnl_pct) : '—',
-              color: account?.daily_pnl == null ? '#475569' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
+              color: account?.daily_pnl == null ? 'var(--text-faint)' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
             {
               label: 'Total P&L',
               value: account ? fmtPrice(account.total_pnl) : '—',
-              color: account?.total_pnl == null ? '#475569' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
+              color: account?.total_pnl == null ? 'var(--text-faint)' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
           ].map(({ label, value, color }) => (
             <div key={label} className="bg-[var(--surface)] px-2 py-3 min-w-0">

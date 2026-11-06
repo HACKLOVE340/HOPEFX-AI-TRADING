@@ -207,6 +207,9 @@ jobs:
           command_timeout: 30m
           script_stop: true
           envs: DEPLOY_COMMIT,EXPECTED_COMMIT,EXPECTED_IMAGE_DIGEST,EXPECTED_ARCHIVE_SHA256
+          # One `envs:` key. Until 2026-10-13 there were two and YAML kept the
+          # second, so the deploy commit never reached the remote script — which
+          # `set -u` then aborted on. The deploy job could not run at all.
           script: |
             set -euo pipefail
             expected_commit="${EXPECTED_COMMIT:?missing commit-bound evidence}"

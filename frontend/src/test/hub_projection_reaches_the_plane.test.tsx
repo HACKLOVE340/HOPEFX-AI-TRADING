@@ -27,8 +27,8 @@ function say(phrase: string) {
 }
 
 function coreSize(): number {
-  const canvas = document.querySelector('canvas');
-  return canvas ? Number.parseFloat(canvas.style.width || '0') : 0;
+  const artwork = screen.getByRole('region', { name: 'Presence core' }).querySelector<HTMLImageElement | HTMLCanvasElement>('img, canvas');
+  return artwork ? Number.parseFloat(artwork.style.width || '0') : 0;
 }
 
 beforeEach(() => {

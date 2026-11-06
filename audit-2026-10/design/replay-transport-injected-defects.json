@@ -1,0 +1,183 @@
+{
+  "harness": "audit-2026-10/inject_replay_defects.py",
+  "suite": [
+    "frontend/src/test/replay_transport_and_practice_orders.test.tsx",
+    "tests/unit/test_replay_transport_controls.py"
+  ],
+  "suite_as_vitest_names_it": "src/test/replay_transport_and_practice_orders.test.tsx",
+  "target": [
+    "frontend/src/pages/ReplayPage.tsx",
+    "replay/engine.py",
+    "replay/router.py"
+  ],
+  "at": "2026-10-14T04:56:32.086518+00:00",
+  "injected": 8,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "Play is offered while the session is already playing",
+      "expected": {
+        "vitest": [
+          "offers pause and stop while the engine is playing"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "Replay \u2014 the engine transport follows the server\u2019s own state offers pause and stop while the engine is playing",
+          "Replay \u2014 the engine transport follows the server\u2019s own state will not restart, pause or step a finished session"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "Stop stays enabled on a session that is already finished",
+      "expected": {
+        "vitest": [
+          "will not restart, pause or step a finished session"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "Replay \u2014 the engine transport follows the server\u2019s own state offers play on an idle session and nothing that acts on a held one",
+          "Replay \u2014 the engine transport follows the server\u2019s own state will not restart, pause or step a finished session"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "a refused transport call is swallowed",
+      "expected": {
+        "vitest": [
+          "shows a refused transport call instead of swallowing it"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "Replay \u2014 the engine transport follows the server\u2019s own state shows a refused transport call instead of swallowing it"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the practice ticket submits with no size",
+      "expected": {
+        "vitest": [
+          "will not submit without a size, or a LIMIT order without a price"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "Replay \u2014 the practice ticket will not submit without a size, or a LIMIT order without a price"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the ticket stops saying it is a practice order",
+      "expected": {
+        "vitest": [
+          "says it is a practice order and what is not enforced"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "Replay \u2014 the practice ticket says it is a practice order and what is not enforced"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "a recorded stop is shown without the not-enforced label",
+      "expected": {
+        "vitest": [
+          "records a stop, sends it, and reports it as recorded rather than protective"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "Replay \u2014 the practice ticket records a stop, sends it, and reports it as recorded rather than protective"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "stop_loss and take_profit are accepted and dropped again",
+      "expected": {
+        "pytest": [
+          "test_a_stop_is_recorded_and_reported_as_not_enforced"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "pytest": 1
+      },
+      "fired": {
+        "pytest": [
+          "test_a_stop_is_recorded_and_reported_as_not_enforced"
+        ]
+      },
+      "caught_by": [
+        "pytest"
+      ]
+    },
+    {
+      "label": "a MARKET order silently ignores the price it was given",
+      "expected": {
+        "pytest": [
+          "test_a_market_order_fills_at_the_bar_and_refuses_a_price_it_cannot_honour"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "pytest": 1
+      },
+      "fired": {
+        "pytest": [
+          "test_a_market_order_fills_at_the_bar_and_refuses_a_price_it_cannot_honour"
+        ]
+      },
+      "caught_by": [
+        "pytest"
+      ]
+    }
+  ],
+  "note": "Each defect was injected on its own against a hash-verified backup and restored before the next; the tree was compared by hash after every restore, and both detectors were re-run green at the end."
+}

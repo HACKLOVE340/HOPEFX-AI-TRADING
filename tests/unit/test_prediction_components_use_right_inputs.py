@@ -51,7 +51,7 @@ def _serve_the_injected_predictor(monkeypatch):
     from ml.inference_engine import InferenceEngine
     from ml.model_eligibility import ModelEligibility
 
-    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self: self._predictor)
+    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self, *args, **kwargs: self._predictor)
     # The committed artifact is correctly refused as LEAKAGE_CONTAMINATED, which
     # returns before scoring. Eligibility has its own tests
     # (test_model_live_eligibility); these tests are about what reaches the model.
@@ -330,7 +330,7 @@ def test_inference_engine_abstains_when_the_scorer_did_not_score():
     engine = InferenceEngine()
     engine._predictor = _SilentScorer()
     engine._get_online_learner = lambda: _EagerOnlineLearner()
-    engine._check_model_staleness = lambda: False
+    engine._check_model_staleness = lambda *args, **kwargs: False
     engine._build_features = (
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f_a": [1.0], "f_b": [2.0]}, index=ohlcv.index[-1:])
     )

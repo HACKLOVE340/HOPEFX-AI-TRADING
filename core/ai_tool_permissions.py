@@ -239,6 +239,50 @@ def authorization_binding_hash(
     return hashlib.sha256(("hopefx-approval-v1:" + _canonical_json(payload)).encode("utf-8")).hexdigest()
 
 
+NO_ACTIVE_SCOPE = "<none>"
+"""Marker for "this invocation had no active scope", in the binding digest.
+
+A real active scope is validated against ``[A-Za-z][A-Za-z0-9_.:-]{0,127}``
+(``ai.capabilities.broker.BrokerContext.__post_init__``), so no scope a caller can
+carry ever begins with ``<``. The marker therefore cannot collide with one, which
+is what keeps "no scope" and "scope named X" in different domains.
+"""
+
+
+def audit_binding_hash(
+    action: str,
+    parameters: Mapping[str, Any],
+    requester: str,
+    scope: str | None,
+) -> str:
+    """The binding digest for an accountability record.
+
+    Different question, same digest. :func:`authorization_binding_hash` refuses an
+    empty scope **on purpose**: an approval is only meaningful bound to the
+    authority it was granted under, and the issuance path says so in its own words
+    ("approval scope is required"). An *audit* record has no such requirement —
+    a scope-less invocation is legitimate (``BrokerContext`` allows it, and the
+    capability gate refuses it only when the adapter's metadata demands a scope),
+    so the record's binding must exist rather than raise.
+
+    Measured 2026-10-13: without this, every scope-less invocation through
+    ``invoke_audited_enveloped`` died with ``ValueError: scope is required`` from
+    inside the accountability path — before any *started* record was written, so
+    the attempt left no trace and the caller saw an unhandled exception rather
+    than a refusal. 10 tests in ``tests/unit/test_capability_broker_audit.py``
+    failed on it, and the whole agent→broker audit route was unusable for any
+    context without an active scope.
+
+    Type strictness is kept: anything that is neither ``None`` nor text still
+    reaches :func:`authorization_binding_hash` and still raises ``TypeError``.
+    """
+    if scope is None or (isinstance(scope, str) and not scope.strip()):
+        marker: Any = NO_ACTIVE_SCOPE
+    else:
+        marker = scope
+    return authorization_binding_hash(action, parameters, requester, marker)
+
+
 @dataclass(frozen=True)
 class ToolPermission:
     tool_name: str
@@ -502,8 +546,10 @@ __all__ = [
     "ApprovalBinding",
     "ApprovalInvocationContext",
     "ApprovalRef",
+    "NO_ACTIVE_SCOPE",
     "ToolPermission",
     "ToolPermissionRegistry",
+    "audit_binding_hash",
     "ToolReview",
     "ToolRisk",
     "authorization_binding_hash",

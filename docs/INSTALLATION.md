@@ -153,7 +153,7 @@ docker compose logs -f app
 Services started:
 - `app` — FastAPI server on port 8000
 - `trading` — background trading engine
-- `postgres` — PostgreSQL 16 on port 5432
+- `postgres` — PostgreSQL 15 on port 5432
 - `redis` — Redis 7 on port 6379
 - `prometheus` — metrics on port 9090
 - `grafana` — dashboards on port 3000

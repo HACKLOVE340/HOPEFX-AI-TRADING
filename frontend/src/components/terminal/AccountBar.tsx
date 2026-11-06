@@ -55,7 +55,7 @@ function NotificationBell() {
         <span style={{
           position: 'absolute', top: 0, right: 2,
           minWidth: 14, height: 14, borderRadius: 7,
-          background: 'var(--loss)', color: '#fff',
+          background: 'var(--loss)', color: 'var(--on-danger)',
           fontSize: 'var(--fs-micro)', fontWeight: 800, lineHeight: '14px',
           textAlign: 'center', padding: '0 3px',
         }}>

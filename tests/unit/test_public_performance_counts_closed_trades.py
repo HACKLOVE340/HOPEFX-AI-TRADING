@@ -15,6 +15,19 @@ contributed no return, and every subsequent count lagged by one.
 `_with_opening_balance()` prepends the starting balance, so N closed trades
 produce N returns — which is also what the win-rate and average-return
 arithmetic below it already assumed.
+
+**Revised 2026-10-13 (WP-04).** "One point per closed trade" is true of exactly
+one of `_load_equity_curve()`'s four branches. The other three produce a broker
+snapshot, a DB-trade curve, or — on a fresh account — a flat two-point baseline
+at the starting balance with no trades at all, and the flat baseline published
+`total_trades: 1` with `win_rate: 0.0`. The measured production case was 138
+against a store holding 0. So `_compute_public_stats()` now takes the trade
+count from the closed-trade store (`closed_trade_pnls=`, injectable so these
+tests do not need a database) and publishes the curve-derived figure separately
+as `equity_samples`. Every assertion below was kept; only the fixture learned
+where the trades come from. The defect this file was written for — the landing
+page's count lagging the app's own trade list — is still the property under
+test, now checked against the same rows `/api/trading/trades` lists.
 """
 
 from __future__ import annotations
@@ -43,7 +56,8 @@ def _curve_for(trade_pnls: list[float], starting: float = STARTING):
 
 class TestOneClosedTrade:
     def test_counts_one_not_zero(self):
-        stats = _compute_public_stats(_curve_for([-0.0028814681129097153]))
+        pnls = [-0.0028814681129097153]
+        stats = _compute_public_stats(_curve_for(pnls), closed_trade_pnls=pnls)
         assert stats.total_trades == 1, (
             "One closed trade produced zero — the first trade is being dropped again by the returns-length derivation."
         )
@@ -54,11 +68,18 @@ class TestOneClosedTrade:
         # And the baseline point is timestamped before the trade, not on top of it.
         assert curve[0].timestamp < curve[1].timestamp
 
+    def test_the_same_one_trade_is_also_one_sample(self):
+        # In this branch the two quantities coincide — which is exactly why the
+        # coincidence could not be told apart from the rule.
+        stats = _compute_public_stats(_curve_for([25.0]), closed_trade_pnls=[25.0])
+        assert stats.total_trades == 1
+        assert stats.equity_samples == 1
+
     def test_a_losing_first_trade_still_counts_and_reads_as_a_loss(self):
         # A real loss, not dust: the measured one in the sandbox was -0.0029 on
         # 100k, which rounds to -0.0 at four decimals and cannot carry an
         # assertion about direction.
-        stats = _compute_public_stats(_curve_for([-250.0]))
+        stats = _compute_public_stats(_curve_for([-250.0]), closed_trade_pnls=[-250.0])
         assert stats.total_trades == 1
         assert stats.win_rate == 0.0
         assert stats.avg_return_pct is not None and stats.avg_return_pct < 0
@@ -66,20 +87,21 @@ class TestOneClosedTrade:
 
 class TestCountsTrackTheTrades:
     def test_ten_trades_count_ten(self):
-        stats = _compute_public_stats(_curve_for([float(i + 1) for i in range(10)]))
+        pnls = [float(i + 1) for i in range(10)]
+        stats = _compute_public_stats(_curve_for(pnls), closed_trade_pnls=pnls)
         assert stats.total_trades == 10
 
     def test_win_rate_is_per_trade(self):
         # Three winners, one loser — 75%, measured on trades, not increments.
-        stats = _compute_public_stats(_curve_for([10.0, 20.0, -5.0, 30.0]))
+        stats = _compute_public_stats(_curve_for([10.0, 20.0, -5.0, 30.0]), closed_trade_pnls=[10.0, 20.0, -5.0, 30.0])
         assert stats.total_trades == 4
         assert stats.win_rate == 75.0
 
     def test_an_empty_book_is_still_honest(self):
         # No trades at all: the curve is the flat baseline, and the count is
         # whatever the DB holds rather than a fabricated number.
-        stats = _compute_public_stats([])
-        assert stats.total_trades >= 0
+        stats = _compute_public_stats([], closed_trade_pnls=[])
+        assert stats.total_trades == 0
         assert stats.win_rate is None
 
 

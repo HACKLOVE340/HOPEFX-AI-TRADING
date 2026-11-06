@@ -288,15 +288,15 @@ export const ModelHealthWorkspace: React.FC = () => {
               label="TP hit rate"
               value={totalOutcomes ? `${(a.tp_rate * 100).toFixed(0)}%` : '—'}
               sub={totalOutcomes ? `${a.hit_rate.tp}/${totalOutcomes} resolved` : 'no outcomes yet'}
-              color={a.tp_rate >= 0.5 ? '#22c55e' : '#fbbf24'}
+              color={a.tp_rate >= 0.5 ? 'var(--gain)' : 'var(--warn)'}
             />
             <Stat
               label="SL hit rate"
               value={totalOutcomes ? `${(a.sl_rate * 100).toFixed(0)}%` : '—'}
-              color={a.sl_rate > 0.5 ? '#f87171' : '#94a3b8'}
+              color={a.sl_rate > 0.5 ? 'var(--loss)' : 'var(--text-faint)'}
             />
             <Stat label="Avg confidence" value={Number.isFinite(a.avg_confidence) ? `${(a.avg_confidence * 100).toFixed(0)}%` : '—'} />
-            <Stat label="Avg R:R" value={Number.isFinite(a.avg_rr_ratio) ? a.avg_rr_ratio.toFixed(2) : '—'} color={a.avg_rr_ratio >= 1.5 ? '#22c55e' : '#fbbf24'} />
+            <Stat label="Avg R:R" value={Number.isFinite(a.avg_rr_ratio) ? a.avg_rr_ratio.toFixed(2) : '—'} color={a.avg_rr_ratio >= 1.5 ? 'var(--gain)' : 'var(--warn)'} />
           </div>
         ) : (
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>Analytics unavailable.</div>

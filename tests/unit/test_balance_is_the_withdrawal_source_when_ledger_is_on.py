@@ -194,6 +194,28 @@ def test_without_a_ledger_wired_the_balance_is_still_known_and_still_needs_recon
     assert body["needs_reconciliation"] is True
 
 
+def test_on_with_a_ledger_read_failure_never_shows_a_ledger_figure(ledger_on, wired):
+    """A ledger that raises has said nothing about the account.
+
+    Main's tree carried this scenario against the dict-shaped reader: a read
+    failure must not read as an empty account. Under the mature-ledger gate the
+    same invariant holds from the other side — the broken ledger is not
+    authoritative, its figure is not shown, and the account is flagged for
+    reconciliation while the legacy source answers.
+    """
+    from payments.wallet import WalletManager
+
+    def broken_session_factory():
+        raise ConnectionError("database unavailable")
+
+    wired(broker_balance=500.0, wallet=WalletManager(session_factory=broken_session_factory))
+    body = _get_balance()
+
+    assert body["ledger_authoritative"] is False
+    assert body["needs_reconciliation"] is True
+    assert body["ledger_balance"] is None
+
+
 def test_the_shown_figure_is_the_one_a_withdrawal_is_refused_against(ledger_on, wired, monkeypatch):
     """Display and check agree: a withdrawal above the shown balance is refused, one at it passes."""
     from fastapi import HTTPException
