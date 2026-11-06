@@ -17,13 +17,7 @@ import secrets
 import string
 from datetime import datetime, timedelta, timezone
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 UTC = timezone.utc

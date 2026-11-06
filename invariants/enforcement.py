@@ -38,6 +38,7 @@ returned result.
 from __future__ import annotations
 
 import logging
+import math
 import os
 from collections import deque
 from datetime import datetime, timezone
@@ -456,10 +457,21 @@ def enforce_trust_allocation(allocations: dict[str, dict[str, float]], floor: fl
 
     def _check() -> list[Violation]:
         out: list[Violation] = []
-        for name, a in allocations.items():
-            out += verify_trust_score(a.get("trust"), name)
+        for name, allocation in allocations.items():
+            if "trust" not in allocation or "capital" not in allocation:
+                out.append(
+                    _v(
+                        "No Unverified AI Decision",
+                        CRITICAL,
+                        f"trust allocation for {name!r} is missing trust or capital",
+                    )
+                )
+                continue
+            trust = allocation["trust"]
+            capital = allocation["capital"]
+            out += verify_trust_score(trust, name)
             if floor > 0:
-                out += verify_trust_floor(a.get("trust"), a.get("capital", 0.0), floor)
+                out += verify_trust_floor(trust, capital, floor)
         out += verify_trust_weighted_allocation(allocations)
         return out
 
@@ -492,10 +504,39 @@ def enforce_risk_appetite(state: dict[str, Any], policy: dict[str, Any]) -> Enfo
             out += verify_leverage(state["leverage"], limits["max_leverage"])
         if "portfolio_var" in state and float(limits.get("approved_var_usd", 0) or 0) > 0:
             out += verify_var(state["portfolio_var"], limits["approved_var_usd"])
-        if "symbol_exposures" in state and "max_symbol_exposure_usd" in limits:
-            exposures = dict(state["symbol_exposures"])
-            caps = dict.fromkeys(exposures, limits["max_symbol_exposure_usd"])
-            out += verify_exposure_limits(exposures, caps)
+        if "symbol_exposures" in state:
+            raw_exposures = state["symbol_exposures"]
+            max_exposure = limits.get("max_symbol_exposure_usd")
+            if (
+                not isinstance(raw_exposures, dict)
+                or not isinstance(max_exposure, int | float)
+                or isinstance(max_exposure, bool)
+                or not math.isfinite(max_exposure)
+                or max_exposure < 0
+            ):
+                out.append(
+                    _v(
+                        "No Hidden Exposure",
+                        CONSTITUTIONAL,
+                        "risk-appetite symbol exposure or its limit is missing or invalid",
+                    )
+                )
+            else:
+                exposures: dict[str, float] = {}
+                malformed = False
+                for symbol, value in raw_exposures.items():
+                    if not isinstance(symbol, str) or not isinstance(value, int | float) or isinstance(value, bool):
+                        malformed = True
+                        break
+                    exposures[symbol] = float(value)
+                if malformed:
+                    out.append(
+                        _v("No Hidden Exposure", CONSTITUTIONAL, "risk-appetite symbol exposure values are invalid")
+                    )
+                else:
+                    cap = float(max_exposure)
+                    caps = dict.fromkeys(exposures, cap)
+                    out += verify_exposure_limits(exposures, caps)
 
         sym = state.get("traded_symbol")
         if sym is not None and sym in set(prohibited.get("symbols", []) or []):

@@ -27,6 +27,7 @@
 
 import type { SurfaceRequest } from './contracts.shared';
 import type { LayoutName } from './layout';
+import { breakpointFor } from './a11yBreakpoints';
 
 export interface WorkspaceSnapshot {
   id: string;
@@ -246,7 +247,11 @@ export function readHistoryIntent(phrase: string): HistoryIntent | null {
  * device is the degradation the specification asks for.
  */
 export function capacityFor(width: number): number {
-  if (width < 640) return 4;
-  if (width < 1024) return 8;
-  return 12;
+  // One definition of the bands (a11yBreakpoints.ts). An unmeasured width is
+  // narrow, the cautious answer: four surfaces that fit beat twelve that do not.
+  switch (breakpointFor(width)) {
+    case 'narrow': return 4;
+    case 'medium': return 8;
+    default: return 12;
+  }
 }

@@ -238,11 +238,20 @@ _INDEX_PATH = PROJECT_ROOT / "data" / "test_index.json"
 _REDIS_KEY = "heal:test_index"
 
 
+def _decode_index(raw: str) -> dict[str, Any] | None:
+    """Decode a cached index only when its JSON root is an object."""
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def _load_cached_index() -> dict[str, Any] | None:
     """Load the last-saved index from disk."""
     try:
         if _INDEX_PATH.exists():
-            return json.loads(_INDEX_PATH.read_text())
+            return _decode_index(_INDEX_PATH.read_text())
     except Exception as exc:
         logger.debug("test_scanner: disk cache read failed: %s", exc)
     return None
@@ -259,9 +268,9 @@ def _save_index(index: dict[str, Any]) -> None:
         logger.warning("test_scanner: disk save failed: %s", exc)
 
     try:
-        from cache.redis_client import get_redis_client
+        from cache.redis_client import get_sync_redis_client
 
-        rc = get_redis_client()
+        rc = get_sync_redis_client()
         if rc:
             rc.set(_REDIS_KEY, json.dumps(index), ex=3600)
     except Exception as exc:
@@ -276,13 +285,15 @@ def get_test_index(force_rescan: bool = False) -> dict[str, Any]:
     if not force_rescan:
         # Try Redis first (fastest)
         try:
-            from cache.redis_client import get_redis_client
+            from cache.redis_client import get_sync_redis_client
 
-            rc = get_redis_client()
+            rc = get_sync_redis_client()
             if rc:
                 raw = rc.get(_REDIS_KEY)
                 if raw:
-                    return json.loads(raw)
+                    cached = _decode_index(raw)
+                    if cached is not None:
+                        return cached
         except Exception as _exc:  # nosec B110 — falls back to disk cache below
             logger.debug("test_scanner: Redis index unavailable: %s", _exc)
         # Fall back to disk
@@ -299,9 +310,9 @@ def get_test_index(force_rescan: bool = False) -> dict[str, Any]:
 def _enrich_with_run_stats(index: dict[str, Any]) -> dict[str, Any]:
     """Attach last test-run stats from Redis if available."""
     try:
-        from cache.redis_client import get_redis_client
+        from cache.redis_client import get_sync_redis_client
 
-        rc = get_redis_client()
+        rc = get_sync_redis_client()
         if rc:
             raw = rc.get("heal:last_test_run")
             if raw:
@@ -323,9 +334,9 @@ def record_test_run(passed: int, failed: int, status: str = "ok") -> None:
         "status": status,
     }
     try:
-        from cache.redis_client import get_redis_client
+        from cache.redis_client import get_sync_redis_client
 
-        rc = get_redis_client()
+        rc = get_sync_redis_client()
         if rc:
             rc.set("heal:last_test_run", json.dumps(payload), ex=86400)
             rc.rpush("heal:test_run_history", json.dumps(payload))
@@ -337,9 +348,9 @@ def record_test_run(passed: int, failed: int, status: str = "ok") -> None:
 def get_test_run_history(limit: int = 20) -> list[dict[str, Any]]:
     """Return the last N test run records."""
     try:
-        from cache.redis_client import get_redis_client
+        from cache.redis_client import get_sync_redis_client
 
-        rc = get_redis_client()
+        rc = get_sync_redis_client()
         if rc:
             raw = rc.lrange("heal:test_run_history", -limit, -1)
             return [json.loads(r) for r in reversed(raw)]

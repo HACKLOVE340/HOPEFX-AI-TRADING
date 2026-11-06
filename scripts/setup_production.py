@@ -431,7 +431,7 @@ def _section_email(sendgrid_key: str, email_from: str) -> list[str]:
         "",
         "# ── Email ────────────────────────────────────────────────────────────",
         f"SENDGRID_API_KEY={sendgrid_key}",
-        f"EMAIL_FROM={email_from}",
+        f"FROM_EMAIL={email_from}",
     ]
 
 

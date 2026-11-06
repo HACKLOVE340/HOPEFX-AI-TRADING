@@ -1,0 +1,34 @@
+{
+  "role": "superadmin",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 7000,
+  "at": "2026-10-13T02:33:39.589Z",
+  "fixture_symbols": [
+    "XAUUSD"
+  ],
+  "fixture_source": "FIXTURE_SYMBOLS override",
+  "pages": [
+    {
+      "route": "/alerts",
+      "rows_rendered": 0,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [
+        "/alerts/ALERT-00C1D427"
+      ],
+      "anchor_labels": [
+        "Inspect"
+      ],
+      "row_detail": [],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07b-shots/_alerts-superadmin.png"
+    }
+  ],
+  "clickthrough": {
+    "from": "/alerts/ALERT-00C1D427",
+    "path": "/alerts/ALERT-00C1D427",
+    "heading": "XAUUSD above 3400",
+    "empty_state": false,
+    "text_sample": "Price alerts XAUUSD above 3400 XAUUSD above 3400 ACTIVE XAUUSD · price above 3400 All alerts ALERT-00C1D427 Times this alert has fired 0 it has not fired yet STATUS ACTIVE PRIORITY HIGH CONDITIONS 1 CHANNELS web CREATED Oct 13, 02:33 CONDITIONS Condition 1 price above 3400 Cooldown 5 min Max triggers 0 Expires — TRIGGER HISTORY This alert has not fired. Nothing has been recorded for it yet. WHERE TO NEXT Watchlist The instruments you are tracking, with the levels you said mattered. Orders Every order you have sent — working, filled, cancelled — with the cancel control still live on the working",
+    "cards": 17,
+    "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07b-shots/detail_alerts_ALERT-00C1D427-superadmin.png"
+  }
+}

@@ -24,7 +24,7 @@ const SpreadGauge = memo(({ spread, spreadPct, history }: { spread: number; spre
       <div style={{ ...s.gaugeValue, color }}>{formatSpread(spread)}</div>
       <div style={s.gaugePct}>{(spreadPct * 100).toFixed(3)}%</div>
       {/* Mini sparkline */}
-      <svg width="100%" height={28} style={{ marginTop: 4 }}>
+      <svg width="100%" height={28} style={{ marginTop: 'var(--space-4)' }}>
         {history.slice(-30).map((v, i, arr) => {
           const x = (i / (arr.length - 1)) * 100;
           const y = 28 - clamp(v / max, 0, 1) * 24;
@@ -316,7 +316,7 @@ const s: Record<string, React.CSSProperties> = {
   tickDir: {
     display: 'flex',
     alignItems: 'center',
-    gap: 4,
+    gap: 'var(--space-4)',
   },
   tickLabel: {
     fontFamily: '"JetBrains Mono", monospace',
@@ -327,7 +327,7 @@ const s: Record<string, React.CSSProperties> = {
   grid: {
     display: 'grid',
     gridTemplateColumns: '1fr 1fr',
-    gap: 1,
+    gap: 'var(--space-1)',
     background: COLORS.bg.border,
   },
   gaugeCard: {
@@ -340,7 +340,7 @@ const s: Record<string, React.CSSProperties> = {
     color: COLORS.text.muted,
     letterSpacing: '0.1em',
     textTransform: 'uppercase' as const,
-    marginBottom: 4,
+    marginBottom: 'var(--space-4)',
     display: 'block',
   },
   gaugeValue: {
@@ -353,7 +353,7 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: '"JetBrains Mono", monospace',
     fontSize: 'var(--fs-micro)',
     color: COLORS.text.muted,
-    marginTop: 2,
+    marginTop: 'var(--space-2)',
   },
   ofiCard: {
     background: COLORS.bg.surface,
@@ -364,7 +364,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)',
     fontWeight: 700,
     letterSpacing: '0.08em',
-    marginBottom: 6,
+    marginBottom: 'var(--space-6)',
   },
   ofiBar: {
     display: 'flex',
@@ -384,7 +384,7 @@ const s: Record<string, React.CSSProperties> = {
   ofiLegend: {
     display: 'flex',
     justifyContent: 'space-between',
-    marginTop: 4,
+    marginTop: 'var(--space-4)',
   },
   heatmapCard: {
     background: COLORS.bg.surface,
@@ -393,9 +393,9 @@ const s: Record<string, React.CSSProperties> = {
   heatmapGrid: {
     display: 'flex',
     alignItems: 'flex-end',
-    gap: 2,
+    gap: 'var(--space-2)',
     height: 40,
-    marginTop: 6,
+    marginTop: 'var(--space-6)',
   },
   heatCell: {
     flex: 1,
@@ -407,19 +407,19 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 6,
+    marginTop: 'var(--space-6)',
   },
   vwapCard: {
     background: COLORS.bg.surface,
     padding: '8px 12px',
     display: 'flex',
     flexDirection: 'column' as const,
-    gap: 6,
+    gap: 'var(--space-6)',
   },
   vwapRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: 10,
+    gap: 'var(--space-10)',
   },
   impactRow: {
     background: COLORS.bg.surface,

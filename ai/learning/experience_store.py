@@ -30,6 +30,9 @@ _MAX_PAYLOAD_BYTES = 1_000_000
 _MAX_BATCH_EVENTS = 20_000
 
 
+from ml.shared_serving import ServingPointerConflict  # ai -> ml is an allowed edge
+
+
 class ExperienceStoreError(RuntimeError):
     """Base class for durable experience-store failures."""
 
@@ -357,6 +360,267 @@ class DurableExperienceStore:
             return None
         return self._event_by_key(idempotency_key)
 
+    def get_serving_pointer(self, symbol: str, timeframe: str) -> dict[str, Any] | None:
+        """Return the tenant-owned active shared-policy projection, if present."""
+        from database.models import SharedRLServingPointer
+
+        with self._session_factory() as session:
+            self._set_database_tenant(session)
+            row = (
+                session.query(SharedRLServingPointer)
+                .filter(
+                    SharedRLServingPointer.tenant_id == self.tenant_id,
+                    SharedRLServingPointer.symbol == symbol,
+                    SharedRLServingPointer.timeframe == timeframe,
+                )
+                .one_or_none()
+            )
+            if row is None:
+                return None
+            return {
+                "tenant_id": row.tenant_id,
+                "symbol": row.symbol,
+                "timeframe": row.timeframe,
+                "active_manifest_id": row.active_manifest_id,
+                "activation_event_id": row.activation_event_id,
+                "revision": row.revision,
+                "updated_at": row.updated_at,
+            }
+
+    def get_active_rl_candidate(self, symbol: str, timeframe: str) -> str | None:
+        """Return only the current tenant-scoped PPO candidate activation."""
+        pointer = self.get_serving_pointer(symbol, timeframe)
+        return pointer.get("active_manifest_id") if pointer else None
+
+    def activate_shared_rl_candidate(
+        self,
+        *,
+        candidate_manifest_id: str,
+        source_manifest_id: str,
+        symbol: str,
+        timeframe: str,
+        expected_active_manifest_id: str | None,
+        event: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Atomically CAS the serving projection and append its audit event.
+
+        The active pointer is a mutable projection by design. Its every change
+        is paired transactionally with a tenant-scoped append-only event, so a
+        deployment can read the current value cheaply without losing history.
+        """
+        from database.models import LearningExperienceEvent, SharedRLServingPointer, TrainingDatasetManifest
+
+        if not _SHA256.fullmatch(candidate_manifest_id) or not _SHA256.fullmatch(source_manifest_id):
+            raise ExperienceValidationError("candidate and source manifest IDs must be lowercase SHA-256 digests")
+        prepared_event = self._prepare_event(event)
+        if (
+            prepared_event["event_type"] != "rl_policy_activation"
+            or prepared_event["dataset_id"] != source_manifest_id
+            or prepared_event["symbol"] != symbol
+            or prepared_event["timeframe"] != timeframe
+        ):
+            raise ExperienceValidationError("activation event does not match candidate scope")
+
+        with self._session_factory() as session, session.begin():
+            self._set_database_tenant(session)
+            candidate = (
+                session.query(TrainingDatasetManifest)
+                .filter(
+                    TrainingDatasetManifest.tenant_id == self.tenant_id,
+                    TrainingDatasetManifest.manifest_id == candidate_manifest_id,
+                    TrainingDatasetManifest.manifest_type == "shared_rl_candidate",
+                    TrainingDatasetManifest.source_manifest_id == source_manifest_id,
+                )
+                .one_or_none()
+            )
+            if candidate is None:
+                raise ExperienceValidationError("shared PPO candidate is absent or outside this tenant/source scope")
+
+            key_columns = ["tenant_id", "symbol", "timeframe"]
+            values = {
+                "tenant_id": self.tenant_id,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "active_manifest_id": None,
+                "activation_event_id": None,
+                "revision": 0,
+            }
+            dialect = session.get_bind().dialect.name
+            if dialect == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+
+                session.execute(
+                    postgresql_insert(SharedRLServingPointer)
+                    .values(**values)
+                    .on_conflict_do_nothing(index_elements=key_columns)
+                )
+            elif dialect == "sqlite":
+                from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+                session.execute(
+                    sqlite_insert(SharedRLServingPointer)
+                    .values(**values)
+                    .on_conflict_do_nothing(index_elements=key_columns)
+                )
+            else:
+                existing_pointer = (
+                    session.query(SharedRLServingPointer)
+                    .filter_by(tenant_id=self.tenant_id, symbol=symbol, timeframe=timeframe)
+                    .one_or_none()
+                )
+                if existing_pointer is None:
+                    session.add(SharedRLServingPointer(**values))
+                    session.flush()
+
+            pointer = (
+                session.query(SharedRLServingPointer)
+                .filter_by(tenant_id=self.tenant_id, symbol=symbol, timeframe=timeframe)
+                .with_for_update()
+                .one()
+            )
+            existing_event = (
+                session.query(LearningExperienceEvent)
+                .filter(
+                    LearningExperienceEvent.tenant_id == self.tenant_id,
+                    LearningExperienceEvent.idempotency_key == prepared_event["idempotency_key"],
+                )
+                .one_or_none()
+            )
+            if existing_event is not None:
+                if (
+                    existing_event.payload_sha256 != prepared_event["payload_sha256"]
+                    or existing_event.dataset_id != prepared_event["dataset_id"]
+                    or existing_event.symbol != prepared_event["symbol"]
+                    or existing_event.timeframe != prepared_event["timeframe"]
+                    or existing_event.model_sha256 != prepared_event["model_sha256"]
+                ):
+                    raise IdempotencyConflict("activation idempotency key conflicts with another action")
+                return {
+                    "tenant_id": pointer.tenant_id,
+                    "symbol": pointer.symbol,
+                    "timeframe": pointer.timeframe,
+                    "active_manifest_id": pointer.active_manifest_id,
+                    "activation_event_id": pointer.activation_event_id,
+                    "revision": pointer.revision,
+                    "updated_at": pointer.updated_at,
+                }
+            if pointer.active_manifest_id != expected_active_manifest_id:
+                raise ServingPointerConflict(
+                    f"active candidate changed; expected {expected_active_manifest_id!r}, "
+                    f"found {pointer.active_manifest_id!r}"
+                )
+
+            self._insert_events(session, LearningExperienceEvent, [prepared_event])
+            pointer.active_manifest_id = candidate_manifest_id
+            pointer.activation_event_id = prepared_event["event_id"]
+            pointer.revision += 1
+            pointer.updated_at = prepared_event["occurred_at_value"]
+            session.flush()
+            return {
+                "tenant_id": pointer.tenant_id,
+                "symbol": pointer.symbol,
+                "timeframe": pointer.timeframe,
+                "active_manifest_id": pointer.active_manifest_id,
+                "activation_event_id": pointer.activation_event_id,
+                "revision": pointer.revision,
+                "updated_at": pointer.updated_at,
+            }
+
+    def deactivate_shared_rl_policy(
+        self,
+        *,
+        candidate_manifest_id: str,
+        source_manifest_id: str,
+        symbol: str,
+        timeframe: str,
+        expected_active_manifest_id: str,
+        event: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Fail closed by clearing the active pointer and appending an audit event."""
+        from database.models import LearningExperienceEvent, SharedRLServingPointer, TrainingDatasetManifest
+
+        if not _SHA256.fullmatch(candidate_manifest_id) or not _SHA256.fullmatch(source_manifest_id):
+            raise ExperienceValidationError("candidate and source manifest IDs must be lowercase SHA-256 digests")
+        prepared_event = self._prepare_event(event)
+        if (
+            prepared_event["event_type"] != "rl_policy_activation"
+            or prepared_event["dataset_id"] != source_manifest_id
+            or prepared_event["symbol"] != symbol
+            or prepared_event["timeframe"] != timeframe
+            or prepared_event["payload"].get("action") != "deactivate"
+            or prepared_event["payload"].get("candidate_manifest_id") != candidate_manifest_id
+        ):
+            raise ExperienceValidationError("deactivation event does not match active candidate scope")
+
+        with self._session_factory() as session, session.begin():
+            self._set_database_tenant(session)
+            existing_event = (
+                session.query(LearningExperienceEvent)
+                .filter(
+                    LearningExperienceEvent.tenant_id == self.tenant_id,
+                    LearningExperienceEvent.idempotency_key == prepared_event["idempotency_key"],
+                )
+                .one_or_none()
+            )
+            pointer = (
+                session.query(SharedRLServingPointer)
+                .filter_by(tenant_id=self.tenant_id, symbol=symbol, timeframe=timeframe)
+                .with_for_update()
+                .one_or_none()
+            )
+            if pointer is None:
+                raise ServingPointerConflict("no shared PPO policy is active for this scope")
+            if existing_event is not None:
+                if (
+                    existing_event.payload_sha256 != prepared_event["payload_sha256"]
+                    or existing_event.dataset_id != prepared_event["dataset_id"]
+                    or existing_event.symbol != prepared_event["symbol"]
+                    or existing_event.timeframe != prepared_event["timeframe"]
+                    or existing_event.model_sha256 != prepared_event["model_sha256"]
+                ):
+                    raise IdempotencyConflict("deactivation idempotency key conflicts with another action")
+                return {
+                    "tenant_id": pointer.tenant_id,
+                    "symbol": pointer.symbol,
+                    "timeframe": pointer.timeframe,
+                    "active_manifest_id": pointer.active_manifest_id,
+                    "activation_event_id": pointer.activation_event_id,
+                    "revision": pointer.revision,
+                    "updated_at": pointer.updated_at,
+                }
+            if pointer.active_manifest_id != expected_active_manifest_id:
+                raise ServingPointerConflict(
+                    f"active candidate changed; expected {expected_active_manifest_id!r}, "
+                    f"found {pointer.active_manifest_id!r}"
+                )
+            candidate = (
+                session.query(TrainingDatasetManifest)
+                .filter(
+                    TrainingDatasetManifest.tenant_id == self.tenant_id,
+                    TrainingDatasetManifest.manifest_id == candidate_manifest_id,
+                    TrainingDatasetManifest.manifest_type == "shared_rl_candidate",
+                    TrainingDatasetManifest.source_manifest_id == source_manifest_id,
+                )
+                .one_or_none()
+            )
+            if candidate is None or candidate_manifest_id != expected_active_manifest_id:
+                raise ExperienceValidationError("deactivation candidate is absent or is not the active candidate")
+            self._insert_events(session, LearningExperienceEvent, [prepared_event])
+            pointer.active_manifest_id = None
+            pointer.activation_event_id = prepared_event["event_id"]
+            pointer.revision += 1
+            pointer.updated_at = prepared_event["occurred_at_value"]
+            session.flush()
+            return {
+                "tenant_id": pointer.tenant_id,
+                "symbol": pointer.symbol,
+                "timeframe": pointer.timeframe,
+                "active_manifest_id": pointer.active_manifest_id,
+                "activation_event_id": pointer.activation_event_id,
+                "revision": pointer.revision,
+                "updated_at": pointer.updated_at,
+            }
+
     def get_manifest(self, manifest_id: str) -> dict[str, Any] | None:
         from database.models import TrainingDatasetManifest
 
@@ -655,12 +919,16 @@ class DurableExperienceStore:
                 return value.replace(tzinfo=timezone.utc)
             return value.astimezone(timezone.utc)
 
+        occurred_at = as_utc(row.occurred_at)
+        if occurred_at is None:
+            raise ValueError("stored experience event is missing occurred_at")
+
         return StoredExperienceEvent(
             event_id=row.event_id,
             tenant_id=row.tenant_id,
             idempotency_key=row.idempotency_key,
             event_type=row.event_type,
-            occurred_at=as_utc(row.occurred_at),
+            occurred_at=occurred_at,
             available_at=as_utc(row.available_at),
             decision_id=row.decision_id,
             parent_event_id=row.parent_event_id,

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import pytest
 
-from ai.cache.store import ResponseCache
+from ai.cache.store import CacheHit, ResponseCache
 
 
 @pytest.fixture(autouse=True)
@@ -299,10 +299,18 @@ def test_a_broken_cache_is_a_miss_not_a_failed_call() -> None:
             return type("R", (), {"text": "ranging", "tokens_in": 1, "tokens_out": 1, "cost_usd": 0.0})()
 
     class _Broken(ResponseCache):
-        def get_with_age(self, **kwargs: object) -> object:
+        def get_with_age(
+            self,
+            *,
+            prompt: str,
+            model: str,
+            tool_state: str = "",
+            max_age_s: float | None = None,
+            scope: str = "",
+        ) -> CacheHit | None:
             raise RuntimeError("backing store unreachable")
 
-        def put(self, **kwargs: object) -> str:
+        def put(self, *, prompt: str, model: str, tool_state: str = "", scope: str = "", value: object) -> str:
             raise RuntimeError("backing store unreachable")
 
     client = GatewayClient(providers={"anthropic": _Provider()}, cache=_Broken(ttl_s=60.0))

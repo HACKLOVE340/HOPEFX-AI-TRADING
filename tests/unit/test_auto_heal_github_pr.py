@@ -573,7 +573,7 @@ class TestFixesRouter:
 
         # Delivery failure is not completion: the quorum-approved proposal
         # stays pending so publication can be retried.
-        assert result["status"] == "approval_complete_pr_failed"
+        assert result["status"] == "approval_failed"
         assert result["pr_status"] == "error"
         assert result["pr_error"] == "token invalid"
         assert "fixes:approved" not in [call.args[0] for call in mock_redis.rpush.call_args_list if call.args]

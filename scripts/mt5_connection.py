@@ -5,8 +5,10 @@
 # No commercial use without explicit permission.
 
 # MetaTrader5 is Windows-only. Run this script on a Windows machine with MT5 installed.
+import importlib
+
 try:
-    import MetaTrader5 as mt5
+    mt5 = importlib.import_module("MetaTrader5")
 except ImportError as e:
     raise SystemExit(f"MetaTrader5 not available (Windows-only): {e}") from e
 

@@ -28,6 +28,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import logging
+from collections import Counter
 import os
 import subprocess  # nosec B404 - fixed argv, no shell; see _default_run
 import sys
@@ -268,6 +269,20 @@ def _default_secret_scan(baseline_path: str = ".secrets.baseline") -> list[dict[
     return findings
 
 
+def _is_fixture_path(path: str) -> bool:
+    """Test code and fixtures. A heuristic for triage order, not a verdict."""
+    p = path.replace("\\", "/").lower()
+    name = p.rsplit("/", 1)[-1]
+    return (
+        p.startswith("tests/")
+        or "/tests/" in p
+        or "/test/" in p
+        or "fixture" in p
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+    )
+
+
 def scan_secrets(*, scan: Callable[[], list[dict[str, Any]]] | None = None, **_: Any) -> dict[str, Any]:
     """Committed-credential findings — counts and locations, never values.
 
@@ -282,9 +297,17 @@ def scan_secrets(*, scan: Callable[[], list[dict[str, Any]]] | None = None, **_:
         logger.warning("platform_engineering.scan_secrets failed (%s)", exc)
         return _unavailable(f"scan_failed: {exc}")
 
+    # Aggregates are counted over every finding, before the list below is capped.
+    outside = sum(1 for f in findings if not _is_fixture_path(str(f.get("filename", ""))))
+    by_type = Counter(str(f.get("type", "")) or "unknown" for f in findings)
+    by_file = Counter(str(f.get("filename", "")) for f in findings)
     return {
         "available": True,
         "finding_count": len(findings),
+        "outside_fixtures": outside,
+        "fixture_findings": len(findings) - outside,
+        "by_type": dict(by_type.most_common()),
+        "top_files": [{"file": name, "count": n} for name, n in by_file.most_common(5)],
         "findings": [
             {
                 "file": str(f.get("filename", "")),

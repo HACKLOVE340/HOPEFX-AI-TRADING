@@ -40,7 +40,7 @@ class The5ersConnector(MT5Connector):
         the5ers.connect()
     """
 
-    THE5ERS_SERVERS: ClassVar[list] = [
+    THE5ERS_SERVERS: ClassVar[list[str]] = [
         "The5ers-Demo",
         "The5ers-Live",
         "The5ers-Server",

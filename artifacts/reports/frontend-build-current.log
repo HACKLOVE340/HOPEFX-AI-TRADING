@@ -1,0 +1,123 @@
+
+> hopefx-frontend@1.0.0 build
+> tsc --noEmit && vite build
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:78:25). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 2695 modules transformed.
+rendering chunks...
+computing gzip size...
+../static/registerSW.js                                  0.13 kB
+../static/manifest.webmanifest                           0.67 kB
+../static/index.html                                     6.07 kB │ gzip:   2.08 kB
+../static/assets/AICore-B4CNPKf6.css                    10.72 kB │ gzip:   2.72 kB
+../static/assets/index-DvSAM3xA.css                     79.43 kB │ gzip:  16.98 kB
+../static/assets/handRuntime-BGj8bU4N.js                 0.05 kB │ gzip:   0.07 kB
+../static/assets/circle-slash-DMmCHjHF.js                0.18 kB │ gzip:   0.17 kB
+../static/assets/chart-no-axes-column-DLcPeTNK.js        0.20 kB │ gzip:   0.17 kB
+../static/assets/user-check-CYQ_z8ow.js                  0.23 kB │ gzip:   0.20 kB
+../static/assets/circle-alert-Bp9jZ-Pj.js                0.24 kB │ gzip:   0.18 kB
+../static/assets/external-link-BqEVSewW.js               0.24 kB │ gzip:   0.19 kB
+../static/assets/coins-D3BPFruX.js                       0.28 kB │ gzip:   0.22 kB
+../static/assets/useDataFreshness-U9WXNzbI.js            0.36 kB │ gzip:   0.26 kB
+../static/assets/hand-I978Qr52.js                        0.40 kB │ gzip:   0.25 kB
+../static/assets/app-panels-BC40fuGX.js                  0.40 kB │ gzip:   0.26 kB
+../static/assets/eye-off-u-WBQBjE.js                     0.42 kB │ gzip:   0.27 kB
+../static/assets/cpu-DC7qmsWY.js                         0.63 kB │ gzip:   0.28 kB
+../static/assets/rolldown-runtime-BWaJ3C7D.js            0.91 kB │ gzip:   0.51 kB
+../static/assets/Surface-DCcyap6P.js                     0.93 kB │ gzip:   0.51 kB
+../static/assets/app-ui-CaNoQaZq.js                      1.07 kB │ gzip:   0.54 kB
+../static/assets/useFlashHighlight-BKxuwMtx.js           1.09 kB │ gzip:   0.52 kB
+../static/assets/ModelRouteBadge-BIH0K-Kb.js             1.51 kB │ gzip:   0.82 kB
+../static/assets/AIWorkspace-B4fNMLaD.js                 1.76 kB │ gzip:   0.93 kB
+../static/assets/Data-VZJwxg4H.js                        1.88 kB │ gzip:   0.87 kB
+../static/assets/AIAssistant-CmJL7twd.js                 2.24 kB │ gzip:   1.18 kB
+../static/assets/SystemReliability-DbuGCYaa.js           3.10 kB │ gzip:   1.32 kB
+../static/assets/vendor-query-C9CYbiFs.js                3.50 kB │ gzip:   1.50 kB
+../static/assets/useDisplays-BFNDVyzP.js                 3.56 kB │ gzip:   1.62 kB
+../static/assets/Hub-BpqEVonJ.js                         4.20 kB │ gzip:   2.01 kB
+../static/assets/ForgotPassword-CQYhIsP_.js              5.82 kB │ gzip:   2.13 kB
+../static/assets/NewsSentiment-B5bMC-8N.js               6.19 kB │ gzip:   1.95 kB
+../static/assets/StrategyBuilder-DK2RGF5a.js             6.22 kB │ gzip:   2.16 kB
+../static/assets/LivePresence3D-CLv-Q4IG.js              6.26 kB │ gzip:   2.20 kB
+../static/assets/MLDashboard-57srwj0w.js                 6.62 kB │ gzip:   2.39 kB
+../static/assets/Orders-1AN74Vl9.js                      7.00 kB │ gzip:   2.43 kB
+../static/assets/AIHubThreeScene-zQCbomSG.js             7.02 kB │ gzip:   3.07 kB
+../static/assets/AIChartDashboard-Bet4C1V7.js            7.33 kB │ gzip:   2.29 kB
+../static/assets/ChatPage-CU6M_fvG.js                    8.01 kB │ gzip:   2.70 kB
+../static/assets/NotificationsPage-CX1c6Q0f.js           8.10 kB │ gzip:   2.75 kB
+../static/assets/PositionDetail-Dsn7Ziqw.js              8.65 kB │ gzip:   3.24 kB
+../static/assets/Watchlist-MB8Ji33B.js                   8.83 kB │ gzip:   3.29 kB
+../static/assets/Transparency-0tl8fr2S.js                9.28 kB │ gzip:   2.79 kB
+../static/assets/ResetPassword-DPQFDcz-.js               9.40 kB │ gzip:   3.04 kB
+../static/assets/Login-CUSkzQhi.js                      10.15 kB │ gzip:   3.53 kB
+../static/assets/PrivacyPolicy-DLqulr3P.js              10.16 kB │ gzip:   3.79 kB
+../static/assets/TraderTerminal-DShR4SHV.js             10.19 kB │ gzip:   3.57 kB
+../static/assets/Support-BpT5S41t.js                    10.86 kB │ gzip:   3.34 kB
+../static/assets/MobilePage-CN-D9uER.js                 10.96 kB │ gzip:   3.33 kB
+../static/assets/EconomicCalendar-9bMGPwQf.js           11.36 kB │ gzip:   3.51 kB
+../static/assets/DocsPage-Di34YrYo.js                   12.05 kB │ gzip:   4.09 kB
+../static/assets/CustomIndicators-l6w9cdX4.js           12.92 kB │ gzip:   3.98 kB
+../static/assets/Register-B1BWCKK9.js                   13.23 kB │ gzip:   4.26 kB
+../static/assets/Onboarding-km6-X4NG.js                 13.25 kB │ gzip:   3.83 kB
+../static/assets/PatternDetector-_n6Huaay.js            13.32 kB │ gzip:   3.86 kB
+../static/assets/Academy-Cd3JAQ4r.js                    13.47 kB │ gzip:   3.88 kB
+../static/assets/TeamsPage-CoUIN908.js                  14.43 kB │ gzip:   3.41 kB
+../static/assets/AutoHealDashboard-D2ywTFV5.js          14.44 kB │ gzip:   3.83 kB
+../static/assets/PriceAlerts-CS54Emxg.js                14.47 kB │ gzip:   4.00 kB
+../static/assets/SupportConsole-BPiPRsbE.js             14.56 kB │ gzip:   4.55 kB
+../static/assets/GeopoliticalRiskPage-_lQ0283z.js       14.74 kB │ gzip:   4.82 kB
+../static/assets/TermsAndRiskDisclosure-PLNIE2Up.js     15.22 kB │ gzip:   5.85 kB
+../static/assets/ResearchPage-PtXj220y.js               15.43 kB │ gzip:   3.66 kB
+../static/assets/KYCPage-pU8wLHgD.js                    15.85 kB │ gzip:   4.76 kB
+../static/assets/PricingPage-CUyiyDHa.js                16.42 kB │ gzip:   4.45 kB
+../static/assets/Trade-CpoDwEDK.js                      16.50 kB │ gzip:   4.75 kB
+../static/assets/StatusPage-Y-8acH74.js                 17.02 kB │ gzip:   4.72 kB
+../static/assets/PropFirmTracker-DTC2A5q3.js            17.03 kB │ gzip:   4.53 kB
+../static/assets/AIStrategyGenerator-CQwUZxgl.js        17.42 kB │ gzip:   5.08 kB
+../static/assets/WorkspacePrototype-CIg4mFcW.js         18.19 kB │ gzip:   5.08 kB
+../static/assets/CryptoCheckout-gqfzEEtM.js             18.89 kB │ gzip:   5.71 kB
+../static/assets/Portfolio-BcHxAk4z.js                  19.29 kB │ gzip:   6.42 kB
+../static/assets/Observability-BVMquPAT.js              19.47 kB │ gzip:   4.93 kB
+../static/assets/BotOperations-BG7KlOK-.js              19.68 kB │ gzip:   5.86 kB
+../static/assets/ReplayPage-DC8qP6Iy.js                 19.69 kB │ gzip:   4.63 kB
+../static/assets/TradeJournal-UyvNdnAC.js               21.02 kB │ gzip:   5.93 kB
+../static/assets/RiskCalculator-BSHxuMdq.js             22.66 kB │ gzip:   6.48 kB
+../static/assets/PnLDashboard-IO2UWk4w.js               22.76 kB │ gzip:   6.15 kB
+../static/assets/Trading-B46S_Ew9.js                    30.11 kB │ gzip:   7.26 kB
+../static/assets/Dashboard-UoB-4U0B.js                  30.59 kB │ gzip:   8.22 kB
+../static/assets/LandingPage-Cn38_HjI.js                35.07 kB │ gzip:   9.47 kB
+../static/assets/app-admin-DXfe5yR5.js                  50.48 kB │ gzip:  12.04 kB
+../static/assets/app-social-D8N8E9M1.js                 81.21 kB │ gzip:  18.90 kB
+../static/assets/AIIntelligence-BePuts3i.js             81.68 kB │ gzip:  20.57 kB
+../static/assets/app-analytics-CYX0um5r.js              85.40 kB │ gzip:  19.86 kB
+../static/assets/vendor-motion-DT8Nwdt5.js             124.96 kB │ gzip:  40.72 kB
+../static/assets/index-D161zT-1.js                     144.55 kB │ gzip:  44.31 kB
+../static/assets/app-settings-C3E3U3MR.js              147.18 kB │ gzip:  33.15 kB
+../static/assets/vendor-leaflet-BGbuHCJR.js            148.60 kB │ gzip:  43.33 kB
+../static/assets/vision_bundle-XfJ24QuZ.js             153.53 kB │ gzip:  45.33 kB
+../static/assets/app-platform-config-xGvJLV3p.js       159.38 kB │ gzip:  40.48 kB
+../static/assets/app-nuclear-Dm-5aXTa.js               168.83 kB │ gzip:  38.89 kB
+../static/assets/vendor-react-eKXs51jX.js              178.20 kB │ gzip:  56.29 kB
+../static/assets/AICore-m_spu4Tm.js                    286.80 kB │ gzip:  86.69 kB
+../static/assets/app-account-DAIkZYUo.js               740.54 kB │ gzip: 220.09 kB
+../static/assets/app-superadmin-CzlcwolG.js          1,346.94 kB │ gzip: 329.36 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 1000 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INEFFECTIVE_DYNAMIC_IMPORT] src/hub/handRuntime.ts is dynamically imported by src/hub/handDetector.ts but also statically imported by src/hub/useHandGestures.ts, dynamic import will not move module into another chunk.
+
+✓ built in 3.73s
+
+PWA v1.3.0
+mode      generateSW
+precache  102 entries (4835.81 KiB)
+files generated
+  ../static/sw.js
+  ../static/workbox-abeb32eb.js

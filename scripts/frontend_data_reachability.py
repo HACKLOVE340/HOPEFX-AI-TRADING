@@ -85,8 +85,8 @@ REPO = Path(__file__).resolve().parent.parent
 # Reuse the router-derived page discovery rather than keeping a second copy of
 # it: the page-shell ratchet's own history is that a hand-typed page list fell
 # behind by 42 entries.
-sys.path.insert(0, str(REPO / "scripts"))
-import frontend_page_shell_ratchet as _ratchet
+sys.path.insert(0, str(REPO))
+from scripts import frontend_page_shell_ratchet as _ratchet
 
 # The module, not the two functions: they read `_ratchet.REPO`, and importing
 # them by name would bind this file's tests to the real tree forever. `measure`

@@ -37,11 +37,11 @@ fi
 case "${1:-}" in
     api|server)
         echo "Starting API server..."
-        exec python -m hopefx server
+        exec python app.py
         ;;
     worker)
         echo "Starting background worker..."
-        exec python -m hopefx worker
+        exec python -m core.main_loop
         ;;
     bot)
         echo "Starting XAUUSD bot..."

@@ -337,7 +337,7 @@ class TrainingManager:
         """
         import os
 
-        rows = []
+        rows: list[dict[str, Any]] = []
         for name in _KNOWN_MODELS:
             found = self._model_artifact(name)
             mtime = datetime.fromtimestamp(os.path.getmtime(found), UTC).isoformat() if found is not None else None

@@ -1,0 +1,14 @@
+{
+  "measured_at": "2026-10-15T03:59:53.561408+00:00",
+  "injected": "audit service returned an error object, not a vulnerability report",
+  "old_exact_workflow_program": {
+    "exit": 0,
+    "stdout": "severity counts: {}\nnpm audit: no fixable high/critical advisories\n"
+  },
+  "repaired_gate": {
+    "exit": 2,
+    "stdout": "UNMEASURED \u2014 dependency audit refused: audit returned an error or non-object report\n"
+  },
+  "gate_tests": 20,
+  "private_patch_ci_call": "npm run security:patches"
+}

@@ -625,10 +625,12 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
         logger.debug("chart_analysis: is_safe_to_trade unavailable: %s", exc)
     try:
         if not engine.drift_guard_active():
-            # Say which failure it is. "Not running" has two causes with
-            # opposite fixes: the stats artifact is absent (retrain to produce
-            # it), or it is present but describes a feature schema the model no
-            # longer produces (the stats are stale relative to the model).
+            # Say which failure it is. "Not running" has three causes with
+            # three different fixes: the stats artifact is absent (retrain to
+            # produce it); it is present but describes a feature schema the
+            # model no longer produces (the stats are stale relative to the
+            # model); or it is present and correct and the guard has not yet
+            # seen a full window of predictions (wait — nothing is wrong).
             status = engine.drift_status() if hasattr(engine, "drift_status") else {}
             reason = status.get("reason")
             if reason == "insufficient_coverage":
@@ -639,6 +641,15 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
                 )
             elif reason == "no_training_stats":
                 detail = " — no training-stats artifact (ml/saved_models/feature_stats.json)"
+            elif reason == "not_measured":
+                # A third cause with a third fix: nothing is wrong, the guard
+                # just has not seen enough predictions yet. Saying "the
+                # artifact is missing" here sent the operator to retrain.
+                detail = (
+                    f" — only {status.get('buffer', 0)} of {status.get('window', 0)} "
+                    "predictions measured since start, and the guard needs a full "
+                    "window before it can compare"
+                )
             else:
                 detail = ""
             verdict.warnings.append(

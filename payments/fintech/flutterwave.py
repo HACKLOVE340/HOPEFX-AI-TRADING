@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from decimal import Decimal
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ class FlutterwaveClient:
                 "FlutterwaveClient requires a secret key. Set the FLUTTERWAVE_SECRET_KEY environment variable."
             )
         self.secret_key = secret_key
-        self.payments = {}
+        self.payments: dict[str, dict[str, Any]] = {}
 
     def initialize_payment(self, user_id: str, amount: Decimal, currency: str = "USD") -> dict:
         """Initialize Flutterwave payment"""

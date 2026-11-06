@@ -37,7 +37,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 UTC = timezone.utc
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
+
+from risk.currency_exposure import check_new_entry
 
 if TYPE_CHECKING:
     from risk.manager import RiskManager
@@ -46,7 +49,7 @@ logger = logging.getLogger(__name__)
 
 # Optional Sentry — non-fatal if absent
 try:
-    import sentry_sdk  # type: ignore[import]
+    import sentry_sdk
 
     _SENTRY = True
 except ImportError:
@@ -56,6 +59,32 @@ except ImportError:
 # Maximum fraction of equity that can be lost on a single trade (full SL hit).
 # Default: 1%.  Set MAX_RISK_PCT_PER_TRADE=0.005 for 0.5%, etc.
 _MAX_RISK_PCT_PER_TRADE: float = float(os.getenv("MAX_RISK_PCT_PER_TRADE", "0.01"))
+
+# ── The gate's published check sequence ───────────────────────────────────────
+# This tuple is the *contract*: ``GET /api/trading/risk-limits`` reports exactly
+# this sequence, so the order ticket can name what would refuse an order before
+# the order is placed.  ``PreTradeGate.check()`` verifies the names it actually
+# ran against this tuple before it returns anything — if a check is added,
+# removed or reordered without updating this list, the gate raises
+# RiskManagerError and the order is blocked.  A published sequence that the code
+# no longer runs would be a description of a gate that does not exist; blocking
+# is the fail-closed answer to that.
+#
+# The in-body section comments number 1–10 because ``position_state`` was
+# inserted unnumbered after the halt check; eleven checks actually run.
+GATE_CHECKS: tuple[str, ...] = (
+    "kill_switch",
+    "trading_halted",
+    "position_state",
+    "daily_loss_limit",
+    "max_drawdown",
+    "cvar_pre_trade",
+    "position_size",
+    "max_open_positions",
+    "validate_trade",
+    "risk_per_trade_cap",
+    "loss_streak",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -95,6 +124,28 @@ class RiskManagerError(RuntimeError):
 # ---------------------------------------------------------------------------
 # Order representation (minimal — gate is broker-agnostic)
 # ---------------------------------------------------------------------------
+
+
+def _position_attr(position: Any, name: str) -> Any:
+    if isinstance(position, Mapping):
+        return position.get(name)
+    return getattr(position, name, None)
+
+
+def _normalise_position(position: Any) -> dict[str, Any]:
+    """Map a PositionTracker or PositionManager position to the exposure-check fields."""
+    ident = _position_attr(position, "id")
+    if ident is None:
+        ident = _position_attr(position, "position_id")
+    price = _position_attr(position, "current_price")
+    if price is None:
+        price = _position_attr(position, "last_price")
+    return {
+        "id": ident,
+        "symbol": _position_attr(position, "symbol"),
+        "quantity": _position_attr(position, "quantity"),
+        "current_price": price,
+    }
 
 
 @dataclass
@@ -152,8 +203,12 @@ class PreTradeGate:
     RiskManagerError is raised (which also blocks the trade).
     """
 
-    def __init__(self, risk_manager: RiskManager) -> None:
+    def __init__(self, risk_manager: RiskManager, position_source: Any = None) -> None:
         self._rm = risk_manager
+        # Where open positions are read for the currency-exposure check. A
+        # PositionTracker (anything with get_all_positions()). None falls back to
+        # the risk manager's list, which production does not populate.
+        self._position_source = position_source
 
     # ------------------------------------------------------------------
     # Public API
@@ -224,6 +279,13 @@ class PreTradeGate:
             checks_passed=checks_passed,
         )
 
+        # ── 6b. Per-currency gross exposure (owner decision: 40% of equity per base currency)
+        self._run_check(
+            name="currency_exposure",
+            fn=lambda: self._check_currency_exposure(order),
+            checks_passed=checks_passed,
+        )
+
         # ── 7. Max open positions ─────────────────────────────────────────────
         self._run_check(
             name="max_open_positions",
@@ -257,6 +319,16 @@ class PreTradeGate:
             fn=self._check_loss_streak,
             checks_passed=checks_passed,
         )
+
+        # The published sequence and the executed sequence must be the same list.
+        # Drift here means `GET /api/trading/risk-limits` (and anything else that
+        # reads GATE_CHECKS) would describe a gate that is not the one running.
+        if tuple(checks_passed) != GATE_CHECKS:
+            raise RiskManagerError(
+                "PreTradeGate check sequence drifted from GATE_CHECKS: "
+                f"ran={tuple(checks_passed)} published={GATE_CHECKS}. "
+                "Update GATE_CHECKS in risk/pre_trade_gate.py; the order is blocked until then."
+            )
 
         logger.info(
             "PRE-TRADE GATE PASSED | symbol=%s side=%s qty=%.4f strategy=%s checks=%s cvar=%s dd=%.4f",
@@ -489,6 +561,52 @@ class PreTradeGate:
                     detail=detail,
                     checks_failed=["position_size"],
                 )
+
+    def _open_positions_for_exposure(self) -> list[dict[str, Any]]:
+        """Open positions normalised to the fields the exposure check reads.
+
+        The two position stores name their fields differently: PositionTracker
+        uses ``id`` and ``current_price``, PositionManager uses ``position_id``
+        and ``last_price``. Map both, so a real position is never read as
+        unmeasured just because of its class.
+        """
+        source = self._position_source
+        raw = source.get_all_positions() if source is not None else getattr(self._rm, "open_positions", None)
+        if raw is None:
+            return []
+        items = list(raw.values()) if isinstance(raw, Mapping) else list(raw)
+        return [_normalise_position(p) for p in items]
+
+    def _check_currency_exposure(self, order: GateOrder) -> None:
+        """Refuse a new FX entry that would push its base-currency group over the limit."""
+        rm = self._rm
+
+        def _rf(attr: str) -> float | None:
+            val = getattr(rm, attr, None)
+            if isinstance(val, int | float) and not isinstance(val, bool):
+                return float(val)
+            return None
+
+        equity = _rf("current_balance") or _rf("initial_balance")
+        price = order.price
+        if price is None:
+            meta_price = order.metadata.get("reference_price") if isinstance(order.metadata, dict) else None
+            price = meta_price if isinstance(meta_price, int | float) and not isinstance(meta_price, bool) else None
+
+        result = check_new_entry(
+            symbol=order.symbol,
+            quantity=order.quantity,
+            price=price,
+            equity=equity,
+            positions=self._open_positions_for_exposure(),
+        )
+        if not result.allowed:
+            logger.warning("PRE-TRADE BLOCKED [%s] %s", result.reason_code, result.detail)
+            raise TradeBlockedError(
+                reason_code=result.reason_code or "CURRENCY_EXPOSURE",
+                detail=result.detail,
+                checks_failed=["currency_exposure"],
+            )
 
     def _check_open_positions(self) -> None:
         """Block if max open positions limit is reached."""

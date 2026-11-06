@@ -13,7 +13,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 UTC = timezone.utc
 
@@ -45,11 +45,7 @@ try:
     )
     from sqlalchemy.sql import func
 
-    try:
-        from sqlalchemy.orm import declarative_base
-    except ImportError:
-        from sqlalchemy.ext.declarative import declarative_base  # SQLAlchemy < 2.0
-    from sqlalchemy.orm import relationship, sessionmaker, validates  # noqa: F401  # pylint: disable=unused-import
+    from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, validates  # noqa: F401  # pylint: disable=unused-import
 
     SQLALCHEMY_AVAILABLE = True
 except ImportError:
@@ -63,7 +59,8 @@ except ImportError:
     raise RuntimeError(_MISSING_MSG) from None
 
 
-Base = declarative_base()
+class Base(DeclarativeBase):
+    """Typed declarative base shared by all SQLAlchemy models."""
 
 
 # An auto-incrementing surrogate primary key that works on both backends.
@@ -180,7 +177,7 @@ class Trade(Base):
     # Populated on trade creation; used by _query_trades() for per-user history.
     user_id = Column(String(100), nullable=True, index=True)
     symbol = Column(String(20), nullable=False, index=True)
-    side = Column(TradeSide(), nullable=False)  # 'BUY' | 'SELL' — see TradeSide
+    side: Mapped[str] = mapped_column(TradeSide(), nullable=False)  # 'BUY' | 'SELL' — see TradeSide
     trade_type = Column(String(20), nullable=True)
 
     # Entry
@@ -209,11 +206,11 @@ class Trade(Base):
 
     # Strategy
     strategy = Column(String(50), nullable=True)
-    signal_source = Column(Enum(SignalSource), nullable=True)
+    signal_source: Mapped[SignalSource | None] = mapped_column(Enum(SignalSource), nullable=True)
     signal_strength = Column(Float, nullable=True)
 
     # Status
-    status = Column(Enum(TradeStatus), default=TradeStatus.PENDING)
+    status: Mapped[TradeStatus | None] = mapped_column(Enum(TradeStatus), default=TradeStatus.PENDING, nullable=True)
     is_open = Column(Boolean, default=True)
 
     # Metadata
@@ -244,7 +241,7 @@ class Trade(Base):
             "entry_quantity": self.entry_quantity,
             "exit_price": self.exit_price,
             "realized_pnl": self.realized_pnl,
-            "status": self.status.value,
+            "status": self.status.value if self.status is not None else None,
             "is_open": self.is_open,
         }
 
@@ -285,8 +282,8 @@ class Order(Base):
     symbol = Column(String(20), nullable=False, index=True)
 
     # Order details
-    side = Column(Enum(OrderSide), nullable=False)
-    order_type = Column(Enum(OrderType), nullable=False)
+    side: Mapped[OrderSide] = mapped_column(Enum(OrderSide), nullable=False)
+    order_type: Mapped[OrderType] = mapped_column(Enum(OrderType), nullable=False)
     quantity = Column(Float, nullable=False)
     price = Column(Float, nullable=True)  # For limit orders
     stop_price = Column(Float, nullable=True)  # For stop orders
@@ -365,7 +362,7 @@ class Signal(Base):
     symbol = Column(String(20), nullable=False, index=True)
     action = Column(String(10), nullable=False)  # buy, sell, close
     strategy = Column(String(50), nullable=False)
-    source = Column(Enum(SignalSource), nullable=False)
+    source: Mapped[SignalSource] = mapped_column(Enum(SignalSource), nullable=False)
 
     # Prices
     entry_price = Column(Float, nullable=True)
@@ -1313,7 +1310,7 @@ if SQLALCHEMY_AVAILABLE:
 
 else:
 
-    class Session:
+    class Session:  # type: ignore[no-redef]
         __tablename__ = "sessions"
         __table__ = type("T", (), {"columns": []})()
 
@@ -1948,7 +1945,7 @@ if SQLALCHEMY_AVAILABLE:
                 "user_id": self.user_id,
                 "name": self.name,
                 "prefix": self.key_prefix,
-                "scopes": json.loads(self.scopes) if self.scopes else [],
+                "scopes": json.loads(cast(str, self.scopes)) if self.scopes else [],
                 "is_active": self.is_active,
                 "created_at": self.created_at.isoformat() if self.created_at else None,
                 "last_used_at": self.last_used_at.isoformat() if self.last_used_at else None,
@@ -2100,7 +2097,7 @@ if SQLALCHEMY_AVAILABLE:
 
             features: list = []
             try:
-                features = _json.loads(self.features_json or "[]")
+                features = _json.loads(cast(str, self.features_json) or "[]")
             except Exception:
                 logger.debug("Suppressed non-fatal exception", exc_info=True)  # nosec B110
             return {
@@ -2220,6 +2217,24 @@ if SQLALCHEMY_AVAILABLE:
         setup_quality = Column(String(20), nullable=True)  # "A","B","C"
         lessons_learned = Column(Text, nullable=True)
         screenshot_url = Column(String(500), nullable=True)
+        # ── The trade snapshot (F-49) ────────────────────────────────────────
+        # `api/journal.py` answers with a model that requires these, and this
+        # table did not have them: every read of a stored row raised
+        # ValidationError, so the journal was empty for every account and the
+        # single-entry route answered 500. The route names settle which shape is
+        # canonical — `/api/journal/trades` — so the snapshot is added here and
+        # the note columns above are untouched. All nullable: an entry that
+        # records no trade is a note, and an unrecorded value stays absent
+        # rather than becoming zero.
+        symbol = Column(String(32), nullable=True)
+        side = Column(String(16), nullable=True)
+        entry_price = Column(Float, nullable=True)
+        exit_price = Column(Float, nullable=True)
+        size = Column(Float, nullable=True)
+        pnl = Column(Float, nullable=True)
+        opened_at = Column(DateTime(timezone=True), nullable=True)
+        closed_at = Column(DateTime(timezone=True), nullable=True)
+        followed_rules = Column(Boolean, nullable=True)
         created_at = Column(
             DateTime(timezone=True),
             server_default=func.now(),
@@ -2244,7 +2259,7 @@ if SQLALCHEMY_AVAILABLE:
             import contextlib
 
             with contextlib.suppress(Exception):  # nosec B110
-                tags_val = _json.loads(self.tags or "[]")
+                tags_val = _json.loads(cast(str, self.tags) or "[]")
             return {
                 "id": self.id,
                 "user_id": self.user_id,
@@ -2488,9 +2503,9 @@ if SQLALCHEMY_AVAILABLE:
             prefs: dict = {}
             instruments: list = []
             with contextlib.suppress(Exception):  # nosec B110
-                prefs = _json.loads(self.notification_prefs or "{}")
+                prefs = _json.loads(cast(str, self.notification_prefs) or "{}")
             with contextlib.suppress(Exception):  # nosec B110
-                instruments = _json.loads(self.preferred_instruments or "[]")
+                instruments = _json.loads(cast(str, self.preferred_instruments) or "[]")
             return {
                 "user_id": self.user_id,
                 "display_name": self.display_name,
@@ -2577,3 +2592,77 @@ class LearningExperienceEvent(Base):
         Index("ix_learning_event_tenant_dataset_time", "tenant_id", "dataset_id", "occurred_at"),
         Index("ix_learning_event_tenant_decision", "tenant_id", "decision_id"),
     )
+
+
+class SharedRLServingPointer(Base):
+    """Mutable serving projection; every transition is separately append-audited."""
+
+    __tablename__ = "shared_rl_serving_pointers"
+
+    tenant_id = Column(String(128), primary_key=True)
+    symbol = Column(String(40), primary_key=True)
+    timeframe = Column(String(20), primary_key=True)
+    active_manifest_id = Column(
+        String(64),
+        ForeignKey("training_dataset_manifests.manifest_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    activation_event_id = Column(
+        String(36),
+        ForeignKey("learning_experience_events.event_id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    revision = Column(Integer, nullable=False, default=0, server_default="0")
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("length(symbol) <= 40", name="ck_shared_rl_pointer_symbol_len"),
+        CheckConstraint("length(timeframe) <= 20", name="ck_shared_rl_pointer_timeframe_len"),
+        CheckConstraint("revision >= 0", name="ck_shared_rl_pointer_revision_nonnegative"),
+        Index("ix_shared_rl_pointer_updated", "tenant_id", "updated_at"),
+    )
+# ── Follow — the trader→trader relation ───────────────────────────────────────
+#
+# `POST /api/profiles/{id}/follow` used to be a pair of integer increments on
+# the in-memory TraderProfile, so three things were true at once (audit F-42):
+# following a trader who does not exist returned 200 and still moved the
+# caller's counter, following twice counted twice, and `GET .../followers`
+# answered with a count beside an always-empty list. A follow is a relationship
+# between two accounts, so it is a row.
+#
+# No foreign key to `users.id` on purpose: a followee is resolved against both
+# the user table and the in-memory profile store (which is where an account
+# created through the profile API lives), and a constraint naming only one of
+# those two sources would make the relation table the arbiter of an identity
+# question it cannot see. Existence is checked at the API boundary instead,
+# where a wrong id produces 404 rather than an integrity error.
+if SQLALCHEMY_AVAILABLE:
+
+    class Follow(Base):
+        """One row per (follower, followee) pair. The counters are counts of these."""
+
+        __tablename__ = "follows"
+
+        id = Column(Integer, primary_key=True, autoincrement=True)
+        follower_id = Column(String(36), nullable=False, index=True)
+        followee_id = Column(String(36), nullable=False, index=True)
+        created_at = Column(
+            DateTime(timezone=True),
+            server_default=func.now(),
+            nullable=False,
+        )
+
+        __table_args__ = (UniqueConstraint("follower_id", "followee_id", name="uq_follows_pair"),)
+
+        def to_dict(self) -> dict:
+            return {
+                "follower_id": self.follower_id,
+                "followee_id": self.followee_id,
+                "created_at": self.created_at.isoformat() if self.created_at else None,
+            }
+
+else:
+
+    class Follow:  # type: ignore[no-redef]
+        __tablename__ = "follows"
+        __table__ = type("T", (), {"columns": []})()

@@ -28,6 +28,7 @@ Usage
 from __future__ import annotations
 
 import logging
+import importlib
 import warnings
 from typing import Any
 
@@ -128,7 +129,7 @@ def safe_download(
     suppress_yfinance_warnings()
 
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
     except ImportError as exc:
         raise ImportError("yfinance is not installed — pip install yfinance") from exc
 

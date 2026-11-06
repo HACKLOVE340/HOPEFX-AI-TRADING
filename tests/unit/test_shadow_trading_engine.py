@@ -10,6 +10,8 @@ the live path.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from shadow.trading_engine import PaperFillSimulator, ShadowTradingEngine
@@ -19,8 +21,10 @@ def _engine(balance: float = 10_000.0) -> ShadowTradingEngine:
     return ShadowTradingEngine(initial_balance=balance, seed=7)
 
 
-def _open(eng: ShadowTradingEngine, signal_id: str = "s1", side: str = "long", **kw):
-    params = dict(symbol="XAUUSD", side=side, lots=0.5, mid=2000.0, stop_loss=1990.0, take_profit=2020.0)
+def _open(eng: ShadowTradingEngine, signal_id: str = "s1", side: str = "long", **kw: Any):
+    params: dict[str, Any] = dict(
+        symbol="XAUUSD", side=side, lots=0.5, mid=2000.0, stop_loss=1990.0, take_profit=2020.0
+    )
     params.update(kw)
     return eng.on_signal(signal_id=signal_id, **params)
 

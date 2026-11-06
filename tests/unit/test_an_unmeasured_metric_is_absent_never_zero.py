@@ -361,8 +361,13 @@ def test_the_page_still_reads_no_endpoint_that_can_mutate():
     """The AI Core router is GET/HEAD only, and telemetry must not change that."""
     from api import ai_core
 
+    # One deliberate exception: POST /api/ai-core/mcp (JSON-RPC over POST). It is
+    # read-only by its allow-list; see test_ai_core_surface.py for the same rule.
     for route in ai_core.router.routes:
         methods = set(getattr(route, "methods", set()))
+        if route.path == "/api/ai-core/mcp":
+            assert methods <= {"POST"}, f"{route.path} allows {methods}"
+            continue
         assert methods <= {"GET", "HEAD"}, f"{route.path} allows {methods}"
 
 

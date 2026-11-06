@@ -29,6 +29,7 @@
 
 import { useStore } from '../store';
 import { applyZoom, type ZoomRange } from './spatial';
+import { mediaSource } from './mediaSource';
 
 /** One cell of a heatmap: a labelled bucket with a 0-1 intensity. */
 export interface Cell {
@@ -144,6 +145,24 @@ function supplied(kind: string, data: Record<string, unknown> | undefined): Surf
 
   const out: SurfaceData = { empty: false };
   let found = false;
+
+  if (kind === 'image' || kind === 'video') {
+    const media = data.media;
+    if (!media || typeof media !== 'object' || Array.isArray(media)) return nothingConnected;
+    const descriptor = media as Record<string, unknown>;
+    const src = mediaSource(descriptor.src);
+    if (!src || descriptor.kind !== kind || typeof descriptor.alt !== 'string' || !descriptor.alt.trim()) {
+      return { empty: true, note: 'This media request needs a supported source, matching type, and description.' };
+    }
+    return { empty: false, media: { kind, src, alt: descriptor.alt.trim() } };
+  }
+  if (kind === 'distribution') {
+    if (!Array.isArray(data.values) || data.values.length === 0 ||
+        !data.values.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)) {
+      return { empty: true, note: 'No valid distribution bar values were supplied.' };
+    }
+    return { empty: false, values: data.values as number[] };
+  }
 
   if (typeof data.body === 'string' && data.body.length > 0) {
     out.body = data.body;

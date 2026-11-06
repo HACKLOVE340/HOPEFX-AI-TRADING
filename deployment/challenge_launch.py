@@ -25,7 +25,7 @@ CHALLENGE_MIN_DAYS       — Min trading days (default 4)
 from __future__ import annotations
 
 import asyncio
-
+import importlib
 import json
 import logging
 import os
@@ -44,17 +44,19 @@ logging.basicConfig(
 logger = logging.getLogger("challenge_bot")
 
 # ── optional discord import ───────────────────────────────────────────────────
+discord: Any
+app_commands: Any
+commands: Any
 try:
-    import discord
-    from discord import app_commands
-    from discord.ext import commands
-
+    discord = importlib.import_module("discord")
+    app_commands = importlib.import_module("discord.app_commands")
+    commands = importlib.import_module("discord.ext.commands")
     _DISCORD_AVAILABLE = True
 except ImportError:
     _DISCORD_AVAILABLE = False
-    discord = None  # type: ignore[assignment]
-    app_commands = None  # type: ignore[assignment]
-    commands = None  # type: ignore[assignment]
+    discord = None
+    app_commands = None
+    commands = None
     logger.warning("discord.py not installed — ChallengeLauncher unavailable. pip install discord.py")
 
 
@@ -298,12 +300,16 @@ class ChallengeLauncher:
                         )
                     except discord.Forbidden:
                         logger.warning("Could not DM winner %s (DMs disabled)", interaction.user)
-                    announce_ch = discord.utils.get(interaction.guild.text_channels, name=launcher.announce_channel)
-                    if announce_ch:
-                        await announce_ch.send(
-                            f"FIRST PASSER: {interaction.user.mention} — "
-                            f"P&L +{pnl_pct:.2f}% | DD {drawdown_pct:.2f}% | {trading_days} days"
-                        )
+                    guild = interaction.guild
+                    if guild is None:
+                        logger.warning("Cannot announce first challenge pass outside a Discord server")
+                    else:
+                        announce_ch = discord.utils.get(guild.text_channels, name=launcher.announce_channel)
+                        if announce_ch:
+                            await announce_ch.send(
+                                f"FIRST PASSER: {interaction.user.mention} — "
+                                f"P&L +{pnl_pct:.2f}% | DD {drawdown_pct:.2f}% | {trading_days} days"
+                            )
             else:
                 await interaction.response.send_message(
                     f"Result recorded: P&L {pnl_pct:+.2f}% | DD {drawdown_pct:.2f}% | Days {trading_days}\n"

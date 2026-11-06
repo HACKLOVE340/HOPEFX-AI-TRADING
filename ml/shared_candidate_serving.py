@@ -10,6 +10,7 @@ rewritten and no method in this module places or submits a trade.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import math
 import re
@@ -257,6 +258,8 @@ class SharedCandidateServingAdapter:
             raise ManifestValidationError("candidate serving state is not review-only")
         _check_state_contract(candidate.get("rl_state"), "candidate rl_state")
         source_id = candidate.get("source_manifest_id")
+        if not isinstance(source_id, str) or not source_id:
+            raise ManifestValidationError("candidate source manifest ID is missing")
         if candidate_record.get("source_manifest_id") != source_id:
             raise ManifestValidationError("candidate source link is inconsistent")
         source_record, source = self._get_manifest(source_id, DATASET_MANIFEST_TYPE)
@@ -731,7 +734,7 @@ class SharedCandidateServingAdapter:
             self._model = self._model_loader(path)
         else:
             try:
-                from stable_baselines3 import PPO
+                PPO = importlib.import_module("stable_baselines3").PPO
             except ImportError as exc:
                 raise SharedCandidateServingError("stable-baselines3 is required to load PPO") from exc
             self._model = PPO.load(str(path), device="cpu")
@@ -781,7 +784,7 @@ class SharedCandidateServingAdapter:
         # SB3 policy probabilities are optional; absence stays explicit rather
         # than being reported as a fabricated neutral confidence.
         try:
-            import torch
+            torch = importlib.import_module("torch")
 
             obs_tensor = model.policy.obs_to_tensor(observation[None])[0]
             with torch.no_grad():

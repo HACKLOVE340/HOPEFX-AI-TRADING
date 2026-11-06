@@ -85,8 +85,13 @@ omit =
     # imports it, to prove RLAgent.load refuses an artefact whose checksum does
     # not match. The stated reason expired, so the entry goes. Lifted 2026-09-19
     # by tests/unit/test_coveragerc_exclusions_are_honest.py turning red.
-    # Whitelabel customisations are not part of the core test suite
-    whitelabel/*
+    # Whitelabel customisations are not part of the core test suite. Listed per
+    # file (not as a glob) so the rest of whitelabel/ is measured: api_auth.py is
+    # on the request path of the tenant API and must not be an unmeasured module.
+    # Both entries below have no unit-test importer (checked by
+    # tests/unit/test_coveragerc_exclusions_are_honest.py).
+    whitelabel/branding.py
+    whitelabel/tenant_isolation.py
     # ── F105 ──────────────────────────────────────────────────────────────────
     # The four risk files that used to sit here -- risk/manager.py,
     # gatekeeper.py, pre_trade_gate.py, post_trade_analyzer.py -- were excluded

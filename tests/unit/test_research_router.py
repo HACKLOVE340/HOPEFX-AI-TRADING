@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import time
+from typing import cast
 
 import jwt
 import pytest
@@ -160,7 +161,8 @@ class TestRunNotebook:
     def as_superadmin(self, client: TestClient) -> TestClient:
         from api.superadmin._shared import require_superadmin_2fa
 
-        client.app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
+        app = cast(FastAPI, client.app)
+        app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
             sub="test-user", role="superadmin", two_factor_verified=True
         )
         return client

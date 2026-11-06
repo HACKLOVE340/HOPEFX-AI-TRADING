@@ -99,12 +99,12 @@ async def approve_kyc(
 
         db = SessionLocal()
         try:
-            u = db.query(User).filter(User.user_id == user_id).first()
+            u = db.query(User).filter(User.id == user_id).first()
             if not u:
                 return {"ok": False, "error": "User not found"}
-            u.kyc_status = "approved"  # type: ignore[assignment]
-            u.kyc_reviewed_at = _utcnow()  # type: ignore[assignment]
-            u.kyc_reviewer_id = user.sub  # type: ignore[assignment]
+            u.kyc_status = "approved"
+            u.kyc_reviewed_at = _utcnow()
+            u.kyc_reviewer_id = user.sub
             db.commit()
         finally:
             db.close()
@@ -128,13 +128,13 @@ async def reject_kyc(
 
         db = SessionLocal()
         try:
-            u = db.query(User).filter(User.user_id == user_id).first()
+            u = db.query(User).filter(User.id == user_id).first()
             if not u:
                 return {"ok": False, "error": "User not found"}
-            u.kyc_status = "rejected"  # type: ignore[assignment]
-            u.kyc_reviewed_at = _utcnow()  # type: ignore[assignment]
-            u.kyc_reviewer_id = user.sub  # type: ignore[assignment]
-            u.kyc_rejection_reason = reason  # type: ignore[assignment]
+            u.kyc_status = "rejected"
+            u.kyc_reviewed_at = _utcnow()
+            u.kyc_reviewer_id = user.sub
+            u.kyc_rejection_reason = reason
             db.commit()
         finally:
             db.close()

@@ -25,7 +25,7 @@ from collections import deque
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -106,7 +106,7 @@ class StrategyBrain:
 
         logger.info("Strategy Brain initialized")
 
-    def register_strategy(self, strategy: BaseStrategy):
+    def register_strategy(self, strategy: BaseStrategy) -> None:
         """
         Register a strategy with the brain.
 
@@ -131,7 +131,7 @@ class StrategyBrain:
 
         logger.info("Strategy Brain: Registered %s", strategy_name)
 
-    def unregister_strategy(self, strategy_name: str):
+    def unregister_strategy(self, strategy_name: str) -> None:
         """
         Unregister a strategy from the brain.
 
@@ -238,7 +238,9 @@ class StrategyBrain:
             frame.columns = [str(column).lower() for column in frame.columns]
             required = {"open", "high", "low", "close"}
             if required.issubset(frame.columns):
-                raw = strategy.generate_signal(frame)
+                # Legacy DataFrame strategies widen BaseStrategy's dict-only contract.
+                # Runtime result-shape validation below is the boundary guard.
+                raw = cast(Any, strategy).generate_signal(frame)
                 if raw is None:
                     return None
                 if isinstance(raw, Signal):
@@ -555,7 +557,7 @@ class StrategyBrain:
         strategy_name: str,
         signal_correct: bool,
         pnl: float,
-    ):
+    ) -> None:
         """
         Update performance metrics for a strategy.
 
@@ -592,7 +594,7 @@ class StrategyBrain:
         votes = {name: signal_to_probability(strategy_signals.get(name)) for name in self.strategies}
         return aggregate(votes, self.skill_weights)
 
-    def _recalculate_weights(self):
+    def _recalculate_weights(self) -> None:
         """Strategy weights = measured out-of-sample skill over the base rate.
 
         Each weight comes from the skill ledger, bound to the strategy's source
@@ -657,7 +659,7 @@ class StrategyBrain:
         Returns:
             Correlation matrix
         """
-        correlations = {}
+        correlations: dict[str, dict[str, float]] = {}
         strategy_names = list(self.strategies.keys())
 
         # Build signal agreement matrix
@@ -683,7 +685,11 @@ class StrategyBrain:
 
         return correlations
 
-    async def generate_signals(self, market_regime: dict, price_engine=None) -> list[dict]:
+    async def generate_signals(
+        self,
+        market_regime: dict[str, Any],
+        price_engine: Any | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Bridge method called each HOPEFXBrain cycle.
 
@@ -704,12 +710,12 @@ class StrategyBrain:
         if not self.strategies and not dynamic_versions:
             return []
 
-        result_signals: list[dict] = []
+        result_signals: list[dict[str, Any]] = []
 
         for symbol, regime in (market_regime or {}).items():
             try:
                 current_price = 0.0
-                ohlcv: list = []
+                ohlcv: list[Any] = []
                 bars: list[dict[str, Any]] = []
 
                 if price_engine is not None:

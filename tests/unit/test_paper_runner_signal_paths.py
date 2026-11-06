@@ -313,13 +313,12 @@ class TestPaperRunnerGuards:
         runner = _mod().PaperRunner()
         assert runner._offline_tick() is None
 
-    def test_offline_tick_reads_paper_broker_price(self):
+    def test_offline_tick_refuses_paper_broker_reference_price(self):
         pr = _mod()
         runner = pr.PaperRunner()
         broker = SimpleNamespace(market_prices={"XAUUSD": 2050.5})
         runner._router = SimpleNamespace(_paper_broker=broker)
-        tick = runner._offline_tick()
-        assert tick == {"bid": 2050.5, "ask": 2050.5, "mid": 2050.5}
+        assert runner._offline_tick() is None
 
     def test_offline_tick_with_no_price_is_none(self):
         runner = _mod().PaperRunner()

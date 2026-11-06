@@ -1,0 +1,64 @@
+{
+  "harness": "audit-2026-10/inject_f83_defects.py",
+  "suite": "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py",
+  "at": "2026-10-13T17:19:25.914042+00:00",
+  "worktree": "/tmp/f83-injection-worktree",
+  "injected": 4,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the original defect: the brain's counters are read unguarded",
+      "expected": [
+        "test_a_brain_without_counters_reads_as_absent_not_zero",
+        "test_the_status_snapshot_survives_a_brain_without_stats",
+        "test_no_brain_at_all_is_not_an_error"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_brain_without_counters_reads_as_absent_not_zero",
+        "test_no_brain_at_all_is_not_an_error",
+        "test_the_status_snapshot_survives_a_brain_without_stats",
+        "test_stopping_a_brain_that_cannot_be_counted_says_so_instead_of_raising"
+      ]
+    },
+    {
+      "label": "absence is turned back into a zero",
+      "expected": [
+        "test_a_brain_without_counters_reads_as_absent_not_zero",
+        "test_a_missing_key_is_absence_and_a_boolean_is_not_a_count",
+        "test_no_brain_at_all_is_not_an_error"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_brain_without_counters_reads_as_absent_not_zero",
+        "test_a_missing_key_is_absence_and_a_boolean_is_not_a_count",
+        "test_no_brain_at_all_is_not_an_error",
+        "test_stopping_a_brain_that_cannot_be_counted_says_so_instead_of_raising"
+      ]
+    },
+    {
+      "label": "a boolean is reported as a count",
+      "expected": [
+        "test_a_missing_key_is_absence_and_a_boolean_is_not_a_count"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_missing_key_is_absence_and_a_boolean_is_not_a_count"
+      ]
+    },
+    {
+      "label": "the stop line goes back to printing an invented zero",
+      "expected": [
+        "test_stopping_a_brain_that_cannot_be_counted_says_so_instead_of_raising",
+        "test_stopping_reports_the_count_when_the_brain_has_one"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_stopping_a_brain_that_cannot_be_counted_says_so_instead_of_raising",
+        "test_stopping_reports_the_count_when_the_brain_has_one"
+      ]
+    }
+  ]
+}

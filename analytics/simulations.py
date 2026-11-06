@@ -86,10 +86,10 @@ class SimulationEngine:
         falls back to random search otherwise.
         """
         try:
-            from scipy.optimize import differential_evolution
+            from scipy.optimize import Bounds, differential_evolution
 
             param_keys = list(parameters.keys())
-            bounds = []
+            bounds: list[tuple[float, float]] = []
             for k in param_keys:
                 v = parameters[k]
                 if isinstance(v, int | float):
@@ -104,7 +104,10 @@ class SimulationEngine:
 
             result = differential_evolution(
                 _objective,
-                bounds,
+                Bounds(
+                    [lower for lower, _ in bounds],
+                    [upper for _, upper in bounds],
+                ),
                 maxiter=generations,
                 popsize=max(5, population_size // 10),
                 tol=1e-6,

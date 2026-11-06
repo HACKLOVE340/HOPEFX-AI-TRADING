@@ -13,13 +13,7 @@ Invoices include access codes and are sent to users upon payment confirmation.
 import logging
 from datetime import datetime, timezone
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 UTC = timezone.utc

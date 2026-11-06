@@ -25,9 +25,17 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from enum import Enum
-from typing import Any
+from typing import Any, TypedDict
+
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+
+class ScannerStats(TypedDict):
+    scans_performed: int
+    opportunities_found: int
+    last_scan_time: str | None
 
 
 class ScanCriteriaType(Enum):
@@ -169,6 +177,19 @@ class MarketOpportunity:
         }
 
 
+class ScanRequest(BaseModel):
+    market_data: dict[str, dict[str, Any]]
+    criteria: list[str] | None = None
+    min_strength: float | None = None
+
+
+class AddCriteriaRequest(BaseModel):
+    criteria_type: str
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    weight: float = 1.0
+    required: bool = False
+
+
 class MarketScanner:
     """
     Multi-symbol market scanner for opportunity detection.
@@ -233,7 +254,7 @@ class MarketScanner:
         self._max_workers = self.config.get("max_workers", 10)
 
         # Statistics
-        self._stats = {
+        self._stats: ScannerStats = {
             "scans_performed": 0,
             "opportunities_found": 0,
             "last_scan_time": None,
@@ -428,10 +449,10 @@ class MarketScanner:
             return None
 
         criteria_met = []
-        total_weight = 0
-        met_weight = 0
-        bullish_score = 0
-        bearish_score = 0
+        total_weight = 0.0
+        met_weight = 0.0
+        bullish_score = 0.0
+        bearish_score = 0.0
         details = {}
 
         for criterion in criteria:
@@ -566,7 +587,11 @@ class MarketScanner:
         min_change_pct = params.get("min_change_pct", 0.5)
         price = ctx["price"]
         open_price = ctx.get("open_price", price)
-        if open_price <= 0:
+        if (
+            not isinstance(price, (int, float))
+            or not isinstance(open_price, (int, float))
+            or open_price <= 0
+        ):
             return False, {}
         change_pct = (price - open_price) / open_price * 100
         if abs(change_pct) >= min_change_pct:
@@ -580,7 +605,7 @@ class MarketScanner:
         signal = data.get("macd_signal")
         prev_macd = data.get("prev_macd")
         prev_signal = data.get("prev_macd_signal")
-        if any(v is None for v in (macd, signal, prev_macd, prev_signal)):
+        if macd is None or signal is None or prev_macd is None or prev_signal is None:
             return False, {}
         if bullish:
             # Previous: macd below signal; Current: macd above signal
@@ -598,9 +623,13 @@ class MarketScanner:
         sma_long = _data.get("ma_50") or ctx.get("sma_50") or ctx.get("ma_50") or ctx.get("high_50")
         if sma_short is None or sma_long is None:
             # Fallback: compare current price to a single MA level
-            price = ctx.get("price", 0)
+            price = ctx.get("price")
             ma = _data.get("ma_50") or ctx.get("ma_50") or ctx.get("sma_50") or ctx.get("high_50")
-            if ma is None or ma <= 0:
+            if (
+                not isinstance(price, (int, float))
+                or not isinstance(ma, (int, float))
+                or ma <= 0
+            ):
                 return False, {}
             if uptrend:
                 return (price > ma), {"direction": "bullish", "price": price, "ma": ma}
@@ -642,7 +671,7 @@ class MarketScanner:
         prev_fast = data.get(prev_fast_key)
         prev_slow = data.get(prev_slow_key)
 
-        if any(v is None for v in (fast, slow, prev_fast, prev_slow)):
+        if fast is None or slow is None or prev_fast is None or prev_slow is None:
             return False, {}
 
         # Golden cross: prev_fast ≤ prev_slow and fast > slow
@@ -833,24 +862,6 @@ class MarketScanner:
 # ================================================================
 
 
-def _build_scanner_models():
-    """Return Pydantic request models for the scanner router."""
-    from pydantic import BaseModel
-
-    class ScanRequest(BaseModel):
-        market_data: dict[str, dict[str, Any]]
-        criteria: list[str] | None = None
-        min_strength: float | None = None
-
-    class AddCriteriaRequest(BaseModel):
-        criteria_type: str
-        parameters: dict[str, Any] = {}
-        weight: float = 1.0
-        required: bool = False
-
-    return ScanRequest, AddCriteriaRequest
-
-
 def _register_scanner_read_routes(router: Any, scanner: MarketScanner) -> None:
     """Register read-only GET routes on *router*."""
     from fastapi import HTTPException
@@ -892,8 +903,6 @@ def _register_scanner_read_routes(router: Any, scanner: MarketScanner) -> None:
 def _register_scanner_write_routes(router: Any, scanner: MarketScanner) -> None:
     """Register mutating POST/DELETE routes on *router*."""
     from fastapi import HTTPException
-
-    ScanRequest, AddCriteriaRequest = _build_scanner_models()
 
     @router.post("/scan")
     async def run_scan(request: ScanRequest):

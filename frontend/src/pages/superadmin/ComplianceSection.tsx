@@ -44,11 +44,11 @@ const KYC_STATUS_COLORS_DEFAULT = { color: 'var(--text-muted)', bg: 'var(--raise
 
 const KYC_STATUS_COLORS: Record<string, { color: string; bg: string }> = {
   unverified: KYC_STATUS_COLORS_DEFAULT,
-  pending:      { color: 'var(--warn)', bg: 'var(--warn)' },
+  pending:      { color: 'var(--warn)', bg: 'var(--raised)' },
   submitted:    { color: 'var(--link)', bg: 'var(--accent-soft)' },
-  under_review: { color: 'var(--ai-model)', bg: '#2e1065' },
-  approved:     { color: 'var(--gain)', bg: 'var(--gain)' },
-  rejected:     { color: 'var(--loss)', bg: 'var(--loss)' },
+  under_review: { color: 'var(--ai-model)', bg: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))' },
+  approved:     { color: 'var(--gain)', bg: 'var(--raised)' },
+  rejected:     { color: 'var(--loss)', bg: 'var(--raised)' },
 };
 
 const ComplianceSection: React.FC = () => {
@@ -188,7 +188,7 @@ const ComplianceSection: React.FC = () => {
       <div
         role="group"
         aria-label="Show compliance sections"
-        style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}
+        style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap', marginBottom: 'var(--space-16)' }}
       >
         {([
           ['all', 'All'], ['kyc', 'KYC'], ['aml', 'AML'],
@@ -213,7 +213,7 @@ const ComplianceSection: React.FC = () => {
       </div>
 
       {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="KYC Pending"      value={pendingKyc}  icon={<ClipboardList size={18} aria-hidden />} accent="var(--warn)" />
         <KpiTile label="AML Open Alerts"  value={openAml}     icon={<Siren size={18} aria-hidden />} accent="var(--loss)" />
         <KpiTile label="Sanctions Hits"   value={pendingSanc} icon={<AlertTriangle size={18} aria-hidden />} accent="var(--loss)" />
@@ -224,7 +224,7 @@ const ComplianceSection: React.FC = () => {
       <SectionCard title="KYC Review Queue" icon={<IdCard size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Identity verification — dual-approval workflow"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <Select value={kycFilter} onChange={e => setKycFilter(e.target.value)}
               options={[
                 { value: '', label: 'All' }, { value: 'pending', label: 'Pending' },
@@ -263,7 +263,7 @@ const ComplianceSection: React.FC = () => {
                     <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(k.reviewed_at)}</td>
                     <td style={{ padding: '10px 12px' }}>
                       {['pending', 'submitted', 'under_review'].includes(k.kyc_status) && (
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                           <ActionBtn label="Approve" onClick={() => setConfirm({ id: k.user_id, action: 'approve', label: `Approve KYC for ${k.username}` })} variant="success" size="sm" loading={busy === `approve-${k.user_id}`} />
                           <ActionBtn label="Reject"  onClick={() => setConfirm({ id: k.user_id, action: 'reject',  label: `Reject KYC for ${k.username}`  })} variant="danger"  size="sm" loading={busy === `reject-${k.user_id}`} />
                         </div>
@@ -274,10 +274,10 @@ const ComplianceSection: React.FC = () => {
               })}
             </tbody>
           </table>
-          {kyc.length === 0 && <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No KYC records match the current filter.</div>}
+          {kyc.length === 0 && <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No KYC records match the current filter.</div>}
         </div>
         {confirm?.action === 'reject' && (
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 'var(--space-12)' }}>
             <Input label="Rejection Reason" value={rejectReason} onChange={e => setRejectReason(e.target.value)} placeholder="Reason for rejection…" />
           </div>
         )}
@@ -307,13 +307,13 @@ const ComplianceSection: React.FC = () => {
                   <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(a.created_at)}</td>
                   <td style={{ padding: '10px 12px' }}>
                     {a.status === 'open' && (
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                         <ActionBtn label="Investigate" onClick={() => amlAction(a.alert_id, 'investigating')} variant="warning" size="sm" loading={busy === `aml-${a.alert_id}`} />
                         <ActionBtn label="Clear"       onClick={() => amlAction(a.alert_id, 'cleared')}       variant="success" size="sm" loading={busy === `aml-${a.alert_id}`} />
                       </div>
                     )}
                     {a.status === 'investigating' && (
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                         <ActionBtn label="Clear"  onClick={() => amlAction(a.alert_id, 'cleared')}  variant="success" size="sm" loading={busy === `aml-${a.alert_id}`} />
                         <ActionBtn label="Report" onClick={() => amlAction(a.alert_id, 'reported')} variant="danger"  size="sm" loading={busy === `aml-${a.alert_id}`} />
                       </div>
@@ -323,7 +323,7 @@ const ComplianceSection: React.FC = () => {
               ))}
             </tbody>
           </table>
-          {aml.length === 0 && <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No AML alerts.</div>}
+          {aml.length === 0 && <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No AML alerts.</div>}
         </div>
       </SectionCard>
 
@@ -345,7 +345,7 @@ const ComplianceSection: React.FC = () => {
                   <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{s.username}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{s.list_name}</td>
                   <td style={{ padding: '10px 12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                       {/* The bar carried the whole meaning of this cell and
                           had no accessible name, so a screen reader read the
                           sanctions match score as an empty cell. */}
@@ -363,7 +363,7 @@ const ComplianceSection: React.FC = () => {
                   <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDate(s.created_at)}</td>
                   <td style={{ padding: '10px 12px' }}>
                     {s.status === 'pending' && (
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                         <ActionBtn label="Clear"   onClick={() => sanctionAction(s.hit_id, 'cleared')}   variant="success" size="sm" loading={busy === `sanction-${s.hit_id}`} />
                         <ActionBtn label="Confirm" onClick={() => sanctionAction(s.hit_id, 'confirmed')} variant="danger"  size="sm" loading={busy === `sanction-${s.hit_id}`} />
                       </div>
@@ -373,7 +373,7 @@ const ComplianceSection: React.FC = () => {
               ))}
             </tbody>
           </table>
-          {sanctions.length === 0 && <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No sanctions hits.</div>}
+          {sanctions.length === 0 && <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No sanctions hits.</div>}
         </div>
       </SectionCard>
 
@@ -387,7 +387,7 @@ const ComplianceSection: React.FC = () => {
       <SectionCard title="Regulatory Reporting" icon={<Scroll size={18} aria-hidden />} accent='var(--accent)'
         subtitle="CFTC / MiFID II / CAT filing status"
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size="1em" aria-hidden />} size="sm" />}>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 14 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 'var(--space-14)' }}>
           <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             Report
             <Select
@@ -399,7 +399,7 @@ const ComplianceSection: React.FC = () => {
                 { value: 'cat',    label: 'CAT Filing' },
                 { value: 'trades', label: 'Trade Report' },
               ]}
-              style={{ width: 170, marginTop: 4 }}
+              style={{ width: 170, marginTop: 'var(--space-4)' }}
             />
           </label>
           <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
@@ -408,7 +408,7 @@ const ComplianceSection: React.FC = () => {
               type="month"
               value={regPeriod || new Date().toISOString().slice(0, 7)}
               onChange={e => setRegPeriod(e.target.value)}
-              style={{ width: 160, marginTop: 4 }}
+              style={{ width: 160, marginTop: 'var(--space-4)' }}
             />
           </label>
           <ActionBtn
@@ -464,7 +464,7 @@ const ComplianceSection: React.FC = () => {
       <SectionCard title="Consent Log" icon={<ClipboardList size={15} aria-hidden />} accent='var(--link)'
         subtitle="Who agreed to what, and when — the record a regulator asks for"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <Input
               aria-label="Filter the consent log by user ID"
               placeholder="Filter by user ID"

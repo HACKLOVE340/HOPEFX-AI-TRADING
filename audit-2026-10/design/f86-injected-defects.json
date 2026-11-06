@@ -1,0 +1,58 @@
+{
+  "harness": "audit-2026-10/inject_f86_defects.py",
+  "suite": "tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py",
+  "at": "2026-10-13T23:14:35.654846+00:00",
+  "worktree": "/tmp/f86-injection-worktree",
+  "injected": 4,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the rotation drops the session's second-factor evidence",
+      "expected": [
+        "test_rotating_the_token_keeps_the_claim"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_rotating_the_token_keeps_the_claim",
+        "test_the_second_rotation_keeps_it_too",
+        "test_disabling_the_second_factor_demotes_the_next_rotation"
+      ]
+    },
+    {
+      "label": "the evidence is read from the account's settings instead of the session's proof",
+      "expected": [
+        "test_a_session_that_never_proved_the_factor_is_not_promoted"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_session_that_never_proved_the_factor_is_not_promoted"
+      ]
+    },
+    {
+      "label": "the rotated session stops recording what was proved",
+      "expected": [
+        "test_the_second_rotation_keeps_it_too"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_second_rotation_keeps_it_too"
+      ]
+    },
+    {
+      "label": "the login stops recording what it proved on the session it opens",
+      "expected": [
+        "test_a_two_factor_login_records_the_evidence_on_the_session",
+        "test_rotating_the_token_keeps_the_claim"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_rotating_the_token_keeps_the_claim",
+        "test_the_second_rotation_keeps_it_too",
+        "test_disabling_the_second_factor_demotes_the_next_rotation",
+        "test_a_two_factor_login_records_the_evidence_on_the_session"
+      ]
+    }
+  ]
+}

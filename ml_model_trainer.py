@@ -3,19 +3,26 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 # All modifications must be shared under the same license.
 # No commercial use without explicit permission.
-import joblib
+import importlib
+
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report, confusion_matrix
-from sklearn.model_selection import cross_val_score, train_test_split
+
+joblib = importlib.import_module("joblib")
+RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
+_metrics = importlib.import_module("sklearn.metrics")
+classification_report = _metrics.classification_report
+confusion_matrix = _metrics.confusion_matrix
+_model_selection = importlib.import_module("sklearn.model_selection")
+cross_val_score = _model_selection.cross_val_score
+train_test_split = _model_selection.train_test_split
 
 # pandas_ta requires Python >=3.12; use the `ta` library on Python 3.10.
 try:
-    import pandas_ta as _pta
+    _pta = importlib.import_module("pandas_ta")
 
     _TA_BACKEND = "pandas_ta"
 except ImportError:
-    import ta as _ta_lib
+    _ta_lib = importlib.import_module("ta")
 
     _TA_BACKEND = "ta"
 

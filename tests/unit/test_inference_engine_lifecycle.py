@@ -8,6 +8,7 @@ model artifact is loaded and no registry is read.
 from __future__ import annotations
 
 import importlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -54,6 +55,39 @@ def _ohlcv(first: float, last: float, n: int = 5) -> pd.DataFrame:
 
 
 class TestReloadModel:
+    def test_symbol_staleness_uses_that_symbols_artifact(self, engine, monkeypatch, tmp_path):
+        symbol_model = tmp_path / "eurusd.pkl"
+        symbol_model.write_bytes(b"eurusd")
+        observed_paths = []
+        monkeypatch.setattr(ie, "_MODEL_MAX_AGE_DAYS", 30)
+        monkeypatch.setattr(
+            ie,
+            "_model_training_time",
+            lambda path: (
+                observed_paths.append(Path(path))
+                or (datetime.now(timezone.utc) - timedelta(days=90)).timestamp(),
+                "test provenance",
+            ),
+        )
+
+        assert engine._check_model_staleness(model_path=symbol_model) is True
+        assert observed_paths == [symbol_model]
+
+    def test_symbol_predictor_lookup_does_not_replace_default_predictor(self, engine, monkeypatch, tmp_path):
+        import ml.live_inference as live
+
+        predictor = _FakePredictor(tmp_path / "eurusd.pkl", version="eurusd-v2")
+        requested = []
+        monkeypatch.setattr(
+            live,
+            "get_advanced_predictor",
+            lambda *, symbol=None: requested.append(symbol) or predictor,
+        )
+
+        assert engine._get_predictor(symbol="EURUSD") is predictor
+        assert requested == ["EURUSD"]
+        assert engine._predictor is None
+
     def test_an_unavailable_artifact_invalidates_previous_serving_state(self, engine, monkeypatch, installed, tmp_path):
         import ml.live_inference as live
 

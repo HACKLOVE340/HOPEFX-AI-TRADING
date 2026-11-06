@@ -42,9 +42,9 @@ def _load(pages: Path, record: Path):
     spec.loader.exec_module(mod)
     # REPO too, not just PAGES: measure() keys its record by a path relative
     # to the repository root, and a tmp tree is not under it.
-    mod.REPO = pages.parent
-    mod.PAGES = pages
-    mod.RECORD = record
+    mod.__dict__["REPO"] = pages.parent
+    mod.__dict__["PAGES"] = pages
+    mod.__dict__["RECORD"] = record
     return mod
 
 

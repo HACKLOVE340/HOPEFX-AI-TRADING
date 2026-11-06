@@ -37,7 +37,8 @@ Usage
 
     manager = get_algo_manager()
     _t = asyncio.create_task(manager.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 
     # Submit a TWAP order (100 lots over 10 minutes, 10 slices)
     algo_id = await manager.submit_twap(
@@ -108,6 +109,9 @@ ALGO_MAX_PARTICIPATION: float = float(os.getenv("ALGO_MAX_PARTICIPATION", "0.05"
 ALGO_TWAP_JITTER: float = float(os.getenv("ALGO_TWAP_JITTER", "0.1"))
 ALGO_VWAP_PROFILE: str = os.getenv("ALGO_VWAP_PROFILE", "u_shaped")
 ALGO_ICEBERG_REFILL_PCT: float = float(os.getenv("ALGO_ICEBERG_REFILL_PCT", "0.1"))
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class AlgoStatus(Enum):

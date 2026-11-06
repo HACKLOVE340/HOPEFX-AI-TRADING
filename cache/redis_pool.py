@@ -43,45 +43,59 @@ import asyncio
 import logging
 import os
 import threading
+from importlib import import_module
+from typing import Any
+
 from utils.redaction import redact_url
 
 logger = logging.getLogger(__name__)
 
+ConnectionPool: Any
+Redis: Any
 try:
-    from redis import ConnectionPool, Redis
-
+    redis_module = import_module("redis")
+    ConnectionPool = redis_module.ConnectionPool
+    Redis = redis_module.Redis
     SYNC_REDIS_AVAILABLE = True
-except ImportError:  # pragma: no cover
+except (ImportError, AttributeError):  # pragma: no cover
     SYNC_REDIS_AVAILABLE = False
-    ConnectionPool = None  # type: ignore[assignment,misc]
-    Redis = None  # type: ignore[assignment,misc]
+    ConnectionPool = None
+    Redis = None
 
+aioredis: Any
 try:
-    from redis import asyncio as aioredis
-
+    aioredis = import_module("redis.asyncio")
     ASYNC_REDIS_AVAILABLE = True
 except ImportError:  # pragma: no cover
     ASYNC_REDIS_AVAILABLE = False
-    aioredis = None  # type: ignore[assignment]
+    aioredis = None
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
 
+_NO_URL_MESSAGE = (
+    "REDIS_URL is not configured — this pool has no URL to build a client from. "
+    "Set REDIS_URL (or use cache.redis_client.get_redis / get_sync_redis, which honour "
+    "REDIS_CLUSTER_HOSTS / REDIS_SENTINEL_HOSTS). Callers treat a pool failure as "
+    "'cache unavailable': no client is better than one dialling a server the deployment "
+    "never chose (F-33)."
+)
+
+
 def _resolve_redis_url() -> str:
+    """The configured Redis URL, from the canonical module (F-33).
+
+    This function used to read `REDIS_URL` with a loopback default and repeat the TLS
+    upgrade locally — a second copy of a rule that lives in
+    `cache/redis_client._enforce_tls`, and one that had drifted: the local copy upgraded
+    the scheme when forced but never refused a plaintext production URL. There is now one
+    resolver, so a pool built here cannot differ from the canonical client's URL.
     """
-    Resolve the Redis URL, applying TLS enforcement when IS_FORCE_TLS or
-    REDIS_FORCE_TLS is set.  IS_FORCE_TLS takes precedence.
-    """
-    url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    _is_force = os.getenv("IS_FORCE_TLS", "").lower()
-    _redis_force = os.getenv("REDIS_FORCE_TLS", "false").lower()
-    force_tls = (_is_force == "true") or (_redis_force == "true")
-    if force_tls and url.startswith("redis://"):
-        url = "rediss://" + url[len("redis://") :]
-        logger.info("Redis pool: IS_FORCE_TLS/REDIS_FORCE_TLS=true — upgraded URL to rediss://")
-    return url
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
 
 
 _REDIS_URL: str = _resolve_redis_url()
@@ -105,9 +119,9 @@ _lock: threading.Lock = threading.Lock()
 # event loop is running causes DeprecationWarning on Python 3.10+ and
 # RuntimeError on Windows with ProactorEventLoop.
 _async_lock: asyncio.Lock | None = None
-_sync_pool: ConnectionPool | None = None
-_sync_client: Redis | None = None
-_async_client: aioredis.Redis | None = None  # type: ignore[name-defined]
+_sync_pool: Any | None = None
+_sync_client: Any | None = None
+_async_client: Any | None = None
 
 
 def _get_async_lock() -> asyncio.Lock:
@@ -123,7 +137,7 @@ def _get_async_lock() -> asyncio.Lock:
 # ---------------------------------------------------------------------------
 
 
-def get_redis_pool() -> ConnectionPool:
+def get_redis_pool() -> Any:
     """
     Return the process-wide synchronous Redis ``ConnectionPool``, creating it
     on first call.
@@ -134,12 +148,14 @@ def get_redis_pool() -> ConnectionPool:
     global _sync_pool
     if not SYNC_REDIS_AVAILABLE:
         raise RuntimeError("redis package not installed.  Fix with: pip install 'redis[hiredis]>=4.2'")
+    if not _REDIS_URL:
+        raise RuntimeError(_NO_URL_MESSAGE)
     if _sync_pool is not None:
         return _sync_pool
     with _lock:
         if _sync_pool is None:
             _sync_pool = ConnectionPool.from_url(
-                _REDIS_URL,
+                redis_url_with_password(_REDIS_URL),
                 max_connections=_MAX_CONNECTIONS,
                 socket_timeout=_SOCKET_TIMEOUT,
                 socket_connect_timeout=_SOCKET_CONNECT_TIMEOUT,
@@ -155,7 +171,7 @@ def get_redis_pool() -> ConnectionPool:
     return _sync_pool
 
 
-def get_sync_client() -> Redis:
+def get_sync_client() -> Any:
     """
     Return a synchronous ``redis.Redis`` client backed by the shared pool.
 
@@ -180,7 +196,7 @@ def get_sync_client() -> Redis:
     return _sync_client
 
 
-async def get_async_client() -> aioredis.Redis:  # type: ignore[name-defined]
+async def get_async_client() -> Any:
     """
     Return an async ``redis.asyncio.Redis`` client backed by its own pool.
 
@@ -193,12 +209,14 @@ async def get_async_client() -> aioredis.Redis:  # type: ignore[name-defined]
     global _async_client
     if not ASYNC_REDIS_AVAILABLE:
         raise RuntimeError("redis[asyncio] not installed.  Fix with: pip install 'redis[hiredis]>=4.2'")
+    if not _REDIS_URL:
+        raise RuntimeError(_NO_URL_MESSAGE)
     if _async_client is not None:
         return _async_client
     async with _get_async_lock():
         if _async_client is None:
             _async_client = aioredis.from_url(
-                _REDIS_URL,
+                redis_url_with_password(_REDIS_URL),
                 max_connections=_MAX_CONNECTIONS,
                 socket_timeout=_SOCKET_TIMEOUT,
                 socket_connect_timeout=_SOCKET_CONNECT_TIMEOUT,
@@ -249,7 +267,7 @@ def pool_stats() -> dict:
     # ConnectionPool exposes _created_connections and _available_connections
     # as implementation details — access defensively.
     created = getattr(_sync_pool, "_created_connections", 0)
-    available_set = getattr(_sync_pool, "_available_connections", set())
+    available_set: Any = getattr(_sync_pool, "_available_connections", set())
     available = len(available_set) if hasattr(available_set, "__len__") else 0
     return {
         "pool_created": True,
@@ -261,6 +279,7 @@ def pool_stats() -> dict:
 
 
 import contextlib
+from redis_url import redis_url_with_password
 
 
 @contextlib.contextmanager

@@ -357,7 +357,7 @@ if _FASTAPI_AVAILABLE:
         trade_volume_usd: float = 0.0  # monthly notional volume
 
     @router.get("/plans", summary="List all subscription plans with full feature matrix")
-    async def get_plans(billing_cycle: str = Query("monthly", pattern="^(monthly|annual)$")):
+    async def get_plans(billing_cycle: str = Query("monthly", pattern="^(monthly|annual)$")) -> dict[str, Any]:
         """
         Return the full 5-tier plan catalogue.
 
@@ -380,7 +380,7 @@ if _FASTAPI_AVAILABLE:
     async def compare_plans(
         tier_a: str = Query(..., description="First tier ID (e.g. 'professional')"),
         tier_b: str = Query(..., description="Second tier ID (e.g. 'enterprise')"),
-    ):
+    ) -> dict[str, Any]:
         """
         Return a structured feature comparison between two tiers.
 
@@ -420,7 +420,7 @@ if _FASTAPI_AVAILABLE:
         }
 
     @router.get("/upgrade-path", summary="Available upgrade options from current tier")
-    async def get_upgrade_path(current_tier: str = Query("free")):
+    async def get_upgrade_path(current_tier: str = Query("free")) -> dict[str, Any]:
         """
         Return the ordered list of tiers the user can upgrade to from their current tier.
 
@@ -455,12 +455,12 @@ if _FASTAPI_AVAILABLE:
         }
 
     @router.get("/faq", summary="Pricing FAQ")
-    async def get_faq():
+    async def get_faq() -> dict[str, Any]:
         """Return pricing FAQ entries for the pricing page."""
         return {"faq": _FAQ}
 
     @router.post("/estimate", summary="Estimate monthly cost given usage parameters")
-    async def estimate_cost(req: EstimateRequest):
+    async def estimate_cost(req: EstimateRequest) -> dict[str, Any]:
         """
         Estimate the total monthly cost for a given tier and trading volume.
 

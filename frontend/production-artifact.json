@@ -3,7 +3,7 @@
   "canonical": {
     "source": "frontend/",
     "build_command": "npm run build",
-    "build_output": "frontend/dist/",
+    "build_output": "static/",
     "runtime_artifact": "static/",
     "mount": "/",
     "route_source": "frontend/src/App.tsx",

@@ -117,6 +117,7 @@ class TestEventBusRedisFailure:
         bus = EventBus.__new__(EventBus)
         bus._redis = None
         bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
         bus._metrics = {"published": 0, "delivered": 0, "errors": 0, "retries": 0}
 
         local_published = []
@@ -137,6 +138,7 @@ class TestEventBusRedisFailure:
         bus = EventBus.__new__(EventBus)
         bus._redis = None
         bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
         bus._metrics = {"published": 0, "delivered": 0, "errors": 0, "retries": 0}
 
         with patch("core.event_bus._make_redis") as mock_make:

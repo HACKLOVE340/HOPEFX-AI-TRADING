@@ -257,7 +257,7 @@ def test_every_recorded_file_really_contains_what_the_record_claims():
 
     sys.path.insert(0, str(REPO / "scripts"))
     try:
-        from frontend_emoji_ratchet import EMOJI_RE
+        from scripts.frontend_emoji_ratchet import EMOJI_RE
     finally:
         sys.path.pop(0)
 

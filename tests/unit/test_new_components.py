@@ -321,6 +321,13 @@ class TestVolumeBacktest:
         result = monte_carlo(pd.DataFrame(), n_runs=10)
         assert result == {}
 
+    def test_monte_carlo_refuses_unknown_trade_pnl(self):
+        from scripts.volume_boost_backtest import monte_carlo
+
+        trades_df = pd.DataFrame({"pnl_pct": [1.0, np.nan]})
+        with pytest.raises(ValueError, match="finite P&L percentages"):
+            monte_carlo(trades_df, n_runs=10)
+
 
 # ── Challenge bot pass criteria ───────────────────────────────────────────────
 

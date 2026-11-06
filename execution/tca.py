@@ -496,7 +496,7 @@ class TCAEngine:
             return Decimal(0)
 
         if benchmark == BenchmarkType.VWAP:
-            vwap_data = self._vwap_cache.get(symbol, [])
+            vwap_data: deque[tuple[datetime, Decimal, Decimal]] = self._vwap_cache.get(symbol, deque())
             relevant = [p for p in vwap_data if start <= p[0] <= end]
             if relevant:
                 total_vol: Decimal = sum((p[2] for p in relevant), Decimal(0))
@@ -504,7 +504,7 @@ class TCAEngine:
                     return sum((p[1] * p[2] for p in relevant), Decimal(0)) / total_vol
 
         elif benchmark == BenchmarkType.TWAP:
-            twap_data = self._twap_cache.get(symbol, [])
+            twap_data: deque[tuple[datetime, Decimal]] = self._twap_cache.get(symbol, deque())
             twap_relevant = [p for p in twap_data if start <= p[0] <= end]
             if twap_relevant:
                 return sum((p[1] for p in twap_relevant), Decimal(0)) / Decimal(str(len(twap_relevant)))

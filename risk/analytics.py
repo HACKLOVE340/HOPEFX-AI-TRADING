@@ -451,6 +451,11 @@ def compute_regime_drift(
     # KS test
     ks_stat, ks_p = stats.ks_2samp(ref, cur)
 
+    # SciPy's result fields are typed as object in the stubs. Convert each
+    # measured scalar at the library boundary before arithmetic/serialization.
+    ks_stat_value = float(np.asarray(ks_stat, dtype=float))
+    ks_p_value = float(np.asarray(ks_p, dtype=float))
+
     # Volatility ratio
     ref_vol = np.std(ref, ddof=1)
     cur_vol = np.std(cur, ddof=1)
@@ -460,11 +465,11 @@ def compute_regime_drift(
     # - KS statistic (0-1): higher = more distributional shift
     # - vol_ratio deviation from 1: higher = more vol change
     vol_component = abs(vol_ratio - 1.0)
-    drift_score = float(ks_stat * 2.0 + vol_component)
+    drift_score = float(ks_stat_value * 2.0 + vol_component)
 
     return RegimeDriftScore(
-        ks_statistic=float(ks_stat),
-        ks_pvalue=float(ks_p),
+        ks_statistic=ks_stat_value,
+        ks_pvalue=ks_p_value,
         vol_ratio=float(vol_ratio),
         drift_score=drift_score,
         regime_changed=drift_score > drift_threshold,

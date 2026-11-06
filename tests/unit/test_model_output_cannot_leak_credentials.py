@@ -138,7 +138,7 @@ def test_short_registered_values_are_ignored():
 
 def test_empty_and_none_output_are_not_errors():
     scan_output("")
-    scan_output(None)  # type: ignore[arg-type]
+    scan_output(None)
 
 
 def test_validate_output_also_screens_content():

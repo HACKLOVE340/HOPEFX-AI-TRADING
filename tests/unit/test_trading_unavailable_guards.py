@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -13,10 +14,40 @@ from api.auth import TokenPayload
 
 
 @pytest.mark.asyncio
-async def test_unavailable_risk_blocks_order(monkeypatch):
-    monkeypatch.setattr(trading, "app_state", SimpleNamespace(risk_manager=None))
+@pytest.mark.parametrize("state", [None, SimpleNamespace(risk_manager=None)])
+async def test_unavailable_risk_blocks_order(monkeypatch, state):
+    monkeypatch.setattr(trading, "app_state", state)
     with pytest.raises(HTTPException) as caught:
         await trading._apply_risk_checks(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice")
+    assert caught.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_standard_risk_check_fails_closed_without_app_state(monkeypatch):
+    monkeypatch.setattr(trading, "app_state", None)
+    monkeypatch.setattr(trading, "_user_broker_call", AsyncMock(return_value={}))
+    monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=False)))
+
+    with pytest.raises(HTTPException) as caught:
+        await trading._run_standard_risk_check(trading.OrderRequest(symbol="XAUUSD", side="buy", quantity=1), "alice")
+    assert caught.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_cvar_gate_fails_closed_without_app_state(monkeypatch):
+    monkeypatch.setattr(trading, "app_state", None)
+
+    with pytest.raises(HTTPException) as caught:
+        await trading._run_cvar_gate("alice")
+    assert caught.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_shared_broker_call_fails_closed_without_app_state(monkeypatch):
+    monkeypatch.setattr(trading, "app_state", None)
+
+    with pytest.raises(HTTPException) as caught:
+        await trading._broker_call("get_positions")
     assert caught.value.status_code == 503
 
 
@@ -89,3 +120,26 @@ async def test_shared_close_refuses_unmeasured_ownership(monkeypatch, factory):
         await trading.close_position("someone-elses-position", TokenPayload(sub="alice", role="trader"))
     assert caught.value.status_code == 403
     assert not calls
+
+
+@pytest.mark.asyncio
+async def test_hedge_route_builds_a_complete_market_order_request(monkeypatch):
+    async def broker_call(_user_id, operation):
+        assert operation == "get_positions"
+        return [SimpleNamespace(id="position-1", side="long", quantity=1.25, symbol="XAUUSD")]
+
+    route = AsyncMock(return_value={"order_id": "hedge-1"})
+    monkeypatch.setattr(trading, "_check_kill_switch", lambda: None)
+    monkeypatch.setattr(trading, "app_state", SimpleNamespace(broker=object()))
+    monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=True)))
+    monkeypatch.setattr(trading, "_user_broker_call", broker_call)
+    monkeypatch.setattr(trading, "_route_to_broker", route)
+
+    await trading.hedge_position("position-1", TokenPayload(sub="alice", role="trader"))
+
+    request = route.await_args.args[0]
+    assert isinstance(request, trading.OrderRequest)
+    assert (request.symbol, request.side, request.quantity, request.order_type) == ("XAUUSD", "sell", 1.25, "market")
+    assert (request.price, request.stop_price, request.stop_loss, request.take_profit) == (None, None, None, None)
+    assert request.trailing_distance is None
+    assert request.comment is None

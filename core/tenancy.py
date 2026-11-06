@@ -34,7 +34,7 @@ on explicit operator routes that say so and are audited — see
 from __future__ import annotations
 
 import logging
-from typing import Any, Iterable, TypeVar
+from typing import Any, Callable, Iterable, TypeVar
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def acting_user_id(user: Any) -> str:
     return str(getattr(user, "sub", "") or "")
 
 
-def _session_factory():
+def _session_factory() -> Callable[[], Any] | None:
     try:
         from core.app_state import app_state
 

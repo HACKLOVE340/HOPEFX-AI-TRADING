@@ -109,9 +109,9 @@ const ApiKeysSection: React.FC = () => {
       {revealedKey && (
         <div style={{
           padding: '16px 20px', background: 'var(--gain)', border: '1px solid #166534',
-          borderRadius: 12, marginBottom: 20,
+          borderRadius: 12, marginBottom: 'var(--space-20)',
         }}>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--gain)', marginBottom: 8 }}>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--gain)', marginBottom: 'var(--space-8)' }}>
             <CheckCircle2 size="1em" aria-hidden /> API key created — copy it now. It will not be shown again.
           </div>
           <div style={{
@@ -121,7 +121,7 @@ const ApiKeysSection: React.FC = () => {
           }}>
             {revealedKey.api_key}
           </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', marginTop: 'var(--space-10)' }}>
             <Button
               variant="secondary"
               size="sm"
@@ -143,7 +143,7 @@ const ApiKeysSection: React.FC = () => {
 
       {/* Create new key */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>
           Create new key
         </h3>
         <Field label="Key name" description="A label to identify this key (e.g. 'My trading bot').">
@@ -155,7 +155,7 @@ const ApiKeysSection: React.FC = () => {
           />
         </Field>
         <Field label="Scopes" description="Permissions granted to this key.">
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             {SCOPE_OPTIONS.map((scope) => (
               <button
                 key={scope}
@@ -173,7 +173,7 @@ const ApiKeysSection: React.FC = () => {
             ))}
           </div>
         </Field>
-        {createError && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 10 }}><XCircle size="1em" aria-hidden /> {createError}</div>}
+        {createError && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 'var(--space-10)' }}><XCircle size="1em" aria-hidden /> {createError}</div>}
         <Button
           onClick={handleCreate}
           loading={creating}
@@ -185,7 +185,7 @@ const ApiKeysSection: React.FC = () => {
 
       {/* Existing keys */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>
           Active keys
         </h3>
         {loading ? (
@@ -201,11 +201,11 @@ const ApiKeysSection: React.FC = () => {
               padding: '14px 0', borderBottom: '1px solid var(--border)',
             }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-4)' }}>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{key.name}</span>
                   <StatusBadge status="info" label={key.scopes.join(', ')} />
                 </div>
-                <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 2 }}>
+                <div style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-2)' }}>
                   {key.key_prefix}
                 </div>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
@@ -218,7 +218,7 @@ const ApiKeysSection: React.FC = () => {
                 size="sm"
                 loading={revoking === key.key_id}
                 onClick={() => handleRevoke(key.key_id)}
-                style={{ marginLeft: 12, flexShrink: 0 }}
+                style={{ marginLeft: 'var(--space-12)', flexShrink: 0 }}
               >
                 Revoke
               </Button>

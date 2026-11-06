@@ -248,7 +248,7 @@ def _rows() -> list[tuple[str, str, str, str, str]]:
         auth = "JWT" if _declares_auth(route.dependant, route.endpoint) else "None"
         summary = _summary_for(route)
         tags = ", ".join(str(t) for t in (route.tags or []))
-        for method in route.methods:
+        for method in route.methods or ():
             if method in ("HEAD", "OPTIONS"):
                 continue
             collected[(route.path, method)] = (method, route.path, auth, summary, tags)

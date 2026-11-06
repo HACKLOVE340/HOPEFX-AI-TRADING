@@ -260,7 +260,7 @@ def test_hopefx_brain_does_not_trade_an_unskilled_model():
 
     b = hb.HOPEFXBrain()
     b.inject(ml_predictor=_LongPredictor())
-    b._ml_skill = lambda: ComponentWeight("model", 0.0, False, "no skill")  # type: ignore[method-assign]
+    b._ml_skill = lambda: ComponentWeight("model", 0.0, False, "no skill")
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.action == "hold", d.to_dict()
     assert "no_skill" in d.reason, d.reason
@@ -272,7 +272,7 @@ def test_hopefx_brain_acts_on_a_skilled_model():
 
     b = hb.HOPEFXBrain()
     b.inject(ml_predictor=_LongPredictor())
-    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.action == "long", d.to_dict()
 
@@ -310,7 +310,7 @@ def test_hopefx_brain_does_not_trade_an_unskilled_strategy():
 
     b = hb.HOPEFXBrain()
     b.inject(strategy_manager=_Manager(_BuyNow()))
-    b._get_predictor = lambda: None  # type: ignore[method-assign]
+    b._get_predictor = lambda: None
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.action == "hold", d.to_dict()
     assert "strategy_no_skill" in d.reason, d.reason
@@ -349,7 +349,7 @@ def test_hopefx_brain_lstm_blend_needs_measured_skill(monkeypatch):
     monkeypatch.setattr(lsl, "LSTM_SIGNAL_WEIGHT", 0.5)
     b = hb.HOPEFXBrain()
     b.inject(ml_predictor=_NeutralPredictor(), lstm_layer=_ConfidentLSTM())
-    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.action == "hold", d.to_dict()
     assert d.ml_probability == pytest.approx(0.5), d.to_dict()
@@ -363,8 +363,8 @@ def test_hopefx_brain_lstm_blend_applies_with_measured_skill(monkeypatch):
     monkeypatch.setattr(lsl, "LSTM_SIGNAL_WEIGHT", 0.5)
     b = hb.HOPEFXBrain()
     b.inject(ml_predictor=_NeutralPredictor(), lstm_layer=_ConfidentLSTM())
-    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
-    b._component_skill = lambda name: ComponentWeight(name, 0.1, True, "skilled")  # type: ignore[method-assign]
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
+    b._component_skill = lambda name: ComponentWeight(name, 0.1, True, "skilled")
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.ml_probability == pytest.approx(0.725), d.to_dict()
 
@@ -433,7 +433,7 @@ def test_edge_selector_confidence_boost_needs_measured_skill():
 
     b = hb.HOPEFXBrain()
     b.inject(ml_predictor=_LongPredictor(), edge_selector=_Confident())
-    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")  # type: ignore[method-assign]
+    b._ml_skill = lambda: ComponentWeight("model", 0.1, True, "skilled")
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert "edge_boost" not in d.reason, d.reason
     assert "edge_no_skill" in d.reason, d.reason
@@ -446,9 +446,9 @@ def test_hybrid_does_not_turn_three_failed_components_into_a_probability():
     from ml.advanced_predictor import HybridEnsemblePredictor
 
     h = HybridEnsemblePredictor()
-    h._xgb_predict = lambda X: None  # type: ignore[method-assign]
-    h._lstm_predict = lambda X: None  # type: ignore[method-assign]
-    h._rl_predict = lambda X: None  # type: ignore[method-assign]
+    h._xgb_predict = lambda X: None
+    h._lstm_predict = lambda X: None
+    h._rl_predict = lambda X: None
     assert h.predict_proba(np.zeros((1, 4))) is None
 
 
@@ -484,9 +484,9 @@ def test_inference_engine_does_not_blend_an_unmeasured_online_learner():
     engine = InferenceEngine()
     scorer = _Scorer()
     engine._predictor = scorer
-    engine._get_online_learner = lambda: SimpleNamespace(predict_proba=lambda o: 0.99)  # type: ignore[method-assign]
-    engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
-    engine._build_features = (  # type: ignore[method-assign]
+    engine._get_online_learner = lambda: SimpleNamespace(predict_proba=lambda o: 0.99)
+    engine._check_model_staleness = lambda *args, **kwargs: False
+    engine._build_features = (
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
     )
 
@@ -534,10 +534,10 @@ def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
     engine = InferenceEngine()
     scorer = _Scorer()
     engine._predictor = scorer
-    engine._get_online_learner = lambda: None  # type: ignore[method-assign]
-    engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
-    engine._get_data_layer_nudge = lambda: 0.022  # type: ignore[method-assign]
-    engine._build_features = (  # type: ignore[method-assign]
+    engine._get_online_learner = lambda: None
+    engine._check_model_staleness = lambda *args, **kwargs: False
+    engine._get_data_layer_nudge = lambda: 0.022
+    engine._build_features = (
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
     )
 
@@ -737,3 +737,32 @@ def test_signal_engine_anomaly_weighting_is_not_skill_gated(monkeypatch):
 
     monkeypatch.setattr(se, "_get_anomaly_store", lambda: SimpleNamespace(update_and_score=lambda df: 0.5))
     assert se._apply_anomaly_weighting(0.7, None, "XAUUSD") == pytest.approx(0.6)
+
+
+def test_a_non_serving_record_is_reported_with_its_state_not_as_absent():
+    """A quarantined incumbent is a record, not an absence.
+
+    The report has two different answers — "nothing is registered" and "the
+    registered record may not serve" — and a surface that collapses them tells
+    an operator to go and find a model when the evidence is already on file.
+    This asserts the state travels with the verdict, so the next reader can
+    tell which of the two they are looking at.
+    """
+    from ml.component_skill import active_model_weight
+    from ml.model_registry import get_registry
+
+    registry = get_registry()
+    declared = registry.declared_identity()
+    if declared is None:
+        pytest.skip("this tree declares no registry identity")
+    if registry.active_version() is not None:
+        pytest.skip("this tree has a serving model; the non-serving path is not reached")
+
+    name, _path, entry = declared
+    reported = active_model_weight()
+
+    assert reported.weight == 0.0 and reported.passed is False, reported
+    assert reported.name == name
+    assert f"state={entry.get('state')!r}" in reported.reason, reported.reason
+    assert "oos_auc_ci_low" in reported.reason, reported.reason
+    assert reported.identity == entry.get("sha256")

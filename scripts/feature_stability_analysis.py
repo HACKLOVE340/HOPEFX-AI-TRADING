@@ -50,12 +50,14 @@ Usage
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import sys
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -90,7 +92,7 @@ DEFAULT_MIN_MOVE_ATR = 0.25
 
 def _load_data(years: int, smoke: bool) -> pd.DataFrame:
     """Load XAUUSD OHLCV via yfinance (same source as production retrain)."""
-    import yfinance as yf
+    yf = importlib.import_module("yfinance")
 
     if smoke:
         logger.info("Smoke mode: loading 2Y of GC=F data")
@@ -166,9 +168,14 @@ def _train_fold_and_extract_importance(
     Gain is more robust to feature cardinality differences.
     """
     import xgboost as xgb
-    from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score, f1_score, roc_auc_score = (
+        metrics.accuracy_score,
+        metrics.f1_score,
+        metrics.roc_auc_score,
+    )
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     n_est = 50 if ci_mode else 300
     lr = 0.1 if ci_mode else 0.05
@@ -202,7 +209,7 @@ def _train_fold_and_extract_importance(
     preds = model.predict(X_test)
     proba = model.predict_proba(X_test)[:, 1]
     acc = accuracy_score(y_test, preds)
-    f1 = f1_score(y_test, preds, zero_division=0)
+    f1 = cast(float, f1_score(y_test, preds, average="binary", zero_division=0))
     try:
         auc = roc_auc_score(y_test, proba)
     except ValueError:
@@ -347,7 +354,7 @@ def run_stability_analysis(
 
     Returns the stability report dict and writes it to output_path.
     """
-    from sklearn.model_selection import TimeSeriesSplit
+    TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
 
     import os
 

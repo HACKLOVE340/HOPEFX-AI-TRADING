@@ -75,7 +75,7 @@ pytestmark = pytest.mark.unit
 
 
 class _Tick:
-    def __init__(self, confidence: float) -> None:
+    def __init__(self, confidence: object) -> None:
         self.confidence = confidence
 
 

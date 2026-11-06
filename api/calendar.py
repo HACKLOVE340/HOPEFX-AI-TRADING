@@ -24,7 +24,10 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from news.economic_calendar import EconomicCalendar
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -83,7 +86,7 @@ _calendar_cache: tuple | None = None
 _CALENDAR_CACHE_TTL_SECONDS = 3600  # refresh at most once per hour
 
 
-def _get_live_calendar():
+def _get_live_calendar() -> EconomicCalendar:
     """
     Return a populated EconomicCalendar.
 

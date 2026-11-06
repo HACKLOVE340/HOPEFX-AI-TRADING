@@ -78,3 +78,120 @@ def test_promote_route_reaches_pipeline_only_with_superadmin_and_totp():
         resp = TestClient(app).post(f"{router.prefix}/promote/v-test")
     assert resp.status_code == 200, resp.text[:200]
     pipeline._champion_challenger.promote_if_ready.assert_awaited_once()
+
+
+def _activation_body() -> dict:
+    return {
+        "tenant_id": "tenant-alpha",
+        "expected_active_manifest_id": None,
+        "idempotency_key": "activation-1",
+        "approval_note": "Reviewed holdout, leakage, costs, and live-feed compatibility.",
+        "reviewed_leakage": True,
+        "reviewed_oos": True,
+        "reviewed_costs_and_risk": True,
+        "reviewed_live_feed": True,
+    }
+
+
+def test_shared_rl_activation_refuses_admin_even_with_totp():
+    app = _app(TokenPayload(sub="admin-1", role="admin", two_factor_verified=True))
+    response = TestClient(app).post(
+        f"{router.prefix}/shared-rl/candidates/{'a' * 64}/activate",
+        json=_activation_body(),
+    )
+    assert response.status_code == 403, response.text[:200]
+
+
+def test_shared_rl_activation_refuses_superadmin_without_totp():
+    app = _app(TokenPayload(sub="superadmin-1", role="superadmin", two_factor_verified=False))
+    response = TestClient(app).post(
+        f"{router.prefix}/shared-rl/candidates/{'a' * 64}/activate",
+        json=_activation_body(),
+    )
+    assert response.status_code == 403, response.text[:200]
+
+
+def test_shared_rl_activation_reaches_service_only_with_superadmin_and_totp(monkeypatch):
+    from ml.shared_serving import ActivationResult
+
+    captured = {}
+    monkeypatch.setattr("database.connection.SessionLocal", lambda: None)
+
+    def activate(store, candidate_id, *, actor_id, review):
+        captured.update(
+            tenant_id=store.tenant_id,
+            candidate_id=candidate_id,
+            actor_id=actor_id,
+            reviewed=review.reviewed_leakage and review.reviewed_oos and review.reviewed_costs_and_risk and review.reviewed_live_feed,
+        )
+        return ActivationResult(candidate_id, "b" * 64, "XAU_USD", "H1", 3, "event-id")
+
+    monkeypatch.setattr("ml.shared_serving.activate_shared_candidate", activate)
+    app = _app(TokenPayload(sub="superadmin-1", role="superadmin", two_factor_verified=True))
+    response = TestClient(app).post(
+        f"{router.prefix}/shared-rl/candidates/{'a' * 64}/activate",
+        json=_activation_body(),
+    )
+    assert response.status_code == 200, response.text[:200]
+    assert captured == {
+        "tenant_id": "tenant-alpha",
+        "candidate_id": "a" * 64,
+        "actor_id": "superadmin-1",
+        "reviewed": True,
+    }
+
+
+def _deactivation_body() -> dict:
+    return {
+        "tenant_id": "tenant-alpha",
+        "expected_active_manifest_id": "a" * 64,
+        "idempotency_key": "deactivation-1",
+        "approval_note": "Disable the active candidate after safety review.",
+    }
+
+
+def test_shared_rl_deactivation_refuses_admin_even_with_totp():
+    app = _app(TokenPayload(sub="admin-1", role="admin", two_factor_verified=True))
+    response = TestClient(app).post(
+        f"{router.prefix}/shared-rl/tenant-alpha/XAU_USD/H1/deactivate",
+        json=_deactivation_body(),
+    )
+    assert response.status_code == 403, response.text[:200]
+
+
+def test_shared_rl_deactivation_refuses_superadmin_without_totp():
+    app = _app(TokenPayload(sub="superadmin-1", role="superadmin", two_factor_verified=False))
+    response = TestClient(app).post(
+        f"{router.prefix}/shared-rl/tenant-alpha/XAU_USD/H1/deactivate",
+        json=_deactivation_body(),
+    )
+    assert response.status_code == 403, response.text[:200]
+
+
+def test_shared_rl_deactivation_reaches_service_only_with_superadmin_and_totp(monkeypatch):
+    from ml.shared_serving import DeactivationResult
+
+    captured = {}
+    monkeypatch.setattr("database.connection.SessionLocal", lambda: None)
+
+    def deactivate(store, symbol, timeframe, **kwargs):
+        captured.update(tenant_id=store.tenant_id, symbol=symbol, timeframe=timeframe, **kwargs)
+        return DeactivationResult(symbol, timeframe, 5, "event-id", None)
+
+    monkeypatch.setattr("ml.shared_serving.deactivate_shared_policy", deactivate)
+    app = _app(TokenPayload(sub="superadmin-1", role="superadmin", two_factor_verified=True))
+    response = TestClient(app).post(
+        f"{router.prefix}/shared-rl/tenant-alpha/XAU_USD/H1/deactivate",
+        json=_deactivation_body(),
+    )
+    assert response.status_code == 200, response.text[:200]
+    assert response.json()["serving_state"] == "not_serving"
+    assert captured == {
+        "tenant_id": "tenant-alpha",
+        "symbol": "XAU_USD",
+        "timeframe": "H1",
+        "expected_active_manifest_id": "a" * 64,
+        "actor_id": "superadmin-1",
+        "idempotency_key": "deactivation-1",
+        "approval_note": "Disable the active candidate after safety review.",
+    }

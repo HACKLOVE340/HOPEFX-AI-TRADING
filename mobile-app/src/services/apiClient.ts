@@ -31,6 +31,13 @@ import {
   NotificationPrefs,
   PushToken,
 } from '../types';
+import {
+  AssistantChatStreamEvent,
+  AssistantChatStreamHandle,
+  createAssistantChatStreamClient,
+} from './assistantChatStream';
+import { buildRefreshRequestHeaders, createTokenRefresher } from './tokenRefresh';
+import type { RotatedAuthTokens } from './tokenRefresh';
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -53,11 +60,21 @@ const TIMEOUT_MS = 15_000;
 
 let _accessToken: string | null = null;
 let _refreshToken: string | null = null;
-let _refreshPromise: Promise<string> | null = null;
+let _persistRotatedTokens: ((tokens: RotatedAuthTokens) => Promise<void>) | null = null;
+let _logoutInProgress = false;
 
 // ── Axios instance ────────────────────────────────────────────────────────────
 
 const _axios: AxiosInstance = axios.create({
+  baseURL: BASE_URL,
+  timeout: TIMEOUT_MS,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+// Refresh deliberately bypasses the normal 401 interceptor. Otherwise an
+// expired refresh token could invoke this refresh again and await its own
+// single-flight promise forever.
+const _refreshAxios: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   timeout: TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
@@ -76,10 +93,11 @@ _axios.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config as AxiosRequestConfig & { _retry?: boolean };
-    if (error.response?.status === 401 && !original._retry && _refreshToken) {
+    if (error.response?.status === 401 && !original._retry && _refreshToken && !_logoutInProgress) {
       original._retry = true;
       try {
         const newToken = await _doRefresh();
+        if (_logoutInProgress) return Promise.reject(error);
         if (original.headers) {
           (original.headers as Record<string, string>)['Authorization'] = `Bearer ${newToken}`;
         }
@@ -92,20 +110,53 @@ _axios.interceptors.response.use(
   }
 );
 
-async function _doRefresh(): Promise<string> {
-  if (_refreshPromise) return _refreshPromise;
-  _refreshPromise = _axios
-    .post<AuthTokens>('/api/auth/refresh', { refresh_token: _refreshToken })
-    .then((res) => {
-      _accessToken = res.data.access_token;
-      _refreshToken = res.data.refresh_token;
-      return _accessToken;
-    })
-    .finally(() => {
-      _refreshPromise = null;
-    });
-  return _refreshPromise;
-}
+const _refreshAccessToken = createTokenRefresher({
+  getRefreshToken: () => _refreshToken,
+  requestRefresh: async (refreshToken) => {
+    const res = await _refreshAxios.post<AuthTokens>('/api/auth/refresh', {
+      refresh_token: refreshToken,
+    }, { headers: buildRefreshRequestHeaders(_accessToken) });
+    return res.data;
+  },
+  storeTokens: async (tokens) => {
+    if (!_persistRotatedTokens) {
+      throw new Error('Secure auth token persistence is not available.');
+    }
+    await _persistRotatedTokens(tokens);
+    _accessToken = tokens.access_token;
+    _refreshToken = tokens.refresh_token;
+  },
+});
+
+let _refreshInFlight: Promise<string> | null = null;
+const _doRefresh = (): Promise<string> => {
+  if (!_refreshInFlight) {
+    const flight = _refreshAccessToken();
+    _refreshInFlight = flight;
+    void flight.finally(() => {
+      if (_refreshInFlight === flight) _refreshInFlight = null;
+    }).catch(() => undefined);
+  }
+  return _refreshInFlight;
+};
+
+const _assistantChatStream = createAssistantChatStreamClient({
+  url: `${BASE_URL.replace(/\/$/, '')}/api/chat/stream`,
+  getAccessToken: () => _accessToken,
+  refreshAuth: async () => {
+    if (_logoutInProgress) {
+      throw Object.assign(new Error('Session sign-out is in progress.'), {
+        response: { status: 409 },
+      });
+    }
+    if (!_refreshToken) {
+      throw Object.assign(new Error('No refresh token is available.'), {
+        response: { status: 401 },
+      });
+    }
+    await _doRefresh();
+  },
+});
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -116,8 +167,20 @@ export const apiClient = {
     _accessToken = token;
   },
 
+  getCurrentAuthTokens(): { accessToken: string | null; refreshToken: string | null } {
+    return { accessToken: _accessToken, refreshToken: _refreshToken };
+  },
+
+  isLogoutInProgress(): boolean {
+    return _logoutInProgress;
+  },
+
   setRefreshToken(token: string): void {
     _refreshToken = token;
+  },
+
+  setAuthTokenRotationHandler(handler: (tokens: RotatedAuthTokens) => Promise<void>): void {
+    _persistRotatedTokens = handler;
   },
 
   clearTokens(): void {
@@ -150,16 +213,33 @@ export const apiClient = {
   },
 
   async logout(): Promise<void> {
+    _logoutInProgress = true;
     try {
-      await _axios.post('/api/auth/logout');
+      if (_refreshInFlight) await _refreshInFlight.catch(() => undefined);
+      // Logout uses the credential snapshot directly and bypasses the 401
+      // interceptor. Refreshing during logout would rotate R0 to R1, then retry
+      // this request with the now-revoked R0 from its original body.
+      await _refreshAxios.post('/api/auth/logout', { refresh_token: _refreshToken }, {
+        headers: buildRefreshRequestHeaders(_accessToken),
+      });
     } finally {
       apiClient.clearTokens();
+      _logoutInProgress = false;
     }
   },
 
   async getMe(): Promise<User> {
     const res = await _axios.get<User>('/api/auth/me');
     return res.data;
+  },
+
+  /** Stream assistant replies without exposing auth tokens to screen code. */
+  streamAssistantChat(
+    message: string,
+    sessionId: string,
+    onEvent: (event: AssistantChatStreamEvent) => void
+  ): AssistantChatStreamHandle {
+    return _assistantChatStream({ message, session_id: sessionId }, onEvent);
   },
 
   async verifyTwoFactor(code: string): Promise<AuthTokens> {

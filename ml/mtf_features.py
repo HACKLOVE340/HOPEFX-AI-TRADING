@@ -75,10 +75,14 @@ def _resample_ohlcv(df: pd.DataFrame, rule: str) -> pd.DataFrame:
 
 def _align_to_daily(htf: pd.DataFrame, daily_dates: pd.DatetimeIndex) -> pd.DataFrame:
     """
-    Forward-fill HTF bars onto the daily index.
-    Each daily bar gets the most recent completed HTF bar's values.
+    Forward-fill completed HTF bars onto the daily index.
+
+    The resampled row at a period boundary represents the period that is still
+    forming at that boundary.  Shift it by one completed HTF period before
+    aligning so a daily decision never sees the current week's/month's data.
     """
-    htf_reindexed = htf.reindex(daily_dates, method="ffill")
+    completed = htf.shift(1)
+    htf_reindexed = completed.reindex(daily_dates, method="ffill")
     return htf_reindexed
 
 

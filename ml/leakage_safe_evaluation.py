@@ -273,15 +273,18 @@ def calibration_report(labels: Sequence[Any], probabilities: Sequence[Any], *, b
     binary = [int(value) for value in labels]
     bucket_values: list[list[tuple[float, int]]] = [[] for _ in range(bins)]
     for probability, label in zip(probs, binary, strict=False):
-        bucket = min(int(probability * bins), bins - 1)
-        bucket_values[bucket].append((probability, label))
+        bucket_index = min(int(probability * bins), bins - 1)
+        bucket_values[bucket_index].append((probability, label))
     ece = 0.0
-    for bucket in bucket_values:
-        if bucket:
+    for bucket_items in bucket_values:
+        if bucket_items:
             ece += (
-                len(bucket)
+                len(bucket_items)
                 / len(binary)
-                * abs(sum(p for p, _ in bucket) / len(bucket) - sum(y for _, y in bucket) / len(bucket))
+                * abs(
+                    sum(p for p, _ in bucket_items) / len(bucket_items)
+                    - sum(y for _, y in bucket_items) / len(bucket_items)
+                )
             )
     brier = sum((probability - label) ** 2 for probability, label in zip(probs, binary, strict=False)) / len(binary)
     passed = ece <= CALIBRATION_MAX_ECE and brier <= CALIBRATION_MAX_BRIER

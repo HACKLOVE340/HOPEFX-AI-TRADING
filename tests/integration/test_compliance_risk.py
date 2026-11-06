@@ -51,7 +51,7 @@ try:
 
     from app import app
 
-    _import_error: Exception | None = None
+    _import_error: BaseException | None = None
 except (ImportError, ModuleNotFoundError, SystemExit) as exc:
     _import_error = exc
 

@@ -25,7 +25,7 @@ try:
 
     HAS_TORCH = True
 except ImportError:
-    torch = None  # type: ignore[assignment]
+    torch = None
     HAS_TORCH = False
 
     class _FakeModule:
@@ -35,8 +35,8 @@ except ImportError:
     class nn:  # type: ignore[no-redef]
         Module = _FakeModule
 
-    DataLoader = None  # type: ignore[assignment,misc]
-    TensorDataset = None  # type: ignore[assignment,misc]
+    DataLoader = None
+    TensorDataset = None
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any

@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
@@ -137,7 +137,7 @@ function SessionCard({ session, selected, onClick }: {
       border: `1px solid ${selected ? 'var(--link)' : 'var(--border-strong)'}`,
       borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>
           {session.symbol} · {session.timeframe}
         </span>
@@ -145,10 +145,10 @@ function SessionCard({ session, selected, onClick }: {
           {session.current_bar}/{session.total_bars} bars
         </span>
       </div>
-      <div style={{ height: 4, background: 'var(--surface-hover)', borderRadius: 2, marginBottom: 8 }}>
+      <div style={{ height: 4, background: 'var(--surface-hover)', borderRadius: 2, marginBottom: 'var(--space-8)' }}>
         <div style={{ height: '100%', width: `${pct}%`, background: 'var(--link)', borderRadius: 2 }} />
       </div>
-      <div style={{ display: 'flex', gap: 12, fontSize: 'var(--fs-label)'}}>
+      <div style={{ display: 'flex', gap: 'var(--space-12)', fontSize: 'var(--fs-label)'}}>
         <span style={{ color: session.pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
           P&L: {Number.isFinite(session.pnl) ? `${session.pnl >= 0 ? '+' : ''}${session.pnl.toFixed(2)}` : '—'}
         </span>
@@ -166,10 +166,10 @@ const SYMBOLS    = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'US30', 'N
 const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 
 const ReplayPage: React.FC = () => {
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const [selected, setSelected]   = useState<ReplaySession | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [symbol, setSymbol]         = useState('XAUUSD');
   const [timeframe, setTimeframe]   = useState('H1');
   const [startDate, setStartDate]   = useState('2024-01-01');
@@ -181,7 +181,7 @@ const ReplayPage: React.FC = () => {
   const selectedRef = useRef<ReplaySession | null>(null);
   selectedRef.current = selected;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['replay-sessions'],
     queryFn: () => replayApi.listSessions().then(r => r.data as { sessions: ReplaySession[] }),
   });
@@ -189,36 +189,40 @@ const ReplayPage: React.FC = () => {
   const createMut = useMutation({
     mutationFn: () => replayApi.createSession({ symbol, timeframe, start_date: startDate, end_date: endDate }),
     onSuccess: (res) => {
+      setActionError(null);
       qc.invalidateQueries({ queryKey: ['replay-sessions'] });
       setSelected(res.data as ReplaySession);
       setShowCreate(false);
     },
-    onError: (err: unknown) => {
-      console.error('[ReplayPage] createSession error:', extractApiError(err, 'Failed to create session'));
+    onError: () => {
+      // The form keeps its values open and renders createMut.error in place.
     },
   });
 
   const stepMut = useMutation({
     mutationFn: (id: string) => replayApi.stepSession(id),
+    onMutate: () => setActionError(null),
     onSuccess: (res) => setSelected(res.data as ReplaySession),
     onError: (err: unknown) => {
-      console.error('[ReplayPage] stepSession error:', err);
+      setActionError(extractApiError(err, 'Failed to advance replay'));
     },
   });
 
   const runMut = useMutation({
     mutationFn: ({ id, bars }: { id: string; bars: number }) => replayApi.runSession(id, bars),
+    onMutate: () => setActionError(null),
     onSuccess: (res) => setSelected(res.data as ReplaySession),
     onError: (err: unknown) => {
-      console.error('[ReplayPage] runSession error:', err);
+      setActionError(extractApiError(err, 'Failed to run replay'));
     },
   });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => replayApi.deleteSession(id),
+    onMutate: () => setActionError(null),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['replay-sessions'] }); setSelected(null); },
     onError: (err: unknown) => {
-      console.error('[ReplayPage] deleteSession error:', err);
+      setActionError(extractApiError(err, 'Failed to delete replay'));
     },
   });
 
@@ -287,7 +291,7 @@ const ReplayPage: React.FC = () => {
           { label: 'Market Replay' },
         ]}
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             <Link to="/ai-chart"
               style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', color: 'var(--link)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
@@ -312,13 +316,13 @@ const ReplayPage: React.FC = () => {
       {/* Create form */}
       {showCreate && (
         <div style={{ background: 'var(--raised)', border: '1px solid #3b82f644', borderRadius: 12,
-          padding: 20, marginBottom: 20 }}>
+          padding: 'var(--space-20)', marginBottom: 'var(--space-20)' }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Symbol
               <select value={symbol} onChange={e => setSymbol(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)',
                   border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                 {SYMBOLS.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -326,7 +330,7 @@ const ReplayPage: React.FC = () => {
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Timeframe
               <select value={timeframe} onChange={e => setTimeframe(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)',
                   border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
                 {TIMEFRAMES.map(tf => <option key={tf} value={tf}>{tf}</option>)}
               </select>
@@ -334,17 +338,17 @@ const ReplayPage: React.FC = () => {
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span id="replay-start-date-label">Start Date</span>
               <input type="date" aria-labelledby="replay-start-date-label" value={startDate} onChange={e => setStartDate(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)',
                   border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
             </label>
             <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               <span id="replay-end-date-label">End Date</span>
               <input type="date" aria-labelledby="replay-end-date-label" value={endDate} onChange={e => setEndDate(e.target.value)}
-                style={{ display: 'block', width: '100%', marginTop: 4, background: 'var(--surface)',
+                style={{ display: 'block', width: '100%', marginTop: 'var(--space-4)', background: 'var(--surface)',
                   border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
             </label>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={createMut.isPending}
               style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
@@ -355,7 +359,7 @@ const ReplayPage: React.FC = () => {
               style={{ padding: '8px 14px', background: 'var(--surface-hover)', color: 'var(--text-dim)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>Cancel</button>
             {createMut.isError && (
-              <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+              <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
                 <AlertTriangle size="1em" aria-hidden /> {extractApiError(createMut.error, 'Failed to create session')}
               </span>
             )}
@@ -363,23 +367,31 @@ const ReplayPage: React.FC = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 20 }}>
+      {actionError && <div role="alert" style={{ color: 'var(--loss)', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>{actionError}</div>}
+
+      <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 'var(--space-20)' }}>
         {/* Session list */}
         <div>
-          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading…</div>}
-          {!isLoading && sessions.length === 0 && (
+          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 'var(--space-20)', textAlign: 'center' }}>Loading…</div>}
+          {isError && (
+            <div style={{ textAlign: 'center', padding: 'var(--space-24)' }}>
+              <div role="alert" style={{ color: 'var(--loss)', marginBottom: 'var(--space-12)' }}>{extractApiError(error, 'Failed to load replay sessions')}</div>
+              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: 'var(--text-strong)', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
+            </div>
+          )}
+          {!isLoading && !isError && sessions.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
-              padding: 40, textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 12 }}><TrendingUp size="1em" aria-hidden /></div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No replay sessions</div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>Create a session to replay historical market data</div>
-              <button onClick={() => navigate('/ai-chart')}
+              padding: 'var(--space-40)', textAlign: 'center' }}>
+              <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><TrendingUp size="1em" aria-hidden /></div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No replay sessions</div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create a session to replay historical market data</div>
+              <button onClick={() => setShowCreate(true)}
                 style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
-                <BarChart3 size="1em" aria-hidden /> Open AI Chart
+                <BarChart3 size="1em" aria-hidden /> New replay session
               </button>
             </div>
           )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
             {sessions.map(s => (
               <SessionCard key={s.session_id} session={s}
                 selected={selected?.session_id === s.session_id}
@@ -390,9 +402,9 @@ const ReplayPage: React.FC = () => {
 
         {/* Replay player */}
         {selected && (
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)' }}>
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-16)' }}>
               <div>
                 <h2 style={{ margin: '0 0 2px', fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>
                   {selected.symbol} · {selected.timeframe}
@@ -403,7 +415,7 @@ const ReplayPage: React.FC = () => {
                   Price: <span style={{ color: 'var(--text)', fontWeight: 600 }}>{Number.isFinite(selected.current_price) ? selected.current_price.toFixed(5) : '—'}</span>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
                 {/* P&L */}
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700,
                   color: selected.pnl >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
@@ -421,7 +433,7 @@ const ReplayPage: React.FC = () => {
             </div>
 
             {/* Progress bar */}
-            <div style={{ height: 4, background: 'var(--surface-hover)', borderRadius: 2, marginBottom: 16 }}>
+            <div style={{ height: 4, background: 'var(--surface-hover)', borderRadius: 2, marginBottom: 'var(--space-16)' }}>
               <div style={{
                 height: '100%', borderRadius: 2, background: 'var(--link)',
                 width: `${selected.total_bars > 0 ? (selected.current_bar / selected.total_bars) * 100 : 0}%`,
@@ -430,12 +442,12 @@ const ReplayPage: React.FC = () => {
             </div>
 
             {/* Chart */}
-            <div style={{ marginBottom: 16 }}>
+            <div style={{ marginBottom: 'var(--space-16)' }}>
               <MiniChart bars={selected.bars ?? []} currentBar={selected.current_bar} />
             </div>
 
             {/* Controls */}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-12)', flexWrap: 'wrap' }}>
               <button onClick={() => stepMut.mutate(selected.session_id)}
                 disabled={stepMut.isPending || selected.status === 'completed'}
                 title="Step one bar (→)"
@@ -455,7 +467,7 @@ const ReplayPage: React.FC = () => {
               </button>
 
               {/* Speed selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '2px 4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '2px 4px' }}>
                 {SPEED_OPTIONS.map((opt, i) => (
                   <button key={opt.label} onClick={() => handleSpeedChange(i)}
                     style={{
@@ -468,7 +480,7 @@ const ReplayPage: React.FC = () => {
                 ))}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
                 <input type="number" value={runBars} onChange={e => setRunBars(Number(e.target.value))}
                   aria-label="Bars to advance" min={1} max={500} style={{ width: 60, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                     borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
@@ -485,24 +497,24 @@ const ReplayPage: React.FC = () => {
               )}
             </div>
             {/* Keyboard hint */}
-            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 16 }}>
+            <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 'var(--space-16)' }}>
               Keyboard: <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)' }}>Space</kbd> play/pause ·
-              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 4 }}>→</kbd> step ·
-              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 4 }}>+/-</kbd> speed ·
-              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 4 }}>Esc</kbd> close
+              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 'var(--space-4)' }}>→</kbd> step ·
+              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 'var(--space-4)' }}>+/-</kbd> speed ·
+              <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)', marginLeft: 'var(--space-4)' }}>Esc</kbd> close
             </div>
 
             {/* Trade log */}
             {(selected.trades ?? []).length > 0 && (
               <div>
-                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8,
+                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 'var(--space-8)',
                   textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Trades ({selected.trades.length})
                 </div>
-                <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
                   {selected.trades.map(t => (
                     <div key={t.trade_id} style={{
-                      display: 'flex', gap: 12, alignItems: 'center',
+                      display: 'flex', gap: 'var(--space-12)', alignItems: 'center',
                       background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 12px',
                       fontSize: 'var(--fs-body)',
                     }}>
@@ -526,11 +538,11 @@ const ReplayPage: React.FC = () => {
       </div>
 
       {/* Cross-links */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid var(--border)', marginTop: 8 }}>
-        <Link to="/ai-chart" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><TrendingUp size="1em" aria-hidden /> AI Charts</Link>
-        <Link to="/ai-strategy" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Bot size="1em" aria-hidden /> AI Strategy</Link>
-        <Link to="/walk-forward" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><BarChart3 size="1em" aria-hidden /> Walk-Forward</Link>
-        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><NotebookPen size="1em" aria-hidden /> Trade Journal</Link>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid var(--border)', marginTop: 'var(--space-8)' }}>
+        <Link to="/ai-chart" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><TrendingUp size="1em" aria-hidden /> AI Charts</Link>
+        <Link to="/ai-strategy" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><Bot size="1em" aria-hidden /> AI Strategy</Link>
+        <Link to="/walk-forward" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><BarChart3 size="1em" aria-hidden /> Walk-Forward</Link>
+        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><NotebookPen size="1em" aria-hidden /> Trade Journal</Link>
       </div>
     </PageShell>
   );

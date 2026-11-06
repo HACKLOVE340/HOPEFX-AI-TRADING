@@ -56,7 +56,10 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 logger = logging.getLogger(__name__)
 
@@ -506,11 +509,11 @@ class LiveTradingGate:
             reason="" if all_passed else first_failure,
         )
 
-    def require_open(self, fn: Callable) -> Callable:
+    def require_open(self, fn: Callable[P, R]) -> Callable[P, R]:
         """Decorator: raise RuntimeError if gate is not open."""
 
         @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             result = self.check()
             if not result.allowed:
                 raise RuntimeError(f"Live trading gate BLOCKED: {result.reason}")

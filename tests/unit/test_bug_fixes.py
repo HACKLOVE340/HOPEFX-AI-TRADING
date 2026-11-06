@@ -139,7 +139,7 @@ class TestDbStoreSessionLeak:
         def _raise_import(*a, **kw):
             raise ImportError("no db")
 
-        fake_conn.SessionLocal = _raise_import  # type: ignore[attr-defined]
+        fake_conn.SessionLocal = _raise_import
 
         with pytest.MonkeyPatch().context() as mp:
             mp.setitem(sys.modules, "database.connection", fake_conn)
@@ -160,7 +160,7 @@ class TestDbStoreSessionLeak:
         def _raise_db(*a, **kw):
             raise Exception("db down")
 
-        fake_conn.SessionLocal = _raise_db  # type: ignore[attr-defined]
+        fake_conn.SessionLocal = _raise_db
 
         with pytest.MonkeyPatch().context() as mp:
             mp.setitem(sys.modules, "database.connection", fake_conn)
@@ -181,7 +181,7 @@ class TestDbStoreSessionLeak:
         def _raise_db(*a, **kw):
             raise Exception("db down")
 
-        fake_conn.SessionLocal = _raise_db  # type: ignore[attr-defined]
+        fake_conn.SessionLocal = _raise_db
 
         with pytest.MonkeyPatch().context() as mp:
             mp.setitem(sys.modules, "database.connection", fake_conn)
@@ -331,6 +331,7 @@ class TestJwtSecretKey:
         os.environ["SECURITY_JWT_SECRET"] = secret
         try:
             spec = importlib.util.spec_from_file_location(f"auth_jwt_{id(secret)}", "auth/jwt.py")
+            assert spec is not None and spec.loader is not None
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             # Capture SECRET_KEY now while the env var is still set.

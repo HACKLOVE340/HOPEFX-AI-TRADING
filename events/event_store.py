@@ -30,6 +30,9 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class EventType(Enum):
     # Trading events
     ORDER_SUBMITTED = "order_submitted"
@@ -159,7 +162,8 @@ class EventStore:
 
         # Notify subscribers asynchronously
         _t = asyncio.create_task(self._notify_subscribers(event))
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
 
         logger.debug("Event appended: %s [%s]", event.event_type.value, event.aggregate_id)
 

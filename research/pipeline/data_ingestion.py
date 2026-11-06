@@ -29,6 +29,7 @@ Design
 from __future__ import annotations
 
 import hashlib
+import importlib
 import logging
 import random
 import time
@@ -36,12 +37,10 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import ClassVar
+from typing import Any
 
-import feedparser  # pip install feedparser
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +115,12 @@ def _cache_key(ticker: str, interval: str, start: str, end: str) -> Path:
 
 def _backoff_download(ticker: str, **kwargs) -> pd.DataFrame:
     """yfinance download with exponential back-off + jitter."""
+    try:
+        yf: Any = importlib.import_module("yfinance")
+    except ImportError as exc:
+        logger.warning("yfinance unavailable for %s: %s", ticker, exc)
+        return pd.DataFrame()
+
     for attempt in range(5):
         try:
             df = yf.download(ticker, progress=False, auto_adjust=True, **kwargs)
@@ -277,7 +282,7 @@ def fetch_intraday(
         return pd.read_parquet(cache_path)
 
     window = _INTRADAY_WINDOW_DAYS.get(interval, 60)
-    chunks: ClassVar[list[pd.DataFrame]] = []
+    chunks: list[pd.DataFrame] = []
     chunk_end = end_dt
 
     while (end_dt - chunk_end).days < lookback_days:
@@ -311,7 +316,7 @@ def fetch_intraday(
         logger.warning("No intraday data for %s @ %s", ticker, interval)
         return pd.DataFrame()
 
-    df = pd.concat(chunks).ffill().fillna(0.0)
+    df: pd.DataFrame = pd.concat(chunks).ffill().fillna(0.0)
     df = _flatten_columns(df)
     df.index = pd.to_datetime(df.index, utc=True)
     df = df[~df.index.duplicated(keep="last")].sort_index()
@@ -407,12 +412,17 @@ def fetch_rss_sentiment(
 ) -> pd.DataFrame:
     """
     Pull headlines from free RSS feeds and return a DataFrame with columns:
-        published (UTC DatetimeIndex), title, sentiment_score
+        published (UTC DatetimeIndex), published_at, title, sentiment_score
 
     Sentiment is a simple word-count polarity in [-1, +1].
     No API key required.
     """
-    records = []
+    records: list[dict[str, Any]] = []
+    try:
+        feedparser: Any = importlib.import_module("feedparser")
+    except ImportError as exc:
+        logger.warning("feedparser unavailable; RSS sentiment is unavailable: %s", exc)
+        return pd.DataFrame()
 
     for source, url in _RSS_FEEDS.items():
         try:
@@ -426,12 +436,18 @@ def fetch_rss_sentiment(
                 else:
                     score = _score_headline(title)
 
-                published = getattr(entry, "published_parsed", None)
-                ts = datetime(*published[:6], tzinfo=UTC) if published else datetime.now(UTC)
+                published = getattr(entry, "published_parsed", None) or getattr(entry, "updated_parsed", None)
+                # Ingestion time is not publication time.  Substituting now for
+                # missing metadata would fabricate historical evidence.
+                if not published:
+                    logger.warning("Skipping RSS article without publication time: %s", title[:120])
+                    continue
+                ts = datetime(published[0], published[1], published[2], published[3], published[4], published[5], tzinfo=UTC)
 
                 records.append(
                     {
                         "published": ts,
+                        "published_at": ts,
                         "title": title,
                         "sentiment_score": score,
                         "source": source,
@@ -441,10 +457,11 @@ def fetch_rss_sentiment(
             logger.warning("RSS fetch failed (%s): %s", source, exc)
 
     if not records:
-        return pd.DataFrame(columns=["published", "title", "sentiment_score", "source"])
+        return pd.DataFrame(columns=["published", "published_at", "title", "sentiment_score", "source"])
 
     df = pd.DataFrame(records)
     df["published"] = pd.to_datetime(df["published"], utc=True)
+    df["published_at"] = pd.to_datetime(df["published_at"], utc=True)
     df = df.sort_values("published").set_index("published")
     return df
 
@@ -465,18 +482,34 @@ def attach_sentiment(
         price_df["sentiment_count"] = 0
         return price_df
 
-    sent_resampled = (
-        sentiment_df["sentiment_score"]
-        .resample(window)
-        .agg(
-            sentiment_mean="mean",
-            sentiment_std="std",
-            sentiment_count="count",
-        )
-    )
-    sent_resampled = sent_resampled.fillna({"sentiment_mean": 0.0, "sentiment_std": 0.0, "sentiment_count": 0})
+    prices = price_df.copy()
+    prices.index = pd.to_datetime(prices.index, utc=True)
+    prices = prices.sort_index()
+    sentiment = sentiment_df.copy()
+    sentiment.index = pd.to_datetime(sentiment.index, utc=True)
+    sentiment = sentiment[~sentiment.index.duplicated(keep="last")].sort_index()
+    sent_resampler = sentiment["sentiment_score"].resample(window, closed="right", label="right")
+    sent_resampled = pd.DataFrame(
+        {
+            "sentiment_mean": sent_resampler.mean(),
+            "sentiment_std": sent_resampler.std(),
+            "sentiment_count": sent_resampler.count(),
+        }
+    ).fillna({"sentiment_mean": 0.0, "sentiment_std": 0.0, "sentiment_count": 0})
 
-    merged = price_df.join(sent_resampled, how="left")
+    # Resampled buckets may contain articles published after an individual
+    # price bar.  Backward as-of alignment prevents that look-ahead.
+    sent_resampled.index.name = "published_at"
+    sent_resampled = sent_resampled.reset_index()
+    price_frame = prices.reset_index()
+    price_frame = price_frame.rename(columns={price_frame.columns[0]: "price_time"})
+    merged = pd.merge_asof(
+        price_frame,
+        sent_resampled,
+        left_on="price_time",
+        right_on="published_at",
+        direction="backward",
+    ).set_index("price_time")
     merged[["sentiment_mean", "sentiment_std", "sentiment_count"]] = merged[
         ["sentiment_mean", "sentiment_std", "sentiment_count"]
     ].fillna({"sentiment_mean": 0.0, "sentiment_std": 0.0, "sentiment_count": 0})

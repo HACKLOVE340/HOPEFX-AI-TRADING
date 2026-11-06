@@ -149,15 +149,18 @@ class _Bar:
         self.date, self.open, self.high, self.low, self.close, self.volume = date, o, h, low, c, v
 
 
-class _Event(list):
-    """ib_insync events support `+=` to add a handler."""
+class _Event:
+    """Small ib_insync event stand-in that supports `+=` handlers."""
+
+    def __init__(self) -> None:
+        self._handlers: list[Any] = []
 
     def __iadd__(self, handler: Any) -> _Event:
-        self.append(handler)
+        self._handlers.append(handler)
         return self
 
     def emit(self, *args: Any) -> None:
-        for handler in list(self):
+        for handler in self._handlers.copy():
             handler(*args)
 
 
@@ -511,7 +514,9 @@ class TestConnect:
         original = ibkr.IB
 
         class _Refuses(_FakeIB):
-            def connect(self, **kwargs: Any) -> None:
+            def connect(
+                self, host: str, port: int, clientId: int, readonly: bool, timeout: float
+            ) -> None:
                 raise ConnectionRefusedError("TWS is not running")
 
         ibkr.IB = _Refuses
@@ -532,7 +537,9 @@ class TestConnect:
         original = ibkr.IB
 
         class _Refuses(_FakeIB):
-            def connect(self, **kwargs: Any) -> None:
+            def connect(
+                self, host: str, port: int, clientId: int, readonly: bool, timeout: float
+            ) -> None:
                 raise OSError("no route to host")
 
         ibkr.IB = _Refuses
@@ -1259,7 +1266,11 @@ class TestHeartbeat:
         connector = _connected(ibkr)
         connector._ib.connected_flag = False
         reconnects: list[int] = []
-        connector.reconnect = lambda: (reconnects.append(1), connector.__setattr__("_running", False))[0] is None
+        def reconnect() -> None:
+            reconnects.append(1)
+            connector._running = False
+
+        connector.__dict__["reconnect"] = reconnect
 
         connector._heartbeat_loop()
 

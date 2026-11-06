@@ -67,15 +67,15 @@ class _AsyncBroker:
 
 
 class _SyncBroker(_AsyncBroker):
-    def place_order(self, **kw):  # type: ignore[override]
+    def place_order(self, **kw):
         self.orders.append(kw)
         return {"status": "filled", "id": "o-1"}
 
-    def cancel_order(self, order_id):  # type: ignore[override]
+    def cancel_order(self, order_id):
         self.cancelled.append(order_id)
         return True
 
-    def get_account_info(self):  # type: ignore[override]
+    def get_account_info(self):
         return {"balance": 12345.0}
 
 

@@ -278,9 +278,11 @@ async def preview_indicator(
         from brokers.ohlcv_store import OHLCVStore
 
         store = OHLCVStore()
-        bars = store.get_bars(body.symbol, "H1", limit=body.periods)
-        if bars:
-            closes = [float(b["close"]) for b in bars[-body.periods :]]
+        bars = store.get(body.symbol, body.periods)
+        if bars is not None and not bars.empty and "close" in bars.columns:
+            closes = [float(value) for value in bars["close"].tail(body.periods).tolist()]
+            if not all(math.isfinite(value) for value in closes):
+                closes = []
     except Exception:  # nosec B110  # noqa: S110
         pass
 

@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "candidate_id": "xgb_horizon5_approved_spot_20261102",
+  "state": "candidate_requires_review",
+  "serving_state": "not_active",
+  "artifact": "advanced_oos.pkl",
+  "artifact_sha256": "b1ede29a213687e84bf89e7124ef0ebdf19ca466a6a58227807e6481d31cdb7e",
+  "training": {
+    "source": "data/approved_sources/ohlcv/XAUUSD_D1_training.csv",
+    "source_sha256": "53e311668bc9806d7a5a5bf2981adf4822f5272f59810285b01a7b2967c173cb",
+    "source_vendor": "Dukascopy",
+    "source_timeframe": "D1",
+    "source_window_utc": "1999-06-03/2026-10-30",
+    "data_end": "2026-10-30",
+    "symbol": "XAUUSD",
+    "horizon_bars": 5,
+    "feature_count": 193,
+    "macro_features": false,
+    "training_commit": "ae801f83473b00a71688240014ace418fc4a3c3a",
+    "freshness_gate": "passed",
+    "contaminated_incumbent_used_as_training_data": false
+  },
+  "oos": {
+    "rows": 547,
+    "period": "2024-10-29/2026-10-25",
+    "accuracy": 0.5247,
+    "majority_baseline_accuracy": 0.5612,
+    "auc": 0.485,
+    "auc_ci_low": 0.4458,
+    "p_value": 0.1331,
+    "ece": 0.0321,
+    "brier": 0.2486,
+    "prior_shift_flagged": true,
+    "sharpe_gate_passed": false
+  },
+  "promotion_decision": "not_promoted",
+  "refusal_reasons": [
+    "OOS accuracy below majority baseline",
+    "OOS AUC below 0.5",
+    "OOS p-value not significant",
+    "OOS prior shift flagged",
+    "trade-level Sharpe/P&L evidence unmeasured",
+    "paper/staging operational gates incomplete"
+  ]
+}

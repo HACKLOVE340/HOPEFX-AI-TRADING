@@ -213,7 +213,7 @@ const TAB_GROUPS: TabGroup[] = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const SectionFallback: React.FC = () => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: '32px 0' }}>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: '32px 0' }}>
     <div style={{
       width: 20, height: 20, border: '2px solid var(--border-strong)',
       borderTopColor: 'var(--link)', borderRadius: '50%',
@@ -228,8 +228,8 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     padding: '48px 32px', textAlign: 'center',
     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14,
   }}>
-    <div style={{ fontSize: 40, marginBottom: 16 }}><Lock size="1em" aria-hidden /></div>
-    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+    <div style={{ fontSize: 40, marginBottom: 'var(--space-16)' }}><Lock size="1em" aria-hidden /></div>
+    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
       {requiredPlan.charAt(0).toUpperCase() + requiredPlan.slice(1)} Plan Required
     </div>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto 20px' }}>
@@ -373,7 +373,7 @@ const Settings: React.FC = () => {
         subtitle="Manage your account, trading preferences, integrations, and platform configuration."
         badge={superAdmin ? <span style={S.saBadge}>SUPER ADMIN — Full Platform Control</span> : undefined}
         actions={(
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <button onClick={() => navigate('/trade')}
                 style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Zap size="1em" aria-hidden /> Trade
@@ -394,7 +394,7 @@ const Settings: React.FC = () => {
             {/* Search box */}
             <div style={{ padding: '0 0 12px', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
               <div style={{
-                display: 'flex', alignItems: 'center', gap: 6,
+                display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
                 background: 'var(--raised)', border: '1px solid var(--border-strong)',
                 borderRadius: 8, padding: '7px 10px',
               }}>
@@ -420,9 +420,9 @@ const Settings: React.FC = () => {
 
             {/* Quick-access shortcuts (always visible) */}
             {!search && (
-              <div style={{ marginBottom: 16 }}>
+              <div style={{ marginBottom: 'var(--space-16)' }}>
                 <div style={S.groupLabel}>Quick Access</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '2px 0 8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-6)', padding: '2px 0 8px' }}>
                   {[
                     { id: 'profile' as SettingsTab,        icon: User,          label: 'Profile' },
                     { id: 'security' as SettingsTab,       icon: Lock,          label: 'Security' },
@@ -467,7 +467,7 @@ const Settings: React.FC = () => {
               if (visibleTabs.length === 0) return null;
 
               return (
-                <div key={group.label} style={{ marginBottom: 2 }}>
+                <div key={group.label} style={{ marginBottom: 'var(--space-2)' }}>
                   <div style={S.groupLabel}>{group.label}</div>
                   {visibleTabs.map((tab) => {
                     const active   = activeTab === tab.id;
@@ -528,9 +528,9 @@ const S: Record<string, React.CSSProperties> = {
   },
   header:    { maxWidth: 1400, margin: '0 auto 28px' },
   heading:   { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', margin: 0, letterSpacing: '-0.02em' },
-  subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-6)', marginBottom: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' },
   saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
-  layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 28, alignItems: 'flex-start' },
+  layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 'var(--space-28)', alignItems: 'flex-start' },
   sidebar: {
     width: 230, flexShrink: 0, background: 'var(--surface)', borderRadius: 12,
     border: '1px solid var(--border)', padding: '10px 0',
@@ -543,7 +543,7 @@ const S: Record<string, React.CSSProperties> = {
     padding: '8px 16px 3px',
   },
   tabBtn: {
-    display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)', width: '100%',
     padding: '7px 14px', border: 'none', borderLeft: '3px solid transparent',
     background: 'transparent', cursor: 'pointer', fontSize: 'var(--fs-body)',
     textAlign: 'left' as const, transition: 'background 0.15s, color 0.15s', borderRadius: 0,

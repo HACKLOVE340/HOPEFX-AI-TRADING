@@ -112,13 +112,16 @@ from data_layer.sentiment.engine import (  # noqa: F401 — FinBERTScorer re-exp
 from data_layer.validation import (  # noqa: F401 — public re-exports for callers outside data_layer/
     MAX_PLAUSIBLE_FLAT_BAR_RATE,
     SYNTHETIC_MEAN_TOLERANCE,
+    PriceSanityError,
+    TemporalOrderError,
     detect_price_spikes,
     detect_synthetic_bars,
     validate_features,
     validate_ohlcv,
 )
-from data_layer.types import FeedSource, GoldTick, QualityReport, TickQuality
+from data_layer.types import FeedSource, GoldTick, MicrostructureSnapshot, QualityReport, TickQuality
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -236,9 +239,9 @@ class _WebSocketBroadcaster:
     """
 
     def __init__(self, queue_size: int = _WS_BROADCAST_QUEUE_SIZE) -> None:
-        self._connections: set = set()
-        self._queue: asyncio.Queue = asyncio.Queue(maxsize=queue_size)
-        self._task: asyncio.Task | None = None
+        self._connections: set[Any] = set()
+        self._queue: asyncio.Queue[str] = asyncio.Queue(maxsize=queue_size)
+        self._task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._dropped = 0
         self._sent = 0
@@ -292,7 +295,7 @@ class _WebSocketBroadcaster:
         while True:
             try:
                 message = await self._queue.get()
-                dead = set()
+                dead: set[Any] = set()
                 for ws in list(self._connections):
                     try:
                         await ws.send_text(message)
@@ -349,7 +352,7 @@ class MarketDataOrchestrator:
 
     def __init__(self) -> None:
         # Redis client (shared across all components)
-        self._redis = None
+        self._redis: Any | None = None
         self._redis_store: DataLayerRedisStore = dl_redis_store
         # Track Redis availability so health() and degraded-mode alerting work.
         self._redis_healthy: bool = False
@@ -373,7 +376,7 @@ class MarketDataOrchestrator:
         self._tick_count = 0
 
         # Background task handle — tracked so stop() can cancel it immediately
-        self._uptime_task: asyncio.Task | None = None
+        self._uptime_task: asyncio.Task[None] | None = None
 
         # Tick subscriber callbacks: name → Callable[[GoldTick], None]
         # Registered via subscribe_ticks(); called on every accepted tick.
@@ -408,13 +411,13 @@ class MarketDataOrchestrator:
         try:
             from prometheus_client import REGISTRY, Counter, Gauge
 
-            def _gauge(name: str, doc: str):
+            def _gauge(name: str, doc: str) -> Any:
                 try:
                     return Gauge(name, doc)
                 except ValueError:
                     return REGISTRY._names_to_collectors.get(name)
 
-            def _counter(name: str, doc: str):
+            def _counter(name: str, doc: str) -> Any:
                 try:
                     return Counter(name, doc)
                 except ValueError:
@@ -457,9 +460,9 @@ class MarketDataOrchestrator:
 
         # 1. Redis
         try:
-            import redis as redis_lib
+            from redis.client import Redis
 
-            r = redis_lib.from_url(_REDIS_URL, decode_responses=False)
+            r = Redis.from_url(redis_url_with_password(_REDIS_URL), decode_responses=False)
             r.ping()
             self._redis = r
             self._redis_store._r = r
@@ -779,13 +782,13 @@ class MarketDataOrchestrator:
         # api/pnl_dashboard.py read the same value as that symbol's price.
         # No price is recoverable by a caller; a confidently wrong price is not.
         if self._gold_feed and _is_gold_symbol(symbol):
-            tick = self._gold_feed.get_latest_tick()
-            if tick:
+            feed_tick = self._gold_feed.get_latest_tick()
+            if feed_tick:
                 # Normalise and cache
-                tick = self._norm.normalize_tick(tick)
-                self._on_tick(tick)
-                self._observe_feed_health(tick.timestamp)
-                return tick
+                feed_tick = self._norm.normalize_tick(feed_tick)
+                self._on_tick(feed_tick)
+                self._observe_feed_health(feed_tick.timestamp)
+                return feed_tick
 
         if _is_gold_symbol(symbol):
             # Reuse existing keyed spot ingestion; no duplicate polling and no
@@ -1085,7 +1088,7 @@ class MarketDataOrchestrator:
 
     # ── Convenience accessors ─────────────────────────────────────────────────
 
-    def get_microstructure_summary(self) -> dict | None:
+    def get_microstructure_summary(self) -> dict[str, Any] | None:
         """Microstructure in the shape the trading API returns, or None if unmeasured.
 
         Field meanings follow ``MicrostructureSnapshot``: ``buy_pressure`` is 0-1
@@ -1117,7 +1120,7 @@ class MarketDataOrchestrator:
             "marketImpact": 0,
         }
 
-    def get_sentiment_summary(self) -> dict | None:
+    def get_sentiment_summary(self) -> dict[str, Any] | None:
         """Sentiment in the shape the signals API returns, or None without recent articles.
 
         The score is the engine's EMA. The label uses the engine's own bullish/bearish
@@ -1144,7 +1147,7 @@ class MarketDataOrchestrator:
             "updatedAt": snap.get("timestamp"),
         }
 
-    def get_microstructure_snapshot(self) -> object | None:
+    def get_microstructure_snapshot(self) -> MicrostructureSnapshot | None:
         """Return the current MicrostructureSnapshot, or None if unavailable.
 
         Provides a stable public API so callers do not need to access the
@@ -1156,7 +1159,7 @@ class MarketDataOrchestrator:
             logger.debug("get_microstructure_snapshot: %s", exc)
             return None
 
-    def get_sentiment_snapshot(self) -> dict | None:
+    def get_sentiment_snapshot(self) -> dict[str, Any] | None:
         """Return a serialisable sentiment snapshot for WebSocket broadcast.
 
         Combines ML feature signals with recent article data into the shape
@@ -1168,7 +1171,7 @@ class MarketDataOrchestrator:
                 return None
             features = self.get_ml_features()
             sentiment_features = {k: v for k, v in features.items() if k.startswith("news_")}
-            articles: list[dict] = []
+            articles: list[dict[str, Any]] = []
             try:
                 raw_articles = self._sentiment.get_recent_articles(hours=1.0, min_relevance=0.1)
                 articles = [
@@ -1447,7 +1450,7 @@ class MarketDataOrchestrator:
             return True
         return False
 
-    def get_circuit_breaker_status(self) -> dict[str, dict]:
+    def get_circuit_breaker_status(self) -> dict[str, dict[str, Any]]:
         """Return status dict for all circuit breakers."""
         return {name: cb.to_dict() for name, cb in self._cb.items()}
 
@@ -1535,7 +1538,7 @@ class MarketDataOrchestrator:
 
         return h
 
-    def _compute_aggregate_health(self, h: dict) -> float:
+    def _compute_aggregate_health(self, h: dict[str, Any]) -> float:
         """
         Compute a weighted aggregate health score [0.0, 1.0].
 
@@ -1599,7 +1602,7 @@ class MarketDataOrchestrator:
 orchestrator = MarketDataOrchestrator()
 
 
-def get_feed_outage_status() -> dict:
+def get_feed_outage_status() -> dict[str, Any]:
     """Feed health as the three documented states, on the public surface.
 
     `data_layer`'s public surface is `orchestrator`, `tick_store` and

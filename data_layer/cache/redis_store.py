@@ -52,9 +52,38 @@ import json
 import logging
 import os
 import time
-from typing import Any
+from typing import Any, Protocol, cast
+from redis_url import redis_url_with_password
+from redis_url import redact_redis_url
 
 logger = logging.getLogger(__name__)
+
+
+class _CounterMetric(Protocol):
+    def inc(self, amount: float = 1.0) -> None: ...
+
+
+class _GaugeMetric(_CounterMetric, Protocol):
+    def set(self, value: float) -> None: ...
+
+
+def _decode_json_object(raw: str) -> dict[str, Any] | None:
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+        return None
+    return value
+
+
+def _decode_float_object(raw: str) -> dict[str, float] | None:
+    value = _decode_json_object(raw)
+    if value is None or not all(
+        isinstance(item, (int, float)) and not isinstance(item, bool) for item in value.values()
+    ):
+        return None
+    return cast(dict[str, float], value)
 
 _OHLCV_TTL: dict[str, int] = {
     "1m": 300,
@@ -116,8 +145,8 @@ class DataLayerRedisStore:
     and returns None/[] to the caller.
     """
 
-    def __init__(self, redis_client=None) -> None:
-        self._r = redis_client
+    def __init__(self, redis_client: Any | None = None) -> None:
+        self._r: Any | None = redis_client
         self._hits = 0
         self._misses = 0
         self._errors = 0
@@ -128,13 +157,13 @@ class DataLayerRedisStore:
         self._hot_key_threshold = int(os.getenv("DL_HOT_KEY_THRESHOLD", "100"))
         # Prometheus metrics (initialised before auto-connect so they exist
         # even when Redis is unavailable)
-        self._prom_hits = None
-        self._prom_misses = None
-        self._prom_writes = None
-        self._prom_errors = None
-        self._prom_hit_rate = None
-        self._prom_mem_mb = None
-        self._prom_pubsub = None
+        self._prom_hits: _CounterMetric | None = None
+        self._prom_misses: _CounterMetric | None = None
+        self._prom_writes: _CounterMetric | None = None
+        self._prom_errors: _CounterMetric | None = None
+        self._prom_hit_rate: _GaugeMetric | None = None
+        self._prom_mem_mb: _GaugeMetric | None = None
+        self._prom_pubsub: _CounterMetric | None = None
         self._init_prometheus()
         # Auto-connect if no client provided and REDIS_URL is set
         if self._r is None:
@@ -144,17 +173,23 @@ class DataLayerRedisStore:
         try:
             from prometheus_client import REGISTRY, Counter, Gauge
 
-            def _counter(name: str, doc: str) -> Counter:
+            def _counter(name: str, doc: str) -> _CounterMetric:
                 try:
                     return Counter(name, doc)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)  # type: ignore[return-value]
+                    existing = REGISTRY._names_to_collectors.get(name)
+                    if existing is None:
+                        raise
+                    return cast(_CounterMetric, existing)
 
-            def _gauge(name: str, doc: str) -> Gauge:
+            def _gauge(name: str, doc: str) -> _GaugeMetric:
                 try:
                     return Gauge(name, doc)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)  # type: ignore[return-value]
+                    existing = REGISTRY._names_to_collectors.get(name)
+                    if existing is None:
+                        raise
+                    return cast(_GaugeMetric, existing)
 
             self._prom_hits = _counter("hopefx_redis_cache_hits_total", "Total Redis cache hits")
             self._prom_misses = _counter("hopefx_redis_cache_misses_total", "Total Redis cache misses")
@@ -187,9 +222,7 @@ class DataLayerRedisStore:
         # ── Sentinel path ────────────────────────────────────────────────────
         if sentinel_hosts_raw:
             try:
-                from redis.sentinel import Sentinel  # type: ignore[import]
-
-                import redis as _redis_lib
+                from redis.sentinel import Sentinel
 
                 sentinels = []
                 for _part in sentinel_hosts_raw.split(","):
@@ -227,21 +260,31 @@ class DataLayerRedisStore:
                 )
 
         # ── Standard URL path ────────────────────────────────────────────────
-        url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        try:
-            import redis as _redis_lib
+        from cache.redis_client import redis_url_for_clients
 
-            kwargs: dict = {
+        # F-33: one source for the URL. Sentinel above, then the canonical resolver;
+        # with none configured caching stays off until a client is injected, which is
+        # what "no Redis" is supposed to look like.
+        url = redis_url_for_clients()
+        if not url:
+            logger.debug(
+                "DataLayerRedisStore: REDIS_URL is not configured — caching disabled until orchestrator injects client"
+            )
+            return
+        try:
+            from redis.client import Redis
+
+            kwargs: dict[str, Any] = {
                 "socket_connect_timeout": 2,
                 "socket_timeout": 2,
                 "decode_responses": False,
             }
             if redis_password:
                 kwargs["password"] = redis_password
-            client = _redis_lib.from_url(url, **kwargs)
+            client = Redis.from_url(redis_url_with_password(url), **kwargs)
             client.ping()
             self._r = client
-            logger.debug("DataLayerRedisStore: auto-connected to %s", url)
+            logger.debug("DataLayerRedisStore: auto-connected to %s", redact_redis_url(url))
             # Emit startup warning if maxmemory is unlimited
             self.get_memory_info()
         except Exception as exc:
@@ -327,7 +370,7 @@ class DataLayerRedisStore:
             self._pubsub_publishes += 1
             if self._prom_pubsub:
                 self._prom_pubsub.inc()
-            return count
+            return count if isinstance(count, int) else 0
         except Exception as exc:
             logger.debug("Redis publish error channel=%s: %s", channel, exc)
             return 0
@@ -403,7 +446,7 @@ class DataLayerRedisStore:
             raw = self._safe_get(self._key("tick", candidate))
             if raw:
                 try:
-                    return json.loads(raw)
+                    return _decode_json_object(raw)
                 except json.JSONDecodeError:
                     return None
         return None
@@ -443,12 +486,12 @@ class DataLayerRedisStore:
         raw = self._safe_get(self._key("orderbook", symbol))
         if raw:
             try:
-                return json.loads(raw)
+                return _decode_json_object(raw)
             except json.JSONDecodeError:
                 return None
         return None
 
-    def get_order_book_depth(self, symbol: str, levels: int = 5) -> dict[str, list]:
+    def get_order_book_depth(self, symbol: str, levels: int = 5) -> dict[str, list[Any]]:
         """Return top N bid/ask levels from the cached order book."""
         book = self.get_order_book(symbol)
         if not book:
@@ -523,7 +566,7 @@ class DataLayerRedisStore:
 
     # ── Pub/sub subscription helpers ──────────────────────────────────────────
 
-    def get_pubsub(self):
+    def get_pubsub(self) -> Any | None:
         """
         Return a Redis PubSub object for subscribing to broadcast channels.
 
@@ -588,7 +631,7 @@ class DataLayerRedisStore:
         raw = self._safe_get(self._key("ohlcv_latest", symbol, timeframe))
         if raw:
             try:
-                return json.loads(raw)
+                return _decode_json_object(raw)
             except json.JSONDecodeError:
                 return None
         return None
@@ -602,7 +645,7 @@ class DataLayerRedisStore:
 
     def get_microstructure(self, symbol: str) -> dict[str, Any] | None:
         raw = self._safe_get(self._key("micro", symbol))
-        return json.loads(raw) if raw else None
+        return _decode_json_object(raw) if raw else None
 
     # ── Sentiment cache ───────────────────────────────────────────────────────
 
@@ -611,7 +654,7 @@ class DataLayerRedisStore:
 
     def get_sentiment(self) -> dict[str, float] | None:
         raw = self._safe_get(self._key("sentiment"))
-        return json.loads(raw) if raw else None
+        return _decode_float_object(raw) if raw else None
 
     # ── Macro features cache ──────────────────────────────────────────────────
 
@@ -620,7 +663,7 @@ class DataLayerRedisStore:
 
     def get_macro_features(self) -> dict[str, float] | None:
         raw = self._safe_get(self._key("macro_features"))
-        return json.loads(raw) if raw else None
+        return _decode_float_object(raw) if raw else None
 
     # ── Calendar impact cache ─────────────────────────────────────────────────
 
@@ -641,7 +684,7 @@ class DataLayerRedisStore:
 
     def get_quality_report(self, symbol: str) -> dict[str, Any] | None:
         raw = self._safe_get(self._key("quality_report", symbol))
-        return json.loads(raw) if raw else None
+        return _decode_json_object(raw) if raw else None
 
     # ── Feed health cache ─────────────────────────────────────────────────────
 
@@ -650,7 +693,7 @@ class DataLayerRedisStore:
 
     def get_feed_health(self) -> dict[str, Any] | None:
         raw = self._safe_get(self._key("feed_health"))
-        return json.loads(raw) if raw else None
+        return _decode_json_object(raw) if raw else None
 
     # ── Memory stats ──────────────────────────────────────────────────────────
 
@@ -660,7 +703,10 @@ class DataLayerRedisStore:
             return None
         try:
             info = self._r.info("memory")
-            mb = round(info.get("used_memory_rss", 0) / 1024 / 1024, 2)
+            memory_bytes = info.get("used_memory_rss", 0)
+            if not isinstance(memory_bytes, (int, float)) or isinstance(memory_bytes, bool):
+                return None
+            mb = round(memory_bytes / 1024 / 1024, 2)
             if self._prom_mem_mb:
                 self._prom_mem_mb.set(mb)
             return mb

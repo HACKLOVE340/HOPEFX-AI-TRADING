@@ -7,25 +7,37 @@
 
 import json
 import logging
+from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
-from typing import Any
-
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from typing import Any, Protocol, TypedDict
 
 
 logger = logging.getLogger(__name__)
 
+
+class _IndicatorLibrary(Protocol):
+    def calculate(self, name: str, data: list[float], **params: Any) -> list[float]: ...
+
+    def list_indicators(self) -> list[str]: ...
+
+
+class ChartRender(TypedDict):
+    symbol: str
+    timeframe: str
+    type: str
+    format: str
+    indicators: list[dict[str, Any]]
+    drawings: list[dict[str, Any]]
+    candles: list[dict[str, Any]]
+    bar_count: int
+
+
 # Lazy import — indicators module is pure-Python, no heavy deps
-_indicator_library = None
+_indicator_library: _IndicatorLibrary | None = None
 
 
-def _get_indicator_library():
+def _get_indicator_library() -> _IndicatorLibrary | None:
     global _indicator_library
     if _indicator_library is None:
         try:
@@ -63,11 +75,11 @@ class Chart:
         self.drawings: list[dict[str, Any]] = []
         self.candles: list[dict[str, Any]] = []
 
-    def add_indicator(self, name: str, **params) -> None:
+    def add_indicator(self, name: str, **params: Any) -> None:
         """Register an indicator by name. Values are computed lazily in render()."""
         self.indicators.append({"name": name, "params": params})
 
-    def compute_indicator(self, name: str, **params) -> list[float]:
+    def compute_indicator(self, name: str, **params: Any) -> list[float]:
         """Compute an indicator over the current candle series and return values.
 
         Uses the full IndicatorLibrary so all 20 indicator types are available.
@@ -86,7 +98,7 @@ class Chart:
     def compute_indicator_hlcv(
         self,
         name: str,
-        **params,
+        **params: Any,
     ) -> dict[str, list[float]]:
         """Compute a multi-series indicator (MACD, BB, ADX, Stochastic, Ichimoku).
 
@@ -154,7 +166,7 @@ class Chart:
             logger.debug("compute_indicator_hlcv(%s) failed: %s", name, exc)
         return {"values": []}
 
-    def add_drawing(self, drawing_type: str, **params) -> None:
+    def add_drawing(self, drawing_type: str, **params: Any) -> None:
         self.drawings.append({"type": drawing_type, "params": params})
 
     def add_candle(
@@ -164,7 +176,7 @@ class Chart:
         low: float,
         close: float,
         volume: float = 0,
-        timestamp=None,
+        timestamp: datetime | str | int | float | None = None,
     ) -> None:
         self.candles.append(
             {
@@ -177,7 +189,7 @@ class Chart:
             }
         )
 
-    def render(self, output_format: str = "plotly") -> dict[str, Any]:
+    def render(self, output_format: str = "plotly") -> ChartRender:
         """Render the chart to a serialisable dict.
 
         Indicator values are computed from the current candle series at render
@@ -286,7 +298,7 @@ class ChartEngine:
         self,
         symbol: str,
         timeframe: str = "1H",
-    ) -> dict[str, Any]:
+    ) -> list[dict[str, Any]] | dict[str, Any]:
         """Compute all default indicators for the named chart and return results.
 
         Returns {} when the chart doesn't exist or has no candles.

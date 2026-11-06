@@ -6,14 +6,15 @@ from __future__ import annotations
 
 import math
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from backtesting.net_edge import EdgeRun, NetEdgeEvaluator, NetEdgePolicy, Verdict
 
 
-def _run(label: str, *, cost_multiplier: float = 1.0, **overrides) -> EdgeRun:
-    values = {
+def _run(label: str, *, cost_multiplier: float = 1.0, **overrides: Any) -> EdgeRun:
+    values: dict[str, Any] = {
         "net_return_pct": 8.0,
         "trades": 80,
         "expectancy": 25.0,

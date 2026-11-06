@@ -1,0 +1,65 @@
+{
+  "role": "superadmin",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 8000,
+  "forced_theme": "light",
+  "worst_frame": true,
+  "instrument": "computed styles, content-scoped, WCAG 2.1",
+  "pages": [
+    {
+      "route": "/backtest",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 42,
+      "ground_histogram": {
+        "#f4f2ee": 27,
+        "#ffffff": 14,
+        "#7f642b": 1
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 1,
+        "hidden": 25,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 900,
+          "items": 67,
+          "unmeasured": 67
+        },
+        {
+          "y": 720,
+          "docH": 900,
+          "items": 67,
+          "unmeasured": 0
+        },
+        {
+          "y": 1440,
+          "docH": 900,
+          "items": 67,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_backtest.jpg"
+    }
+  ],
+  "finishedAt": "2026-10-14T18:08:40.943Z"
+}

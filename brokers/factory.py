@@ -19,8 +19,10 @@ tick → signal → risk → execute pipeline through MT5Bridge.
 import logging
 import os
 from pathlib import Path
+from types import ModuleType
 from typing import ClassVar
 
+yaml: ModuleType | None
 try:
     import yaml
 except ImportError:  # optional dependency for YAML-backed broker loading

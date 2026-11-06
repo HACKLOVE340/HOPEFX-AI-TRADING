@@ -33,6 +33,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+from collections.abc import Generator
 import time
 import uuid
 from pathlib import Path
@@ -49,7 +50,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture()
-def counter(monkeypatch, tmp_path) -> Path:
+def counter(monkeypatch, tmp_path) -> Generator[Path, None, None]:
     """The FILE counter, which is the index source on a non-PostgreSQL database.
 
     The source is chosen by the payments database's dialect, so these tests bind

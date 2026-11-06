@@ -83,6 +83,10 @@ def test_the_pool_connects_on_a_queuepool_engine():
     async def _run() -> None:
         pool = AsyncConnectionPool(AsyncPoolConfig(database_url=_QUEUEPOOL_DSN, use_null_pool=False))
         await pool.connect()
+        assert pool._engine is not None
+        assert pool.metrics.invalid == 0
+        pool._engine.sync_engine.pool.dispatch.invalidate(None, None, RuntimeError("synthetic"))
+        assert pool.metrics.invalid == 1
         await pool.close()
 
     asyncio.run(_run())

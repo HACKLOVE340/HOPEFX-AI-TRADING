@@ -27,12 +27,16 @@ Three rules shape the whole module:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ai.gateway.discovery import VendorModels
 
 import logging
+import math
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ai.cache.store import shared_cache
 from ai.evals import schedule as eval_schedule
@@ -368,7 +372,7 @@ async def ai_core_evals(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
 
 
 _DISCOVERY_TTL_S = 60.0
-_discovery_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_discovery_cache: dict[str, tuple[float, VendorModels]] = {}
 
 
 def _discover(provider: str | None = None) -> dict[str, Any]:
@@ -405,6 +409,24 @@ def _discover(provider: str | None = None) -> dict[str, Any]:
     return fresh
 
 
+def _attach_circuit_state(rows: list[dict[str, Any]]) -> None:
+    """Add each vendor's breaker state to its row: closed, open, half_open, or unknown.
+
+    `unknown` means no call has been recorded for that vendor since start-up, so
+    the breaker does not exist yet. It is not reported as closed (healthy).
+    """
+    try:
+        from ai.gateway import breakers
+
+        states = breakers.status()
+    except Exception:
+        states = {}
+    for row in rows:
+        entry = states.get(str(row.get("provider", "")))
+        state = entry.get("state") if isinstance(entry, dict) else None
+        row["circuit"] = str(state).lower() if state else "unknown"
+
+
 @router.get("/models")
 async def ai_core_models(
     provider: str | None = Query(default=None, description="Ask one vendor instead of all"),
@@ -427,11 +449,84 @@ async def ai_core_models(
         raise HTTPException(status_code=404, detail=f"unknown provider: {provider}") from None
 
     rows = [row.as_dict() if hasattr(row, "as_dict") else row for _name, row in sorted(results.items())]
+    _attach_circuit_state(rows)
     return {
         "providers": rows,
         "configured_count": sum(1 for row in rows if row.get("configured")),
         "total_models": sum(len(row.get("models") or []) for row in rows),
     }
+
+
+#: The council reads a few local probes; cache one result briefly so a page
+#: refresh does not re-run them. Unmeasured readings are cached as unmeasured.
+_COUNCIL_TTL_S = 60.0
+_council_cache: dict[str, Any] = {"at": 0.0, "body": None}
+
+
+#: A JSON-RPC message from an MCP client is small. Refuse anything larger
+#: before it is parsed.
+_MCP_MAX_BYTES = 64 * 1024
+
+
+@router.post("/mcp")
+async def ai_core_mcp(request: Request, user: TokenPayload = Depends(_viewer)) -> Response:
+    """Read-only Model Context Protocol endpoint (JSON-RPC 2.0).
+
+    Lists and calls only read-only, approval-free department actions, each
+    through the tool bus with the authenticated operator. See
+    `ai/tools/mcp_readonly.py` for the scope and the refusals.
+    """
+    import asyncio
+    import json
+
+    from fastapi.responses import JSONResponse
+
+    from ai.tools import mcp_readonly as mcp
+
+    raw = await request.body()
+    if len(raw) > _MCP_MAX_BYTES:
+        return JSONResponse(mcp._error(None, mcp.ERR_INVALID_REQUEST, "request too large"), status_code=413)
+    try:
+        message = json.loads(raw)
+    except ValueError:
+        return JSONResponse(mcp._error(None, mcp.ERR_PARSE, "parse error"), status_code=400)
+
+    def _run() -> dict[str, Any] | None:
+        from ai.departments import build_tool_bus, implemented_actions, permission_registry
+
+        tools = mcp.exposed_tools(implemented_actions(), permission_registry())
+        bus = build_tool_bus(live_mode=False)
+        return mcp.handle_message(message, bus=bus, tools=tools, operator=user.sub)
+
+    reply = await asyncio.to_thread(_run)
+    if reply is None:
+        return Response(status_code=202)
+    return JSONResponse(reply)
+
+
+@router.get("/council")
+async def ai_core_council(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """The department council: each read-only reading, and one synthesis over them.
+
+    Every reading is a bus action that ran. An action that could not measure
+    is shown as unknown with its reason, never as clear.
+    """
+    import asyncio
+    import time as _time
+
+    now = _time.monotonic()
+    if _council_cache["body"] is not None and now - _council_cache["at"] < _COUNCIL_TTL_S:
+        return {**_council_cache["body"], "cached": True}
+    try:
+        from ai.council import build_council
+        from ai.departments import build_tool_bus
+
+        body = await asyncio.to_thread(build_council, build_tool_bus(live_mode=False))
+    except Exception as exc:  # the page must not go down with the council
+        logger.warning("ai_core: council unavailable (%s)", type(exc).__name__)
+        return {"subject": "", "readings": [], "counts": {}, "synthesis": None, "error": "council_unavailable"}
+    _council_cache.update({"at": now, "body": body})
+    return {**body, "cached": False}
 
 
 @router.get("/departments")
@@ -583,6 +678,162 @@ async def ai_core_summary(user: TokenPayload = Depends(_viewer)) -> dict[str, An
     }
 
 
+def _presence_block(
+    *,
+    status: str,
+    value: Any,
+    source: str,
+    observed_at: float,
+    reason_codes: list[str] | None = None,
+    ttl_s: int = 60,
+) -> dict[str, Any]:
+    """Build one evidence block without turning an absent reading into zero."""
+    return {
+        "status": status,
+        "value": value,
+        "source": source,
+        "observed_at": observed_at,
+        "age_s": 0,
+        "ttl_s": ttl_s,
+        "freshness": "request-time",
+        "reason_codes": reason_codes or [],
+    }
+
+
+async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], list[str], str]:
+    """Join the existing prop-firm and account risk owners into 0..1 headroom."""
+    source = "/api/risk/prop-firm-status + /api/trading/risk"
+    try:
+        from api.prop_firm import prop_firm_status
+        from api.trading import get_risk_alias
+
+        prop = await prop_firm_status(user)
+        snapshot = await get_risk_alias(user)
+        raw = prop.model_dump() if hasattr(prop, "model_dump") else prop.dict()
+        constraints: list[float] = []
+        for used_key, limit_key in (("daily_loss_pct", "daily_loss_limit"), ("max_drawdown_pct", "max_drawdown_limit")):
+            used = float(raw[used_key])
+            limit = float(raw[limit_key])
+            if math.isfinite(used) and math.isfinite(limit) and limit > 0:
+                constraints.append(used / limit)
+        if not constraints:
+            raise LookupError("risk limits were returned without measurable thresholds")
+        headroom = min(1.0, max(0.0, 1.0 - max(constraints)))
+        snapshot_available = bool(snapshot.get("available", False))
+        status = "critical" if headroom <= 0 else "degraded" if headroom < 0.25 or not snapshot_available else "healthy"
+        reasons = []
+        if not snapshot_available:
+            reasons.append("risk_account_snapshot_unavailable")
+        if headroom < 0.25:
+            reasons.append("risk_headroom_low")
+        return status, {
+            "available": bool(snapshot.get("available", False)),
+            "headroom": round(headroom, 6),
+            "daily_loss_pct": raw["daily_loss_pct"],
+            "daily_loss_limit": raw["daily_loss_limit"],
+            "max_drawdown_pct": raw["max_drawdown_pct"],
+            "max_drawdown_limit": raw["max_drawdown_limit"],
+            "open_risk_pct": snapshot.get("open_risk_pct"),
+            "risk_score": snapshot.get("risk_score"),
+            "kill_switch": snapshot.get("kill_switch"),
+        }, reasons, source
+    except Exception as exc:
+        logger.info("Presence risk evidence unavailable: %s", type(exc).__name__)
+        return "unknown", {"available": None, "headroom": None}, ["risk_snapshot_unavailable"], source
+
+
+def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
+    """Read market freshness through the data-layer public surface only."""
+    source = "/api/data-layer/feed-status"
+    try:
+        from data_layer.orchestrator import get_display_quote, get_feed_outage_status
+
+        feed = get_feed_outage_status()
+        quote = get_display_quote("XAUUSD")
+        state = str(feed.get("state", "outage"))
+        value = {
+            "available": quote is not None,
+            "freshness": state,
+            "age_s": feed.get("age_s"),
+            "sources_up": feed.get("sources_up", 0),
+            "sources_total": feed.get("sources_total", 0),
+            "source": quote.source if quote else None,
+            "market_live": bool(quote and quote.market_live),
+            "symbol": quote.symbol if quote else "XAUUSD",
+        }
+        if state == "healthy" and quote is not None and quote.market_live:
+            return "healthy", value, [], source
+        if state == "degraded" or quote is not None:
+            return "degraded", value, ["market_feed_degraded"], source
+        return "unavailable", value, ["market_feed_outage"], source
+    except Exception as exc:
+        logger.info("Presence market evidence unavailable: %s", type(exc).__name__)
+        return "unavailable", {"available": False, "freshness": "outage", "age_s": None, "sources_up": 0, "sources_total": 0}, ["market_snapshot_unavailable"], source
+
+
+@router.get("/presence")
+async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One auditable snapshot for the immersive Presence surface."""
+    observed_at = time.time()
+    reachable = providers.reachability()
+    chain = _chain_rows()
+    reasoning = next((row for row in chain if row["role"] == "reasoning"), None)
+    reachable_count = sum(1 for ok in reachable.values() if ok)
+    provider_status = "healthy" if reachable_count > 0 else "unavailable"
+
+    per_operator, global_ceiling = budget.limits()
+    spent = budget.spent(user.sub)
+    budget_headroom = max(0.0, per_operator - spent)
+    budget_status = "exhausted" if budget_headroom <= 0 else "healthy"
+    risk_status, risk_value, risk_reasons, risk_source = await _read_presence_risk(user)
+    market_status, market_value, market_reasons, market_source = _read_presence_market()
+
+    try:
+        from ai.departments import all_actions, implemented_actions
+
+        declared = len(all_actions())
+        implemented = len(implemented_actions())
+        agent_status = "healthy" if declared > 0 and implemented == declared else "degraded"
+        agent_value: dict[str, Any] = {"actions_declared": declared, "actions_implemented": implemented}
+        agent_reasons: list[str] = [] if agent_status == "healthy" else ["actions_not_fully_implemented"]
+    except Exception:
+        agent_status = "unavailable"
+        agent_value = {"actions_declared": None, "actions_implemented": None}
+        agent_reasons = ["department_directory_unavailable"]
+
+    return {
+        "version": 1,
+        "generated_at": observed_at,
+        "operator": user.sub,
+        "presence": _presence_block(
+            status="healthy" if reachable_count else "degraded",
+            value={"providers_reachable": reachable_count, "providers_total": len(reachable), "reasoning_primary": reasoning["legs"][0]["model"] if reasoning and reasoning["legs"] else None},
+            source="/api/ai-core/summary",
+            observed_at=observed_at,
+            reason_codes=[] if reachable_count else ["no_provider_reachable"],
+        ),
+        "model_route": _presence_block(
+            status=provider_status,
+            value={"providers_reachable": sorted(name for name, ok in reachable.items() if ok), "chain": chain},
+            source="/api/ai-core/chain",
+            observed_at=observed_at,
+            reason_codes=[] if reachable_count else ["no_provider_reachable"],
+        ),
+        "agents": _presence_block(status=agent_status, value=agent_value, source="/api/ai-core/departments", observed_at=observed_at, reason_codes=agent_reasons),
+        "risk": _presence_block(status=risk_status, value=risk_value, source=risk_source, observed_at=observed_at, reason_codes=risk_reasons),
+        "market": _presence_block(status=market_status, value=market_value, source=market_source, observed_at=observed_at, reason_codes=market_reasons),
+        "budget": _presence_block(
+            status=budget_status,
+            value={"spent_usd": round(spent, 6), "headroom_usd": round(budget_headroom, 6), "ceiling_usd": per_operator, "global_ceiling_usd": global_ceiling if _is_superadmin(user) else None},
+            source="/api/ai-core/budget",
+            observed_at=observed_at,
+            reason_codes=["budget_exhausted"] if budget_status == "exhausted" else [],
+        ),
+        "provider_state": _presence_block(status=provider_status, value={"reachable": reachable}, source="ai.gateway.providers.reachability", observed_at=observed_at, reason_codes=[] if reachable_count else ["all_providers_unreachable"]),
+        "approvals": _presence_block(status="available", value={"capabilities": _capability_rows(user.role), "server_authoritative": True}, source="/api/ai-core/capabilities", observed_at=observed_at),
+    }
+
+
 @router.get("/telemetry")
 async def ai_core_telemetry(_: TokenPayload = Depends(_hub_operator)) -> dict[str, Any]:
     """§22. What the platform can actually measure about itself, and what it cannot.
@@ -605,14 +856,20 @@ async def ai_core_telemetry(_: TokenPayload = Depends(_hub_operator)) -> dict[st
     never inferred from end-to-end latency.
     """
     from ai import telemetry
+    from ai.awareness import watchers
+    from ai.telemetry import durable
+    from ai.tools.bus import get_default_bus
 
-    # No tool bus and no watcher count are passed, and both come back as
-    # UNMEASURED with a reason rather than as zero. That is deliberate, not an
-    # oversight: `build_tool_bus()` constructs a fresh bus per caller, so there
-    # is no process-wide audit trail to count, and reporting a brand-new bus's
-    # empty audit as "0 denials" would be this section's own defect — a
-    # reassuring number produced by never having looked.
-    return telemetry.snapshot(runner=_job_runner())
+    watcher_stats = watchers.stats()
+    snapshot = telemetry.snapshot(
+        runner=_job_runner(),
+        tool_bus=get_default_bus(),
+        watcher_runs=watcher_stats["run_count"],
+    )
+    snapshot["watchers"] = watcher_stats
+    durable.append_snapshot(snapshot, source="ai_core_telemetry_endpoint")
+    snapshot["durability"] = durable.health()
+    return snapshot
 
 
 @router.get("/review-status")
@@ -654,11 +911,21 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
     tool invocation path.
     """
     from ai import telemetry
+    from ai.awareness import watchers
     from ai.hub import capabilities as capability_hub
+    from ai.telemetry import durable
+    from ai.tools.bus import get_default_bus
 
     retrieved_at = time.time()
     try:
-        telemetry_snapshot = telemetry.snapshot(runner=_job_runner())
+        watcher_stats = watchers.stats()
+        telemetry_snapshot = telemetry.snapshot(
+            runner=_job_runner(),
+            tool_bus=get_default_bus(),
+            watcher_runs=watcher_stats["run_count"],
+        )
+        telemetry_snapshot["watchers"] = watcher_stats
+        durable.append_snapshot(telemetry_snapshot, source="defensive_intelligence_endpoint")
     except Exception as exc:  # reporting must not take the page down
         logger.warning("ai_core: defensive telemetry unavailable (%s)", exc)
         telemetry_snapshot = {"unmeasured": {"telemetry": "snapshot_unavailable"}}
@@ -710,8 +977,17 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
                 "quality_gate": vector.get("implementation"),
                 "drift": "unmeasured",
                 "calibration": "unmeasured",
-                "served": production == "pass",
-                "reason": ("consumer evidence is not registered" if production == "unknown" else None),
+                # `served` means measured at runtime. Nothing measures that yet, so it is never
+                # True. A static import shows a production module references the capability.
+                "served": False,
+                "reachability": production,
+                "reason": (
+                    "consumer evidence is not registered"
+                    if production == "unknown"
+                    else "statically referenced by a production module; runtime serving is not measured"
+                    if production == "pass"
+                    else None
+                ),
             }
         )
 
@@ -763,7 +1039,7 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
         "proof": {
             "automated": ["capability_registry", "readiness_vectors", "telemetry_snapshot"],
             "static": ["admin_viewer_gate", "read_only_router"],
-            "runtime": [],
+            "runtime": ["durable_telemetry_store", "watcher_run_counter", "shared_tool_bus_audit"],
             "unverified": [
                 "detector usefulness in production traffic",
                 "live drift and calibration without owner measurements",

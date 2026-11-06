@@ -265,13 +265,14 @@ def no_lookahead_context(label: str = "") -> Generator[None, None, None]:
             raise LookAheadBiasError(msg)
         return original_series_shift(self, periods, *args, **kwargs)
 
-    pd.DataFrame.shift = _guarded_df_shift  # type: ignore[method-assign]
-    pd.Series.shift = _guarded_series_shift  # type: ignore[method-assign]
+    shift_attribute = "shift"
+    setattr(pd.DataFrame, shift_attribute, _guarded_df_shift)
+    setattr(pd.Series, shift_attribute, _guarded_series_shift)
     try:
         yield
     finally:
-        pd.DataFrame.shift = original_shift  # type: ignore[method-assign]
-        pd.Series.shift = original_series_shift  # type: ignore[method-assign]
+        setattr(pd.DataFrame, shift_attribute, original_shift)
+        setattr(pd.Series, shift_attribute, original_series_shift)
 
 
 # ── Live trading guard ────────────────────────────────────────────────────────

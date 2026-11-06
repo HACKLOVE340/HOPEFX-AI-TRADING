@@ -47,7 +47,11 @@ describe('settings load gating', () => {
   it.each(GATED_PANELS)('%s records a failed load and gates the form on it', (file) => {
     const src = read(file);
 
-    expect(src, `${file} must track that the load failed`).toMatch(/setLoadFailed\(true\)/);
+    // A failed load is recorded either by the component's own flag or by the
+    // useFetch error it now delegates to. Either way the form gates on it.
+    expect(src, `${file} must track that the load failed`).toMatch(
+      /setLoadFailed\(true\)|useFetch</,
+    );
 
     // The flag has to actually short-circuit the render, not just sit in state.
     expect(src, `${file} must branch on loadFailed before rendering the form`).toMatch(

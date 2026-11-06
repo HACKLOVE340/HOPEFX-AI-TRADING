@@ -202,7 +202,20 @@ async def _check_redis() -> ComponentStatus:
     """Ping Redis and return its component status."""
     t0 = time.perf_counter()
     try:
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: this probe used to dial a loopback default when REDIS_URL was unset,
+        # so the component said "healthy" about a server the app does not use. The
+        # canonical resolver returns "" when nothing is configured, and that is a
+        # state to report — unmeasured, never zero.
+        from cache.redis_client import redis_url_for_clients
+
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            return ComponentStatus(
+                name="redis",
+                status="unknown",
+                critical=False,
+                detail="No Redis is configured (REDIS_URL unset) — this check did not dial a default.",
+            )
         import redis.asyncio as aioredis  # type: ignore[import]  # pylint: disable=no-name-in-module
 
         client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
@@ -210,10 +223,15 @@ async def _check_redis() -> ComponentStatus:
         await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         status = "healthy" if pong else "degraded"
+        # `critical` describes what the deployment requires, not how the check
+        # went: the failure branch below already says Redis is non-critical
+        # outside production (the EventBus falls back in-process), so a reachable
+        # Redis must not count as critical there and an unreachable one stop
+        # counting. Found by F-33's tests, which is the point of them.
         return ComponentStatus(
             name="redis",
             status=status,
-            critical=True,
+            critical=os.getenv("APP_ENV", "development").lower() == "production",
             latency_ms=round(latency_ms, 2),
             detail="PONG received" if pong else "No PONG",
         )
@@ -229,6 +247,41 @@ async def _check_redis() -> ComponentStatus:
             latency_ms=round(latency_ms, 2),
             detail=str(exc),
         )
+
+
+async def _check_token_revocation() -> ComponentStatus:
+    """Can a JWT's revocation status be established right now?
+
+    This is its own component, and a **critical** one in every environment,
+    because the auth dependency fails closed: when the shared revocation store
+    cannot answer, *every* authenticated request is refused with 503 while the
+    process itself is perfectly alive. Until this check existed, `/ready`
+    answered `ready:true` in exactly that state (`redis` is only critical in
+    production, and in development the EventBus falls back in-process), so a
+    load balancer kept routing traffic to an instance that could serve nobody
+    (F-33). Readiness is where that has to be visible; the request path is where
+    it becomes a refusal.
+    """
+    t0 = time.perf_counter()
+    try:
+        from auth.service import revocation_store_status
+    except Exception as exc:  # pragma: no cover — import guard only
+        return ComponentStatus(
+            name="token_revocation",
+            status="unknown",
+            critical=True,
+            detail=f"revocation store probe unavailable: {exc}",
+        )
+    # The store probe is a blocking client with its own short timeouts; a helper
+    # thread keeps a slow store from stalling the event loop other probes share.
+    ok, detail = await asyncio.to_thread(revocation_store_status)
+    return ComponentStatus(
+        name="token_revocation",
+        status="healthy" if ok else "down",
+        critical=True,
+        latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+        detail=detail,
+    )
 
 
 async def _check_database() -> ComponentStatus:
@@ -706,6 +759,7 @@ async def _run_all_checks() -> list[ComponentStatus]:
     """
     results = await asyncio.gather(
         _check_redis(),
+        _check_token_revocation(),
         _check_database(),
         _check_kill_switch(),
         _check_ml_model(),
@@ -721,6 +775,7 @@ async def _run_all_checks() -> list[ComponentStatus]:
     statuses: list[ComponentStatus] = []
     names = [
         "redis",
+        "token_revocation",
         "database",
         "kill_switch",
         "ml_model",
@@ -1054,7 +1109,17 @@ async def _deep_check_redis() -> DeepCheckResult:
     try:
         import redis.asyncio as aioredis  # type: ignore[import]
 
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: same rule as _check_redis — an unconfigured deployment is reported as
+        # skipped, not measured against a server it never chose.
+        from cache.redis_client import redis_url_for_clients
+
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            return DeepCheckResult(
+                name="redis",
+                status="skipped",
+                detail="No Redis is configured (REDIS_URL unset) — nothing to round-trip.",
+            )
         client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
         probe_key = "hopefx:health:deep:probe"
         probe_val = str(time.time())

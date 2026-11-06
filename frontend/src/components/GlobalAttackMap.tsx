@@ -57,7 +57,7 @@ const INTENT_COLOUR: Record<string, string> = {
 
 /** Fallback for an unrecognised intent, named so it is not itself an index
     access (audit #38). Value unchanged. */
-const INTENT_COLOUR_DEFAULT = '#94a3b8';
+const INTENT_COLOUR_DEFAULT = 'var(--text-muted)';
 
 function intentColour(intent: string): string {
   return INTENT_COLOUR[intent] ?? INTENT_COLOUR_DEFAULT;
@@ -194,7 +194,7 @@ export const GlobalAttackMap: React.FC<GlobalAttackMapProps> = ({
         <span style={countStyle}>{Object.keys(attacks).length} active threats</span>
       </div>
 
-      <div style={{ position: 'relative', height }}>
+      <div data-surface="ai" style={{ position: 'relative', height }}>
         {/* Leaflet CSS injected inline so no separate import is needed */}
         <style>{LEAFLET_CSS}</style>
 
@@ -235,7 +235,7 @@ function buildPopupHTML(ip: string, record: AttackRecord): string {
       <div><b>ISP:</b> ${record.geo?.isp ?? '—'}</div>
       <div><b>Intent:</b> <span style="color:${colour}">${record.intent}</span></div>
       <div><b>Severity:</b> ${(record.severity * 100).toFixed(0)}%</div>
-      <div style="margin-top:4px;color:#94a3b8;font-size:10px">${time}</div>
+      <div style="margin-top:4px;color:var(--text-muted);font-size:10px">${time}</div>
     </div>
   `;
 }
@@ -295,7 +295,7 @@ const legendStyle: React.CSSProperties = {
 const legendItemStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 5,
+  gap: 'var(--space-5)',
   color: 'var(--text-muted, var(--text-dim))',
   fontSize: 'var(--fs-label)',
   textTransform: 'capitalize',
@@ -315,9 +315,9 @@ const LEAFLET_CSS = `
 .leaflet-tile{filter:brightness(0.7) saturate(0.5)}
 .leaflet-popup-content-wrapper{background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,0.5)}
 .leaflet-popup-tip{background:#1e293b}
-.leaflet-popup-close-button{color:#94a3b8!important}
+.leaflet-popup-close-button{color:var(--text-muted)!important}
 .leaflet-control-zoom a{background:#1e293b;color:#f1f5f9;border-color:#334155}
 .leaflet-control-zoom a:hover{background:#334155}
-.leaflet-control-attribution{background:rgba(15,23,42,0.7)!important;color:#64748b!important;font-size:9px}
-.leaflet-control-attribution a{color:#64748b}
+.leaflet-control-attribution{background:rgba(15,23,42,0.7)!important;color:var(--text-muted)!important;font-size:9px}
+.leaflet-control-attribution a{color:var(--text-muted)}
 `;

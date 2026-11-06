@@ -100,7 +100,7 @@ def yfinance_prices_nothing(monkeypatch):
             pass
 
     stub = types.ModuleType("yfinance")
-    stub.Ticker = _NoQuote  # type: ignore[attr-defined]
+    stub.Ticker = _NoQuote
     monkeypatch.setitem(sys.modules, "yfinance", stub)
 
 
@@ -185,7 +185,7 @@ def test_yfinance_level_is_reached_and_uses_the_mapped_ticker(risk_calc, monkeyp
         fast_info = _FastInfo()
 
     fake_yf = types.ModuleType("yfinance")
-    fake_yf.Ticker = _Ticker  # type: ignore[attr-defined]
+    fake_yf.Ticker = _Ticker
     monkeypatch.setitem(sys.modules, "yfinance", fake_yf)
 
     assert risk_calc._get_live_price("BTC_USD") == pytest.approx(96_250.0)

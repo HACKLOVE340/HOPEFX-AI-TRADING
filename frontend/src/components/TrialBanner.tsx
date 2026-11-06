@@ -42,13 +42,13 @@ const TrialBanner: React.FC = () => {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 12,
+      gap: 'var(--space-12)',
       fontSize: 'var(--fs-body)',
       color: urgency ? 'var(--loss)' : 'var(--focus)',
     }}>
       <span>
         {urgency ? <AlertTriangle size={14} aria-hidden /> : <PartyPopper size={14} aria-hidden />}{' '}
-        <strong style={{ color: urgency ? '#fef2f2' : '#eff6ff' }}>
+        <strong style={{ color: urgency ? 'var(--on-solid)' : 'var(--on-solid)' }}>
           {daysRemaining !== null
             ? daysRemaining === 0
               ? 'Your free trial expires today'
@@ -58,14 +58,14 @@ const TrialBanner: React.FC = () => {
         {' — '}
         Upgrade to keep access to journal, performance analytics, alerts, and more.
       </span>
-      <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', flexShrink: 0 }}>
         <button
           onClick={() => navigate('/pricing')}
           style={{
             background: urgency ? 'var(--loss)' : 'var(--accent)',
             border: 'none',
             borderRadius: 6,
-            color: '#fff',
+            color: 'var(--text)',
             cursor: 'pointer',
             fontSize: 'var(--fs-body)',
             fontWeight: 600,

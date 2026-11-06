@@ -51,6 +51,7 @@ def test_the_lessons_are_blocks_not_markdown() -> None:
 def test_the_demo_commands_survive_parsing() -> None:
     """A reader runs these; a paragraph would destroy them."""
     episode_one = scripts.lesson(1)
+    assert episode_one is not None
     code = [b["text"] for b in episode_one if b["kind"] == "code"]
     assert code, "episode 1 lost its demo code block"
     assert "curl http://localhost:8000/api/signals/latest" in "\n".join(code)
@@ -60,7 +61,9 @@ def test_production_notes_are_not_part_of_the_lesson() -> None:
     """Thumbnail briefs and equipment lists are for the person filming."""
     production = ("Thumbnail", "Screen Recording Plan", "Pre-Recording", "Post-Recording", "Equipment")
     for number in range(1, 16):
-        headings = [b["text"] for b in scripts.lesson(number) if b["kind"] == "heading"]
+        lesson = scripts.lesson(number)
+        assert lesson is not None
+        headings = [b["text"] for b in lesson if b["kind"] == "heading"]
         for note in production:
             assert not any(note.lower() in h.lower() for h in headings), (
                 f"episode {number} teaches {note!r}, which is a production note"

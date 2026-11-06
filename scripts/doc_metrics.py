@@ -247,6 +247,7 @@ def measure(repo: Path | None = None) -> dict[str, int]:
 
         from scripts.aos_conformance import check as aos_check
         from scripts.spatial_capabilities import check as spatial_check
+        from scripts.docs_registry import _needs_owner as registry_needs_owner
         from scripts.docs_registry import load as registry_load
         from scripts.pre_commit_coverage import _load_baseline as coverage_baseline
 
@@ -262,7 +263,8 @@ def measure(repo: Path | None = None) -> dict[str, int]:
         "gates_unproven": gates.unproven,
         "source_titles": preservation.titles_checked,
         "documents_registered": len(entries),
-        "documents_unowned": sum(1 for e in entries if not e.owner.strip()),
+        # The same rule the registry enforces: T0-T2 need an owner; T3/T4 are exempt.
+        "documents_unowned": sum(1 for e in entries if registry_needs_owner(e)),
         "aos_entries": aos.entries,
         "aos_covered": aos.covered,
         "aos_partial": aos.partial,

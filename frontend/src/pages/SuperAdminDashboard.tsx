@@ -5,13 +5,14 @@
  */
 
 import React, { useState, Suspense, lazy, Component, useEffect, useCallback, useRef } from 'react';
-import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
+import { AlertTriangle, Banknote, BarChart3, Bell, BookOpen, Brain, Building2, CircleDot, ClipboardList, Flag, Globe, Landmark, Laptop, Link2, Lock, LockOpen, Microscope, OctagonAlert, OctagonX, Play, Plug, RefreshCw, Scale, Search, Settings, Shield, Stethoscope, Tag, TrendingUp, Users, Wrench, Zap } from 'lucide-react';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import VoiceTradingPanel from '../components/voice/VoiceTradingPanel';
 import type { SuperAdminTab } from './superadmin/types';
 import { SuperAdminNavContext } from './superadmin/types';
 import { SAStyles, Spinner } from './superadmin/ui';
+import { useSearchParams } from 'react-router-dom';
 import { superadminApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { Breadcrumb } from '../components/Breadcrumb';
@@ -41,6 +42,8 @@ const AuditTrailSection      = lazy(() => import('./superadmin/AuditTrailSection
 const SystemHealthSection    = lazy(() => import('./superadmin/SystemHealthSection'));
 const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSection'));
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
+const ImproveSection         = lazy(() => import('./superadmin/ImproveSection'));
+const DevicesSection         = lazy(() => import('./superadmin/DevicesSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
@@ -67,6 +70,7 @@ const TABS: TabDef[] = [
   { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: '#f59e0b', group: 'core' },
   { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: '#dc2626', group: 'core' },
   { id: 'logs',              label: 'Logs',           icon: <ClipboardList size={16} aria-hidden />, description: 'System logs & log levels',        accent: 'var(--link)', group: 'core' },
+  { id: 'self-improvement',  label: 'Self-Improvement', icon: <Brain size={16} aria-hidden />, description: 'Loop status, run once, halt', accent: 'var(--accent)', group: 'core' },
   { id: 'feature-flags',     label: 'Feature Flags',  icon: <Flag size={16} aria-hidden />, description: 'Global flags & overrides',        accent: '#f59e0b', group: 'core' },
   { id: 'compliance',        label: 'Compliance',     icon: <Scale size={16} aria-hidden />, description: 'KYC, AML, sanctions',             accent: '#fbbf24', group: 'compliance' },
   { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: '#a78bfa', group: 'compliance' },
@@ -82,6 +86,7 @@ const TABS: TabDef[] = [
   { id: 'system-health',     label: 'System Health',  icon: <Laptop size={16} aria-hidden />, description: 'Services, backups, jobs',         accent: 'var(--link)', group: 'ops' },
   { id: 'auto-healing',      label: 'Auto Healing',   icon: <Shield size={16} aria-hidden />, description: 'Autonomous healing engine',       accent: '#22c55e', group: 'ops' },
   { id: 'reliability',       label: 'Reliability',    icon: <Microscope size={16} aria-hidden />, description: 'E2E connectivity & health probes', accent: 'var(--link)', group: 'ops' },
+  { id: 'devices',           label: 'Devices',        icon: <Plug size={16} aria-hidden />, description: 'Operate: bounded jobs, adapters, evidence', accent: 'var(--accent)', group: 'ops' },
 ];
 
 const GROUP_LABELS: Record<string, string> = {
@@ -233,7 +238,28 @@ function useEngineHealth(): {
 }
 const SuperAdminDashboard: React.FC = () => {
   const user = useStore(selectUser);
-  const [activeTab, setActiveTab]         = useState<SuperAdminTab>('overview');
+  // The open section is part of the address. Until now it was component state
+  // only, so nothing outside this page could link to a section — which is
+  // exactly what the incident page needs to offer "back to the fired list with
+  // the filters you had". Back and a copied link both restore it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sectionFromUrl = searchParams.get('section');
+  const [activeTab, setActiveTabState] = useState<SuperAdminTab>(
+    (sectionFromUrl && TABS.some(t => t.id === sectionFromUrl) ? sectionFromUrl : 'overview') as SuperAdminTab,
+  );
+  const setActiveTab = useCallback((tab: SuperAdminTab) => {
+    setActiveTabState(tab);
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('section', tab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+  // Forward/back inside the dashboard moves the section with the URL.
+  useEffect(() => {
+    const s = searchParams.get('section');
+    if (s && s !== activeTab && TABS.some(t => t.id === s)) setActiveTabState(s as SuperAdminTab);
+  }, [searchParams, activeTab]);
   const [sectionLoadedAt, setSectionLoadedAt] = useState<Date>(new Date());
   const [refreshKey, setRefreshKey]       = useState(0);
   const [countdown, setCountdown]         = useState(REFRESH_INTERVAL);
@@ -308,6 +334,7 @@ const SuperAdminDashboard: React.FC = () => {
       case 'security':          return <SecuritySection />;
       case 'logs':              return <LogsSection />;
       case 'feature-flags':     return <FeatureFlagsSection />;
+      case 'self-improvement':  return <ImproveSection />;
       case 'compliance':        return <ComplianceSection />;
       case 'risk-management':   return <RiskManagementSection />;
       case 'broker-management': return <BrokerManagementSection />;
@@ -322,6 +349,7 @@ const SuperAdminDashboard: React.FC = () => {
       case 'system-health':     return <SystemHealthSection />;
       case 'auto-healing':      return <AutoHealingSection />;
       case 'reliability':       return <SystemReliabilitySection />;
+      case 'devices':           return <DevicesSection />;
       default:                  return null;
     }
   };

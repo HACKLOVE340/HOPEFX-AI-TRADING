@@ -28,7 +28,7 @@ class Timeframe:
 class TimeframeManager:
     """Manages chart timeframes"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.supported_timeframes = [
             Timeframe.M1,
             Timeframe.M5,

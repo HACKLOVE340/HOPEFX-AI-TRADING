@@ -599,10 +599,17 @@ class CMEComexConnector(BrokerConnector):
         # 1. Latest tick from Redis
         try:
             import redis as _redis_lib
+            from cache.redis_client import redis_url_for_clients
             from market_data.redis_cache import MarketDataCache
 
+            # F-33: one source for the URL. Raising here (rather than dialling loopback)
+            # makes the surrounding handler fall through to the next price source
+            # instead of trusting a cache this deployment never configured.
+            _url = redis_url_for_clients()
+            if not _url:
+                raise RuntimeError("REDIS_URL is not configured")
             r = _redis_lib.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                _url,
                 socket_connect_timeout=1,
                 socket_timeout=1,
                 decode_responses=False,

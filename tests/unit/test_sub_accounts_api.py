@@ -22,6 +22,7 @@ dict to provide persistence within a single test.
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
 
@@ -46,7 +47,7 @@ def db_store() -> dict[str, Any]:
 
 
 @pytest.fixture()
-def client(db_store: dict[str, Any]) -> TestClient:
+def client(db_store: dict[str, Any]) -> Generator[TestClient, None, None]:
     """TestClient with auth overridden and db_store patched."""
     app = FastAPI()
     app.include_router(accounts_router)

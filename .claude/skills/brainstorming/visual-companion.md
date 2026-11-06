@@ -295,5 +295,5 @@ If the session used `--project-dir`, mockup files persist in `.superpowers/brain
 
 ## Reference
 
-- Frame template (CSS reference): `scripts/frame-template.html`
-- Helper script (client-side): `scripts/helper.js`
+- Frame template (CSS reference): scripts/frame-template.html (not shipped in this repo)
+- Helper script (client-side): scripts/helper.js (not shipped in this repo)

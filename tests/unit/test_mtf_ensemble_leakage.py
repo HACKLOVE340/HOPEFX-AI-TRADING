@@ -22,6 +22,7 @@ These tests verify:
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -29,8 +30,9 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.linear_model import LogisticRegression
+
+CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
+LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -127,7 +129,7 @@ class TestCalibrationNeverRefits:
         )
 
     def test_train_random_forest_does_not_refit_the_base_model(self):
-        import sklearn.ensemble
+        sklearn_ensemble = importlib.import_module("sklearn.ensemble")
 
         import scripts.retrain_mtf_accuracy as rma
 
@@ -135,7 +137,7 @@ class TestCalibrationNeverRefits:
 
         fits: list[int] = []
         built: list[object] = []
-        _real_rf = sklearn.ensemble.RandomForestClassifier
+        _real_rf = sklearn_ensemble.RandomForestClassifier
 
         def _counting_rf(*a, **kw):
             kw["n_estimators"] = 5  # 300 is irrelevant to this assertion
@@ -150,7 +152,7 @@ class TestCalibrationNeverRefits:
             model.fit = _fit
             return model
 
-        with patch.object(sklearn.ensemble, "RandomForestClassifier", _counting_rf):
+        with patch.object(sklearn_ensemble, "RandomForestClassifier", _counting_rf):
             calibrated = rma.train_random_forest(X_train, y_train)
 
         assert built, "no RandomForestClassifier was constructed, so nothing was checked"
@@ -159,14 +161,14 @@ class TestCalibrationNeverRefits:
 
     def test_random_forest_fit_labels_end_before_calibration_features(self):
         """The RF's internal prefit-calibration split must embargo the full label horizon."""
-        import sklearn.ensemble
+        sklearn_ensemble = importlib.import_module("sklearn.ensemble")
 
         import scripts.retrain_mtf_accuracy as rma
 
         X_train, y_train = _make_xy(100)
         fitted_indices = []
         calibration_indices = []
-        real_rf = sklearn.ensemble.RandomForestClassifier
+        real_rf = sklearn_ensemble.RandomForestClassifier
 
         def _recording_rf(*args, **kwargs):
             kwargs["n_estimators"] = 5
@@ -185,7 +187,7 @@ class TestCalibrationNeverRefits:
             return estimator
 
         with (
-            patch.object(sklearn.ensemble, "RandomForestClassifier", _recording_rf),
+            patch.object(sklearn_ensemble, "RandomForestClassifier", _recording_rf),
             patch.object(rma, "_calibrate_prefit", side_effect=_track_calibration),
         ):
             rma.train_random_forest(X_train, y_train)
@@ -254,9 +256,9 @@ class TestCalibrationNeverRefits:
         base = _make_calibrated_mock(0.6)
 
         seen: list[tuple[int, ...]] = []
-        import sklearn.isotonic
+        sklearn_isotonic = importlib.import_module("sklearn.isotonic")
 
-        _real_iso = sklearn.isotonic.IsotonicRegression
+        _real_iso = sklearn_isotonic.IsotonicRegression
 
         def _tracking_iso(*a, **kw):
             iso = _real_iso(*a, **kw)
@@ -269,7 +271,7 @@ class TestCalibrationNeverRefits:
             iso.fit = _fit
             return iso
 
-        with patch.object(sklearn.isotonic, "IsotonicRegression", _tracking_iso):
+        with patch.object(sklearn_isotonic, "IsotonicRegression", _tracking_iso):
             rma._calibrate_prefit(base, X_val, y_val)
 
         assert seen, "the isotonic calibrator was never fitted, so nothing was checked"

@@ -52,7 +52,7 @@ def _ohlcv_df(n: int = 5) -> pd.DataFrame:
 class TestDataSourceABC:
     def test_cannot_instantiate_directly(self):
         with pytest.raises(TypeError):
-            DataSource()  # type: ignore[abstract]
+            DataSource()
 
     def test_concrete_subclass_works(self):
         class Concrete(DataSource):

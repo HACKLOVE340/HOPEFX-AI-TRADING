@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from strategies.base import BaseStrategy
+from strategies.base import BaseStrategy, StrategyConfig
 
 
 class EMAcrossoverStrategy(BaseStrategy):
@@ -32,7 +32,7 @@ class EMAcrossoverStrategy(BaseStrategy):
         self,
         name: str,
         symbol: str,
-        config,
+        config: StrategyConfig,
         fast_period: int = 12,
         slow_period: int = 26,
     ):

@@ -231,6 +231,8 @@ def _read_paper_trading_evidence(log_dir: Path | None = None) -> PaperTradingEvi
     kind = "jsonl" if first_line.lstrip().startswith("{") else "text"
     source_desc = files[0].name if len(files) == 1 else f"{len(files)} files ({', '.join(p.name for p in files)})"
 
+    first: datetime | None
+    last: datetime | None
     if stamps:
         first, last = min(stamps), max(stamps)
         days: int | None = max(0, (last - first).days)

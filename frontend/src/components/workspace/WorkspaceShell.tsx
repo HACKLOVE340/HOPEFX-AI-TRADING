@@ -62,8 +62,8 @@ export const WorkspaceShell: React.FC<{
   strip?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ def, mode, strip, children }) => (
-  <div data-testid="workspace-shell" data-workspace={def.id} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-    <header style={{ ...glass, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+  <div data-testid="workspace-shell" data-workspace={def.id} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
+    <header style={{ ...glass, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 'var(--space-12)', flexWrap: 'wrap' }}>
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
         <h2 style={{ margin: 0, fontSize: 'var(--fs-title)', color: 'var(--text-strong)' }}>{def.name} workspace</h2>
         <p style={{ margin: '2px 0 0', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
@@ -73,14 +73,14 @@ export const WorkspaceShell: React.FC<{
       <ModeBadge mode={mode} />
     </header>
     {strip && (
-      <div role="region" aria-label="Status strip" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{strip}</div>
+      <div role="region" aria-label="Status strip" style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>{strip}</div>
     )}
     {children}
   </div>
 );
 
 const grid = (min = 180): React.CSSProperties => ({
-  display: 'grid', gap: 10, gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`,
+  display: 'grid', gap: 'var(--space-10)', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`,
 });
 
 /** Layout-only placeholder for a chart or table area. Says what it will show. */
@@ -90,7 +90,7 @@ const Slot: React.FC<{ label: string; height?: number }> = ({ label, height = 18
     aria-label={`${label} placeholder, no data`}
     style={{
       ...glass, height, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      color: 'var(--text-dim)', fontSize: 'var(--fs-label)', textAlign: 'center', padding: 12,
+      color: 'var(--text-dim)', fontSize: 'var(--fs-label)', textAlign: 'center', padding: 'var(--space-12)',
       backgroundImage: 'linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px)',
       backgroundSize: '44px 44px', backgroundBlendMode: 'normal',
     }}
@@ -126,9 +126,9 @@ export const WorkspaceBody: React.FC<{ id: WorkspaceId }> = ({ id }) => {
             <MetricCard label="Daily P&L" state="unavailable" />
             <MetricCard label="Open trades" state="none" />
           </div>
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0,2fr) minmax(260px,1fr)' }}>
+          <div style={{ display: 'grid', gap: 'var(--space-12)', gridTemplateColumns: 'minmax(0,2fr) minmax(260px,1fr)' }}>
             <Slot label="Chart" height={320} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
               <EvidencePanel title="Signal" source="none connected" />
               <ActionPanel
                 title="Order"

@@ -41,11 +41,16 @@ import importlib as _il
 import logging
 import os
 import pathlib
+from collections.abc import Callable, Coroutine
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 logger = logging.getLogger(__name__)
 
 
-def push_state_to_api_modules(state) -> None:
+def push_state_to_api_modules(state: Any) -> None:
     """Push *state* into every API module that holds a local ``app_state`` reference."""
     _state_modules = [
         ("api.trading", "set_state"),
@@ -68,7 +73,7 @@ def push_state_to_api_modules(state) -> None:
             logger.warning("Failed to push state to %s: %s", mod_name, exc)
 
 
-async def prewarm_ml_predictor(state) -> None:
+async def prewarm_ml_predictor(state: Any) -> None:
     """Pre-warm EnhancedMLPredictor so the first trade is not cold.
 
     ``enhanced_ml_predictor.py`` is the active ML backend used by
@@ -82,7 +87,11 @@ async def prewarm_ml_predictor(state) -> None:
 
         predictor = EnhancedMLPredictor()
         if pathlib.Path(model_path).exists():
-            predictor.load(model_path)
+            loader = getattr(predictor, "load", None)
+            if not callable(loader):
+                logger.warning("EnhancedMLPredictor does not support loading saved models from %s", model_path)
+                return
+            loader(model_path)
             logger.info("EnhancedMLPredictor: model pre-warmed from %s", model_path)
         else:
             logger.info(
@@ -94,7 +103,7 @@ async def prewarm_ml_predictor(state) -> None:
         logger.warning("EnhancedMLPredictor pre-warm failed (non-fatal): %s", exc)
 
 
-async def start_data_layer_orchestrator(state) -> None:
+async def start_data_layer_orchestrator(state: Any) -> None:
     """Await the data layer orchestrator startup, retrying on failure.
 
     Uses ``asyncio.wait_for`` with a configurable timeout so a slow feed
@@ -175,7 +184,7 @@ async def start_data_layer_orchestrator(state) -> None:
     )
 
 
-def init_kyc_gateway(state) -> None:
+def init_kyc_gateway(state: Any) -> None:
     """Wire KYCGateway with ComplianceManager (non-fatal)."""
     try:
         from compliance.kyc_provider import get_kyc_gateway, init_kyc_gateway as _init
@@ -191,7 +200,7 @@ def init_kyc_gateway(state) -> None:
         logger.warning("KYCGateway init failed (non-fatal): %s", exc)
 
 
-async def start_l2_feed(state) -> None:
+async def start_l2_feed(state: Any) -> None:
     """Start L2 order book feed and depth bridge (non-fatal)."""
     try:
         from market_data.order_book import get_order_book_feed
@@ -216,7 +225,7 @@ async def start_l2_feed(state) -> None:
         logger.warning("L2 order book feed failed to start (non-fatal): %s", exc)
 
 
-async def run_l2_depth_bridge(l2_feed, l2_symbols: list) -> None:
+async def run_l2_depth_bridge(l2_feed: Any, l2_symbols: list[str]) -> None:
     """Push L2 snapshots into MicrostructureEngine on each interval tick."""
     from data_layer.orchestrator import orchestrator as dl_orch
 
@@ -236,7 +245,10 @@ async def run_l2_depth_bridge(l2_feed, l2_symbols: list) -> None:
         await asyncio.sleep(interval)
 
 
-def start_nuclear_price_bridge(state, nuclear_price_bridge_coro) -> None:
+def start_nuclear_price_bridge(
+    state: Any,
+    nuclear_price_bridge_coro: Callable[[Any], Coroutine[Any, Any, Any]],
+) -> None:
     """Start NuclearStreamer price bridge background task (non-fatal).
 
     Parameters
@@ -255,7 +267,7 @@ def start_nuclear_price_bridge(state, nuclear_price_bridge_coro) -> None:
         logger.warning("nuclear_price_bridge failed to start (non-fatal): %s", exc)
 
 
-def mount_gateway(fastapi_app) -> None:
+def mount_gateway(fastapi_app: FastAPI) -> None:
     """Mount the APIGateway sub-application at ``/gateway`` (non-fatal).
 
     Only mounts when ``ENABLE_GATEWAY=true`` — disabled by default to
@@ -288,11 +300,8 @@ def seed_subscriptions_from_user_plans() -> None:
     try:
         from database.connection import SessionLocal
         from database.user_models import User
-        from monetization.subscription import (
-            SubscriptionStatus,
-            SubscriptionTier,
-            subscription_manager,
-        )
+        from monetization.pricing import SubscriptionTier
+        from monetization.subscription import SubscriptionStatus, subscription_manager
 
         with SessionLocal() as session:
             rows = session.query(User.id, User.plan).all()

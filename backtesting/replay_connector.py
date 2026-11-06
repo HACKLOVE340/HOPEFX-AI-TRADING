@@ -617,11 +617,15 @@ def create_replay_router():
     def _redis_client():
         try:
             import redis as _r
-            import os
 
-            c = _r.from_url(
-                os.getenv("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=1, socket_timeout=1
-            )
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. No Redis configured means sessions stay in
+            # the in-process `_SESSIONS` dict instead of on a loopback server.
+            url = redis_url_for_clients()
+            if not url:
+                return None
+            c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
             c.ping()
             return c
         except Exception:

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class TopstepTraderConnector(MT5Connector):
     """TopstepTrader prop firm connector (MT5-based)."""
 
-    TOPSTEP_SERVERS: ClassVar[list] = [
+    TOPSTEP_SERVERS: ClassVar[list[str]] = [
         "TopstepTrader-Server01",
         "TopstepTrader-Server02",
         "TopstepTrader-Demo",

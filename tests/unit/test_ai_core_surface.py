@@ -40,6 +40,7 @@ VIEW_PATHS = [
     "/api/ai-core/calls",
     "/api/ai-core/cache",
     "/api/ai-core/evals",
+    "/api/ai-core/presence",
     "/api/ai-core/telemetry",
 ]
 
@@ -188,6 +189,53 @@ def test_superadmin_telemetry_surfaces_speed_profiles_without_prompt_text() -> N
     assert _client("admin", sub="op-admin").get("/api/ai-core/telemetry").status_code == 403
 
 
+def test_presence_returns_measured_risk_and_market_evidence() -> None:
+    response = _client("superadmin", sub="op-super").get("/api/ai-core/presence")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["version"] == 1
+    assert isinstance(body["generated_at"], float)
+    assert body["risk"]["status"] in {"healthy", "degraded", "critical"}
+    assert 0 <= body["risk"]["value"]["headroom"] <= 1
+    assert body["risk"]["value"]["daily_loss_limit"] > 0
+    assert body["risk"]["value"]["max_drawdown_limit"] > 0
+    assert body["market"]["status"] in {"healthy", "degraded", "unavailable"}
+    assert body["market"]["value"]["freshness"] in {"healthy", "degraded", "outage"}
+    for name in ("presence", "model_route", "agents", "risk", "market", "budget", "provider_state", "approvals"):
+        block = body[name]
+        assert {"status", "value", "source", "observed_at", "age_s", "ttl_s", "freshness", "reason_codes"} <= set(block)
+        assert block["source"]
+
+
+def test_presence_marks_provider_route_unavailable_when_no_provider_is_reachable(monkeypatch) -> None:
+    from ai.gateway import providers
+
+    monkeypatch.setattr(providers, "reachability", lambda: {"anthropic": False, "openai": False})
+
+    body = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()
+
+    assert body["model_route"]["status"] == "unavailable"
+    assert body["model_route"]["value"]["providers_reachable"] == []
+    assert body["model_route"]["reason_codes"] == ["no_provider_reachable"]
+    assert body["provider_state"]["status"] == "unavailable"
+    assert body["provider_state"]["reason_codes"] == ["all_providers_unreachable"]
+
+
+def test_presence_keeps_risk_headroom_unknown_when_risk_sources_fail(monkeypatch) -> None:
+    from api import prop_firm
+
+    async def unavailable(_user):
+        raise LookupError("risk source unavailable")
+
+    monkeypatch.setattr(prop_firm, "prop_firm_status", unavailable)
+
+    body = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()
+
+    assert body["risk"]["status"] == "unknown"
+    assert body["risk"]["value"]["headroom"] is None
+    assert body["risk"]["reason_codes"] == ["risk_snapshot_unavailable"]
+
+
 # ── the panels report live state, not a fixture ───────────────────────────────
 
 
@@ -289,11 +337,28 @@ def test_the_router_is_registered_where_production_runs() -> None:
 
 
 def test_the_page_reads_no_endpoint_that_can_mutate() -> None:
-    """Read-only by construction, asserted rather than intended."""
+    """Read-only by construction, asserted rather than intended.
+
+    One deliberate exception: `POST /api/ai-core/mcp`. MCP's HTTP transport is
+    JSON-RPC over POST. That route is read-only by its own allow-list, because it
+    lists and calls only READ_ONLY, approval-free actions (see
+    tests/unit/test_mcp_readonly.py). Any other POST, PUT, PATCH or DELETE here
+    still fails this test.
+    """
+    from fastapi.routing import APIRoute
+
     from api.ai_core import router as ai_core_router
 
-    methods = {method for route in ai_core_router.routes for method in getattr(route, "methods", set())}
-    assert methods <= {"GET", "HEAD"}, f"the AI Core read surface exposes {sorted(methods - {'GET', 'HEAD'})}"
+    mutating_routes = {
+        (route.path, method)
+        for route in ai_core_router.routes
+        if isinstance(route, APIRoute)
+        for method in route.methods or ()
+        if method not in {"GET", "HEAD"}
+    }
+    assert mutating_routes <= {("/api/ai-core/mcp", "POST")}, (
+        f"the AI Core read surface exposes {sorted(mutating_routes)}"
+    )
 
 
 def test_the_chain_panel_separates_local_credential_from_local_routing(monkeypatch) -> None:

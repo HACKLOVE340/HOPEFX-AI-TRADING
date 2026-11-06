@@ -26,7 +26,7 @@ ASSUME_YES=0
 
 # ── 0. Sanity ─────────────────────────────────────────────────────────────────
 [ -f docker-compose.yml ] || die "Run this from the repo root (docker-compose.yml not found)."
-[ -f .env ] || die ".env is missing — create it first (cp .env.production.example .env && nano .env). Refusing to wipe without it."
+[ -f .env ] || die ".env is missing — create it first with: python3 scripts/bootstrap_env.py --domain <your-domain>. Refusing to wipe without it."
 
 # Resolve compose command
 if docker compose version >/dev/null 2>&1; then COMPOSE=(docker compose)

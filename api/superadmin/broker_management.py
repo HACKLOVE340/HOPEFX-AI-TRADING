@@ -37,26 +37,28 @@ _TCA_KEY = "superadmin:brokers:tca"
 
 
 def _get_broker_health_from_app() -> list[dict]:
-    """Pull live broker health from app_state if available."""
+    """Return observed connection status without inventing performance metrics."""
     try:
         from api.admin import app_state
 
         if app_state and hasattr(app_state, "broker"):
             broker = app_state.broker
-            broker_type = getattr(broker, "broker_type", "paper")
-            connected = getattr(broker, "connected", False)
+            broker_type = getattr(broker, "broker_type", "unknown")
+            connected = getattr(broker, "connected", None)
+            status = "connected" if connected is True else "disconnected" if connected is False else "unknown"
+            heartbeat = getattr(broker, "last_heartbeat", None)
             return [
                 {
                     "broker_id": broker_type,
-                    "name": broker_type.title(),
+                    "name": str(broker_type).title(),
                     "type": broker_type,
-                    "status": "connected" if connected else "disconnected",
-                    "latency_ms": 0.0,
-                    "fill_rate_pct": 100.0 if connected else 0.0,
-                    "slippage_avg_pips": 0.0,
-                    "orders_today": 0,
-                    "uptime_pct": 99.9 if connected else 0.0,
-                    "last_heartbeat": _utcnow().isoformat(),
+                    "status": status,
+                    "latency_ms": None,
+                    "fill_rate_pct": None,
+                    "slippage_avg_pips": None,
+                    "orders_today": None,
+                    "uptime_pct": None,
+                    "last_heartbeat": heartbeat.isoformat() if heartbeat is not None and hasattr(heartbeat, "isoformat") else None,
                 }
             ]
     except Exception:  # nosec B110  # noqa: S110
@@ -84,7 +86,7 @@ async def get_broker_health(
             pass
 
     if not brokers:
-        # Bootstrap from config
+        # Configuration identifies the intended adapter, not its runtime health.
         import os
 
         broker_type = os.getenv("BROKER_TYPE", os.getenv("BROKER_DEFAULT", "paper"))
@@ -93,38 +95,38 @@ async def get_broker_health(
                 "broker_id": broker_type,
                 "name": broker_type.title(),
                 "type": broker_type,
-                "status": "connected",
-                "latency_ms": 0.0,
-                "fill_rate_pct": 100.0,
-                "slippage_avg_pips": 0.0,
-                "orders_today": 0,
-                "uptime_pct": 99.9,
-                "last_heartbeat": _utcnow().isoformat(),
+                "status": "unknown",
+                "latency_ms": None,
+                "fill_rate_pct": None,
+                "slippage_avg_pips": None,
+                "orders_today": None,
+                "uptime_pct": None,
+                "last_heartbeat": None,
             }
         ]
 
-    # Enrich with DB order stats
+    # Enrich with persisted order counts when the database is available.
     try:
         from database.connection import SessionLocal
-        from database.models import Trade
+        from database.models import Order
 
         db = SessionLocal()
         try:
             today = _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-            for b in brokers:
+            for broker in brokers:
                 count = (
-                    db.query(Trade)
+                    db.query(Order)
                     .filter(
-                        Trade.broker == b["broker_id"],
-                        Trade.created_at >= today,
+                        Order.broker == broker["broker_id"],
+                        Order.created_at >= today,
                     )
                     .count()
                 )
-                b["orders_today"] = count
+                broker["orders_today"] = count
         finally:
             db.close()
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+    except Exception as exc:
+        logger.warning("Broker order count unavailable: %s", exc)
 
     return {"brokers": brokers, "total": len(brokers)}
 
@@ -176,45 +178,61 @@ async def get_tca_metrics(
     metrics: list[dict] = []
 
     try:
-        from database.connection import SessionLocal
-        from database.models import Trade
         from datetime import timedelta
-        import numpy as np
+
+        from database.connection import SessionLocal
+        from database.models import Order
 
         db = SessionLocal()
         try:
             cutoff = _utcnow()
             if period == "1d":
-                cutoff = cutoff - timedelta(days=1)
+                cutoff -= timedelta(days=1)
             elif period == "7d":
-                cutoff = cutoff - timedelta(days=7)
+                cutoff -= timedelta(days=7)
             elif period == "30d":
-                cutoff = cutoff - timedelta(days=30)
+                cutoff -= timedelta(days=30)
 
-            q = db.query(Trade).filter(Trade.status == "closed", Trade.closed_at >= cutoff)
+            query = db.query(Order).filter(Order.created_at >= cutoff)
             if broker_id:
-                q = q.filter(Trade.broker == broker_id)
-            trades = q.all()
+                query = query.filter(Order.broker == broker_id)
+            orders = query.all()
 
-            # Group by broker
-            by_broker: dict[str, list] = {}
-            for t in trades:
-                b = getattr(t, "broker", "paper") or "paper"
-                by_broker.setdefault(b, []).append(t)
+            # Group missing broker identity as unknown; never label it as paper.
+            by_broker: dict[str, list[Order]] = {}
+            for order in orders:
+                name = order.broker or "unknown"
+                by_broker.setdefault(name, []).append(order)
 
-            for bname, btrades in by_broker.items():
-                slippages = [float(getattr(t, "slippage_pips", 0) or 0) for t in btrades]
-                fills = [1 if t.status == "closed" else 0 for t in btrades]
-                exec_times = [float(getattr(t, "execution_ms", 0) or 0) for t in btrades]
+            for name, broker_orders in by_broker.items():
+                resolved = [
+                    order
+                    for order in broker_orders
+                    if order.is_filled
+                    or order.is_cancelled
+                    or order.rejection_reason
+                    or order.status in {"filled", "cancelled", "rejected"}
+                ]
+                filled = [order for order in resolved if order.is_filled or order.status == "filled"]
+                rejected = [order for order in resolved if order.rejection_reason or order.status == "rejected"]
+                execution_ms = [
+                    (order.filled_at - order.submitted_at).total_seconds() * 1000
+                    for order in filled
+                    if order.submitted_at is not None
+                    and order.filled_at is not None
+                    and order.filled_at >= order.submitted_at
+                ]
                 metrics.append(
                     {
-                        "broker_id": bname,
-                        "broker_name": bname.title(),
-                        "avg_slippage_pips": round(float(np.mean(slippages)) if slippages else 0.0, 4),
-                        "fill_rate_pct": round(float(np.mean(fills)) * 100 if fills else 100.0, 2),
-                        "rejection_rate_pct": 0.0,
-                        "avg_execution_ms": round(float(np.mean(exec_times)) if exec_times else 0.0, 2),
-                        "total_orders": len(btrades),
+                        "broker_id": name,
+                        "broker_name": name.title(),
+                        # The schema's slippage field has no documented unit and
+                        # defaults to zero, so it cannot support a pips claim.
+                        "avg_slippage_pips": None,
+                        "fill_rate_pct": round(len(filled) * 100 / len(resolved), 2) if resolved else None,
+                        "rejection_rate_pct": round(len(rejected) * 100 / len(resolved), 2) if resolved else None,
+                        "avg_execution_ms": round(sum(execution_ms) / len(execution_ms), 2) if execution_ms else None,
+                        "total_orders": len(broker_orders),
                         "period": period,
                     }
                 )

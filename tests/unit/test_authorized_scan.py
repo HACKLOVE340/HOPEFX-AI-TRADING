@@ -85,7 +85,9 @@ class _FakeConnection:
 
     def __init__(self, host, port=None, timeout=None, context=None, **kwargs) -> None:
         self.host = host
-        self._status, self._headers, self._body = 404, {}, b""
+        self._status = 404
+        self._headers: dict[str, str] = {}
+        self._body = b""
 
     def request(self, method, path, headers=None, **kwargs) -> None:
         _FakeConnection.calls.append(path)
@@ -202,6 +204,15 @@ def test_unreadable_kill_switch_fails_closed(store):
     assert ScanStore(root=store.root).kill_switch_enabled() is True
 
 
+def test_runner_refuses_missing_approval_before_persisting(store):
+    previous_runs = store.runs()
+
+    with pytest.raises(runner.ScanRefused, match="Approval not found"):
+        runner.run_scan(store, approval_id="missing-approval", actor="bob")
+
+    assert store.runs() == previous_runs
+
+
 def test_kill_switch_refusal_comes_from_the_switch(store, no_network):
     """Injection: clear the switch and the same run proceeds."""
     approval = _approved(store)
@@ -242,6 +253,15 @@ def test_approval_is_single_use(store):
     approvals.consume(store, approval["id"], "bob", "run-1")
     usable, reason = approvals.usability(approvals.get_approval(store, approval["id"]))
     assert usable is False and "single-use" in reason
+
+
+def test_consuming_a_missing_approval_refuses_without_persisting(store):
+    before = store.approvals()
+
+    with pytest.raises(approvals.ApprovalError, match="Approval not found"):
+        approvals.consume(store, "missing-approval", "bob", "run-1")
+
+    assert store.approvals() == before
 
 
 def test_single_use_refusal_comes_from_consumption(store):

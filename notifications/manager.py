@@ -9,6 +9,7 @@ Multi-channel alerts with rate limiting, batching, and templating
 """
 
 import abc
+import importlib
 import asyncio
 import json
 import logging
@@ -45,11 +46,9 @@ except ImportError:
     SMTP_AVAILABLE = False
 
 try:
-    from sendgrid import SendGridAPIClient
-    from sendgrid.helpers.mail import (
-        HtmlContent,
-        Mail,
-    )
+    SendGridAPIClient = importlib.import_module("sendgrid").SendGridAPIClient
+    mail = importlib.import_module("sendgrid.helpers.mail")
+    HtmlContent, Mail = mail.HtmlContent, mail.Mail
 
     SENDGRID_AVAILABLE = True
 except ImportError:

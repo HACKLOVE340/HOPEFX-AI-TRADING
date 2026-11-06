@@ -26,6 +26,7 @@ At least one of the above must be configured in production.  The application
 raises RuntimeError at withdrawal time if none are available and APP_ENV=production.
 """
 
+import importlib
 import logging
 import os
 import time
@@ -38,10 +39,10 @@ from decimal import Decimal
 
 try:
     # hdwallet v3+ — BIP39Mnemonic.from_entropy() is the generator
-    from hdwallet import HDWallet
-    from hdwallet.mnemonics import BIP39Mnemonic as _BIP39Mnemonic
+    HDWallet = importlib.import_module("hdwallet").HDWallet
+    _BIP39Mnemonic = importlib.import_module("hdwallet.mnemonics").BIP39Mnemonic
 
-    def generate_mnemonic(language: str = "english", strength: int = 128) -> str:  # type: ignore[misc]
+    def generate_mnemonic(language: str = "english", strength: int = 128) -> str:
         # strength is in bits (128 = 12 words, 256 = 24 words)
         entropy_bytes = os.urandom(strength // 8)
         return _BIP39Mnemonic.from_entropy(entropy=entropy_bytes.hex(), language=language)
@@ -51,18 +52,19 @@ try:
 except ImportError:
     try:
         # hdwallet v2 fallback
-        from hdwallet import HDWallet  # type: ignore[assignment]
-        from hdwallet.symbols import BTC  # type: ignore[assignment]
-        from hdwallet.utils import generate_mnemonic  # type: ignore[assignment]
+        _hdwallet = importlib.import_module("hdwallet")
+        HDWallet = _hdwallet.HDWallet
+        BTC = importlib.import_module("hdwallet.symbols").BTC
+        generate_mnemonic = importlib.import_module("hdwallet.utils").generate_mnemonic
 
         _HDWALLET_AVAILABLE = True
     except ImportError:
         # hdwallet not installed — Bitcoin features unavailable
-        HDWallet = None  # type: ignore[assignment,misc]
+        HDWallet = None
         BTC = "BTC"
         _HDWALLET_AVAILABLE = False
 
-        def generate_mnemonic(language: str = "english", strength: int = 128) -> str:  # type: ignore[misc]
+        def generate_mnemonic(language: str = "english", strength: int = 128) -> str:
             raise RuntimeError("Bitcoin features require the 'hdwallet' package. Install it with: pip install hdwallet")
 
 
@@ -302,7 +304,7 @@ async def _broadcast_via_blockcypher(
     Returns the txid string.
     """
     try:
-        import blockcypher  # type: ignore[import]
+        blockcypher = importlib.import_module("blockcypher")
     except ImportError as exc:
         raise RuntimeError("BlockCypher integration requires blockcypher-cli: pip install blockcypher") from exc
 
@@ -708,10 +710,15 @@ class BitcoinClient:
             "created_at": tx.created_at.isoformat(),
         }
 
-    def get_user_transactions(self, user_id: str) -> list[dict]:
+    def get_user_transactions(self, user_id: str) -> list[dict[str, str | float | int]]:
         """Return all transactions for a user, newest first."""
         user_addrs = set(self.user_addresses.get(user_id, []))
-        txs = [
+        transactions = sorted(
+            (tx for tx in self.transactions.values() if tx.address in user_addrs),
+            key=lambda tx: tx.created_at,
+            reverse=True,
+        )
+        return [
             {
                 "tx_hash": tx.tx_hash,
                 "amount": float(tx.amount),
@@ -719,11 +726,8 @@ class BitcoinClient:
                 "status": tx.status,
                 "created_at": tx.created_at.isoformat(),
             }
-            for tx in self.transactions.values()
-            if tx.address in user_addrs
+            for tx in transactions
         ]
-        txs.sort(key=lambda x: x["created_at"], reverse=True)
-        return txs
 
 
 # Module-level singleton — lazily initialised on first use so that importing
@@ -743,8 +747,8 @@ def get_bitcoin_client() -> "BitcoinClient":
 class _LazyBitcoinClient:
     """Proxy that forwards attribute access to the real BitcoinClient singleton."""
 
-    def __getattr__(self, name: str):  # type: ignore[override]
+    def __getattr__(self, name: str):
         return getattr(get_bitcoin_client(), name)
 
 
-bitcoin_client = _LazyBitcoinClient()  # type: ignore[assignment]
+bitcoin_client = _LazyBitcoinClient()

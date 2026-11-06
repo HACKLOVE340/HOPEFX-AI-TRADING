@@ -20,9 +20,14 @@
  *    workspace tabs and a refetch button, both of which do exactly what they
  *    say. Capabilities this role does not hold are rendered as text — a button
  *    the server would refuse is worse than no button.
+ *
+ * The AI Hub is the primary interface and coordinator; AI Core remains the
+ * backend capability/model/evidence service, and the owner remains the ultimate
+ * authority over approvals and execution.
  */
 
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash,
@@ -33,8 +38,7 @@ import { PageShell } from '../components/system/PageShell';
 import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
-import AIHubScene from './AIHubScene';
-import { hubEnabled } from '../hub/flag';
+import { CouncilPanel } from '../components/ai/CouncilPanel';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import { PanelSkeleton } from '../components/ui/Skeleton';
@@ -43,9 +47,9 @@ import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
+import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
-import { usePresenceRiskHeadroom } from '../hub/usePresenceRisk';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
 
@@ -87,13 +91,13 @@ const cell: React.CSSProperties = {
   fontSize: 'var(--fs-body)', color: COLOR.dim, textAlign: 'left', whiteSpace: 'nowrap',
 };
 
-const headCell: React.CSSProperties = { ...cell, ...label, borderTop: 'none', paddingBottom: 6 };
+const headCell: React.CSSProperties = { ...cell, ...label, borderTop: 'none', paddingBottom: 'var(--space-6)' };
 
 /** 44px minimum target, visible focus, pointer cursor — all three are required. */
 const button: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 7, justifyContent: 'center',
+  display: 'inline-flex', alignItems: 'center', gap: 'var(--space-7)', justifyContent: 'center',
   minHeight: 44, padding: '0 14px', borderRadius: 8,
-  background: '#172740', border: '1px solid #2c4c7a', color: '#c9dcfb',
+  background: 'var(--raised)', border: '1px solid var(--border)', color: 'var(--text)',
   fontSize: 'var(--fs-body)', fontWeight: 800, cursor: 'pointer',
 };
 
@@ -105,7 +109,7 @@ const button: React.CSSProperties = {
  * correctly under pressure.
  */
 const Verdict: React.FC<{ ok: boolean; yes: string; no: string }> = ({ ok, yes, no }) => (
-  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: ok ? COLOR.ok : COLOR.bad, fontWeight: 800, fontSize: 'var(--fs-body)'}}>
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)', color: ok ? COLOR.ok : COLOR.bad, fontWeight: 800, fontSize: 'var(--fs-body)'}}>
     {ok ? <CheckCircle2 size="1em" aria-hidden /> : <XCircle size="1em" aria-hidden />}
     {ok ? yes : no}
   </span>
@@ -114,8 +118,8 @@ const Verdict: React.FC<{ ok: boolean; yes: string; no: string }> = ({ ok, yes, 
 const Stat: React.FC<{ name: string; value: React.ReactNode; sub?: string; color?: string }> = ({ name, value, sub, color }) => (
   <div style={{ ...panel, padding: '12px 14px', flex: 1, minWidth: 150 }}>
     <div style={label}>{name}</div>
-    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 850, marginTop: 4, color: color ?? COLOR.text }}>{value}</div>
-    {sub && <div style={{ color: COLOR.muted, fontSize: 'var(--fs-micro)', marginTop: 3 }}>{sub}</div>}
+    <div style={{ fontSize: 'var(--fs-head)', fontWeight: 850, marginTop: 'var(--space-4)', color: color ?? COLOR.text }}>{value}</div>
+    {sub && <div style={{ color: COLOR.muted, fontSize: 'var(--fs-micro)', marginTop: 'var(--space-3)' }}>{sub}</div>}
   </div>
 );
 
@@ -135,7 +139,7 @@ function PanelState({
     return (
       <div>
         <ErrorBanner level="error" message={`Could not load ${what}. This panel is showing nothing rather than a stale or assumed value.`} />
-        <button type="button" style={{ ...button, marginTop: 10 }} onClick={onRetry}>
+        <button type="button" style={{ ...button, marginTop: 'var(--space-10)' }} onClick={onRetry}>
           <RefreshCw size={14} aria-hidden /> Retry
         </button>
       </div>
@@ -145,8 +149,8 @@ function PanelState({
 }
 
 const Section: React.FC<{ title: string; icon: React.ElementType; note?: string; children: React.ReactNode }> = ({ title, icon: Icon, note, children }) => (
-  <section style={{ ...panel, marginBottom: 14 }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 4 }}>
+  <section style={{ ...panel, marginBottom: 'var(--space-14)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-9)', marginBottom: 'var(--space-4)' }}>
       <Icon size={16} color={COLOR.info} aria-hidden />
       <h2 style={{ margin: 0, fontSize: 'var(--fs-value)', color: COLOR.text }}>{title}</h2>
     </div>
@@ -173,6 +177,11 @@ interface Summary {
     /** null when the eval schedule is off, which is the default. */
     eval_schedule_hours: number | null;
   };
+}
+interface PresenceSnapshot {
+  presence: { status: string; value: { providers_reachable: number; providers_total: number; reasoning_primary: string | null } };
+  risk: { status: string; value: { headroom: number | null } };
+  budget: { status: string; value: { headroom_usd: number; ceiling_usd: number } };
 }
 interface ChainLeg { position: number; provider: string; model: string; reachable: boolean; local: boolean }
 interface ChainRole { role: string; legs: ChainLeg[]; usable_legs: number; fallback_available: boolean; primary_reachable: boolean }
@@ -207,7 +216,7 @@ interface Capabilities { role: string; is_superadmin: boolean; capabilities: Cap
 
 const REFETCH_MS = 30_000;
 
-type Tab = 'Presence' | 'Destinations' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
+type Tab = 'Presence' | 'Council' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
   // First, and the default when the flag is on for the Super Admin: AI Hub is the primary interface
@@ -215,8 +224,7 @@ const TABS: { key: Tab; label: string }[] = [
   // AI Core remains the backend capability/model/evidence service; nothing below
   // it moved or was removed — what changed is which one opens.
   { key: 'Presence', label: 'Presence' },
-  // The former AI Hub page, now a tab: every destination, search and landmark it offered.
-  { key: 'Destinations', label: 'Destinations' },
+  { key: 'Council', label: 'Council' },
   { key: 'Workbench', label: 'Workbench' },
   { key: 'Overview', label: 'Overview' },
   { key: 'Model chain', label: 'Model chain' },
@@ -231,13 +239,11 @@ export const AICore: React.FC = () => {
     && new URLSearchParams(window.location.search).get('prototype') === 'transparent-operator';
   // What this page opens on.
   //
-  // It used to land on Overview. With the flag on, the existing route opens on
-  // the Hub presence; with the flag off it opens exactly where it always did.
-  // The owner remains the ultimate authority, and this page's other tabs stay
-  // available for AI Core observability and governance.
-  //
-  // Every other tab is untouched and one click away, which is what makes this
-  // reading of §4 cost nothing.
+  // The Super Admin's first view is the AI Core Presence command room. It is
+  // the product's high-level intelligence surface: the artwork provides the
+  // spatial frame, while the live evidence blocks explain what is reachable,
+  // what is measured, and what is unavailable. Every observability and
+  // governance tab remains one click away.
   // The Presence tab IS the AI Hub. Owner decision 2026-10-18 (AI_HUB_DECISIONS D5):
   // the Hub is the Super Admin's alone, so for every other operator this page
   // has no Presence tab and never opens on one. The server refuses the Hub's
@@ -247,12 +253,17 @@ export const AICore: React.FC = () => {
     return user ? isSuperAdmin(user.role) : false;
   });
   const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
-  const [tab, setTab] = useState<Tab>(hubEnabled() && hubOperator ? 'Presence' : 'Overview');
+  const [tab, setTab] = useState<Tab>(hubOperator ? 'Presence' : 'Overview');
+  const navigate = useNavigate();
 
-  const presenceRisk = usePresenceRiskHeadroom();
   const summary = useQuery<Summary>({
     queryKey: ['ai-core', 'summary'],
     queryFn: async () => (await aiCoreApi.summary()).data,
+    refetchInterval: REFETCH_MS,
+  });
+  const presenceSnapshot = useQuery<PresenceSnapshot>({
+    queryKey: ['ai-core', 'presence'],
+    queryFn: async () => (await aiCoreApi.presence()).data,
     refetchInterval: REFETCH_MS,
   });
   const chain = useQuery<Chain>({
@@ -291,12 +302,13 @@ export const AICore: React.FC = () => {
   });
 
   const refreshAll = () => {
-    void summary.refetch(); void chain.refetch(); void budget.refetch();
+    void summary.refetch(); void presenceSnapshot.refetch(); void chain.refetch(); void budget.refetch();
     void calls.refetch(); void cache.refetch(); void evals.refetch(); void capabilities.refetch();
     void defensiveIntelligence.refetch();
   };
 
   const s = summary.data;
+  const p = presenceSnapshot.data;
 
   /*
    * On the standard shell, inside the instrument surface.
@@ -325,7 +337,7 @@ export const AICore: React.FC = () => {
     >
 
       {/* Tabs. Native buttons so keyboard order matches visual order. */}
-      <div role="tablist" aria-label="AI Core workspaces" style={{ display: 'flex', gap: 8, margin: '14px 0', ...scrollBox }}>
+      <div role="tablist" aria-label="AI Core workspaces" style={{ display: 'flex', gap: 'var(--space-8)', margin: '14px 0', ...scrollBox }}>
         {tabs.map(({ key, label: text }) => (
           <button
             key={key}
@@ -352,9 +364,16 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : <PresencePanel providersReachable={s?.providers_reachable?.length} ready={!summary.isLoading} riskHeadroom={presenceRisk} onExit={() => setTab('Overview')} />)}
+        : <PresencePanel
+            providersReachable={p?.presence.value.providers_reachable}
+            ready={presenceSnapshot.isSuccess}
+            riskHeadroom={p?.risk.value.headroom ?? null}
+            onExit={() => setTab('Overview')}
+            onOpenPath={(path) => navigate(path)}
+            aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
+          />)}
 
-      {tab === 'Destinations' && <AIHubScene embedded />}
+      {tab === 'Council' && <CouncilPanel />}
 
       {tab === 'Workbench' && <GenerationWorkbench />}
 
@@ -368,7 +387,7 @@ export const AICore: React.FC = () => {
           <PanelState isLoading={summary.isLoading} isError={summary.isError} onRetry={() => void summary.refetch()} what="the control-plane summary">
             {s && (
               <>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-12)' }}>
                   <Stat
                     name="Reasoning primary"
                     value={s.reasoning_primary ?? 'none configured'}
@@ -389,7 +408,7 @@ export const AICore: React.FC = () => {
                   />
                   <Stat name="Spend (you)" value={`$${s.spent_usd.toFixed(2)}`} sub="this month, your operator id" />
                 </div>
-                <div style={{ display: 'grid', gap: 8, fontSize: 'var(--fs-body)', color: COLOR.dim }}>
+                <div style={{ display: 'grid', gap: 'var(--space-8)', fontSize: 'var(--fs-body)', color: COLOR.dim }}>
                   <div>
                     <strong style={{ color: COLOR.text }}>Reachable providers: </strong>
                     {s.providers_reachable.length ? s.providers_reachable.join(', ') : <span style={{ color: COLOR.bad }}>none — no model call can succeed</span>}
@@ -505,6 +524,16 @@ export const AICore: React.FC = () => {
         </Section>
       )}
 
+      {tab === 'Overview' && (
+        <Section
+          title="Widget workspace"
+          icon={Layers3}
+          note="Read-only widgets in one saved layout. Unknown stays unknown. Moving, resizing, adding and removing change the draft only until Save layout succeeds."
+        >
+          <WidgetWorkspace />
+        </Section>
+      )}
+
       {/* ── Model chain ─────────────────────────────────────────────────────── */}
       {tab === 'Model chain' && (
         <Section
@@ -516,8 +545,8 @@ export const AICore: React.FC = () => {
             {chain.data && (
               <>
                 {chain.data.roles.map((role) => (
-                  <div key={role.role} style={{ marginBottom: 16 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <div key={role.role} style={{ marginBottom: 'var(--space-16)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-6)' }}>
                       <span style={{ ...label, color: COLOR.text, fontSize: 'var(--fs-body)'}}>{role.role}</span>
                       <Verdict ok={role.fallback_available} yes="fallback available" no="no usable fallback" />
                       <span style={{ color: COLOR.muted, fontSize: 'var(--fs-label)'}}>{role.usable_legs} of {role.legs.length} legs usable</span>
@@ -568,8 +597,14 @@ export const AICore: React.FC = () => {
           <PanelState isLoading={budget.isLoading} isError={budget.isError} onRetry={() => void budget.refetch()} what="spend">
             {budget.data && (
               <>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-12)' }}>
                   <Stat name="Your spend" value={`$${budget.data.spent_usd.toFixed(2)}`} sub={`ceiling $${budget.data.per_operator_ceiling_usd.toFixed(2)} / month`} />
+                  <Stat
+                    name="Your headroom"
+                    value={`$${budget.data.headroom_usd.toFixed(2)}`}
+                    sub={budget.data.headroom_usd > 0 ? 'calls permitted' : 'exhausted — calls are refused'}
+                    color={budget.data.headroom_usd > 0 ? COLOR.ok : COLOR.bad}
+                  />
                   {budget.data.scope === 'platform' && (
                     <Stat
                       name="Platform spend"
@@ -675,7 +710,7 @@ export const AICore: React.FC = () => {
           >
             <PanelState isLoading={cache.isLoading} isError={cache.isError} onRetry={() => void cache.refetch()} what="cache statistics">
               {cache.data && (cache.data.enabled ? (
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
                   <Stat name="Entries" value={cache.data.entries} sub={cache.data.max_entries ? `bound ${cache.data.max_entries}` : undefined} />
                   <Stat name="Hits" value={cache.data.hits} />
                   <Stat name="Misses" value={cache.data.misses} />
@@ -700,7 +735,7 @@ export const AICore: React.FC = () => {
             <PanelState isLoading={evals.isLoading} isError={evals.isError} onRetry={() => void evals.refetch()} what="the eval report">
               {evals.data && (
                 <>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-10)' }}>
                     <Stat
                       name={`Promotion to ${evals.data.gate_target}`}
                       value={<Verdict ok={evals.data.promotion_allowed} yes="Permitted" no="Refused" />}
@@ -739,7 +774,7 @@ export const AICore: React.FC = () => {
               {capabilities.data && (
                 <div style={scrollBox}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
-                    <caption style={{ ...label, textAlign: 'left', paddingBottom: 8 }}>
+                    <caption style={{ ...label, textAlign: 'left', paddingBottom: 'var(--space-8)' }}>
                       Signed in as {capabilities.data.role}
                     </caption>
                     <thead>
@@ -759,13 +794,13 @@ export const AICore: React.FC = () => {
                           <td style={cell}>{row.min_role}</td>
                           <td style={cell}>
                             {row.requires_2fa
-                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: COLOR.warn }}><KeyRound size={12} aria-hidden /> required</span>
+                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', color: COLOR.warn }}><KeyRound size={12} aria-hidden /> required</span>
                               : '—'}
                           </td>
                           <td style={cell}>
                             {row.permitted
-                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: COLOR.ok, fontWeight: 700 }}><CheckCircle2 size={12} aria-hidden /> permitted</span>
-                              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: COLOR.muted, fontWeight: 700 }}><Ban size={12} aria-hidden /> not permitted</span>}
+                              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', color: COLOR.ok, fontWeight: 700 }}><CheckCircle2 size={12} aria-hidden /> permitted</span>
+                              : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', color: COLOR.muted, fontWeight: 700 }}><Ban size={12} aria-hidden /> not permitted</span>}
                           </td>
                         </tr>
                       ))}

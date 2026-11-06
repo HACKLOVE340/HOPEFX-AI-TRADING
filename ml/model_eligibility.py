@@ -28,7 +28,11 @@ def active_model_eligibility(
         from ml.model_registry import get_registry
 
         registry = get_registry()
-        entry = registry.active_version()
+        symbol_lookup = getattr(registry, "active_version_for_symbol", None)
+        if callable(symbol_lookup):
+            entry = symbol_lookup(symbol)
+        else:
+            entry = registry.active_version()
     except Exception as exc:
         return ModelEligibility(False, "REGISTRY_UNAVAILABLE", f"model registry unavailable: {exc}")
 
@@ -38,11 +42,43 @@ def active_model_eligibility(
     name = str(entry.get("name") or "model")
 
     try:
-        integrity_ok, integrity_reason = registry.verify_active()
+        verify_version = getattr(registry, "verify", None)
+        if callable(verify_version):
+            integrity_ok, integrity_reason = verify_version(name)
+        else:
+            integrity_ok, integrity_reason = registry.verify_active()
     except Exception as exc:
         return ModelEligibility(False, "INTEGRITY_UNPROVEN", f"active integrity check failed: {exc}", name)
     if not integrity_ok:
         return ModelEligibility(False, "INTEGRITY_UNPROVEN", str(integrity_reason), name)
+
+    if _canon(symbol) not in {
+        _canon(value)
+        for value in [
+            *([entry["symbol"]] if entry.get("symbol") else []),
+            *(entry.get("symbols") if isinstance(entry.get("symbols"), list) else []),
+        ]
+    }:
+        return ModelEligibility(
+            False,
+            "INSTRUMENT_MISMATCH",
+            f"requested {symbol!r} is not declared by the selected active model",
+            name,
+        )
+
+    recency_check = getattr(registry, "_data_recency_check", None)
+    if callable(recency_check):
+        try:
+            fresh, freshness_reason = recency_check(entry)
+        except Exception as exc:
+            return ModelEligibility(
+                False,
+                "FRESHNESS_UNPROVEN",
+                f"model freshness check failed: {exc}",
+                name,
+            )
+        if not fresh:
+            return ModelEligibility(False, "STALE_MODEL", str(freshness_reason), name)
 
     if expected_path is not None:
         declared = Path(str(entry.get("file") or ""))

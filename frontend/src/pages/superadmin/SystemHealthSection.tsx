@@ -145,14 +145,14 @@ const SystemHealthSection: React.FC = () => {
 
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Healthy Services" value={`${healthyServices}/${services.length}`} icon={<CheckCircle2 size={18} aria-hidden />} accent={downServices > 0 ? '#f87171' : '#22c55e'} />
         <KpiTile label="Down Services" value={downServices} icon={<XCircle size={18} aria-hidden />} accent={downServices > 0 ? '#ef4444' : '#22c55e'} />
         <KpiTile label="Active Jobs" value={activeJobs} icon={<AlarmClock size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Active API Keys" value={activeKeys} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
-      <div style={{ display: 'flex', gap: 4, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' }}>
         {(['services', 'backups', 'jobs', 'apikeys'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
@@ -167,33 +167,33 @@ const SystemHealthSection: React.FC = () => {
       </div>
 
       {tab === 'services' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--space-14)' }}>
           {services.map(svc => (
             <div key={svc.name} style={{
               background: 'var(--surface)', border: `1px solid ${svc.status === 'healthy' ? '#16a34a33' : svc.status === 'down' ? 'var(--loss)' : 'var(--border-strong)'}`,
               borderRadius: 12, padding: '16px 18px',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-10)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                   <span style={{ fontSize: 'var(--fs-title)'}}>{(() => { const I = SERVICE_ICONS[svc.name] ?? Wrench; return <I size="1em" aria-hidden />; })()}</span>
                   <span style={{ fontWeight: 700, fontSize: 'var(--fs-body)', textTransform: 'capitalize' }}>{svc.name.replace(/_/g, ' ')}</span>
                 </div>
                 <StatusBadge status={svc.status} />
               </div>
-              <div style={{ display: 'flex', gap: 16, fontSize: 'var(--fs-body)'}}>
+              <div style={{ display: 'flex', gap: 'var(--space-16)', fontSize: 'var(--fs-body)'}}>
                 <div>
-                  <div style={{ color: 'var(--text-faint)', marginBottom: 2 }}>Latency</div>
+                  <div style={{ color: 'var(--text-faint)', marginBottom: 'var(--space-2)' }}>Latency</div>
                   <div style={{ color: svc.latency_ms > 500 ? 'var(--loss)' : svc.latency_ms > 100 ? 'var(--warn)' : 'var(--gain)', fontWeight: 700 }}>
                     {svc.latency_ms}ms
                   </div>
                 </div>
                 <div>
-                  <div style={{ color: 'var(--text-faint)', marginBottom: 2 }}>Last Check</div>
+                  <div style={{ color: 'var(--text-faint)', marginBottom: 'var(--space-2)' }}>Last Check</div>
                   <div style={{ color: 'var(--text-muted)' }}>{fmtDate(svc.last_check)}</div>
                 </div>
               </div>
               {svc.error && (
-                <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgba(248,113,113,0.05)', padding: '4px 8px', borderRadius: 4 }}>
+                <div style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-label)', color: 'var(--loss)', background: 'rgba(248,113,113,0.05)', padding: '4px 8px', borderRadius: 4 }}>
                   {svc.error}
                 </div>
               )}
@@ -205,7 +205,7 @@ const SystemHealthSection: React.FC = () => {
       {tab === 'backups' && (
         <>
           <SectionCard title="Trigger Backup" icon={<Save size={18} aria-hidden />} accent="var(--gain)">
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'center', flexWrap: 'wrap' }}>
               {(['full', 'incremental', 'snapshot'] as const).map(t => (
                 <button key={t} onClick={() => setBackupType(t)} style={{
                   background: backupType === t ? 'var(--accent-soft)' : 'var(--surface)',
@@ -273,7 +273,7 @@ const SystemHealthSection: React.FC = () => {
                     {job.last_duration_ms ? fmtDuration(job.last_duration_ms) : '—'}
                   </td>
                   <td style={{ padding: '10px 16px' }}>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                       <ActionBtn label="Run" onClick={() => jobAction(job.job_id, 'trigger')} loading={busy === job.job_id} accent="var(--gain)" size="sm" />
                       {job.status === 'active'
                         ? <ActionBtn label="Pause" onClick={() => jobAction(job.job_id, 'pause')} loading={busy === job.job_id} accent="var(--warn)" size="sm" />

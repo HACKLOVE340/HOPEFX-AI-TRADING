@@ -42,14 +42,14 @@ PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"pixels").decode()
 
 
 def _route_ollama_posts(monkeypatch, handler):
-    """Ollama is reached through `httpx.Client(trust_env=False)` — no inherited
-    proxy may see a local prompt — so the wire is intercepted there."""
+    """Intercept the shared Ollama transport; no inherited proxy sees a prompt."""
     from contextlib import nullcontext
     from types import SimpleNamespace
 
     from ai.gateway import adapters
 
-    monkeypatch.setattr(adapters.httpx, "Client", lambda **kw: nullcontext(SimpleNamespace(post=handler)))
+    client = SimpleNamespace(post=handler)
+    monkeypatch.setattr(adapters, "_borrow_http_client", lambda **_kwargs: nullcontext(client))
 
 
 # ── build_providers agrees with the chain about the local runtime ────────────

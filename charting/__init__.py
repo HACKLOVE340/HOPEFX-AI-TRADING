@@ -30,25 +30,34 @@ Quick start:
     # result = { "severity": 10, "action": "nuclear_mode", "explanation": "...", ... }
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from .chart_engine import ChartEngine
 from .drawing_tools import Drawing, DrawingToolkit, DrawingType
 from .indicators import TechnicalIndicators as IndicatorLibrary
 from .templates import TemplateManager
 from .timeframes import TimeframeManager
 
+if TYPE_CHECKING:
+    from .nuclear_ai_chart_engine import NuclearAIChartEngine
+
 # ── Nuclear AI chart engine ───────────────────────────────────────────────────
 # Imported lazily so the module loads even when optional deps (FastAPI, SB3)
 # are not installed.
 
 
-def get_chart_engine():
+def get_chart_engine() -> NuclearAIChartEngine:
     """Return the NuclearAIChartEngine module-level singleton."""
     from .nuclear_ai_chart_engine import get_chart_engine as _get
 
     return _get()
 
 
-def mount_nuclear_routes(app, engine=None):
+def mount_nuclear_routes(
+    app: Any, engine: NuclearAIChartEngine | None = None
+) -> None:
     """
     Mount nuclear dashboard WebSocket + REST routes onto a FastAPI app.
 

@@ -227,35 +227,53 @@ def _dashboard():
     from analysis.order_flow import get_order_flow_analyzer
     from analysis.order_flow_dashboard import create_dashboard
 
+    from analysis.advanced_order_flow import get_advanced_order_flow_analyzer
+
     get_order_flow_analyzer().clear_trades(SYMBOL)
+    get_advanced_order_flow_analyzer().clear_trades(SYMBOL)
     return create_dashboard()
 
 
-def test_the_advanced_bias_voter_can_never_vote():
-    """One of three voters calls a method that does not exist.
+def test_the_advanced_bias_voter_is_wired_and_needs_both_reads_to_agree():
+    """OF-VOTER: the advanced voter reads pressure AND the oscillator (ADR 0026).
 
-    `_bias_vote_advanced` calls `self._adv.analyze(symbol)`.
-    `AdvancedOrderFlowAnalyzer` has no `analyze` — its surface is
-    `get_aggression_metrics`, `get_pressure_gauges`,
-    `get_order_flow_oscillator`, `detect_delta_divergence`,
-    `get_stacked_imbalances`, `get_volume_clusters` and
-    `get_volume_imbalance_by_level`. Every call raises `AttributeError` into a
-    handler that logs at WARNING and returns None, so the vote is silently
-    absent and the majority is decided by two voters wearing three hats.
-
-    Pinned rather than repaired: choosing which of those methods constitutes a
-    bullish or bearish read is a quantitative decision, not a wiring fix, and
-    guessing one would be inventing a signal. Tracked as OF-VOTER. When it is
-    wired, this test should fail and be rewritten.
+    It used to call a method that did not exist, so it could never vote. It now
+    votes only when both reads agree, and abstains when they disagree or either
+    is missing. Thresholds: pressure 60/40 over 15 minutes; oscillator +/-20.
     """
+    from datetime import UTC, datetime
+
     from analysis.advanced_order_flow import get_advanced_order_flow_analyzer
 
     adv = get_advanced_order_flow_analyzer()
-    assert not hasattr(adv, "analyze"), (
-        "AdvancedOrderFlowAnalyzer grew an `analyze` method — _bias_vote_advanced may "
-        "now work, and this test and OF-VOTER should be revisited"
-    )
-    assert _dashboard()._bias_vote_advanced(SYMBOL) is None
+    now = datetime.now(UTC)
+
+    def feed(buy, sell):
+        adv.clear_trades(SYMBOL)
+        adv.add_trade(SYMBOL, 100.0, buy, "buy", now)
+        adv.add_trade(SYMBOL, 100.0, sell, "sell", now)
+
+    dash = _dashboard()
+    feed(buy=80, sell=20)  # 80% buy pressure, oscillator +60
+    assert dash._bias_vote_advanced(SYMBOL) == "bullish"
+
+    feed(buy=20, sell=80)  # 80% sell pressure, oscillator -60
+    assert dash._bias_vote_advanced(SYMBOL) == "bearish"
+
+    feed(buy=55, sell=45)  # neither read clears its threshold
+    assert dash._bias_vote_advanced(SYMBOL) is None
+
+    adv.clear_trades(SYMBOL)
+    assert dash._bias_vote_advanced(SYMBOL) is None, "no ticks must abstain"
+
+
+def test_the_dashboard_feeds_the_advanced_analyzer():
+    """Without this the vote above could never see a trade (the defect it fixes)."""
+    dash = _dashboard()
+    dash.add_trade(SYMBOL, 100.0, 5.0, "buy")
+    from analysis.advanced_order_flow import get_advanced_order_flow_analyzer
+
+    assert get_advanced_order_flow_analyzer().get_pressure_gauges(SYMBOL) is not None
 
 
 def test_bias_is_neutral_when_no_voter_can_speak():
@@ -420,9 +438,9 @@ def test_the_dead_voter_no_longer_calls_a_method_that_does_not_exist(caplog):
 
     assert first is None and second is None
 
-    # One warning for a structural condition, not one per call on a hot path.
+    # With no ticks the voter abstains quietly: no "not wired" warning any more.
     unwired = [r for r in caplog.records if "advanced voter is not wired" in r.getMessage()]
-    assert len(unwired) == 1, f"expected exactly one warning across two calls, got {len(unwired)}"
+    assert not unwired, "the advanced voter is wired; the not-wired warning must be gone"
 
     # And nothing raised: the old code produced an AttributeError every time.
     assert not [r for r in caplog.records if "Advanced get_bias error" in r.getMessage()], (
@@ -444,9 +462,7 @@ def test_get_bias_reports_how_many_voters_actually_voted():
 
     assert bias in ("bullish", "bearish", "neutral")
     assert total == 3, "the number of declared voters changed — revisit OF-VOTER"
-    assert voted < total, (
-        "every voter now votes; the advanced voter may have been wired, so this test and OF-VOTER should be revisited"
-    )
+    assert voted < total, "with no ticks no voter should vote"
     assert dashboard.get_bias(SYMBOL) == bias, "get_bias and bias_with_quorum disagree"
 
 

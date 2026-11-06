@@ -17,16 +17,20 @@ Only matured, labeled market observations train the supervised fold estimators. 
 5. **Align to RL:** a prediction made after bar `t` closes is supplied to the RL state on the next decision bar, not on bar `t`. In the evaluation environment, the final pre-boundary OOF signal may initialize the first holdout state. Training transitions whose reward-end timestamp reaches the final OOS boundary are excluded.
 6. **Persist:** write a content-addressed dataset manifest, market-observation events, labels with their future `available_at`, and model-attributed prediction events. The append-only store is tenant-scoped, idempotent, secret-screened, size-limited, and payload-hashed. RL transitions use a stable `decision_id` and share dataset/sample/model provenance.
 7. **Train candidate:** call `RLAgentTrainer.train_shared_candidate(candles=..., bundle=..., experience_store=...)` as an explicit offline operation. It requires the exact tenant-persisted dataset manifest, complete prediction events, and the matching OHLCV snapshot hash. PPO trains in a separate candidate artifact path against OOF signals only, persists decision-linked transitions, then evaluates once on the final OOS range. Candidate metrics and artifact checksum are persisted in a second immutable manifest with `promotion_state="candidate_requires_review"` and `serving_state="not_serving"`.
-8. **Review and serve suggestions:** compare against an approved baseline, review drawdown, costs, calibration, leakage checks, drift and robustness, then use `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/approve` with superadmin plus verified 2FA and three bounded evidence references. Approval appends a separate immutable activation manifest; it does not mutate the candidate, normal model registry, `RLAgent.load()`, or production order path. `/api/mlops/shared-rl/activations/{activation_manifest_id}/predict` reloads the exact SHA-256-bound artifact and requires a fresh, causally available ML signal plus the exact tenant-scoped persisted decision/sample. It stores the exact 38-value state (32 technical features, position, clipped PnL, normalized held steps, ML probability, uncertainty, and schema bias) as an `rl_state` event under that decision, then links the PPO `component_output` to the state event and root decision. Suggestions are non-executing (`execution="not_submitted"`); they do not create orders or bypass the existing risk manager, kill switch, approval, or broker authorization path. `/revoke` appends an immutable revocation event, after which reload/prediction fails closed. `NuclearHopeFXSupervisor` remains separate and rejects policies outside its 7-observation/4-action contract.
+8. **Review-only suggestion approval:** the separate `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/approve` route records a superadmin+2FA review with three bounded evidence references. It creates an immutable activation manifest for the prevalidated suggestion API; it does not set the tenant production pointer or touch the normal model registry. The matching `/activations/{id}/predict` path checks persisted signal/decision provenance, logs the exact 38-value `rl_state` and linked `component_output`, and returns only `execution="not_submitted"`. Revocation appends an immutable event and makes that activation unusable.
+9. **Production activation:** use `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/activate` as superadmin with verified 2FA. The request requires a written note, explicit leakage/final-OOS/cost-and-risk/live-feed checklist, and the expected current manifest ID for compare-and-swap. Activation appends an immutable tenant event and transactionally updates the tenant/symbol/timeframe pointer. Training, evaluation, the review-only approval flow, or a passing score never activates a production policy. The pointer is checked on every serving call; audited deactivation clears it and invalidates cached adapters.
+10. **Serve live advice:** `SharedRLServingAdapter` resolves only the tenant pointer, verifies the PPO and bundled final-OOS classifier bytes against the immutable candidate manifest/checksum sidecar, then builds the exact 38-value v2 vector: 32 market features, position, clipped fractional unrealized return (same `(mark-entry)/entry` measure as `ForexTradingEnv`), normalized held steps, ML up-probability, normalized entropy, and availability bit. It reproduces the bundled classifier feature order/version/horizon/threshold. A candle is unavailable until its explicit close time, or—when the feed provides only a timestamp—timestamp plus timeframe. The 32 technical features require at least 100 OHLCV bars; shorter histories, missing symbols, or incomplete/invalid fields cause an explicit no-advisory result. The system never pads, fabricates, or borrows another symbol/tenant's history. With `SHARED_RL_ADVISORY_ENABLED=true`, a deployment injects a trusted tenant context provider and tenant-private sink into the signal engine; outputs are not added to global broadcasts and never alter trade direction, submit orders, or bypass consensus, kill-switch, risk, sizing, or human-approval controls. The flag defaults off.
+11. **Explain:** the platform facts supplied to both the online assistant and its keyless offline-text fallback describe both review-only suggestion approval and pointer-based production serving. These facts are explanatory only: the assistant cannot activate a model, inspect another tenant's events, or approve a trade.
 
 The legacy raw-bar `/api/ml/rl/train`, `/api/ml/rl/walk-forward`, background ML router triggers, `RLAgentTrainer.train()`, `walk_forward_eval()`, and `TrainingManager` PPO dispatch are retired and fail closed. Ordinary `RLAgent` instances cannot train into a serving artifact directory. This avoids a second, unproven path that bypasses the durable OOF/final-OOS contract.
 
 ## Durable schema
 
-Alembic revision `f3c4d5e6a7b8` adds:
+Alembic revision `f3c4d5e6a7b8` adds the immutable manifests/events; revision `7e3a9c2f6b41` adds the active-policy projection:
 
 - `training_dataset_manifests`: immutable content-addressed dataset/candidate manifests, tenant, manifest type, optional source manifest, canonical JSON and SHA-256.
-- `learning_experience_events`: append-only market observation, live `rl_state`, label, ML prediction, decision/outcome, component output, and RL-transition events with event/idempotency identity, `occurred_at`, `available_at`, tenant, dataset/sample, decision/parent, symbol/timeframe, model hash, fold, canonical payload JSON, payload hash and event hash.
+- `learning_experience_events` (from `f3c4d5e6a7b8`): append-only market observation, live `rl_state`, label, ML prediction, decision/outcome, component output, and RL-transition events with event/idempotency identity, `occurred_at`, `available_at`, tenant, dataset/sample, decision/parent, symbol/timeframe, model hash, fold, canonical payload JSON, payload hash and event hash.
+- `shared_rl_serving_pointers`: mutable per-tenant/symbol/timeframe active-candidate projection used for bounded serving lookups. Each pointer update is in the same transaction as its append-only `rl_policy_activation` event; PostgreSQL RLS scopes it to `app.current_tenant_id`.
 
 A decision and its eventual outcome use the same `decision_id`. An RL transition's `decision_id` names the RL action; its payload carries the source ML sample and the action/reward/next-state. `available_at` is the point at which the fact could have been known; a label becomes available only when its forward horizon has matured. PostgreSQL RLS uses `app.current_tenant_id`; immutable triggers reject update/delete. SQLite unit tests verify application contracts and schema only, not PostgreSQL RLS behavior.
 
@@ -44,6 +48,14 @@ A decision and its eventual outcome use the same `decision_id`. An RL transition
 
 The manifest ID is SHA-256 of its canonical JSON excluding `manifest_id`. A candidate manifest names the source dataset manifest and separately hashes the RL artifact. It does not replace the source data manifest.
 
+Each PPO candidate also contains its exact final-OOS classifier as
+`shared_ml_final_oos.joblib`, plus its relative path, SHA-256, ordered feature
+names/hash, feature-set version, horizon and `min_move_atr`. The PPO zip and
+classifier are covered by the candidate directory's `model_checksums.json`.
+`HOPEFX_RL_CANDIDATE_ROOT` must resolve to the same candidate root used by the
+offline trainer; paths are relative to that root and traversal/symlink escapes
+are refused.
+
 ## Current target semantics and timing
 
 The current filtered target enters at `open[t+1]`, exits at `close[t+horizon]`, and assigns 1 when the return is positive. Bars with `abs(exit-entry) < min_move_atr * ATR14` are unlabelled, not mislabeled as down; the newest horizon bars also remain unlabelled. `label_end_at` is the timestamp of the exit bar. This maturity timestamp, rather than a row-count-only gap, drives purging.
@@ -53,11 +65,11 @@ A feature row at `t` is available after the close of `t`; the corresponding RL s
 ## Example entry points
 
 ```python
-from ai.learning.experience_store import DurableLearningStore
+from ai.learning.experience_store import DurableExperienceStore
 from database.connection import SessionLocal
 from ml.shared_learning import build_shared_learning_bundle_from_candles
 
-store = DurableLearningStore(session_factory=SessionLocal, tenant_id=tenant_id)
+store = DurableExperienceStore(SessionLocal, tenant_id=tenant_id)
 bundle = build_shared_learning_bundle_from_candles(
     candles,
     tenant_id=tenant_id,
@@ -83,6 +95,23 @@ candidate = RLAgentTrainer().train_shared_candidate(
 )
 assert candidate.promotion_state == "candidate_requires_review"
 ```
+
+The superadmin-only activation API is `POST /api/mlops/shared-rl/candidates/{candidate_manifest_id}/activate`.
+Its body includes `tenant_id`, `expected_active_manifest_id` (null only when no
+policy is active), an idempotency key, an approval note, and four explicit review
+booleans: `reviewed_leakage`, `reviewed_oos`, `reviewed_costs_and_risk`, and
+`reviewed_live_feed`. A stale expected ID returns a conflict; artifact or
+provenance failures reject activation. The read-only status route is
+`GET /api/mlops/shared-rl/{tenant_id}/{symbol}/{timeframe}` and has the same
+superadmin-plus-2FA guard. Fail-closed deactivation is
+`POST /api/mlops/shared-rl/{tenant_id}/{symbol}/{timeframe}/deactivate`; it
+requires the expected currently active candidate, an idempotency key, and an
+audit note, then atomically clears the pointer and appends a deactivation event.
+Replaying the same operation is safe even if server-generated timestamps differ;
+reusing the key with different intent is rejected. Re-activation of an earlier
+reviewed candidate is a separate explicit activation request with a fresh
+compare-and-swap expectation. No promotion request is made by training code or
+by the assistant.
 
 The shared RL trainer is an explicit offline operation. It requires the durable store and a tenant-scoped dataset; it does not run at service startup. It rejects modified candle snapshots, incomplete persisted ML prediction events, and any final-OOS environment used for fitting. Operators should first run the pipeline with a fixed historical snapshot, validate the manifest and splits, and compare the OOS candidate to the approved baseline. Do not run long training, download broker data, or promote a candidate as part of CI.
 

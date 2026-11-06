@@ -6,7 +6,7 @@ Report every gate as one of: `PASS` (checked, evidence captured), `FAIL` (checke
 
 ## Gate 1 — Foundation structure
 
-Run before declaring a foundation build-ready. Confirm the foundation matches the schema in `templates/foundation-pack.md`.
+Run before declaring a foundation build-ready. Confirm the foundation matches the schema in templates/foundation-pack.md (not shipped in this repo).
 
 - Every required artifact for the paradigm exists: `00_Brief_Analysis.md`, `00_Source_Inventory.md`, `00_Flow_Map.md`, `00_Flow_Contracts.md`, `AGENTS.md`, `CONTEXT.md`, `SECURITY.md`, `BACKEND_SETUP.md`, `BUILD_AGENT.md`, `BUILD_PROMPT.txt`, `CLIENT_QUESTIONS.md`.
 - Human-facing paradigms (`app`, `web`, `mobile`) also have `PROJECT_BIBLE.md`, `00_Surface_Coverage.md`, `Design_Identity/`, and `Sub_Interactions/`.
@@ -19,7 +19,7 @@ A structural pass is planning assurance only. It is not permission to claim the 
 
 ## Gate 2 — Foundation execution (persistent products)
 
-Run for products with persistent data or external services, using the `verification/commands.json` manifest defined in `templates/foundation-pack.md`.
+Run for products with persistent data or external services, using the `verification/commands.json` manifest defined in templates/foundation-pack.md (not shipped in this repo).
 
 - Run `bootstrap` twice in isolation and confirm the second run is idempotent.
 - Run `migration_replay` once and confirm deterministic replay from zero.
@@ -29,7 +29,7 @@ Run for products with persistent data or external services, using the `verificat
 
 ## Gate 3 — Build evidence
 
-Run before calling a build complete, using the `BUILD_VERIFICATION.json` manifest defined in `templates/foundation-pack.md`.
+Run before calling a build complete, using the `BUILD_VERIFICATION.json` manifest defined in templates/foundation-pack.md (not shipped in this repo).
 
 - Every declared command (`tests`, `build`, `runtime-proof`) names a non-empty, project-owned `definition_file` that matches the invoked script or a recognized project manifest. Reject trivial executables and unlink-from-project commands.
 - Inspect every argv and definition file before execution.

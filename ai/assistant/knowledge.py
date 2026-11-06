@@ -164,7 +164,10 @@ class Section:
 
 _SHARED_LEARNING_FACTS: Final[tuple[Section, ...]] = (
     Section(
-        source="code:ml/shared_learning.py, ml/rl_agent.py, ai/learning/experience_store.py",
+        source=(
+            "code:ml/shared_learning.py, ml/rl_agent.py, ml/shared_serving.py, "
+            "api/ml_ops.py, core/signal_engine.py, ai/learning/experience_store.py"
+        ),
         heading="Shared ML/RL learning lifecycle (code-backed)",
         body=(
             "Technical source/provenance: code: ml/shared_learning.py; code: ml/rl_agent.py; "
@@ -188,11 +191,20 @@ _SHARED_LEARNING_FACTS: Final[tuple[Section, ...]] = (
             "tenant manifest, matching OHLCV snapshot hash, and complete ML-prediction events. It trains a "
             "candidate-only PPO policy on purged OOF signals, then evaluates it once on the untouched final "
             "OOS range; that final-OOS pass is evaluation-only. The result is "
-            "`promotion_state=candidate_requires_review` and "
-            "`serving_state=not_serving`: review-only candidates are not automatically activated, and normal "
-            "loading/prediction rejects them until an explicit approved serving path exists. This fact "
-            "is also what keyless `offline_text` can report without calling a model or network. It describes "
-            "lifecycle controls, not current run metrics, returns, live readiness, or account state."
+            "`promotion_state=candidate_requires_review` and `serving_state=not_serving`; training and "
+            "evaluation never activate it. Production activation requires the MLOps route, superadmin plus "
+            "verified 2FA, a written review of leakage/final-OOS/cost-risk/live-feed evidence, and a "
+            "compare-and-swap against the expected active candidate. The tenant/symbol/timeframe pointer "
+            "and immutable audit event update atomically; deactivation is separately reviewed and audited. "
+            "`SharedRLServingAdapter` verifies the PPO and bundled final-OOS classifier hashes and builds "
+            "the versioned 38-value state from the exact feature contract. It needs at least 100 valid bars; "
+            "short or missing symbol history refuses the advisory rather than padding or borrowing data. "
+            "The signal-engine hook is opt-in and routes tenant-specific advice only to a private sink; it "
+            "does not mutate global broadcasts, submit orders, or bypass risk and human approval. A separate "
+            "immutable-approval endpoint supports explicitly addressed API suggestions but does not set the "
+            "production pointer. This fact is also available to keyless `offline_text` without calling a "
+            "model or network. It describes lifecycle controls, not current run metrics, returns, live "
+            "readiness, or account state."
         ),
     ),
 )

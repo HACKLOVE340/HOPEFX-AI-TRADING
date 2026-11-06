@@ -20,6 +20,7 @@ from typing import Any
 
 from ai.agent import orchestrator
 from ai.agent.orchestrator import Step
+from ai.bus.graph import TaskStatus
 from ai.bus.agent_bus import get_agent_bus
 from ai.departments import build_tool_bus
 from ai.jobs.read_pool import ReadCapacityFull, ReadPool
@@ -263,7 +264,7 @@ async def execute_read_only(
             if ok:
                 results[task_id] = value
                 plan.graph.completed(task_id, "succeeded")
-                status = "succeeded"
+                status: TaskStatus = "succeeded"
             else:
                 errors[task_id] = str(value)
                 status = "timed_out" if value == "deadline_exhausted" else "failed"

@@ -9222,3 +9222,63 @@ filter removed, zero-close guard removed, dedup keeping the weakest, unknown pla
 satisfying everything, IDLE strategies no longer asked). Coverage 31.7 →
 **90.6%** on the most-imported module in the package — 234 production importers,
 more than the rest of `strategies/` combined.
+
+### F146 — measured 2026-10-30: the guard is not running, so the default decides nothing yet
+
+`python scripts/drift_guard_report.py`, run for the first time in this checkout (it needed `fastapi`, `pyjwt`, `passlib`, `bcrypt`, `httpx`, `scipy`, `python-dotenv`, `email_validator` — the report imports `ml.inference_engine`, which imports the API):
+
+```
+DATA    XAUUSD · cached daily · 1567 bars · 2020-01-02 → 2026-03-25 (219d old)
+        NOT LIVE — ends 219 days ago.
+
+FLAGS AS IMPORTED
+  DRIFT_BLOCK            False
+  MODEL_QUALITY_BLOCK    False
+  STALE_MODEL_BLOCK      True
+  DRIFT_Z_THRESHOLD      4.0
+  DRIFT_MIN_COVERAGE     0.5
+  DRIFT_WINDOW           50
+
+IS THE GUARD RUNNING?
+  active         False   reason: no_training_stats
+  coverage       0/0 (n/a), floor 50%
+  drift_detected False   z_max 0.0
+  buffer         0/50 — z_max above is NOT a clean result, it is 'not measured yet'.
+  -> DRIFT_BLOCK cannot act: the guard is not running. Fix coverage first.
+```
+
+Read carefully, this **changes what the open decision is**:
+
+1. `active: False`, reason `no_training_stats`. With no `feature_stats.json` the guard never computes a z at all. Whether `DRIFT_BLOCK` is `true` or `false`, today it cannot refuse a prediction, because there is nothing to refuse on. Flipping the default is therefore not a live risk *and* not a live protection — it is a change to what happens once the stats file exists.
+2. The earlier measurement in this register (12 of 14 over-threshold features zero-filled) was taken when a stats file was present in the working tree. It is not present in this checkout, which is the same state `test_drift_guard_has_a_writer.py` describes: nothing in the repo writes `feature_stats.json`.
+3. So the register's two riders stand, and one more does: **the default cannot be evaluated until the guard can run.** Making the guard run (a writer for the stats file) is the prerequisite, and it is not the same change as the default.
+
+Not done here, because it is the owner's decision: `DRIFT_BLOCK` and `MODEL_QUALITY_BLOCK` stay `false`, `DRIFT_Z_THRESHOLD` stays `4.0`. ADR 0019 remains `proposed`.
+
+Added `tests/unit/test_drift_block_flag_is_wired.py`, the test the register asked for. It asserts the wiring between the surfaces that set `DRIFT_BLOCK=true` and the engine that reads it: the flag is defined once, read from that exact variable, unset meaning off, each use is either a refusal or the status field that reports the mode, and both refusal paths consult it. It reads the source rather than importing the module, so it runs without the app's dependency tree. Verified it fails when the variable is renamed (`DRIFT_BLOCKING`), so it is not vacuous. 5 passed.
+
+### F146 — a follow-up defect the measurement exposed: the guard reported the wrong reason
+
+Running `drift_guard_report.py` produced `reason: no_training_stats` while `ml/saved_models/feature_stats.json` was present, tracked, and in exactly the format `_load_train_stats` expects (176 features, `mean`/`std`). Both could not be true, so one of them was lying.
+
+`InferenceEngine.__init__` set `self._drift_reason = "no_training_stats"`. That field is only rewritten inside `_check_feature_drift`, which does not run until the rolling buffer holds `_DRIFT_WINDOW` = 50 predictions. So for the first 50 predictions after **every restart** — the normal state of a process that has just come up — `drift_status()` reported the reason for an *absent artifact* while the artifact was fine.
+
+The consequence was not cosmetic. `analysis/chart_analysis.py` turns the reason into the sentence an operator reads:
+
+> Feature-drift monitoring is not running — no training-stats artifact (ml/saved_models/feature_stats.json) — model drift would go undetected
+
+The documented fix for that sentence is "regenerate it by retraining". A correct artifact, a cold buffer, and an instruction to retrain a model that was never broken.
+
+Fixed by giving the cold state its own name instead of overloading an existing one:
+
+- the initial reason is now `not_measured`;
+- `drift_status()` resolves it against the tree that is actually running (`_load_train_stats()`), reporting `no_training_stats` only when the artifact is genuinely absent, and never mutating the answer for a directory it did not measure;
+- the status payload now carries `buffer` and `window`, so "not running" has a distance attached to it;
+- `chart_analysis` has a third branch: *"only 3 of 50 predictions measured since start, and the guard needs a full window before it can compare"*;
+- `drift_guard_report.py` gives the remedy for the reason instead of always saying "Fix coverage first" — which was wrong for this case, since coverage is `n/a` until the guard runs at all.
+
+Four tests added to `tests/unit/test_drift_guard_has_a_writer.py`. Verified non-vacuous: reverting the initialisation fails `test_a_cold_guard_with_a_good_artifact_reports_not_measured` and `test_the_status_reports_the_buffer_against_the_window` with a `KeyError` on `buffer`.
+
+This is the same shape as the frontend findings in `DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md` — a value that reads as a diagnosis but is a default — and it is the second one found today by running something rather than reading it.
+
+**It also corrects the F146 record above.** The guard is not "measuring imputation and gating nothing"; in this checkout it is not measuring at all, because it has not run. That does not change the owner's decision (default, threshold, riders), but the recommendation in `OWNER_DECISIONS_2026-10-30.md` is now ordered accordingly: make the guard run and watch it, before deciding what it should do when it does.

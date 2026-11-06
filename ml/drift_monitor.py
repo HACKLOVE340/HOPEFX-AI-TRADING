@@ -102,10 +102,10 @@ def _ks_pvalue(reference: np.ndarray, live: np.ndarray) -> float:
     Returns 1.0 when scipy is unavailable (conservative: no alarm).
     """
     try:
-        from scipy.stats import ks_2samp  # type: ignore[import]
+        from scipy.stats import ks_2samp
 
         _, p = ks_2samp(reference, live)
-        return float(p)
+        return float(np.asarray(p, dtype=float))
     except Exception:
         return 1.0
 
@@ -320,7 +320,7 @@ class DriftMonitor:
             train_mean = float(feat_stats.get("mean", 0.0))
             train_std = float(feat_stats.get("std", 1.0))
 
-            live_vals = live_df[feat_name].dropna().values.astype(float)
+            live_vals = np.asarray(live_df[feat_name].dropna().to_numpy(dtype=float), dtype=float)
             if len(live_vals) < 2:
                 continue
 

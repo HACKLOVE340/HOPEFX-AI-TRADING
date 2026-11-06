@@ -14,6 +14,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 
@@ -125,10 +126,10 @@ class HealthChecker:
 
     async def check_all(self) -> dict[str, dict]:
         """Run all health checks respecting dependencies"""
-        results = {}
-        checked = set()
+        results: dict[str, dict[str, Any]] = {}
+        checked: set[str] = set()
 
-        async def check_with_deps(name):
+        async def check_with_deps(name: str) -> dict[str, Any]:
             if name in checked:
                 return results[name]
 

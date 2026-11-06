@@ -49,9 +49,8 @@ COPY --from=python-builder /root/.local /root/.local
 ENV PATH=/root/.local/bin:$PATH
 
 # Copy application code
-COPY src/ ./src/
-COPY alembic/ ./alembic/
-COPY alembic.ini .
+# Application code. .dockerignore keeps .env, .git and node_modules out of the image.
+COPY . .
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 

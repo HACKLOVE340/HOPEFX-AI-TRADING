@@ -120,7 +120,7 @@ function buildAccCols(
       header: '',
       width: '100px',
       render: (r) => (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
           <button onClick={() => onEdit(r)} style={btnStyle}>Edit</button>
           <button onClick={() => onDelete(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgba(248,113,113,0.3)' }}>Del</button>
         </div>
@@ -167,7 +167,7 @@ function buildMemberCols(
       header: '',
       width: '120px',
       render: (r) => (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
           <button onClick={() => onRoleChange(r)} style={btnStyle}>Role</button>
           <button onClick={() => onRemove(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgba(248,113,113,0.3)' }}>Remove</button>
         </div>
@@ -359,7 +359,7 @@ const SubAccounts: React.FC = () => {
         title="Sub-Accounts & Teams"
         subtitle="Manage trading accounts and team access"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <button onClick={() => navigate('/trade')}
               style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Zap size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Trade
@@ -370,7 +370,7 @@ const SubAccounts: React.FC = () => {
         }
     >
 
-      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} style={{ marginBottom: 16 }} />}
+      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} style={{ marginBottom: 'var(--space-16)' }} />}
 
       {/* Summary metrics */}
       <div style={s.metrics}>
@@ -410,7 +410,7 @@ const SubAccounts: React.FC = () => {
 
       {/* Teams section */}
       <section style={s.section}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-12)' }}>
           <h2 style={s.sectionTitle}>Teams</h2>
           {teams.length > 1 && (
             <select
@@ -600,13 +600,13 @@ const btnStyle: React.CSSProperties = {
 
 const s: Record<string, React.CSSProperties> = {
   page:    { padding: '24px 28px', maxWidth: 1200 },
-  metrics: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginBottom: 28 },
-  section: { marginBottom: 32 },
-  sectionTitle: { color: 'var(--text, var(--text-strong))', fontSize: 'var(--fs-value)', fontWeight: 600, marginBottom: 12 },
+  metrics: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-28)' },
+  section: { marginBottom: 'var(--space-32)' },
+  sectionTitle: { color: 'var(--text, var(--text-strong))', fontSize: 'var(--fs-value)', fontWeight: 600, marginBottom: 'var(--space-12)' },
   primaryBtn: {
     alignItems: 'center', background: 'var(--link)', border: 'none', borderRadius: 6,
     color: '#fff', cursor: 'pointer', display: 'flex', fontSize: 'var(--fs-body)', fontWeight: 600,
-    gap: 6, padding: '7px 16px',
+    gap: 'var(--space-6)', padding: '7px 16px',
   },
   secondaryBtn: {
     background: 'transparent', border: '1px solid var(--border, var(--border-strong))', borderRadius: 6,
@@ -616,7 +616,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'transparent', border: '1px solid var(--border, var(--border-strong))', borderRadius: 6,
     color: 'var(--text-muted, var(--text-dim))', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '7px 14px',
   },
-  formGrid: { display: 'flex', flexDirection: 'column', gap: 10 },
+  formGrid: { display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' },
   label:    { color: 'var(--text-muted, var(--text-dim))', fontSize: 'var(--fs-body)', fontWeight: 600 },
   input: {
     background: 'var(--surface-raised, #243044)', border: '1px solid var(--border, var(--border-strong))',

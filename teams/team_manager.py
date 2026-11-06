@@ -50,7 +50,7 @@ class Team:
         self.creator_id = creator_id
         self.members: dict[str, TeamMember] = {}
         self.created_at = datetime.now(UTC)
-        self.strategies = []
+        self.strategies: list[str] = []
 
     def add_member(self, user_id: str, username: str, email: str, role: UserRole = UserRole.TRADER) -> TeamMember:
         """Add team member"""
@@ -78,7 +78,7 @@ class Team:
             return True
         return False
 
-    def get_member(self, user_id: str) -> TeamMember:
+    def get_member(self, user_id: str) -> TeamMember | None:
         """Get team member"""
         return self.members.get(user_id)
 
@@ -86,7 +86,7 @@ class Team:
         """List all members"""
         return list(self.members.values())
 
-    def share_strategy(self, strategy_id: str, with_users: list[str]):
+    def share_strategy(self, strategy_id: str, with_users: list[str]) -> None:
         """Share strategy with team members"""
         for user_id in with_users:
             if user_id in self.members:
@@ -108,7 +108,7 @@ class TeamManager:
 
         return team
 
-    def get_team(self, team_id: str) -> Team:
+    def get_team(self, team_id: str) -> Team | None:
         """Get team"""
         return self.teams.get(team_id)
 

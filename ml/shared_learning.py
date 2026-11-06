@@ -819,6 +819,7 @@ def build_shared_learning_bundle_from_candles(
         "exit_price": f"close[t+{horizon_bars}]",
         "direction": "positive_return_is_1",
         "filter": f"abs(exit-entry) >= {min_move_atr} * ATR14",
+        "min_move_atr": float(min_move_atr),
         "low_move_policy": "unlabelled_not_down",
         "atr14": "exponential_true_range_span_14_adjust_false",
         "horizon_bars": horizon_bars,

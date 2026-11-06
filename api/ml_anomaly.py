@@ -26,6 +26,7 @@ DELETE /api/ml/anomaly/reset         — reset the live store (admin)
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 from datetime import datetime, timezone
@@ -80,20 +81,21 @@ def _get_live_store() -> Any:
 def _load_ohlcv(symbol: str, lookback: int = 500) -> Any:
     """Load OHLCV data for a symbol from the market data layer."""
 
-    # Try the inference engine's data loader first (uses the same pipeline as live trading)
+    # Use the repository's Redis/ring-buffer OHLCV store before an external
+    # historical fallback. The inference engine consumes OHLCV; it does not own
+    # a loader, so calling a speculative ``load_ohlcv`` method always failed.
     try:
-        from ml.inference_engine import get_inference_engine
+        from brokers.ohlcv_store import get_ohlcv_store
 
-        engine = get_inference_engine()
-        df = engine.load_ohlcv(symbol, lookback=lookback)
-        if df is not None and len(df) >= 50:
-            return df
+        frame = get_ohlcv_store().get(symbol, bars=lookback)
+        if frame is not None and len(frame) >= 50:
+            return frame
     except Exception as exc:
-        logger.debug("InferenceEngine OHLCV load failed for %s: %s", symbol, exc)
+        logger.debug("OHLCV store read failed for %s: %s", symbol, exc)
 
     # Fallback: yfinance
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         ticker = yf.Ticker(symbol)
         df = ticker.history(period="2y", interval="1d")

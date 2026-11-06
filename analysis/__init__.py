@@ -17,28 +17,54 @@ Advanced analysis tools for trading including:
 - Market scanning and opportunity detection
 """
 
+from typing import Any
+
 # Core analysis imports (may not be available in all environments)
+ChartPatternDetector: Any
+CandlestickPatternDetector: Any
+SupportResistanceDetector: Any
 try:
-    from analysis.patterns.candlestick import CandlestickPatternDetector
-    from analysis.patterns.chart_patterns import ChartPatternDetector
-    from analysis.patterns.support_resistance import SupportResistanceDetector
+    from analysis.patterns.candlestick import CandlestickPatternDetector as _CandlestickPatternDetector
+    from analysis.patterns.chart_patterns import ChartPatternDetector as _ChartPatternDetector
+    from analysis.patterns.support_resistance import SupportResistanceDetector as _SupportResistanceDetector
+
+    ChartPatternDetector = _ChartPatternDetector
+    CandlestickPatternDetector = _CandlestickPatternDetector
+    SupportResistanceDetector = _SupportResistanceDetector
 except ImportError:
     # Patterns module not fully implemented
     ChartPatternDetector = None
     CandlestickPatternDetector = None
     SupportResistanceDetector = None
 
+MarketRegimeDetector: Any
+MultiTimeframeAnalyzer: Any
+SessionAnalyzer: Any
+MarketRegime: Any
+TradingSession: Any
+RegimeAnalysis: Any
+ConfluenceAnalysis: Any
+SessionAnalysis: Any
 try:
     from analysis.market_analysis import (
-        ConfluenceAnalysis,
-        MarketRegime,
-        MarketRegimeDetector,
-        MultiTimeframeAnalyzer,
-        RegimeAnalysis,
-        SessionAnalysis,
-        SessionAnalyzer,
-        TradingSession,
+        ConfluenceAnalysis as _ConfluenceAnalysis,
+        MarketRegime as _MarketRegime,
+        MarketRegimeDetector as _MarketRegimeDetector,
+        MultiTimeframeAnalyzer as _MultiTimeframeAnalyzer,
+        RegimeAnalysis as _RegimeAnalysis,
+        SessionAnalysis as _SessionAnalysis,
+        SessionAnalyzer as _SessionAnalyzer,
+        TradingSession as _TradingSession,
     )
+
+    MarketRegimeDetector = _MarketRegimeDetector
+    MultiTimeframeAnalyzer = _MultiTimeframeAnalyzer
+    SessionAnalyzer = _SessionAnalyzer
+    MarketRegime = _MarketRegime
+    TradingSession = _TradingSession
+    RegimeAnalysis = _RegimeAnalysis
+    ConfluenceAnalysis = _ConfluenceAnalysis
+    SessionAnalysis = _SessionAnalysis
 except ImportError:
     MarketRegimeDetector = None
     MultiTimeframeAnalyzer = None

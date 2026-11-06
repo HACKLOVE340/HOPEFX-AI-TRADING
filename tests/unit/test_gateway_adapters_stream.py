@@ -22,7 +22,7 @@ These tests fail on the pre-fix tree — no adapter has a `stream` method there.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.unit
 
 
 class _FakeStream:
-    """Stands in for the context manager `httpx.stream` returns."""
+    """Stands in for the context manager a shared HTTPX client stream returns."""
 
     def __init__(self, lines: list[str], *, status: int = 200, explode_at: int | None = None) -> None:
         self._lines = lines
@@ -40,7 +40,7 @@ class _FakeStream:
     def __enter__(self) -> _FakeStream:
         return self
 
-    def __exit__(self, *_exc: Any) -> bool:
+    def __exit__(self, *_exc: Any) -> Literal[False]:
         return False
 
     def iter_lines(self):
@@ -65,13 +65,12 @@ def wire(monkeypatch):
             captured["headers"] = kwargs.get("headers")
             return _FakeStream(lines, status=status, explode_at=explode_at)
 
-        import httpx
-
-        monkeypatch.setattr(httpx, "stream", fake_stream)
-        from contextlib import nullcontext
         from types import SimpleNamespace
+        from contextlib import nullcontext
+        from ai.gateway import adapters
 
-        monkeypatch.setattr(httpx, "Client", lambda **kw: nullcontext(SimpleNamespace(stream=fake_stream)))
+        client = SimpleNamespace(stream=fake_stream)
+        monkeypatch.setattr(adapters, "_borrow_http_client", lambda **_kwargs: nullcontext(client))
         return captured
 
     return install

@@ -79,9 +79,11 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # ── optional ZMQ import ───────────────────────────────────────────────────────
+zmq: Any
 try:
-    import zmq  # type: ignore[import-not-found,import-untyped,unused-ignore]
+    import importlib
 
+    zmq = importlib.import_module("zmq")
     _ZMQ_AVAILABLE = True
 except ImportError:
     zmq = None
@@ -214,29 +216,30 @@ class MT5ZmqBridge:
         self._status = BridgeStatus.STARTING
         self._stop_event.clear()
 
-        if not _ZMQ_AVAILABLE:
+        zmq_module = zmq
+        if not _ZMQ_AVAILABLE or zmq_module is None:
             logger.warning("ZMQ unavailable — bridge running in simulation mode")
             self._status = BridgeStatus.DEGRADED
             return
 
         try:
-            ctx = zmq.Context()
+            ctx = zmq_module.Context()
             self._ctx = ctx
 
             # PUSH: Python → MT5 (commands)
-            push = ctx.socket(zmq.PUSH)
-            push.setsockopt(zmq.SNDTIMEO, _CONNECT_TIMEOUT_MS)
+            push = ctx.socket(zmq_module.PUSH)
+            push.setsockopt(zmq_module.SNDTIMEO, _CONNECT_TIMEOUT_MS)
             push.connect(f"tcp://{self.host}:{self.cmd_port}")
             self._push = push
 
             # PULL: MT5 → Python (fills, ticks, errors)
-            pull = ctx.socket(zmq.PULL)
-            pull.setsockopt(zmq.RCVTIMEO, _RECV_TIMEOUT_MS)
+            pull = ctx.socket(zmq_module.PULL)
+            pull.setsockopt(zmq_module.RCVTIMEO, _RECV_TIMEOUT_MS)
             pull.connect(f"tcp://{self.host}:{self.resp_port}")
             self._pull = pull
 
             # PUB: Python → subscribers (signal broadcast)
-            pub = ctx.socket(zmq.PUB)
+            pub = ctx.socket(zmq_module.PUB)
             pub.bind(f"tcp://*:{self.pub_port}")
             self._pub = pub
 
@@ -464,6 +467,10 @@ class MT5ZmqBridge:
 
     def _recv_loop(self) -> None:
         """Background thread: receive messages from MT5 and dispatch them."""
+        zmq_module = zmq
+        if zmq_module is None:
+            logger.error("ZMQ receive loop cannot start without pyzmq")
+            return
         logger.debug("MT5ZmqBridge recv loop started")
         while not self._stop_event.is_set():
             try:
@@ -474,7 +481,7 @@ class MT5ZmqBridge:
                 self._dispatch(msg)
             except Exception as exc:
                 # RCVTIMEO fires as zmq.Again — normal, just loop
-                if _ZMQ_AVAILABLE and isinstance(exc, zmq.Again):
+                if _ZMQ_AVAILABLE and isinstance(exc, zmq_module.Again):
                     continue
                 if not self._stop_event.is_set():
                     logger.warning("MT5ZmqBridge recv error: %s", exc)

@@ -101,6 +101,9 @@ _LATENCY_OPT_UNLOCKED = os.getenv("LATENCY_OPT_PHASE_UNLOCKED", "false").lower()
 _LATENCY_OPT_MIN_LIVE_FILLS = int(os.getenv("LATENCY_OPT_MIN_LIVE_FILLS", "100"))
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 def _check_latency_opt_gate() -> bool:
     """
     Return True if the C++ shim / latency optimisation phase is unlocked.
@@ -413,7 +416,8 @@ class ExecutionSystem:
         def _handle_shutdown(sig_name: str) -> None:
             logger.warning("ExecutionSystem: received %s — initiating shutdown", sig_name)
             _t = asyncio.create_task(self.stop())
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
 
         try:
             loop.add_signal_handler(signal.SIGTERM, lambda: _handle_shutdown("SIGTERM"))

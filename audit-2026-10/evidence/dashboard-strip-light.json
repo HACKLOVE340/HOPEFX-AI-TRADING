@@ -1,0 +1,83 @@
+{
+  "role": "superadmin",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 8000,
+  "forced_theme": "light",
+  "worst_frame": true,
+  "instrument": "computed styles, content-scoped, WCAG 2.1",
+  "pages": [
+    {
+      "route": "/dashboard",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 181,
+      "ground_histogram": {
+        "#f4f2ee": 17,
+        "#7f642b": 2,
+        "#ffffff": 117,
+        "#eceae5": 36,
+        "#f1efea": 2,
+        "#ebe7df": 1,
+        "#e4e9e2": 2,
+        "#ebe6ec": 1,
+        "#ece8de": 3
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 14,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 5,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 5,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 2694,
+          "items": 183,
+          "unmeasured": 183
+        },
+        {
+          "y": 720,
+          "docH": 2694,
+          "items": 183,
+          "unmeasured": 116
+        },
+        {
+          "y": 1440,
+          "docH": 2694,
+          "items": 183,
+          "unmeasured": 55
+        },
+        {
+          "y": 2160,
+          "docH": 2694,
+          "items": 183,
+          "unmeasured": 22
+        },
+        {
+          "y": 2880,
+          "docH": 2694,
+          "items": 183,
+          "unmeasured": 1
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_dashboard.jpg"
+    }
+  ],
+  "finishedAt": "2026-10-14T23:19:15.641Z"
+}

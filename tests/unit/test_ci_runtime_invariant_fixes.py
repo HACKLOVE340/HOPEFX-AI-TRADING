@@ -63,7 +63,9 @@ async def test_regime_status_skips_remote_fetch_in_testing(monkeypatch: pytest.M
     monkeypatch.setenv("ENVIRONMENT", "testing")
     monkeypatch.setitem(sys.modules, "yfinance", ForbiddenYFinanceModule())
 
-    result = await get_regime_status(user=object())
+    from api.auth import TokenPayload
+
+    result = await get_regime_status(user=TokenPayload(sub="runtime-test-user"))
 
     assert result["data_source"] == "fallback"
     assert result["current_regime"] == result["regime"]

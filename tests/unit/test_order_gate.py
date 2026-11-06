@@ -108,4 +108,4 @@ def test_a_gate_decision_is_immutable():
     """A decision that a caller can edit after the fact is not a gate."""
     decision = GateDecision(False, "daily_dd")
     with pytest.raises(FrozenInstanceError):
-        decision.allowed = True  # type: ignore[misc]
+        decision.allowed = True

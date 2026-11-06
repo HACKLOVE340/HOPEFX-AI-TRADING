@@ -1,0 +1,136 @@
+{
+  "checked_at_utc": "2026-11-03T08:46:43.009023+00:00",
+  "entries": 12,
+  "invalid": 0,
+  "limits": [
+    "Hash and locator checks do not cryptographically prove the provider generated a file.",
+    "Bid-only OHLCV cannot independently prove executable ask spread or account-specific fees.",
+    "Calendar checks detect obvious weekend/24-7 violations but do not certify every holiday or DST rule."
+  ],
+  "manifest": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/manifest.json",
+  "results": [
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "BTC-USD",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": [
+        "1 raw rows outside requested window; canonical file is the bounded view"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "BTC-USD",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": [
+        "1 raw rows outside requested window; canonical file is the bounded view"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "ETH-USD",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": [
+        "1 raw rows outside requested window; canonical file is the bounded view"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "ETH-USD",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": [
+        "1 raw rows outside requested window; canonical file is the bounded view"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "BTC-USD",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "BTC-USD",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "BTC-USD",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "BTC-USD",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "ETH-USD",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "ETH-USD",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "ETH-USD",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Coinbase Exchange",
+      "symbol": "ETH-USD",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "validator": "scripts/validate_market_source_independently.py",
+  "warnings": 12
+}

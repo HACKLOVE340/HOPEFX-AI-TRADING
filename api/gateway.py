@@ -75,13 +75,21 @@ class APIGateway:
         self._redis_client = None
         if _REDIS_AVAILABLE:
             try:
-                redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-                self._redis_client = _redis_lib.from_url(
-                    redis_url,
-                    socket_connect_timeout=2,
-                    socket_timeout=2,
-                )
-                self._redis_client.ping()
+                from cache.redis_client import redis_url_for_clients
+
+                # F-33: one source for the URL, and no client when none is configured —
+                # the in-process limiter below is the honest fallback, not a loopback
+                # server the deployment never chose.
+                redis_url = redis_url_for_clients()
+                if not redis_url:
+                    logger.debug("Gateway: REDIS_URL is not configured — in-process rate limiter only")
+                else:
+                    self._redis_client = _redis_lib.from_url(
+                        redis_url,
+                        socket_connect_timeout=2,
+                        socket_timeout=2,
+                    )
+                    self._redis_client.ping()
             except Exception as exc:
                 logger.warning(
                     "Gateway Redis unavailable, degrading to in-process rate limiter: %s",

@@ -37,7 +37,11 @@ import asyncio
 import json
 import logging
 from datetime import timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from security.diagnostics import DiagnosticsEngine
+    from security.self_healer import SelfHealer
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -101,14 +105,14 @@ class RemediateResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _get_engine():
+def _get_engine() -> DiagnosticsEngine:
     """Return the DiagnosticsEngine singleton."""
     from security.diagnostics import get_diagnostics_engine
 
     return get_diagnostics_engine()
 
 
-def _get_healer():
+def _get_healer() -> SelfHealer | None:
     """Return the SelfHealer singleton (may be None if not started)."""
     try:
         from security.self_healer import get_healer
@@ -206,9 +210,9 @@ async def get_diagnostics_report(
             return report
 
     # Redis fallback
-    report = await _load_report_from_redis()
-    if report:
-        return report
+    redis_report = await _load_report_from_redis()
+    if redis_report:
+        return redis_report
 
     return {
         "message": "No diagnostics report available yet.",

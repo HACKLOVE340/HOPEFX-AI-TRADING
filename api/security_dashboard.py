@@ -87,27 +87,37 @@ async def get_attack_log(
         return {
             "events": monitor.recent_attacks(limit=limit),
             "total": monitor.attack_count(),
-            "feed_status": "unwired",
+            "feed_status": "active",
         }
     except Exception as exc:
         logger.debug("Security monitor unavailable: %s", exc)
 
     # Fallback: in-memory buffer
     recent = _attack_log[-limit:]
-    return {"events": list(reversed(recent)), "total": len(_attack_log), "feed_status": "unwired"}
+    # The monitor is down, so the feed cannot be confirmed as connected.
+    return {"events": list(reversed(recent)), "total": len(_attack_log), "feed_status": "unknown"}
 
 
 def record_attack_event(event_type: str, ip: str, details: dict | None = None) -> None:
-    """Called by middleware / auth rate-limiter to record an attack."""
-    _attack_log.append(
-        {
-            "event_type": event_type,
-            "ip": ip,
-            "timestamp": datetime.now(UTC).isoformat(),
-            "details": details or {},
-        }
-    )
-    # Keep ring buffer bounded
+    """Record an attack into the single security feed (A15).
+
+    Forwards to ``security.monitor.record_attack`` so the dashboard reads one
+    store. Falls back to the local buffer only if the monitor cannot be imported.
+    """
+    event = {
+        "event_type": event_type,
+        "ip": ip,
+        "timestamp": datetime.now(UTC).isoformat(),
+        "details": details or {},
+    }
+    try:
+        from security.monitor import record_attack
+
+        record_attack(event)
+        return
+    except Exception as exc:
+        logger.debug("Security monitor unavailable for record: %s", exc)
+    _attack_log.append(event)
     if len(_attack_log) > 10_000:
         del _attack_log[:1_000]
 

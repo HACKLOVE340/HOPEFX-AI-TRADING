@@ -184,7 +184,7 @@ def _deployed_targets() -> list[tuple[str, dict[str, str], str]]:
     now refuses that, and the two paths this repo can actually be pointed at
     (a chart, or a directory of manifests) are both read.
     """
-    targets = []
+    targets: list[tuple[str, dict[str, str], str]] = []
     for rel in _deployed_paths():
         root = REPO_ROOT / rel
         if not root.is_dir():

@@ -52,6 +52,7 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -249,10 +250,10 @@ def check_single_entry_point() -> str:
 
 @check("Redis: ping, set, get, TTL, pub/sub")
 def check_redis() -> str:
-    import redis as redis_lib
+    from redis.client import Redis
 
     url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    r = redis_lib.from_url(url, decode_responses=True)
+    r = Redis.from_url(redis_url_with_password(url), decode_responses=True)
     r.ping()
     r.setex("hopefx:e2e:test", 5, "ok")
     val = r.get("hopefx:e2e:test")

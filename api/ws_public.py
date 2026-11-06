@@ -31,6 +31,7 @@ Max concurrent public connections is capped at MAX_PUBLIC_CONNECTIONS.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import os
@@ -225,7 +226,7 @@ async def _fetch_redis_tick(symbol: str) -> dict | None:
 def _fetch_yf_sync(symbol: str) -> dict | None:
     """Blocking yfinance fallback — must be called via a thread executor."""
     try:
-        import yfinance as _yf
+        _yf = importlib.import_module("yfinance")
 
         yticker = _YF_TICKER_MAP.get(symbol)
         if not yticker:

@@ -92,13 +92,13 @@ def analyse_trade(
     # raised `ValueError: a position needs an argument` from `Position` — a true
     # statement about the wrong thing. The caller omitted a counter-thesis, and
     # `ReasoningIncomplete` is what names that, in §15's own vocabulary.
-    missing: list[str] = []
+    incomplete_requirements: list[str] = []
     if not thesis.strip():
-        missing.append("thesis")
+        incomplete_requirements.append("thesis")
     if not counter_thesis.strip():
-        missing.append("counter_thesis")
-    if missing:
-        raise ReasoningIncomplete(tuple(missing))
+        incomplete_requirements.append("counter_thesis")
+    if incomplete_requirements:
+        raise ReasoningIncomplete(tuple(incomplete_requirements))
 
     held = debate(
         subject=f"{symbol}: {thesis}",

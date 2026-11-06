@@ -446,3 +446,34 @@ class TestValidateOrder:
         results = await mgr.validate_order(order, market_data, portfolio)
         statuses = [r.status for r in results]
         assert RiskControlStatus.BLOCK in statuses
+
+
+def test_self_trade_check_blocks_malformed_incoming_order():
+    result = _mgr().check_self_trade({"side": "buy"}, resting_orders=[])
+
+    assert result.status == RiskControlStatus.BLOCK
+    assert "invalid side or price" in result.message
+
+
+def test_self_trade_check_blocks_malformed_resting_order():
+    result = _mgr().check_self_trade(
+        {"side": "buy", "price": 2000.0},
+        resting_orders=[{"side": "sell"}],
+    )
+
+    assert result.status == RiskControlStatus.BLOCK
+    assert "malformed resting order" in result.message
+
+
+@pytest.mark.asyncio
+async def test_validate_order_blocks_missing_symbol_before_position_update():
+    manager = _mgr()
+    results = await manager.validate_order(
+        {"size": 10.0, "price": 2000.0, "side": "buy"},
+        {"bid": 1999.0, "ask": 2001.0, "mid": 2000.0},
+        {"daily_pnl": 0.0, "capital": 100_000.0},
+    )
+
+    assert results[-1].status == RiskControlStatus.BLOCK
+    assert results[-1].rule == "FIA_ORDER_SYMBOL_REQUIRED"
+    assert manager.positions_intraday == {}

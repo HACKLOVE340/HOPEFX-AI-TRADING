@@ -30,7 +30,7 @@ import { useChartBotStore } from '../store/chart-bot-store';
 import { useOHLCV } from '../hooks/useChartData';
 import { ohlcvLimitFor } from '../services/chart-api';
 import { ema, bollinger, rsi } from '../utils/indicators';
-import { COLORS, canvasColor, CHART_DIMS } from '../utils/design-tokens';
+import { COLORS, canvasColor, CHART_DIMS, canvasPx } from '../utils/design-tokens';
 import { fmtSpread } from '../../../lib/utils';
 import { formatPrice, formatTime } from '../utils/formatters';
 import type { OHLCVBar, MLSignal, SupportResistanceLevel, ChartPattern, ChartClickContext } from '../types';
@@ -255,7 +255,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
         background: { color: canvasColor(COLORS.bg.void) },
         textColor:  canvasColor(COLORS.text.secondary),
         fontFamily: '"JetBrains Mono", "Fira Code", monospace',
-        fontSize:   11,
+        fontSize: canvasPx('var(--fs-label)', 11.5),
       },
       grid: {
         vertLines: { color: canvasColor(COLORS.bg.surface), style: 1 },
@@ -666,29 +666,29 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '10px 14px 8px',
     borderBottom: `1px solid ${canvasColor(COLORS.bg.surface)}`,
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 'var(--space-8)',
   },
   headerLeft: {
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
+    gap: 'var(--space-12)',
   },
   headerRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: 8,
+    gap: 'var(--space-8)',
     flexWrap: 'wrap',
   },
   symbolText: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 15,
+    fontSize: 'var(--fs-value)',
     fontWeight: 700,
     color: canvasColor(COLORS.text.primary),
     letterSpacing: '0.04em',
   },
   symbolSelect: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 14,
+    fontSize: 'var(--fs-body)',
     fontWeight: 700,
     color: canvasColor(COLORS.text.primary),
     background: canvasColor(COLORS.bg.elevated),
@@ -700,13 +700,13 @@ const styles: Record<string, React.CSSProperties> = {
   },
   priceText: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 22,
+    fontSize: 'var(--fs-head)',
     fontWeight: 700,
     letterSpacing: '-0.02em',
   },
   changeBadge: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 11,
+    fontSize: 'var(--fs-label)',
     fontWeight: 600,
     padding: '2px 7px',
     borderRadius: 4,
@@ -714,7 +714,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   tfRow: {
     display: 'flex',
-    gap: 3,
+    gap: 'var(--space-3)',
   },
   tfBtn: {
     background: 'transparent',
@@ -723,7 +723,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: canvasColor(COLORS.text.muted),
     cursor: 'pointer',
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 11,
+    fontSize: 'var(--fs-label)',
     fontWeight: 600,
     padding: '4px 8px',
     letterSpacing: '0.04em',
@@ -737,7 +737,7 @@ const styles: Record<string, React.CSSProperties> = {
   crosshairBar: {
     display: 'flex',
     alignItems: 'center',
-    gap: 14,
+    gap: 'var(--space-14)',
     padding: '5px 14px',
     background: canvasColor(COLORS.bg.surface),
     borderBottom: `1px solid ${canvasColor(COLORS.bg.border)}`,
@@ -746,20 +746,20 @@ const styles: Record<string, React.CSSProperties> = {
   },
   chTime: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 11,
+    fontSize: 'var(--fs-label)',
     color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.04em',
   },
   chLabel: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 11,
+    fontSize: 'var(--fs-label)',
     color: canvasColor(COLORS.text.muted),
     letterSpacing: '0.04em',
   },
   chVal: {
     color: canvasColor(COLORS.text.primary),
     fontWeight: 600,
-    marginLeft: 3,
+    marginLeft: 'var(--space-3)',
   },
   loadingOverlay: {
     position: 'absolute',
@@ -767,7 +767,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 'var(--space-10)',
     background: 'rgba(2,4,8,0.7)',
     zIndex: 10,
   },
@@ -780,7 +780,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   loadingText: {
     fontFamily: '"JetBrains Mono", monospace',
-    fontSize: 12,
+    fontSize: 'var(--fs-label)',
     color: canvasColor(COLORS.text.secondary),
     letterSpacing: '0.08em',
   },

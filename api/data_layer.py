@@ -26,11 +26,12 @@ GET  /api/data-layer/ml-features     — complete ML feature set
 
 from __future__ import annotations
 
+import importlib
 import logging
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any, ClassVar
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/data-layer", tags=["Data Layer"])
 
 
-def _get_orchestrator():
+def _get_orchestrator() -> Any:
     """Return the MarketDataOrchestrator singleton — the ONLY data entry point."""
     try:
         from data_layer.orchestrator import orchestrator
@@ -87,7 +88,7 @@ async def get_latest_tick(
         fallback_price: float | None = None
         if symbol not in ("XAU_USD", "XAUUSD"):
             try:
-                import yfinance as _yf
+                _yf = importlib.import_module("yfinance")
 
                 _ticker = _yf.Ticker(symbol)
                 _info = _ticker.fast_info
@@ -157,7 +158,7 @@ async def get_sentiment(user: TokenPayload = Depends(get_current_user)) -> dict[
         health = orch.health()
         sentiment_health = health.get("sentiment", {})
 
-        recent_articles: ClassVar[list] = []
+        recent_articles: list[dict[str, Any]] = []
         try:
             articles = orch._sentiment.get_recent_articles(hours=1.0, min_relevance=0.1)
             recent_articles = [
@@ -195,7 +196,7 @@ async def get_macro(user: TokenPayload = Depends(get_current_user)) -> dict[str,
         macro_impact = orch.get_macro_impact_score()
         is_blackout = orch.is_blackout_window()
 
-        upcoming: ClassVar[list] = []
+        upcoming: list[dict[str, Any]] = []
         try:
             events = orch._calendar.get_upcoming_events(hours_ahead=24)
             upcoming = [
@@ -214,7 +215,7 @@ async def get_macro(user: TokenPayload = Depends(get_current_user)) -> dict[str,
         except Exception as exc:
             logger.debug("data_layer API: upcoming events error: %s", exc)
 
-        macro_snapshot: ClassVar[dict] = {}
+        macro_snapshot: dict[str, Any] = {}
         try:
             macro_snapshot = orch._macro_bridge.snapshot()
         except Exception as exc:

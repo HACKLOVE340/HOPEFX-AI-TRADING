@@ -1,0 +1,19 @@
+{
+  "_comment": "Tier-1 (money path and safety controls). Target is 100% line and branch. Floors were measured on 2026-10-26 by scripts/pre_commit_coverage.py over the 13 tier-1 modules (COVERAGE_MODULE_TIMEOUT_SECONDS=400) and set one point below the displayed whole-number percentage so rounding cannot overstate it. Floors may only be raised. A module below 80% gets no floor and stays DEBT in docs/COVERAGE_UNMEASURABLE.txt. Tier-1 also requires mutation or injection evidence in docs/GATE_EVIDENCE.toml.",
+  "target": 100,
+  "floors": {
+    "kill_switch.py": 85,
+    "risk/manager.py": 90,
+    "risk/gatekeeper.py": 85,
+    "risk/circuit_breakers.py": 94,
+    "risk/pre_trade_gate.py": 96,
+    "risk/position_sizing.py": 99,
+    "execution/execution.py": 81,
+    "execution/engine.py": 82,
+    "execution/fix_router.py": 91,
+    "execution/algo_orders.py": 86,
+    "utils/fault_guard.py": 99,
+    "ml/sharpe_circuit_breaker.py": 95,
+    "ml/train_advanced.py": 81
+  }
+}

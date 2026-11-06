@@ -145,6 +145,8 @@ class WalkForwardEngine:
                 best_params = params
                 best_perf = performance
 
+        if best_params is None or best_perf is None:
+            raise ValueError("parameter_grid produced no candidate performance result")
         return best_params, best_perf
 
     def _evaluate_strategy(self, data: pd.DataFrame, strategy: Any) -> dict[str, Any]:
@@ -224,7 +226,7 @@ class WalkForwardEngine:
     def _calculate_max_drawdown(self, equity: list[float]) -> float:
         """Calculate maximum drawdown."""
         peak = equity[0]
-        max_dd = 0
+        max_dd = 0.0
 
         for value in equity:
             peak = max(peak, value)

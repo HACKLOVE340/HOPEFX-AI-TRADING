@@ -17,6 +17,7 @@ import asyncio
 import contextlib
 import copy
 import logging
+import math
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -27,6 +28,9 @@ from enum import Enum
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Strong references to fire-and-forget tasks (resume, emergency stop); discarded on completion.
+_HELD_TASKS: set = set()
 
 # Rate-limit repeated "strategy decision timeout" warnings to once per 5 minutes.
 _DECISION_TIMEOUT_LOG_INTERVAL: float = 300.0
@@ -189,7 +193,9 @@ class HOPEFXBrain:
         # Component references (injected later)
         self.price_engine = None
         self.risk_manager = None
-        self.broker = None
+        # Broker implementations are injected dynamically and expose different
+        # sync/async result shapes; keep the integration seam explicit.
+        self.broker: Any | None = None
         self.strategy_manager = None
         self.notification_manager = None
 
@@ -992,25 +998,33 @@ class HOPEFXBrain:
                 symbol = signal.get("symbol")
                 size = signal.get("size", 0)
 
-                # Validate signal
-                if not all([action, symbol, size]):
-                    logger.warning("Invalid signal (missing fields): %s", signal)
-
+                # Validate the untrusted signal before passing any values to
+                # the risk manager or broker. Truthiness alone does not prove
+                # that a symbol or quantity is usable.
+                if not isinstance(action, str) or action not in ("buy", "sell", "close"):
+                    logger.warning("Unknown or missing action: %s", action)
                     return
 
-                if action not in ("buy", "sell", "close"):
-                    logger.warning("Unknown action: %s", action)
-
+                if not isinstance(symbol, str) or not symbol.strip():
+                    logger.warning("Invalid or missing symbol: %s", symbol)
                     return
 
-                if size <= 0:
+                if (
+                    isinstance(size, bool)
+                    or not isinstance(size, (int, float))
+                    or not math.isfinite(size)
+                    or size <= 0
+                ):
                     logger.warning("Invalid size: %s", size)
-
                     return
 
                 # Execute
                 if action in ("buy", "sell"):
-                    permitted, reason = self._risk_permits(symbol, size, action)
+                    if self.broker is None:
+                        logger.error("No broker is available; refusing %s signal for %s", action, symbol)
+                        return
+
+                    permitted, reason = self._risk_permits(symbol, float(size), action)
                     if not permitted:
                         logger.error(
                             "Brain: risk gate refused %s %s %s — %s. No order placed.",
@@ -1050,6 +1064,9 @@ class HOPEFXBrain:
                 elif action == "close":
                     position_id = signal.get("position_id")
                     if position_id:
+                        if self.broker is None:
+                            logger.error("No broker is available; refusing to close position %s", position_id)
+                            return
                         success = await asyncio.wait_for(self.broker.close_position(position_id), timeout=10.0)
                         if success:
                             logger.info("Closed position %s", position_id)
@@ -1123,7 +1140,8 @@ class HOPEFXBrain:
             await self._safe_notify("info", "Trading resumed", {})
 
         _t = asyncio.create_task(_resume())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     def emergency_stop(self):
         """Manual emergency stop — sets flag synchronously, schedules cleanup async."""
@@ -1131,7 +1149,8 @@ class HOPEFXBrain:
         self._emergency_stop = True
         with contextlib.suppress(RuntimeError):
             _t = asyncio.create_task(self._execute_emergency_stop())
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+            _t.add_done_callback(_HELD_TASKS.discard)
 
     async def shutdown(self):
         """Graceful shutdown"""

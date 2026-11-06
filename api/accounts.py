@@ -142,7 +142,7 @@ def _account_key(owner_id: str, account_id: str) -> str:
 # ── DB-backed sub_accounts helpers ───────────────────────────────────────────
 
 
-def _db_session():
+def _db_session() -> Any | None:
     """Return a synchronous DB session or None."""
     try:
         from database.connection import SessionLocal

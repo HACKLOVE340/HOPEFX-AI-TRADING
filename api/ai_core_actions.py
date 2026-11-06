@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import json
 import os
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -19,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from ai.core import review_store
 from ai.departments import build_tool_bus
+from ai.tools.bus import ToolDenied
 from ai.gateway.adapters import build_providers
 from ai.gateway.client import BudgetExceeded, GatewayClient, ModelRequest, NoProviderAvailable
 from ai.guardrails.output import GuardrailViolation
@@ -199,23 +201,138 @@ async def decide_review_task(
     return {**result, "decision_record": entry.to_dict()}
 
 
+@router.get("/tools")
+async def list_safe_tools(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """What this surface may run, and — for everything else — why not (F-76).
+
+    Before this, the only way to learn the boundary was to be refused by it: the
+    allowlist was a private constant and a tool the registry denied came back as
+    a ``200`` with the exception's class name in it. The catalog states the
+    boundary up front, including the case where the allowlist and the deployed
+    bus **disagree** — a tool that is offered here and registered nowhere is a
+    configuration fault, and reporting it as an ordinary refusal is how it stays
+    unnoticed.
+    """
+    from ai.departments import all_actions, implemented_actions
+
+    implemented = {action.name for action in implemented_actions()}
+    declared = {action.name: action for action in all_actions()}
+    # `build_tool_bus` registers exactly `implemented_actions()`, so the catalog
+    # can answer "is it registered?" from that same table without building a bus
+    # to introspect. One source, no private attribute.
+
+    offered: list[dict[str, Any]] = []
+    disagreements: list[dict[str, Any]] = []
+    for name in sorted(_SAFE_TOOLS):
+        action = declared.get(name)
+        registered = name in implemented
+        entry: dict[str, Any] = {
+            "tool": name,
+            "registered_in_bus": registered,
+            "declared": action is not None,
+            "risk": getattr(getattr(action, "risk", None), "value", None) if action else None,
+            "summary": getattr(action, "summary", "") if action else "",
+            "requires_approval": bool(getattr(action, "requires_approval", False)) if action else False,
+            "callable_now": registered,
+            "reason": None
+            if registered
+            else (
+                "offered by the read-only allowlist but implemented nowhere on the bus; this is a "
+                "configuration disagreement, not a permission decision"
+            ),
+        }
+        offered.append(entry)
+        if not registered:
+            disagreements.append({"tool": name, "kind": "allowlisted_but_not_implemented"})
+
+    withheld: list[dict[str, Any]] = []
+    for name in sorted(set(declared) - _SAFE_TOOLS):
+        action = declared[name]
+        risk = getattr(action.risk, "value", str(action.risk))
+        withheld.append(
+            {
+                "tool": name,
+                "risk": risk,
+                "requires_approval": bool(action.requires_approval),
+                "offered_here": False,
+                "reason": (
+                    "not in the read-only AI Core allowlist; invoking it needs a durable human approval "
+                    "bound to the exact invocation, which this surface does not collect"
+                    if action.requires_approval or risk in {"live_trading", "irreversible"}
+                    else "not in the read-only AI Core allowlist for this surface"
+                ),
+            }
+        )
+
+    return {
+        "offered": offered,
+        "offered_count": len(offered),
+        "withheld": withheld,
+        "withheld_count": len(withheld),
+        "disagreements": disagreements,
+        "boundary": "read-only ToolBus; every call runs with no caller-supplied arguments",
+        "live_mode": False,
+        "note": (
+            "A tool listed as withheld is not a tool this deployment lacks — it is one this surface "
+            "will not run without an approval nobody here can grant."
+        ),
+        "checked_at": datetime.now(UTC).isoformat(),
+    }
+
+
 @router.post("/tools/{tool_name}")
 async def execute_safe_tool(tool_name: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    """Invoke one fixed, read-only ToolBus action with no caller arguments."""
+    """Invoke one fixed, read-only ToolBus action with no caller arguments.
+
+    A refusal is reported as a refusal (F-76). This route used to catch every
+    exception and return ``200`` with ``allowed: false`` and the exception's
+    *class name* in ``reason_codes`` — so a denied call looked like a successful
+    call that happened to say no, and the registry's actual reason codes
+    (``tool_disabled``, ``human_approval_required``, ``tool_not_registered``)
+    were replaced by the word ``ToolDenied`` on the way out.
+    """
     if tool_name not in _SAFE_TOOLS:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Tool is not in the read-only AI Core allowlist."
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "tool": tool_name,
+                "gate": "read_only_allowlist",
+                "reason_codes": ["not_in_read_only_allowlist"],
+                "boundary": "read-only ToolBus",
+                "note": "GET /api/ai-core/tools lists what this surface may run",
+            },
         )
     bus = build_tool_bus(live_mode=False)
     try:
         result = bus.invoke(tool_name, operator=user.sub, allowed_actions={tool_name}, approved=False)
+    except ToolDenied as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "tool": tool_name,
+                "gate": "tool_permission_registry",
+                "reason_codes": list(exc.reason_codes) or ["denied_without_a_reason_code"],
+                "boundary": "read-only ToolBus",
+                "note": "the tool was not run; nothing executed on the caller's behalf",
+            },
+        ) from exc
     except Exception as exc:
-        return {
-            "tool": tool_name,
-            "allowed": False,
-            "reason_codes": [type(exc).__name__],
-            "boundary": "read-only ToolBus",
-        }
+        # Not a denial: this tool is offered by the allowlist and the deployed bus
+        # cannot run it. A configuration fault reported as an ordinary refusal is
+        # how it stays unnoticed, so it gets its own gate and status.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "tool": tool_name,
+                "gate": "tool_not_invokable",
+                "reason_codes": [type(exc).__name__],
+                "boundary": "read-only ToolBus",
+                "remedy": (
+                    "this tool is in the read-only allowlist but the assembled bus could not run it; "
+                    "GET /api/ai-core/tools reports which allowlisted tools are registered"
+                ),
+            },
+        ) from exc
     return {
         "tool": result.tool,
         "allowed": result.allowed,
@@ -239,3 +356,65 @@ async def presence_capabilities(user: TokenPayload = Depends(_admin)) -> dict[st
         "avatar": {"forms": ["neutral", "robot", "human"], "local_assets_only": True, "biometric_likeness": False},
         "boundary": "presentation only; no background action",
     }
+
+
+# ── Widget workspace layout ────────────────────────────────────────────────────
+# One deployment-wide arrangement of read-only widgets. The AI Core is
+# superadmin-only (docs/ai/AI_HUB_DECISIONS.md D5), so the layout is too. The
+# layout is persisted through the same configuration store as the review tasks.
+
+_SUPERADMIN_ROLE = "superadmin"
+
+
+def _superadmin(user: TokenPayload = Depends(require_role(_SUPERADMIN_ROLE))) -> TokenPayload:
+    return user
+
+
+class WidgetLayoutBody(BaseModel):
+    layout: list[str] = Field(max_length=16)
+    sizes: dict[str, int] | None = None
+
+
+@router.get("/widget-layout")
+async def get_widget_layout(_: TokenPayload = Depends(_superadmin)) -> dict[str, Any]:
+    from ai.core import widget_layout as layouts
+    from api.db_store import db_get
+
+    stored = db_get(layouts.LAYOUT_KEY)
+    layout, spans, source = layouts.read_stored(stored)
+    note = None
+    if source == "default":
+        note = (
+            "No saved layout was found. A database error also reads as not found, "
+            "so this is the default, not a confirmed empty store."
+        )
+    elif source == "invalid":
+        note = "The saved layout no longer passes validation, so the default is shown. Save a layout to replace it."
+    return {
+        "layout": layout,
+        "sizes": spans,
+        "source": source,
+        "note": note,
+        "catalogue": list(layouts.WIDGET_IDS),
+        "default": list(layouts.DEFAULT_LAYOUT),
+        "max_widgets": layouts.MAX_WIDGETS,
+    }
+
+
+@router.put("/widget-layout")
+async def put_widget_layout(body: WidgetLayoutBody, user: TokenPayload = Depends(_superadmin)) -> dict[str, Any]:
+    from ai.core import widget_layout as layouts
+    from api.db_store import db_set
+
+    try:
+        layout = layouts.validate(body.layout)
+        spans = layouts.validate_sizes(body.sizes, layout)
+    except layouts.LayoutError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+    saved = db_set(layouts.LAYOUT_KEY, {"layout": layout, "sizes": spans}, changed_by=user.sub)
+    if not saved:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The layout was not saved: the database is unavailable. Your edits are still on this page.",
+        )
+    return {"layout": layout, "sizes": spans, "saved": True, "source": "saved"}

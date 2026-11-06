@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "dataset_path": "data/approved_sources/ohlcv/XAUUSD_D1_training.csv",
+  "dataset_sha256": "53e311668bc9806d7a5a5bf2981adf4822f5272f59810285b01a7b2967c173cb",
+  "source_columns": [
+    "timestamp_utc",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume"
+  ],
+  "rows": 8191,
+  "first_timestamp_utc": "1999-06-03T00:00:00Z",
+  "last_timestamp_utc": "2026-10-30T00:00:00Z",
+  "flat_rows": 0,
+  "flat_rate": 0.0,
+  "month_mean_matches": 0,
+  "month_mean_match_rate": 0.0,
+  "instrument": "XAUUSD spot \u2014 vendor provenance must be supplied separately",
+  "timeframe": "D1",
+  "target_horizon_bars": 5,
+  "validation_status": "passed",
+  "validated_at_utc": "2026-11-02T10:31:19.980063+00:00",
+  "errors": []
+}

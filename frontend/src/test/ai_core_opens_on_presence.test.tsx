@@ -1,15 +1,13 @@
 /**
- * What the AI Core page opens on — decision D2, revised.
+ * What the AI Core page opens on — Super Admin Presence startup.
  *
  * The owner's instruction was to use the existing page rather than build a
  * second AI screen beside it. So the presence is a tab here, and it is the tab
  * that opens first when the flag is on.
  *
- * A comment in `AICore.tsx` previously said promoting a different tab "changes
- * what this page IS" and was the owner's call. It was, and it has been made.
- * This file is that decision written down where a future change will trip over
- * it — including the half of it that matters more: **with the flag off, nothing
- * moved.**
+ * The AI Core Presence is now the Super Admin's first view regardless of the
+ * deployment feature flag. This file protects the startup contract while the
+ * remaining observability and governance tabs stay available.
  */
 
 import { describe, it, expect, afterEach } from 'vitest';
@@ -60,19 +58,17 @@ afterEach(() => {
   (globalThis as any).__vitest_resetModules?.();
 });
 
-describe('with the flag off — the behaviour everyone already has', () => {
-  it('still opens on the status board', async () => {
+describe('Super Admin startup', () => {
+  it('opens on the AI Core Presence command room', async () => {
     delete (import.meta.env as Record<string, unknown>).VITE_HUB_ENABLED;
     await renderCore();
-    expect(await screen.findByText(/Control plane at a glance/i)).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Presence' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('still offers the presence as a tab you can reach', async () => {
-    // Available, not imposed — §2: capabilities are summonable, and the default
-    // stays clean rather than being replaced without consent.
+  it('keeps the rest of the AI Core tabs reachable', async () => {
     delete (import.meta.env as Record<string, unknown>).VITE_HUB_ENABLED;
     await renderCore();
-    expect(screen.getByRole('tab', { name: 'Presence' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeTruthy();
   });
 });
 

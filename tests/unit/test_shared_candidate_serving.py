@@ -483,3 +483,22 @@ def test_candidate_helpers_observation_bounds_and_prediction_fail_closed(tmp_pat
     adapter._activation = activation
     with pytest.raises(ArtifactIntegrityError, match="changed after approval"):
         adapter.predict_observation(np.zeros(38, dtype=np.float32))
+
+
+def test_candidate_with_missing_source_manifest_id_is_rejected(tmp_path: Path) -> None:
+    store, _source, candidate, _artifact, adapter = _fixture(tmp_path)
+    candidate_core = {key: value for key, value in candidate.items() if key != "manifest_id"}
+    candidate_core["source_manifest_id"] = None
+    manifest_id = _digest(candidate_core)
+    invalid_candidate = {**candidate_core, "manifest_id": manifest_id}
+    store.records[manifest_id] = {
+        "manifest_id": manifest_id,
+        "tenant_id": store.tenant_id,
+        "manifest_type": "shared_rl_candidate",
+        "source_manifest_id": None,
+        "manifest_sha256": manifest_id,
+        "manifest": invalid_candidate,
+    }
+
+    with pytest.raises(ManifestValidationError, match="source manifest ID is missing"):
+        adapter._validate_candidate(manifest_id)

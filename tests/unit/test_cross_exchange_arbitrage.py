@@ -86,7 +86,7 @@ def _real_connector(name, bid, ask, **kw):
             return await stub.get_balance(asset)
 
     impl = _Impl(name, None, kw.get("latency", 10.0), {"taker": Decimal(kw.get("taker", "0.001"))})
-    impl.orders = stub.orders  # type: ignore[attr-defined]
+    impl.orders = stub.orders
     return impl
 
 
@@ -98,7 +98,7 @@ def test_the_connector_base_class_cannot_be_instantiated():
     from core.arbitrage.cross_exchange import ExchangeConnector
 
     with pytest.raises(TypeError):
-        ExchangeConnector("x", None, 1.0, {})  # type: ignore[abstract]
+        ExchangeConnector("x", None, 1.0, {})
 
 
 async def test_a_connector_starts_disconnected_and_connects():
@@ -380,7 +380,7 @@ async def test_the_run_loop_survives_a_detector_error():
     async def _boom():
         raise RuntimeError("price feed down")
 
-    e.detector.update_prices = _boom  # type: ignore[method-assign]
+    e.detector.update_prices = _boom
 
     task = asyncio.create_task(e.run(symbols=["XAUUSD"]))
     await asyncio.sleep(0.05)

@@ -234,7 +234,7 @@ def sql_backed():
     DepartmentMemoryEntry.__table__.create(engine)
     factory = sessionmaker(bind=engine)
     store.set_backend(SqlMemoryBackend(factory))
-    assert Base  # the model is registered on the shared metadata
+    assert DepartmentMemoryEntry.__tablename__ in Base.metadata.tables
     yield
     store.set_backend(None)
     engine.dispose()

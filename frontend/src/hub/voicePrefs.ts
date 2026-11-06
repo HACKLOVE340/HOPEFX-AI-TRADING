@@ -83,3 +83,40 @@ export function describePreferences(prefs: VoicePreferences): string {
     `intelligible: rate ${prefs.rate}, pitch ${prefs.pitch}.`
   );
 }
+
+/** The key the operator's speech settings are stored under. */
+export const VOICE_PREFS_KEY = 'hopefx.voicePreferences';
+
+/**
+ * The operator's saved preferences, bounded. Anything unreadable is the
+ * default, never a guess: a corrupt entry must not make the next alert silent
+ * or shrill. Storage can be unavailable (private mode, quota), and then the
+ * default is the honest answer.
+ */
+export function readVoicePreferences(): VoicePreferences {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(VOICE_PREFS_KEY);
+    if (!raw) return clampPreferences({});
+    const parsed = JSON.parse(raw) as { rate?: unknown; pitch?: unknown; voice?: unknown };
+    return clampPreferences({
+      rate: typeof parsed.rate === 'number' ? parsed.rate : undefined,
+      pitch: typeof parsed.pitch === 'number' ? parsed.pitch : undefined,
+      voice: typeof parsed.voice === 'string' ? parsed.voice : undefined,
+    });
+  } catch {
+    return clampPreferences({});
+  }
+}
+
+/** Saves the preferences as they were clamped, so what is read back is what was used. */
+export function writeVoicePreferences(input: { rate?: number; pitch?: number; voice?: string }): VoicePreferences {
+  const prefs = clampPreferences(input);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify({ rate: prefs.rate, pitch: prefs.pitch, voice: prefs.voice }));
+    }
+  } catch {
+    // Not stored; the caller still receives the clamped values it asked for.
+  }
+  return prefs;
+}
