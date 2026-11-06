@@ -1,5 +1,5 @@
 timestamp_utc,symbol,source,source_symbol,timeframe,open,high,low,close,volume,target_1_bar,target_5_bar,target_status
-2026-10-31T00:00:00Z,BTC/USD,Coinbase Exchange,BTC-USD,,77180.42,77645.12,76954.57,77423.98,2434.22274337,,,targets-not-yet-accrued
-2026-11-01T00:00:00Z,BTC/USD,Coinbase Exchange,BTC-USD,,77423.98,78298.82,77370,78230.55,3035.64400621,,,targets-not-yet-accrued
-2026-10-31T00:00:00Z,ETH/USD,Coinbase Exchange,ETH-USD,,2241.13,2265,2233.08,2252.66,39420.0708162,,,targets-not-yet-accrued
-2026-11-01T00:00:00Z,ETH/USD,Coinbase Exchange,ETH-USD,,2252.22,2275.51,2245.34,2272.23,37157.3994583,,,targets-not-yet-accrued
+2026-10-31T00:00:00Z,BTC/USD,Coinbase Exchange,BTC-USD,D1,77180.42,77645.12,76954.57,77423.98,2434.22274337,0.010417573470131695,,targets-not-yet-accrued
+2026-10-31T00:00:00Z,ETH/USD,Coinbase Exchange,ETH-USD,D1,2241.13,2265.0,2233.08,2252.66,39420.07081616,0.008884567227002788,,targets-not-yet-accrued
+2026-11-01T00:00:00Z,BTC/USD,Coinbase Exchange,BTC-USD,D1,77423.98,78298.82,77370.0,78230.55,3035.64400621,,,targets-not-yet-accrued
+2026-11-01T00:00:00Z,ETH/USD,Coinbase Exchange,ETH-USD,D1,2252.22,2275.51,2245.34,2272.23,37157.3994583,,,targets-not-yet-accrued

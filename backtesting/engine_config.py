@@ -48,6 +48,7 @@ except ImportError:
     SCIPY_AVAILABLE = False
 
 from backtesting.strategy_adapter import StrategyAdapterError
+from backtesting.source_execution_costs import SourceExecutionCostBook, SourceCost
 from backtesting.transaction_costs import OvernightSwapModel, TransactionCostModel, get_swap_model, get_tc_model
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,11 @@ class BacktestConfig:
     # Scale every material execution cost consistently for stress testing.
     # 1.0 = baseline, 2.0/3.0 = doubled/tripled commission, slippage, and financing.
     cost_multiplier: float = 1.0
+    # Optional source-specific cost profile. When set, the simulator uses the
+    # checked-in source profile for spread, explicit fee, slippage, lot size,
+    # and financing instead of the legacy ticker defaults.
+    execution_cost_source: str | None = None
+    execution_cost_profile_path: str | None = None
 
     def __post_init__(self) -> None:
         if self.cost_multiplier <= 0 or not np.isfinite(self.cost_multiplier):
@@ -289,6 +295,9 @@ class SimulatedBroker:
         self.equity_curve: list[dict] = []
         self.current_time: datetime | None = None
         self.total_overnight_cost: float = 0.0
+        self._cost_book: SourceExecutionCostBook | None = None
+        if getattr(config, "execution_cost_source", None):
+            self._cost_book = SourceExecutionCostBook(getattr(config, "execution_cost_profile_path", None))
 
         use_unified = getattr(config, "use_unified_costs", True)
         bars_per_day = float(getattr(config, "bars_per_day", 24.0))
@@ -308,6 +317,11 @@ class SimulatedBroker:
         self._bars_per_day = bars_per_day
         self._ticker = ticker
 
+    def _source_cost(self, symbol: str) -> SourceCost | None:
+        if self._cost_book is None:
+            return None
+        return self._cost_book.get(self.config.execution_cost_source, symbol)
+
     def update_time(self, timestamp: datetime):
         """Update current simulation time and apply overnight financing."""
         self.current_time = timestamp
@@ -326,7 +340,16 @@ class SimulatedBroker:
                 side = str(pos.get("side", "long"))
                 ticker = symbol if symbol else self._ticker
 
-                if self._use_unified:
+                source_cost = self._source_cost(symbol)
+                if source_cost is not None:
+                    lots = abs(qty) / source_cost.lot_size_units
+                    cost_per_bar = source_cost.financing_charge_usd(
+                        lots=lots,
+                        side=side,
+                        weekday=weekday,
+                        cost_multiplier=self.config.cost_multiplier,
+                    ) / max(self._bars_per_day, 1.0)
+                elif self._use_unified:
                     # OvernightSwapModel: USD per standard lot per night.
                     # Distribute evenly across bars_per_day bars so the total
                     # per calendar day equals exactly one nightly charge.
@@ -381,11 +404,14 @@ class SimulatedBroker:
         if not np.isfinite(current_price) or current_price <= 0:
             return {"success": False, "error": "Price must be finite and positive"}
 
-        slippage = self._calculate_slippage(current_price, bar_high, bar_low)
+        slippage = self._calculate_slippage(current_price, bar_high, bar_low, symbol=symbol)
         fill_price = current_price * (1 + slippage) if side == "buy" else current_price * (1 - slippage)
         notional = quantity * fill_price
 
-        if self._use_unified:
+        source_cost = self._source_cost(symbol)
+        if source_cost is not None:
+            commission = notional * source_cost.fee_fraction(self.config.cost_multiplier)
+        elif self._use_unified:
             rt_frac = self._tc.round_trip_cost_frac(self._ticker)
             commission = notional * rt_frac / 2.0 * self.config.cost_multiplier
         else:
@@ -496,6 +522,7 @@ class SimulatedBroker:
         adv: float = 0.0,
         quantity: float = 1.0,
         side: str = "BUY",
+        symbol: str | None = None,
     ) -> float:
         """
         Calculate execution slippage as a fraction of price.
@@ -510,6 +537,9 @@ class SimulatedBroker:
         Gold (XAU/USD) pip convention: 1 pip = $0.10 (i.e. 0.1 USD per oz).
         A 3-pip spread at $2000/oz = $0.30 = 0.015% — realistic for OANDA practice.
         """
+        source_cost = self._source_cost(symbol or self._ticker)
+        if source_cost is not None:
+            return source_cost.adverse_fill_fraction(self.config.cost_multiplier)
         if self.config.slippage_model == "none":
             return 0.0
 

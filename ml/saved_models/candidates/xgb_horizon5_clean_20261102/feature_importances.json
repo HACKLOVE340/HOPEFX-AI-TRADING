@@ -1,0 +1,22 @@
+{
+  "cal_month": 0.017559,
+  "cal_month_cos": 0.018178,
+  "cal_month_sin": 0.014873,
+  "cal_quarter": 0.012436,
+  "dist_ma_10": 0.012021,
+  "dist_ma_20": 0.017238,
+  "dist_ma_200": 0.017612,
+  "efficiency_20": 0.013741,
+  "inst_cum_delta_20": 0.021152,
+  "inst_cum_delta_50": 0.013211,
+  "inst_dist_val": 0.013022,
+  "inst_va_position": 0.014194,
+  "inst_va_width": 0.011759,
+  "mom_5_sign": 0.014048,
+  "mom_accel_10_60": 0.013423,
+  "of_cum_delta_20": 0.012057,
+  "regime_momentum": 0.017739,
+  "ri_macd_signal": 0.014474,
+  "ri_tenkan_kijun_diff": 0.024131,
+  "ri_vol_adj_mom": 0.020262
+}
