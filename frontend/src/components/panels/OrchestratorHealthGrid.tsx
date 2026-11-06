@@ -84,7 +84,7 @@ export function multiSymbolState(state: MultiSymbolState | undefined): {
 const MULTI_TONE_COLOR: Record<MultiSymbolTone, string> = {
   live: 'var(--gain)',
   stale: 'var(--warn)',
-  waiting: '#64748b',
+  waiting: 'var(--text-muted)',
   unpriced: 'var(--loss)',
 };
 
