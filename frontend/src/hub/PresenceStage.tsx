@@ -1026,6 +1026,17 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             alignContent: anchor === 'top_left' ? 'start' : anchor === 'bottom_right' ? 'end' : 'center',
             gap: 'var(--space-14)',
             minWidth: 0,
+            // In the artwork composition this column holds only display-only
+            // overlays (the recent-conversation hull, the explainer) — and on
+            // a touch viewport their boxes sit exactly over the artwork's
+            // summon band: measured at 390x844, first the conversation hull
+            // and then the explainer's hull intercepted every tap, so a phone
+            // operator could not open the workspace from the artwork at all.
+            // Neither offers touch anything (the hover titles do not exist
+            // there), so the whole column passes the pointer through; the 3D
+            // presence is not rendered in this composition, and desktop hover
+            // is untouched.
+            pointerEvents: referenceArtwork && width < 768 ? 'none' : undefined,
           }}
         >
           {!referenceArtwork && !commandCenterShown && (threeDReady ? (
@@ -1062,14 +1073,6 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 borderRadius: 10,
                 backdropFilter: 'blur(8px)',
                 WebkitBackdropFilter: 'blur(8px)',
-                // On a touch viewport the transcript is display-only — the
-                // hover title it offers on desktop does not exist there — and
-                // it sits exactly over the artwork's summon band: measured at
-                // 390x844, its hull intercepted every tap on the summon
-                // hotspot, so a phone operator could not open the workspace
-                // from the artwork at all. Display-only means the pointer
-                // passes through; desktop hover keeps working untouched.
-                pointerEvents: width < 768 ? 'none' : undefined,
               }}
             >
               {lastFew.map((line, i) => (

@@ -75,6 +75,19 @@ export const ASK_DOCK_LANE = 'hub-ask-dock';
  */
 export const AI_TASKS_LANE = 'ai-tasks-pill';
 
+/**
+ * The mobile nav's lane.
+ *
+ * Under 720px the artwork's `.ppic-mobile-nav` is the phone operator's
+ * primary navigation (Presence, Model Route, Agents, Risk, Market, Summon),
+ * and it sits directly above the bottom-edge strip the floaters climb to —
+ * measured at 390x844 with the dock open, the pill, the launcher and the
+ * ⌘K hint each parked partially on top of its buttons. The nav claims its
+ * measured box while it renders (display:none on desktop publishes nothing)
+ * and releases on every resize, so a fold or rotation re-decides the stack.
+ */
+export const MOBILE_NAV_LANE = 'ppic-mobile-nav';
+
 /** The clearance a control keeps between itself and a lane it avoids, in px. */
 
 /**

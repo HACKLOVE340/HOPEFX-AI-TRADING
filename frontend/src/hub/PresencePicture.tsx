@@ -24,11 +24,12 @@
  * Reduced motion stops every animation. The picture and its controls remain.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Presence, PresenceChannels, PresenceState } from './presence';
 import { usePresenceLife } from './usePresenceLife';
 import { usePresenceDemo } from './presenceDemo';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
+import { MOBILE_NAV_LANE, releaseLane, reserveLane } from './floatingLanes';
 import './PresencePicture.css';
 
 const SRC = '/hub/ai-core-presence.webp';
@@ -145,6 +146,33 @@ export function PresencePicture({ presence, channels, onOpen, aiBudget = null, o
     ? `AI budget: $${aiBudget.headroomUsd.toFixed(2)} left of $${aiBudget.ceilingUsd.toFixed(2)} this month`
     : null;
 
+  // The mobile nav is the phone operator's primary navigation, and it sits
+  // directly above the strip the bottom-edge floaters climb to: measured at
+  // 390x844 with the dock open, the pill, the launcher and the ⌘K hint each
+  // parked partially on top of its buttons — nobody knew it was there. It
+  // claims its measured box while it renders; `display: none` on desktop
+  // measures 0x0 and publishes nothing, so the same effect covers the
+  // breakpoint and a fold or rotation re-decides the stack on resize.
+  const navRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const publish = () => {
+      const el = navRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        reserveLane(MOBILE_NAV_LANE, { x: r.x, y: r.y, width: r.width, height: r.height });
+      } else {
+        releaseLane(MOBILE_NAV_LANE);
+      }
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    return () => {
+      window.removeEventListener('resize', publish);
+      releaseLane(MOBILE_NAV_LANE);
+    };
+  }, []);
+
   return (
     <figure
       className="ppic"
@@ -258,7 +286,7 @@ export function PresencePicture({ presence, channels, onOpen, aiBudget = null, o
           />
         )}
       </div>
-      <nav className="ppic-mobile-nav" aria-label="AI Core destinations on mobile">
+      <nav ref={navRef} className="ppic-mobile-nav" aria-label="AI Core destinations on mobile">
         {PANELS.map((destination) => (
           <button
             key={`mobile-${destination.id}`}

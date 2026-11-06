@@ -37,6 +37,7 @@ import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { PresenceStage } from '../hub/PresenceStage';
 import { CommandPalette } from '../components/CommandPalette';
 import { AiTaskPanel, PILL_MEASURED } from '../hub/AiTaskPanel';
+import { PresencePicture } from '../hub/PresencePicture';
 import { summonPresence } from '../hub/presenceSummons';
 import { useStore } from '../store';
 
@@ -267,6 +268,7 @@ describe('the panel is placed by what it measures, not what it guessed', () => {
    that can dodge, avoids.
    ──────────────────────────────────────────────────────────────────────────── */
 const DOCK_STRIP = { x: 0, y: 925, width: 1440, height: 75 };
+const noopFn = () => {};
 
 describe('the ask dock claims its strip, and the corner floaters yield', () => {
   it('lifts the smallest distance that clears a lane, and none when clear', () => {
@@ -496,5 +498,63 @@ describe('the Platform tasks pill joins the registry', () => {
     const pillBottom = Number.parseInt(section.style.bottom, 10);
     const pillLaneY = VIEWPORT.height - pillBottom - PILL_RECT.height;
     expect(Number.parseInt(hint.style.bottom, 10)).toBe(VIEWPORT.height - pillLaneY + LANE_GAP_PX);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+   The mobile nav claims its box.
+
+   Measured at 390x844 with the dock open: the nav grid — the phone
+   operator's primary navigation — runs y 452-590, and the pill, the
+   launcher and the ⌘K hint each parked partially on top of its buttons.
+   Nobody claimed the nav, so nobody dodged it. Its claim publishes only
+   while the grid renders (display:none on desktop measures 0x0), so the
+   breakpoint and a fold or rotation re-decide the stack on every resize.
+   ──────────────────────────────────────────────────────────────────────────── */
+const NAV_BOX = { x: 0, y: 452, width: 390, height: 138 };
+
+function installNavBoxes() {
+  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    // Mirrors the CSS: .ppic-mobile-nav is display:none above 720px, so a
+    // hidden nav measures 0x0 and must publish nothing.
+    if (this.tagName === 'NAV' && window.innerWidth <= 720) {
+      return { ...NAV_BOX, top: NAV_BOX.y, left: NAV_BOX.x, right: NAV_BOX.x + NAV_BOX.width, bottom: NAV_BOX.y + NAV_BOX.height, toJSON: () => ({}) } as DOMRect;
+    }
+    return { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
+  });
+}
+
+describe('the mobile nav joins the registry', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('claims its box on a phone viewport', () => {
+    window.innerWidth = 390;
+    window.innerHeight = 844;
+    installNavBoxes();
+    render(<PresencePicture presence={{ state: 'idle' } as never} onOpen={noopFn} onSummon={noopFn} />);
+    expect(readLanes()).toContainEqual(NAV_BOX);
+  });
+
+  it('publishes nothing while the nav is display:none on desktop', () => {
+    window.innerWidth = 1440;
+    window.innerHeight = 1000;
+    installNavBoxes();
+    render(<PresencePicture presence={{ state: 'idle' } as never} onOpen={noopFn} onSummon={noopFn} />);
+    expect(readLanes()).not.toContainEqual(NAV_BOX);
+  });
+
+  it('releases on resize, so a fold or rotation re-decides the stack', () => {
+    window.innerWidth = 390;
+    window.innerHeight = 844;
+    installNavBoxes();
+    const { unmount } = render(<PresencePicture presence={{ state: 'idle' } as never} onOpen={noopFn} onSummon={noopFn} />);
+    expect(readLanes()).toContainEqual(NAV_BOX);
+
+    window.innerWidth = 1440;
+    window.dispatchEvent(new Event('resize'));
+    expect(readLanes()).not.toContainEqual(NAV_BOX);
+    unmount();
   });
 });

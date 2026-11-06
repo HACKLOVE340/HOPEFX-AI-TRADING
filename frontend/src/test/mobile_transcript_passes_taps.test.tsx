@@ -1,5 +1,5 @@
 /**
- * The recent-conversation hull must not swallow the artwork's taps on touch.
+ * The artwork overlay column must not swallow the artwork's taps on touch.
  *
  * Found by driving the hub at 390x844: the "Recent conversation" hull sits
  * exactly over the artwork's summon band, and its hull intercepted every
@@ -40,6 +40,7 @@ function renderStage() {
       onToggleMute={noop}
       onCloseSurface={noop}
       onPinSurface={noop}
+      onOpenPath={noop}
       onExit={noop}
     />,
   );
@@ -47,18 +48,24 @@ function renderStage() {
 
 const hull = () => screen.getByRole('list', { name: /recent conversation/i });
 
-describe('the recent-conversation hull on a touch viewport', () => {
+/* The rule lives on the overlay column that hosts the hull and the explainer:
+   in the artwork composition that column is display-only end to end, and a
+   transparent div still hit-tests across its whole box — fixing the children
+   alone left the wrapper intercepting. */
+describe('the artwork overlay column on a touch viewport', () => {
   it('lets taps pass through at phone width', () => {
     window.innerWidth = 390;
     window.dispatchEvent(new Event('resize'));
     renderStage();
-    expect(hull().style.pointerEvents).toBe('none');
+    expect(hull().parentElement!.style.pointerEvents).toBe('none');
+    // The hull itself carries no override — inheritance does the work.
+    expect(hull().style.pointerEvents).toBe('');
   });
 
   it('keeps desktop hover behaviour untouched', () => {
     window.innerWidth = 1440;
     window.dispatchEvent(new Event('resize'));
     renderStage();
-    expect(hull().style.pointerEvents).toBe('');
+    expect(hull().parentElement!.style.pointerEvents).toBe('');
   });
 });
