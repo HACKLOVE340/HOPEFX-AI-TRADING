@@ -47,6 +47,7 @@ import type { SceneGraph } from './sceneGraph';
 import type { Presence, PresenceChannels } from './presence';
 import type { Surface } from './workspace';
 import { place, type LayoutName } from './layout';
+import { ASK_DOCK_LANE, releaseLane, reserveLane } from './floatingLanes';
 import { positionOf, type Layer, type Position } from './spatial';
 import { selectRenderer, singleProjection, type Projection, type Representation } from './projection';
 import { SurfaceView } from './SurfaceView';
@@ -327,6 +328,45 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   // The approved composition owns the idle plane, including the space the
   // reference artwork used to take: two idles at once is not a composition.
   const commandCenterShown = composition === 'command_center' && !hasSurfaces;
+  // The ask bar renders whenever the artwork owns the plane and the operator
+  // has summoned it, or whenever the surfaces view owns the plane at all.
+  const askDockOpen = !referenceArtwork || summonOpen;
+  const askFormRef = useRef<HTMLFormElement | null>(null);
+
+  // The dock claims the strip it occupies, so the persistent floating
+  // controls — the support launcher, the ⌘K hint — yield instead of landing
+  // on it. Measured in Chromium at 1440x781 before this claim existed: the
+  // launcher parked at its default bottom of 20 covered 58 of the Screen
+  // button's 92 pixels (its z-index of 1200 took the clicks), and the ⌘K
+  // hint covered the Ask label and the first 70px of the input. A strip
+  // cannot dodge, so it claims; everything that can dodge, avoids — the same
+  // registry the presence panel already reads its avoid-list from.
+  useEffect(() => {
+    if (!askDockOpen) {
+      releaseLane(ASK_DOCK_LANE);
+      return;
+    }
+    const el = askFormRef.current;
+    if (!el) return;
+    const publish = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        reserveLane(ASK_DOCK_LANE, { x: r.x, y: r.y, width: r.width, height: r.height });
+      }
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    // The strip's height changes when a status line wraps into it; jsdom
+    // suites without a stub have no ResizeObserver, and the mount publish
+    // already covers them.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', publish);
+      releaseLane(ASK_DOCK_LANE);
+    };
+  }, [askDockOpen]);
 
   // Multi-display permission is requested only by an operator action. Once
   // measured, secondary surfaces render through React portals into real popup
@@ -1222,7 +1262,8 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
-      {(!referenceArtwork || summonOpen) && <form
+      {askDockOpen && <form
+        ref={askFormRef}
         onSubmit={(e) => { submit(e); if (referenceArtwork) setSummonOpen(false); }}
         onKeyDown={(e) => { if (referenceArtwork && e.key === 'Escape') setSummonOpen(false); }}
         style={{

@@ -28,10 +28,14 @@ import {
   LAUNCHER_SIZE_PX,
   SLIVER_HEIGHT_PX,
   SLIVER_WIDTH_PX,
+  liftToClearLanes,
   launcherRect,
 } from '../components/ai/AISupportWidget';
-import { clearLanes, reserveLane, readLanes } from '../hub/floatingLanes';
+import AISupportWidget from '../components/ai/AISupportWidget';
+import { ASK_DOCK_LANE, LANE_GAP_PX, clearLanes, releaseLane, reserveLane, readLanes } from '../hub/floatingLanes';
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
+import { PresenceStage } from '../hub/PresenceStage';
+import { CommandPalette } from '../components/CommandPalette';
 import { summonPresence } from '../hub/presenceSummons';
 import { useStore } from '../store';
 
@@ -245,5 +249,107 @@ describe('the panel is placed by what it measures, not what it guessed', () => {
     // the fold, which is how it shipped. Whatever the anchor, the box has to
     // end inside the window.
     expect(top + MEASURED).toBeLessThanOrEqual(window.innerHeight);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+   The ask dock joins the registry.
+
+   Measured in Chromium at 1440x781 with the hub's ask bar up: the support
+   launcher parked at its default bottom of 20 covered 58 of the Screen
+   button's 92 pixels (z 1200 took the clicks), and the ⌘K hint covered the
+   Ask label and the first 70px of the input — the start of the very sentence
+   that invites the first command. Three controls, one bottom edge, nobody
+   reading the registry the codebase already had.
+
+   The rule that holds now: a strip cannot dodge, so it claims; everything
+   that can dodge, avoids.
+   ──────────────────────────────────────────────────────────────────────────── */
+const DOCK_STRIP = { x: 0, y: 925, width: 1440, height: 75 };
+
+describe('the ask dock claims its strip, and the corner floaters yield', () => {
+  it('lifts the smallest distance that clears a lane, and none when clear', () => {
+    const own = launcherRect({ bottom: 20, docked: false }, VIEWPORT);
+    // 1000 - 925 + LANE_GAP: the launcher's bottom edge sits one gap above
+    // the strip's top — not a generous-looking round number that overshoots.
+    expect(liftToClearLanes(own, [DOCK_STRIP], VIEWPORT)).toBe(VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX);
+    // A lane on the far side of the screen — the sidebar's — never moves it.
+    expect(liftToClearLanes(own, [{ x: 0, y: 0, width: 310, height: 600 }], VIEWPORT)).toBe(0);
+    expect(liftToClearLanes(own, [], VIEWPORT)).toBe(0);
+  });
+
+  it('the launcher renders above the ask dock and settles back when it releases', () => {
+    reserveLane(ASK_DOCK_LANE, DOCK_STRIP);
+    render(<AISupportWidget />);
+    const button = screen.getByRole('button', { name: /open support chat/i });
+
+    const lifted = Number.parseInt(button.style.bottom, 10);
+    const rect = launcherRect({ bottom: lifted, docked: false }, VIEWPORT);
+    expect(rect.y).toBeGreaterThanOrEqual(DOCK_STRIP.y - LAUNCHER_SIZE_PX - LANE_GAP_PX);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(DOCK_STRIP.y);
+
+    // The operator's own placement was never written over: once the dock
+    // unmounts, the launcher returns to the default corner it started in.
+    act(() => releaseLane(ASK_DOCK_LANE));
+    expect(button.style.bottom).toBe('20px');
+  });
+
+  it('the ⌘K hint climbs above the strip and returns to its corner after', () => {
+    render(
+      <MemoryRouter>
+        <CommandPalette />
+      </MemoryRouter>,
+    );
+    const hint = screen.getByTitle('Open command palette (Cmd+K)');
+    // jsdom reports every box as 0x0; feed it the box Chromium measured at
+    // 1440x781 (x 24, 100x34), through the same call the browser makes.
+    vi.spyOn(hint, 'getBoundingClientRect').mockReturnValue({
+      x: 24, y: 723, width: 100, height: 34, top: 723, left: 24, right: 124, bottom: 757, toJSON: () => ({}),
+    } as DOMRect);
+    expect(hint.style.bottom).toBe('24px');
+
+    act(() => reserveLane(ASK_DOCK_LANE, DOCK_STRIP));
+    expect(hint.style.bottom).toBe(`${VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX}px`);
+
+    act(() => releaseLane(ASK_DOCK_LANE));
+    expect(hint.style.bottom).toBe('24px');
+  });
+
+  it('the dock claims the strip it occupies, and releases it on unmount', async () => {
+    const noop = () => {};
+    const { unmount } = render(
+      <PresenceStage
+        presence={{ state: 'idle' } as never}
+        surfaces={[]}
+        focusedId={null}
+        listening={false}
+        muted={false}
+        sttSupported
+        transcript={[]}
+        layout={'focus' as never}
+        onCommand={noop}
+        onTalk={noop}
+        onStop={noop}
+        onToggleMute={noop}
+        onCloseSurface={noop}
+        onPinSurface={noop}
+        onExit={noop}
+      />,
+    );
+    const form = document.getElementById('hub-ask')?.closest('form');
+    expect(form).not.toBeNull();
+    // jsdom reports the form as 0x0; the claim must be the strip Chromium
+    // measures — full width, the bottom 75px — so feed it through the same
+    // ResizeObserver path the browser uses.
+    Object.defineProperty(form!, 'getBoundingClientRect', {
+      value: () => ({ x: 0, y: 925, width: 1440, height: 75, top: 925, left: 0, right: 1440, bottom: 1000, toJSON: () => ({}) }),
+    });
+    await act(async () => {
+      for (const fire of observerCallbacks) fire();
+    });
+    expect(readLanes()).toContainEqual(DOCK_STRIP);
+
+    unmount();
+    expect(readLanes()).not.toContainEqual(DOCK_STRIP);
   });
 });

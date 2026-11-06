@@ -30,6 +30,8 @@ import { ArrowRight, CreditCard, Search as SearchIcon, Star, StarOff } from 'luc
 import { useStore, type UserRole } from '../store';
 import { isAdmin, isSuperAdmin } from '../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, type NavItem } from './sidebar/navConfig';
+import { LANE_GAP_PX, readLanes, subscribeLanes } from '../hub/floatingLanes';
+import type { Rect } from '../hub/spatial';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -277,6 +279,40 @@ export const CommandPalette: React.FC = () => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50);
   }, [open]);
 
+  // The ⌘K hint yields to claimed lanes. The hub's ask dock is a full-width
+  // strip across the bottom edge; measured in Chromium at 1440x781, this hint
+  // at its default bottom of 24 covered the dock's Ask label and the first
+  // 70px of the input — hiding the start of the very sentence that invites
+  // the first command. When a lane occupies the hint's corner it climbs the
+  // smallest distance that clears it, and settles back to 24 when the lane
+  // releases. Always probed from the base, so the result never depends on
+  // where the hint was the last time a lane moved.
+  const hintRef = useRef<HTMLDivElement | null>(null);
+  const [hintBottom, setHintBottom] = useState(24);
+  useEffect(() => {
+    const HINT_BASE = 24;
+    const settle = () => {
+      const el = hintRef.current;
+      if (!el) return;
+      const vh = window.innerHeight;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      let bottom = HINT_BASE;
+      const probe = { x: rect.x, width: rect.width, height: rect.height };
+      for (let pass = 0; pass < 5; pass++) {
+        const at: Rect = { ...probe, y: vh - bottom - rect.height };
+        const hit = readLanes().find((l) => l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height);
+        if (!hit) break;
+        const next = vh - hit.y + LANE_GAP_PX;
+        if (next <= bottom) break;
+        bottom = next;
+      }
+      setHintBottom(bottom);
+    };
+    settle();
+    return subscribeLanes(settle);
+  }, []);
+
   // Arrow key navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(s => Math.min(s + 1, filtered.length - 1)); }
@@ -294,10 +330,11 @@ export const CommandPalette: React.FC = () => {
       <CommandContext.Provider value={ctxValue}>
         {/* Keyboard hint in corner — only visible on desktop */}
         <div
+          ref={hintRef}
           onClick={openPalette}
           title="Open command palette (Cmd+K)"
           style={{
-            position: 'fixed', bottom: 24, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
+            position: 'fixed', bottom: hintBottom, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
             background: 'var(--surface)', border: '1px solid var(--border)',
             borderRadius: 8, padding: '6px 10px',
             display: 'flex', alignItems: 'center', gap: 'var(--space-6)',

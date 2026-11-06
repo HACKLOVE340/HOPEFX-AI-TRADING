@@ -48,6 +48,23 @@ function notify(): void {
  */
 export const SIDEBAR_LANE = 'app-sidebar';
 
+/**
+ * The ask dock's lane.
+ *
+ * The hub's ask bar is a full-width strip across the bottom edge, and the
+ * bottom edge is where every persistent floating control wants to live:
+ * measured in Chromium at 1440x781 with the dock up, the support launcher
+ * parked at its default bottom of 20 covered 58 of the Screen button's 92
+ * pixels, and the ⌘K hint covered the Ask label plus the first 70px of the
+ * input. A strip cannot dodge, so it claims; everything that can dodge,
+ * avoids. Exported for the same reason as SIDEBAR_LANE: a mismatch would
+ * silently claim a lane nobody avoids.
+ */
+export const ASK_DOCK_LANE = 'hub-ask-dock';
+
+/** The clearance a control keeps between itself and a lane it avoids, in px. */
+export const LANE_GAP_PX = 16;
+
 /** Claim a rectangle. Calling again with the same id replaces the claim. */
 export function reserveLane(id: string, rect: Rect): void {
   const held = lanes.get(id);
@@ -64,9 +81,15 @@ export function releaseLane(id: string): void {
   if (lanes.delete(id)) notify();
 }
 
-/** Every claim currently held, in claim order. */
-export function readLanes(): Rect[] {
-  return [...lanes.values()];
+/**
+ * Every claim currently held, in claim order.
+ *
+ * `excludeId` lets a control read everyone else's lanes without reading its
+ * own — the support launcher both claims a lane and avoids everyone else's,
+ * and a control that had to avoid itself could never sit still.
+ */
+export function readLanes(excludeId?: string): Rect[] {
+  return [...lanes.entries()].filter(([id]) => id !== excludeId).map(([, rect]) => rect);
 }
 
 export function subscribeLanes(listener: Listener): () => void {
