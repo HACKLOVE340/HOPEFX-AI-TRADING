@@ -78,6 +78,25 @@ not a fallback.
 supports (symbols × export timeframes, plus the chart spellings), so a picker can
 offer the truth instead of a 503.
 
+## What the client does with it
+
+The server answering truthfully is not the same as the operator being told. Each
+of these facts now has exactly one consumer in the client, and all four candle
+surfaces share it (`frontend/src/lib/chartCoverage.ts`, ADR 0043):
+
+| server fact | client consumer | what the operator sees |
+|---|---|---|
+| `/history-coverage` | `useChartCoverage()` in `Trading`, `AIChartDashboard`, `CoreChart`, `PatternDetector` | the symbols the deployment can chart (eight, not six) and the timeframes it can serve, per symbol |
+| `historical_only` + `as_of` on each bar | `provenanceOf()` / `describeProvenance()` | `HISTORICAL · ends 2026-10-30 — not a live price` beside the candles |
+| `diagnosis.reason_code` / `reason` / `hint` on `/tick` | `FeedDiagnosisBanner` in the terminal | `XAU/USD — no live tick (no_source_configured) …` instead of a grey `STALLED` |
+| `available_timeframes` / `symbols_with_history` in a 503 | the chart's own switch buttons | "Show 1d history", and which symbols do have history |
+
+Sub-hourly timeframes are marked, not removed: the exports hold no minutes, but a
+deployment with an intraday provider does, and the client can tell those apart
+only by the mark it shows. The terminal also asks for each timeframe's own depth
+(`ohlcvLimitFor`) rather than a flat 300 bars, which is why the hourly chart no
+longer shows a fortnight.
+
 ## Reading the state
 
 ```bash
