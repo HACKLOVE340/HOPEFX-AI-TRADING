@@ -20,6 +20,11 @@
 - No workflow may fabricate trade evidence, make live broker calls without an explicitly configured real evidence source, or report promotion success if registry activation did not complete.
 - The retrain workflow may not call the code-deployment workflow, update the VPS checkout, or invoke arbitrary remote shell commands. VPS activation uses a dedicated `model-promotion` environment and a restricted SSH account, pinned host identity, fixed remote command, and validated bundle ID.
 - The VPS refuses activation unless its deployed code revision supports the bundle schema and matches the revision recorded by the candidate workflow.
+- Retraining receives no VPS credentials. A separate activation job is limited to successful scheduled/full manual runs from protected `main` and verifies authenticated workflow artifact provenance.
+- Active bundles and the authoritative registry live outside the code checkout, are mounted read-only to inference services, and are committed under a host lock shared with deployments. The activation identity cannot access Docker or change application code.
+- Activation is not complete until a bounded local-only serving reload succeeds and every inference process reports the new bundle. Otherwise report staged-but-not-active and preserve/restore the prior active mapping.
+- Current retrain workflows do not produce authenticated candidate-specific realized-trade evidence or fresh P&L reconciliation; until those inputs exist, the workflow must refuse promotion. This is an external prerequisite, not a feature to simulate.
+- Candidate artifact dependencies must be fully locked and provenance-bound before model files are accepted by the serving process; unpinned training dependencies are not a trusted model supply chain.
 - No new package dependency is introduced.
 
 ---
@@ -31,12 +36,14 @@
 | `scripts/ci/model_bundle.py` (new) | Load and verify the exact configured set of approved daily sources, produce deterministic per-symbol candidate descriptors, and validate bundle completeness. |
 | `scripts/retrain_horizon5.py` | Continue to train one isolated symbol candidate; accept the approved symbol data schema and record source identity in candidate metadata without writing serving files. |
 | `scripts/ci/gate_candidate_model.py` | Retain single-candidate quality checks and expose a bundle gate that refuses incomplete or mismatched candidate/evidence sets. |
-| `ml/model_registry.py` | Add symbol-specific active lookup and all-or-nothing promotion while preserving existing `active_version()` and `promote()` behavior for existing callers. |
+| `ml/model_registry.py`, `ml/model_paths.py` | Add symbol-specific active lookup and all-or-nothing promotion while preserving existing APIs; resolve active model state from an explicitly configured persistent location outside the deployment checkout. |
 | `ml/model_eligibility.py` | Resolve and verify the model mapped to the requested instrument rather than applying a single global model to every symbol. |
 | `ml/live_inference.py`, `ml/inference_engine.py`, `ml/advanced_predictor.py`, `core/live_trading_gate.py` | Update only call sites that currently assume one global active model; keep existing refusal semantics. |
 | `.github/workflows/retrain.yml`, `.github/workflows/quarterly_retrain.yml` | Refresh approved multi-symbol daily data, train isolated candidates, run bundle gates, and report blocked versus completed promotion accurately. |
 | `scripts/activate_model_bundle.py` (new) | VPS-side fixed-purpose command: validate an immutable staged bundle ID and application revision, then invoke atomic registry promotion without accepting arbitrary commands or paths. |
 | `scripts/ci/package_model_bundle.py` (new) | Build a deterministic candidate archive and transfer manifest from the already-gated candidates; no repository write or registry mutation. |
+| `docker-compose.yml`, `deployments/` | Mount persistent active model state read-only in API/trading services; prevent workers from writing active state and make the configured registry path identical across serving processes. |
+| VPS-owned activation wrapper and local-only reload endpoint/socket | Restrict activation to fixed bundle-ID input; serialize with deploys; request and verify bounded reload without granting Docker access. |
 | `docs/runbooks/model-bundle-promotion.md` (new) | Document the dedicated SSH account, pinned host key and GitHub environment secret names, server prerequisites, replay behavior, and refusal/rollback semantics; never include secret values. |
 | `tests/unit/test_model_bundle.py` (new) | Test approved source validation, configured symbol completeness, candidate identity, and failure behavior. |
 | `tests/unit/test_model_registry_symbol_bundle.py` (new) | Test symbol lookup, every promotion refusal, all-or-nothing activation, and legacy registry behavior. |
@@ -315,7 +322,7 @@ Expected: PASS for both workflows; workflows remain unable to claim active promo
 
 **Interfaces:**
 - `build_bundle_archive(bundle_dir: Path, output_path: Path, *, run_id: str, source_commit: str) -> dict[str, Any]` creates an archive and sidecar containing exact member paths, sizes, sha256 values, source commit, run ID, expected symbol set, and candidate artifact identities.
-- `activate_bundle(bundle_id: str, *, staging_root: Path, app_root: Path, registry: ModelRegistry) -> dict[str, Any]` resolves only `staging_root / validated_bundle_id`, verifies app commit and all package hashes, and calls the atomic registry method. It rejects traversal, symlinks, duplicate IDs, changed hashes, wrong app revision, and missing evidence before any active-state mutation.
+- `activate_bundle(bundle_id: str, *, staging_root: Path, persistent_model_root: Path, app_root: Path, registry: ModelRegistry, reload_client: ReloadClient) -> dict[str, Any]` resolves only `staging_root / validated_bundle_id`, verifies app commit and all package hashes, and calls the atomic registry method against external persistent storage. It rejects traversal, symlinks, duplicate IDs, changed hashes, wrong app revision, and missing evidence before any active-state mutation.
 
 - [ ] **Step 1: Write failing tests for path traversal and wrong revision refusals**
 
@@ -368,15 +375,19 @@ Expected: FAIL because evidence and replay checks are not implemented.
 
 - [ ] **Step 6: Implement fail-closed VPS activation**
 
-Verify archive, manifest, all candidate/source hashes, unique expected symbols, freshness, registry promotion gates, genuine candidate-bound trade evidence, and fresh P&L reconciliation before invoking `promote_bundle`. Maintain a durable activation receipt keyed by run ID and source commit. Never update the app checkout, call a broker, synthesize evidence, or return success unless the registry mappings and compatibility pointer verify after activation.
+Verify archive, authenticated workflow provenance, all candidate/source hashes, unique expected symbols, freshness, registry promotion gates, genuine candidate-bound trade evidence, and fresh P&L reconciliation before invoking `promote_bundle`. Maintain a durable activation receipt keyed by run ID and source commit. Use a host lock shared with deploy, a single authoritative pointer in the external persistent model store, and retain the prior immutable bundle. Never update the app checkout, use Docker, call a broker, synthesize evidence, or return success unless the bounded reload succeeds and every inference process confirms the new bundle. If storage, lock, provenance verification, or reload support is absent, refuse activation before registry mutation.
 
-- [ ] **Step 7: Add runbook and workflow tests for restricted transport**
+- [ ] **Step 7: Keep training credentials separate and gate the activation job**
 
-The runbook specifies a dedicated non-login SSH account with a forced-command/allowlisted remote activation executable, no TTY/port/X11 forwarding, pinned host key, and write access only to model staging and model registry/artifact paths. The GitHub workflow's `model-promotion` environment must supply `MODEL_PROMOTION_HOST`, `MODEL_PROMOTION_USER`, `MODEL_PROMOTION_PORT`, `MODEL_PROMOTION_SSH_KEY`, and `MODEL_PROMOTION_KNOWN_HOSTS`; all are required and no values are committed. The deploy workflow and its code-deployment secrets are not invoked.
+The training job has no VPS secrets. A separate job requires successful full training, `github.ref == 'refs/heads/main'`, exact run/artifact identity, and verified provenance. It runs only in the protected `model-promotion` environment. Do not trigger application deployment. If the deployed revision/schema does not support activation, fail before active-state mutation.
+
+- [ ] **Step 8: Add runbook and workflow tests for restricted transport**
+
+The runbook specifies a dedicated non-login SSH account with a forced-command/allowlisted remote activation executable, no TTY/port/X11 forwarding, pinned host key, and write access only to model staging and persistent registry/artifact paths. The activation identity cannot use Docker or the deployment key. The GitHub workflow's `model-promotion` environment must supply `MODEL_PROMOTION_HOST`, `MODEL_PROMOTION_USER`, `MODEL_PROMOTION_PORT`, `MODEL_PROMOTION_SSH_KEY`, and `MODEL_PROMOTION_KNOWN_HOSTS`; all are required and no values are committed. The deploy workflow and its code-deployment secrets are not invoked.
 
 Run: `pytest tests/unit/test_model_bundle_activation.py tests/unit/test_retrain_workflow_checks_its_own_output.py -q`
 
-Expected: PASS for strict remote invocation and blocked behavior when required environment configuration is absent.
+Expected: PASS for strict remote invocation and blocked behavior when required environment configuration is absent. Until the VPS storage, lock, forced command, reload verifier, authenticated artifact provenance, and real per-candidate evidence/reconciliation are configured, production activation must remain refused.
 
 ## Task 6: Documentation, Safety Proof, and Delivery
 
@@ -428,4 +439,4 @@ Run secret scanning for all changed paths; resolve any findings before commit. C
 - **Spec coverage:** approved dataset provenance and multi-year freshness (Task 1 and Task 4); per-symbol training and metrics (Tasks 1 and 4); registry mapping and inference (Tasks 2 and 3); artifact integrity, real trade evidence and reconciliation (Tasks 2, 4 and 5); fixed VPS transport, replay defense and persistent activation (Task 5); all-or-nothing refusal (Tasks 2 and 5); unchanged live trading and documentation (Task 6).
 - **Placeholders:** none; every code or validation task names files, interfaces, assertions, commands, and expected results.
 - **Type consistency:** registry methods return registry entries or bundle reports; eligibility continues to return `ModelEligibility`; source validation returns `ApprovedSource` records; all task consumers use those names consistently.
-- **Operational boundary:** this implementation automates candidate evaluation and persistent registry activation only when genuine evidence already exists and the VPS is running the compatible deployed code revision. The hosted Actions runner must not invent or fabricate broker/reconciliation evidence; otherwise the bundle remains blocked. It does not execute or bypass code deployment and does not enable live trading.
+- **Operational boundary:** this implementation automates candidate evaluation and persistent registry activation only when genuine evidence already exists and the VPS is running the compatible deployed code revision with external persistent storage and a verified serving reload. The hosted Actions runner must not invent or fabricate broker/reconciliation evidence; otherwise the bundle remains blocked. It does not execute or bypass code deployment and does not enable live trading. If operator-side prerequisites are not verifiable from this repository, report them as blockers rather than claiming the VPS path is production-ready.

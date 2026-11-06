@@ -78,18 +78,36 @@ repository-owned activation command. This is separate from the immutable
 code-deployment workflow and may not fetch or reset the VPS code checkout.
 
 The VPS activation command must verify the bundle's exact symbol set, artifact
-hashes, source provenance, evidence binding, freshness, registry gates, and
-replay identity before changing serving state. It writes immutable staged
-artifacts outside Git, atomically updates the bundle registry only after all
-candidate checks pass, and retains the prior active bundle on any failure.
-Transport must use host identity verification and least-privilege credentials;
-the remote command accepts only a validated bundle identifier and fixed
-staging path, never arbitrary shell text or a caller-selected command.
+hashes, source provenance, GitHub workflow/artifact provenance, evidence binding,
+freshness, registry gates, and replay identity before changing serving state.
+The persistent registry and immutable model artifacts must live outside the
+deployment checkout; deployment's `git reset --hard` must not erase a promotion.
+The API and trading services mount active model state read-only. No worker may
+write active artifacts. A host lock shared with code deployment protects the
+activation commit point, which changes one authoritative bundle pointer only
+after all files are staged and verified. Keep the old bundle for rollback.
 
-The scheduled workflow must refuse activation if promotion credentials,
-server-side compatible activation code, genuine trade-evidence, or fresh P&L
-reconciliation are unavailable. It must not synthesize evidence, bypass the
-protected code-deployment process, or mark deployment/trading as enabled.
+Transport must use pinned host identity and a separate, least-privilege,
+forced-command SSH identity, with forwarding and TTY disabled. The host command
+ignores client-supplied shell text and accepts only a validated bundle
+identifier. It may not use the Docker group or the deployment credential. After
+the pointer commit it must request a bounded local-only serving reload and
+verify that every inference process reports the new bundle. If persistent
+storage, authenticated workflow provenance, a shared deployment lock, or a
+bounded reload mechanism is unavailable, activation refuses and reports the
+bundle as staged-but-not-active; it must not claim promotion.
+
+The training job has no VPS credentials. A separate activation job may run only
+after a successful scheduled retrain or an explicitly full manual run from the
+protected `main` branch. It verifies authenticated artifact provenance and exact
+source-commit/deployed-schema compatibility. The workflow must refuse activation
+if promotion credentials, server-side compatible activation code, persistent
+storage, authenticated workflow provenance, reload verification, genuine
+trade-evidence, or fresh P&L reconciliation are unavailable. It must not
+synthesize evidence, bypass the protected code-deployment process, or mark
+deployment/trading as enabled. The current workflow does not produce real
+candidate-specific trade evidence or reconciliation, so promotion remains
+blocked until those external inputs are available and verified.
 Production activation is not run from this repository-editing session.
 
 ## Failure and retry behavior
