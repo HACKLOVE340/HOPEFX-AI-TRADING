@@ -207,6 +207,10 @@ export class PresenceLife {
   private previous: Record<string, number> = {};
   private time = 0;
   private spawnCarry = 0;
+  /** Monotonic spawn counter — motes are placed by the golden angle, so the
+   *  field is organic without a single call to Math.random (F149: randomness
+   *  never touches rendered output). */
+  private spawned = 0;
   private flare = 0;
   /** The voice energy this frame displays: measured when measured exists. */
   private voice = 0;
@@ -261,16 +265,20 @@ export class PresenceLife {
       this.spawnCarry -= 1;
       const mote = this.motes.find((m) => !m.alive);
       if (!mote) break;
-      const a = Math.random() * Math.PI;
+      this.spawned += 1;
+      // Golden-angle placement: successive motes land ~137.5° apart, which
+      // spreads the field evenly with no randomness to audit (F149).
+      const a = this.spawned * GOLDEN_ANGLE;
+      const frac = (n: number) => n - Math.floor(n);
       mote.alive = true;
-      mote.x = 770 + Math.cos(a) * 640 * (0.35 + 0.65 * Math.random());
-      mote.y = 700 + (Math.random() - 0.5) * 24;
+      mote.x = 770 + Math.cos(a) * 640 * (0.35 + 0.65 * frac(this.spawned * 0.618034));
+      mote.y = 700 + (frac(this.spawned * 0.7548777) - 0.5) * 24;
       mote.vy = -(20 + 55 * this.scene.intensity) * (this.scene.speaking ? 1.4 : 1);
       mote.vx = 0;
       mote.age = 0;
-      mote.life = 3 + Math.random() * 3;
-      mote.size = 0.8 + Math.random() * 1.1;
-      mote.seed = Math.random() * Math.PI * 2;
+      mote.life = 3 + 3 * frac(this.spawned * 0.9698);
+      mote.size = 0.8 + 1.1 * frac(this.spawned * 0.290285);
+      mote.seed = frac(this.spawned * 0.424242) * Math.PI * 2;
     }
 
     for (const mote of this.motes) {
@@ -434,5 +442,7 @@ export class PresenceLife {
 }
 
 const EMPTY_DASH: number[] = [];
+/** 2π / φ² ≈ 2.39996 rad — the golden angle, for mote placement. */
+const GOLDEN_ANGLE = 2.399963;
 const DASH_FLOW = [5, 9];
 const DASH_STILL = [1.5, 7];
