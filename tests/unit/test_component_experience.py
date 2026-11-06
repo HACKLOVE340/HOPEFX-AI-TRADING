@@ -564,3 +564,22 @@ def test_assistant_service_provenance_fails_open_for_answers_and_fail_closed_for
 
     monkeypatch.setattr(knowledge, "DOC_SOURCES", (*knowledge.DOC_SOURCES, "absent-for-test.md"))
     assert len(service._assistant_knowledge_sha256()) == 64
+
+
+def test_offline_answer_serves_the_question_not_the_nearest_document():
+    """The lifecycle document is for lifecycle questions only.
+
+    Regression (2026-11-06 live screenshot): the lifecycle hijack fired
+    whenever the doc ranked in the top matches, so "What is my account
+    balance?" returned the whole ML/RL training document as a wall of text
+    over the presence stage. A balance question now gets an on-topic
+    platform answer; a lifecycle question still gets the full document.
+    """
+    from ai.assistant.service import offline_text
+
+    balance = offline_text("What is my account balance?")
+    assert "Shared ML/RL" not in balance
+    assert len(balance) < 4_000
+
+    lifecycle = offline_text("Explain the OOF washover and the PPO promotion path")
+    assert "Shared ML/RL learning lifecycle" in lifecycle

@@ -42,7 +42,7 @@ Element.prototype.scrollIntoView = vi.fn();
 
 describe('an offline answer says its caveat exactly once', () => {
   it('the fix-it guidance is not rendered twice', async () => {
-    render(<AIChat />);
+    render(<AIChat sessionId="assistant" />);
     const input = screen.getByRole('textbox');
     fireEvent.change(input, { target: { value: 'What is my balance?' } });
     fireEvent.click(screen.getByRole('button', { name: /send/i }));

@@ -1005,13 +1005,43 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           {lastFew.length > 0 && (
             <ol
               aria-label="Recent conversation"
-              style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 'var(--space-4)', maxWidth: '46ch' }}
+              style={{
+                margin: 0,
+                padding: '10px 12px',
+                listStyle: 'none',
+                display: 'grid',
+                gap: 'var(--space-4)',
+                width: 'min(100%, 46ch)',
+                // A conversation over the artwork needs a hull, not raw text:
+                // unbounded, the operator answer painted itself across the
+                // whole picture (the 2026-11-06 screenshot's wall of text).
+                maxHeight: '38vh',
+                overflowY: 'auto',
+                background: 'rgba(10,17,30,.82)',
+                border: `1px solid ${C.edge2}`,
+                borderRadius: 10,
+                backdropFilter: 'blur(8px)',
+                WebkitBackdropFilter: 'blur(8px)',
+              }}
             >
               {lastFew.map((line, i) => (
                 <li
                   key={`${line.at}-${i}`}
                   data-cognitive-stream={line.who === 'ai' ? 'operator' : undefined}
-                  style={{ fontSize: 'var(--fs-body)', color: C.dim, textAlign: 'center' }}
+                  title={line.text}
+                  style={{
+                    fontSize: 'var(--fs-body)',
+                    color: C.dim,
+                    textAlign: 'center',
+                    // Presentation-only clamp: three lines in the recent list;
+                    // the full text stays on hover (title) and in the
+                    // accessibility tree, and long answers live in the
+                    // explainer aside or the workspace chat, not over the art.
+                    display: '-webkit-box',
+                    WebkitLineClamp: 3,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
                 >
                   <span style={{ color: line.who === 'ai' ? C.core : C.quiet, fontWeight: 700 }}>
                     {line.who === 'ai' ? '' : 'You: '}
