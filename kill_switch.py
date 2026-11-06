@@ -1073,6 +1073,7 @@ class KillSwitch:
         try:
             from core.event_bus import CH_BREACH
             from core.event_bus import bus as _redis_bus
+            from core.event_bus import resilient_subscribe
         except ImportError:
             logger.warning("Kill switch: could not import Redis EventBus — cross-pod propagation disabled")
             return
