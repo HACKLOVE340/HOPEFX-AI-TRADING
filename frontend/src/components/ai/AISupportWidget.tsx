@@ -33,7 +33,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Headphones, MessageSquare, X } from 'lucide-react';
 import AIChat from './AIChat';
-import { releaseLane, reserveLane, subscribeLanes, readLanes, LANE_GAP_PX } from '../../hub/floatingLanes';
+import { releaseLane, reserveLane, subscribeLanes, readLanes, isRailLane, LANE_GAP_PX } from '../../hub/floatingLanes';
 import type { Rect } from '../../hub/spatial';
 
 const SUPPORT_INTRO =
@@ -111,19 +111,22 @@ const DEFAULT_PLACEMENT: Placement = { bottom: DEFAULT_BOTTOM, docked: false };
 export function liftToClearLanes(own: Rect, lanes: Rect[], viewport: Rect): number {
   const intersects = (a: Rect, b: Rect) =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  // Rails own a side and sit under this control's z-order — climbing past
+  // one would send the launcher off the top of the screen for nothing.
+  const yieldable = lanes.filter((lane) => !isRailLane(lane, viewport.height));
   const baseBottom = viewport.y + viewport.height - own.y - own.height;
   let bottom = baseBottom;
   // Each pass settles, or lifts past one more lane. Lanes are a handful, so
   // the loop is bounded by them; the cap keeps a pathological registry from
   // spinning.
-  for (let pass = 0; pass <= lanes.length; pass++) {
+  for (let pass = 0; pass <= yieldable.length; pass++) {
     const probe: Rect = {
       x: own.x,
       y: viewport.y + viewport.height - bottom - own.height,
       width: own.width,
       height: own.height,
     };
-    const hit = lanes.find((lane) => intersects(probe, lane));
+    const hit = yieldable.find((lane) => intersects(probe, lane));
     if (!hit) break;
     const next = viewport.y + viewport.height - hit.y + LANE_GAP_PX;
     if (next <= bottom) break;

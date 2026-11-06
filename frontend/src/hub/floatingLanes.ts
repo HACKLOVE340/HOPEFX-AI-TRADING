@@ -76,7 +76,29 @@ export const ASK_DOCK_LANE = 'hub-ask-dock';
 export const AI_TASKS_LANE = 'ai-tasks-pill';
 
 /** The clearance a control keeps between itself and a lane it avoids, in px. */
+
+/**
+ * Lane shapes, measured as fractions of the viewport height.
+ *
+ * A lane taller than RAIL_FRACTION owns a whole side — app chrome (the
+ * sidebar) that sits under a floater's z-order; nobody yields to it. A lane
+ * taller than TALL_FRACTION but under the rail line covers a corner
+ * floor-to-ceiling-ish (the Platform tasks panel opened spans ~86% at
+ * 1440x781) — climbing past it would push a floater off-screen or onto the
+ * panel's own close toggle, so the honest move is to step aside and come
+ * back when it releases. Anything shorter shares the bottom edge normally:
+ * climb the smallest distance that clears it.
+ */
+export const RAIL_FRACTION = 0.9;
+export const TALL_FRACTION = 0.5;
+
+/** The clearance a control keeps between itself and a lane it avoids, in px. */
 export const LANE_GAP_PX = 16;
+
+/** True when a lane owns a side (chrome) and floaters must not yield to it. */
+export function isRailLane(lane: Rect, viewportHeight: number): boolean {
+  return lane.height >= RAIL_FRACTION * viewportHeight;
+}
 
 /** Claim a rectangle. Calling again with the same id replaces the claim. */
 export function reserveLane(id: string, rect: Rect): void {

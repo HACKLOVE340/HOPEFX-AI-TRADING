@@ -274,9 +274,12 @@ describe('the ask dock claims its strip, and the corner floaters yield', () => {
     // 1000 - 925 + LANE_GAP: the launcher's bottom edge sits one gap above
     // the strip's top — not a generous-looking round number that overshoots.
     expect(liftToClearLanes(own, [DOCK_STRIP], VIEWPORT)).toBe(VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX);
-    // A lane on the far side of the screen — the sidebar's — never moves it.
+    // A lane on the far side of the screen never moves it.
     expect(liftToClearLanes(own, [{ x: 0, y: 0, width: 310, height: 600 }], VIEWPORT)).toBe(0);
     expect(liftToClearLanes(own, [], VIEWPORT)).toBe(0);
+    // A rail (≥ 90% of the viewport height) is chrome under the launcher's
+    // z-order: climbing past it would send the launcher off the top.
+    expect(liftToClearLanes(own, [{ x: 0, y: 32, width: 310, height: 748 }], VIEWPORT)).toBe(0);
   });
 
   it('the launcher renders above the ask dock and settles back when it releases', () => {
@@ -310,9 +313,9 @@ describe('the ask dock claims its strip, and the corner floaters yield', () => {
     expect(hint.style.bottom).toBe('24px');
 
     // A rail that owns the whole side — the sidebar's lane shape on /ai-core,
-    // top ≈ 32 of 781 — is chrome under the hint's z-order, not a corner
-    // occupant. The first cut of this rule climbed it and put the hint off
-    // the top of the screen (bottom 764.5px, rect y −17); the hint stays put.
+    // y 32, height 748 of 781 (≥ 90%) — is chrome under the hint's z-order,
+    // not a corner occupant. The first cut of this rule climbed it and put
+    // the hint off the top of the screen (bottom 764.5px, rect y −17).
     act(() => reserveLane('app-sidebar', { x: 0, y: 32, width: 310, height: 748 }));
     expect(hint.style.bottom).toBe('24px');
 
@@ -323,6 +326,55 @@ describe('the ask dock claims its strip, and the corner floaters yield', () => {
     // its corner even while the sidebar lane is held.
     act(() => releaseLane(ASK_DOCK_LANE));
     expect(hint.style.bottom).toBe('24px');
+  });
+
+  it('steps aside while a tall lane covers the corner, and returns after', () => {
+    render(
+      <MemoryRouter>
+        <CommandPalette />
+      </MemoryRouter>,
+    );
+    const hint = screen.getByTitle('Open command palette (Cmd+K)');
+    const restY = VIEWPORT.height - 24 - 34;
+    vi.spyOn(hint, 'getBoundingClientRect').mockReturnValue({
+      x: 24, y: restY, width: 100, height: 34, top: restY, left: 24, right: 124, bottom: restY + 34, toJSON: () => ({}),
+    } as DOMRect);
+
+    // The Platform tasks panel opened, bottom-anchored: ~86% of the viewport
+    // (670 of 781 measured live), its box covering the hint's rest corner.
+    // Climbing past it would put the hint off the top of the screen; the
+    // measured answer is to step aside.
+    const openPanel = { x: 16, y: VIEWPORT.height - 725, width: 340, height: 670 };
+    act(() => reserveLane(ASK_DOCK_LANE, openPanel));
+    expect(hint.style.visibility).toBe('hidden');
+
+    // And stacked with the dock strip — the tall lane still wins the decision.
+    act(() => reserveLane('second-short', DOCK_STRIP));
+    expect(hint.style.visibility).toBe('hidden');
+
+    act(() => releaseLane(ASK_DOCK_LANE));
+    act(() => releaseLane('second-short'));
+    expect(hint.style.visibility).toBe('visible');
+    expect(hint.style.bottom).toBe('24px');
+  });
+
+  it('climbs a short lane even while another tall lane sits elsewhere', () => {
+    render(
+      <MemoryRouter>
+        <CommandPalette />
+      </MemoryRouter>,
+    );
+    const hint = screen.getByTitle('Open command palette (Cmd+K)');
+    const restY2 = VIEWPORT.height - 24 - 34;
+    vi.spyOn(hint, 'getBoundingClientRect').mockReturnValue({
+      x: 24, y: restY2, width: 100, height: 34, top: restY2, left: 24, right: 124, bottom: restY2 + 34, toJSON: () => ({}),
+    } as DOMRect);
+
+    // A tall lane on the other side of the screen never touches the corner.
+    act(() => reserveLane('elsewhere', { x: 1000, y: 95, width: 340, height: 670 }));
+    act(() => reserveLane(ASK_DOCK_LANE, DOCK_STRIP));
+    expect(hint.style.visibility).toBe('visible');
+    expect(hint.style.bottom).toBe(`${VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX}px`);
   });
 
   it('the dock claims the strip it occupies, and releases it on unmount', async () => {

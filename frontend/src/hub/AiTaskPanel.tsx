@@ -12,7 +12,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
 import { TASK_KIND_LABEL, terminalAnnouncement, useAiTasks } from './aiTasks';
-import { AI_TASKS_LANE, LANE_GAP_PX, readLanes, releaseLane, reserveLane, subscribeLanes } from './floatingLanes';
+import { AI_TASKS_LANE, isRailLane, LANE_GAP_PX, readLanes, releaseLane, reserveLane, subscribeLanes } from './floatingLanes';
 import './AiTaskPanel.css';
 
 /** The pill's resting offset, mirrored from `.ai-tasks` in AiTaskPanel.css. */
@@ -48,10 +48,12 @@ export function AiTaskPanel() {
   const [laneFloor, setLaneFloor] = useState(0);
 
   // Avoid: lift above bottom-edge lanes (the ask dock's strip), settling back
-  // the moment they release. Lanes that own a whole side — the sidebar's —
-  // are chrome under this pill's z-order, not corner occupants, and never
-  // lift it: the same measured rule the ⌘K hint follows, after the first cut
-  // of that rule put the hint off the top of the screen.
+  // the moment they release. The probe is the collapsed pill, never the open
+  // panel: the body is in-flow above the toggle, and probing the full box
+  // would let another control's lane push the section — and the close toggle
+  // with it — off the top of the screen. Lanes that own a whole side (rails
+  // ≥ 90% of the viewport, like the sidebar) are chrome under this pill's
+  // z-order and never lift it.
   useEffect(() => {
     const settle = () => {
       const el = pillRef.current;
@@ -59,12 +61,12 @@ export function AiTaskPanel() {
       const vh = window.innerHeight;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
-      const bottomRegionY = (2 / 3) * vh;
       let floor = 0;
+      const lanes = readLanes(AI_TASKS_LANE).filter((l) => !isRailLane(l, vh));
       for (let pass = 0; pass < 5; pass++) {
-        const at = { x: rect.x, y: vh - (BASE_BOTTOM + floor) - rect.height, width: rect.width, height: rect.height };
-        const hit = readLanes(AI_TASKS_LANE).find(
-          (l) => l.y >= bottomRegionY && l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height,
+        const at = { x: rect.x, y: vh - (BASE_BOTTOM + floor) - PILL_MEASURED.height, width: rect.width, height: PILL_MEASURED.height };
+        const hit = lanes.find(
+          (l) => l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height,
         );
         if (!hit) break;
         const next = vh - hit.y + LANE_GAP_PX - BASE_BOTTOM;

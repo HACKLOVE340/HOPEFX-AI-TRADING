@@ -30,7 +30,7 @@ import { ArrowRight, CreditCard, Search as SearchIcon, Star, StarOff } from 'luc
 import { useStore, type UserRole } from '../store';
 import { isAdmin, isSuperAdmin } from '../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, type NavItem } from './sidebar/navConfig';
-import { LANE_GAP_PX, readLanes, subscribeLanes } from '../hub/floatingLanes';
+import { LANE_GAP_PX, TALL_FRACTION, isRailLane, readLanes, subscribeLanes } from '../hub/floatingLanes';
 import type { Rect } from '../hub/spatial';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -279,16 +279,20 @@ export const CommandPalette: React.FC = () => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50);
   }, [open]);
 
-  // The ⌘K hint yields to claimed lanes. The hub's ask dock is a full-width
-  // strip across the bottom edge; measured in Chromium at 1440x781, this hint
-  // at its default bottom of 24 covered the dock's Ask label and the first
-  // 70px of the input — hiding the start of the very sentence that invites
-  // the first command. When a lane occupies the hint's corner it climbs the
-  // smallest distance that clears it, and settles back to 24 when the lane
-  // releases. Always probed from the base, so the result never depends on
-  // where the hint was the last time a lane moved.
+  // The ⌘K hint yields to claimed lanes by their measured shape. Rails
+  // (≥ 90% of the viewport — the sidebar) are chrome under this hint's
+  // z-order and never lift it. Short lanes sharing the bottom edge (the ask
+  // dock's strip, the pill's corner) lift it the smallest distance that
+  // clears them. A tall lane that fully covers the hint's corner (the
+  // Platform tasks panel opened spans ~86% of the viewport, bottom-anchored)
+  // cannot be climbed without going off-screen or onto the panel's close
+  // toggle — the hint steps aside and returns the moment the lane releases.
+  // Measured refutations of earlier cuts live in floating_controls_do_not_
+  // collide: climbing every lane put the hint off the top of the screen; the
+  // two-thirds cut ignored the open panel and left the chip on the task list.
   const hintRef = useRef<HTMLDivElement | null>(null);
   const [hintBottom, setHintBottom] = useState(24);
+  const [hintHidden, setHintHidden] = useState(false);
   useEffect(() => {
     const HINT_BASE = 24;
     const settle = () => {
@@ -297,24 +301,28 @@ export const CommandPalette: React.FC = () => {
       const vh = window.innerHeight;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
-      // The hint makes room for things that share its corner — controls
-      // parked on the bottom edge, like the ask dock's full-width strip. It
-      // does not climb rails that own a whole side: the sidebar's lane
-      // spans nearly the full viewport (measured top ≈ 32 of 781 on
-      // /ai-core), and "clearing" it by the same rule pushed the hint off
-      // the top of the screen (bottom 764.5px, rect y −17). A rail is app
-      // chrome under the hint's z-order, not a corner occupant.
-      const bottomRegionY = (2 / 3) * vh;
+      const lanes = readLanes().filter((l) => !isRailLane(l, vh));
       let bottom = HINT_BASE;
       const probe = { x: rect.x, width: rect.width, height: rect.height };
       for (let pass = 0; pass < 5; pass++) {
         const at: Rect = { ...probe, y: vh - bottom - rect.height };
-        const hit = readLanes().find((l) => l.y >= bottomRegionY && l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height);
+        const hit = lanes.find((l) => l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height);
         if (!hit) break;
+        // A tall lane in the way (the Platform tasks panel opened spans ~86%
+        // of the viewport, bottom-anchored) cannot be climbed: the next stop
+        // is off the top of the screen or on the panel's own close toggle.
+        // The hint steps aside — the palette stays reachable via Cmd+K —
+        // and returns the moment the lane releases.
+        if (hit.height >= TALL_FRACTION * vh) {
+          setHintHidden(true);
+          setHintBottom(HINT_BASE);
+          return;
+        }
         const next = vh - hit.y + LANE_GAP_PX;
         if (next <= bottom) break;
         bottom = next;
       }
+      setHintHidden(false);
       setHintBottom(bottom);
     };
     settle();
@@ -343,6 +351,7 @@ export const CommandPalette: React.FC = () => {
           title="Open command palette (Cmd+K)"
           style={{
             position: 'fixed', bottom: hintBottom, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
+            visibility: hintHidden ? 'hidden' : 'visible',
             background: 'var(--surface)', border: '1px solid var(--border)',
             borderRadius: 8, padding: '6px 10px',
             display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
