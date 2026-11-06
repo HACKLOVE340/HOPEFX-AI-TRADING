@@ -10,6 +10,7 @@ candidate produced by the current retrain run, not a separately trained proxy.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import subprocess  # nosec B404 — runs the gate under test, fixed argument list
@@ -18,7 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from scripts.ci.gate_candidate_model import evaluate_candidate
+import scripts.ci.gate_candidate_model as candidate_gate
+from scripts.ci.gate_candidate_model import evaluate_bundle, evaluate_candidate
+from scripts.ci.model_bundle import ApprovedSource
 
 pytestmark = [pytest.mark.unit]
 
@@ -52,8 +55,10 @@ def test_the_gate_refuses_a_candidate_without_a_pythonpath_helper(tmp_path):
 
 def _write_candidate(root: Path, **overrides) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    (root / "advanced_oos.pkl").write_bytes(b"candidate")
+    artifact = root / "advanced_oos.pkl"
+    artifact.write_bytes(b"candidate")
     meta = {
+        "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
         "oos_accuracy": 0.70,
         "oos_majority_baseline_accuracy": 0.55,
         "oos_auc_ci_low": 0.58,
@@ -69,6 +74,50 @@ def _write_candidate(root: Path, **overrides) -> Path:
 
 def test_candidate_gate_opens_for_measured_skill(tmp_path):
     ok, reason = evaluate_candidate(_write_candidate(tmp_path))
+    assert ok is True, reason
+
+
+def test_candidate_gate_refuses_artifact_changed_after_metadata_was_written(tmp_path):
+    root = _write_candidate(tmp_path)
+    (root / "advanced_oos.pkl").write_bytes(b"tampered")
+
+    ok, reason = evaluate_candidate(root)
+
+    assert ok is False
+    assert "artifact SHA-256 mismatch" in reason
+
+
+def test_bundle_gate_requires_complete_candidates_with_source_and_artifact_identity(
+    monkeypatch, tmp_path
+):
+    symbols = ("EURUSD", "BTC/USD")
+    sources = {}
+    source_hashes = {"EURUSD": "a" * 64, "BTC/USD": "b" * 64}
+    for symbol in symbols:
+        sources[symbol] = ApprovedSource(
+            symbol=symbol,
+            path=tmp_path / f"{symbol}.csv.gz",
+            source="approved",
+            source_symbol=symbol,
+            sha256=source_hashes[symbol],
+            first_timestamp_utc="2018-01-01T00:00:00+00:00",
+            last_timestamp_utc=dt.datetime.now(dt.timezone.utc).isoformat(),
+            rows=1000,
+        )
+        candidate = tmp_path / "bundle" / symbol.replace("/", "-")
+        _write_candidate(
+            candidate,
+            symbol=symbol,
+            source_sha256=source_hashes[symbol],
+        )
+    monkeypatch.setattr(candidate_gate, "approved_daily_sources", lambda *args, **kwargs: sources)
+
+    ok, reason = evaluate_bundle(
+        tmp_path / "bundle",
+        tmp_path / "manifest.json",
+        expected_symbols=symbols,
+    )
+
     assert ok is True, reason
 
 

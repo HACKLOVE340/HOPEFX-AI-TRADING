@@ -9,6 +9,7 @@ joblib.load and build_advanced_features are mocked — no real model file needed
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -506,6 +507,31 @@ class TestGetPredictor:
         p = get_predictor()
         assert isinstance(p, AdvancedPredictor)
         ap_mod._predictor = None
+
+    def test_symbol_lookup_uses_registry_model_without_global_fallback(self, monkeypatch, tmp_path):
+        from ml import model_registry
+
+        model_path = tmp_path / "eurusd.pkl"
+        registry = SimpleNamespace(
+            active_version_for_symbol=lambda symbol: (
+                {"name": "eurusd-v2", "sha256": "a" * 64} if symbol == "EURUSD" else None
+            ),
+            active_path_for_symbol=lambda symbol: model_path if symbol == "EURUSD" else None,
+        )
+        monkeypatch.setattr(model_registry, "get_registry", lambda: registry)
+        monkeypatch.setattr(ap_mod, "_symbol_predictors", {})
+        monkeypatch.setattr(ap_mod, "_SAVED", tmp_path)
+        default = AdvancedPredictor(model_path=tmp_path / "xauusd.pkl")
+        monkeypatch.setattr(ap_mod, "_predictor", default)
+
+        eurusd = get_predictor("EURUSD")
+        unknown = get_predictor("USDJPY")
+
+        assert eurusd._model_path == model_path
+        assert eurusd._version == "eurusd-v2"
+        assert unknown is not default
+        assert unknown._version.startswith("unmapped-symbol:")
+        assert unknown._model_path != default._model_path
 
 
 # ── HybridEnsemblePredictor ───────────────────────────────────────────────────

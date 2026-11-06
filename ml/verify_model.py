@@ -56,7 +56,12 @@ _REQUIRED_SHARPE = 1.0  # minimum credible Sharpe for production
 _REQUIRED_N = 600  # minimum OOS trades for credible Sharpe
 
 
-def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, dict]:
+def validate_trade_evidence(
+    path: Path,
+    model_sha256: str,
+    *,
+    expected_symbol: str | None = None,
+) -> tuple[bool, str, dict]:
     """Recompute the trade gate from an artifact-bound, cost-adjusted ledger.
 
     A summary, a classification bar count, or a claimed Sharpe never counts as
@@ -79,6 +84,17 @@ def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, d
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
+    if expected_symbol is not None:
+        canonical_expected = "".join(
+            char for char in expected_symbol.upper() if char.isascii() and char.isalnum()
+        )
+        canonical_observed = {
+            "".join(char for char in str(group.get("symbol", "")).upper() if char.isascii() and char.isalnum())
+            for group in symbols
+            if isinstance(group, dict)
+        }
+        if not canonical_expected or canonical_observed != {canonical_expected}:
+            return False, "trade evidence symbol set does not match the candidate instrument", empty
     returns: list[float] = []
     seen: set[tuple[str, str]] = set()
     for group in symbols:

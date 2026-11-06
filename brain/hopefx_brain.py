@@ -228,6 +228,8 @@ class HOPEFXBrain:
         self._broker = None
         self._strategy_manager = None
         self._ml_predictor = None  # lazy-loaded (XGBoost, primary signal)
+        self._ml_predictors: dict[str, Any] = {}
+        self._ml_predictor_injected = False
         self._lstm_layer = None  # lazy-loaded (LSTM, optional secondary signal)
         self._edge_selector = None  # AdaptiveEdgeSelector (optional, overrides _route_strategy)
         self._cone_provider = None  # read-only authoritative ITOS/Nuclear last-result source
@@ -321,6 +323,8 @@ class HOPEFXBrain:
                 self._strategy_manager = strategy_manager
             if ml_predictor is not None:
                 self._ml_predictor = ml_predictor
+                self._ml_predictors.clear()
+                self._ml_predictor_injected = True
             if lstm_layer is not None:
                 self._lstm_layer = lstm_layer
             if edge_selector is not None:
@@ -379,15 +383,26 @@ class HOPEFXBrain:
             logger.warning("Cone provider failed for %s — refusing cone evidence: %s", symbol, exc)
             return 0.0
 
-    def _get_predictor(self):
-        """Lazy-load the ML predictor singleton."""
-        if self._ml_predictor is not None:
+    def _get_predictor(self, symbol: str | None = None):
+        """Get the injected predictor or a lazily loaded per-symbol registry model."""
+        if self._ml_predictor_injected:
             return self._ml_predictor
+        if symbol is None and self._ml_predictor is not None:
+            return self._ml_predictor
+        key = str(symbol).strip().upper() if symbol is not None else ""
+        if key and key in self._ml_predictors:
+            return self._ml_predictors[key]
         try:
             from ml.advanced_predictor import get_predictor
 
-            self._ml_predictor = get_predictor()
-            return self._ml_predictor
+            predictor = get_predictor(symbol=symbol) if symbol is not None else get_predictor()
+            if symbol is None:
+                self._ml_predictor = predictor
+            else:
+                self._ml_predictors[key] = predictor
+                if len(self._ml_predictors) > 32:
+                    del self._ml_predictors[next(iter(self._ml_predictors))]
+            return predictor
         except Exception as exc:
             logger.debug("ML predictor load failed: %s", exc)
             return None
@@ -822,7 +837,7 @@ class HOPEFXBrain:
         ml_abstain = True
         ml_direction = "neutral"
 
-        predictor = self._get_predictor()
+        predictor = self._get_predictor(symbol=symbol)
         if predictor is not None:
             try:
                 ml_result = predictor.predict(ohlcv, macro_df=macro_df, symbol=symbol)
@@ -905,7 +920,8 @@ class HOPEFXBrain:
 
         _hybrid_skill = component_weight("HybridEnsemblePredictor")
         _hybrid_weight = float(os.getenv("HYBRID_SIGNAL_WEIGHT", "0.20")) if _hybrid_skill.weight > 0 else 0.0
-        if _hybrid_weight > 0.0 and not ml_abstain and ml_prob is not None:
+        hybrid_symbol_supported = "".join(ch for ch in symbol.upper() if ch.isalnum()) == "XAUUSD"
+        if _hybrid_weight > 0.0 and hybrid_symbol_supported and not ml_abstain and ml_prob is not None:
             try:
                 from ml.advanced_predictor import get_hybrid_predictor
 

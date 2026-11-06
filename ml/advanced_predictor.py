@@ -866,11 +866,49 @@ class AdvancedPredictor:
 # ── Module-level singleton ────────────────────────────────────────────────────
 _predictor: AdvancedPredictor | None = None
 _predictor_lock = threading.Lock()
+_symbol_predictors: dict[str, tuple[tuple[str, str], AdvancedPredictor]] = {}
+_MAX_SYMBOL_PREDICTORS = 32
 
 
-def get_predictor() -> AdvancedPredictor:
-    """Return the module-level AdvancedPredictor singleton (thread-safe)."""
+def get_predictor(symbol: str | None = None) -> AdvancedPredictor:
+    """Return the default predictor or the verified registry model for ``symbol``."""
     global _predictor
+    if symbol is not None:
+        normalized = str(symbol).strip().upper()
+        try:
+            from ml.model_registry import get_registry
+
+            registry = get_registry()
+            entry = registry.active_version_for_symbol(symbol)
+            path = registry.active_path_for_symbol(symbol)
+            if not entry or path is None:
+                raise LookupError("symbol has no active registry model")
+            identity = (str(entry.get("name") or ""), str(entry.get("sha256") or ""))
+            if not identity[0] or not identity[1]:
+                raise LookupError("symbol model identity is incomplete")
+            key = "".join(ch for ch in normalized if ch.isalnum())
+        except Exception as exc:
+            token = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+            logger.error("No verified model mapped to %s; refusing predictor fallback: %s", normalized, exc)
+            predictor = AdvancedPredictor(model_path=_SAVED / ".unmapped-symbol" / f"{token}.pkl")
+            predictor._version = f"unmapped-symbol:{token}"
+            return predictor
+
+        with _predictor_lock:
+            cached = _symbol_predictors.get(key)
+            if (
+                cached is None
+                or cached[0] != identity
+                or cached[1]._model_path.resolve() != Path(path).resolve()
+            ):
+                predictor = AdvancedPredictor(model_path=Path(path))
+                predictor._version = identity[0]
+                _symbol_predictors[key] = (identity, predictor)
+                if len(_symbol_predictors) > _MAX_SYMBOL_PREDICTORS:
+                    del _symbol_predictors[next(iter(_symbol_predictors))]
+                return predictor
+            return cached[1]
+
     if _predictor is None:
         with _predictor_lock:
             if _predictor is None:

@@ -706,3 +706,37 @@ class TestSingleton:
         b = get_advanced_predictor()
         assert a is b
         assert isinstance(a, AdvancedModelPredictor)
+
+    def test_symbol_predictors_use_only_their_registered_artifacts(self, tmp_path, monkeypatch):
+        import ml.live_inference as li
+
+        monkeypatch.setattr(li, "_predictor", None)
+        monkeypatch.setattr(li, "_symbol_predictors", {})
+        xau_path = tmp_path / "xauusd.pkl"
+        eurusd_path = tmp_path / "eurusd.pkl"
+        gbpusd_path = tmp_path / "gbpusd.pkl"
+        identities = {
+            "XAUUSD": (xau_path, "xauusd-v1", 1),
+            "EURUSD": (eurusd_path, "eurusd-v2", 1),
+            "GBPUSD": (gbpusd_path, "gbpusd-v3", 1),
+        }
+        with patch.object(
+            li,
+            "_active_registry_identity",
+            side_effect=lambda symbol=None: identities.get(symbol or "XAUUSD"),
+        ):
+            xau = li.get_advanced_predictor()
+            eurusd = li.get_advanced_predictor("EURUSD")
+            gbpusd = li.get_advanced_predictor("GBPUSD")
+            unknown = li.get_advanced_predictor("USDJPY")
+            eurusd_again = li.get_advanced_predictor("EURUSD")
+
+        assert eurusd.model_path == eurusd_path
+        assert eurusd.version == "eurusd-v2"
+        assert gbpusd.model_path == gbpusd_path
+        assert gbpusd.version == "gbpusd-v3"
+        assert eurusd is eurusd_again
+        assert gbpusd is not eurusd
+        assert unknown.version.startswith("unmapped-symbol:")
+        assert unknown is not xau
+        assert unknown.model_path not in {xau_path, eurusd_path, gbpusd_path}

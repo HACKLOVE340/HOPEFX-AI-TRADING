@@ -495,16 +495,8 @@ class HopeFXEngine:
             logger.warning("SniperEntryEngine init failed (will use market orders): %s", exc)
             self._sniper = None
 
-        # 3. ML predictor (warm up — loads model into memory)
-        try:
-            from ml.advanced_predictor import get_predictor
-
-            predictor = get_predictor()
-            self._predictor = predictor
-            brain.inject(ml_predictor=predictor)
-            logger.info("AdvancedPredictor artifact loaded — influence remains gated by verified active-model skill")
-        except Exception as exc:
-            logger.warning("AdvancedPredictor load failed (will degrade): %s", exc)
+        # 3. ML predictors are resolved lazily by the requested symbol in HOPEFXBrain.
+        self._predictor = None
 
         # 4. Trade logger
         from monitoring.trade_logger import get_trade_logger

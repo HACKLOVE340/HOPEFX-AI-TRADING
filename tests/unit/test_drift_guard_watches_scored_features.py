@@ -46,7 +46,7 @@ def _serve_the_injected_predictor(monkeypatch):
     from ml.inference_engine import InferenceEngine
     from ml.model_eligibility import ModelEligibility
 
-    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self: self._predictor)
+    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self, *args, **kwargs: self._predictor)
     # The committed artifact is correctly refused as LEAKAGE_CONTAMINATED, which
     # returns before scoring. Eligibility has its own tests
     # (test_model_live_eligibility); these tests are about what reaches the model.
