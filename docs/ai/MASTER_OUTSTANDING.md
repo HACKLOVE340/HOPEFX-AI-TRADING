@@ -390,6 +390,20 @@ promoted on it and no gate moved: the accuracy floor is unchanged, `gate-m-ml-ed
 and ADR 0041 records why — re-scoping Gate M to risk-adjusted return after seeing the result it
 would admit is the owner's call, not an engineer's. Report: `ml/saved_models/ab_filter_walkforward.json`;
 write-up: `docs/AB_ML_VS_BASELINE.md` § "Walk-forward 2026-11-05".
+
+**The data path had four faults that all presented as "nothing works".** The multi-symbol tick
+feed — the only thing that prices the seven non-gold symbols — was never instantiated or started;
+provider keys were copied at construction and a symbol with no configured source had its poll task
+exit at startup, so adding a key changed nothing; `start()` ran six external feeds inline at
+fifteen seconds each against a sixty-second app startup budget, so an offline box never finished
+starting the data layer at all; and the chart asked the price engine and Yahoo while
+`data/approved_sources/ohlcv` held ~70,000 hourly bars per symbol back to 2015 unread. All four
+are fixed and pinned (`docs/architecture/DATA_PATH.md`, ADR 0042): the price path starts first and
+bounded, credentials are read at poll time, the exports serve every symbol labelled
+`historical_only` with `as_of`, `/api/data-layer/tick` answers with a `reason_code` instead of a
+shrug, and `api/ws_live` reads the feed's quote surface. Measured here with no keys, no Redis and
+no network: `start()` in 0.8 s, EURUSD 1h returning 300 bars to 2026-10-30, 5,000 bars spanning
+208 days, and `no_source_configured` naming the variable to set.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the
