@@ -60,17 +60,17 @@ def _registry_required() -> bool:
     return os.getenv("APP_ENV", "development").strip().lower() not in _LOCAL_ENVIRONMENTS
 
 
-def _active_registry_identity() -> tuple[Path, str, int | None] | None:
-    """Return the exact active artifact, version, and target horizon."""
+def _active_registry_identity(symbol: str | None = None) -> tuple[Path, str, int | None] | None:
+    """Return the exact active artifact for the requested symbol, if mapped."""
     try:
         from ml.model_registry import get_registry, resolve_target_horizon_bars
 
         registry = get_registry()
-        active = registry.active_version()
+        active = registry.active_version_for_symbol(symbol) if symbol is not None else registry.active_version()
         if not active:
             return None
         name = str(active.get("name") or "").strip()
-        path = registry.active_path()
+        path = registry.active_path_for_symbol(symbol) if symbol is not None else registry.active_path()
         if not name or path is None:
             return None
         return Path(path), name, resolve_target_horizon_bars(active)
@@ -700,17 +700,50 @@ class AdvancedModelPredictor:
 # ── Module-level singleton ────────────────────────────────────────────────────
 # Loaded lazily on first access so import cost is zero.
 _predictor: AdvancedModelPredictor | None = None
+_symbol_predictors: dict[str, AdvancedModelPredictor] = {}
+_MAX_SYMBOL_PREDICTORS = 32
 
 
 def _install_advanced_predictor(predictor: AdvancedModelPredictor | None) -> None:
     """Install a verified hot-reload candidate, or clear a refused singleton."""
-    global _predictor
+    global _predictor, _symbol_predictors
     _predictor = predictor
+    _symbol_predictors = {}
 
 
-def get_advanced_predictor() -> AdvancedModelPredictor:
-    """Return a singleton that follows the current registry serving identity."""
+def get_advanced_predictor(symbol: str | None = None) -> AdvancedModelPredictor:
+    """Return the predictor bound to the registry artifact for ``symbol``."""
     global _predictor
+    if symbol is not None:
+        identity = _active_registry_identity(symbol)
+        if identity is None:
+            label = str(symbol).strip().upper()
+            logger.error("No active registry model is mapped to %s; refusing model fallback", label)
+            token = hashlib.sha256(label.encode("utf-8")).hexdigest()[:16]
+            return AdvancedModelPredictor(
+                model_path=_SAVED / ".unmapped-symbol" / f"{token}.pkl",
+                model_version=f"unmapped-symbol:{token}",
+            )
+
+        desired_path, desired_version, desired_horizon = identity
+        key = symbol.strip().upper()
+        predictor = _symbol_predictors.get(key)
+        if (
+            predictor is None
+            or predictor.version != desired_version
+            or predictor.model_path.resolve() != desired_path.resolve()
+            or predictor.target_horizon_bars != desired_horizon
+        ):
+            predictor = AdvancedModelPredictor(
+                model_path=desired_path,
+                model_version=desired_version,
+                target_horizon_bars=desired_horizon,
+            )
+            _symbol_predictors[key] = predictor
+            if len(_symbol_predictors) > _MAX_SYMBOL_PREDICTORS:
+                del _symbol_predictors[next(iter(_symbol_predictors))]
+        return predictor
+
     identity = _active_registry_identity()
 
     if _predictor is None:
@@ -802,7 +835,7 @@ class LiveInferenceLoop:
         self.threshold_long = threshold_long
         self.threshold_short = threshold_short
 
-        self._predictor = get_advanced_predictor()
+        self._predictor = get_advanced_predictor(self.symbol)
         self._callbacks: list[Callable[[dict[str, Any]], None]] = []
         self._running: bool = False
         self._tick_count: int = 0
@@ -953,7 +986,7 @@ class LiveInferenceLoop:
         macro = await self._fetch_macro(model_ohlcv)
 
         # Observe promotion/rollback in long-lived loops without process restart.
-        self._predictor = get_advanced_predictor()
+        self._predictor = get_advanced_predictor(self.symbol)
 
         eligibility = self._check_model_eligibility(model_ohlcv)
         self._last_eligibility_code = eligibility.code

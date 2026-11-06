@@ -66,7 +66,7 @@ fails on the unseeded code and passes on the fix.
 
 **Fixed 2026-10-21: online learner zero-filled leading price gaps.** `ml/online_learner.py::_extract_features` filled a gap in the first bar of the 24-bar window with 0.0, inventing a price of zero. It now refuses the sample (returns None), as width mismatch already does. Interior gaps are still forward-filled (causal). Pinned by `TestLeadingGapsAreRefusedNotZeroFilled` in `tests/unit/test_ml_online_learner.py`; red before the change, green after. 177 related tests pass. Measured stale in the same audit section, unchanged: feature padding and truncation (refused, see `test_width_mismatch_is_refused_instead_of_padded_or_truncated`) and the whole-window label (the target is now the next bar, with timestamp de-duplication).
 
-**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 41 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
+**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 43 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
 
 **For the owner (not changed):** (1) Testimonials were removed from the landing page on 2026-10-20 in `97a5b3744` as unverifiable. They are not restored; restore only with sourced, dated testimonials. (2) `ml/live_inference.py` returns 0.5 on refusal (see above). (3) The register's `DENSITY-CANNOT-REACH` (1,244 sizes) needs the codemod with `--anchor ultra`, which changes the two non-default tiers. (4) `BALANCE-SOURCE-SPLIT` (P1, money) needs deposits to credit the wallet ledger before `get_balance` can read it. (5) Dependabot alerts need token scope.
 
@@ -440,6 +440,20 @@ observed on 2026-10-04 still show zero executed steps before the training jobs
 are reached; that runner/account execution condition remains external runtime
 evidence, not a model-training failure, and must not be reported as a completed
 retrain.
+
+**Multi-instrument candidate pipeline — 2026-11-06.** Both full-retrain
+workflows now refresh and verify the eight approved D1 histories in
+`data/approved_sources/manifest.json`, train isolated six-year candidates with
+two-year OOS windows, and bind candidate metadata to the approved-source and
+artifact SHA-256 values. The workflow also uploads a deterministic review-only
+bundle (`scripts/ci/package_model_bundle.py`) after readiness passes; its
+manifest explicitly says provenance is unauthenticated and activation is not
+eligible. It does not register or activate models. This is training coverage,
+not a measured edge or promotion result. Per-symbol atomic registry activation,
+authenticated trade evidence and P&L reconciliation, persistent VPS storage
+outside the deployment checkout, deploy serialization, and verified serving
+reload remain open. See `docs/runbooks/model-bundle-promotion.md`. No live-trading
+setting or active model was changed.
 
 ## Order-control exception repair — 2026-10-05
 

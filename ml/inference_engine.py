@@ -535,13 +535,15 @@ class InferenceEngine:
 
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
-    def _get_predictor(self):
+    def _get_predictor(self, symbol: str | None = None):
         if self._reload_failure_reason:
             return None
         try:
             from ml.live_inference import get_advanced_predictor
 
-            candidate = get_advanced_predictor()
+            candidate = get_advanced_predictor(symbol=symbol)
+            if symbol is not None:
+                return candidate
             if candidate is not self._predictor:
                 previous = self._predictor
                 if previous is not None:
@@ -558,6 +560,8 @@ class InferenceEngine:
                 )
         except Exception as exc:
             logger.debug("InferenceEngine: predictor unavailable: %s", exc)
+            if symbol is not None:
+                return None
         return self._predictor
 
     def _get_macro_df(self, ohlcv: pd.DataFrame) -> pd.DataFrame | None:
@@ -1022,7 +1026,7 @@ class InferenceEngine:
 
     # ── Stale model detection ─────────────────────────────────────────────────
 
-    def _check_model_staleness(self) -> bool:
+    def _check_model_staleness(self, model_path: Path | None = None) -> bool:
         """
         Return True when the active model was TRAINED more than
         MODEL_MAX_AGE_DAYS ago.
@@ -1046,7 +1050,7 @@ class InferenceEngine:
             self._model_provenance_reason = "the freshness check is disabled (MODEL_MAX_AGE_DAYS=0)"
             return False
 
-        model_path = self._active_model_path or (_saved("advanced_oos.pkl"))
+        model_path = model_path or self._active_model_path or (_saved("advanced_oos.pkl"))
         if not model_path.exists():
             # No model file — not stale (just unavailable; handled elsewhere)
             self._model_stale = False
@@ -1708,7 +1712,10 @@ class InferenceEngine:
         # gate catches this and blocks the trade.  This is the correct
         # production behaviour: a stale model is a known-bad state.
         # STALE_MODEL_BLOCK=false: degrade to neutral (legacy warn-only mode).
-        stale = self._check_model_staleness()
+        predictor = self._get_predictor(symbol=symbol)
+        stale = self._check_model_staleness(
+            model_path=Path(predictor.model_path) if predictor is not None else None
+        )
         if stale:
             base_result["latency_ms"] = (time.perf_counter() - t0) * 1000
             base_result["model_version"] = "stale"
@@ -1777,7 +1784,6 @@ class InferenceEngine:
             logger.debug("InferenceEngine: look-ahead guard check skipped: %s", _lag_exc)
 
         # Step 4: Model prediction
-        predictor = self._get_predictor()
         # None until the predictor measures one. Without a measurement the engine
         # abstains below; it never blends or calibrates a neutral 0.5 it did not measure.
         raw_prob: float | None = None
