@@ -9607,3 +9607,36 @@ the dock still computes against the full collapsed box, so the panel
 cannot oscillate clear/occluded by shrinking out of the overlap. Proven
 live (elements-from-point at the expander's centre, real click expands)
 and held by the suite (3689/3689, 273 files).
+
+**Merged main (a90e448e0) into the lane-doctrine branch — the merge is reconciled, main's own red is recorded, not repaired here.** The
+textual merge (11 conflicts) was only the surface: the backend referees
+caught two silent auto-merge stitches (core/health.py's refusal named a
+bare `JSONResponse` where the imports define `_JSONResponse`; the
+diagnostics merge silently dropped our `redis_url_with_password` wrap in
+`_check_redis` — proven regression against a pre-merge worktree), and the
+frontend referees (tsc + full vitest) caught three defects main shipped
+on its own tree (a duplicate `microphoneStatus` key in `useVoice`; the
+chat-send test arguing `send()`'s parameters in the reverse order of
+main's own signature; and the per-sample equity contract test shipped
+without its implementation — `toChartPoints` still collapsed a day of
+samples onto one date key, the exact defect the test exists to stop).
+Two genuine cross-tree doctrine collisions were settled: main's new
+positions blotter put filter comboboxes on /trading, so the symbol
+picker is now found by its accessible name ("Chart symbol") instead of
+"first combobox"; and our CommandCenter's ad-hoc `--radius-24/14` var
+fallbacks violated main's new undeclared-token rule (now `--r-lg`, and
+`--r-xl: 24px` declared in the radii scale). The merged lock
+materializes main's uncommitted `file:vendor/braces` override and
+`postcss-selector-parser` 7.1.6 — without them the security and
+CSS-token suites fail at import. **Owner-gated, inherited unchanged
+from main (79 failures / 23 files, byte-identical set on a pristine
+a90e448e0 worktree):** design_tokens 14, trade_positions_are_operable
+13, replay_transport_and_practice_orders 11, alpha_tokens 5,
+landing_stats_name_their_units 5, operative_surface_contract 4,
+status_palette_tokens 4, page_surface_dresses_every_route 3, and the
+long tail of one-to-two-failure files (var_references_resolve's last two
+violations — BotOperations `--fs-h3`, SubAccounts `--surface-raised` —
+are main's, as are every theme/ink/palette failure). Repairing those is
+main-side doctrine work; this branch introduced zero of the 79. The
+backend referee suites run 159/159 on the merged tree; tsc 0; eslint
+clean; correction register agrees (105 findings, OPEN 0).
