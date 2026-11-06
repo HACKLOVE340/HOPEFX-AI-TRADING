@@ -60,6 +60,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/admin/feature-flags/{flag_name}/disable` | JWT | Disable a feature flag at runtime. Admin only. | Platform, Platform |
 | `POST` | `/api/admin/feature-flags/{flag_name}/enable` | JWT | Enable a feature flag at runtime (sets env var for this process). Admin only. | Platform, Platform |
 | `POST` | `/api/admin/feature-flags/{flag_name}/override` | JWT | Set a per-user feature flag override (e.g. give beta users early access). Admin only. | Platform, Platform |
+| `POST` | `/api/admin/improve/halt` | JWT | Halt or resume the self-improvement loop. Refused with 503 when Redis is down. | admin, self-improvement |
+| `POST` | `/api/admin/improve/run-once` | JWT | Run one self-improvement cycle now. Files proposals for two-approver review; applies nothing. | admin, self-improvement |
+| `GET` | `/api/admin/improve/status` | JWT | Whether the self-improvement loop is scheduled, halted, and able to author patches. Reads only. | admin, self-improvement |
 | `GET` | `/api/admin/jobs` | JWT |  | Admin Jobs |
 | `GET` | `/api/admin/jobs/runs/{run_id}` | JWT |  | Admin Jobs |
 | `POST` | `/api/admin/jobs/runs/{run_id}/cancel` | JWT |  | Admin Jobs |
@@ -110,6 +113,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/capabilities/readiness` | JWT | Per-capability readiness dimensions, without collapsing unknowns into success. | AI Core |
 | `GET` | `/api/ai-core/capabilities/registry` | JWT | What the AI Hub specification asks for, and how much of it is real. | AI Core |
 | `GET` | `/api/ai-core/chain` | JWT | The resolved chain per role, and which legs this deployment can reach. | AI Core |
+| `GET` | `/api/ai-core/council` | JWT | The department council: each read-only reading, and one synthesis over them. | AI Core |
 | `GET` | `/api/ai-core/defensive-intelligence` | JWT | One live, read-only evidence envelope for the defensive AI workspace. | AI Core |
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
 | `GET` | `/api/ai-core/evals` | JWT | The latest eval report and what the promotion gate would do with it. | AI Core |
@@ -118,7 +122,9 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
 | `POST` | `/api/ai-core/jobs/{job_id}/cancel` | JWT |  | AI Core jobs |
+| `POST` | `/api/ai-core/mcp` | JWT | Read-only Model Context Protocol endpoint (JSON-RPC 2.0). | AI Core |
 | `GET` | `/api/ai-core/models` | JWT | Which models each vendor currently serves. | AI Core |
+| `GET` | `/api/ai-core/presence` | JWT | One auditable snapshot for the immersive Presence surface. | AI Core |
 | `GET` | `/api/ai-core/presence-capabilities` | JWT |  | AI Core governed actions |
 | `GET` | `/api/ai-core/review-status` | JWT | What the operator has looked at, and what is worth surfacing. | AI Core |
 | `GET` | `/api/ai-core/review-tasks` | JWT |  | AI Core governed actions |
@@ -131,6 +137,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
 | `GET` | `/api/ai-core/tools` | JWT | What this surface may run, and — for everything else — why not (F-76). | AI Core governed actions |
 | `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
+| `GET` | `/api/ai-core/widget-layout` | JWT |  | AI Core governed actions |
+| `PUT` | `/api/ai-core/widget-layout` | JWT |  | AI Core governed actions |
 | `GET` | `/api/ai-memory` | JWT | Everything remembered about the caller, by tier. | AI Memory |
 | `POST` | `/api/ai-memory/forget` | JWT | Delete everything remembered about the caller. | AI Memory |
 | `GET` | `/api/ai-memory/long-term/pending` | JWT | Facts proposed for permanent retention, awaiting the caller's decision. | AI Memory |
@@ -267,6 +275,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/chat` | JWT | Send a message to the AI assistant | AI Chat |
 | `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
+| `POST` | `/api/chat/feedback` | JWT | Attach explicit feedback to one assistant answer | AI Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
 | `GET` | `/api/chat/notices` | JWT | What the assistant raised on its own since you last looked | AI Chat |
 | `POST` | `/api/chat/notices/seen` | JWT | Mark proactive notices seen | AI Chat |
@@ -327,6 +336,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/macro` | JWT | Current macro features and economic calendar — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/microstructure` | JWT | Current microstructure snapshot — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/ml-features` | JWT | Complete ML feature set from all data layer components — via orchestrator. | Data Layer |
+| `GET` | `/api/data-layer/provider-configuration` | JWT | Read-only diagnostics under existing authentication; no credential values. | Data Layer |
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |
@@ -449,8 +459,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/ml/predict/{symbol}` | JWT | Generate a trading prediction for the given symbol. | ML Models |
 | `POST` | `/api/ml/retrain` | JWT | Trigger background model retraining (admin only) | ML Models |
 | `GET` | `/api/ml/rl/status` | JWT | Return RL agent runtime status and saved model inventory. | ML Models, ML Models |
-| `POST` | `/api/ml/rl/train` | JWT | Trigger PPO RL agent training on OANDA candles. | ML Models, ML Models |
-| `POST` | `/api/ml/rl/walk-forward` | JWT | Run walk-forward evaluation of the PPO agent. | ML Models, ML Models |
+| `POST` | `/api/ml/rl/train` | JWT | Retired unsafe raw-bar trainer; shared OOF candidates require durable provenance. | ML Models, ML Models |
+| `POST` | `/api/ml/rl/walk-forward` | JWT | Retired raw-bar evaluator; candidates must use purged OOF/final-OOS evaluation. | ML Models, ML Models |
 | `GET` | `/api/ml/sharpe-circuit-breaker/status` | JWT | Sharpe circuit breaker state for all tracked model versions | ML Models, ML Models |
 | `GET` | `/api/ml/signal-filter/stats` | JWT | Signal filter EV statistics — rolling win rate, avg win/loss, EV gate status | ML Models |
 | `GET` | `/api/ml/training-jobs` | JWT | List all training jobs (active + recent) | ML Models, ML Models |
@@ -463,6 +473,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/mlops/retrain` | JWT | Trigger a manual retraining run. | MLOps |
 | `GET` | `/api/mlops/retrain/history` | JWT | Return the history of model retrains / promotions for the MLOps dashboard. | MLOps |
 | `GET` | `/api/mlops/shadow` | JWT | Return status of all shadow model deployments. | MLOps |
+| `POST` | `/api/mlops/shared-rl/activations/{activation_manifest_id}/predict` | JWT | Return one causally validated PPO suggestion; this route cannot place orders. | MLOps |
+| `POST` | `/api/mlops/shared-rl/activations/{activation_manifest_id}/revoke` | JWT | Append an immutable revocation event so future prediction loads fail closed. | MLOps |
+| `POST` | `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/activate` | JWT | Activate a reviewed PPO candidate; training itself never promotes. | MLOps |
+| `POST` | `/api/mlops/shared-rl/candidates/{candidate_manifest_id}/approve` | JWT | Create an immutable, review-gated suggestion-serving activation manifest. | MLOps |
+| `GET` | `/api/mlops/shared-rl/{tenant_id}/{symbol}/{timeframe}` | JWT | Read the active shared PPO pointer for a tenant/scope (superadmin + 2FA). | MLOps |
+| `POST` | `/api/mlops/shared-rl/{tenant_id}/{symbol}/{timeframe}/deactivate` | JWT | Fail closed for one active shared PPO policy, preserving its audit trail. | MLOps |
 | `GET` | `/api/mobile/config` | JWT | Mobile app configuration | Mobile |
 | `GET` | `/api/mobile/notification-prefs` | JWT | Get notification preferences | Mobile |
 | `PATCH` | `/api/mobile/notification-prefs` | JWT | Update notification preferences | Mobile |
@@ -545,7 +561,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/nocode/strategies/{strategy_id}` | JWT | Return a single strategy by ID with all rules. | No-Code Builder |
 | `PATCH` | `/api/nocode/strategies/{strategy_id}` | JWT | Update strategy metadata (name, description, symbol, timeframe). | No-Code Builder |
 | `DELETE` | `/api/nocode/strategies/{strategy_id}` | JWT | Delete a strategy. | No-Code Builder |
-| `POST` | `/api/nocode/strategies/{strategy_id}/backtest` | JWT | Queue a backtest for a no-code strategy. | No-Code Builder |
+| `POST` | `/api/nocode/strategies/{strategy_id}/backtest` | JWT | Refuse backtests until the no-code runner is implemented. | No-Code Builder |
 | `POST` | `/api/nocode/strategies/{strategy_id}/compile` | JWT | Compile a strategy to Python and validate it. | No-Code Builder |
 | `GET` | `/api/nocode/strategies/{strategy_id}/export` | JWT | Export one of the caller's no-code strategies as Python code. | No-Code Builder |
 | `GET` | `/api/nocode/templates` | JWT | Get list of built-in strategy templates. | No-Code Builder |
@@ -963,12 +979,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/logs/levels` | JWT |  |  |
 | `PATCH` | `/api/superadmin/logs/levels` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/ab-tests` | JWT | Active A/B tests for ML models. |  |
-| `POST` | `/api/superadmin/ml/deploy` | JWT |  |  |
+| `POST` | `/api/superadmin/ml/deploy` | JWT | Promote one registered version and verify it is the active serving version. |  |
 | `GET` | `/api/superadmin/ml/drift` | JWT | Model drift metrics for all deployed models. |  |
 | `GET` | `/api/superadmin/ml/explainability` | JWT | SHAP / feature importance for a deployed model. |  |
 | `GET` | `/api/superadmin/ml/metrics` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/models` | JWT | Return all registered model versions mapped to the MLModel interface. |  |
-| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT |  |  |
+| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT | Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20). |  |
 | `POST` | `/api/superadmin/ml/rl/control` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/rl/status` | JWT |  |  |
 | `POST` | `/api/superadmin/ml/rollback/{model_name}` | JWT |  |  |
@@ -1030,6 +1046,26 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/risk/stress-tests` | JWT |  |  |
 | `POST` | `/api/superadmin/risk/stress-tests/run` | JWT |  |  |
 | `GET` | `/api/superadmin/risk/var` | JWT |  |  |
+| `GET` | `/api/superadmin/scans/anomalies` | JWT | Defensive anomaly detection across ticks, orders and account activity. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/approvals` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals` | JWT | Request a scan. This authorises nothing until a second superadmin approves. | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals/{approval_id}/approve` | JWT | Second-person approval. The requester cannot approve their own request. | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals/{approval_id}/reject` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/approvals/{approval_id}/revoke` | JWT | Withdraw an unused approval and retain the reason as durable state. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/audit` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/audit/verify` | JWT | Recompute the audit hash chain and report whether it still holds. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/checks` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/findings` | JWT |  | SuperAdmin |
+| `PATCH` | `/api/superadmin/scans/findings/{finding_id}` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/kill-switch` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/kill-switch` | JWT | Engage or clear the kill switch. 2FA required in both directions. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/runs` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/runs` | JWT | Run one approved scan. The approval is consumed before any traffic. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/runs/{run_id}` | JWT |  | SuperAdmin |
+| `GET` | `/api/superadmin/scans/runs/{run_id}/report` | JWT | A run's findings report, with fix guidance and everything unmeasured named. | SuperAdmin |
+| `GET` | `/api/superadmin/scans/targets` | JWT |  | SuperAdmin |
+| `POST` | `/api/superadmin/scans/targets` | JWT |  | SuperAdmin |
+| `DELETE` | `/api/superadmin/scans/targets/{host}` | JWT |  | SuperAdmin |
 | `GET` | `/api/superadmin/security-infra/antivirus` | JWT |  |  |
 | `POST` | `/api/superadmin/security-infra/antivirus/scan` | JWT |  |  |
 | `GET` | `/api/superadmin/security-infra/api-keys` | JWT |  |  |
@@ -1138,6 +1174,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/teams/{team_id}/members/{user_id}/permissions` | JWT | Get a member's effective permissions. | Teams |
 | `PUT` | `/api/teams/{team_id}/members/{user_id}/role` | JWT | Change a member's role. | Teams |
 | `GET` | `/api/teams/{team_id}/performance` | JWT | Return aggregated P&L and performance metrics for a team. | Teams |
+| `POST` | `/api/telephony/agentphone/webhook` | None |  | Telephony (AgentPhone, flagged) |
 | `GET` | `/api/timesales/stats` | None | Get service statistics. | Time & Sales |
 | `GET` | `/api/timesales/{symbol}/aggressor` | None | Get aggressor statistics. | Time & Sales |
 | `GET` | `/api/timesales/{symbol}/histogram` | None | Get price/volume histogram. | Time & Sales |

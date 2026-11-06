@@ -53,6 +53,10 @@ from core.event_bus import bus
 
 logger = logging.getLogger(__name__)
 
+# Strong references to fire-and-forget breach publishes. asyncio keeps only weak
+# references to tasks, so an unreferenced publish could be collected mid-run.
+_HELD_TASKS: set = set()
+
 # ── config ────────────────────────────────────────────────────────────────────
 import os as _os
 
@@ -150,7 +154,8 @@ class _ProtectContext:
                     exc_val,
                 )
                 _t = asyncio.create_task(self._guard._publish_breach(self._module, "probe_failed", str(exc_val)))
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
 
             elif ms.failures >= FAILURE_THRESHOLD and ms.state == _State.CLOSED:
                 ms.state = _State.OPEN
@@ -160,13 +165,15 @@ class _ProtectContext:
                     self._module,
                     ms.failures,
                 )
-                asyncio.create_task(
+                _t = asyncio.create_task(
                     self._guard._publish_breach(
                         self._module,
                         "circuit_tripped",
                         f"{ms.failures} consecutive failures",
                     )
                 )
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
 
         return False  # never suppress exceptions
 

@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 
 class HopeFXError(Exception):
     """Base exception."""
@@ -14,8 +16,8 @@ class HopeFXError(Exception):
     def __init__(
         self,
         message: str = "",
-        context: dict | None = None,
-        **kwargs,
+        context: dict[str, Any] | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -47,12 +49,12 @@ class RiskLimitError(HopeFXError):
 
     def __init__(
         self,
-        message="Risk limit exceeded",
-        rule=None,
-        limit=None,
-        actual=None,
-        **kwargs,
-    ):
+        message: str = "Risk limit exceeded",
+        rule: str | None = None,
+        limit: float | None = None,
+        actual: float | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(message, **kwargs)
         self.rule = rule
         self.limit = limit

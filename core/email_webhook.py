@@ -18,7 +18,7 @@ Register with:
 
 import logging
 import os
-from typing import ClassVar
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
@@ -50,7 +50,10 @@ def _verify_sendgrid_signature(
         from cryptography.hazmat.primitives.serialization import load_der_public_key
 
         der = base64.b64decode(public_key_b64)
-        pub_key: EllipticCurvePublicKey = load_der_public_key(der)  # type: ignore[assignment]
+        loaded_key = load_der_public_key(der)
+        if not isinstance(loaded_key, EllipticCurvePublicKey):
+            return False
+        pub_key = loaded_key
         sig = base64.b64decode(signature_b64)
         signed_payload = timestamp.encode() + payload
         pub_key.verify(sig, signed_payload, ECDSA(SHA256()))
@@ -66,7 +69,7 @@ def register_email_webhook(app: FastAPI) -> None:
     """Mount the SendGrid webhook handler on *app*."""
 
     @app.post("/api/email/webhook", tags=["Email"], include_in_schema=False)
-    async def sendgrid_webhook(request: Request):
+    async def sendgrid_webhook(request: Request) -> dict[str, Any]:
         """
         Receive SendGrid Event Webhook POSTs (bounce, spam_report, unsubscribe).
 
@@ -123,7 +126,7 @@ def register_email_webhook(app: FastAPI) -> None:
             "unsubscribe",
             "group_unsubscribe",
         }
-        suppressed: ClassVar[list[str]] = []
+        suppressed: list[str] = []
 
         for event in events:
             event_type = event.get("event", "")

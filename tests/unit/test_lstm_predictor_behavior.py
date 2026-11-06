@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
+import importlib
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from sklearn.preprocessing import MinMaxScaler
+
+MinMaxScaler = importlib.import_module("sklearn.preprocessing").MinMaxScaler
 
 from ml.models import lstm_predictor as lstm
 

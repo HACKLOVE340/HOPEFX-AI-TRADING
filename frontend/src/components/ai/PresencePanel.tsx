@@ -8,6 +8,8 @@
  * The first attempt at this built a separate `/hub` page, which was wrong: it
  * produced a second AI screen beside the AI screen. §4 asks for the AI Hub to
  * be the primary interface, with AI Core providing its backend capabilities.
+ * Since 2026-10-18 the Hub is the Super Admin's alone (AI_HUB_DECISIONS D5), so
+ * the presence is gated where it renders, not only where it is linked.
  * So the Hub presence is hosted as a tab on the existing AI Core route, and it
  * is the tab that opens first — every other tab
  * (Workbench, Overview, Model chain, Spend, Calls, Governance) is exactly where
@@ -25,11 +27,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PresenceStage } from '../../hub/PresenceStage';
-import { derivePresence, type PresenceInputs } from '../../hub/presence';
+import { derivePresence, type PresenceAlert, type PresenceInputs } from '../../hub/presence';
 import { ConversationTurn, type TranscriptLine } from '../../hub/conversation';
 import { Workspace, type Surface } from '../../hub/workspace';
 import { readIntent } from '../../hub/intent';
-import { readLayout, suggestLayout, type LayoutName } from '../../hub/layout';
+import { LAYOUTS, readLayout, suggestLayout, type LayoutName } from '../../hub/layout';
 import { SnapshotStore, capacityFor, readHistoryIntent } from '../../hub/history';
 import { spokenFocus } from '../../hub/reference';
 import { warRoomSurfaces } from '../../hub/warRoom';
@@ -46,6 +48,8 @@ import {
 import { useViewportWidth } from '../../hub/useViewportWidth';
 import { useStore, selectAiJobs, selectKillSwitch } from '../../store';
 import { useVoice } from '../../hooks/useVoice';
+import { useListeningGate } from '../../hub/useListeningGate';
+import { persistSession, recallSession } from '../../hub/workspaceStore';
 import { aiAssistantApi } from '../../hooks/useApi';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
@@ -53,6 +57,11 @@ import { readPresentationForm, writePresentationForm, type PresentationForm } fr
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
   providersReachable?: number;
+  /**
+   * Risk headroom 0–1 from the page's measured constraints, or null/absent when
+   * unmeasured. The presence never assumes full headroom.
+   */
+  riskHeadroom?: number | null;
   /**
    * Whether those inputs have actually arrived.
    *
@@ -66,9 +75,28 @@ export interface PresencePanelProps {
   ready?: boolean;
   /** Leave the immersive stage and go back to the page's tabs. */
   onExit?: () => void;
+  /** Open a workspace path from the picture's panels and nodes. */
+  onOpenPath?: (path: string) => void;
+  /** The operator's monthly AI spend ceiling, from the server. Null when not loaded. */
+  aiBudget?: AiBudgetReading | null;
 }
 
-export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit }) => {
+/** The operator's AI budget as the server measured it. */
+export interface AiBudgetReading {
+  headroomUsd: number;
+  ceilingUsd: number;
+}
+
+/** Budget exhaustion is an alert. Measured headroom of zero or less means calls are refused. */
+export function budgetAlert(budget: AiBudgetReading | null | undefined): PresenceAlert | null {
+  if (!budget || !Number.isFinite(budget.headroomUsd) || budget.headroomUsd > 0) return null;
+  return {
+    severity: 'high',
+    text: 'This month\'s AI budget is spent. AI calls are refused until it resets.',
+  };
+}
+
+export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom, onOpenPath, aiBudget }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
    * The one signal that must reach the presence.
@@ -88,8 +116,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   const feedStale = useStore((s) => s.feedStale);
   const jobs = useStore(selectAiJobs);
   const voice = useVoice('en-US', { filteredInput: true });
-  const commandRef = useRef<(phrase: string) => void>(() => {});
-  const microphoneGeneration = useRef(0);
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);
@@ -117,17 +143,16 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     speaking: voice.speaking,
     jobsRunning: jobCounts.running,
     jobsQueued: jobCounts.queued,
-    // Not published by any endpoint yet. `null` means unmeasured, and the
-    // presence draws no ring rather than assuming full headroom — a full ring
-    // for a number nobody has measured is exactly the decorative value §22
-    // forbids. Phase 4 connects it.
-    riskHeadroom: null,
+    // Measured by the hosting page from the same constraints as the risk bar.
+    // `null` when none can be measured: the presence draws no ring rather than a
+    // full one.
+    riskHeadroom: riskHeadroom ?? null,
     alert: killSwitch
       ? {
           severity: 'critical' as const,
           text: 'The kill switch is tripped. Trading is halted until it is cleared.',
         }
-      : null,
+      : budgetAlert(aiBudget),
     providersReachable: providersReachable ?? null,
   };
 
@@ -145,6 +170,14 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     }
   }, [voice.speaking]);
 
+  // The microphone goes through the listening gate (hub/listening.ts). Its
+  // adapter reads the latest voice functions through a ref, so the gate never
+  // holds a stale closure; the gate itself closes the microphone when the tab
+  // hides or the window loses focus.
+  const micFns = useRef({ start: () => {}, stop: () => {} });
+  micFns.current = { start: () => voice.startListening(), stop: () => voice.stopListening() };
+  const gate = useListeningGate({ start: () => micFns.current.start(), stop: () => micFns.current.stop() });
+
   const turnRef = useRef<ConversationTurn | null>(null);
   if (turnRef.current === null) {
     turnRef.current = new ConversationTurn(
@@ -158,20 +191,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
           voice.cancelSpeak();
         },
       },
-      {
-        start: () => {
-          const generation = ++microphoneGeneration.current;
-          voice.startListening((text) => {
-            if (microphoneGeneration.current !== generation) return;
-            ++microphoneGeneration.current;
-            commandRef.current(text);
-          });
-        },
-        stop: () => {
-          ++microphoneGeneration.current;
-          voice.stopListening(true);
-        },
-      },
+      { start: () => gate.press(), stop: () => gate.release() },
       { muted },
     );
   }
@@ -194,10 +214,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   }, [presence.reason, turn, ready]);
 
   const onTalk = useCallback(() => {
-    if (voice.listening) voice.stopListening();
+    if (voice.listening) turn.userStoppedSpeaking(voice.transcript ?? '');
     else turn.userStartedSpeaking();
     setTranscript([...turn.transcript]);
-  }, [turn, voice]);
+  }, [turn, voice.listening, voice.transcript]);
 
   const onStop = useCallback(() => {
     chatAbortRef.current?.abort();
@@ -402,11 +422,59 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     const next = [...workspace.surfaces];
     setSurfaces(next);
     setFocusedId(workspace.focused);
+    // The arrangement survives a reload (hub/workspaceStore.ts). Plain data
+    // only: the content is re-resolved from each surface's key on return.
+    persistSession({
+      surfaces: next.map((s) => ({ id: s.id, kind: s.kind, intent: s.meaning, priority: s.priority, span: s.span, key: s.key })),
+      focus: workspace.focused,
+      layout: namedLayout ?? 'auto',
+    });
     // A breadcrumb pointing at a surface that was closed navigates nowhere,
     // which is worse than no breadcrumb.
     layers.prune(new Set(next.map((s) => s.id)));
     setTrail([...layers.trail]);
-  }, [workspace, layers]);
+  }, [workspace, layers, namedLayout]);
+
+  // Restore once, on the first render. A refusal or a dropped surface is said
+  // in the conversation, not left out: an arrangement that comes back one panel
+  // short without a word looks like the operator's work was lost.
+  const restoredOnce = useRef(false);
+  useEffect(() => {
+    if (restoredOnce.current) return;
+    restoredOnce.current = true;
+    const recalled = recallSession();
+    if (recalled === null) return;
+    let note = '';
+    if (!recalled.ok || !recalled.session) {
+      note = `I could not restore the saved workspace: ${recalled.reason}.`;
+    } else {
+      const idMap = new Map<string, string>();
+      const dropped = [...recalled.dropped];
+      for (const stored of recalled.session.surfaces) {
+        try {
+          idMap.set(stored.id, workspace.open({ kind: stored.kind, intent: stored.intent, priority: stored.priority, key: stored.key }));
+        } catch {
+          dropped.push({ id: stored.id, reason: 'it could not be reopened' });
+        }
+      }
+      const focusId = recalled.session.focus ? idMap.get(recalled.session.focus) : undefined;
+      if (focusId) workspace.focus(focusId);
+      // Only a layout this build still knows is restored. An unknown name is
+      // left out rather than applied as a guess.
+      const savedLayout = recalled.session.layout;
+      if (savedLayout !== 'auto' && (LAYOUTS as readonly string[]).includes(savedLayout)) {
+        setNamedLayout(savedLayout as LayoutName);
+      }
+      syncWorkspace();
+      if (dropped.length > 0) {
+        note = `I restored ${idMap.size} of ${recalled.session.surfaces.length} saved surfaces. Not restored: ${dropped.map((d) => `${d.id} (${d.reason})`).join('; ')}.`;
+      }
+    }
+    if (note) {
+      turn.say(note);
+      setTranscript([...turn.transcript]);
+    }
+  }, [workspace, syncWorkspace, turn]);
 
   /**
    * What happens when someone asks for something.
@@ -620,12 +688,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
 
       const intent = readIntent(phrase);
 
-      if (intent.refusal) {
-        turn.say(intent.refusal);
-        setTranscript([...turn.transcript]);
-        return;
-      }
-
       if (intent.clear) {
         workspace.clear();
         // "Simplify this" resets the arrangement too. Leaving a war room
@@ -718,8 +780,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     [voice.spokenText, voice.speechProgress, surfaces],
   );
 
-  commandRef.current = onCommand;
-
   return (
     <PresenceStage
       presence={presence}
@@ -728,7 +788,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       listening={voice.listening}
       muted={muted}
       sttSupported={voice.sttSupported}
-      microphoneStatus={voice.microphoneStatus}
       transcript={transcript}
       layout={layout}
       spokenAbout={focus.ids}
@@ -776,6 +835,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
         workspace.pin(id, !current?.pinned);
         syncWorkspace();
       }}
+      onOpenPath={onOpenPath}
+      aiBudget={aiBudget ?? null}
       onExit={() => onExit?.()}
     />
   );

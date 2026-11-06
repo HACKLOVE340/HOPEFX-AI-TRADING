@@ -11,7 +11,7 @@
  * Fails on the pre-fix tree — `hub/projection.ts` does not exist there.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   RENDERERS,
@@ -23,6 +23,7 @@ import {
   selectRenderer,
   singleProjection,
   splitProjection,
+  probeBrowserSupport,
 } from '../hub/projection';
 import { Workspace, type Surface } from '../hub/workspace';
 
@@ -168,5 +169,51 @@ describe('the renderer abstraction tells the truth', () => {
     const picked = selectRenderer('hologram_deck' as never);
     expect(picked.fellBack).toBe(true);
     expect(picked.reason).toMatch(/unknown renderer/i);
+  });
+});
+
+describe('runtime renderer support', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('uses WebGL when the browser can run it', () => {
+    const picked = selectRenderer('webgl', { webgl: true, webxr: false });
+    expect(picked.fellBack).toBe(false);
+    expect(picked.renderer.id).toBe('webgl');
+  });
+
+  it('falls back to 2D with the reason when the browser cannot run WebGL', () => {
+    const picked = selectRenderer('webgl', { webgl: false, webxr: false });
+    expect(picked.fellBack).toBe(true);
+    expect(picked.renderer.id).toBe('canvas2d');
+    expect(picked.reason).toMatch(/WebGL/);
+  });
+
+  it('lists WebGL only where the browser supports it', () => {
+    expect(availableRenderers({ webgl: true, webxr: false }).map((r) => r.id)).toEqual(['canvas2d', 'webgl']);
+    expect(availableRenderers({ webgl: false, webxr: false }).map((r) => r.id)).toEqual(['canvas2d']);
+  });
+
+  it('never lists WebXR, which has no backend, whatever the browser supports', () => {
+    const ids = availableRenderers({ webgl: true, webxr: true }).map((r) => r.id);
+    expect(ids).not.toContain('webxr');
+  });
+
+  it('reports WebGL support when the browser hands back a context', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
+    expect(probeBrowserSupport().webgl).toBe(true);
+  });
+
+  it('reports no WebGL support when the browser hands back no context', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    expect(probeBrowserSupport().webgl).toBe(false);
+  });
+
+  it('treats a context that throws as unsupported rather than failing the page', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      throw new Error('context lost');
+    });
+    expect(probeBrowserSupport().webgl).toBe(false);
   });
 });

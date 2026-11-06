@@ -59,9 +59,9 @@ try:
 except Exception as _exc:  # pragma: no cover — optional at import time
     logger.debug("rate_limiting.advanced unavailable: %s", _exc)
     rate_limit_dependency = None  # type: ignore[assignment]
-    auth_rate_limit = None  # type: ignore[assignment]
-    trading_rate_limit = None  # type: ignore[assignment]
-    market_data_rate_limit = None  # type: ignore[assignment]
+    auth_rate_limit = None
+    trading_rate_limit = None
+    market_data_rate_limit = None
 
 __all__ = [
     "WebSocketConnectionLimiter",

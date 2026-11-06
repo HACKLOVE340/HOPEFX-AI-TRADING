@@ -43,7 +43,7 @@ const rowBtn: React.CSSProperties = {
 
 const detailGrid: React.CSSProperties = {
   display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-  gap: 8, marginTop: 8, fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
+  gap: 'var(--space-8)', marginTop: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
 };
 
 const Transparency: React.FC = () => {
@@ -65,9 +65,17 @@ const Transparency: React.FC = () => {
       transparencyApi.auditLog({ limit: 50 }),
     ]);
     if (!mountedRef.current) return;
-    if (s.status === 'fulfilled') setStats(s.value.data ?? null);
-    if (d.status === 'fulfilled') setDecisions(d.value.data?.decisions ?? []);
-    if (a.status === 'fulfilled') setAudit(a.value.data?.entries ?? []);
+    // `data?.entries ?? []` is not a guard: when the endpoint answers with a
+    // bare list, `data.entries` is Array.prototype.entries — a FUNCTION — and
+    // `??` passes it straight through. React then treats the function as a
+    // state updater and throws inside the reducer, which blanked this page.
+    const asList = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+    if (s.status === 'fulfilled') {
+      const st = s.value.data as unknown;
+      setStats(st && typeof st === 'object' && !Array.isArray(st) ? (st as Stats) : null);
+    }
+    if (d.status === 'fulfilled') setDecisions(asList<Decision>((d.value.data as { decisions?: unknown })?.decisions));
+    if (a.status === 'fulfilled') setAudit(asList<AuditEntry>((a.value.data as { entries?: unknown })?.entries));
     if (s.status === 'rejected' && d.status === 'rejected' && a.status === 'rejected') {
       setErr(extractApiError(s.reason, 'Failed to load transparency data.'));
     }
@@ -107,25 +115,25 @@ const Transparency: React.FC = () => {
       ]}
     >
 
-      {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading decisions…</div>}
+      {loading && <div style={{ color: 'var(--text-muted)', padding: 'var(--space-20)' }}>Loading decisions…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>{err}</div>
       )}
 
       {!loading && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-6)' }}>{t.label}</div>
                 <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', margin: '0 0 10px' }}>
-            <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: 0, marginRight: 8 }}>Recent Decisions</h2>
-            <div role="group" aria-label="Filter decisions by outcome" style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', flexWrap: 'wrap', margin: '0 0 10px' }}>
+            <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: 0, marginRight: 'var(--space-8)' }}>Recent Decisions</h2>
+            <div role="group" aria-label="Filter decisions by outcome" style={{ display: 'flex', gap: 'var(--space-6)' }}>
               {OUTCOME_FILTERS.map((f) => (
                 <button
                   key={f}
@@ -135,7 +143,7 @@ const Transparency: React.FC = () => {
                     padding: '3px 10px', borderRadius: 999, cursor: 'pointer',
                     fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'capitalize',
                     background: filter === f ? 'var(--accent)' : 'var(--surface)',
-                    color: filter === f ? 'var(--accent-ink)' : 'var(--text-dim)',
+                    color: filter === f ? 'var(--on-accent)' : 'var(--text-dim)',
                     border: `1px solid ${filter === f ? 'var(--accent-edge)' : 'var(--border-strong)'}`,
                   }}
                 >
@@ -144,13 +152,13 @@ const Transparency: React.FC = () => {
               ))}
             </div>
           </div>
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
             {shownDecisions.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 8 }}>
+              <div style={{ color: 'var(--text-muted)', padding: 'var(--space-8)' }}>
                 {decisions.length === 0 ? 'No decisions recorded yet.' : 'No decisions with this outcome.'}
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
                 {shownDecisions.map((d, i) => {
                   const id = d.trade_id ?? String(i);
                   const open = openDecision === id;
@@ -162,7 +170,7 @@ const Transparency: React.FC = () => {
                         aria-expanded={open}
                         style={{ ...rowBtn, background: 'transparent', border: 'none', padding: '10px 12px' }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-10)' }}>
                           <ChevronDown size={14} aria-hidden style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 120ms', color: 'var(--text-muted)' }} />
                           <span style={{ fontWeight: 700 }}>{d.symbol ?? '—'}</span>
                           <span style={{ fontSize: 'var(--fs-body)', color: d.direction === 'short' || d.direction === 'sell' ? 'var(--loss)' : 'var(--gain)', fontWeight: 600 }}>{(d.direction ?? '').toUpperCase()}</span>
@@ -171,7 +179,7 @@ const Transparency: React.FC = () => {
                         </div>
                       </button>
                       {d.reasoning && (
-                        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4, padding: '0 12px 0 36px' }}>{d.reasoning}</div>
+                        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)', padding: '0 12px 0 36px' }}>{d.reasoning}</div>
                       )}
                       {open && (
                         <div style={{ padding: '8px 12px 12px 36px' }}>
@@ -184,7 +192,7 @@ const Transparency: React.FC = () => {
                           {tradeSymbol && (
                             <Link
                               to={`/trade?symbol=${encodeURIComponent(tradeSymbol)}`}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: 'var(--fs-body)', color: 'var(--link)', fontWeight: 600 }}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', marginTop: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--link)', fontWeight: 600 }}
                             >
                               <ExternalLink size={13} aria-hidden /> Open {tradeSymbol} in the trade ticket
                             </Link>
@@ -199,11 +207,11 @@ const Transparency: React.FC = () => {
           </div>
 
           <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Audit Log</h2>
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-12)' }}>
             {audit.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 8 }}>No audit entries.</div>
+              <div style={{ color: 'var(--text-muted)', padding: 'var(--space-8)' }}>No audit entries.</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
                 {audit.map((e, i) => {
                   const open = openAudit === i;
                   return (
@@ -211,9 +219,9 @@ const Transparency: React.FC = () => {
                       <button
                         onClick={() => setOpenAudit(open ? null : i)}
                         aria-expanded={open}
-                        style={{ ...rowBtn, background: 'transparent', border: 'none', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '6px 10px', fontSize: 'var(--fs-body)' }}
+                        style={{ ...rowBtn, background: 'transparent', border: 'none', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-8)', padding: '6px 10px', fontSize: 'var(--fs-body)' }}
                       >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-8)', fontWeight: 600 }}>
                           <ChevronDown size={13} aria-hidden style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 120ms', color: 'var(--text-muted)' }} />
                           {e.action_type ?? 'event'}
                         </span>

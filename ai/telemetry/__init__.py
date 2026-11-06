@@ -40,6 +40,11 @@ def snapshot(*, runner: Any = None, tool_bus: Any = None, watcher_runs: int | No
     for name, block in security_snap.items():
         if not block.get("measured", True):
             unmeasured[name] = block.get("reason", "")
+    speed_profiles = engine.get("model_speed_profiles", {})
+    if not speed_profiles.get("models"):
+        unmeasured["model_speed_profiles"] = speed_profiles.get(
+            "reason", "No provider speed profile has been measured."
+        )
 
     return {
         "host": host_snap,

@@ -9,6 +9,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { PageHeader, Section, RelatedPages } from '../components';
+import { SHOW_WHERE_TO_NEXT } from '../components/RelatedPages';
 import { DataTable, type Column } from '../components/DataTable';
 import { EmptyState } from '../components/EmptyState';
 
@@ -122,6 +123,12 @@ describe('EmptyState — say what is missing and how to fix it (F189/F194/F195)'
 
 describe('RelatedPages — no page is a dead end (F188/F196)', () => {
   it('renders a labelled nav landmark with working links', () => {
+    if (!SHOW_WHERE_TO_NEXT) {
+      // Switched off for every page (owner, 2026-10-21): nothing is rendered.
+      const { container } = wrap(<RelatedPages links={[{ to: '/journal', label: 'Trade journal', hint: 'The trades behind this' }]} />);
+      expect(container).toBeEmptyDOMElement();
+      return;
+    }
     wrap(<RelatedPages links={[{ to: '/journal', label: 'Trade journal', hint: 'The trades behind this' }]} />);
     const nav = screen.getByRole('navigation', { name: 'Where to next' });
     expect(within(nav).getByRole('link', { name: /Trade journal/ })).toHaveAttribute('href', '/journal');

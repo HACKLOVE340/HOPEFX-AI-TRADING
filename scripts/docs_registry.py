@@ -56,10 +56,32 @@ REPO = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = REPO / "docs" / "REGISTRY.toml"
 
 #: Where documents live. Anything matching here must have an entry.
-DOC_GLOBS: Final[tuple[str, ...]] = ("docs/**/*.md", "docs/**/*.txt", "*.md")
+#: Repo-authored Markdown anywhere in the tree. Vendored third-party copies are
+#: excluded by name (see EXCLUDED), because their owner is upstream, not this repo.
+DOC_GLOBS: Final[tuple[str, ...]] = ("docs/**/*.md", "docs/**/*.txt", "*.md", "**/*.md")
 
 #: Directories whose contents are not governed documents.
-EXCLUDED: Final[tuple[str, ...]] = ("node_modules", ".venv", "__pycache__", "site", "dashboard/dist")
+EXCLUDED: Final[tuple[str, ...]] = (
+    "node_modules",
+    ".venv",
+    "__pycache__",
+    "site",
+    "dashboard/dist",
+    "_vendor",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "sbom",
+)
+
+#: Owner decision, 2026-10-25: the owner rule applies to T0, T1 and T2. T3 (dated
+#: records) and T4 (working material) are exempt, so they never count as unowned.
+OWNED_TIERS: Final[tuple[str, ...]] = ("T0", "T1", "T2")
+
+
+def _needs_owner(entry: Entry) -> bool:
+    return entry.tier in OWNED_TIERS and not entry.owner.strip()
+
 
 #: Tiers, ordered by how the document AGES — see Group 3 Chapter 1. This ordering
 #: is the taxonomy: T0 changes by amendment, T3 never changes at all.
@@ -344,7 +366,7 @@ def check(
                 )
             )
 
-    unowned = [e.path for e in entries if not e.owner.strip()]
+    unowned = [e.path for e in entries if _needs_owner(e)]
     if len(unowned) > baseline.unowned_count:
         findings.append(
             Finding(
@@ -379,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         entries = generate(entries, discovered)
         if args.adopt:
             baseline.adopted = date.today().isoformat()
-            baseline.unowned_count = sum(1 for e in entries if not e.owner.strip())
+            baseline.unowned_count = sum(1 for e in entries if _needs_owner(e))
             dupes = {
                 e.subject
                 for e in entries

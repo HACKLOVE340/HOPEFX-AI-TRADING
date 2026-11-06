@@ -4,7 +4,6 @@
 @tailwind components;
 @tailwind utilities;
 
-
 /* ─────────────────────────────────────────────────────────────────────────────
    BASE LAYER
 ───────────────────────────────────────────────────────────────────────────── */
@@ -42,86 +41,31 @@
    */
   :root,
   [data-theme="dark"] {
-    --ai-head-reference-glow: #c9a96a30;
-    /* ── The neutral ramp, as a THEME-RELATIVE scale ──────────────────────
-       `tailwind.config.ts` re-aims the stock `slate`/`gray`/`zinc`/`neutral`/
-       `stone` families at this ramp, and ~500 call sites across 43 files are
-       written against it (`text-slate-300` 75, `text-slate-200` 51,
-       `text-slate-100` 9, and 183 `text-slate-500`). The ramp used to be fixed
-       hex in the config — a dark palette, whatever theme was on. Under
-       `[data-theme="light"]`, whose ground is #f4f2ee, `text-slate-100`
-       (#e8e6e1) measured **1.09:1**: the page title and the account balance
-       were invisible for any user whose OS is in light mode (F-43, measured
-       across 1 016 elements on 93 of 96 routes). A fixed scale cannot follow a
-       theme; a variable can.
-
-       Each step is named by the role it plays, and takes that role's value in
-       whichever theme is on — so `text-slate-300` is legible on both grounds
-       and inside the `[data-surface="ai"]` subtree, with no call site edited.
-       The numbers are the palette and live here (this file is where tokens are
-       defined); `theme_ramp_is_legible_in_both_themes.test.ts` asserts each one
-       still resolves to the semantic token of the same role, so the two cannot
-       drift apart, and measures every step against its ground in both themes.
-
-         50  100        --text-strong     headings, figures
-         200 300        --text            body
-         400            --text-dim        secondary
-         500            --text-muted      muted — the most-used step
-         600 700        --text-faint      captions, axis labels, placeholders
-         800 900        --surface/--raised  panel fills
-         950            --bg              page ground
-
-       Triplets, because Tailwind composes them with `<alpha-value>`: six call
-       sites use an opacity modifier (`bg-slate-500/10`, `bg-slate-900/90`), and
-       a `var()` colour would silently drop the alpha half of those. */
-    --slate-50-rgb:  247 248 249;
-    --slate-100-rgb: 247 248 249;
-    --slate-200-rgb: 233 234 236;
-    --slate-300-rgb: 233 234 236;
-    --slate-400-rgb: 168 173 181;
-    --slate-500-rgb: 141 147 153;
-    --slate-600-rgb: 131 138 147;
-    --slate-700-rgb: 131 138 147;
-    --slate-800-rgb: 26 30 36;
-    --slate-900-rgb: 20 23 27;
-    --slate-950-rgb: 14 16 19;
-
-    /* The five surface roles as rgb triplets (F-104). `terminal-bg`,
-       `terminal-surface`, `terminal-raised`, `terminal-border` and
-       `terminal-muted` were five fixed literals in tailwind.config.ts — so in
-       the light theme a `bg-terminal-raised` row stayed dark while the ink on
-       it followed the theme: measured 1.04:1 on /wallet, 1.05 on /sub-accounts
-       and /auto-heal, 1.12 on /docs. Four of the family's 80 uses carry an
-       alpha modifier (`/60`, `/50`) and a var() cannot take one, which is why
-       these are triplets and not plain variables. */
-    --bg-rgb:            14 16 19;
-    --surface-rgb:       20 23 27;
-    --raised-rgb:        26 30 36;
-    --border-rgb:        35 39 46;
-    --surface-hover-rgb: 29 33 39;
-
-
     /* App layer contract; chart internals use their own local stacking context. */
     --z-mobile-backdrop: 30;
     --z-chrome:          40;
     --z-support:         1200;
     --bg:            #0e1013;
     --surface:       #14171b;
+    --card-gradient:
+      radial-gradient(120% 90% at 0% 0%, rgba(201, 169, 106, .075), transparent 55%),
+      radial-gradient(90% 70% at 100% 100%, rgba(59, 130, 246, .04), transparent 60%),
+      linear-gradient(180deg, #1d2128 0%, #0d0f13 100%);
+    --card-edge:       rgba(201, 169, 106, .17);
+    --card-edge-hover: rgba(201, 169, 106, .34);
+    --card-shadow:
+      inset 0 1px 0 rgba(233, 201, 140, .22),
+      inset 0 0 0 1px rgba(0, 0, 0, .25),
+      0 18px 40px -16px rgba(0, 0, 0, .8),
+      0 0 0 1px rgba(0, 0, 0, .35);
+
     --raised:        #1a1e24;
     --border:        #23272e;
     --text:          #e9eaec;
-    --text-muted:    #8d9399;
+    --text-muted:    #7a8087;
     --accent:        #c9a96a;
     --bull:          #22c55e;
-    --bear:          #f54966;
-    /* F-112. A Tailwind alpha modifier compiles to `rgb(var(--x-rgb) / a)`.
-       With no triplet the declaration is invalid at computed-value time and
-       paints nothing at all — the class is in the bundle, the build passes,
-       the chip has no ground. `--bull` and `--bear` had 73 call sites
-       between them and no triplet in any scope. */
-    --bull-rgb:          34 197 94;
-    --bear-rgb:          245 73 102;
-    --border-strong-rgb: 52 58 67;
+    --bear:          #f43f5e;
 
     /* ── Added 2026-09-11 ──────────────────────────────────────────────────
        Eight tokens for meanings the twelve originals had no word for, which
@@ -143,30 +87,9 @@
        --bear stay as they are: those are the tick-flash colours, where a
        brief full-strength flash is the point. */
     --gain:          #2fbf71;
-    --loss:          #e7595d;
+    --loss:          #e5484d;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
-
-    /* F-108. The stock Tailwind hue families (green/red/amber/blue/violet and
-       their aliases) were fixed hex ramps, so `text-green-400` painted the
-       DARK theme's green in the light theme: 2.38:1 on white on /sub-accounts,
-       1.85:1 on /superadmin, `text-amber-400` 1.67:1, `text-blue-400` 1.61:1.
-       A colour literal cannot answer to `[data-theme]`, and a Tailwind config
-       is where 311 class sites get theirs. The ink and mid steps (300-700) now
-       read the family's ROLE token as a triplet, so `bg-red-500/20` is still a
-       20 % tint and `text-green-400` is still the gain colour — in the theme
-       that is actually active. The tint steps (50-200) and the deep panel
-       steps (800-950) keep their literals on F-103's ledger.
-    */
-    --gain-rgb:          47 191 113;
-    --loss-rgb:          231 89 93;
-    --warn-rgb:          245 165 36;
-    --link-rgb:          217 190 140;
-    --ai-model-rgb:      167 139 250;
-    /* A destructive control's fill and edge: the wash is --loss held back far
-       enough that --loss text stays legible on it. Declared so a light theme can
-       answer differently, which an inline `#ef444422` never could. */
-    --loss-wash:     rgba(229, 72, 77, .14);
-    --loss-edge:     rgba(229, 72, 77, .38);
+    --warn-ink:      #f5a524;   /* dark page: the same amber is text-safe */
     /* Navigation row height. Pro-max on a mouse, thumb-sized on touch — the
        media query below raises it rather than the sidebar guessing which it
        has. A touch target is never traded away for density. */
@@ -237,6 +160,12 @@
     --ground-grid:   rgba(233, 234, 236, .04);
     --orb-blue:      rgba(59, 130, 246, .42);
     --orb-indigo:    rgba(99, 102, 241, .30);
+    /* Presence (AI Core hub) is blue-indigo. Trading pages keep the gold accent. */
+    --presence-hue:     #818cf8;
+    --presence-hue-hi:  #c7d2fe;
+    --presence-glass:   rgba(15, 18, 44, .62);
+    --presence-edge:    rgba(129, 140, 248, .30);
+    --presence-glow:    rgba(99, 102, 241, .22);
     --orb-cyan:      rgba(34, 211, 238, .26);
 
     /* The presence's hologram. Its own hue, deliberately unlike every tone in
@@ -258,42 +187,15 @@
     /* Text on a saturated danger fill. Near-white in EVERY theme, because the
        fill is red in every theme — reaching for --text-strong here puts
        near-black on red the moment the light palette loads. */
-    /* Ink for a SOLID semantic fill. The comment here used to say near-white
-       was right in every theme "because the fill is red in every theme" — and
-       measuring it said otherwise: the DARK --loss is a bright red (#e7595d)
-       and near-white on it is 3.30:1. So the on-colour flips with the fill's
-       lightness here too. --gain and --warn had no on-colour at all, which is
-       why call sites reached for literals and got 1.5-3.3:1 in one theme or the
-       other. The F-38 gate measures each of these against its own fill. */
-    --on-danger:     #2a0608;   /* on --loss */
-    --on-gain:       #06120c;   /* on --gain */
-    --on-warn:       #1a1206;   /* on --warn */
-
-    /* Fixed dark brand surfaces: the app-store badges, the nuclear slide-over,
-       the geo sidebar. These describe the SURFACE, not the theme, so the light
-       block below deliberately does NOT override them — an ink that inverted
-       with the theme would be black-on-black on a black badge in light mode.
-       The ink is light in every theme. */
-    --solid:         rgba(6, 13, 24, .97);
-    --on-solid:      #f4f2ee;   /* on --solid — 15.22:1 */
-    --on-solid-dim:  #a8adb8;   /* on --solid, de-emphasised — 5.48:1 */
-
-    /* Brand coin marks. The mark keeps the brand colour; the INK flips with the
-       theme (see the light block), because the ink sits on a card ground. */
-    --coin-btc:      #f7931a;   /* 8.47:1 on #0b0d10 */
-    --coin-eth:      #8fa6ff;   /* 8.40:1 */
-    --coin-usdt:     #35d0a0;   /* 9.90:1 */
-
+    --on-danger:     #fff6f6;
     --focus:         #e3c584;   /* focus ring, never reused as decoration   */
     --overlay:       rgba(5, 6, 8, .62);
-    --info:          #7dd3fc;
-    --info-rgb:      125 211 252;   /* F-119: declared so rgb(var(--info-rgb) / N) can paint */
-    --info-rgb:      125 211 252;   /* F-119: declared so rgb(var(--info-rgb) / N) can paint */   /* neutral notice, not a gain and not a loss */
+    --info:          #7dd3fc;   /* neutral notice, not a gain and not a loss */
     /* Referenced by .stat-tile-label since that component was written and
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #838a93;
+    --text-faint:    #7d8390;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -302,6 +204,7 @@
        to the P&L ramp should never silently repaint a provider's status, and
        a control plane going red should never read as a price falling. */
     --ok:            #42d392;
+    --ok-ink:            #6ee7a7;   /* dark page text-safe green; its own value so --ok stays unique (owner decision 2026-10-23) */
     --degraded:      #f5b84b;
     --failed:        #f36d78;
 
@@ -309,9 +212,6 @@
        number — which is the only way 72 of them stay in agreement. It was
        seven until 2026-09-18; the three display steps below are the other
        three. */
-    /* The one monospace family. Eight call sites wrote `var(--font-mono, monospace)`
-       against a name this file never declared, so the fallback always painted. */
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --fs-micro:  10.5px;  /* units, timestamps, legends                     */
     --fs-label:  11.5px;  /* column headers, eyebrow labels                 */
     --fs-body:     13px;  /* default body and table cells                   */
@@ -351,6 +251,34 @@
     --sp-6:  20px;
     --sp-7:  28px;
     --sp-8:  40px;
+    /* Fixed-px spacing scale (owner decision: spacing does not follow the density tier).
+       Each step is the literal px it names, in every tier, so adopting a token
+       changes no pixels. */
+    --space-1: 1px;
+    --space-2: 2px;
+    --space-3: 3px;
+    --space-4: 4px;
+    --space-5: 5px;
+    --space-6: 6px;
+    --space-7: 7px;
+    --space-8: 8px;
+    --space-9: 9px;
+    --space-10: 10px;
+    --space-12: 12px;
+    --space-14: 14px;
+    --space-16: 16px;
+    --space-18: 18px;
+    --space-20: 20px;
+    --space-22: 22px;
+    --space-24: 24px;
+    --space-28: 28px;
+    --space-30: 30px;
+    --space-32: 32px;
+    --space-40: 40px;
+    --space-44: 44px;
+    --space-48: 48px;
+    --space-56: 56px;
+    --space-64: 64px;
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */
@@ -385,12 +313,6 @@
        otherwise silent and inherits the wrong colour. */
     --ai-model: #a78bfa;   /* model and inference state, distinct from accent */
     --ai-grid:  none;      /* plotting-field texture, off outside AI pages    */
-    /* The AI canvas, and the ONE declaration of it. Declared here rather than
-       in both theme blocks because this value must not follow the theme, and a
-       token in two places is a token that drifts: the AI surface paints its
-       ground from this and reads its own --bg from this, so the ground behind
-       the text and the ink on it can never disagree (F-100). */
-    --ai-ground: #0b0d10;
 
     /* Rank badges (leaderboards, affiliate tiers). Never the only signal for
        rank — the badge always carries the numeral and an accessible label
@@ -414,39 +336,10 @@
      meaning and gains contrast: #00e676 on white fails WCAG AA outright.
      ═══════════════════════════════════════════════════════════════════════ */
   :root[data-theme="light"] {
-    --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
-    /* The same ramp, inverted: a step that was light-on-dark is now
-       dark-on-light, so the role survives the theme and 43 files do not have to
-       be re-edited. */
-    --slate-50-rgb:  18 17 16;
-    --slate-100-rgb: 18 17 16;
-    --slate-200-rgb: 35 33 28;
-    --slate-300-rgb: 35 33 28;
-    --slate-400-rgb: 87 83 74;
-    --slate-500-rgb: 100 96 88;
-    --slate-600-rgb: 108 104 96;
-    --slate-700-rgb: 108 104 96;
-    --slate-800-rgb: 255 255 255;
-    --slate-900-rgb: 255 255 255;
-    --slate-950-rgb: 244 242 238;
-
-    /* The five surface roles as rgb triplets (F-104). `terminal-bg`,
-       `terminal-surface`, `terminal-raised`, `terminal-border` and
-       `terminal-muted` were five fixed literals in tailwind.config.ts — so in
-       the light theme a `bg-terminal-raised` row stayed dark while the ink on
-       it followed the theme: measured 1.04:1 on /wallet, 1.05 on /sub-accounts
-       and /auto-heal, 1.12 on /docs. Four of the family's 80 uses carry an
-       alpha modifier (`/60`, `/50`) and a var() cannot take one, which is why
-       these are triplets and not plain variables. */
-    --bg-rgb:            244 242 238;
-    --surface-rgb:       255 255 255;
-    --raised-rgb:        255 255 255;
-    --border-rgb:        220 216 208;
-    --surface-hover-rgb: 241 239 234;
-
-
     --surface:       #ffffff;
+    --card-edge:       rgba(168, 127, 47, .22);
+    --card-edge-hover: rgba(168, 127, 47, .40);
     --raised:        #ffffff;
     --sunken:        #eceae5;
     --border:        #dcd8d0;
@@ -456,34 +349,17 @@
     --text:          #23211c;
     --text-strong:   #121110;
     --text-dim:      #57534a;
-    --text-muted:    #646058;
-    --text-faint:    #6c6860;
-    --accent:        #7f642b;
+    --text-muted:    #6b675f;
+    --text-faint:    #716c64;
+    --accent:        #8a6d2f;
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
     --accent-edge:   #c4b285;
     --on-danger:     #fff6f6;
-    --on-gain:       #f2fbf6;   /* on --gain */
-    --on-warn:       #fdf7ea;   /* on --warn */
-
-    --coin-btc:      #99500c;   /* 5.99:1 on white — brand ink for light grounds */
-    --coin-eth:      #3c56b8;   /* 6.53:1 */
-    --coin-usdt:     #12775a;   /* 5.51:1 */
-
-    /* Restated here, IDENTICAL to the base block, because the light theme is
-       required to redefine every base colour token — and the test below
-       asserts these three stay byte-identical. They describe a surface that is
-       dark in every theme; an ink that followed the theme would be black on a
-       black badge in light mode. */
-    --solid:         rgba(6, 13, 24, .97);
-    --on-solid:      #f4f2ee;
-    --on-solid-dim:  #a8adb8;
-
     --link:          #7a5a17;
-    --focus:         #6b5220;   /* F-109: #8a6d2f measured 4.05:1 on the light well */
+    --focus:         #8a6d2f;
     --overlay:       rgba(28, 25, 18, .38);
     --info:          #0369a1;
-    --info-rgb:      3 105 161;   /* F-119: declared so rgb(var(--info-rgb) / N) can paint */
 
     /* The same ground, lit. Not an inversion: the aurora tints keep their hue
        and lose most of their weight, because a wash that reads as depth on a
@@ -498,6 +374,11 @@
     --ground-grid:   rgba(87, 83, 74, .05);
     --orb-blue:      rgba(59, 130, 246, .12);
     --orb-indigo:    rgba(99, 102, 241, .10);
+    --presence-hue:     #4f46e5;
+    --presence-hue-hi:  #3730a3;
+    --presence-glass:   rgba(255, 255, 255, .78);
+    --presence-edge:    rgba(79, 70, 229, .28);
+    --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
     /* Light theme: the same hologram against a pale ground needs to be darker,
@@ -515,28 +396,19 @@
     /* Direction and money. Saturation drops and darkness rises so both clear
        AA on white; the pair stays distinguishable for red-green deficiency
        by lightness as well as hue. */
-    --bull:  #09774b;
+    --bull:  #0b8f5a;
     --bear:  #c22f2f;
-    --bull-rgb:           9 119 75;
-    --bear-rgb:          194 47 47;
-    --border-strong-rgb: 191 186 176;
-    --gain:  #147745;
-    --loss:  #b52f34;   /* F-122: was #bf353a — 4.29:1 on its own 10% tint */
-    --warn:  #87620e;
-    --gain-rgb:          20 119 69;
-    --loss-rgb:          181 47 52;
-    --warn-rgb:          135 98 14;
-    --link-rgb:          122 90 23;
-    --ai-model-rgb:      109 67 214;
-    --loss-wash:  rgba(198, 55, 60, .10);
-    --loss-edge:  rgba(198, 55, 60, .32);
+    --gain:  #178a50;
+    --loss:  #c6373c;
+    --warn:  #9a7010;
+    --warn-ink: #7d5a0a;   /* text-safe amber on the light page (>=4.5:1); --warn is for marks */
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
        slate, done receded, urgent its own severity. */
-    --q-waiting:     #945d00;   /* 3.92:1 on --bg as #a96b00; F-118 */
+    --q-waiting:     #a96b00;
     --q-mine:        #1063d0;
-    --q-theirs:      #5a6988;   /* 4.46:1 on --sunken as #5b6b8a; F-118 */
-    --q-done:        #5c6a81;   /* 2.40:1 on --sunken as #8d99ad -- receded by wash, not by missing AA; F-118 */
+    --q-theirs:      #5b6b8a;
+    --q-done:        #8d99ad;
     --q-urgent:      #c01b3c;
     --q-urgent-bg:   #fdeaee;
     --q-urgent-text: #7a0c22;
@@ -545,16 +417,9 @@
     --q-on-accent:   #ffffff;
 
     --ai-model: #6d43d6;
-    /* Same value as the base block, on purpose, and redefined here rather than
-       left to inherit because this file's own rule is that a colour token the
-       base declares must have a light value — choosing Light must not leave
-       anything dark. For this token the light value IS the dark one: the AI
-       canvas does not follow the theme. `design_tokens.test.ts` enforces the
-       redeclaration; `page_surface_dresses_every_route.test.tsx` enforces that
-       the two values are equal, which is the part that is a decision. */
-    --ai-ground: #0b0d10;
-    --ok:       #0d744f;
-    --degraded: #905c06;
+    --ok:       #0f8b5f;
+    --ok-ink:   #0a7048;   /* text-safe green on the light page (>=4.5:1); --ok is for marks */
+    --degraded: #9a6206;
     --failed:   #c0303c;
 
     /* Same rank hues, darkened enough to hold AA on white. */
@@ -586,22 +451,13 @@
      are read, and a white ground behind a luminous grid is neither
      legible nor what anyone means by the instrument.
 
-     What it must NOT do to --bull, --bear, --gain, --loss, --warn, --info:
-     restyle them. Green and red mean price direction across the whole
-     platform, and a surface that gives them different VALUES teaches a second
-     vocabulary for the one thing that must stay unambiguous. The block does
-     restate them — it has to, because it stays dark under both themes while
-     the light palette repaints these six at values meant for a light ground
-     (light --gain on this block's own #101318 measures 3.33:1, light --loss
-     3.35:1, light --warn 3.35:1) — and design_tokens.test.ts asserts each
-     restated VALUE equals the dark palette's, so the vocabulary stays one.
-     (The comment here said the block "must not touch" them and that the gate
-     fails if it does; the gate has asserted the opposite — same value — since
-     the block was written. Corrected 2026-10-14: a comment that contradicts
-     the code beside it is worse than no comment.)
+     What it must NOT touch: --bull, --bear, --gain, --loss. Green and red
+     mean price direction across the whole platform. A surface that restyles
+     them teaches a second vocabulary for the one thing that must stay
+     unambiguous, and design_tokens.test.ts fails if this block reaches them.
      ═══════════════════════════════════════════════════════════════════════ */
   [data-surface="ai"] {
-    --bg:            var(--ai-ground);
+    --bg:            #0b0d10;
     --surface:       #101318;
     --raised:        #161a20;
     --sunken:        #08090c;
@@ -612,103 +468,18 @@
     --text:          #e9eaec;
     --text-strong:   #f7f8f9;
     --text-dim:      #a8adb5;
-    --text-muted:    #888e94;
-    --text-faint:    #7d858e;
+    --text-muted:    #7a8087;
+    --text-faint:    #7d8390;
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;
-    /* F-113. F-106 gave this surface its own --gain/--loss/--warn/--bull/--bear,
-       because its ground is dark in both themes. The inks that sit ON those
-       fills were not redeclared, so in the light theme the surface painted
-       light-theme near-white on its own bright hues: --on-gain #f2fbf6 on
-       --gain #2fbf71 measured 2.26:1 and --on-danger #fff6f6 on --loss
-       #e7595d 3.30:1 on /pattern-detector. A role and its on-fill ink are one
-       decision; declaring half of it is what F-106 fixed and this repeats. */
-    --on-gain:       #06120c;
-    --on-warn:       #1a1206;
-    --on-danger:     #2a0608;
     --accent-edge:   rgba(201, 169, 106, .35);
     --link:          #d9be8c;
     --focus:         #e3c584;
-
-    /* ── The neutral ramp, carried by the surface (F-102) ────────────────────
-       `text-slate-300` is a role, not a colour: tailwind.config.ts maps every
-       neutral step to `rgb(var(--slate-N-rgb) / <alpha-value>)`, and each
-       palette declares those eleven triplets. This block declared the roles
-       (--text, --text-dim, …) and NOT the ramp, so a `slate-*` utility used
-       inside the AI surface inherited the ramp of whichever theme was active.
-       Under the dark theme that is invisible — the dark ramp and this canvas
-       share a family. Under the light theme `text-slate-300` resolved to the
-       LIGHT ramp (#23211c) and painted it on this canvas's --surface #101318:
-       measured on /pattern-detector, the navigation labels at **1.16:1**.
-
-       Note this is a consequence of F-43, not a survivor of it. Before that
-       fix the ramp was one fixed dark set, which happened to look correct on a
-       dark canvas for exactly the reason it looked wrong everywhere else.
-
-       Every triplet below is a copy of a role token declared above it, and
-       `design_tokens.test.ts` asserts that pairing for this palette as well as
-       the other two — a ramp that is not the palette is a second palette. */
-    --slate-50-rgb:  247 248 249;   /* = --text-strong */
-    --slate-100-rgb: 247 248 249;   /* = --text-strong */
-    --slate-200-rgb: 233 234 236;   /* = --text        */
-    --slate-300-rgb: 233 234 236;   /* = --text        */
-    --slate-400-rgb: 168 173 181;   /* = --text-dim    */
-    --slate-500-rgb: 136 142 148;   /* = --text-muted  */
-    --slate-600-rgb: 125 133 142;   /* = --text-faint  */
-    --slate-700-rgb: 125 133 142;   /* = --text-faint  */
-    --slate-800-rgb:  22  26  32;   /* = --raised      */
-    --slate-900-rgb:  16  19  24;   /* = --surface     */
-    --slate-950-rgb:  11  13  16;   /* = --bg          */
-
-    /* The five surface roles as rgb triplets (F-104). `terminal-bg`,
-       `terminal-surface`, `terminal-raised`, `terminal-border` and
-       `terminal-muted` were five fixed literals in tailwind.config.ts — so in
-       the light theme a `bg-terminal-raised` row stayed dark while the ink on
-       it followed the theme: measured 1.04:1 on /wallet, 1.05 on /sub-accounts
-       and /auto-heal, 1.12 on /docs. Four of the family's 80 uses carry an
-       alpha modifier (`/60`, `/50`) and a var() cannot take one, which is why
-       these are triplets and not plain variables. */
-    --bg-rgb:            11 13 16;
-    --surface-rgb:       16 19 24;
-    --raised-rgb:        22 26 32;
-    /* This surface's --border and --border-strong are translucent gold, so the
-       triplets are those values composited over --surface — what a card edge
-       actually shows — not the raw channel numbers. F-43 asserts exactly
-       that, per palette. */
-    --border-rgb:        44 42 36;
-    --border-strong-rgb: 72 64 49;
-    --surface-hover-rgb: 23 27 33;
-
-
     --ai-model:      #a78bfa;
     --ok:            #2fbf71;
     --degraded:      #f5a524;
-    --failed:        #e65156;
-
-    /* F-106. The four tokens above were declared here; the semantic HUES were
-       not, and a scoped palette that does not declare a token inherits it from
-       the theme. This surface is dark in both themes (--bg is --ai-ground), so
-       in the LIGHT theme it was painting light-theme green on its own dark
-       ground: --gain #147745 measured 3.33:1 on --surface, --loss 3.35:1,
-       --warn 3.35:1, --bull 3.33:1, --bear 3.32:1 — money, direction and
-       attention labels, all under the floor, none of them measured, because
-       the gate resolved a missing key from the base palette instead of asking
-       why it was missing. The values below are the dark theme's, which is what
-       this surface is. */
-    --gain:          #2fbf71;
-    --loss:          #e7595d;
-    --warn:          #f5a524;
-    --bull:          #22c55e;
-    --bear:          #f54966;
-    --info:          #7dd3fc;
-    --bull-rgb:          34 197 94;
-    --bear-rgb:          245 73 102;
-    --gain-rgb:          47 191 113;
-    --loss-rgb:          231 89 93;
-    --warn-rgb:          245 165 36;
-    --link-rgb:          217 190 140;
-    --ai-model-rgb:      167 139 250;
+    --failed:        #e5484d;
     --e-1: 0 1px 2px rgba(0, 0, 0, .55);
     --e-2: 0 1px 2px rgba(0, 0, 0, .55), 0 10px 30px -14px rgba(0, 0, 0, .85);
     --e-3: 0 28px 70px -24px rgba(0, 0, 0, .90);
@@ -720,28 +491,36 @@
       repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 32px);
   }
 
-  /* ── F-100: the AI canvas needs a GROUND, and it cannot paint one itself ────
-     A scoped token block is a statement about ink, and ink needs a surface. The
-     scope is stamped on `<div class="contents">` — an element with
-     `display: contents` generates no box, and an element with no box paints
-     nothing. So the AI palette reached every descendant while the first painted
-     ground behind them was `body`: #0e1013 in dark, #f4f2ee in light. The dark
-     theme looked right by luck; the light theme rendered every AI page title at
-     1.05:1 — measured on all ten AI routes, the page's own h1.
-
-     Two ways out: give the scope a box and paint it, or paint the canvas behind
-     it. The first is a box in a flex column that every page's layout has to
-     survive — verified twice, and it moved /ai-chart by 205px, because that
-     page's root is `height: 100%` and the containing block for that percentage
-     changed from the scroller to the new box. The second changes no element's
-     parent, so nothing can shift: this rule paints the scroll container the app
-     already has, across its whole scrollable area, at full width.
-
-     Scoped with :has() to the routes that stamp the AI surface, so the 87
-     non-AI routes keep the theme's own ground. Reads --ai-ground, the same
-     token the scope reads for --bg. */
-  .app-shell-scroller:has(> [data-surface="ai"]) {
-    background-color: var(--ai-ground);
+  /* Under the light theme the instrument palette steps aside: each token
+     inherits the light root value, so the AI pages read as light like the rest. */
+:root[data-theme="light"] [data-surface="ai"] {
+    --accent: inherit;
+    --accent-edge: inherit;
+    --accent-ink: inherit;
+    --accent-soft: inherit;
+    --ai-model: inherit;
+    --bg: inherit;
+    --border: inherit;
+    --border-strong: inherit;
+    --degraded: inherit;
+    --e-1: inherit;
+    --e-2: inherit;
+    --e-3: inherit;
+    --failed: inherit;
+    --focus: inherit;
+    --hairline: inherit;
+    --link: inherit;
+    --ok: inherit;
+    --raised: inherit;
+    --sunken: inherit;
+    --surface: inherit;
+    --surface-hover: inherit;
+    --text: inherit;
+    --text-dim: inherit;
+    --text-faint: inherit;
+    --text-muted: inherit;
+    --text-strong: inherit;
+    --ai-grid: inherit;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1184,22 +963,6 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    ANIMATIONS
 ───────────────────────────────────────────────────────────────────────────── */
-/* F-122 — a pulse on TEXT is an ink change, and the name `pulse` was not ours.
-   Three definitions existed: `@keyframes pulse` in ChartDashboard's injected
-   GLOBAL_CSS (only in the document once that component mounts), Tailwind's own
-   `pulse` emitted by the built stylesheet (50% { opacity: .5 }), and whatever a
-   given page happened to have. Measured on /geopolitical: the "● LIVE" dot sat
-   at 2.83:1 for half of every two-second cycle — --gain composited through a
-   0.5 animation frame on its own dark card — while the run's own sample of the
-   same element at rest read 7.75:1. An animation that is correct half the time
-   is not correct. This keyframe is declared here, so it cannot be shadowed, and
-   its floor keeps the darkest frame at 5.35:1. Decorative dots that carry no
-   text keep Tailwind's `pulse` — nothing to read, nothing to dim. */
-@keyframes hk-pulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.8; }
-}
-
 @keyframes shimmer {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -1639,20 +1402,18 @@
   margin-bottom: 12px;
 }
 
-/* Five standing figures remain after the command strip took the headlines.
-   Packing them into the old four-column row stranded Account DD as [4, 1].
-   Group by meaning instead: two money figures, then three derived statistics.
-   At 720px each money tile is >=355px and each statistical tile >=233px;
-   below that, keep the safe one/two-column layout. No figure is shrunk to fit. */
+/* The thresholds are the widest value this row can be handed, not round
+   numbers. `-$1,234,567.89` needs 204px at the tier-1 size, 153px at tier 2
+   and 128px at tier 3; a tile spends 26px on padding and border. So a tile has
+   to reach 230px before a column count is safe: 480px of container for two,
+   960px for four. Below that a tier-1 figure is cut off mid-digit, which is
+   how `$100,000.00` shipped. */
 @container (min-width: 480px) {
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat-row > .stat-tile:last-child { grid-column: 1 / -1; }
 }
 
-@container (min-width: 720px) {
-  .stat-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .stat-row > .stat-tile[data-tier="2"] { grid-column: span 3; }
-  .stat-row > .stat-tile[data-tier="3"] { grid-column: span 2; }
+@container (min-width: 960px) {
+  .stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 .stat-tile[data-tier="1"] {
@@ -1675,23 +1436,15 @@
   margin-bottom: 4px;
 }
 
-/* Institutional weight: the figure is the point of the tile, and a book number that a
-   trader cannot read at a glance across the room is not doing its job. Monospace with
-   tabular figures, so a column of values lines up digit-for-digit and a change in the
-   ones place is visible without re-reading the number. Measured against the benchmark
-   set this audit recorded (HD rows 28px / 12px type, figures as the loud element). */
 .stat-tile-value {
-  font-size: 23px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--text-strong);
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
 }
 
-.stat-tile[data-tier="1"] .stat-tile-value { font-size: 30px; }
-.stat-tile[data-tier="3"] .stat-tile-value { font-size: 19px; color: var(--text); }
+.stat-tile[data-tier="1"] .stat-tile-value { font-size: 24px; }
+.stat-tile[data-tier="3"] .stat-tile-value { font-size: 15px; color: var(--text); }
 
 .stat-tile-value[data-tone="gain"] { color: var(--gain); }
 .stat-tile-value[data-tone="loss"] { color: var(--loss); }
@@ -1706,33 +1459,6 @@
 a.stat-tile:hover { background: var(--surface-hover); }
 a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
 
-/* The command strip's figures are doors (F187): "a headline figure on the dashboard is a
-   door, not a dead end". The glyph is always drawn — it is the affordance, and a hover-only
-   affordance does not exist for a keyboard or touch reader — and it strengthens on hover and
-   focus. The focus ring is stated explicitly because a link whose only change on focus is a
-   slightly brighter arrow is not focusable in practice. */
-.strip-cell-link { position: relative; cursor: pointer; }
-.strip-cell-link .strip-cell-door {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  display: inline-flex;
-  color: var(--text-faint);
-  opacity: 0.55;
-  transition: opacity 120ms ease, color 120ms ease;
-}
-.strip-cell-link:hover { background: var(--surface-hover); }
-.strip-cell-link:hover .strip-cell-door,
-.strip-cell-link:focus-visible .strip-cell-door { opacity: 1; color: var(--accent); }
-.strip-cell-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 6px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .strip-cell-link .strip-cell-door { transition: none; }
-}
-
 /* Throwaway review surface: retained only while the transparent-operator prototype is under review. */
 .transparent-operator-grid { min-width: 0; }
 @media (max-width: 760px) {
@@ -1740,4 +1466,137 @@ a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-prototype="transparent-operator"] * { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PREMIUM CARD SURFACE (dark theme)
+   Every dashboard card, panel and stat tile gets the obsidian-and-gold treatment
+   from the approved reference: a layered dark gradient, a warm gold hairline,
+   an inner top highlight and a soft depth shadow. It changes colour, edge and
+   depth only; sizing and layout are untouched. Light theme keeps its flat
+   surfaces. Inputs, buttons and selects are excluded so controls stay legible.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root:not([data-theme="light"]) div[class*="bg-[var(--surface)]"]:not(input):not(select):not(textarea),
+:root:not([data-theme="light"]) section[class*="bg-[var(--surface)]"],
+:root:not([data-theme="light"]) article[class*="bg-[var(--surface)]"],
+:root:not([data-theme="light"]) aside[class*="bg-[var(--surface)]"],
+:root:not([data-theme="light"]) div[class*="bg-terminal-surface"],
+:root:not([data-theme="light"]) section[class*="bg-terminal-surface"],
+:root:not([data-theme="light"]) article[class*="bg-terminal-surface"],
+:root:not([data-theme="light"]) .panel,
+:root:not([data-theme="light"]) .card,
+:root:not([data-theme="light"]) .stat-tile {
+  /* Glass: translucent layers over a blurred backdrop, not a solid fill. */
+  background-image: linear-gradient(180deg, rgba(34, 37, 45, .56), rgba(14, 15, 19, .66));
+  background-color: rgba(18, 20, 25, .42);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-color: var(--card-edge);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .08), var(--card-shadow);
+  border-radius: 14px;
+}
+
+:root:not([data-theme="light"]) a.stat-tile:hover,
+:root:not([data-theme="light"]) div[class*="bg-[var(--surface)]"]:hover {
+  border-color: var(--card-edge-hover);
+}
+
+/* Headers inside premium cards keep the same hairline rhythm, warmed slightly. */
+:root:not([data-theme="light"]) .panel-header,
+:root:not([data-theme="light"]) .panel > div:first-child {
+  border-bottom-color: rgba(201, 169, 106, .10);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   GLASS CONTROLS AND LIGHT-THEME CARDS
+   Inputs, selects, textareas and buttons pick up the same obsidian-and-gold
+   glass as cards: a translucent gradient, a warm edge that brightens on focus,
+   and a soft inner highlight. Light theme gets matching glass cards on a
+   near-opaque base so text contrast is not reduced.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme="light"]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root:not([data-theme="light"]) select,
+:root:not([data-theme="light"]) textarea,
+:root:not([data-theme="light"]) .form-field {
+  background-image: linear-gradient(180deg, rgba(28, 31, 38, .92), rgba(12, 13, 17, .95));
+  border-color: rgba(201, 169, 106, .18);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .08);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 10px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+:root:not([data-theme="light"]) input:focus,
+:root:not([data-theme="light"]) select:focus,
+:root:not([data-theme="light"]) textarea:focus,
+:root:not([data-theme="light"]) .form-field:focus {
+  border-color: rgba(201, 169, 106, .55);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .14), 0 0 0 3px rgba(201, 169, 106, .10);
+  outline: none;
+}
+
+:root:not([data-theme="light"]) button:not([class*="bg-accent"]):not(.btn-primary):not([data-variant="primary"]):not([class*="rounded-full"]):not([role="tab"]):not([aria-selected]) {
+  background-image: linear-gradient(180deg, rgba(34, 37, 45, .85), rgba(16, 17, 22, .92));
+  border-color: rgba(201, 169, 106, .16);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .07);
+}
+
+/* Light theme: glass cards on a near-opaque base; contrast is preserved. */
+:root[data-theme="light"] div[class*="bg-[var(--surface)]"]:not(input):not(select):not(textarea),
+:root[data-theme="light"] section[class*="bg-[var(--surface)]"],
+:root[data-theme="light"] article[class*="bg-[var(--surface)]"],
+:root[data-theme="light"] .panel,
+:root[data-theme="light"] .card,
+:root[data-theme="light"] .stat-tile {
+  /* Glass on the light base: a white translucent sheet with a blurred backdrop. */
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .72), rgba(252, 250, 246, .62));
+  background-color: rgba(255, 255, 255, .45);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border-color: rgba(168, 127, 47, .26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 12px 28px -16px rgba(60, 45, 20, .28);
+  border-radius: 14px;
+}
+
+:root[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] .form-field {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(250, 248, 244, .96));
+  border-color: rgba(168, 127, 47, .28);
+  border-radius: 10px;
+}
+
+:root[data-theme="light"] input:focus,
+:root[data-theme="light"] select:focus,
+:root[data-theme="light"] textarea:focus,
+:root[data-theme="light"] .form-field:focus {
+  border-color: rgba(168, 127, 47, .7);
+  box-shadow: 0 0 0 3px rgba(168, 127, 47, .14);
+  outline: none;
+}
+
+/* ── Ambient backdrop ─────────────────────────────────────────────────────────
+   Soft gold and blue light behind the whole app. The glass cards blur what is
+   behind them, so with a flat page the glass reads as a plain card. This layer
+   gives the blur something to show. It is fixed, non-interactive and sits
+   beneath all content. Dark is the stronger version; light is quieter. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 18% 12%, rgba(201, 169, 106, .16), transparent 70%),
+    radial-gradient(38% 34% at 88% 78%, rgba(59, 130, 246, .10), transparent 70%),
+    radial-gradient(30% 28% at 62% 30%, rgba(201, 169, 106, .08), transparent 70%);
+}
+
+:root[data-theme="light"] body::before {
+  background:
+    radial-gradient(40% 35% at 18% 12%, rgba(168, 127, 47, .12), transparent 70%),
+    radial-gradient(38% 34% at 88% 78%, rgba(59, 130, 246, .07), transparent 70%);
 }

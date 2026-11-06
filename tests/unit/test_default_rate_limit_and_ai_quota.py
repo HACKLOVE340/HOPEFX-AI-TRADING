@@ -60,8 +60,9 @@ def _purge_limiter_state() -> None:
 
     _fallback_limiter._windows.clear()
     try:
-        import redis as _redis_lib
+        import importlib
 
+        _redis_lib = importlib.import_module("redis")
         from rate_limiting_configuration import KEY_PREFIX, REDIS_URL
 
         client = _redis_lib.from_url(REDIS_URL, decode_responses=True, socket_timeout=1.0)

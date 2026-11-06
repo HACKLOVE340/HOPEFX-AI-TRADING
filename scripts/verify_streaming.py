@@ -31,10 +31,12 @@ Exit codes
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 import sys
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +204,7 @@ logger.info("\n=== 7. Yahoo Finance macro feed ===")
 
 async def check_yahoo() -> None:
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         loop = asyncio.get_running_loop()
         import functools
@@ -253,26 +255,13 @@ check_fix()
 logger.info("\n=== 9. Redis ===")
 
 
-def _redis_url() -> str:
-    """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
-    from cache.redis_client import redis_url_for_clients
-
-    return redis_url_for_clients()
-
-
 def check_redis() -> None:
     try:
-        import redis
+        from redis.client import Redis
 
-        # F-33: one source for the URL. An unconfigured Redis is reported as such
-        # rather than as a loopback server that happens to answer.
-        url = _redis_url()
-        if not url:
-            record(WARN, "Redis", "REDIS_URL is not configured — skipping (caching disabled)")
-            return
-        r = redis.from_url(url)
+        r = Redis.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
         r.ping()
-        record(OK, "Redis", f"Connected — {url}")
+        record(OK, "Redis", f"Connected — {os.getenv('REDIS_URL', 'redis://localhost:6379/0')}")
     except ImportError:
         record(WARN, "Redis", "redis package not installed")
     except Exception as exc:

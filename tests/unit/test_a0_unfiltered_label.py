@@ -114,7 +114,7 @@ def test_live_scorer_builds_features_for_the_newest_bar():
             return None
 
     df = _walk(320)
-    p = AdvancedModelPredictor(cache=_NoCache())  # type: ignore[arg-type]
+    p = AdvancedModelPredictor(cache=_NoCache())
     X = p._build_features(df, symbol="TEST_NEWEST_BAR")
     assert X is not None
     assert X.index[-1] == df.index[-1], (X.index[-1], df.index[-1])

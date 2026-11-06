@@ -55,6 +55,7 @@ is preserved server-side (stateless design).
 from __future__ import annotations
 
 import asyncio
+import importlib
 import itertools
 import json
 import logging
@@ -769,6 +770,27 @@ def _seed_from_broker() -> None:
         )
 
 
+def _fed_broker_price(broker_key: str) -> float | None:
+    """Level 2: the broker's market price, only where a feed has written it.
+
+    A broker without has_live_price() is not the paper broker and keeps the
+    old behaviour. The paper broker's seed table is never returned.
+    """
+    try:
+        from core.app_state import app_state
+
+        broker = getattr(app_state, "broker", None)
+        market_prices = getattr(broker, "market_prices", {}) if broker else {}
+        live = market_prices.get(broker_key)
+        _checker = getattr(broker, "has_live_price", None)
+        _is_fed = _checker(broker_key) if callable(_checker) else True
+        if _is_fed and live and float(live) > 0:
+            return float(live)
+    except Exception as exc:
+        logger.debug("_get_live_price L2 (%s): %s", broker_key, exc)
+    return None
+
+
 def _get_live_price(symbol: str) -> float | None:
     """
     Return the current mid price from the 4-level live price chain.
@@ -797,10 +819,14 @@ def _get_live_price(symbol: str) -> float | None:
     # Gold must not fall through to opaque legacy Redis/event-bus caches.
     # They may contain the removed Yahoo GC=F-to-spot instrument swap.
     if broker_key == "XAUUSD":
-        from data_layer.quotes import get_market_quote
+        from data_layer.orchestrator import get_market_quote
 
         quote = get_market_quote(broker_key)
-        return quote.mid if quote else None
+        if quote:
+            return quote.mid
+        # A price a feed wrote to the broker is still a live quote. The seed
+        # table never is, which _fed_broker_price() enforces.
+        return _fed_broker_price(broker_key)
     # ── Level 1: price engine ─────────────────────────────────────────────────
     try:
         from core.app_state import app_state
@@ -815,22 +841,10 @@ def _get_live_price(symbol: str) -> float | None:
     except Exception as exc:
         logger.debug("_get_live_price L1 (%s): %s", symbol, exc)
 
-    # ── Level 2: broker market prices ─────────────────────────────────────────
-    try:
-        from core.app_state import app_state
-
-        broker = getattr(app_state, "broker", None)
-        market_prices = getattr(broker, "market_prices", {}) if broker else {}
-        live = market_prices.get(broker_key)
-        # Only trust this level for symbols a feed has actually written. A
-        # broker without has_live_price() is not the paper broker and keeps the
-        # old behaviour.
-        _checker = getattr(broker, "has_live_price", None)
-        _is_fed = _checker(broker_key) if callable(_checker) else True
-        if _is_fed and live and float(live) > 0:
-            return float(live)
-    except Exception as exc:
-        logger.debug("_get_live_price L2 (%s): %s", symbol, exc)
+    # ── Level 2: broker market prices ───────────────────────────────────────
+    fed = _fed_broker_price(broker_key)
+    if fed is not None:
+        return fed
 
     # ── Level 3: Redis tick cache ─────────────────────────────────────────────
     try:
@@ -886,19 +900,23 @@ def _make_tick(symbol: str) -> dict | None:
     no_live_feed status message instead of fabricating prices.
     """
     from core.app_state import app_state
-    from data_layer.quotes import get_display_quote
+    from data_layer.orchestrator import get_display_quote
 
     quote = get_display_quote(
-        symbol, price_engine=getattr(app_state, "price_engine", None),
+        symbol,
+        price_engine=getattr(app_state, "price_engine", None),
         broker=getattr(app_state, "broker", None),
     )
     if quote is not None:
         data = quote.to_dict()
         data["symbol"] = symbol
         data["timestamp"] = int(quote.timestamp * 1000)
-        data["change_pct"] = 0.0 if quote.paper_only else (
-            (quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100
-        )
+        data["change_pct"] = 0.0 if quote.paper_only else ((quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100)
+        # Provenance applies on this path too: a quote served from a simulated
+        # engine must not reach the chart labelled as live.
+        src = _feed_source_label()
+        if src:
+            data["source"] = src
         return {"type": "price_tick", "data": data}
     if symbol.replace("/", "") == "XAUUSD":
         return None
@@ -938,7 +956,7 @@ def _make_tick(symbol: str) -> dict | None:
 
 # ─── Background broadcaster ───────────────────────────────────────────────────
 
-_broadcast_task: asyncio.Task | None = None  # type: ignore[type-arg]
+_broadcast_task: asyncio.Task | None = None
 
 
 #: How long the event-bus tick subscription waits without a message before it
@@ -1385,7 +1403,7 @@ async def _yfinance_price_once() -> None:
     if _manager.connection_count == 0:
         return
     try:
-        import yfinance as _yf
+        _yf = importlib.import_module("yfinance")
 
         tickers = list(_YF_SYMBOL_MAP.values())
         data = await asyncio.wait_for(
@@ -1709,7 +1727,7 @@ async def _build_account_message(broker: Any) -> dict | None:
         return None
 
     # acct_raw may be an AccountInfo dataclass or a dict — handle both.
-    def _acct_get(key: str, default=0.0):
+    def _acct_get(key: str, default: float = 0.0) -> Any:
         if hasattr(acct_raw, key):
             return getattr(acct_raw, key) or default
         if isinstance(acct_raw, dict):
@@ -1815,32 +1833,14 @@ async def _account_update_broadcaster() -> None:
 _BROADCASTER_SPECS: list[tuple[str, Any]] = []
 
 # Strong references to broadcaster tasks so they are not garbage-collected.
-_broadcaster_tasks: list[asyncio.Task] = []  # type: ignore[type-arg]
-
-#: Set while the application is shutting down. The restart policy below is right
-#: for production — a broadcaster that dies at 09:00 should come back without an
-#: operator — and wrong at shutdown: restarting a task after the loop has taken
-#: its cancellation snapshot is how a process that should exit in a second sits
-#: in `SIGTERM` until it is killed. Nothing cancelled these tasks at all until
-#: `stop_broadcasters()` existed, so the only thing that ever stopped them was
-#: the interpreter tearing the loop down.
-_broadcasters_stopping: bool = False
-
-#: How long shutdown waits for a cancelled broadcaster before naming it as a
-#: straggler and continuing. Bounded on purpose: a task that will not stop must
-#: not hold the process open, and it must be reported by name rather than
-#: silently abandoned.
-_BROADCASTER_STOP_TIMEOUT_S: float = float(os.getenv("WS_BROADCASTER_STOP_TIMEOUT_S", "5"))
+_broadcaster_tasks: list[asyncio.Task] = []
 
 
-def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type-arg]
-    """Restart any broadcaster that exits unexpectedly — but never during shutdown."""
+def _broadcaster_done_callback(task: asyncio.Task) -> None:
+    """Restart any broadcaster that exits unexpectedly."""
     name = task.get_name()
     if task.cancelled():
         logger.debug("WS broadcaster task %r was cancelled", name)
-        return
-    if _broadcasters_stopping:
-        logger.debug("WS broadcaster %r ended during shutdown — not restarting", name)
         return
 
     exc = task.exception() if not task.cancelled() else None
@@ -1865,9 +1865,8 @@ def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type
 
 def start_broadcasters() -> None:
     """Start background tasks (call once from app lifespan)."""
-    global _broadcaster_tasks, _BROADCASTER_SPECS, _broadcasters_stopping
+    global _broadcaster_tasks, _BROADCASTER_SPECS
     loop = asyncio.get_running_loop()
-    _broadcasters_stopping = False
 
     _BROADCASTER_SPECS = [
         ("price_broadcaster", _price_broadcaster),
@@ -1884,46 +1883,6 @@ def start_broadcasters() -> None:
         _broadcaster_tasks.append(task)
 
     logger.info("WS live broadcasters started (price → account → signal → heartbeat → chart-bot)")
-
-
-async def stop_broadcasters(timeout: float | None = None) -> list[str]:
-    """Stop the broadcasters, and say by name which ones would not stop.
-
-    Called from the application's shutdown. Without it the tasks ran until the
-    event loop was destroyed, which meant: no orderly release of the EventBus
-    subscriptions they hold, and a `TestClient` teardown that could sit for the
-    interpreter's remaining patience instead of returning. Returns the names of
-    tasks that were still running when the deadline passed — a straggler is
-    reported, never hidden, and never waited on indefinitely.
-    """
-    global _broadcasters_stopping
-    _broadcasters_stopping = True
-
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:  # pragma: no cover — shutdown outside a loop
-        return []
-
-    # Only tasks on this loop: a task from another loop cannot be cancelled from
-    # here, and `app.py`'s task sweep carries the same guard for the same reason.
-    pending = [t for t in _broadcaster_tasks if not t.done() and getattr(t, "get_loop", lambda: loop)() is loop]
-    for task in pending:
-        task.cancel()
-
-    stragglers: list[str] = []
-    if pending:
-        _, still_running = await asyncio.wait(pending, timeout=timeout or _BROADCASTER_STOP_TIMEOUT_S)
-        stragglers = sorted(t.get_name() for t in still_running)
-        if stragglers:
-            logger.warning(
-                "WS broadcasters did not stop within %.0fs: %s — continuing shutdown; "
-                "these tasks hold their EventBus subscriptions until the loop closes",
-                timeout or _BROADCASTER_STOP_TIMEOUT_S,
-                ", ".join(stragglers),
-            )
-        else:
-            logger.info("WS live broadcasters stopped (%d)", len(pending))
-    return stragglers
 
 
 # ─── Endpoint ─────────────────────────────────────────────────────────────────

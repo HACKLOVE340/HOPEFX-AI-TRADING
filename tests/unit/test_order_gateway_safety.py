@@ -46,6 +46,53 @@ async def test_async_send_order_routes_without_blocking(successful_executor: Asy
     successful_executor.execute_signal.assert_awaited_once()
 
 
+@pytest.mark.asyncio
+async def test_async_send_order_rejects_success_without_fill() -> None:
+    executor = AsyncMock()
+    executor.execute_signal.return_value = ExecutionResult(
+        success=True,
+        order_id="order-1",
+        filled_quantity=None,
+        average_price=2000.0,
+        commission=None,
+        status=OrderStatus.FILLED,
+        message="filled",
+    )
+    gateway = OrderGateway(executor=executor)
+    order = gateway.create_order("order-1", 1.0, 2000.0, 0.5)
+
+    result = await gateway.send_order_async(order)
+
+    assert result.success is False
+    assert result.status is OrderStatus.ERROR
+    assert result.filled_quantity == 0.0
+    assert order.is_rejected is True
+    assert "no filled quantity" in (order.rejection_reason or "")
+
+
+def test_sync_send_order_rejects_success_without_fill() -> None:
+    executor = AsyncMock()
+    executor.execute_signal.return_value = ExecutionResult(
+        success=True,
+        order_id="order-1",
+        filled_quantity=None,
+        average_price=2000.0,
+        commission=None,
+        status=OrderStatus.FILLED,
+        message="filled",
+    )
+    gateway = OrderGateway(executor=executor)
+    order = gateway.create_order("order-1", 1.0, 2000.0, 0.5)
+
+    result = gateway.send_order(order)
+
+    assert result.success is False
+    assert result.status is OrderStatus.ERROR
+    assert result.filled_quantity == 0.0
+    assert order.is_rejected is True
+    assert "no filled quantity" in (order.rejection_reason or "")
+
+
 def test_order_rejects_invalid_numeric_inputs() -> None:
     with pytest.raises(ValueError, match="finite and non-zero"):
         OrderGateway().create_order("zero", 0.0, 2000.0, 0.5)

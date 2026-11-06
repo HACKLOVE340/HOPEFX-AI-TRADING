@@ -95,7 +95,7 @@ function ArticleRow({ article }: { article: NewsArticle }) {
   return (
     <div className="flex flex-col gap-1 py-2.5 border-b border-[var(--border)] last:border-0">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] text-slate-300 leading-snug line-clamp-2 flex-1">
+        <p className="text-[11px] text-[var(--text)] leading-snug line-clamp-2 flex-1">
           {article.headline}
         </p>
         <span
@@ -109,8 +109,8 @@ function ArticleRow({ article }: { article: NewsArticle }) {
       </div>
       <div className="flex items-center gap-2">
         <Badge variant={variant} dot>{article.sentiment_label}</Badge>
-        <span className="text-[9px] text-slate-600 font-mono">{article.source}</span>
-        <span className="text-[9px] text-slate-600 ml-auto">{fmtRelative(article.published_at)}</span>
+        <span className="text-[9px] text-[var(--text-muted)] font-mono">{article.source}</span>
+        <span className="text-[9px] text-[var(--text-muted)] ml-auto">{fmtRelative(article.published_at)}</span>
         {/* sentiment_score guard: backend may return null/NaN for unscored articles */}
       </div>
     </div>
@@ -136,7 +136,7 @@ export function SentimentGauge() {
   const extremeDir = score > 0.5 ? 'BUY' : 'SELL';
 
   const headerRight = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
       {isExtreme && (
         <button
           onClick={() => navigate('/trade', { state: { signal: { symbol: 'XAU/USD', direction: extremeDir } } })}
@@ -167,7 +167,7 @@ export function SentimentGauge() {
           {/* Score + stats — 2×2 grid so the labels never collide in a narrow panel */}
           <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-2 px-2">
             <div className="flex flex-col items-center min-w-0">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">Score</span>
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Score</span>
               <span
                 className="font-mono tabular-nums text-sm font-bold"
                 style={{ color: sentimentColor(score) }}
@@ -176,7 +176,7 @@ export function SentimentGauge() {
               </span>
             </div>
             <div className="flex flex-col items-center">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">Momentum</span>
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Momentum</span>
               <span
                 className={cn(
                   'font-mono tabular-nums text-xs font-semibold',
@@ -187,14 +187,14 @@ export function SentimentGauge() {
               </span>
             </div>
             <div className="flex flex-col items-center">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">Bull Ratio</span>
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Bull Ratio</span>
               <span className="font-mono tabular-nums text-xs text-[var(--bull)]">
                 {(bullRatio * 100).toFixed(0)}%
               </span>
             </div>
             <div className="flex flex-col items-center">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">1h Articles</span>
-              <span className="font-mono tabular-nums text-xs text-slate-300">
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">1h Articles</span>
+              <span className="font-mono tabular-nums text-xs text-[var(--text)]">
                 {artCount}
               </span>
             </div>
@@ -204,7 +204,7 @@ export function SentimentGauge() {
         {/* Article feed */}
         <div className="flex-1 overflow-y-auto scrollbar-terminal px-4 py-1">
           {articles.length === 0 ? (
-            <div className="flex items-center justify-center h-16 text-slate-600 text-xs">
+            <div className="flex items-center justify-center h-16 text-[var(--text-muted)] text-xs">
               No recent articles
             </div>
           ) : (

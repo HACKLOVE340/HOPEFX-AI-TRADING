@@ -71,9 +71,9 @@ function injectDashboardCSS() {
 const WsStatusBar = memo(({ status }: { status: string }) => {
   const color =
     status === 'connected'     ? 'var(--gain)' :
-    status === 'connecting'    ? 'var(--warn)' :
+    status === 'connecting'    ? '#fbbf24' :
     status === 'error'         ? '#ff0033' :
-    status === 'unavailable'   ? 'var(--loss)' : 'var(--text-dim)';
+    status === 'unavailable'   ? '#f97316' : '#475569';
   const label =
     status === 'connected'     ? 'LIVE' :
     status === 'connecting'    ? 'CONNECTING…' :
@@ -135,7 +135,7 @@ const NuclearDashboard = memo(() => {
   if (isMobile) return <NuclearMobileView />;
 
   return (
-    <div data-surface="ai" style={s.root}>
+    <div style={s.root}>
       {/* Nuclear alert overlay (fixed, above everything) */}
       <NuclearAlertOverlay />
 
@@ -152,17 +152,17 @@ const NuclearDashboard = memo(() => {
       <div style={{
         display: 'flex', justifyContent: 'flex-end',
         padding: '4px 12px', borderBottom: '1px solid var(--surface)',
-        background: 'var(--sunken)', gap: 8,
+        background: '#020408', gap: 'var(--space-8)',
       }}>
         <button
           onClick={handleExplainToggle}
           style={{
             padding: '4px 12px', borderRadius: 4,
-            background: showExplainPanel ? 'color-mix(in srgb, var(--ai-model) 15%, var(--surface))' : 'var(--surface-hover)',
+            background: showExplainPanel ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
             border: `1px solid ${showExplainPanel ? 'var(--accent)' : 'var(--raised)'}`,
             color: showExplainPanel ? 'var(--ai-model)' : 'var(--text-muted)',
             fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'monospace',
-            display: 'flex', alignItems: 'center', gap: 6,
+            display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
           }}
         >
           <Brain size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> AI Explain Panel {showExplainPanel ? '◀ Hide' : '▶ Show'}
@@ -196,16 +196,16 @@ const s: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: 'var(--sunken)',
+    background: '#020408',
     color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui, sans-serif',
     overflow: 'hidden',
     position: 'relative',
   },
   wsBar: {
-    display: 'flex', alignItems: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
     padding: '4px 16px',
-    background: 'var(--sunken)',
+    background: 'var(--bg)',
     borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },
@@ -221,7 +221,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginLeft: 'auto',
   },
   protectedBanner: {
-    display: 'flex', alignItems: 'center', gap: 10,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
     padding: '8px 20px',
     background: 'rgba(255,0,51,0.15)',
     borderBottom: '2px solid var(--loss)',
@@ -242,6 +242,6 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
     overflowY: 'auto',
     borderLeft: '1px solid var(--raised)',
-    background: 'var(--solid)',
+    background: 'rgba(6,13,24,0.97)',
   },
 };

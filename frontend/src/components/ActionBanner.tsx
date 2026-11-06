@@ -39,15 +39,15 @@ export const ActionBanner: React.FC<{
         border: `1px solid ${ok ? 'var(--gain)' : 'var(--loss)'}`,
         borderRadius: 8,
         padding: '10px 14px',
-        marginBottom: 16,
+        marginBottom: 'var(--space-16)',
         fontSize: 'var(--fs-body)',
         color: ok ? 'var(--gain)' : 'var(--loss)',
         display: 'flex',
         justifyContent: 'space-between',
-        gap: 12,
+        gap: 'var(--space-12)',
       }}
     >
-      <span>{ok ? null : <AlertTriangle size={14} aria-hidden style={{ marginRight: 6, verticalAlign: '-2px' }} />}{message}</span>
+      <span>{ok ? null : <AlertTriangle size={14} aria-hidden style={{ marginRight: 'var(--space-6)', verticalAlign: '-2px' }} />}{message}</span>
       {onDismiss && (
         <button
           onClick={onDismiss}

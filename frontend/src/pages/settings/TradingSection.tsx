@@ -101,7 +101,7 @@ const TradingSection: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading trading preferences…
     </div>
@@ -113,7 +113,7 @@ const TradingSection: React.FC = () => {
     <div>
       <SectionHeader icon={<TrendingUp size={18} aria-hidden />} title="Trading Preferences" description="Default symbols, risk limits, and automation settings." />
       <ErrorBanner message="Couldn't load your trading preferences. Nothing has been changed — reload to try again." />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button variant="secondary" onClick={load}>Retry</Button>
       </div>
     </div>
@@ -126,7 +126,7 @@ const TradingSection: React.FC = () => {
       {/* Account snapshot */}
       {account && (
         <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, marginBottom: 20,
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)',
         }}>
           {[
             { label: 'Balance', value: `$${account.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 }) ?? '—'}` },
@@ -134,7 +134,7 @@ const TradingSection: React.FC = () => {
             { label: 'Daily P&L', value: `$${account.daily_pnl?.toFixed(2) ?? '—'}`, color: (account.daily_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' },
           ].map(({ label, value, color }) => (
             <div key={label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px' }}>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>{label}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-4)' }}>{label}</div>
               <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: color ?? 'var(--text-strong)', fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
             </div>
           ))}
@@ -143,8 +143,8 @@ const TradingSection: React.FC = () => {
 
       {/* Defaults */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>Defaults</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>Defaults</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)' }}>
           <Field label="Default symbol">
             <Select
               value={form.default_symbol}
@@ -181,8 +181,8 @@ const TradingSection: React.FC = () => {
 
       {/* Risk limits */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>Risk Limits</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>Risk Limits</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)' }}>
           <Field label="Max risk per trade (%)" description="% of account balance risked per trade.">
             <Input
               type="number"
@@ -216,8 +216,8 @@ const TradingSection: React.FC = () => {
         </div>
 
         {/* Risk bar visual */}
-        <div style={{ marginTop: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>
+        <div style={{ marginTop: 'var(--space-16)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>
             <span>Risk per trade</span>
             <span style={{ color: form.max_risk_per_trade > 3 ? 'var(--warn)' : 'var(--gain)', fontWeight: 600 }}>
               {form.max_risk_per_trade}%
@@ -236,7 +236,7 @@ const TradingSection: React.FC = () => {
 
       {/* Automation */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 8 }}>Automation</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-8)' }}>Automation</h3>
         <Toggle
           id="auto-trade"
           label="Auto-trade enabled"
@@ -246,9 +246,9 @@ const TradingSection: React.FC = () => {
         />
         {/* Not a form field. This is engine state, applied immediately and
             reported from the server — never saved along with lot size. */}
-        <div style={{ marginTop: 14 }}>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>Kill switch</div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 10 }}>
+        <div style={{ marginTop: 'var(--space-14)' }}>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-2)' }}>Kill switch</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-10)' }}>
             Immediately halt all automated trading. Resuming requires an administrator.
           </div>
           {form.kill_switch_enabled ? (
@@ -264,7 +264,7 @@ const TradingSection: React.FC = () => {
             </Button>
           )}
           {killSwitchError && (
-            <div style={{ marginTop: 10 }}>
+            <div style={{ marginTop: 'var(--space-10)' }}>
               <ErrorBanner message={killSwitchError} onDismiss={() => setKillSwitchError('')} />
             </div>
           )}

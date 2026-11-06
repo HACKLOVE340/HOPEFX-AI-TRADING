@@ -95,10 +95,13 @@ def test_the_catalogue_knows_the_ai_pages_and_who_may_open_them():
     from ai.assistant.knowledge import page_catalogue
 
     pages = {p["path"]: p for p in page_catalogue()["pages"]}
-    for path in ("/ai-assistant", "/ai-strategy", "/ai-chart", "/nuclear", "/intelligence", "/ai-core"):
+    for path in ("/ai-workspace", "/nuclear", "/intelligence", "/ai-core"):
         assert path in pages, f"{path} missing from the catalogue"
         assert pages[path]["description"], f"{path} has no description"
-    assert pages["/ai-core"]["access"] == "admin"
+    # AI Core is superadmin-only: App.tsx wraps it in superAdminOnly and the
+    # server gates it with api/ai_core.py::_VIEWER_ROLE. Both are checked here,
+    # so this expectation cannot drift from the access the page really has.
+    assert pages["/ai-core"]["access"] == "superadmin"
 
 
 # ── the brief: accurate, bounded, relevant, safe ─────────────────────────────
@@ -120,7 +123,7 @@ def test_the_brief_carries_the_rules_facts_pages_and_routing():
 
     assert "say you do not know" in brief
     assert "## Platform facts" in brief and "kill switch" in brief.lower()
-    assert "/ai-strategy" in brief
+    assert "/ai-workspace" in brief
     assert "AI model routing on this deployment" in brief
 
 
@@ -173,6 +176,38 @@ def test_documentation_excerpts_are_labelled_as_possibly_stale():
     brief = platform_brief("how do I backtest a strategy and what is walk forward analysis?")
     if "## Documentation excerpts" in brief:
         assert "may be out of date" in brief
+
+
+def test_shared_ml_rl_lifecycle_is_code_backed_and_retrievable_in_model_context():
+    from ai.assistant.knowledge import platform_brief
+
+    brief = platform_brief("Explain the shared ML RL OOF PPO dataset provenance and offline text lifecycle")
+    lower = brief.lower()
+
+    assert "technical source/provenance" in lower
+    assert "raw optimizer weights" in lower
+    assert "out-of-fold" in lower or "oof" in lower
+    assert "purged" in lower and "chronolog" in lower
+    assert "final oos" in lower and "evaluation-only" in lower
+    assert "candidate_requires_review" in lower and "not_serving" in lower
+    assert "docs/ai/shared_ml_rl_training.md" in lower
+    assert "code: ml/shared_learning.py" in lower
+    if "## documentation excerpts" in lower:
+        assert lower.index("shared ml/rl learning lifecycle") < lower.index("## documentation excerpts")
+
+
+def test_keyless_offline_text_explains_shared_ml_rl_lifecycle_without_a_model():
+    from ai.assistant.service import offline_text
+
+    reply = offline_text("What does offline text say about shared ML/RL OOF PPO provenance?")
+    lower = reply.lower()
+
+    assert "raw optimizer weights" in lower
+    assert "out-of-fold" in lower or "oof" in lower
+    assert "purged" in lower
+    assert "final oos" in lower and "evaluation-only" in lower
+    assert "candidate_requires_review" in lower and "not_serving" in lower
+    assert "technical source/provenance" in lower
 
 
 # ── the offline answer is grounded too ───────────────────────────────────────

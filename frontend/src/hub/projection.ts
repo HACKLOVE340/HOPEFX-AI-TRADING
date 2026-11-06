@@ -150,10 +150,36 @@ export type RendererId = 'canvas2d' | 'webgl' | 'webxr' | 'holographic';
 export interface RendererInfo {
   id: RendererId;
   name: string;
-  /** Whether this deployment can actually use it. */
+  /** Whether this deployment implements it. A backend that does not exist is never available. */
   available: boolean;
   /** Why not, when it is not. Never blank for an unavailable renderer. */
   reason: string;
+  /** The browser capability this renderer also needs at runtime, if any. */
+  needs?: keyof BrowserRendererSupport;
+}
+
+/** What this browser can run. Probed at runtime, never assumed. */
+export interface BrowserRendererSupport {
+  webgl: boolean;
+  webxr: boolean;
+}
+
+/**
+ * Probe the current browser. A failed probe counts as unsupported: the
+ * fallback then says so, rather than the page guessing.
+ */
+export function probeBrowserSupport(): BrowserRendererSupport {
+  let webgl = false;
+  try {
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      webgl = Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
+    }
+  } catch {
+    webgl = false;
+  }
+  const webxr = typeof navigator !== 'undefined' && 'xr' in navigator;
+  return { webgl, webxr };
 }
 
 /**
@@ -161,21 +187,27 @@ export interface RendererInfo {
  *
  * A `webxr` entry marked available with no implementation behind it would be
  * exactly the omission the capability registry exists to catch — so the three
- * that do not exist say so, and say why.
+ * that do not exist say so, and say why. WebGL is implemented (the 3D presence),
+ * and is usable only where the browser can run it.
  */
 export const RENDERERS: readonly RendererInfo[] = [
   { id: 'canvas2d', name: '2D canvas', available: true, reason: '' },
   {
+    // Implemented: the presence's 3D scene (AIHubThreeScene, LivePresence3D) is a
+    // WebGL scene. Whether this browser can run it is a runtime question, so the
+    // reason below is what a browser without WebGL is told.
     id: 'webgl',
     name: 'WebGL',
-    available: false,
-    reason: 'No WebGL backend is implemented in this deployment.',
+    available: true,
+    reason: 'This browser cannot run WebGL, so the presence uses the 2D view.',
+    needs: 'webgl',
   },
   {
     id: 'webxr',
     name: 'WebXR (AR/VR)',
     available: false,
     reason: 'No WebXR backend is implemented, and no headset session is requested.',
+    needs: 'webxr',
   },
   {
     id: 'holographic',
@@ -193,20 +225,34 @@ export const RENDERERS: readonly RendererInfo[] = [
  * have no way to tell from the screen — which is the same class of defect as a
  * ring drawn for an unmeasured number.
  */
-export function selectRenderer(requested?: RendererId): { renderer: RendererInfo; fellBack: boolean; reason: string } {
+export function selectRenderer(
+  requested?: RendererId,
+  support: BrowserRendererSupport = probeBrowserSupport(),
+): { renderer: RendererInfo; fellBack: boolean; reason: string } {
   const fallback = RENDERERS[0] as RendererInfo;
   if (!requested) return { renderer: fallback, fellBack: false, reason: '' };
 
   const found = RENDERERS.find((r) => r.id === requested);
-  if (found?.available) return { renderer: found, fellBack: false, reason: '' };
+  if (found && isUsable(found, support)) return { renderer: found, fellBack: false, reason: '' };
 
-  return {
-    renderer: fallback,
-    fellBack: true,
-    reason: found ? found.reason : `Unknown renderer ${requested}.`,
-  };
+  let reason = `Unknown renderer ${requested}.`;
+  if (found) {
+    reason = found.reason;
+    // Say which half is missing. A browser that can do WebGL on a deployment
+    // with no WebGL backend needs a different fix from one that cannot.
+    if (found.needs && support[found.needs]) {
+      reason += ' This browser supports it, so the gap is the deployment, not the device.';
+    }
+  }
+  return { renderer: fallback, fellBack: true, reason };
 }
 
-export function availableRenderers(): RendererInfo[] {
-  return RENDERERS.filter((r) => r.available);
+/** Usable needs both: the deployment implements it and the browser can run it. */
+function isUsable(renderer: RendererInfo, support: BrowserRendererSupport): boolean {
+  if (!renderer.available) return false;
+  return renderer.needs === undefined || support[renderer.needs];
+}
+
+export function availableRenderers(support: BrowserRendererSupport = probeBrowserSupport()): RendererInfo[] {
+  return RENDERERS.filter((r) => isUsable(r, support));
 }

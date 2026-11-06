@@ -59,11 +59,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.auth import TokenPayload, get_current_user
-from monetization.subscription import (
-    SubscriptionStatus,
-    SubscriptionTier,
-    subscription_manager,
-)
 
 pytestmark = pytest.mark.unit
 
@@ -72,15 +67,10 @@ ELITE_USER = "elite-user-f4"
 
 
 @pytest.fixture(autouse=True)
-def _subscriptions():
-    """FREE_USER has no subscription; ELITE_USER has an active elite one."""
-    sub = subscription_manager.create_subscription(ELITE_USER, SubscriptionTier.ELITE, duration_days=30)
-    # create_subscription opens a paid tier PENDING; require_plan reads
-    # is_active(). Mirror what activation.activate_paid_plan does on payment.
-    sub.status = SubscriptionStatus.ACTIVE
+def _subscriptions(plan_of_record):
+    """FREE_USER has no plan on record; ELITE_USER has User.plan == elite."""
+    plan_of_record[ELITE_USER] = "elite"
     yield
-    subscription_manager._user_subscriptions.pop(ELITE_USER, None)
-    subscription_manager._subscriptions.pop(sub.subscription_id, None)
 
 
 def _client(module_name: str, user_id: str, role: str = "user") -> TestClient:

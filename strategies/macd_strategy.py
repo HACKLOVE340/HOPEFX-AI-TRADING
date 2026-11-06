@@ -32,7 +32,7 @@ class MACDStrategy(BaseStrategy):
     def __init__(
         self,
         config: StrategyConfig,
-        *_args,
+        *_args: object,
         fast_period: int = 12,
         slow_period: int = 26,
         signal_period: int = 9,
@@ -71,7 +71,7 @@ class MACDStrategy(BaseStrategy):
             "price": float(series.iloc[-1]),
         }
 
-    def generate_signal(self, analysis):  # type: ignore[override]
+    def generate_signal(self, analysis: pd.DataFrame | dict[str, Any]) -> Any:
         """Generate trading signal.
 
         Accepts either:
@@ -90,7 +90,7 @@ class MACDStrategy(BaseStrategy):
         prev_macd = analysis.get("prev_macd")
         prev_sig = analysis.get("prev_signal")
         price = analysis.get("price", 0.0)
-        if any(v is None for v in (macd, sig, prev_macd, prev_sig)):
+        if macd is None or sig is None or prev_macd is None or prev_sig is None or price is None:
             return None
         if prev_macd <= prev_sig and macd > sig:
             return Signal(
@@ -110,7 +110,7 @@ class MACDStrategy(BaseStrategy):
             )
         return None
 
-    def calculate_macd(self, prices: pd.Series) -> tuple:
+    def calculate_macd(self, prices: pd.Series) -> tuple[pd.Series, pd.Series, pd.Series]:
         """
         Calculate MACD indicator.
 

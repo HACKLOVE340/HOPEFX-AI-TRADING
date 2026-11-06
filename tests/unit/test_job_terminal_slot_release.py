@@ -120,6 +120,12 @@ def test_real_submissions_record_running_and_queued_work_for_restart_recovery():
         assert records[queued].state == "queued"
         restarted = JobRunner(store=store)
         try:
+            # A second worker is not a restart while the owner is alive.
+            assert {record.id: record.state for record in restarted.recover("alice")} == {
+                running: "running",
+                queued: "queued",
+            }
+            runner.shutdown()
             assert {record.id: record.state for record in restarted.recover("alice")} == {
                 running: "interrupted",
                 queued: "interrupted",

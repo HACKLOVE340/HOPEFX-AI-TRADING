@@ -251,8 +251,9 @@ class TestAdvancedFeatureEngineer:
 
     def test_get_feature_importance_tree_model(self, predictor_module):
         """get_feature_importance uses native importances for tree models."""
-        from sklearn.ensemble import RandomForestClassifier
+        import importlib
 
+        RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
         fe = predictor_module.AdvancedFeatureEngineer(lookback_windows=[5, 10])
         df = _make_ohlcv(300)
         X = fe.create_features(df, fit=True)

@@ -392,7 +392,7 @@ def test_compute_ml_probability_handles_advanced_predictor_exception():
     with patch.object(se, "_ML_AVAILABLE", True):
         with patch("ml.inference_engine.get_inference_engine", side_effect=RuntimeError("model error")):
             result = se._compute_ml_probability(data, "XAUUSD", 0.55)
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 # ── _predict_basic ────────────────────────────────────────────────────────────
@@ -456,7 +456,7 @@ def test_compute_ml_probability_no_ml():
     """When ML is unavailable, no model probability is fabricated from brain confidence."""
     with patch.object(se, "_ML_AVAILABLE", False):
         result = se._compute_ml_probability({"close": 1920.0}, "XAUUSD", 0.55)
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 def test_compute_ml_probability_no_model():
@@ -468,7 +468,7 @@ def test_compute_ml_probability_no_model():
         with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
             result = se._compute_ml_probability(data, "XAUUSD", 0.55)
     gateway.predict.assert_called_once()
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 def test_compute_ml_probability_uses_quality_gated_gateway():
@@ -500,7 +500,7 @@ def test_compute_ml_probability_rejects_failed_quality_evidence():
     with patch.object(se, "_ML_AVAILABLE", True):
         with patch("ml.inference_engine.get_inference_engine", return_value=gateway):
             result = se._compute_ml_probability(data, "XAUUSD", 0.5)
-    assert result == (0.5, "none")
+    assert result == (None, "none")
 
 
 # ── _compute_signal ───────────────────────────────────────────────────────────
@@ -568,3 +568,30 @@ def test_compute_atr_basic():
 def test_compute_atr_insufficient_data():
     result = se._compute_atr([1930.0], [1890.0], [1910.0], 1910.0)
     assert isinstance(result, float)
+
+
+def test_push_mtf_bar_passes_timestamped_series_to_store():
+    """MTFFusionStore.push_bar consumes one timestamped Series, not a DataFrame."""
+    import pandas as pd
+
+    store = MagicMock()
+    store.is_ready = True
+    app_state = MagicMock()
+    app_state.mtf_store = store
+    data = {
+        "open": 1.0,
+        "high": 2.0,
+        "low": 0.5,
+        "close": 1.5,
+        "volume": 10.0,
+        "interval": "H4",
+    }
+
+    se._push_mtf_bar(data, "XAUUSD", app_state)
+
+    store.push_bar.assert_called_once()
+    bar = store.push_bar.call_args.args[0]
+    assert isinstance(bar, pd.Series)
+    assert bar.to_dict() == {key: data[key] for key in ("open", "high", "low", "close", "volume")}
+    assert pd.Timestamp(bar.name).tz is not None
+    assert store.push_bar.call_args.kwargs["timeframe"] == "H4"

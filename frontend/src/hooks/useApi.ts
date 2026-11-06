@@ -266,6 +266,14 @@ function _retryAfterMs(err: unknown): number | null {
   return Math.min(secs * 1000, 10_000);
 }
 
+/** The one refresh path for the whole app. Every caller that needs a fresh
+ *  access token goes through here so that concurrent callers share one
+ *  rotation. Rotating twice spends the same refresh token twice, and the
+ *  second spend is rejected, which ends the session. */
+export function refreshSessionOnce(): Promise<_RefreshOutcome> {
+  return _silentRefresh();
+}
+
 async function _silentRefresh(): Promise<_RefreshOutcome> {
   // Deduplicate: if a refresh is already in-flight, wait for it.
   if (_refreshPromise) return _refreshPromise;
@@ -628,11 +636,44 @@ export const supportApi = {
   say:       (id: string, body: string) => api.post(`/support/tickets/${id}/messages`, { body }),
 };
 
+export type AiCoreJobType = 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check';
+export type AiCoreRuntime = { configured: boolean; available: boolean };
+export type AiCoreTrustRoot = {
+  type: 'runner_commit_pinned_digest_allowlist';
+  version: 1;
+  allowlist_sha256: string;
+  runner_commit: string | null;
+};
+export type AiCoreExecutionKit = {
+  job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo';
+  kit_id: string;
+  source_revision: string;
+  source_tree_sha256: string;
+  handler_sha256: string;
+  contract_sha256: string;
+  artifact_name: string;
+  snapshot_id: string;
+  snapshot_sha256: string;
+  classification: string;
+  parameters: Record<string, number>;
+};
+
+export type AiCoreJobCatalog = {
+  jobs: unknown[];
+  runtime: AiCoreRuntime;
+  trust_root: AiCoreTrustRoot;
+  execution_kits: AiCoreExecutionKit[];
+};
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
+  /** One auditable evidence envelope for the immersive Presence surface. */
+  presence:     ()               => api.get('/ai-core/presence'),
   /** What this caller may do, as the server would decide it. */
   capabilities: ()               => api.get('/ai-core/capabilities'),
+  /** The department council: each read-only reading and one synthesis over them. */
+  council:      ()               => api.get('/ai-core/council'),
   /** The resolved chain per role, and which legs hold credentials. */
   chain:        ()               => api.get('/ai-core/chain'),
   /** Spend against the ceilings; scope depends on role. */
@@ -645,6 +686,10 @@ export const aiCoreApi = {
   evals:        ()               => api.get('/ai-core/evals'),
   /** Live, read-only defensive evidence envelope for the AI Core workspace. */
   defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+  /** Saved widget workspace layout (superadmin). Default and source are reported, never guessed. */
+  widgetLayout: () => api.get('/ai-core/widget-layout'),
+  saveWidgetLayout: (payload: { layout: string[]; sizes: Record<string, number> }) =>
+    api.put('/ai-core/widget-layout', payload),
   explanation:    (payload: { focus?: 'overall' | 'detectors' | 'capabilities' | 'unknowns'; task_id?: string }) =>
     api.post('/ai-core/explanation', payload),
   reviewTasks:   ()               => api.get('/ai-core/review-tasks'),
@@ -654,8 +699,10 @@ export const aiCoreApi = {
     api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
-  jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
-  submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
+  /** Local fixed-kit catalog and runner availability; never submit its identities from the browser. */
+  jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
+  /** Backend resolves kit identity and fixed parameters; browser sends only job, opaque reference and operator. */
+  submitJob:      (payload: { job_type: AiCoreJobType; approval_ref: string; requested_by: string }) => api.post('/ai-core/jobs', payload),
   getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
   cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
@@ -1731,6 +1778,7 @@ export interface AIChatStreamEvent {
   notice?: string | null;
   images_seen?: boolean | null;
   tools?: unknown[];
+  experience_event_id?: string | null;
   message?: string;
   partial?: boolean;
 }
@@ -1869,12 +1917,15 @@ export const aiAssistantApi = {
   notices:      () => api.get('/chat/notices'),
   /** Mark proactive notices seen — for this user only. */
   noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
+  /** Attach a bounded helpfulness label to one exact durable assistant output. */
+  feedback:      (outputEventId: string, label: 'helpful' | 'needs_correction') =>
+                    api.post('/chat/feedback', { output_event_id: outputEventId, label }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
 // Backend: /api/voice/* — server-side TTS/STT behind a provider key. When no
-// provider is configured these return 503 and the frontend falls back to the
-// browser-native Web Speech API. See api/voice.py.
+// provider is configured these return 503; the frontend uses browser-native
+// speech where available and exposes no cloud-recording fallback. See api/voice.py.
 
 export const voiceApi = {
   /** Which cloud providers (if any) are configured. */

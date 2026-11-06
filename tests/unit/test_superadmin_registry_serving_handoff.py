@@ -69,9 +69,35 @@ async def test_staging_only_has_no_qualified_rollback_target(tmp_path, monkeypat
 @pytest.mark.asyncio
 @pytest.mark.parametrize("reload_result", [True, False])
 async def test_deploy_uses_registry_promotion_and_requires_reload(monkeypatch, reload_result):
-    registry = SimpleNamespace(promote=Mock())
+    # Reason for change (2026-10-20, D-2): the deploy route now checks the registry
+    # entry, the displayed label (sha256[:8]) and the active pointer after promotion,
+    # so the stub must carry a manifest with those fields.
+    manifest = {
+        "active_version": "previous-candidate",
+        "versions": {
+            "previous-candidate": {"state": "active", "sha256": "1111aaaa" + "0" * 56},
+            "qualified-candidate": {"state": "staging", "sha256": "2222bbbb" + "0" * 56},
+        },
+    }
+
+    def _promote(name):
+        for entry in manifest["versions"].values():
+            if entry["state"] == "active":
+                entry["state"] = "retired"
+        manifest["versions"][name]["state"] = "active"
+        manifest["active_version"] = name
+
+    def _active_version():
+        entry = manifest["versions"].get(manifest["active_version"])
+        return entry if entry and entry.get("state") == "active" else None
+
+    registry = SimpleNamespace(
+        _load=lambda: manifest,
+        active_version=_active_version,
+        promote=Mock(side_effect=_promote),
+    )
     routes, reload_model = isolate_handoff(monkeypatch, registry, reload_result)
-    body = routes.DeployModelBody(model="qualified-candidate", version="recorded-version")
+    body = routes.DeployModelBody(model="qualified-candidate", version="2222bbbb")
     if reload_result:
         result = await routes.deploy_model(body, user=None)
         assert result["status"] == "deployed"

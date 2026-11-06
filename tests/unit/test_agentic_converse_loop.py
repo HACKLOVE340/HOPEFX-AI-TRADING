@@ -251,3 +251,59 @@ async def test_stream_of_silence_is_recorded_as_an_empty_answer_without_emitting
     assert text == ""
     assert emitted == []
     assert outcomes == []
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.asyncio
+async def test_permitted_lookup_records_model_decision_and_metadata_only_feedback(monkeypatch, streaming):
+    from ai.ledger import decisions, outcomes
+
+    recorded = []
+    observed = []
+
+    def record(**kwargs):
+        recorded.append(kwargs)
+        return SimpleNamespace(id="decision-1")
+
+    def observe(decision_id, **kwargs):
+        observed.append((decision_id, kwargs))
+
+    monkeypatch.setattr(decisions, "record", record)
+    monkeypatch.setattr(outcomes, "observe", observe)
+    agent = (
+        StreamingAgent(['<tool_call>{"tool": "risk_status", "params": {}}</tool_call>', "Equity is available."])
+        if streaming
+        else ScriptedAgent(['<tool_call>{"tool": "risk_status", "params": {}}</tool_call>', "Equity is available."])
+    )
+    agent.last_response = SimpleNamespace(provider="test-provider", model="test-model")
+    bus = FakeBus({"assistant.risk_status": {"available": True, "equity": "PRIVATE TOOL VALUE"}})
+
+    if streaming:
+
+        async def emit(_piece):
+            return None
+
+        await agentic.converse_with_tools_stream(agent, "PRIVATE USER MESSAGE", (), CALLER, emit=emit, bus=bus)
+    else:
+        await agentic.converse_with_tools(agent, "PRIVATE USER MESSAGE", (), CALLER, bus=bus)
+
+    assert recorded[0]["actor"] == "test-provider/test-model"
+    assert recorded[0]["actor_kind"] == "agent"
+    assert recorded[0]["authority_tier"] == "view"
+    assert recorded[0]["context"] == "assistant.chat.tool_plan"
+    assert recorded[0]["options"] == ("assistant.risk_status",)
+    assert recorded[0]["chosen"] == "assistant.risk_status"
+    assert recorded[0]["provenance"] == {
+        "kind": "llm",
+        "provider": "test-provider",
+        "model": "test-model",
+    }
+    assert observed == [
+        (
+            "decision-1",
+            {"observed": "tool:assistant.risk_status:available=True", "held": True},
+        )
+    ]
+    serialized = repr(recorded + observed)
+    assert "PRIVATE USER MESSAGE" not in serialized
+    assert "PRIVATE TOOL VALUE" not in serialized

@@ -26,7 +26,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from frontend_size_codemod import EXACT, rewrite, selftest
+from scripts.frontend_size_codemod import EXACT, rewrite, selftest
 
 
 def test_the_mapping_is_still_byte_identical_to_the_token_scale():
@@ -89,7 +89,7 @@ def test_a_chart_file_gets_no_declaration_rewrites():
 
 
 def test_the_canvas_exclusion_is_computed_from_the_source():
-    from frontend_size_codemod import _reads_canvas
+    from scripts.frontend_size_codemod import _reads_canvas
 
     assert _reads_canvas("import { createChart } from 'lightweight-charts';")
     assert _reads_canvas("const ctx = el.getContext('2d');")
@@ -175,7 +175,7 @@ def test_every_mapping_in_the_table_actually_applies(number: str, token: str):
 
 def test_the_ultra_table_is_byte_identical_to_the_ultra_tier():
     """Same contract as the root table: exact, or out of the table."""
-    from frontend_size_codemod import selftest_ultra
+    from scripts.frontend_size_codemod import selftest_ultra
 
     assert selftest_ultra() == 0
 
@@ -189,7 +189,7 @@ def test_no_literal_maps_to_two_different_tokens_across_anchors():
     tell which was intended. Any value exact at BOTH anchors is therefore
     excluded from the ultra table rather than resolved by precedence.
     """
-    from frontend_size_codemod import EXACT_ULTRA
+    from scripts.frontend_size_codemod import EXACT_ULTRA
 
     overlap = set(EXACT) & set(EXACT_ULTRA)
     assert overlap == set(), (
@@ -199,7 +199,7 @@ def test_no_literal_maps_to_two_different_tokens_across_anchors():
 
 
 def test_the_ultra_anchor_rewrites_a_size_that_is_exact_at_ultra():
-    from frontend_size_codemod import EXACT_ULTRA
+    from scripts.frontend_size_codemod import EXACT_ULTRA
 
     out, counts = rewrite("<div style={{ fontSize: 12 }} />", False, table=EXACT_ULTRA)
     assert "fontSize: 'var(--fs-body)'" in out
@@ -219,7 +219,7 @@ def test_the_ultra_anchor_does_not_touch_a_size_beyond_the_scale():
     The scale simply has no token above 26, so display sizes are out of its
     reach. Silently shrinking them would be the codemod exceeding its remit.
     """
-    from frontend_size_codemod import EXACT_ULTRA
+    from scripts.frontend_size_codemod import EXACT_ULTRA
 
     out, counts = rewrite("<div style={{ fontSize: 56 }} />", False, table=EXACT_ULTRA)
     assert out == "<div style={{ fontSize: 56 }} />"
@@ -240,7 +240,7 @@ def test_the_codemod_tables_never_reach_the_display_tier():
     Those eleven were therefore converted by hand, each one read. This is the
     guard that keeps the next `--apply` from undoing that judgement.
     """
-    from frontend_size_codemod import EXACT_ULTRA
+    from scripts.frontend_size_codemod import EXACT_ULTRA
 
     display = {"32", "36", "48", "34", "38", "52", "40", "44", "58"}
     for table, name in ((EXACT, "EXACT"), (EXACT_ULTRA, "EXACT_ULTRA")):

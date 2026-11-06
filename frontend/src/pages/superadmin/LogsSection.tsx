@@ -111,10 +111,10 @@ const LogsSection: React.FC = () => {
       {Object.keys(logLevels).length > 0 && (
         <SectionCard title="Log Level Controls" icon={<SlidersHorizontal size={18} aria-hidden />} accent='var(--accent)'
           subtitle="Adjust verbosity per logger without restarting">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)' }}>
             {Object.entries(logLevels).map(([logger, level]) => (
               <div key={logger} style={{
-                display: 'flex', alignItems: 'center', gap: 8,
+                display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
                 background: 'var(--raised)', borderRadius: 8, padding: '8px 12px',
               }}>
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', minWidth: 120 }}>{logger}</span>
@@ -150,8 +150,8 @@ const LogsSection: React.FC = () => {
         subtitle={`${filteredLogs.length} entries · Auto-refresh 10s`}
         noPad
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', cursor: 'pointer' }}>
               <input type="checkbox" aria-labelledby="logs-auto-scroll-label"
                 checked={autoScroll} onChange={e => setAutoScroll(e.target.checked)} />
               <span id="logs-auto-scroll-label">Auto-scroll</span>
@@ -162,7 +162,7 @@ const LogsSection: React.FC = () => {
         }
       >
         {/* Filters */}
-        <div style={{ display: 'flex', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', padding: '12px 16px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
           <Select
             value={levelFilter}
             onChange={e => setLevelFilter(e.target.value)}
@@ -192,16 +192,16 @@ const LogsSection: React.FC = () => {
 
         {/* Log output */}
         {error ? (
-          <div style={{ padding: 16 }}><ErrorState message={error} onRetry={load} /></div>
+          <div style={{ padding: 'var(--space-16)' }}><ErrorState message={error} onRetry={load} /></div>
         ) : (
           <div style={{
             height: 520, overflowY: 'auto', fontFamily: 'monospace',
             fontSize: 'var(--fs-body)', background: 'var(--sunken)',
           }}>
             {loading && filteredLogs.length === 0 ? (
-              <div style={{ padding: 20, color: 'var(--text-faint)' }}>Loading logs…</div>
+              <div style={{ padding: 'var(--space-20)', color: 'var(--text-faint)' }}>Loading logs…</div>
             ) : filteredLogs.length === 0 ? (
-              <div style={{ padding: 20, color: 'var(--text-faint)' }}>No log entries match the current filters.</div>
+              <div style={{ padding: 'var(--space-20)', color: 'var(--text-faint)' }}>No log entries match the current filters.</div>
             ) : (
               filteredLogs.map((l, i) => {
                 const lc = LEVEL_COLORS[l.level] ?? LEVEL_COLORS_DEFAULT;
@@ -224,11 +224,11 @@ const LogsSection: React.FC = () => {
                     <span style={{ color: 'var(--text-faint)', padding: '0 10px', flexShrink: 0, minWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {l.logger}
                     </span>
-                    <span style={{ color: 'var(--text-dim)', paddingRight: 12, flex: 1 }}>
+                    <span style={{ color: 'var(--text-dim)', paddingRight: 'var(--space-12)', flex: 1 }}>
                       {l.message}
                     </span>
                     {l.trace_id && (
-                      <span style={{ color: 'var(--text-faint)', paddingRight: 12, flexShrink: 0, fontSize: 'var(--fs-micro)'}}>
+                      <span style={{ color: 'var(--text-faint)', paddingRight: 'var(--space-12)', flexShrink: 0, fontSize: 'var(--fs-micro)'}}>
                         {l.trace_id.slice(0, 8)}
                       </span>
                     )}

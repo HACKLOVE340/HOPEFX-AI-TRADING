@@ -286,7 +286,10 @@ class _ASTAnalyzer(ast.NodeVisitor):
         self._check_mutable_defaults(node)
         self.generic_visit(node)
 
-    visit_AsyncFunctionDef = visit_FunctionDef
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._check_empty_function(node)
+        self._check_mutable_defaults(node)
+        self.generic_visit(node)
 
     # Method names that are intentionally no-ops in null-object / stub patterns.
     # These are used for Prometheus/OTel no-op fallbacks when the real library

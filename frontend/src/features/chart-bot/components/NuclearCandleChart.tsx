@@ -12,7 +12,8 @@
 import React, {
   useEffect, useRef, useMemo, memo,
 } from 'react'
-import { tokenColor, onColour } from '../../../lib/tokenColor';
+import { tokenColor } from '../../../lib/tokenColor';
+import { canvasPx } from '../utils/design-tokens';
 import {
   createChart,
   IChartApi,
@@ -58,7 +59,7 @@ const TimeframeSelector = memo(({
         key={tf}
         style={{
           ...s.tfBtn,
-          background: active === tf ? 'var(--accent-edge)' : 'transparent',
+          background: active === tf ? '#1e3a5f' : 'transparent',
           color: active === tf ? 'var(--link)' : 'var(--text-muted)',
           borderColor: active === tf ? tokenColor('--link') : 'var(--raised)',
         }}
@@ -91,7 +92,7 @@ const PriceHeader = memo(() => {
       </span>
       <span style={s.spread}>Spread: {fmtSpread(price.spread)}</span>
       {severity > 0 && (
-        <span style={{ ...s.severityTag, background: color, color: onColour(color) }}>
+        <span style={{ ...s.severityTag, background: color, color: '#000' }}>
           SEV {severity}
         </span>
       )}
@@ -131,7 +132,7 @@ const NuclearCandleChart = memo(() => {
         background: { color: tokenColor('--sunken') },
         textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace, system-ui',
-        fontSize: 11,
+        fontSize: canvasPx('var(--fs-label)', 11.5),
       },
       grid: {
         vertLines: { color: tokenColor('--bg') },
@@ -139,8 +140,8 @@ const NuclearCandleChart = memo(() => {
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: 'var(--raised)' },
-        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: 'var(--raised)' },
+        vertLine: { color: tokenColor('--border-strong'), labelBackgroundColor: tokenColor('--raised') },
+        horzLine: { color: tokenColor('--border-strong'), labelBackgroundColor: tokenColor('--raised') },
       },
       rightPriceScale: {
         borderColor: tokenColor('--raised'),
@@ -359,39 +360,39 @@ export default NuclearCandleChart;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     flex: 1, display: 'flex', flexDirection: 'column',
-    background: 'var(--sunken)', position: 'relative', minWidth: 0,
+    background: tokenColor('--sunken'), position: 'relative', minWidth: 0,
   },
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     padding: '8px 12px',
-    borderBottom: '1px solid #1a2e4a',
+    borderBottom: '1px solid var(--border)',
     flexShrink: 0,
   },
   priceHeader: {
-    display: 'flex', alignItems: 'center', gap: 12,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
   },
   symbolLabel: {
-    fontSize: 13, fontWeight: 800, color: 'var(--warn)', letterSpacing: 1,
+    fontSize: 'var(--fs-body)', fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
   },
   midPrice: {
-    fontSize: 20, fontWeight: 900, color: 'var(--text)', fontFamily: 'monospace',
+    fontSize: 'var(--fs-head)', fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
   },
   changePct: {
-    fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
+    fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
   },
   spread: {
-    fontSize: 10, color: 'var(--text-muted)', fontFamily: 'monospace',
+    fontSize: 'var(--fs-micro)', color: tokenColor('--text-muted'), fontFamily: 'monospace',
   },
   severityTag: {
-    fontSize: 10, fontWeight: 800, padding: '2px 8px',
+    fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px',
     borderRadius: 4, fontFamily: 'monospace',
   },
   tfRow: {
-    display: 'flex', gap: 4,
+    display: 'flex', gap: 'var(--space-4)',
   },
   tfBtn: {
     padding: '4px 10px', border: '1px solid',
-    borderRadius: 4, fontSize: 11, fontWeight: 700,
+    borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 700,
     cursor: 'pointer', fontFamily: 'monospace',
     transition: 'all 0.15s ease',
   },
@@ -406,12 +407,12 @@ const s: Record<string, React.CSSProperties> = {
   },
   legend: {
     position: 'absolute', bottom: 8, left: 12,
-    display: 'flex', gap: 12, alignItems: 'center',
+    display: 'flex', gap: 'var(--space-12)', alignItems: 'center',
     pointerEvents: 'none',
   },
   legendItem: {
-    display: 'flex', alignItems: 'center', gap: 4,
-    fontSize: 10, color: 'var(--text-muted)',
+    display: 'flex', alignItems: 'center', gap: 'var(--space-4)',
+    fontSize: 'var(--fs-micro)', color: tokenColor('--text-muted'),
   },
   legendDot: {
     width: 8, height: 8, borderRadius: '50%',

@@ -87,7 +87,7 @@ class FinnhubFeed(NewsFeedBase):
 
         return articles
 
-    async def fetch_sentiment(self) -> dict:
+    async def fetch_sentiment(self) -> dict[str, float | str]:
         """
         Fetch Finnhub's native market sentiment for gold.
 

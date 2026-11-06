@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
+from typing import Any
 
 import numpy as np
 
@@ -27,8 +28,8 @@ from backtest.engine import BacktestConfig, BacktestEngine, SimulatedBroker
 # ---------------------------------------------------------------------------
 
 
-def _make_config(**kwargs) -> BacktestConfig:
-    defaults = {
+def _make_config(**kwargs: Any) -> BacktestConfig:
+    defaults: dict[str, Any] = {
         "start_date": datetime(2024, 1, 1),
         "end_date": datetime(2024, 6, 1),
         "symbols": ["XAUUSD"],

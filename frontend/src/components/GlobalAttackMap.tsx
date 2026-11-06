@@ -295,7 +295,7 @@ const legendStyle: React.CSSProperties = {
 const legendItemStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 5,
+  gap: 'var(--space-5)',
   color: 'var(--text-muted, var(--text-dim))',
   fontSize: 'var(--fs-label)',
   textTransform: 'capitalize',

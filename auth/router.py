@@ -25,10 +25,12 @@ Endpoints:
 import asyncio
 import functools
 import hmac
+import importlib
 import logging
 import os
 import secrets
 import time
+from typing import Any, Literal
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -45,15 +47,20 @@ from pydantic import BaseModel, EmailStr, Field
 # the raw token for revocation (one-time use), but expiry is enforced by the
 # signature itself — no DB timestamp column required.
 
+URLSafeTimedSerializer: Any
+BadSignature: Any
+SignatureExpired: Any
 try:
-    from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-
+    _itsdangerous = importlib.import_module("itsdangerous")
+    URLSafeTimedSerializer = _itsdangerous.URLSafeTimedSerializer
+    BadSignature = _itsdangerous.BadSignature
+    SignatureExpired = _itsdangerous.SignatureExpired
     _ITS_AVAILABLE = True
 except ImportError:  # pragma: no cover — itsdangerous is in requirements.txt
     _ITS_AVAILABLE = False
-    URLSafeTimedSerializer = None  # type: ignore[assignment,misc]
-    BadSignature = Exception  # type: ignore[assignment,misc]
-    SignatureExpired = Exception  # type: ignore[assignment,misc]
+    URLSafeTimedSerializer = None
+    BadSignature = Exception
+    SignatureExpired = Exception
 
 
 def _get_signing_secret() -> str:
@@ -138,7 +145,7 @@ def _request_is_https(request: Request) -> bool:
     return fwd == "https" or request.url.scheme == "https" or host.endswith(_HTTPS_PROXY_HOST_SUFFIXES)
 
 
-def _cookie_flags(request: Request) -> tuple[bool, str]:
+def _cookie_flags(request: Request) -> tuple[bool, Literal["lax", "strict", "none"]]:
     """Return ``(secure, samesite)`` for every auth cookie set on this request.
 
     An explicit ``AUTH_COOKIE_SAMESITE`` always wins. Otherwise a request that
@@ -180,7 +187,7 @@ def _cookies_require_secure() -> bool:
     return env.strip().lower() in ("production", "staging")
 
 
-def _cookie_samesite() -> str:
+def _cookie_samesite() -> Literal["lax", "strict", "none"]:
     """The ``SameSite`` attribute for auth/CSRF cookies.
 
     Default ``lax`` (env-tunable via ``AUTH_COOKIE_SAMESITE``: strict|lax|none).
@@ -200,7 +207,11 @@ def _cookie_samesite() -> str:
     cross-site use.
     """
     val = (os.getenv("AUTH_COOKIE_SAMESITE") or "lax").strip().lower()
-    return val if val in ("strict", "lax", "none") else "lax"
+    if val == "strict":
+        return "strict"
+    if val == "none":
+        return "none"
+    return "lax"
 
 
 def _cookie_secure() -> bool:
@@ -761,13 +772,15 @@ async def login(
     device = request.headers.get("User-Agent", "")
 
     identifier = body.resolved_email  # normalised email or username
+    if identifier is None:
+        raise HTTPException(status_code=422, detail="Either 'email' or 'username' is required.")
 
     # If the identifier is not an email address, resolve username → email.
     resolved_email = identifier
     if identifier and "@" not in identifier:
         try:
             user_obj = await _auth_to_thread(_svc().get_user_by_username, identifier)
-            if user_obj:
+            if user_obj and isinstance(user_obj.email, str) and user_obj.email:
                 resolved_email = user_obj.email
             else:
                 # Unknown username — return generic 401 (no user enumeration)
@@ -816,7 +829,9 @@ async def login(
         from core.email_service import send_login_alert
 
         user = tokens.get("user", {})
-        send_login_alert(resolved_email, user.get("username", resolved_email), ip, device[:80])
+        username = user.get("username") if isinstance(user, dict) else None
+        alert_name = username if isinstance(username, str) and username else resolved_email
+        send_login_alert(resolved_email, alert_name, ip, device[:80])
     except Exception as _exc:
         logger.debug("Suppressed exception: %s", _exc)
 

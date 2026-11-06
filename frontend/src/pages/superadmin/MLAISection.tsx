@@ -19,7 +19,7 @@ const AccuracyBar: React.FC<{ value: number; measured?: boolean }> = ({ value, m
   }
   const color = value >= 70 ? 'var(--ok)' : value >= 55 ? 'var(--warn)' : 'var(--failed)';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
       <div style={{ flex: 1, height: 6, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${value}%`, background: color, borderRadius: 3, transition: 'width 0.5s' }} />
       </div>
@@ -49,7 +49,7 @@ const DriftBar: React.FC<{ value: number | null; state?: string }> = ({ value, s
   }
   const color = value < 0.1 ? 'var(--ok)' : value < 0.3 ? 'var(--warn)' : 'var(--failed)';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
       <div style={{ flex: 1, height: 6, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${Math.min(value * 100, 100)}%`, background: color, borderRadius: 3 }} />
       </div>
@@ -184,7 +184,7 @@ const MLAISection: React.FC = () => {
               aria-label={`Version of ${deployTarget.model} to deploy`}
               value={deployTarget.version}
               onChange={e => setDeployTarget(t => (t ? { ...t, version: e.target.value } : t))}
-              style={{ marginTop: 6 }}
+              style={{ marginTop: 'var(--space-6)' }}
             />
           </label>
         </ConfirmDialog>
@@ -192,7 +192,7 @@ const MLAISection: React.FC = () => {
 
       {/* ── ML System Status banner ── */}
       {mlStatus && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20, padding: '14px 18px', background: mlStatus.status === 'healthy' ? 'var(--sunken)' : 'var(--sunken)', borderRadius: 12, border: `1px solid ${mlStatus.status === 'healthy' ? 'var(--border-strong)' : 'var(--border-strong)'}` }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)', padding: '14px 18px', background: mlStatus.status === 'healthy' ? 'var(--sunken)' : 'var(--sunken)', borderRadius: 12, border: `1px solid ${mlStatus.status === 'healthy' ? 'var(--border-strong)' : 'var(--border-strong)'}` }}>
           {[
             { label: 'ML System',        value: mlStatus.status.toUpperCase(),                   color: mlStatus.status === 'healthy' ? 'var(--ok)' : 'var(--failed)', icon: <Brain size={16} aria-hidden /> },
             { label: 'Active Model',     value: mlStatus.active_model,                           color: 'var(--ai-model)', icon: <Package size={16} aria-hidden /> },
@@ -205,7 +205,7 @@ const MLAISection: React.FC = () => {
             { label: 'Drift Score',      value: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'not measured' : mlStatus.drift_score.toFixed(3), color: mlStatus.drift_score === null || mlStatus.drift_score === undefined ? 'var(--text-muted)' : mlStatus.drift_score < 0.1 ? 'var(--ok)' : mlStatus.drift_score < 0.3 ? 'var(--warn)' : 'var(--failed)', icon: <TrendingUp size={16} aria-hidden /> },
           ].map(m => (
             <div key={m.label}>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 3 }}>{m.icon} {m.label}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 'var(--space-3)' }}>{m.icon} {m.label}</div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: m.color }}>{m.value}</div>
             </div>
           ))}
@@ -214,7 +214,7 @@ const MLAISection: React.FC = () => {
 
       {/* Metrics KPIs */}
       {Object.keys(metrics).length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
           {Object.entries(metrics).slice(0, 6).map(([k, v]) => (
             <KpiTile key={k} label={k.replace(/_/g, ' ')} value={typeof v === 'number' ? v.toFixed(2) : String(v)} accent='var(--accent)' />
           ))}
@@ -226,7 +226,7 @@ const MLAISection: React.FC = () => {
         <SectionCard title="RL Agent" icon={<Bot size={18} aria-hidden />} accent="var(--ai-model)"
           subtitle={`Model v${rlStatus.model_version ?? '1.0'} · Last updated ${fmtDate(rlStatus.last_updated ?? null)}`}
           actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-16)' }}>
             {[
               { label: 'Status',       value: <StatusBadge status={rlStatus.status ?? 'unknown'} size="sm" /> },
               { label: 'Episode',      value: (rlStatus.episode ?? 0).toLocaleString() },
@@ -234,12 +234,12 @@ const MLAISection: React.FC = () => {
               { label: 'Win Rate',     value: `${((rlStatus.win_rate ?? 0) * 100).toFixed(1)}%` },
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--raised)', borderRadius: 8, padding: '10px 12px' }}>
-                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 4 }}>{m.label}</div>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 'var(--space-4)' }}>{m.label}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{m.value}</div>
               </div>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
             <ActionBtn label="Start Training" onClick={() => rlControl('start')}  variant="success"  icon={<Play size={18} aria-hidden />} loading={busy === 'rl-start'} />
             <ActionBtn label="Pause"          onClick={() => rlControl('pause')}  variant="warning"  icon={<Pause size={18} aria-hidden />} loading={busy === 'rl-pause'} />
             <ActionBtn label="Stop"           onClick={() => rlControl('stop')}   variant="danger"   icon={<Square size={18} aria-hidden />} loading={busy === 'rl-stop'} />
@@ -275,7 +275,7 @@ const MLAISection: React.FC = () => {
                     {m.shares_artifact_with && m.shares_artifact_with.length > 0 && (
                       <span
                         title={`Same artifact as: ${m.shares_artifact_with.join(', ')}`}
-                        style={{ marginLeft: 6, color: 'var(--warn)', fontWeight: 700 }}
+                        style={{ marginLeft: 'var(--space-6)', color: 'var(--warn)', fontWeight: 700 }}
                       >
                         ×{m.shares_artifact_with.length + 1}
                       </span>
@@ -283,7 +283,7 @@ const MLAISection: React.FC = () => {
                     {m.metrics_conflict && (
                       <span
                         title="Entries over these identical bytes report different measured metrics — at least one is wrong"
-                        style={{ marginLeft: 6, color: 'var(--loss)', fontWeight: 700 }}
+                        style={{ marginLeft: 'var(--space-6)', color: 'var(--loss)', fontWeight: 700 }}
                       >
                         <AlertTriangle size="1em" aria-hidden /> conflict
                       </span>
@@ -295,7 +295,7 @@ const MLAISection: React.FC = () => {
                   <td style={{ padding: '12px 12px', color: 'var(--text-dim)' }}>{m.predictions_today.toLocaleString()}</td>
                   <td style={{ padding: '12px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)', whiteSpace: 'nowrap' }}>{fmtDate(m.last_trained)}</td>
                   <td style={{ padding: '12px 12px' }}>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                       <ActionBtn
                         label="Retrain"
                         onClick={() => setConfirm({ model: m.name, action: 'retrain' })}
@@ -329,7 +329,7 @@ const MLAISection: React.FC = () => {
             </tbody>
           </table>
           {models.length === 0 && (
-            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No models registered.</div>
+            <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No models registered.</div>
           )}
         </div>
       </SectionCard>
@@ -388,7 +388,7 @@ const MLSubsystemsPanel: React.FC = () => {
 
   return (
     <SectionCard title="Advanced ML Subsystems" icon={<Settings size={18} aria-hidden />} accent="var(--ai-model)">
-      <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-6)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' }}>
         {STABS.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             padding: '5px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
@@ -405,10 +405,10 @@ const MLSubsystemsPanel: React.FC = () => {
       {loadErr && <ActionBanner message={loadErr} ok={false} onDismiss={() => setLoadErr('')} />}
 
       {tab === 'filter' && filterStats && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-10)' }}>
           {Object.entries(filterStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
             <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)', textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--ai-model)' }}>{String(val)}</div>
             </div>
           ))}
@@ -419,10 +419,10 @@ const MLSubsystemsPanel: React.FC = () => {
       )}
 
       {tab === 'online' && onlineStatus && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-10)' }}>
           {Object.entries(onlineStatus as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
             <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)', textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--link)' }}>{String(val)}</div>
             </div>
           ))}
@@ -433,20 +433,20 @@ const MLSubsystemsPanel: React.FC = () => {
       )}
 
       {tab === 'drift' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-12)' }}>
           {driftStatus && Object.entries(driftStatus).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
             <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)', textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--warn)' }}>{String(val)}</div>
             </div>
           ))}
           {sharpeStatus && (
-            <div style={{ gridColumn: '1 / -1', marginTop: 8 }}>
-              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>Sharpe Circuit Breaker</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+            <div style={{ gridColumn: '1 / -1', marginTop: 'var(--space-8)' }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>Sharpe Circuit Breaker</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-10)' }}>
                 {Object.entries(sharpeStatus).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
                   <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4, textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)', textTransform: 'uppercase' }}>{key.replace(/_/g, ' ')}</div>
                     <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: (val as boolean) === true ? 'var(--loss)' : 'var(--gain)' }}>{String(val)}</div>
                   </div>
                 ))}
@@ -464,7 +464,7 @@ const MLSubsystemsPanel: React.FC = () => {
       {tab === 'features' && (
         <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
           <p>The HOPEFX ML pipeline uses <strong style={{ color: 'var(--text-strong)' }}>176 engineered features</strong> including:</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 8, marginTop: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-8)', marginTop: 'var(--space-12)' }}>
             {[
               'MTF Fusion (M1/M5/M15/H1/H4/D1)', 'Anomaly Weighting', 'Macro Calendar Features',
               'Sentiment Features (DL + rule)', 'Technical Indicators (50+)', 'Microstructure Features',
@@ -476,9 +476,9 @@ const MLSubsystemsPanel: React.FC = () => {
               </div>
             ))}
           </div>
-          <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>Model Ensemble Architecture</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ marginTop: 'var(--space-16)', padding: '12px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>Model Ensemble Architecture</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {[
                 { name: 'XGBoost', role: 'Primary signal classifier', weight: '40%' },
                 { name: 'LightGBM', role: 'Secondary classifier', weight: '30%' },

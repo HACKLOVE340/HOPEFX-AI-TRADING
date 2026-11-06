@@ -19,7 +19,7 @@ import { Badge, type BadgeVariant } from '../components/Badge';
 import { Spinner } from '../components/Spinner';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { EmptyState } from '../components/EmptyState';
-import { ArrowDownToLine, Microscope, Search, Shield, Wrench } from 'lucide-react';
+import { ArrowDownToLine, Search, Shield, Wrench } from 'lucide-react';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface AuditEvent {
@@ -234,18 +234,13 @@ const AuditLog: React.FC = () => {
         title="Audit Log"
         subtitle={`${total.toLocaleString()} events total${liveCount > 0 ? ` · ${liveCount} live` : ''}`}
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button onClick={() => navigate('/audit-progress')}
-              title="Every finding, review surface, captured frame and injected-defect harness this audit has produced"
-              style={{ padding: '6px 13px', background: 'var(--accent-soft)', border: '1px solid var(--border-strong)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
-              <Microscope size="1em" aria-hidden /> Audit Progress
-            </button>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             <button onClick={() => navigate('/security')}
-              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/auto-heal')}
-              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.12)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Wrench size="1em" aria-hidden /> Auto-Heal
             </button>
             <button
@@ -296,7 +291,7 @@ const AuditLog: React.FC = () => {
         <ErrorBanner
           message={error}
           onDismiss={() => setError(null)}
-          style={{ marginBottom: 16 }}
+          style={{ marginBottom: 'var(--space-16)' }}
         />
       )}
 
@@ -323,7 +318,7 @@ const AuditLog: React.FC = () => {
           <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
             Page {page} of {pages}
           </span>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
             <button
               disabled={page <= 1}
               onClick={() => void fetchAudit(page - 1, filterUser, filterType)}
@@ -354,8 +349,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   filters: {
     display: 'flex',
-    gap: 8,
-    marginBottom: 16,
+    gap: 'var(--space-8)',
+    marginBottom: 'var(--space-16)',
     flexWrap: 'wrap',
   },
   input: {
@@ -372,7 +367,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--link)',
     border: 'none',
     borderRadius: 6,
-    color: 'var(--accent-ink)',
+    color: '#fff',
     cursor: 'pointer',
     fontSize: 'var(--fs-body)',
     fontWeight: 600,
@@ -396,15 +391,15 @@ const s: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     display: 'flex',
     fontSize: 'var(--fs-body)',
-    gap: 6,
+    gap: 'var(--space-6)',
     padding: '7px 14px',
   },
   pagination: {
     alignItems: 'center',
     display: 'flex',
-    gap: 12,
+    gap: 'var(--space-12)',
     justifyContent: 'flex-end',
-    marginTop: 12,
+    marginTop: 'var(--space-12)',
   },
   pageBtn: {
     background: 'transparent',

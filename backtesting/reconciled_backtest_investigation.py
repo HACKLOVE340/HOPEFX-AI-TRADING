@@ -40,6 +40,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import sys
@@ -230,7 +231,7 @@ def _load_xauusd_daily() -> pd.DataFrame | None:
 
     # Try yfinance (GC=F — gold futures, highly correlated with XAU/USD spot)
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         df = yf.download("GC=F", period="10y", interval="1d", progress=False, auto_adjust=True)
         if df is not None and len(df) > 100:

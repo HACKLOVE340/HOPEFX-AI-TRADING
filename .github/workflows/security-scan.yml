@@ -227,3 +227,37 @@ jobs:
           base: ${{ github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'HEAD~1' }}
           head: HEAD
           extra_args: --only-verified
+
+  sbom:
+    # G2-16: a CycloneDX bill of materials for the Python environment, so an
+    # advisory is answered by querying the SBOM rather than searching the repo.
+    # The check is strict: every package in requirements-ci.txt must be present.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: '3.11'
+
+      - name: Install CI requirements
+        run: pip install --require-hashes -r requirements-ci.lock.txt
+
+      - name: Generate and check the SBOM
+        run: |
+          python scripts/generate_sbom.py \
+            --out sbom/python-sbom.cdx.json \
+            --check-requirements requirements-ci.txt
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        with:
+          name: python-sbom
+          path: sbom/python-sbom.cdx.json
+          retention-days: 90

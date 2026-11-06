@@ -91,7 +91,7 @@ export const Heatmap: React.FC<{
           display: 'grid',
           gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`,
           // A 2px surface gap between fills, never a border drawn round them.
-          gap: 2,
+          gap: 'var(--space-2)',
         }}
       >
         {rows.flatMap((row) =>
@@ -141,7 +141,7 @@ export const Heatmap: React.FC<{
         )}
       </div>
       {/* Selective, not a number on every cell: the two ends of the scale. */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-6)' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: INK.muted }}>quiet</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: INK.muted }}>
           {hovered ? cells.find((c) => `${c.row}/${c.column}` === hovered)?.label : 'busiest'}
@@ -153,7 +153,7 @@ export const Heatmap: React.FC<{
 
 export const HeatmapTable: React.FC<{ cells: Cell[] }> = ({ cells }) => (
   <table style={{ width: '100%', fontSize: 'var(--fs-label)', borderCollapse: 'collapse' }}>
-    <caption style={{ textAlign: 'left', color: INK.muted, fontSize: 'var(--fs-micro)', paddingBottom: 4 }}>
+    <caption style={{ textAlign: 'left', color: INK.muted, fontSize: 'var(--fs-micro)', paddingBottom: 'var(--space-4)' }}>
       The same values, as text
     </caption>
     <tbody>
@@ -244,9 +244,9 @@ export const NetworkGraph: React.FC<{ nodes: Node[]; edges: Edge[]; onDrill?: (l
       {/* A legend is always present for two or more categories, and identity is
           never colour alone — the names are here in text. */}
       {categories.length >= 2 && (
-        <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 10, listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+        <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)', listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
           {categories.map((category, i) => (
-            <li key={category} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--fs-micro)', color: INK.secondary }}>
+            <li key={category} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-5)', fontSize: 'var(--fs-micro)', color: INK.secondary }}>
               <span
                 aria-hidden
                 style={{ width: 8, height: 8, borderRadius: 2, background: categoryColour(i), flex: '0 0 auto' }}
@@ -268,7 +268,7 @@ export const NetworkGraph: React.FC<{ nodes: Node[]; edges: Edge[]; onDrill?: (l
 
 export const NetworkTable: React.FC<{ nodes: Node[]; edges: Edge[] }> = ({ nodes, edges }) => (
   <div style={{ fontSize: 'var(--fs-label)', color: INK.secondary }}>
-    <ul style={{ margin: 0, paddingLeft: 15 }}>
+    <ul style={{ margin: 0, paddingLeft: 'var(--space-15)' }}>
       {nodes.map((n) => (
         <li key={n.id}>
           {n.label} <span style={{ color: INK.muted }}>({n.category})</span>
@@ -276,7 +276,7 @@ export const NetworkTable: React.FC<{ nodes: Node[]; edges: Edge[] }> = ({ nodes
       ))}
     </ul>
     {edges.length > 0 && (
-      <ul style={{ margin: '6px 0 0', paddingLeft: 15 }}>
+      <ul style={{ margin: '6px 0 0', paddingLeft: 'var(--space-15)' }}>
         {edges.map((e, i) => (
           <li key={`${e.from}-${e.to}-${i}`}>
             {nodes.find((n) => n.id === e.from)?.label} → {nodes.find((n) => n.id === e.to)?.label}:{' '}
@@ -359,7 +359,7 @@ export const Timeline: React.FC<{ events: Event[]; onDrill?: (label: string) => 
 };
 
 export const TimelineTable: React.FC<{ events: Event[] }> = ({ events }) => (
-  <ol style={{ margin: 0, paddingLeft: 15, fontSize: 'var(--fs-label)', color: INK.secondary, display: 'grid', gap: 3 }}>
+  <ol style={{ margin: 0, paddingLeft: 'var(--space-15)', fontSize: 'var(--fs-label)', color: INK.secondary, display: 'grid', gap: 'var(--space-3)' }}>
     {events.map((e, i) => (
       <li key={`${e.at}-${i}`}>
         <time dateTime={new Date(e.at).toISOString()} style={{ color: INK.muted }}>
@@ -785,7 +785,7 @@ export const Surface3D: React.FC<{ grid: SurfaceGrid; width?: number; height?: n
           />
         ))}
       </svg>
-      <figcaption style={{ fontSize: 'var(--fs-label)', lineHeight: 1.5, color: INK.secondary, marginTop: 4 }}>
+      <figcaption style={{ fontSize: 'var(--fs-label)', lineHeight: 1.5, color: INK.secondary, marginTop: 'var(--space-4)' }}>
         {describeSurface(grid, faces)}
       </figcaption>
     </figure>
@@ -846,7 +846,7 @@ export function surfaceInkHex(t: number): string {
  */
 export const SurfaceTable: React.FC<{ grid: SurfaceGrid }> = ({ grid }) => (
   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-label)'}}>
-    <caption style={{ captionSide: 'top', textAlign: 'left', color: INK.secondary, paddingBottom: 4 }}>
+    <caption style={{ captionSide: 'top', textAlign: 'left', color: INK.secondary, paddingBottom: 'var(--space-4)' }}>
       {grid.zLabel ?? 'value'} by {grid.xLabel ?? 'x'} and {grid.yLabel ?? 'y'}
     </caption>
     <thead>

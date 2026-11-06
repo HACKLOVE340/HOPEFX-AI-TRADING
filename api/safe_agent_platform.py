@@ -12,7 +12,6 @@ import asyncio
 import copy
 import hashlib
 import os
-from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -109,7 +108,7 @@ _MODELS = [
         "secret_status": "server-managed",
     },
 ]
-_INTEGRATIONS = [
+_INTEGRATIONS: list[dict[str, Any]] = [
     {
         "id": "ai-gateway",
         "name": "AI Gateway",
@@ -280,22 +279,6 @@ async def _enforce_rate_limit(user: TokenPayload) -> None:
         raise HTTPException(status_code=429, detail="Safe platform request rate limit exceeded")
 
 
-#: Kinds that are a *change*: something a human prepared, which validates,
-#: checkpoints, executes and rolls back. Everything else in the queue is a
-#: machine-noticed observation, which is triaged and nothing more. The two live in
-#: one queue on purpose (`queue_observation_proposal`), so every endpoint that
-#: acts on a row has to know which one it is holding.
-_CHANGE_KINDS: frozenset[str] = frozenset({"repair", "upgrade", "configuration", "research"})
-
-#: Terminal statuses a triaged observation can hold. `approved_pending_execution`
-#: is deliberately not one: it would claim something is waiting to run.
-_OBSERVATION_APPROVED = "acknowledged"
-
-
-def _is_observation(proposal: dict[str, Any]) -> bool:
-    return str(proposal.get("kind", "")) not in _CHANGE_KINDS
-
-
 def _id(prefix: str, payload: Any) -> str:
     return f"{prefix}-{hashlib.sha256(repr(payload).encode()).hexdigest()[:12]}"
 
@@ -343,28 +326,12 @@ def _looks_like_a_secret(key: str, value: Any) -> bool:
     return len(value) >= 12 and " " not in value.strip()
 
 
-def _changes_are_redacted(changes: Any) -> bool:
+def _changes_are_redacted(changes: dict[str, Any]) -> bool:
     """True when nothing in `changes` looks like a live credential.
 
     This was the literal `True`. A proposal's changes are rendered to approvers
     and persisted, so a credential pasted into one is disclosed twice over.
-
-    `changes` is a mapping for anything a human proposed, and a *sentence* for
-    anything `ai/awareness` raises — "None. This is an observation; no change has
-    been prepared." This function called `.items()` on it, so validating a
-    machine-raised observation raised AttributeError and the API answered 500
-    (F-96). A shape it cannot walk is scanned as the text it is: a credential
-    pasted into a sentence is still a credential.
     """
-    if not isinstance(changes, Mapping):
-        # A sentence, not a structure. The two signals this module already knows
-        # are still signals inside text: a value that opens like a credential, and
-        # the name of one. Both are scanned, and either one refuses the proposal.
-        text = str(changes)
-        if text.startswith(_SECRET_VALUE_PREFIXES):
-            return False
-        lowered = text.lower()
-        return not any(marker in lowered for marker in _SECRET_KEY_MARKERS)
     stack: list[tuple[str, Any]] = list(changes.items())
     while stack:
         key, value = stack.pop()
@@ -388,24 +355,14 @@ def _live_trading_is_disabled() -> bool:
     return os.getenv("BROKER_TYPE", "paper").strip().lower() == "paper"
 
 
-#: Openings that state there is nothing to roll back. A proposal that carries one
-#: of these has no plan, whatever its length — the observation queue's own plan
-#: ("Not applicable — nothing was changed.") is the string this exists to catch,
-#: and a person can type the same sentence.
-_NO_ROLLBACK_OPENINGS = ("not applicable", "n/a", "none", "nothing to roll back", "no rollback")
-
-
 def _rollback_plan_is_real(proposal: dict[str, Any]) -> bool:
     """True when someone actually wrote a rollback plan for this proposal.
 
     `rollback_plan` has a default, so `bool(plan)` is always true and asserts a
-    plan nobody wrote. A plan that is still the boilerplate is not a plan, and
-    neither is a sentence saying there is nothing to undo.
+    plan nobody wrote. A plan that is still the boilerplate is not a plan.
     """
     plan = str(proposal.get("rollback_plan", "")).strip()
-    if not plan or plan == _DEFAULT_ROLLBACK_PLAN or len(plan) < 20:
-        return False
-    return not plan.lower().startswith(_NO_ROLLBACK_OPENINGS)
+    return bool(plan) and plan != _DEFAULT_ROLLBACK_PLAN
 
 
 #: The eval report the promotion gate reads. `None` until an eval run stores
@@ -502,9 +459,16 @@ async def submit_generation(
     and the ceiling binding across four panels at once is the point.
     """
     await _enforce_rate_limit(user)
-    from ai.jobs.runner import QueueFull, get_runner
+    from ai.jobs.runner import JobPersistenceUnavailable, QueueFull, get_runner
 
-    runner = get_runner()
+    try:
+        runner = get_runner()
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
 
     def work(report: Any) -> dict[str, Any]:
         # Imports live here so a failure to reach a vendor is this job's error
@@ -523,12 +487,6 @@ async def submit_generation(
 
         resolved_role = select_generation_role(body.role, body.prompt)
         report(f"routing via {resolved_role} chain")
-        # Explicit classification, like the other three model callers: this is a
-        # chat/generation request, so the audit is best-effort and a sink outage
-        # cannot take the answer down. `require_durable_audit` defaults to False,
-        # and the inventory test requires every caller to say so out loud rather
-        # than inherit it — inheriting is how a consequential caller would end up
-        # opting into the in-memory fallback by omission.
         request = ModelRequest(role=resolved_role, prompt=body.prompt, require_durable_audit=False)
 
         # Streamed, so the panel fills in as the model speaks rather than
@@ -575,6 +533,12 @@ async def submit_generation(
         # well-formed. Telling a panel "server error" for backpressure would
         # have an operator chasing an outage that is not happening.
         raise HTTPException(status_code=429, detail=str(exc)) from None
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
 
     return {"job_id": job_id, "label": body.label, "state": "queued"}
 
@@ -588,9 +552,16 @@ async def list_generations(user: TokenPayload = Depends(_admin)) -> dict[str, An
     Core screen showed the other's prompts and the model's answers. Being an
     admin is not being every admin.
     """
-    from ai.jobs.runner import get_runner
+    from ai.jobs.runner import JobPersistenceUnavailable, get_runner
 
-    return get_runner().snapshot(operator=user.sub)
+    try:
+        return get_runner().snapshot(operator=user.sub)
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
 
 
 @router.post("/generate/{job_id}/cancel")
@@ -602,9 +573,16 @@ async def cancel_generation(job_id: str, user: TokenPayload = Depends(_admin)) -
     answers exactly as a job that does not exist, so this cannot be used to
     discover which ids are live.
     """
-    from ai.jobs.runner import get_runner
+    from ai.jobs.runner import JobPersistenceUnavailable, get_runner
 
-    cancelled = get_runner().cancel(job_id, operator=user.sub)
+    try:
+        cancelled = get_runner().cancel(job_id, operator=user.sub)
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
     if not cancelled:
         raise HTTPException(status_code=404, detail="No such job, or it has already finished.")
     return {"job_id": job_id, "cancelled": True}
@@ -1393,18 +1371,11 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
         raise HTTPException(status_code=404, detail="Proposal not found")
     if proposal["status"] != "pending":
         raise HTTPException(status_code=409, detail="Proposal is no longer pending")
-    # An approval window belongs to a *change*: it exists so a decision cannot be
-    # taken now and applied to a different world later. `ai/awareness` never sets
-    # one, because an observation is read when it is read — and reading
-    # `proposal["expires_at"]` here made approving any machine-raised row a
-    # KeyError and a 500 (F-96). A row with no window is simply not expired.
-    expires_raw = proposal.get("expires_at")
-    if expires_raw:
-        expires_at = datetime.fromisoformat(str(expires_raw))
-        if expires_at <= datetime.now(UTC):
-            proposal["status"] = "expired"
-            _save_state(user.sub)
-            raise HTTPException(status_code=409, detail="Proposal approval window has expired")
+    expires_at = datetime.fromisoformat(proposal["expires_at"])
+    if expires_at <= datetime.now(UTC):
+        proposal["status"] = "expired"
+        _save_state(user.sub)
+        raise HTTPException(status_code=409, detail="Proposal approval window has expired")
     if any(a["proposal_id"] == request.proposal_id and a["approver"] == user.sub for a in _APPROVALS):
         raise HTTPException(status_code=409, detail="This approver has already decided on the proposal")
     decision = {
@@ -1429,24 +1400,11 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
         # also has to gate api/security/fixes.py -- the queue an AI-authored
         # code patch actually passes, which required a single admin while this
         # copy of the rule sat here. One definition, two callers.
-        # `required_approvals` is set on anything a human proposed through
-        # `/proposals`; `queue_observation_proposal` never sets it, and reading it
-        # with `[]` made approving a machine-raised observation a KeyError and a
-        # 500 (F-96). An observation needs one person to acknowledge it: it is a
-        # notice, not a change, so it neither waits for a second approver nor
-        # becomes `approved_pending_execution`.
-        observation = _is_observation(proposal)
-        required = 1 if observation else int(proposal.get("required_approvals", 2))
-        verdict = quorum(decisions, kind=proposal["kind"], required=required)
+        verdict = quorum(decisions, kind=proposal["kind"], required=proposal["required_approvals"])
         if verdict.met:
-            proposal["status"] = _OBSERVATION_APPROVED if observation else "approved_pending_execution"
-            proposal.pop("quorum_pending", None)
-        else:
-            proposal["quorum_pending"] = (
-                "awaiting_superadmin_approval"
-                if verdict.needs_superadmin and not verdict.has_superadmin
-                else f"awaiting_{verdict.required - verdict.distinct_approvers}_more_approver(s)"
-            )
+            proposal["status"] = "approved_pending_execution"
+        elif verdict.needs_superadmin and not verdict.has_superadmin:
+            proposal["quorum_pending"] = "awaiting_superadmin_approval"
     _save_state(user.sub)
     return {
         "proposal": copy.deepcopy(proposal),
@@ -1460,11 +1418,6 @@ async def create_proposal_checkpoint(proposal_id: str, user: TokenPayload = Depe
     proposal = next((p for p in _PROPOSALS if p["id"] == proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
-    if _is_observation(proposal):
-        raise HTTPException(
-            status_code=409,
-            detail="This is an observation, not a change: there is no state to checkpoint.",
-        )
     checkpoint = {
         "id": _id("checkpoint", [proposal_id, datetime.now(UTC).isoformat()]),
         "proposal_id": proposal_id,
@@ -1500,28 +1453,9 @@ async def validate_proposal(request: ValidationRequest, user: TokenPayload = Dep
     proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
-    if _is_observation(proposal):
-        # There is no change to validate. The check list below asks whether the
-        # changes are redacted, whether a rollback plan exists and whether an eval
-        # passed — questions about a prepared change, none of which an observation
-        # has an answer to. Validating one used to reach `changes.items()` on a
-        # sentence and answer 500 (F-96).
-        raise HTTPException(
-            status_code=409,
-            detail="This is an observation, not a change: there is nothing to validate. Decide it or dismiss it.",
-        )
     if proposal["status"] not in {"pending", "approved_pending_execution"}:
         raise HTTPException(status_code=409, detail="Proposal is not eligible for validation")
-    expires_raw = proposal.get("expires_at")
-    if not expires_raw:
-        # A change with no recorded window cannot be shown to be inside one, and
-        # executing it would rely on that same window. Refused by name rather
-        # than raising KeyError.
-        raise HTTPException(
-            status_code=409,
-            detail="Proposal has no approval window recorded, so it cannot be validated or executed.",
-        )
-    if datetime.fromisoformat(str(expires_raw)) <= datetime.now(UTC):
+    if datetime.fromisoformat(proposal["expires_at"]) <= datetime.now(UTC):
         proposal["status"] = "expired"
         _save_state(user.sub)
         raise HTTPException(status_code=409, detail="Proposal validation window has expired")
@@ -1562,20 +1496,9 @@ async def execute_proposal(
     proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
-    if _is_observation(proposal):
-        raise HTTPException(
-            status_code=409,
-            detail="This is an observation, not a change: there is nothing to execute.",
-        )
     if proposal["status"] != "approved_pending_execution":
         raise HTTPException(status_code=409, detail="Proposal requires the required human approvals")
-    expires_raw = proposal.get("expires_at")
-    if not expires_raw:
-        raise HTTPException(
-            status_code=409,
-            detail="Proposal has no approval window recorded, so it cannot be executed.",
-        )
-    if datetime.fromisoformat(str(expires_raw)) <= datetime.now(UTC):
+    if datetime.fromisoformat(proposal["expires_at"]) <= datetime.now(UTC):
         proposal["status"] = "expired"
         _save_state(user.sub)
         raise HTTPException(status_code=409, detail="Proposal approval window has expired")
@@ -1616,11 +1539,6 @@ async def rollback_proposal(proposal_id: str, user: TokenPayload = Depends(_supe
     proposal = next((p for p in _PROPOSALS if p["id"] == proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
-    if _is_observation(proposal):
-        raise HTTPException(
-            status_code=409,
-            detail="This is an observation, not a change: nothing was changed, so there is nothing to roll back.",
-        )
     if proposal["status"] not in {"pending", "approved_pending_execution", "executed_reviewable_simulation"}:
         raise HTTPException(status_code=409, detail="Proposal is not eligible for rollback")
     if not proposal.get("checkpoints"):

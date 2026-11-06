@@ -29,6 +29,7 @@ on the caller's constant would reinstate F142 one layer down.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
@@ -100,6 +101,10 @@ class RiskManagerGate:
         except (TypeError, ValueError):
             logger.error("Pre-trade gate REFUSED %s: unreadable size %r", symbol, quantity)
             return GateDecision(False, "approved_but_unsized")
+
+        if not math.isfinite(quantity):
+            logger.error("Pre-trade gate REFUSED %s: non-finite size %s", symbol, quantity)
+            return GateDecision(False, "non_finite_size")
 
         if not quantity > 0:
             # Zero or negative is not a small trade; it is a broken one.

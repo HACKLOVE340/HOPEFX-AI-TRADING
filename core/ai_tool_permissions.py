@@ -19,9 +19,63 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Protocol
 
-from persistence.approval_store import ApprovalStorageError, DurableApprovalStore
+
+class ApprovalStorageError(RuntimeError):
+    """Any failure of the durable approval store.
+
+    Defined here, in the layer that consumes it, so `core` does not depend on the
+    `persistence` adapter. The adapter's errors subclass this one.
+    """
+
+
+class ApprovalStore(Protocol):
+    """The durable approval contract the registry needs. `persistence` implements it.
+
+    Core declares the shape and never constructs a store. The composition root
+    passes one in. Without one, every approval operation fails closed.
+    """
+
+    def issue(
+        self,
+        *,
+        ref: str,
+        action: str,
+        parameters_hash: str,
+        requester: str,
+        scope: str,
+        binding_hash: str,
+        expires_at: float,
+    ) -> None: ...
+
+    def is_active(
+        self,
+        *,
+        ref: str,
+        action: str,
+        parameters_hash: str,
+        requester: str,
+        scope: str,
+        binding_hash: str,
+        expires_at: float | None = None,
+        now: float | None = None,
+    ) -> bool: ...
+
+    def consume(
+        self,
+        *,
+        ref: str,
+        action: str,
+        parameters_hash: str,
+        requester: str,
+        scope: str,
+        binding_hash: str,
+        expires_at: float | None = None,
+        now: float | None = None,
+    ) -> bool: ...
+
+    def revoke(self, ref: str, *, revoked_by: str, now: float | None = None) -> bool: ...
 
 
 class ToolRisk(StrEnum):
@@ -251,7 +305,7 @@ class ToolPermissionRegistry:
         permissions: Iterable[ToolPermission],
         version: str,
         *,
-        approval_store: DurableApprovalStore | None = None,
+        approval_store: ApprovalStore | None = None,
         approval_ttl_seconds: float = 300.0,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -267,7 +321,14 @@ class ToolPermissionRegistry:
             self._permissions[permission.tool_name] = permission
         self._clock = clock
         self._approval_ttl_seconds = approval_ttl_seconds
-        self._approval_store = approval_store or DurableApprovalStore.from_env(clock=clock)
+        # No default store. A registry with no durable store refuses every approval,
+        # because the approval must survive a restart and be shared by every worker.
+        self._approval_store: ApprovalStore | None = approval_store
+
+    def _store(self) -> ApprovalStore:
+        if self._approval_store is None:
+            raise ApprovalStorageError("no durable approval store is configured; approvals fail closed")
+        return self._approval_store
 
     @property
     def version(self) -> str:
@@ -305,7 +366,7 @@ class ToolPermissionRegistry:
             binding_hash=authorization_binding_hash(tool_name, parameters, requester, scope),
             expires_at=expires_at,
         )
-        self._approval_store.issue(
+        self._store().issue(
             ref=ref.ref,
             action=ref.action,
             parameters_hash=ref.parameters_hash,
@@ -319,7 +380,7 @@ class ToolPermissionRegistry:
     def revoke_approval(self, approval_ref: str, *, revoked_by: str) -> bool:
         """Durably revoke an approval; subsequent reviews fail closed."""
         try:
-            return self._approval_store.revoke(approval_ref, revoked_by=revoked_by)
+            return self._store().revoke(approval_ref, revoked_by=revoked_by)
         except ApprovalStorageError:
             return False
 
@@ -349,7 +410,7 @@ class ToolPermissionRegistry:
         ):
             return False
         try:
-            stored_binding_matches = self._approval_store.is_active(
+            stored_binding_matches = self._store().is_active(
                 ref=approval.ref,
                 action=tool_name,
                 parameters_hash=expected_params,
@@ -389,7 +450,7 @@ class ToolPermissionRegistry:
         ):
             return False
         try:
-            return self._approval_store.consume(
+            return self._store().consume(
                 ref=approval.ref,
                 action=tool_name,
                 parameters_hash=expected_params,
@@ -401,6 +462,10 @@ class ToolPermissionRegistry:
             )
         except (ApprovalStorageError, TypeError, ValueError):
             return False
+
+    def permission(self, tool_name: str) -> ToolPermission | None:
+        """The registered permission for `tool_name`, or None. Read-only."""
+        return self._permissions.get(tool_name)
 
     def approval_required(self, tool_name: str) -> bool:
         """Whether this registered tool needs a durable human approval."""

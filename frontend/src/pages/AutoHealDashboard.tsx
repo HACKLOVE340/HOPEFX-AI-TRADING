@@ -141,7 +141,7 @@ const DriftTable: React.FC<{ events: DriftEvent[]; loading: boolean }> = ({ even
 
 const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patch, onClose }) => (
   <div
-    style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}
+    style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-24)' }}
     onClick={onClose}
   >
     <div
@@ -151,12 +151,12 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
         <div>
           <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Patch Diff — {patch.file}</div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
             {patch.endpoint} · {new Date(patch.applied_at).toLocaleString()}
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? 'var(--gain)' : 'var(--loss)', color: patch.success ? 'var(--on-gain)' : 'var(--on-danger)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
+          <span style={{ fontSize: 'var(--fs-body)', padding: '2px 8px', borderRadius: 4, background: patch.success ? 'var(--gain)' : 'var(--loss)', color: patch.success ? 'var(--gain)' : 'var(--loss)' }}>
             {patch.success ? <><CheckCircle2 size="1em" aria-hidden /> Applied</> : <><XCircle size="1em" aria-hidden /> Failed</>}
           </span>
           <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-head)', lineHeight: 1 }}>×</button>
@@ -164,7 +164,7 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
       </div>
       <div style={{ overflowY: 'auto', padding: '16px 20px', flex: 1 }}>
         {patch.message && (
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 12 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-12)' }}>
             {patch.message}
           </div>
         )}
@@ -174,14 +174,14 @@ const DiffModal: React.FC<{ patch: PatchRecord; onClose: () => void }> = ({ patc
               <span key={i} style={{
                 display: 'block',
                 color: line.startsWith('+') ? 'var(--gain)' : line.startsWith('-') ? 'var(--loss)' : line.startsWith('@@') ? 'var(--link)' : 'var(--text-dim)',
-                background: line.startsWith('+') ? 'rgb(var(--gain-rgb) / 0.05)' : line.startsWith('-') ? 'rgb(var(--loss-rgb) / 0.05)' : 'transparent',
+                background: line.startsWith('+') ? 'rgba(74,222,128,0.05)' : line.startsWith('-') ? 'rgba(248,113,113,0.05)' : 'transparent',
               }}>
                 {line}
               </span>
             ))}
           </pre>
         ) : (
-          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No diff available for this patch.</div>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' }}>No diff available for this patch.</div>
         )}
       </div>
     </div>
@@ -208,7 +208,7 @@ const PatchTable: React.FC<{ patches: PatchRecord[]; loading: boolean }> = ({ pa
               <span style={successBadgeStyle(p.success)}>{p.success ? <><CheckCircle2 size="1em" aria-hidden /> applied</> : <><XCircle size="1em" aria-hidden /> failed</>}</span>
               <span style={monoStyle}>{p.file}</span>
               <span style={{ ...timeStyle, marginLeft: 'auto' }}>{new Date(p.applied_at).toLocaleTimeString()}</span>
-              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', marginLeft: 8 }}>View diff →</span>
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', marginLeft: 'var(--space-8)' }}>View diff →</span>
             </div>
           ))}
         </div>
@@ -239,7 +239,7 @@ const ThreatTable: React.FC<{
             <span style={severityBadgeStyle(t.severity)}>{t.severity}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={monoStyle}>{t.path}</div>
-              <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginTop: 2 }}>{t.detail}</div>
+              <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginTop: 'var(--space-2)' }}>{t.detail}</div>
             </div>
             {!t.quarantined ? (
               <button
@@ -352,13 +352,13 @@ const AutoHealDashboard: React.FC = () => {
         title="Auto-Heal & Antivirus"
         subtitle="Code integrity monitor · Self-healing engine · Malware scanner"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <button onClick={() => navigate('/security')}
-              style={{ padding: '6px 14px', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 14px', background: 'rgba(248,113,113,0.12)', border: '1px solid rgba(248,113,113,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/')}
-              style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <BarChart3 size="1em" aria-hidden /> Dashboard
             </button>
           </div>
@@ -369,7 +369,7 @@ const AutoHealDashboard: React.FC = () => {
 
       {/* Action bar */}
       <div style={actionBarStyle}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <button style={actionBtnStyle} onClick={handleScan} disabled={scanning}>
             <Search size="1em" aria-hidden /> {scanning ? 'Scanning…' : 'Integrity Scan'}
           </button>
@@ -382,7 +382,7 @@ const AutoHealDashboard: React.FC = () => {
         <button style={actionBtnStyle} onClick={handleRebuild} disabled={rebuilding}>
           {rebuilding ? 'Rebuilding…' : <><Ruler size="1em" aria-hidden /> Rebuild Baseline</>}
         </button>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           <button style={{ ...actionBtnStyle, background: 'var(--accent)' }} onClick={handleAvScan} disabled={avScanning}>
             <Shield size="1em" aria-hidden /> {avScanning ? 'AV Scan…' : 'AV Full Scan'}
           </button>
@@ -485,32 +485,32 @@ const AutoHealDashboard: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const errorBannerStyle: React.CSSProperties = {
-  background: 'var(--raised)', border: '1px solid var(--warn)',
-  borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', padding: '10px 16px',
+  background: '#f9731622', border: '1px solid var(--warn)',
+  borderRadius: 8, color: '#fdba74', fontSize: 'var(--fs-body)', padding: '10px 16px',
 };
 
 const actionBarStyle: React.CSSProperties = {
-  display: 'flex', gap: 10, flexWrap: 'wrap',
+  display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap',
 };
 
 const actionBtnStyle: React.CSSProperties = {
   background: 'var(--accent)', border: 'none', borderRadius: 6,
-  color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)',
+  color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)',
   fontWeight: 700, padding: '8px 16px',
 };
 
 const sectionLabelStyle: React.CSSProperties = {
   color: 'var(--text-muted)', fontSize: 'var(--fs-label)', fontWeight: 700,
-  letterSpacing: '0.08em', textTransform: 'uppercase', marginTop: 4,
+  letterSpacing: '0.08em', textTransform: 'uppercase', marginTop: 'var(--space-4)',
 };
 
 const kpiGridStyle: React.CSSProperties = {
-  display: 'grid', gap: 12,
+  display: 'grid', gap: 'var(--space-12)',
   gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
 };
 
 const mainGridStyle: React.CSSProperties = {
-  display: 'grid', gap: 16,
+  display: 'grid', gap: 'var(--space-16)',
   gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))',
 };
 
@@ -544,7 +544,7 @@ const tableWrapStyle: React.CSSProperties = {
 
 const tableRowStyle: React.CSSProperties = {
   alignItems: 'center', borderBottom: '1px solid var(--border)',
-  display: 'flex', gap: 10, padding: '8px 16px',
+  display: 'flex', gap: 'var(--space-10)', padding: '8px 16px',
 };
 
 const monoStyle: React.CSSProperties = {
@@ -567,7 +567,7 @@ const DRIFT_COLOURS: Record<string, string> = {
 };
 
 function typeBadgeStyle(type: string): React.CSSProperties {
-  const c = DRIFT_COLOURS[type] ?? 'var(--text-muted)';
+  const c = DRIFT_COLOURS[type] ?? '#94a3b8';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
@@ -576,7 +576,7 @@ function typeBadgeStyle(type: string): React.CSSProperties {
 }
 
 function successBadgeStyle(ok: boolean): React.CSSProperties {
-  const c = ok ? 'var(--gain)' : 'var(--loss)';
+  const c = ok ? '#22c55e' : '#ef4444';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px', flexShrink: 0,
@@ -588,7 +588,7 @@ const SEVERITY_COLOURS: Record<string, string> = {
 };
 
 function severityBadgeStyle(sev: string): React.CSSProperties {
-  const c = SEVERITY_COLOURS[sev] ?? 'var(--text-muted)';
+  const c = SEVERITY_COLOURS[sev] ?? '#94a3b8';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
@@ -597,14 +597,13 @@ function severityBadgeStyle(sev: string): React.CSSProperties {
 }
 
 const quarantineBtnStyle: React.CSSProperties = {
-  background: 'color-mix(in srgb, var(--ai-model) 13%, var(--surface))', border: '1px solid var(--accent)', borderRadius: 6,
+  background: '#7c3aed22', border: '1px solid var(--accent)', borderRadius: 6,
   color: 'var(--ai-model)', cursor: 'pointer', fontSize: 'var(--fs-label)',
   fontWeight: 700, padding: '3px 10px', flexShrink: 0,
 };
 
 const quarantinedBadgeStyle: React.CSSProperties = {
-  // A neutral recess that follows the theme, not a slate literal with an alpha suffix.
-  background: 'color-mix(in srgb, var(--text-dim) 13%, var(--surface))', border: '1px solid var(--border-strong)', borderRadius: 10,
+  background: '#33415522', border: '1px solid var(--border-strong)', borderRadius: 10,
   color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 7px', flexShrink: 0,
 };
 

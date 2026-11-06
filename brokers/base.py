@@ -13,13 +13,14 @@ import asyncio
 import functools
 import logging
 import math
+import inspect
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from core.side import LONG_SPELLINGS, SHORT_SPELLINGS
 
@@ -552,10 +553,12 @@ class BrokerConnector(ABC):
         """
         cancelled: list[str] = []
         try:
-            positions = self.get_positions()
-            # Support both sync and async get_positions implementations.
-            if asyncio.iscoroutine(positions):
-                positions = await asyncio.wait_for(positions, timeout=10.0)
+            positions_result = self.get_positions()
+            # Support sync overrides as well as the async base contract.
+            if inspect.isawaitable(positions_result):
+                positions = await asyncio.wait_for(cast(Awaitable[list[Position]], positions_result), timeout=10.0)
+            else:
+                positions = cast(list[Position], positions_result)
         except Exception as exc:
             logger.warning("%s.cancel_all_orders: get_positions failed: %s", self.name, exc)
             return cancelled
@@ -567,10 +570,12 @@ class BrokerConnector(ABC):
         for pos in positions:
             symbol = pos.symbol if hasattr(pos, "symbol") else str(pos)
             try:
-                result = self.close_position(symbol)
-                if asyncio.iscoroutine(result):
-                    result = await asyncio.wait_for(result, timeout=5.0)
-                if result:
+                close_result = self.close_position(symbol)
+                if inspect.isawaitable(close_result):
+                    closed = await asyncio.wait_for(cast(Awaitable[bool], close_result), timeout=5.0)
+                else:
+                    closed = cast(bool, close_result)
+                if closed:
                     cancelled.append(symbol)
                     logger.info("%s.cancel_all_orders: closed %s", self.name, symbol)
                 else:
@@ -617,7 +622,7 @@ class BrokerConnector(ABC):
                 stop_loss,
                 take_profit,
             )
-        result = self.place_order(
+        order_result = self.place_order(
             symbol=symbol,
             side=side_enum,
             order_type=OrderType.MARKET,
@@ -625,11 +630,13 @@ class BrokerConnector(ABC):
             price=None,
             stop_price=None,
         )
-        if asyncio.iscoroutine(result):
-            result = await result
-        if result is None:
+        if inspect.isawaitable(order_result):
+            order = await cast(Awaitable[Order], order_result)
+        else:
+            order = cast(Order, order_result)
+        if order is None:
             raise RuntimeError(f"{self.name}: market order rejected (place_order returned None)")
-        normalised = MarketOrderResult.from_order(result)
+        normalised = MarketOrderResult.from_order(order)
         # Record truthfully whether the caller's bracket made it to the broker.
         normalised.brackets_requested = _brackets_requested
         normalised.brackets_applied = not _brackets_requested

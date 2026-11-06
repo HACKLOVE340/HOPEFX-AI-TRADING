@@ -127,9 +127,9 @@ const VoiceTradingPanel: React.FC = () => {
 
   return (
     <div style={panelStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-8)' }}>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--loss)' }}><Mic size="1em" aria-hidden /> Voice Trading</span>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
           SUPER ADMIN
         </span>
       </div>
@@ -137,7 +137,7 @@ const VoiceTradingPanel: React.FC = () => {
         Say e.g. <em>“buy 1 lot gold”</em>, <em>“sell 0.5 XAUUSD”</em>, <em>“what's my P&amp;L”</em>,
         or <em>“kill switch”</em>. Trades and the kill switch always ask for confirmation before anything runs.
       </p>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
         <button
           type="button"
           onClick={() => (voice.listening ? voice.stopListening() : voice.startListening(onFinal))}
@@ -169,26 +169,21 @@ const VoiceTradingPanel: React.FC = () => {
             onClick={e => e.stopPropagation()}
             style={{
               background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 14,
-              padding: 24, maxWidth: 420, width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
+              padding: 'var(--space-24)', maxWidth: 420, width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
             }}
           >
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 800, color: 'var(--text-strong)', marginBottom: 8 }}>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 800, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
               {pending.kind === 'kill_switch' ? <><AlertTriangle size="1em" aria-hidden="true" /> Confirm kill switch</> : 'Confirm trade'}
             </div>
-            {heard && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>Heard: “{heard}”</div>}
+            {heard && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-10)' }}>Heard: “{heard}”</div>}
             <div style={{
               fontSize: 'var(--fs-value)', fontWeight: 800,
               color: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
-              // F-103: hardcoded navy with a hardcoded border, on a panel whose
-              // text colour is --loss/--link. Tokenised for the same reason: a
-              // literal cannot follow three palettes, and this one is read
-              // immediately before an irreversible action.
-              background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)',
-              borderRadius: 9, padding: '12px 14px', marginBottom: 16,
+              background: '#0f1e35', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 'var(--space-16)',
             }}>
               {describeIntent(pending)}
             </div>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'flex-end' }}>
               <button
                 type="button"
                 onClick={cancel}
@@ -203,7 +198,7 @@ const VoiceTradingPanel: React.FC = () => {
                 disabled={busy}
                 style={{
                   background: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
-                  border: 'none', borderRadius: 9, color: 'var(--text)', cursor: busy ? 'wait' : 'pointer',
+                  border: 'none', borderRadius: 9, color: '#fff', cursor: busy ? 'wait' : 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 800, padding: '9px 18px',
                 }}
               >
@@ -218,7 +213,7 @@ const VoiceTradingPanel: React.FC = () => {
 };
 
 const panelStyle: React.CSSProperties = {
-  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 16,
+  background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 'var(--space-16)',
 };
 
 function fmtNum(v: number | undefined): string {

@@ -52,16 +52,12 @@ interface MarketRegime {
 
 
 function regimeColor(r?: string): string {
-  if (!r) return 'var(--text-muted)';
+  if (!r) return '#64748b';
   const l = r.toLowerCase();
   if (l.includes('bull') || l.includes('trend_up'))   return 'var(--bull)';
   if (l.includes('bear') || l.includes('trend_down')) return 'var(--bear)';
   if (l.includes('range') || l.includes('chop'))      return 'var(--warn)';
-  // F-122: an unrecognised regime fell through to --q-mine, which has no
-  // triplet and no light-palette value — #1063d0 measured 3.44:1 on this
-  // page's own dark ground. `chart-api.ts` defaults an unknown regime to
-  // 'ranging', so the fall-through is the COMMON case, not the rare one.
-  return 'var(--info)';
+  return 'var(--q-mine)';
 }
 
 // ── Regime strip ──────────────────────────────────────────────────────────────
@@ -104,7 +100,7 @@ function RegimeStrip() {
             wsStatus === 'connected' ? 'bg-[var(--bull)] animate-pulse' : 'bg-warn',
           )}
         />
-        <span className="text-slate-500 capitalize">
+        <span className="text-[var(--text-muted)] capitalize">
           {wsStatus === 'connected' ? 'live' : wsStatus === 'connecting' ? 'connecting…' : 'REST fallback'}
         </span>
       </div>
@@ -115,21 +111,21 @@ function RegimeStrip() {
       {regime ? (
         <>
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-500">Regime</span>
+            <span className="text-[var(--text-muted)]">Regime</span>
             <span className="font-bold uppercase tracking-wider" style={{ color: regimeColor(regime.regime) }}>
               {regime.regime}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-500">Volatility</span>
-            <span className="text-slate-300 uppercase font-semibold">{regime.volatility}</span>
+            <span className="text-[var(--text-muted)]">Volatility</span>
+            <span className="text-[var(--text)] uppercase font-semibold">{regime.volatility}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-500">Trend</span>
-            <span className="text-slate-300 uppercase font-semibold">{regime.trend}</span>
+            <span className="text-[var(--text-muted)]">Trend</span>
+            <span className="text-[var(--text)] uppercase font-semibold">{regime.trend}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-500">Conf</span>
+            <span className="text-[var(--text-muted)]">Conf</span>
             <span
               className="font-bold tabular-nums"
               style={{ color: regime.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}
@@ -139,20 +135,20 @@ function RegimeStrip() {
           </div>
         </>
       ) : (
-        <span className="text-slate-600">Awaiting regime data…</span>
+        <span className="text-[var(--text-muted)]">Awaiting regime data…</span>
       )}
 
       {brain && (
         <>
           <div className="w-px h-4 bg-[var(--border)]" />
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-500">Brain</span>
+            <span className="text-[var(--text-muted)]">Brain</span>
             <span className="text-[var(--accent)] font-semibold uppercase">{brain.mode}</span>
           </div>
           {brain.active_strategies?.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap">
               {brain.active_strategies.slice(0, 4).map((s) => (
-                <span key={s} className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[9px] text-slate-400 font-mono">
+                <span key={s} className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[9px] text-[var(--text-dim)] font-mono">
                   {s}
                 </span>
               ))}
@@ -177,7 +173,7 @@ function TfSelector({ value, onChange }: { value: TF; onChange: (tf: TF) => void
             'px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors',
             value === tf
               ? 'bg-accent-soft border-accent text-[var(--link)]'
-              : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+              : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
           )}
         >
           {tf}
@@ -205,9 +201,9 @@ class ChartErrorBoundary extends React.Component<
       return (
         <div className="flex flex-col items-center justify-center h-[300px] bg-[var(--surface)] border border-[var(--border)] rounded-lg gap-2">
           <span className="text-[var(--bear)] text-xs font-semibold">{this.props.label} failed to load</span>
-          <span className="text-slate-600 text-[10px]">{this.state.message}</span>
+          <span className="text-[var(--text-muted)] text-[10px]">{this.state.message}</span>
           <button
-            className="mt-2 px-3 py-1 text-[11px] bg-[var(--border)] text-slate-400 rounded hover:bg-raised"
+            className="mt-2 px-3 py-1 text-[11px] bg-[var(--border)] text-[var(--text-dim)] rounded hover:bg-[#263548]"
             onClick={() => this.setState({ hasError: false, message: '' })}
           >
             Retry
@@ -235,23 +231,23 @@ export default function AIChartDashboard() {
         ]}>
 
       {/* ── Top bar ────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-4 px-4 py-2.5 bg-sunken border-b border-[var(--border)] shrink-0">
+      <div className="flex items-center gap-4 px-4 py-2.5 bg-[var(--surface)] border-b border-[var(--border)] shrink-0">
         <div>
 
-          <p className="text-[11px] text-slate-500">Multi-symbol AI analysis</p>
+          <p className="text-[11px] text-[var(--text-muted)]">Multi-symbol AI analysis</p>
         </div>
         <div className="flex-1" />
         <div className="flex items-center gap-2 mr-2">
           <button onClick={() => navigate('/pattern-detector')}
-            className="px-2.5 py-1 rounded text-[11px] font-bold border border-[var(--border-strong)] text-slate-400 hover:border-[var(--text-muted)] hover:text-slate-200 transition-colors bg-transparent cursor-pointer">
+            className="px-2.5 py-1 rounded text-[11px] font-bold border border-[var(--border-strong)] text-[var(--text-dim)] hover:border-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors bg-transparent cursor-pointer">
             <Search size="1em" aria-hidden /> Patterns
           </button>
           <button onClick={() => navigate('/ai-strategy')}
-            className="px-2.5 py-1 rounded text-[11px] font-bold border border-[var(--border-strong)] text-slate-400 hover:border-[var(--text-muted)] hover:text-slate-200 transition-colors bg-transparent cursor-pointer">
+            className="px-2.5 py-1 rounded text-[11px] font-bold border border-[var(--border-strong)] text-[var(--text-dim)] hover:border-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors bg-transparent cursor-pointer">
             <Bot size="1em" aria-hidden /> Strategy
           </button>
           <button onClick={() => navigate('/signals')}
-            className="px-2.5 py-1 rounded text-[11px] font-bold border border-[var(--border-strong)] text-slate-400 hover:border-[var(--text-muted)] hover:text-slate-200 transition-colors bg-transparent cursor-pointer">
+            className="px-2.5 py-1 rounded text-[11px] font-bold border border-[var(--border-strong)] text-[var(--text-dim)] hover:border-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors bg-transparent cursor-pointer">
             <RadioTower size="1em" aria-hidden /> Signals
           </button>
         </div>
@@ -271,7 +267,7 @@ export default function AIChartDashboard() {
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: sym } } })}
                 className="absolute top-2 right-2 z-10 px-2 py-1 rounded text-[10px] font-bold"
-                style={{ background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)', color: 'var(--link)', cursor: 'pointer' }}
+                style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', color: 'var(--link)', cursor: 'pointer' }}
                 title={`Go to Trade page for ${sym}`}
               >
                 <Zap size="1em" aria-hidden /> Trade

@@ -38,6 +38,7 @@ from ai import execution_shadow
 
 from . import (
     assistant_ops,
+    business_ops,
     data_ops,
     markets_execution,
     memory_ops,
@@ -59,6 +60,7 @@ from . import (
 #: and when bounded internal research was added (2026-10-11).
 PERMISSIONS_VERSION: Final = (
     "departments-cluster-c-system-vision-memory+assistant-chat-tools+internal-research-2026-10-11"
+    "+cluster-b-business-ops-2026-10-23"
 )
 ACTION_VERSION: Final = "1.0.0"
 
@@ -116,6 +118,11 @@ def _action(dept: str, name: str, risk: ToolRisk, summary: str, handler=None, ap
         requires_approval=approval,
     )
 
+
+#: Cluster B's spec (§4) names each department's skills, memory and awareness,
+#: but no agents. Naming them here would invent identities the owner never
+#: approved, so the directory says unknown instead of making one up.
+_UNNAMED_IN_SPEC: Final[tuple[str, ...]] = ("unknown: the spec names no agent for this department",)
 
 DEPARTMENTS: Final[dict[str, Department]] = {
     "markets_execution": Department(
@@ -573,6 +580,361 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         memory=("tool calls per turn (names only, never message text)",),
         awareness=("chat_lookups_refused",),
     ),
+    "design": Department(
+        key="design",
+        title="Design",
+        status="draft-only: deterministic skills wired, the rest declared",
+        agents=_UNNAMED_IN_SPEC,
+        actions=(
+            _action(
+                "design",
+                "frontend_design",
+                ToolRisk.READ_ONLY,
+                "Frontend design review, as a checklist against the design tokens.",
+                None,
+            ),
+            _action(
+                "design",
+                "web_artifacts",
+                ToolRisk.READ_ONLY,
+                "Web artefacts from supplied material.",
+                None,
+            ),
+            _action(
+                "design",
+                "dashboard_builder",
+                ToolRisk.READ_ONLY,
+                "Dashboard layout from a supplied widget list.",
+                None,
+            ),
+            _action(
+                "design",
+                "algorithmic_art",
+                ToolRisk.READ_ONLY,
+                "Generative visual from supplied parameters.",
+                None,
+            ),
+            _action(
+                "design",
+                "brand_system",
+                ToolRisk.READ_ONLY,
+                "WCAG contrast of a text colour on a background.",
+                business_ops.HANDLERS["brand_system"],
+            ),
+            _action(
+                "design",
+                "viz_generator",
+                ToolRisk.READ_ONLY,
+                "Chart specification from supplied data.",
+                None,
+            ),
+        ),
+        memory=(
+            "design tokens",
+            "shipped screens",
+            "brand doc",
+        ),
+        awareness=("flags templated output before it ships",),
+    ),
+    "marketing_content": Department(
+        key="marketing_content",
+        title="Marketing & Content",
+        status="draft-only: deterministic skills wired, the rest declared",
+        agents=_UNNAMED_IN_SPEC,
+        actions=(
+            _action(
+                "marketing_content",
+                "seo_audit",
+                ToolRisk.READ_ONLY,
+                "On-page SEO checks for supplied HTML.",
+                business_ops.HANDLERS["seo_audit"],
+            ),
+            _action(
+                "marketing_content",
+                "ai_search_ranking",
+                ToolRisk.READ_ONLY,
+                "Ranking data review for supplied results.",
+                None,
+            ),
+            _action(
+                "marketing_content",
+                "ad_creative",
+                ToolRisk.IRREVERSIBLE,
+                "Ad copy drafts. Publishing is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "marketing_content",
+                "content_strategy",
+                ToolRisk.READ_ONLY,
+                "Content plan from supplied goals.",
+                None,
+            ),
+            _action(
+                "marketing_content",
+                "email_sequences",
+                ToolRisk.IRREVERSIBLE,
+                "Email sequences. Sending is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "marketing_content",
+                "market_psychology",
+                ToolRisk.READ_ONLY,
+                "Read of supplied market commentary.",
+                None,
+            ),
+        ),
+        memory=(
+            "keyword/content calendar",
+            "campaign performance",
+        ),
+        awareness=(
+            "ranking drift",
+            "competitor moves",
+        ),
+    ),
+    "social_comms": Department(
+        key="social_comms",
+        title="Social & Comms",
+        status="draft-only: deterministic skills wired, the rest declared",
+        agents=_UNNAMED_IN_SPEC,
+        actions=(
+            _action(
+                "social_comms",
+                "social_posts",
+                ToolRisk.IRREVERSIBLE,
+                "Social posts. Publishing is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "social_comms",
+                "video_scripts",
+                ToolRisk.READ_ONLY,
+                "Video script drafts.",
+                None,
+            ),
+            _action(
+                "social_comms",
+                "copywriting",
+                ToolRisk.READ_ONLY,
+                "Copy drafts for supplied brief.",
+                None,
+            ),
+            _action(
+                "social_comms",
+                "pillar_content",
+                ToolRisk.READ_ONLY,
+                "Pillar content outline.",
+                None,
+            ),
+            _action(
+                "social_comms",
+                "investor_updates",
+                ToolRisk.IRREVERSIBLE,
+                "Investor update drafts. Sending is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "social_comms",
+                "press_response",
+                ToolRisk.IRREVERSIBLE,
+                "Press response drafts. Sending is a separate approval.",
+                None,
+                approval=True,
+            ),
+        ),
+        memory=(
+            "posting history",
+            "brand voice",
+        ),
+        awareness=(
+            "engagement shifts",
+            "sentiment spikes",
+        ),
+    ),
+    "corporate_finance": Department(
+        key="corporate_finance",
+        title="Corporate Finance",
+        status="draft-only: deterministic skills wired, the rest declared",
+        agents=_UNNAMED_IN_SPEC,
+        actions=(
+            _action(
+                "corporate_finance",
+                "dcf_model",
+                ToolRisk.READ_ONLY,
+                "Present value of supplied cash flows.",
+                business_ops.HANDLERS["dcf_model"],
+            ),
+            _action(
+                "corporate_finance",
+                "pitch_deck",
+                ToolRisk.READ_ONLY,
+                "Pitch deck outline from supplied figures.",
+                None,
+            ),
+            _action(
+                "corporate_finance",
+                "pricing_strategy",
+                ToolRisk.READ_ONLY,
+                "Gross margin at a price for a unit cost.",
+                business_ops.HANDLERS["pricing_strategy"],
+            ),
+            _action(
+                "corporate_finance",
+                "comps_analysis",
+                ToolRisk.READ_ONLY,
+                "Median and range of supplied peer multiples.",
+                business_ops.HANDLERS["comps_analysis"],
+            ),
+            _action(
+                "corporate_finance",
+                "runway_forecast",
+                ToolRisk.READ_ONLY,
+                "Months of runway from cash and net burn.",
+                business_ops.HANDLERS["runway_forecast"],
+            ),
+            _action(
+                "corporate_finance",
+                "cap_table",
+                ToolRisk.READ_ONLY,
+                "Ownership before and after new shares.",
+                business_ops.HANDLERS["cap_table"],
+            ),
+        ),
+        memory=(
+            "model versions",
+            "investor materials",
+        ),
+        awareness=(
+            "runway thresholds",
+            "pricing impact",
+        ),
+    ),
+    "legal": Department(
+        key="legal",
+        title="Legal",
+        status="draft-only: deterministic skills wired, the rest declared",
+        agents=_UNNAMED_IN_SPEC,
+        actions=(
+            _action(
+                "legal",
+                "contract_review",
+                ToolRisk.READ_ONLY,
+                "Clause review of supplied contract text.",
+                None,
+            ),
+            _action(
+                "legal",
+                "nda_triage",
+                ToolRisk.READ_ONLY,
+                "Keyword checklist of standard NDA clauses. Not legal advice.",
+                business_ops.HANDLERS["nda_triage"],
+            ),
+            _action(
+                "legal",
+                "ip_protection",
+                ToolRisk.READ_ONLY,
+                "IP checklist from supplied material.",
+                None,
+            ),
+            _action(
+                "legal",
+                "regulatory_tracking",
+                ToolRisk.READ_ONLY,
+                "Regulatory change list from supplied sources.",
+                None,
+            ),
+            _action(
+                "legal",
+                "docx_redline",
+                ToolRisk.IRREVERSIBLE,
+                "Redline of supplied text. Writing the file is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "legal",
+                "data_privacy",
+                ToolRisk.READ_ONLY,
+                "Data-privacy checklist from supplied processing description.",
+                None,
+            ),
+        ),
+        memory=(
+            "contract log",
+            "jurisdictional rules",
+        ),
+        awareness=(
+            "regulatory changes",
+            "renewals",
+        ),
+    ),
+    "client_operations": Department(
+        key="client_operations",
+        title="Client & Operations",
+        status="draft-only: deterministic skills wired, the rest declared",
+        agents=_UNNAMED_IN_SPEC,
+        actions=(
+            _action(
+                "client_operations",
+                "sop_builder",
+                ToolRisk.READ_ONLY,
+                "Operating procedure formatted from supplied steps.",
+                business_ops.HANDLERS["sop_builder"],
+            ),
+            _action(
+                "client_operations",
+                "incident_postmortem",
+                ToolRisk.READ_ONLY,
+                "Postmortem skeleton from a supplied timeline.",
+                business_ops.HANDLERS["incident_postmortem"],
+            ),
+            _action(
+                "client_operations",
+                "support_triage",
+                ToolRisk.IRREVERSIBLE,
+                "Ticket triage. Replying is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "client_operations",
+                "tenant_provisioning",
+                ToolRisk.IRREVERSIBLE,
+                "Tenant setup. Changing systems is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "client_operations",
+                "internal_comms",
+                ToolRisk.IRREVERSIBLE,
+                "Internal messages. Sending is a separate approval.",
+                None,
+                approval=True,
+            ),
+            _action(
+                "client_operations",
+                "payment_reconciliation",
+                ToolRisk.READ_ONLY,
+                "Ledger to bank match, reporting gaps only.",
+                business_ops.HANDLERS["payment_reconciliation"],
+            ),
+        ),
+        memory=(
+            "tenant config",
+            "ticket history",
+        ),
+        awareness=(
+            "churn signals",
+            "reconciliation gaps",
+        ),
+    ),
 }
 
 
@@ -635,6 +997,20 @@ def implemented_actions() -> tuple[DepartmentAction, ...]:
     return tuple(a for a in all_actions() if a.handler is not None)
 
 
+def default_approval_store():
+    """The durable approval store the tool bus uses in production.
+
+    `core` does not construct stores; this is the composition point. It reads the
+    same environment and clock the registry used before the injection, so
+    behaviour is unchanged.
+    """
+    import time as _time
+
+    from persistence.approval_store import DurableApprovalStore
+
+    return DurableApprovalStore.from_env(clock=_time.time)
+
+
 def permission_registry() -> ToolPermissionRegistry:
     """Built from the same table the bus registers from, so they cannot drift."""
     return ToolPermissionRegistry(
@@ -649,6 +1025,7 @@ def permission_registry() -> ToolPermissionRegistry:
             for action in all_actions()
         ),
         version=PERMISSIONS_VERSION,
+        approval_store=default_approval_store(),
     )
 
 
@@ -663,7 +1040,9 @@ def build_tool_bus(*, live_mode: bool = False):
 
     bus = ToolBus(permission_registry(), live_mode=live_mode)
     for action in implemented_actions():
-        bus.register(action.name, action.handler, allowed_actions={action.name})
+        handler = action.handler
+        if handler is not None:
+            bus.register(action.name, handler, allowed_actions={action.name})
     return bus
 
 
@@ -681,6 +1060,7 @@ __all__ = [
     "action_by_name",
     "all_actions",
     "build_tool_bus",
+    "default_approval_store",
     "directory",
     "implemented_actions",
     "permission_registry",

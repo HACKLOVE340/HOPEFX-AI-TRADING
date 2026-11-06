@@ -78,8 +78,8 @@ const GaugeBar: React.FC<GaugeBarProps> = ({ label, value, max = 100, color = 'v
   const pct = Math.min((value / max) * 100, 100);
   const barColor = pct > 85 ? 'var(--loss)' : pct > 65 ? 'var(--warn)' : color;
   return (
-    <div style={{ marginBottom: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+    <div style={{ marginBottom: 'var(--space-12)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{label}</span>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: barColor }}>{value}{unit}</span>
       </div>
@@ -102,9 +102,9 @@ const AlertRow: React.FC<AlertRowProps> = ({ level, message }) => {
   }[level];
   return (
     <div style={{
-      display: 'flex', alignItems: 'center', gap: 10,
+      display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
       background: colors.bg, border: `1px solid ${colors.border}`,
-      borderRadius: 8, padding: '10px 14px', marginBottom: 8,
+      borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-8)',
     }}>
       <span style={{ fontSize: 'var(--fs-body)'}}>{colors.icon}</span>
       <span style={{ fontSize: 'var(--fs-body)', color: colors.color }}>{message}</span>
@@ -221,7 +221,7 @@ const OverviewSection: React.FC = () => {
   if (loading) return (
     <div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} style={{ height: 100, borderRadius: 12, background: 'var(--raised)', animation: 'sa-pulse 1.5s ease-in-out infinite' }} />
         ))}
@@ -247,8 +247,8 @@ const OverviewSection: React.FC = () => {
 
 
       {/* Header row */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-20)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
           <StatusBadge status={data.system_health} />
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
             Uptime {fmtPct(data.uptime_pct ?? 0)} · Engine: <span style={{ color: data.engine_status === 'running' ? 'var(--gain)' : 'var(--loss)' }}>{data.engine_status}</span>
@@ -265,13 +265,13 @@ const OverviewSection: React.FC = () => {
 
       {/* Alerts */}
       {alerts.length > 0 && (
-        <div style={{ marginBottom: 20 }}>
+        <div style={{ marginBottom: 'var(--space-20)' }}>
           {alerts.map((a, i) => <AlertRow key={i} level={a.level} message={a.message} />)}
         </div>
       )}
 
       {/* KPI grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 14, marginBottom: 24 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-24)' }}>
         <KpiTile label="Total Users" onClick={() => navigateTo('users')} title="Open Users"        value={fmt(data.total_users)}          icon={<Users size={18} aria-hidden />} accent='var(--link)' sub="all time" />
         {/* trend was hardcoded "up", so a week with no signups still rendered an
             upward arrow next to "+0 this week". */}
@@ -285,7 +285,7 @@ const OverviewSection: React.FC = () => {
       </div>
 
       {/* Infrastructure + Response */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-20)' }}>
         <SectionCard title="Infrastructure" icon={<Monitor size={18} aria-hidden />} accent='var(--link)'>
           <GaugeBar label="CPU Usage"    value={data.cpu_pct}    color='var(--link)' />
           <GaugeBar label="Memory"       value={data.memory_pct} color='var(--accent)' />
@@ -294,7 +294,7 @@ const OverviewSection: React.FC = () => {
         </SectionCard>
 
         <SectionCard title="API Performance" icon={<Zap size={18} aria-hidden />} accent="var(--warn)">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)' }}>
             {[
               { label: 'Avg Response', value: `${data.avg_response_ms ?? 0}ms`, ok: (data.avg_response_ms ?? 0) < 200 },
               { label: 'Error Rate',   value: fmtPct(data.error_rate_pct ?? 0), ok: (data.error_rate_pct ?? 0) < 1 },
@@ -305,7 +305,7 @@ const OverviewSection: React.FC = () => {
                 background: 'var(--raised)', borderRadius: 8, padding: '12px 14px',
                 border: `1px solid ${m.ok ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
               }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{m.label}</div>
                 <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: m.ok ? 'var(--gain)' : 'var(--loss)' }}>{m.value}</div>
               </div>
             ))}
@@ -317,7 +317,7 @@ const OverviewSection: React.FC = () => {
       <SectionCard title="Quick Actions" icon={<Zap size={18} aria-hidden />} accent="var(--loss)"
         subtitle="Immediate platform controls — use with caution">
         <ActionBanner message={actionMsg} ok={actionMsgOk} />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)' }}>
           <ActionBtn label="View All Users"     onClick={() => navigateTo('users')}           icon={<Users size={18} aria-hidden />} variant="primary" />
           <ActionBtn label="Feature Flags"      onClick={() => navigateTo('feature-flags')}   icon={<Flag size={18} aria-hidden />} variant="primary" />
           <ActionBtn label="System Logs"        onClick={() => navigateTo('logs')}             icon={<ClipboardList size={18} aria-hidden />} variant="ghost" />
@@ -338,7 +338,7 @@ const OverviewSection: React.FC = () => {
       <SectionCard title="Infrastructure Details" icon={<Monitor size={18} aria-hidden />} accent='var(--link)'
         subtitle="Live metrics from infraHealth, Redis cache, database, and task queues"
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <ActionBtn label="Flush Cache" onClick={flushCache} loading={flushing} icon={<Trash2 size={18} aria-hidden />} size="sm" variant="warning" />
             <ActionBtn label="Refresh"     onClick={loadInfra}  loading={infraLoading} icon={<RefreshCw size={18} aria-hidden />} size="sm" />
           </div>
@@ -349,15 +349,15 @@ const OverviewSection: React.FC = () => {
 
             {/* Server Resources */}
             {infra.health && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-20)' }}>
                 <div>
-                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Server Resources</div>
+                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Server Resources</div>
                   <GaugeBar label="CPU"          value={infra.health.cpu_pct}         color='var(--link)' />
                   <GaugeBar label="Memory"       value={infra.health.mem_pct}         color='var(--accent)' />
                   <GaugeBar label="Disk"         value={infra.health.disk_pct}        color="var(--warn)" />
                   <GaugeBar label="Network In"   value={infra.health.network_in_mbps}  max={1000} color="var(--gain)" unit=" Mbps" />
                   <GaugeBar label="Network Out"  value={infra.health.network_out_mbps} max={1000} color='var(--link)' unit=" Mbps" />
-                  <div style={{ marginTop: 8, display: 'flex', gap: 16 }}>
+                  <div style={{ marginTop: 'var(--space-8)', display: 'flex', gap: 'var(--space-16)' }}>
                     {[
                       { label: 'Load 1m',  v: (infra.health.load_avg_1m  ?? 0).toFixed(2) },
                       { label: 'Load 5m',  v: (infra.health.load_avg_5m  ?? 0).toFixed(2) },
@@ -375,8 +375,8 @@ const OverviewSection: React.FC = () => {
                 <div>
                   {infra.cache && (
                     <>
-                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Redis Cache</div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>
+                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Redis Cache</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' }}>
                         {[
                           { label: 'Hit Rate',     value: `${(infra.cache.hit_rate_pct ?? 0).toFixed(1)}%`, color: (infra.cache.hit_rate_pct ?? 0) > 80 ? 'var(--gain)' : 'var(--warn)' },
                           { label: 'Total Keys',   value: (infra.cache.total_keys   ?? 0).toLocaleString(), color: 'var(--text-muted)' },
@@ -395,8 +395,8 @@ const OverviewSection: React.FC = () => {
                   )}
                   {infra.db && (
                     <>
-                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Database</div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Database</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-8)' }}>
                         {[
                           { label: 'Connections',  value: `${infra.db.active_connections ?? 0}/${infra.db.max_connections ?? 0}`, color: ((infra.db.active_connections ?? 0) / (infra.db.max_connections || 1)) > 0.8 ? 'var(--loss)' : 'var(--gain)' },
                           { label: 'Avg Query',    value: `${(infra.db.query_time_avg_ms ?? 0).toFixed(1)}ms`,               color: (infra.db.query_time_avg_ms ?? 0) > 100 ? 'var(--warn)' : 'var(--gain)' },
@@ -419,7 +419,7 @@ const OverviewSection: React.FC = () => {
             {/* Task Queues */}
             {infra.queues.length > 0 && (
               <>
-                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Task Queues</div>
+                <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-10)' }}>Task Queues</div>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
                     <thead>

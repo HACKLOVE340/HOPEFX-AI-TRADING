@@ -277,7 +277,7 @@ async def rebuild_baseline(
 ) -> dict:
     """Rebuild the SelfHealer integrity baseline from current file state."""
     _log_superadmin_action(user, "auto_healing_baseline_rebuild")
-    actor = getattr(user, "sub", None) or getattr(user, "email", "superadmin")
+    actor = user.sub
     try:
         from security.self_healer import get_healer
 

@@ -33,6 +33,7 @@ from .base import (
     OrderType,
     Position,
 )
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 
@@ -459,7 +460,7 @@ class PaperTradingBroker(BrokerConnector):
         # Orders and positions are persisted to Redis so they survive process
         # restarts.  Without this, a restart (deploy, crash, OOM) silently
         # loses all open paper positions, making P&L tracking unreliable.
-        self._redis_state = None
+        self._redis_state: Any | None = None
         self._suspend_redis_writes = False
         self._persistence_failed = False
         self._consistency_depth = threading.local()
@@ -486,7 +487,7 @@ class PaperTradingBroker(BrokerConnector):
 
         # Optional price feed / engine — set via set_price_feed().
         # Queried in place_order() to refresh prices before filling.
-        self._price_feed = None
+        self._price_feed: Any | None = None
         self._latest_ticks: dict[str, Any] = {}
 
         # Simulated market prices - Multi-asset support
@@ -585,7 +586,7 @@ class PaperTradingBroker(BrokerConnector):
             redis_url = inject_redis_password(redis_url, password)
 
             r = _redis_lib.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 decode_responses=False,
                 socket_connect_timeout=2,
                 socket_timeout=2,
@@ -1809,7 +1810,7 @@ class PaperTradingBroker(BrokerConnector):
         """Alias for get_account_info — satisfies callers that use get_account()."""
         return await self.get_account_info()
 
-    def set_price_feed(self, price_engine) -> None:
+    def set_price_feed(self, price_engine: Any) -> None:
         """Attach a price feed / engine for live price updates."""
         self._price_feed = price_engine
 

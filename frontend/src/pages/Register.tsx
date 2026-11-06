@@ -47,10 +47,10 @@ interface StrengthResult {
 }
 
 /** The zero-score entry, named so the fallback is not itself an index access. */
-const NO_STRENGTH: StrengthResult = { score: 0, label: '', color: 'var(--text-faint)' };
+const NO_STRENGTH: StrengthResult = { score: 0, label: '', color: '#334155' };
 
 function measureStrength(pw: string): StrengthResult {
-  if (!pw) return { score: 0, label: '', color: 'var(--text-faint)' };
+  if (!pw) return { score: 0, label: '', color: '#334155' };
   let score = 0;
   if (pw.length >= 8)  score++;
   if (pw.length >= 12) score++;
@@ -60,10 +60,10 @@ function measureStrength(pw: string): StrengthResult {
   score = Math.min(score, 4);
   const map: StrengthResult[] = [
     NO_STRENGTH,
-    { score: 1, label: 'Weak',      color: 'var(--loss)' },
-    { score: 2, label: 'Fair',      color: 'var(--warn)' },
+    { score: 1, label: 'Weak',      color: '#ef4444' },
+    { score: 2, label: 'Fair',      color: '#f59e0b' },
     { score: 3, label: 'Good',      color: 'var(--link)' },
-    { score: 4, label: 'Strong',    color: 'var(--gain)' },
+    { score: 4, label: 'Strong',    color: '#22c55e' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
   // weakest rating, never `undefined` (audit #38).
@@ -74,8 +74,8 @@ function PasswordStrengthBar({ password }: { password: string }) {
   const strength = useMemo(() => measureStrength(password), [password]);
   if (!password) return null;
   return (
-    <div style={{ marginTop: 8 }}>
-      <div style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+    <div style={{ marginTop: 'var(--space-8)' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
         {[1, 2, 3, 4].map(i => (
           <div
             key={i}
@@ -261,7 +261,7 @@ const Register: React.FC = () => {
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
     border:    `1px solid ${focusField === field ? 'var(--link)' : 'var(--border-strong)'}`,
-    boxShadow: focusField === field ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
+    boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
   });
 
   return (
@@ -288,7 +288,7 @@ const Register: React.FC = () => {
             <span>{success}</span>
           </div>
         ) : loading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-14)', marginTop: 'var(--space-8)' }}>
             <SkeletonField />
             <SkeletonField />
             <SkeletonField />
@@ -339,7 +339,7 @@ const Register: React.FC = () => {
                   onChange={(e) => { setPassword(e.target.value); setError(''); }}
                   onFocus={() => setFocusField('password')}
                   onBlur={() => setFocusField(null)}
-                  style={{ ...inputStyle('password'), paddingRight: 44 }}
+                  style={{ ...inputStyle('password'), paddingRight: 'var(--space-44)' }}
                   placeholder="Min. 8 characters"
                   autoComplete="new-password"
                 />
@@ -367,12 +367,12 @@ const Register: React.FC = () => {
                   onBlur={() => setFocusField(null)}
                   style={{
                     ...inputStyle('confirm'),
-                    paddingRight: 44,
+                    paddingRight: 'var(--space-44)',
                     border: `1px solid ${
                       confirm && confirm !== password
-                        ? 'rgb(var(--loss-rgb) / 0.5)'
+                        ? 'rgba(248,113,113,0.5)'
                         : confirm && confirm === password
-                          ? 'rgb(var(--gain-rgb) / 0.5)'
+                          ? 'rgba(34,197,94,0.5)'
                           : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                     }`,
                   }}
@@ -388,7 +388,7 @@ const Register: React.FC = () => {
                 </button>
               </div>
               {confirm && confirm === password && (
-                <span style={{ ...s.fieldHint, color: 'var(--gain)', marginTop: 4 }}>
+                <span style={{ ...s.fieldHint, color: 'var(--gain)', marginTop: 'var(--space-4)' }}>
                   <Check size={12} aria-hidden style={{ verticalAlign: '-1px' }} /> Passwords match
                 </span>
               )}
@@ -404,7 +404,7 @@ const Register: React.FC = () => {
             {/* Error */}
             {error && (
               <div style={s.error} role="alert">
-                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} />
                 <span>{error}</span>
               </div>
             )}
@@ -415,12 +415,12 @@ const Register: React.FC = () => {
               <div
                 role="status"
                 style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 8,
-                  background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
-                  padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16,
+                  display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
+                  background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+                  padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)',
                 }}
               >
-                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} />
                 <span>{trialWarning}</span>
               </div>
             )}
@@ -462,23 +462,22 @@ const s: Record<string, React.CSSProperties> = {
   page: {
     position: 'relative',
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'var(--bg)',   /* F-116: was #070b14 — a fixed dark ground under the theme's
-                                    ink, so in the light theme the sign-in card measured 1.07:1 */
+    background: 'var(--bg)',
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
     position: 'relative', zIndex: 1,
-    background: 'color-mix(in srgb, var(--surface) 88%, transparent)',
+    background: 'var(--surface)',
     backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgb(var(--info-rgb) / 0.18)', borderRadius: 16,
+    border: '1px solid var(--border)', borderRadius: 16,
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
     width: '100%', maxWidth: 440,
-    boxShadow: '0 24px 70px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02) inset',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04), 0 24px 70px rgba(0,0,0,0.18)',
   },
-  logoLink: { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textDecoration: 'none', marginBottom: 4 },
+  logoLink: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)', justifyContent: 'center', textDecoration: 'none', marginBottom: 'var(--space-4)' },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)',
+    background: 'var(--accent-soft)', border: '1px solid var(--accent-edge)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
@@ -489,10 +488,10 @@ const s: Record<string, React.CSSProperties> = {
     width: 'fit-content', margin: '0 auto 24px',
     display: 'flex', justifyContent: 'center',
   } as React.CSSProperties,
-  form:      { display: 'flex', flexDirection: 'column', gap: 14 },
+  form:      { display: 'flex', flexDirection: 'column', gap: 'var(--space-14)' },
   field:     { display: 'flex', flexDirection: 'column' },
-  label:     { fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
-  fieldHint: { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 },
+  label:     { fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 'var(--space-6)' },
+  fieldHint: { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-4)' },
   input: {
     background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
     padding: '12px 14px',
@@ -509,31 +508,31 @@ const s: Record<string, React.CSSProperties> = {
     touchAction: 'manipulation',
   },
   error: {
-    display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgb(var(--loss-rgb) / 0.08)', border: '1px solid rgb(var(--loss-rgb) / 0.25)',
+    display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
+    background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.25)',
     borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   successBox: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.08)',
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+    background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
     borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: 'var(--gain)',
-    lineHeight: 1.6, marginBottom: 8,
+    lineHeight: 1.6, marginBottom: 'var(--space-8)',
   },
   refBadge: {
-    background: 'rgb(var(--info-rgb) / 0.08)', border: '1px solid rgb(var(--info-rgb) / 0.25)',
+    background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)',
     borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--focus)',
   },
   btn: {
-    background: 'linear-gradient(135deg,var(--info) 0%,var(--info) 100%)',
-    color: 'var(--text)', border: 'none', borderRadius: 8, padding: '14px',
-    fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', marginTop: 4,
+    background: 'var(--accent)',
+    color: 'var(--accent-ink)', border: 'none', borderRadius: 8, padding: '14px',
+    fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)',
     minHeight: 48, width: '100%',
     transition: 'opacity 0.15s',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
     touchAction: 'manipulation',
   },
   terms:  { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', textAlign: 'center', lineHeight: 1.6, margin: 0 },
-  footer: { textAlign: 'center', marginTop: 20, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
+  footer: { textAlign: 'center', marginTop: 'var(--space-20)', fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
   link:   { color: 'var(--text-muted)', textDecoration: 'none', minHeight: 44, display: 'inline-flex', alignItems: 'center' },
 };
 

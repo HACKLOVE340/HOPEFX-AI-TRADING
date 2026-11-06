@@ -1,5 +1,5 @@
 // superadmin/ui.tsx — shared UI primitives for all superadmin sections
-import React, { useId } from 'react';
+import React from 'react';
 import { AlertTriangle, Inbox } from 'lucide-react';
 // ── KPI Tile ──────────────────────────────────────────────────────────────────
 
@@ -56,7 +56,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       overflow: 'hidden',
     }}
     onMouseEnter={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = accent)}
-    onMouseLeave={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)')}
+    onMouseLeave={e => onClick && ((e.currentTarget as HTMLDivElement).style.borderColor = '#1e293b')}
   >
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
@@ -64,10 +64,10 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       </div>
       {icon && <span style={{ fontSize: 'var(--fs-title)', opacity: 0.7 }}>{icon}</span>}
     </div>
-    <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 8, letterSpacing: '-0.02em' }}>
+    <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 'var(--space-8)', letterSpacing: '-0.02em' }}>
       {value}
     </div>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginTop: 'var(--space-4)' }}>
       {trend && trendValue && (
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 600,
@@ -108,7 +108,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
     border: '1px solid var(--border)',
     borderRadius: 14,
     overflow: 'hidden',
-    marginBottom: 20,
+    marginBottom: 'var(--space-20)',
   }}>
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -116,7 +116,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       borderBottom: '1px solid var(--border)',
       background: 'var(--bg)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
         {icon && (
           <div style={{
             width: 32, height: 32, borderRadius: 8,
@@ -129,10 +129,10 @@ export const SectionCard: React.FC<SectionCardProps> = ({
         )}
         <div>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</div>
-          {subtitle && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 1 }}>{subtitle}</div>}
+          {subtitle && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 'var(--space-1)' }}>{subtitle}</div>}
         </div>
       </div>
-      {actions && <div style={{ display: 'flex', gap: 8 }}>{actions}</div>}
+      {actions && <div style={{ display: 'flex', gap: 'var(--space-8)' }}>{actions}</div>}
     </div>
     <div style={noPad ? {} : { padding: '16px 20px' }}>{children}</div>
   </div>
@@ -141,30 +141,30 @@ export const SectionCard: React.FC<SectionCardProps> = ({
 // ── Status Badge ──────────────────────────────────────────────────────────────
 
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
-  active:    { bg: 'var(--raised)', color: 'var(--gain)' },
-  running:   { bg: 'var(--raised)', color: 'var(--gain)' },
-  healthy:   { bg: 'var(--raised)', color: 'var(--gain)' },
-  ok:        { bg: 'var(--raised)', color: 'var(--gain)' },
-  online:    { bg: 'var(--raised)', color: 'var(--gain)' },
-  banned:    { bg: 'var(--raised)', color: 'var(--loss)' },
-  stopped:   { bg: 'var(--raised)', color: 'var(--loss)' },
-  critical:  { bg: 'var(--raised)', color: 'var(--loss)' },
-  error:     { bg: 'var(--raised)', color: 'var(--loss)' },
-  paused:    { bg: 'var(--raised)', color: 'var(--warn)' },
-  degraded:  { bg: 'var(--raised)', color: 'var(--warn)' },
-  warn:      { bg: 'var(--raised)', color: 'var(--warn)' },
+  active:    { bg: 'var(--gain)', color: 'var(--gain)' },
+  running:   { bg: 'var(--gain)', color: 'var(--gain)' },
+  healthy:   { bg: 'var(--gain)', color: 'var(--gain)' },
+  ok:        { bg: 'var(--gain)', color: 'var(--gain)' },
+  online:    { bg: 'var(--gain)', color: 'var(--gain)' },
+  banned:    { bg: 'var(--loss)', color: 'var(--loss)' },
+  stopped:   { bg: 'var(--loss)', color: 'var(--loss)' },
+  critical:  { bg: 'var(--loss)', color: 'var(--loss)' },
+  error:     { bg: 'var(--loss)', color: 'var(--loss)' },
+  paused:    { bg: 'var(--warn)', color: 'var(--warn)' },
+  degraded:  { bg: 'var(--warn)', color: 'var(--warn)' },
+  warn:      { bg: 'var(--warn)', color: 'var(--warn)' },
   training:  { bg: 'var(--accent-soft)', color: 'var(--link)' },
-  staged:    { bg: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))', color: 'var(--ai-model)' },
-  pending:   { bg: 'var(--raised)', color: 'var(--warn)' },
+  staged:    { bg: '#2e1065', color: 'var(--ai-model)' },
+  pending:   { bg: 'var(--warn)', color: 'var(--warn)' },
   inactive:  { bg: 'var(--raised)', color: 'var(--text-muted)' },
   retired:   { bg: 'var(--raised)', color: 'var(--text-muted)' },
 };
 
 export const StatusBadge: React.FC<{ status: string; size?: 'sm' | 'md' }> = ({ status, size = 'md' }) => {
-  const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: 'var(--raised)', color: 'var(--text-muted)' };
+  const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: '#1e293b', color: '#94a3b8' };
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5,
+      display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)',
       background: s.bg, color: s.color,
       border: `1px solid ${s.color}33`,
       borderRadius: 20,
@@ -189,9 +189,9 @@ const SEV_COLORS_DEFAULT = { bg: 'var(--raised)', color: 'var(--text-dim)' };
 
 const SEV_COLORS: Record<string, { bg: string; color: string }> = {
   low: SEV_COLORS_DEFAULT,
-  medium:   { bg: 'var(--raised)', color: 'var(--warn)' },
-  high:     { bg: 'var(--raised)', color: 'var(--warn)' },
-  critical: { bg: 'var(--raised)', color: 'var(--loss)' },
+  medium:   { bg: 'var(--warn)', color: 'var(--warn)' },
+  high:     { bg: '#7c2d12', color: '#fb923c' },
+  critical: { bg: 'var(--loss)', color: 'var(--loss)' },
 };
 
 export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => {
@@ -234,10 +234,10 @@ interface ActionBtnProps {
 
 const BTN_VARIANTS = {
   primary: { bg: 'var(--accent-soft)', color: 'var(--link)', border: 'var(--accent)' },
-  danger:  { bg: 'var(--raised)', color: 'var(--loss)', border: 'var(--loss)' },
+  danger:  { bg: 'var(--loss)', color: 'var(--loss)', border: 'var(--loss)' },
   ghost:   { bg: 'transparent', color: 'var(--text-dim)', border: 'var(--border-strong)' },
-  warning: { bg: 'var(--raised)', color: 'var(--warn)', border: 'var(--warn)' },
-  success: { bg: 'var(--raised)', color: 'var(--gain)', border: 'var(--gain)' },
+  warning: { bg: 'var(--warn)', color: 'var(--warn)', border: '#d97706' },
+  success: { bg: 'var(--gain)', color: 'var(--gain)', border: 'var(--gain)' },
 };
 
 export const ActionBtn: React.FC<ActionBtnProps> = ({
@@ -249,7 +249,7 @@ export const ActionBtn: React.FC<ActionBtnProps> = ({
       onClick={onClick}
       disabled={disabled || loading}
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
         background: v.bg, color: v.color,
         border: `1px solid ${v.border}`,
         borderRadius: 7, cursor: disabled || loading ? 'not-allowed' : 'pointer',
@@ -292,34 +292,20 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
 }
 
-export const Input: React.FC<InputProps> = ({ label, style, id, ...rest }) => {
-  // The label used to be a sibling with no `for`: decoration, not a name. A screen
-  // reader announced "edit text" for every field on every superadmin screen, and
-  // no caller could reach the control by its label — which is why the sections
-  // that need it were querying by placeholder text. The id is generated unless the
-  // caller supplies one, so explicit ids are never clobbered.
-  const autoId = useId();
-  const inputId = id ?? autoId;
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-      {label && (
-        <label htmlFor={inputId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>
-          {label}
-        </label>
-      )}
-      <input
-        {...rest}
-        id={inputId}
-        style={{
-          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
-          color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
-          outline: 'none', width: '100%', boxSizing: 'border-box',
-          ...style,
-        }}
-      />
-    </div>
-  );
-};
+export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
+    <input
+      {...rest}
+      style={{
+        background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
+        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
+        outline: 'none', width: '100%', boxSizing: 'border-box',
+        ...style,
+      }}
+    />
+  </div>
+);
 
 // ── Select ────────────────────────────────────────────────────────────────────
 
@@ -328,34 +314,23 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   options: { value: string; label: string }[];
 }
 
-export const Select: React.FC<SelectProps> = ({ label, options, style, id, ...rest }) => {
-  // Same association fix as Input, and for the same reason: a control whose label
-  // is a sibling without `for` has no accessible name.
-  const autoId = useId();
-  const selectId = id ?? autoId;
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-      {label && (
-        <label htmlFor={selectId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>
-          {label}
-        </label>
-      )}
-      <select
-        {...rest}
-        id={selectId}
-        style={{
-          background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
-          color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
-          outline: 'none', width: '100%', boxSizing: 'border-box',
-          cursor: 'pointer',
-          ...style,
-        }}
-      >
-        {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </div>
-  );
-};
+export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
+    <select
+      {...rest}
+      style={{
+        background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
+        color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '8px 12px',
+        outline: 'none', width: '100%', boxSizing: 'border-box',
+        cursor: 'pointer',
+        ...style,
+      }}
+    >
+      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  </div>
+);
 
 // ── Toggle ────────────────────────────────────────────────────────────────────
 
@@ -383,7 +358,7 @@ interface ToggleProps {
  * An `aria-label` carrying a second copy of the string would pass the same
  * check and start lying at the first rename.
  */
-export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onChange, disabled, accent = 'var(--gain)' }) => {
+export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onChange, disabled, accent = '#22c55e' }) => {
   // One id per instance. 64 toggles share this component and several pages
   // render a dozen; a constant id would point every switch at the first one.
   const uid = React.useId();
@@ -397,7 +372,7 @@ export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onC
   }}>
     <div>
       <div id={labelId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{label}</div>
-      {description && <div id={descId} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{description}</div>}
+      {description && <div id={descId} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{description}</div>}
     </div>
     <div
       role="switch"
@@ -415,8 +390,8 @@ export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onC
       onClick={() => !disabled && onChange(!checked)}
       onKeyDown={e => !disabled && (e.key === 'Enter' || e.key === ' ') && onChange(!checked)}
       style={{
-        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? accent : 'var(--border-strong)',
+        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 'var(--space-16)',
+        background: checked ? accent : '#374151',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -449,7 +424,7 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; message: string }> =
   <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-faint)' }}>
     {/* No fontSize: the icon is an SVG sized by its own `size` prop, so a font
         size here reaches nothing — it was what sized the emoji this replaced. */}
-    <div style={{ marginBottom: 10 }}>{icon}</div>
+    <div style={{ marginBottom: 'var(--space-10)' }}>{icon}</div>
     <div style={{ fontSize: 'var(--fs-body)'}}>{message}</div>
   </div>
 );
@@ -458,7 +433,7 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; message: string }> =
 
 export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
   <div style={{ textAlign: 'center', padding: '32px 20px' }}>
-    <div style={{ marginBottom: 8 }}><AlertTriangle size={26} aria-hidden /></div>
+    <div style={{ marginBottom: 'var(--space-8)' }}><AlertTriangle size={26} aria-hidden /></div>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: onRetry ? 16 : 0 }}>{message}</div>
     {onRetry && (
       <button onClick={onRetry} style={{
@@ -474,7 +449,7 @@ export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = (
 // ── Loading Rows ──────────────────────────────────────────────────────────────
 
 export const LoadingRows: React.FC<{ rows?: number }> = ({ rows = 5 }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
     {Array.from({ length: rows }).map((_, i) => (
       <div key={i} style={{
         height: 40, borderRadius: 6, background: 'var(--raised)',
@@ -525,10 +500,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       background: 'var(--surface)', border: `1px solid ${resolvedVariant === 'danger' ? 'var(--loss)' : 'var(--warn)'}`,
       borderRadius: 14, padding: '28px 32px', maxWidth: 420, width: '90%',
     }}>
-      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 10 }}>{title}</div>
+      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-10)' }}>{title}</div>
       <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: children ? 16 : 24 }}>{message}</div>
-      {children && <div style={{ marginBottom: 24 }}>{children}</div>}
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+      {children && <div style={{ marginBottom: 'var(--space-24)' }}>{children}</div>}
+      <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'flex-end' }}>
         <ActionBtn label="Cancel" onClick={onCancel} variant="ghost" />
         <ActionBtn label={confirmLabel} onClick={onConfirm} variant={resolvedVariant === 'danger' ? 'danger' : 'warning'} />
       </div>
@@ -550,7 +525,7 @@ export const SAStyles: React.FC = () => (
       from { opacity: 0; transform: translateY(6px); }
       to   { opacity: 1; transform: translateY(0); }
     }
-    .sa-row:hover { background: var(--surface-hover) !important; }
-    .sa-tab-btn:hover { background: var(--surface-hover) !important; }
+    .sa-row:hover { background: #0f1f35 !important; }
+    .sa-tab-btn:hover { background: #1e293b !important; }
   `}</style>
 );

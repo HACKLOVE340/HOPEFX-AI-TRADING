@@ -40,7 +40,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
     <div>
       <div id={`${id}-label`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{label}</div>
       {description && (
-        <div id={`${id}-desc`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{description}</div>
+        <div id={`${id}-desc`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{description}</div>
       )}
     </div>
     <div
@@ -64,8 +64,8 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
       className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
-        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
-        background: checked ? 'var(--gain)' : 'var(--border-strong)',
+        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 'var(--space-16)',
+        background: checked ? 'var(--gain)' : '#374151',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -107,11 +107,11 @@ interface FieldProps {
  * parsers may close the label early, which would undo the association.
  */
 export const Field: React.FC<FieldProps> = ({ label, description, children }) => (
-  <label style={{ display: 'block', marginBottom: 20 }}>
-    <span style={{ display: 'block', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+  <label style={{ display: 'block', marginBottom: 'var(--space-20)' }}>
+    <span style={{ display: 'block', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)', marginBottom: 'var(--space-6)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
       {label}
     </span>
-    {description && <span style={{ display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 8, marginTop: 0 }}>{description}</span>}
+    {description && <span style={{ display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-8)', marginTop: 0 }}>{description}</span>}
     {children}
   </label>
 );
@@ -141,7 +141,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
         ...style,
       }}
       onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--link)'; props.onFocus?.(e); }}
-      onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-strong)'; props.onBlur?.(e); }}
+      onBlur={(e) => { e.currentTarget.style.borderColor = '#334155'; props.onBlur?.(e); }}
     />
   </div>
 );
@@ -183,7 +183,7 @@ export const Card: React.FC<CardProps> = ({ children, style, danger }) => (
   <div style={{
     background: 'var(--raised)',
     border: `1px solid ${danger ? 'var(--loss)' : 'var(--border-strong)'}`,
-    borderRadius: 12, padding: '20px 24px', marginBottom: 16,
+    borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-16)',
     ...style,
   }}>
     {children}
@@ -205,12 +205,12 @@ interface SectionHeaderProps {
 export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, description, desc, icon }) => {
   const subtitle = description ?? desc;
   return (
-    <div style={{ marginBottom: 24 }}>
-      <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+    <div style={{ marginBottom: 'var(--space-24)' }}>
+      <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
         {icon && <span style={{ fontSize: 'var(--fs-head)'}}>{icon}</span>}
         {title}
       </h2>
-      {subtitle && <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>{subtitle}</p>}
+      {subtitle && <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-6)', marginBottom: 0 }}>{subtitle}</p>}
     </div>
   );
 };
@@ -226,21 +226,13 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button: React.FC<ButtonProps> = ({
   variant = 'primary', size = 'md', loading, children, style, disabled, ...props
 }) => {
-  // Filled variants take their ink from the on-fill token that pairs with the
-  // fill (F-113), and the secondary slab is a themed surface rather than a fixed
-  // slate: `#1e293b` under `var(--text)` measured 1.1:1 on the light theme, and
-  // this kit renders the buttons that delete accounts, revoke API keys and change
-  // broker credentials -- on every settings page that uses it.
   const bg = variant === 'primary' ? 'var(--link)'
-    : variant === 'danger' ? 'var(--loss)'
-    : variant === 'secondary' ? 'var(--surface-hover)'
+    : variant === 'danger' ? '#dc2626'
+    : variant === 'secondary' ? '#1e293b'
     : 'transparent';
-  const border = variant === 'secondary' ? '1px solid var(--border-strong)'
+  const border = variant === 'secondary' ? '1px solid #334155'
     : variant === 'ghost' ? '1px solid transparent'
     : 'none';
-  const ink = variant === 'primary' ? 'var(--accent-ink)'
-    : variant === 'danger' ? 'var(--on-danger)'
-    : 'var(--text)';
   // 44px minimum target (rubric: touch-target-size, CRITICAL). `sm` was
   // ~26px tall — and this kit renders the buttons that delete accounts, revoke
   // API keys and change broker credentials.
@@ -256,16 +248,16 @@ export const Button: React.FC<ButtonProps> = ({
       style={{
         padding, fontSize, fontWeight: 600, background: bg, border,
         minHeight: size === 'lg' ? 52 : 44,
-        borderRadius: 8, color: ink, cursor: disabled || loading ? 'not-allowed' : 'pointer',
+        borderRadius: 8, color: '#fff', cursor: disabled || loading ? 'not-allowed' : 'pointer',
         opacity: disabled || loading ? 0.6 : 1, transition: 'opacity 0.15s, transform 0.1s',
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-6)',
         ...style,
       }}
     >
       {loading && (
         <span style={{
-          width: 14, height: 14, border: `2px solid ${ink}`, borderTopColor: 'transparent',
-          borderRadius: '50%',
+          width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)',
+          borderTopColor: '#fff', borderRadius: '50%',
           animation: 'spin 0.7s linear infinite', flexShrink: 0,
         }} />
       )}
@@ -283,14 +275,14 @@ interface StatusBadgeProps {
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
   const colors = {
-    ok:      { bg: 'var(--raised)', border: 'var(--gain)', text: 'var(--gain)' },
-    error:   { bg: 'var(--raised)', border: 'var(--loss)', text: 'var(--loss)' },
-    warning: { bg: 'var(--raised)', border: 'var(--warn)', text: 'var(--warn)' },
-    info:    { bg: 'var(--raised)', border: 'var(--accent-soft)', text: 'var(--focus)' },
+    ok:      { bg: '#052e16', border: '#166534', text: '#22c55e' },
+    error:   { bg: '#450a0a', border: '#7f1d1d', text: '#f87171' },
+    warning: { bg: '#451a03', border: '#78350f', text: '#fbbf24' },
+    info:    { bg: '#0c1a2e', border: 'var(--accent-soft)', text: 'var(--focus)' },
   }[status];
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5,
+      display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)',
       padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-body)', fontWeight: 600,
       background: colors.bg, border: `1px solid ${colors.border}`, color: colors.text,
     }}>
@@ -318,15 +310,15 @@ interface SaveBarProps {
 export const SaveBar: React.FC<SaveBarProps> = ({ onSave, saving, saved, error }) => (
   <div style={{
     display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
-    gap: 12, marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border)',
+    gap: 'var(--space-12)', marginTop: 'var(--space-24)', paddingTop: 'var(--space-20)', borderTop: '1px solid var(--border)',
   }}>
     {error && (
-      <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)' }}>
         <AlertTriangle size={14} strokeWidth={2} aria-hidden /> {error}
       </span>
     )}
     {saved && !saving && (
-      <span role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)' }}>
         <Check size={14} strokeWidth={2.5} aria-hidden /> Saved
       </span>
     )}

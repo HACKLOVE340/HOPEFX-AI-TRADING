@@ -164,29 +164,29 @@ const MLDashboard: React.FC = () => {
         { to: '/signals', label: 'Signal feed', hint: 'What the model publishes', icon: Radar },
       ]}
       actions={(
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
           <button
             onClick={load}
             aria-label="Refresh ML-Ops status"
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
                        font-bold text-[var(--link)] cursor-pointer transition-colors duration-150
-                       hover:bg-[rgb(var(--info-rgb) / 0.25)] focus-visible:outline-none
+                       hover:bg-[rgba(59,130,246,0.25)] focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)' }}
+            style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.35)' }}
           >
             <RefreshCw size={13} strokeWidth={2} aria-hidden /> Refresh
           </button>
           <button onClick={retrain} disabled={busy === 'retrain' || health?.can_retrain === false}
-            style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: busy === 'retrain' ? 'default' : 'pointer', opacity: health?.can_retrain === false ? 0.5 : 1 }}>
+            style={{ padding: '6px 14px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: busy === 'retrain' ? 'default' : 'pointer', opacity: health?.can_retrain === false ? 0.5 : 1 }}>
             {busy === 'retrain' ? 'Retraining…' : 'Trigger Retrain'}
           </button>
         </div>
       )}
     >
-      {msg && <div style={{ padding: '10px 14px', background: 'var(--raised)', border: '1px solid var(--accent-edge)', borderRadius: 8, color: 'var(--link)', marginBottom: 16 }}>{msg}</div>}
-      {loading && <div style={{ color: 'var(--text-muted)', padding: 20 }}>Loading pipeline…</div>}
+      {msg && <div style={{ padding: '10px 14px', background: '#0c1a2e', border: '1px solid #1e3a5f', borderRadius: 8, color: 'var(--link)', marginBottom: 'var(--space-16)' }}>{msg}</div>}
+      {loading && <div style={{ color: 'var(--text-muted)', padding: 'var(--space-20)' }}>Loading pipeline…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 16 }}>
+        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>
           <div style={{ fontWeight: 700, marginBottom: failedParts.length ? 4 : 0 }}>{err}</div>
           {/* Name the parts. A partial outage used to render no banner at all,
               and the tiles it fed simply went blank with no explanation. */}
@@ -200,26 +200,26 @@ const MLDashboard: React.FC = () => {
 
       {!loading && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
             {tiles.map((t) => (
               <div key={t.label} style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{t.label}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-6)' }}>{t.label}</div>
                 <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700 }}>{t.value}</div>
               </div>
             ))}
           </div>
 
           <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Shadow Models</h2>
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12, marginBottom: 20 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
             {Object.keys(shadows).length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 8 }}>No shadow deployments.</div>
+              <div style={{ color: 'var(--text-muted)', padding: 'var(--space-8)' }}>No shadow deployments.</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
                 {Object.entries(shadows).map(([id]) => (
-                  <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
+                  <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-8)', padding: '8px 10px', background: 'var(--surface)', borderRadius: 8 }}>
                     <span style={{ fontWeight: 600, fontFamily: 'monospace', fontSize: 'var(--fs-body)'}}>{id}</span>
                     <button onClick={() => promote(id)} disabled={busy === `promote:${id}`}
-                      style={{ padding: '4px 12px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6, color: 'var(--gain)', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer' }}>
+                      style={{ padding: '4px 12px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 6, color: 'var(--gain)', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer' }}>
                       {busy === `promote:${id}` ? 'Promoting…' : 'Promote'}
                     </button>
                   </div>
@@ -229,11 +229,11 @@ const MLDashboard: React.FC = () => {
           </div>
 
           <h2 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', margin: '0 0 10px' }}>Retrain / Promotion History</h2>
-          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 12 }}>
+          <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-12)' }}>
             {history.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', padding: 8 }}>No retrain history yet.</div>
+              <div style={{ color: 'var(--text-muted)', padding: 'var(--space-8)' }}>No retrain history yet.</div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
                 {history.map((h, i) => (
                   <div key={i} style={{ padding: '6px 10px', background: 'var(--surface)', borderRadius: 6, fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--text-dim)', wordBreak: 'break-all' }}>
                     {typeof h === 'string' ? h : JSON.stringify(h)}

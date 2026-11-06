@@ -509,8 +509,9 @@ class TestWalkForwardEvaluation:
     def test_no_fold_tests_on_what_it_trained_on(self, twm: Any) -> None:
         """Asserted against the splitter itself rather than inferred from the
         sizes: every test index must come after every training index."""
-        from sklearn.model_selection import TimeSeriesSplit
+        import importlib
 
+        TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
         frame, _ = _matrix(200, seed=12)
         for train_idx, test_idx in TimeSeriesSplit(n_splits=4).split(frame):
             assert max(train_idx) < min(test_idx)
@@ -606,8 +607,9 @@ class TestTrainingTheFinalModel:
     def test_the_saved_model_can_be_loaded_and_predicts(self, twm: Any, sandbox: pathlib.Path) -> None:
         """A pickle that does not round-trip is a training run with nothing to
         show for it."""
-        import joblib
+        import importlib
 
+        joblib = importlib.import_module("joblib")
         frame, labels = _matrix(200, seed=25)
         twm.train_final_model(frame, labels, model_type="xgb")
         restored = joblib.load(sandbox / "xgb_macro.pkl")
@@ -740,13 +742,15 @@ class TestTheHeldOutEvaluation:
         X_train, y_train, X_oos, y_oos = split
         monkeypatch.setenv("HOPEFX_CI", "1")
         twm.oos_eval(X_train, y_train, X_oos, y_oos, model_type="rf")
-        import joblib
+        import importlib
 
+        joblib = importlib.import_module("joblib")
         assert joblib.load(sandbox / "rf_macro_oos.pkl").n_estimators == 20
 
     def test_without_ci_mode_it_trains_the_full_forest(self, twm: Any, sandbox, monkeypatch) -> None:
-        import joblib
+        import importlib
 
+        joblib = importlib.import_module("joblib")
         monkeypatch.delenv("HOPEFX_CI", raising=False)
         frame, labels = _matrix(150, seed=35)
         twm.oos_eval(frame.iloc[:100], labels.iloc[:100], frame.iloc[100:], labels.iloc[100:], model_type="rf")

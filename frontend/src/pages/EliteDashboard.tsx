@@ -32,23 +32,23 @@ import { Bot, Calendar, ClipboardList, Mail, MessageSquare, Package, Phone, Star
 
 const s = {
   page:    { padding: '32px 40px', maxWidth: 1100, margin: '0 auto' } as React.CSSProperties,
-  heading: { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--warn)', marginBottom: 4 } as React.CSSProperties,
-  sub:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 32 } as React.CSSProperties,
-  grid:    { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 32 } as React.CSSProperties,
-  card:    { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 24 } as React.CSSProperties,
-  cardH:   { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 } as React.CSSProperties,
-  label:   { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4, display: 'block' } as React.CSSProperties,
+  heading: { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--warn)', marginBottom: 'var(--space-4)' } as React.CSSProperties,
+  sub:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-32)' } as React.CSSProperties,
+  grid:    { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-24)', marginBottom: 'var(--space-32)' } as React.CSSProperties,
+  card:    { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 'var(--space-24)' } as React.CSSProperties,
+  cardH:   { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginBottom: 'var(--space-16)', display: 'flex', alignItems: 'center', gap: 'var(--space-8)' } as React.CSSProperties,
+  label:   { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)', display: 'block' } as React.CSSProperties,
   input:   { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', boxSizing: 'border-box' } as React.CSSProperties,
   textarea:{ width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', resize: 'vertical', minHeight: 100, boxSizing: 'border-box' } as React.CSSProperties,
   select:  { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none' } as React.CSSProperties,
-  btn:     { padding: '10px 20px', background: 'var(--warn)', color: 'var(--on-warn)', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
+  btn:     { padding: '10px 20px', background: 'var(--warn)', color: '#0a0e1a', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
   btnSec:  { padding: '10px 20px', background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', borderRadius: 6, fontWeight: 600, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
-  field:   { marginBottom: 14 } as React.CSSProperties,
+  field:   { marginBottom: 'var(--space-14)' } as React.CSSProperties,
   row:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--border)' } as React.CSSProperties,
-  amRow:   { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' } as React.CSSProperties,
+  amRow:   { display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-10)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' } as React.CSSProperties,
   amVal:   { color: 'var(--text)', fontWeight: 500 } as React.CSSProperties,
-  success: { background: 'var(--raised)', border: '1px solid var(--gain)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--gain)', marginBottom: 16 } as React.CSSProperties,
-  error:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 16 } as React.CSSProperties,
+  success: { background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--gain)', marginBottom: 'var(--space-16)' } as React.CSSProperties,
+  error:   { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 'var(--space-16)' } as React.CSSProperties,
   gate:    { textAlign: 'center', padding: '80px 40px' } as React.CSSProperties,
 };
 
@@ -113,7 +113,7 @@ function AccountManagerCard() {
         <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Account manager details unavailable.</div>
       ) : (
         <>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--warn)', marginBottom: 16 }}>{am.name}</div>
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--warn)', marginBottom: 'var(--space-16)' }}>{am.name}</div>
           {am.email && (
             <div style={s.amRow}>
               <span><Mail size="1em" aria-hidden /></span>
@@ -140,16 +140,16 @@ function AccountManagerCard() {
               <span style={s.amVal}>{am.slack_channel}</span>
             </div>
           )}
-          <div style={{ marginTop: 16, padding: '12px', background: 'var(--raised)', borderRadius: 8 }}>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 8, fontWeight: 600 }}>RESPONSE SLA</div>
+          <div style={{ marginTop: 'var(--space-16)', padding: '12px', background: 'var(--raised)', borderRadius: 8 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-8)', fontWeight: 600 }}>RESPONSE SLA</div>
             {Object.entries(am.response_sla ?? {}).map(([priority, time]) => (
-              <div key={priority} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-body)', marginBottom: 4 }}>
+              <div key={priority} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-4)' }}>
                 <span style={badgeStyle(PRIORITY_COLORS[priority] ?? 'var(--text-muted)')}>{priority}</span>
                 <span style={{ color: 'var(--text-dim)' }}>{time}</span>
               </div>
             ))}
           </div>
-          <div style={{ marginTop: 12, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
+          <div style={{ marginTop: 'var(--space-12)', fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
             Support hours: <span style={{ color: 'var(--text)' }}>{am.support_hours}</span>
           </div>
         </>
@@ -200,7 +200,7 @@ function SupportTicketForm({ onCreated }: { onCreated: () => void }) {
             required
           />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-14)' }}>
           <div>
             <label style={s.label}>Priority</label>
             <select
@@ -283,8 +283,8 @@ function TicketList({ refresh }: { refresh: number }) {
         tickets.map(t => (
           <div key={t.ticket_id} style={s.row}>
             <div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500, marginBottom: 4 }}>{t.subject}</div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500, marginBottom: 'var(--space-4)' }}>{t.subject}</div>
+              <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
                 <span style={badgeStyle(PRIORITY_COLORS[t.priority] ?? 'var(--text-muted)')}>{t.priority}</span>
                 <span style={badgeStyle(STATUS_COLORS[t.status] ?? 'var(--text-muted)')}>{t.status}</span>
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{t.category}</span>
@@ -292,7 +292,7 @@ function TicketList({ refresh }: { refresh: number }) {
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontFamily: 'monospace' }}>{t.ticket_id}</div>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>
                 {new Date(t.created_at).toLocaleDateString()}
               </div>
             </div>
@@ -349,7 +349,7 @@ function CustomDevForm({ onCreated }: { onCreated: () => void }) {
   return (
     <div style={s.card}>
       <div style={s.cardH}><Wrench size="1em" aria-hidden /> Custom Development Request</div>
-      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>
+      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>
         Request bespoke strategies, indicators, broker integrations, or API extensions.
         Our team will provide a scoping estimate within 2 business days.
       </div>
@@ -365,7 +365,7 @@ function CustomDevForm({ onCreated }: { onCreated: () => void }) {
             required
           />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-14)' }}>
           <div>
             <label style={s.label}>Type *</label>
             <select
@@ -393,7 +393,7 @@ function CustomDevForm({ onCreated }: { onCreated: () => void }) {
             />
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-14)' }}>
           <div>
             <label style={s.label}>Target Symbols (comma-separated)</label>
             <input aria-label="XAUUSD, EURUSD, BTCUSD"
@@ -422,7 +422,7 @@ function CustomDevForm({ onCreated }: { onCreated: () => void }) {
             placeholder="Describe your requirements in detail: entry/exit logic, risk parameters, data sources, expected outputs…"
             required
           />
-          <div style={{ fontSize: 'var(--fs-label)', color: form.description.length < 50 ? 'var(--loss)' : 'var(--text-muted)', marginTop: 4 }}>
+          <div style={{ fontSize: 'var(--fs-label)', color: form.description.length < 50 ? 'var(--loss)' : 'var(--text-muted)', marginTop: 'var(--space-4)' }}>
             {form.description.length}/50 minimum characters
           </div>
         </div>
@@ -470,8 +470,8 @@ function CustomDevList({ refresh }: { refresh: number }) {
         reqs.map(r => (
           <div key={r.request_id} style={s.row}>
             <div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500, marginBottom: 4 }}>{r.title}</div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500, marginBottom: 'var(--space-4)' }}>{r.title}</div>
+              <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
                 <span style={badgeStyle('var(--accent)')}>{r.request_type}</span>
                 <span style={badgeStyle(STATUS_COLORS[r.status] ?? 'var(--text-muted)')}>{r.status}</span>
                 {r.budget_usd != null && (
@@ -481,7 +481,7 @@ function CustomDevList({ refresh }: { refresh: number }) {
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontFamily: 'monospace' }}>{r.request_id}</div>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>
                 {new Date(r.created_at).toLocaleDateString()}
               </div>
             </div>
@@ -508,8 +508,8 @@ const EliteDashboard: React.FC = () => {
   if (!isElite) {
     return (
       <div style={s.gate}>
-        <div style={{ fontSize: 48, marginBottom: 16 }}><Star size="1em" aria-hidden /></div>
-        <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--warn)', marginBottom: 8 }}>
+        <div style={{ fontSize: 48, marginBottom: 'var(--space-16)' }}><Star size="1em" aria-hidden /></div>
+        <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--warn)', marginBottom: 'var(--space-8)' }}>
           Elite Plan Required
         </div>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', maxWidth: 400, margin: '0 auto 24px' }}>
@@ -519,7 +519,7 @@ const EliteDashboard: React.FC = () => {
         <button style={s.btn} onClick={() => navigate('/checkout')}>
           Upgrade to Elite
         </button>
-        <button style={{ ...s.btnSec, marginLeft: 12 }} onClick={() => navigate('/pricing')}>
+        <button style={{ ...s.btnSec, marginLeft: 'var(--space-12)' }} onClick={() => navigate('/pricing')}>
           View all plans
         </button>
       </div>
@@ -528,11 +528,11 @@ const EliteDashboard: React.FC = () => {
 
   return (
     <PageShell title="Elite Hub" width="standard">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 4 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-12)', marginBottom: 'var(--space-4)' }}>
         <div style={s.heading}><Star size="1em" aria-hidden /> Elite Dashboard</div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
           <button onClick={() => navigate('/walk-forward')}
-            style={{ padding: '7px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <TrendingUp size="1em" aria-hidden /> Walk-Forward
           </button>
           <button onClick={() => navigate('/ai-strategy')}
@@ -540,7 +540,7 @@ const EliteDashboard: React.FC = () => {
             <Bot size="1em" aria-hidden /> AI Strategy
           </button>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.12)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
         </div>

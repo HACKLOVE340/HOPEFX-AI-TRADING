@@ -133,14 +133,14 @@ export const Modal: React.FC<ModalProps> = ({
           <div className="flex items-center justify-between border-b border-terminal-border px-4 sm:px-5 py-3.5 flex-shrink-0">
             <h2
               id={titleId}
-              className="text-strong text-base font-semibold m-0 leading-tight"
+              className="text-[var(--text-strong)] text-base font-semibold m-0 leading-tight"
             >
               {title}
             </h2>
             <button
               onClick={onClose}
               aria-label="Close dialog"
-              className="text-slate-500 hover:text-slate-300 bg-transparent border-0 cursor-pointer text-lg leading-none p-1 rounded transition-colors min-w-touch min-h-touch flex items-center justify-center"
+              className="text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer text-lg leading-none p-1 rounded transition-colors min-w-touch min-h-touch flex items-center justify-center"
             >
               <X size={18} strokeWidth={2} aria-hidden />
             </button>
@@ -148,7 +148,7 @@ export const Modal: React.FC<ModalProps> = ({
         )}
 
         {/* Body */}
-        <div className="text-slate-200 flex-1 overflow-y-auto p-4 sm:p-5">
+        <div className="text-[var(--text-strong)] flex-1 overflow-y-auto p-4 sm:p-5">
           {children}
         </div>
 

@@ -56,7 +56,7 @@ import aiohttp
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from brokers.base import MarketOrderResult
-import requests  # type: ignore[import-untyped]
+import requests
 
 # AccountInfo is imported, never redefined. This module must NOT declare its own
 # variant: one previously existed here with `nav` instead of `equity` and without
@@ -1060,7 +1060,7 @@ class OANDAConnector:
             return None
         try:
             url = f"{self.base_url}/v3/instruments/{symbol}/candles"
-            params = {"granularity": granularity, "count": count, "price": "M"}
+            params: dict[str, str | int] = {"granularity": granularity, "count": count, "price": "M"}
             resp = self.session.get(url, params=params, timeout=self._timeout)
             resp.raise_for_status()
             candles = []

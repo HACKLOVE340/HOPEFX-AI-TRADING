@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
+from datetime import date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -63,20 +65,35 @@ async def engine_fills(
     return {"fills": fills, "scope": "shared_engine", "source": "persisted_fill_log", "limit": limit}
 
 
+def _optional_finite_float(value: Any) -> float | None:
+    """Convert a known finite numeric value without turning absence into zero."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        converted = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return converted if math.isfinite(converted) else None
+
+
 def _position_to_dict(p: Any) -> dict[str, Any]:
-    entry = float(getattr(p, "entry_price", 0) or 0)
-    current = float(getattr(p, "current_price", entry) or entry)
     opened = getattr(p, "opened_at", None) or getattr(p, "created_at", None)
     side = getattr(p, "side", "")
+    if isinstance(opened, (date, datetime)):
+        opened_at = opened.isoformat()
+    elif isinstance(opened, str):
+        opened_at = opened
+    else:
+        opened_at = None
     return {
         "id": str(getattr(p, "id", "")),
         "symbol": getattr(p, "symbol", ""),
         "side": side.value if hasattr(side, "value") else str(side),
-        "quantity": float(getattr(p, "quantity", 0) or 0),
-        "entry_price": entry,
-        "current_price": current,
-        "unrealized_pnl": float(getattr(p, "unrealized_pnl", 0) or 0),
-        "opened_at": opened.isoformat() if hasattr(opened, "isoformat") else str(opened or ""),
+        "quantity": _optional_finite_float(getattr(p, "quantity", None)),
+        "entry_price": _optional_finite_float(getattr(p, "entry_price", None)),
+        "current_price": _optional_finite_float(getattr(p, "current_price", None)),
+        "unrealized_pnl": _optional_finite_float(getattr(p, "unrealized_pnl", None)),
+        "opened_at": opened_at,
     }
 
 

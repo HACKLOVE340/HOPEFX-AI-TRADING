@@ -307,12 +307,12 @@ class EconomicCalendar:
         }
 
         # Count by type
-        type_counts = {}
+        type_counts: dict[str, int] = {}
         for event in upcoming:
             type_counts[event.event_type.value] = type_counts.get(event.event_type.value, 0) + 1
 
         # Count by currency
-        currency_counts = {}
+        currency_counts: dict[str, int] = {}
         for event in upcoming:
             if event.currency:
                 currency_counts[event.currency] = currency_counts.get(event.currency, 0) + 1

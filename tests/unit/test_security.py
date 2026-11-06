@@ -14,6 +14,7 @@ Tests for all security modules including:
 """
 
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
@@ -121,6 +122,10 @@ class TestLogSanitizer:
 
         assert result == message
 
+    def test_optional_capture_group_can_be_redacted(self):
+        sanitizer = LogSanitizer(custom_patterns={"optional": re.compile(r"token:(value)?")})
+        assert sanitizer.sanitize("token:") == "[REDACTED]"
+
     def test_custom_redaction_text(self):
         """Test custom redaction text"""
         sanitizer = LogSanitizer(redaction_text="***HIDDEN***")
@@ -178,6 +183,16 @@ class TestSecurityAuditor:
         # Details should be sanitized
         assert "supersecret" not in str(event.details["password"]) or "[REDACTED]" in str(event.details["password"])
 
+    def test_audit_logger_creates_missing_parent_directory(self, tmp_path):
+        log_path = tmp_path / "nested" / "audit.log"
+        auditor = SecurityAuditor(enabled=True, log_to_file=True, audit_log_path=str(log_path))
+        try:
+            assert log_path.is_file()
+        finally:
+            for handler in auditor.audit_logger.handlers:
+                handler.close()
+                auditor.audit_logger.removeHandler(handler)
+
     def test_get_events_filtered(self):
         """Test filtering audit events"""
         auditor = SecurityAuditor(enabled=True, log_to_file=False)
@@ -190,6 +205,16 @@ class TestSecurityAuditor:
 
         assert len(login_events) == 1
         assert login_events[0].event_type == AuditEventType.LOGIN_SUCCESS
+
+    def test_get_events_without_filters_returns_list(self):
+        auditor = SecurityAuditor(enabled=True, log_to_file=False)
+        auditor.log_event(AuditEventType.LOGIN_SUCCESS, "session", "create")
+        auditor.log_event(AuditEventType.API_ACCESS, "api", "call")
+
+        events = auditor.get_events()
+
+        assert isinstance(events, list)
+        assert len(events) == 2
 
     def test_auditor_disabled(self):
         """Test that disabled auditor returns None"""

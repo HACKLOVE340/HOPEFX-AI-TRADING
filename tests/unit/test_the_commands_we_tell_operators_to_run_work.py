@@ -198,6 +198,11 @@ def _cited_scripts() -> list[tuple[str, int, str]]:
             continue
         for line_number, line in enumerate(text.split("\n"), 1):
             for match in _SCRIPT_REF.finditer(line):
+                # A script inside another repository's URL (a `github.com/...
+                # /blob/<ref>/scripts/x.py` source link) is not an instruction
+                # for this checkout; the repo's own scripts are what operators run.
+                if match.group(1).startswith("github.com/") or "/blob/" in match.group(1):
+                    continue
                 out.append((rel, line_number, match.group(1)))
     for path in _shipped_python_files():
         try:

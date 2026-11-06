@@ -44,12 +44,15 @@ interface AdminOverview {
   open_positions: number;
   revenue_today_usd: number;
   revenue_mtd_usd: number;
-  platform_uptime_pct: number;
+  /** null: the API has no availability probe, so uptime is not reported. */
+  platform_uptime_pct: number | null;
   active_subscriptions: number;
   pending_withdrawals: number;
   flagged_accounts: number;
   ml_model_accuracy: number;
   ws_connections: number;
+  /** Fields the API could not measure; they read 0 and must not be shown as real counts. */
+  unmeasured?: string[];
 }
 
 interface AuditEvent {
@@ -92,14 +95,14 @@ const fmtDate = (iso: string) => {
 };
 
 const severityColor = (sev: string) =>
-  sev === 'critical' ? 'var(--loss)' : sev === 'warning' ? 'var(--warn)' : 'var(--focus)';
+  sev === 'critical' ? '#f87171' : sev === 'warning' ? '#fbbf24' : 'var(--focus)';
 
 const eventColor = (type: string) => {
   const t = (type ?? '').toLowerCase();
-  if (t.includes('fail') || t.includes('ban') || t.includes('block')) return 'var(--loss)';
-  if (t.includes('warn') || t.includes('withdraw')) return 'var(--warn)';
+  if (t.includes('fail') || t.includes('ban') || t.includes('block')) return '#f87171';
+  if (t.includes('warn') || t.includes('withdraw')) return '#fbbf24';
   if (t.includes('trade') || t.includes('signal')) return 'var(--focus)';
-  return 'var(--text-muted)';
+  return '#94a3b8';
 };
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -111,11 +114,11 @@ const KpiCard: React.FC<{
     background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
     padding: '18px 20px', borderTop: accent ? `3px solid ${accent}` : undefined,
   }}>
-    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-6)' }}>
       {label}
     </div>
     <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', lineHeight: 1 }}>{value}</div>
-    {sub && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{sub}</div>}
+    {sub && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{sub}</div>}
   </div>
 );
 
@@ -131,15 +134,15 @@ const QuickAction: React.FC<{
     }}
     onMouseEnter={e => {
       (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--link)';
-      (e.currentTarget as HTMLButtonElement).style.background = 'var(--border-strong)';
+      (e.currentTarget as HTMLButtonElement).style.background = '#1e293b';
     }}
     onMouseLeave={e => {
-      (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)';
+      (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155';
       (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
     }}
   >
-    <div style={{ fontSize: 'var(--fs-head)', marginBottom: 6 }}>{icon}</div>
-    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 2 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-head)', marginBottom: 'var(--space-6)' }}>{icon}</div>
+    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-2)' }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{desc}</div>
   </button>
 );
@@ -203,17 +206,17 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   };
 
   const BROADCAST_COLORS: Record<string, string> = {
-    info: 'var(--link)', warning: 'var(--warn)', success: 'var(--gain)', error: 'var(--loss)',
+    info: 'var(--link)', warning: '#f59e0b', success: '#22c55e', error: '#ef4444',
   };
 
   return (
-    <div style={{ margin: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+    <div style={{ margin: '0 24px 24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)' }}>
       {/* Maintenance mode */}
-      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+      <div style={{ background: 'var(--raised)', border: `1px solid ${maint.maintenance_mode ? 'var(--warn)' : 'var(--border-strong)'}`, borderRadius: 10, padding: 'var(--space-20)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-14)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Wrench size="1em" aria-hidden /> Maintenance Mode</div>
-            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
               {maint.maintenance_mode
                 ? <><AlertTriangle size="1em" aria-hidden /> ACTIVE — users see downtime page</>
                 : 'Platform is live'}
@@ -221,15 +224,15 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           </div>
           <div style={{
             padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-label)', fontWeight: 700,
-            background: maint.maintenance_mode ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'color-mix(in srgb, var(--gain) 13%, var(--surface))',
+            background: maint.maintenance_mode ? '#f59e0b20' : '#22c55e20',
             color: maint.maintenance_mode ? 'var(--warn)' : 'var(--gain)',
-            border: `1px solid ${maint.maintenance_mode ? 'rgb(var(--warn-rgb) / 0.25)' : 'rgb(var(--gain-rgb) / 0.25)'}`,
+            border: `1px solid ${maint.maintenance_mode ? '#f59e0b40' : '#22c55e40'}`,
           }}>
             {maint.maintenance_mode ? 'ON' : 'OFF'}
           </div>
         </div>
-        <div style={{ marginBottom: 12 }}>
-          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Message shown to users</label>
+        <div style={{ marginBottom: 'var(--space-12)' }}>
+          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-5)' }}>Message shown to users</label>
           <input aria-label="We're performing scheduled maintenance. Back shortly"
             style={inputStyle}
             value={maint.maintenance_message}
@@ -244,10 +247,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
             background: maint.maintenance_mode ? 'var(--gain)' : 'var(--warn)',
-            // F-122: body ink (#23211c) on --warn measured 2.90:1. A solid
-            // fill carries its own on-colour, and the two states differ.
-            color: maint.maintenance_mode ? 'var(--on-gain)' : 'var(--on-warn)',
-            opacity: saving ? 0.7 : 1,
+            color: '#fff', opacity: saving ? 0.7 : 1,
           }}
         >
           {maint.maintenance_mode
@@ -257,14 +257,14 @@ const MaintenanceBroadcastPanel: React.FC = () => {
       </div>
 
       {/* Broadcast */}
-      <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 20 }}>
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 14 }}><RadioTower size="1em" aria-hidden /> Broadcast Message</div>
-        <div style={{ marginBottom: 10 }}>
-          <label id="adminpanel-title-label" htmlFor="adminpanel-title" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Title</label>
+      <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-20)' }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-14)' }}><RadioTower size="1em" aria-hidden /> Broadcast Message</div>
+        <div style={{ marginBottom: 'var(--space-10)' }}>
+          <label id="adminpanel-title-label" htmlFor="adminpanel-title" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-5)' }}>Title</label>
           <input id="adminpanel-title" aria-labelledby="adminpanel-title-label" style={inputStyle} value={broadcast.title} onChange={e => setBroadcast(b => ({ ...b, title: e.target.value }))} placeholder="Important update" />
         </div>
-        <div style={{ marginBottom: 10 }}>
-          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 5 }}>Message</label>
+        <div style={{ marginBottom: 'var(--space-10)' }}>
+          <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-5)' }}>Message</label>
           <textarea aria-label="Message to send to all active users"
             style={{ ...inputStyle, resize: 'vertical' as const }}
             rows={3}
@@ -273,7 +273,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             placeholder="Message to send to all active users…"
           />
         </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-12)' }}>
           {(['info', 'warning', 'success', 'error'] as const).map(t => (
             <button key={t} onClick={() => setBroadcast(b => ({ ...b, type: t }))} style={{
               flex: 1, padding: '5px 0', borderRadius: 5, cursor: 'pointer', fontSize: 'var(--fs-micro)', fontWeight: 700,
@@ -290,7 +290,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           style={{
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
-            background: 'var(--accent)', color: 'var(--accent-ink)',
+            background: 'var(--accent)', color: '#fff',
             opacity: (saving || !broadcast.title || !broadcast.body) ? 0.5 : 1,
           }}
         >
@@ -303,7 +303,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           gridColumn: '1 / -1',
           padding: '10px 14px', borderRadius: 7, fontSize: 'var(--fs-body)', fontWeight: 600,
           background: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--loss)' : 'var(--gain)',
-          color: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--on-danger)' : 'var(--on-gain)',
+          color: statusMsg.includes('failed') || statusMsg.includes('Failed') ? 'var(--loss)' : 'var(--gain)',
         }}>
           {statusMsg}
         </div>
@@ -373,7 +373,7 @@ const AdminPanel: React.FC = () => {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
   };
   const rowStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'center', gap: 12,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
     padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 13,
   };
 
@@ -384,7 +384,7 @@ const AdminPanel: React.FC = () => {
         actions={
           <button
             onClick={load}
-            style={{ background: 'var(--accent-soft)', border: '1px solid var(--focus)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
+            style={{ background: 'var(--accent-soft)', border: '1px solid #1d4ed8', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
           >
             ↻ Refresh
           </button>
@@ -394,17 +394,17 @@ const AdminPanel: React.FC = () => {
       {error && <div style={{ padding: '0 24px 16px' }}><ErrorBanner message={error} /></div>}
 
       {loading && !overview ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner /></div>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--space-48)' }}><Spinner /></div>
       ) : (
         <>
           {/* KPI Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16, padding: '0 24px 24px' }}>
-            <KpiCard label="Total Users"      value={overview ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent='var(--link)' />
-            <KpiCard label="Trades Today"     value={overview ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="var(--gain)" />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-16)', padding: '0 24px 24px' }}>
+            <KpiCard label="Total Users"      value={overview && Number.isFinite(overview.total_users) ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent='var(--link)' />
+            <KpiCard label="Trades Today"     value={overview && Number.isFinite(overview.total_trades_today) ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="var(--gain)" />
             <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
-            <KpiCard label="Active Subs"      value={overview ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? `${overview.pending_withdrawals} pending withdrawals` : undefined}                    accent='var(--accent)' />
-            <KpiCard label="Platform Uptime"  value={overview && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? `${overview.ws_connections} WS connections` : undefined}                              accent='var(--link)' />
-            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? 'var(--loss)' : 'var(--gain)'} />
+            <KpiCard label="Active Subs"      value={overview && Number.isFinite(overview.active_subscriptions) ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? (overview.unmeasured?.includes('pending_withdrawals') ? 'withdrawals: not measured' : `${overview.pending_withdrawals} pending withdrawals`) : undefined}                    accent='var(--accent)' />
+            <KpiCard label="Platform Uptime"  value={overview && overview.platform_uptime_pct != null && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? (overview.unmeasured?.includes('ws_connections') ? 'WS connections: not measured' : `${overview.ws_connections} WS connections`) : undefined}                              accent='var(--link)' />
+            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? '#f87171' : '#22c55e'} />
           </div>
 
           {/* Active Alerts */}
@@ -421,7 +421,7 @@ const AdminPanel: React.FC = () => {
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{alert.title}</div>
-                    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 2 }}>{alert.message}</div>
+                    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-2)' }}>{alert.message}</div>
                   </div>
                   <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(alert.created_at)}</span>
                 </div>
@@ -451,7 +451,7 @@ const AdminPanel: React.FC = () => {
           </div>
 
           {/* Maintenance Mode + Broadcast */}
-          <div style={{ margin: '0 24px', marginBottom: 8 }}>
+          <div style={{ margin: '0 24px', marginBottom: 'var(--space-8)' }}>
             <div style={{ ...sectionHeader, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: '10px 10px 0 0', padding: '14px 20px' }}>
               <span><Settings size="1em" aria-hidden /> Platform Controls</span>
               <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>Maintenance mode & user broadcasts</span>
@@ -462,7 +462,7 @@ const AdminPanel: React.FC = () => {
           {/* Quick Actions */}
           <div style={sectionStyle}>
             <div style={sectionHeader}>Quick Actions</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, padding: '16px 20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', padding: '16px 20px' }}>
               <QuickAction icon={<Search size={18} aria-hidden />} label="Audit Log"      desc="Browse all platform events"       path="/audit"      onClick={go} />
               <QuickAction icon={<Shield size={18} aria-hidden />} label="Security Ops"   desc="Threats, IPs, sessions"           path="/security"   onClick={go} />
               <QuickAction icon={<Stethoscope size={18} aria-hidden />} label="Auto-Heal"      desc="Self-healing & circuit breakers"  path="/auto-heal"  onClick={go} />

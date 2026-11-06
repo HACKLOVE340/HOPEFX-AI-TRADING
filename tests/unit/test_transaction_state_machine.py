@@ -190,3 +190,14 @@ def test_an_unknown_transaction_is_refused(manager) -> None:
     assert manager.update_transaction_status("TXN-nope", TransactionStatus.COMPLETED) is False
     assert manager.reverse_transaction("TXN-nope", "reason") is None
     assert manager.cancel_transaction("TXN-nope") is False
+
+
+def test_statistics_count_transactions_by_status_and_type(manager) -> None:
+    txn = _deposit(manager, "12.34")
+    assert manager.complete_transaction(txn.transaction_id) is True
+
+    statistics = manager.get_statistics()
+
+    assert statistics["by_status"] == {"completed": 1}
+    assert statistics["by_type"] == {"deposit": 1}
+    assert statistics["total_volume"] == 12.34

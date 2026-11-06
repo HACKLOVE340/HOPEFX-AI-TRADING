@@ -11,17 +11,17 @@ export const COLORS = {
   // Backgrounds — deep institutional blacks
   bg: {
     void:    'var(--sunken)',   // absolute darkest — chart canvas
-    base:    'var(--sunken)',   // primary app background
-    surface: '#0a1628',   // card surfaces
+    base:    'var(--bg)',   // primary app background
+    surface: 'var(--surface)',   // card surfaces
     elevated:'var(--raised)',   // elevated panels
-    overlay: '#162540',   // hover/active states
-    border:  '#1a2e4a',   // subtle borders
-    divider: '#1e3550',   // dividers
+    overlay: 'var(--surface-hover)',   // hover/active states
+    border:  'var(--border)',   // subtle borders
+    divider: 'var(--border)',   // dividers
   },
 
   // Neon signal accents — razor-sharp, high-contrast
   neon: {
-    cyan:    'var(--info)',     // primary accent / buy signals (F-111: was the QUEUE token --q-mine, whose light value #1063d0 measured 2.93–3.21:1 on this palette's own dark grounds)
+    cyan:    'var(--q-mine)',   // primary accent / buy signals
     blue:    'var(--link)',   // secondary accent
     purple:  'var(--accent)',   // AI/ML indicators
     gold:    '#f59e0b',   // XAUUSD gold accent
@@ -41,7 +41,7 @@ export const COLORS = {
     strong:  '#ff3366',   // strong loss
     base:    '#ef4444',   // standard loss
     muted:   '#dc2626',   // muted loss
-    bg:      'rgb(var(--loss-rgb) / .10)',   // loss background
+    bg:      '#2d0a0a',   // loss background
     border:  '#7f1d1d',   // loss border
   },
 
@@ -63,10 +63,10 @@ export const COLORS = {
 
   // Text hierarchy
   text: {
-    primary:   '#f0f6ff',   // primary content
-    secondary: '#8ba3c7',   // secondary labels
-    muted:     '#7893b9',   // muted / disabled — F-115: #4a6080 measured 2.39–3.04:1 on this palette's own grounds (#162540/#0f1f35/#0a1628/#060d18)
-    accent:    'var(--info)',     // accent text (F-111: was --q-mine — see `neon.cyan`)
+    primary:   'var(--text-strong)',   // primary content
+    secondary: 'var(--text-dim)',   // secondary labels
+    muted:     'var(--text-muted)',   // muted / disabled
+    accent:    'var(--q-mine)',   // accent text
     gold:      '#f59e0b',   // gold price text
   },
 
@@ -84,7 +84,7 @@ export const COLORS = {
     bidLine:       '#22c55e',
     askLine:       '#ef4444',
     spread:        'rgba(251,191,36,0.08)',
-    trendlineUp:   'var(--info)',   // F-111: was --q-mine
+    trendlineUp:   'var(--q-mine)',
     trendlineDown: 'var(--accent)',
     support:       '#22c55e',
     resistance:    '#ef4444',
@@ -276,3 +276,27 @@ export const CSS_VARS = `
     --cb-font-sans:  ${TYPOGRAPHY.fontFamily.sans};
   }
 `;
+
+/**
+ * Canvas libraries (lightweight-charts) cannot read `var(--token)`. Resolve a
+ * token reference to its computed colour; pass other colours through unchanged.
+ */
+import { tokenColor } from '../../../lib/tokenColor';
+export function canvasColor(c: string): string {
+  const token = /^var\((--[\w-]+)\)$/.exec(c)?.[1];
+  return token ? tokenColor(token) : c;
+}
+
+/**
+ * Canvas libraries need a number, not a `var(--token)`. Resolve a `var(--fs-*)`
+ * reference to its computed pixel size, so a size drawn on a canvas follows the
+ * density tier the way the DOM does. `fallback` is the promax value, used when
+ * there is no DOM (tests, SSR) or the token is not a length.
+ */
+export function canvasPx(v: string, fallback: number): number {
+  const token = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+  if (!token) return fallback;
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return fallback;
+  const n = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token).trim());
+  return Number.isFinite(n) ? n : fallback;
+}

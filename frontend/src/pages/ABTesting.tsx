@@ -42,7 +42,7 @@ const STRATEGIES = [
 const MetricRow: React.FC<{ label: string; a: string; b: string; winner: string; stratA: string; stratB: string }> = ({
   label, a, b, winner, stratA, stratB,
 }) => (
-  <div style={{ display:'flex', gap:8, padding:'8px 0', borderBottom:'1px solid var(--hairline)', alignItems:'center' }}>
+  <div style={{ display:'flex', gap: 'var(--space-8)', padding:'8px 0', borderBottom:'1px solid var(--hairline)', alignItems:'center' }}>
     <div style={{ width:140, fontSize: 'var(--fs-body)', color:'var(--text-muted)' }}>{label}</div>
     <div style={{ flex:1, textAlign:'center', fontSize: 'var(--fs-body)', fontWeight:600,
       color: winner === stratA ? 'var(--gain)' : 'var(--text-strong)' }}>{a}</div>
@@ -103,13 +103,13 @@ const ABTesting: React.FC = () => {
     <PageShell
       width="wide" title="Strategy A/B Testing"
       subtitle="Run two strategies in parallel on paper. Auto-select winner after N days."
-      actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      actions={<><div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
           <button onClick={() => navigate('/ai-strategy')}
             style={{ padding: '7px 14px', background: 'rgba(6,182,212,0.12)', border: '1px solid rgba(6,182,212,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Bot size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> AI Strategy
           </button>
           <button onClick={() => navigate('/walk-forward')}
-            style={{ padding: '7px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <TrendingUp size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Walk-Forward
           </button>
         </div></>}
@@ -134,7 +134,7 @@ const ABTesting: React.FC = () => {
           </select>
           <label id="abtesting-duration-days-label" htmlFor="abtesting-duration-days" style={s.label}>Duration (days)</label>
           <input id="abtesting-duration-days" aria-labelledby="abtesting-duration-days-label" style={s.input} type="number" value={days} onChange={e => setDays(e.target.value)} min="1" max="365" />
-          <button style={{ ...s.btn, marginTop:16, opacity: running ? 0.6 : 1 }} onClick={run} disabled={running}>
+          <button style={{ ...s.btn, marginTop: 'var(--space-16)', opacity: running ? 0.6 : 1 }} onClick={run} disabled={running}>
             {running ? 'Running…' : 'Run A/B Test'}
           </button>
           {runError && (
@@ -156,7 +156,7 @@ const ABTesting: React.FC = () => {
               </div>
             </div>
             <div style={{ fontSize: 'var(--fs-body)', color:'var(--text-dim)', margin:'12px 0 4px' }}>{sel.recommendation}</div>
-            <div style={{ display:'flex', gap:8, marginBottom:8 }}>
+            <div style={{ display:'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
               <div style={{ flex:1, textAlign:'center', fontSize: 'var(--fs-body)', fontWeight:700, color:'var(--link)' }}>{sel.strategy_a.strategy}</div>
               <div style={{ width:140 }} />
               <div style={{ flex:1, textAlign:'center', fontSize: 'var(--fs-body)', fontWeight:700, color:'var(--ai-model)' }}>{sel.strategy_b.strategy}</div>
@@ -177,7 +177,7 @@ const ABTesting: React.FC = () => {
 
       {/* History */}
       {loadingTests && (
-        <div style={{ ...s.card, textAlign: 'center', color: 'var(--text-muted)', padding: 24 }}>
+        <div style={{ ...s.card, textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-24)' }}>
           Loading test history…
         </div>
       )}
@@ -213,22 +213,22 @@ const ABTesting: React.FC = () => {
 };
 
 const s: Record<string, React.CSSProperties> = {
-  page: { minHeight:'100vh', background:'var(--surface)', color:'var(--text-strong)', fontFamily:"'Inter',system-ui,sans-serif", padding:24 },
-  header: { marginBottom:24, display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:12 },
+  page: { minHeight:'100vh', background:'var(--surface)', color:'var(--text-strong)', fontFamily:"'Inter',system-ui,sans-serif", padding: 'var(--space-24)' },
+  header: { marginBottom: 'var(--space-24)', display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap: 'var(--space-12)' },
   title: { fontSize: 'var(--fs-hero)', fontWeight:700, margin:0 },
-  subtitle: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', marginTop:4 },
-  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap:20, marginBottom:20 },
-  card: { background:'var(--raised)', borderRadius:12, padding:24, border:'1px solid var(--border-strong)', marginBottom:20 },
-  cardTitle: { fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:16 },
-  label: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', display:'block', marginBottom:6, marginTop:12 },
+  subtitle: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', marginTop: 'var(--space-4)' },
+  grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap: 'var(--space-20)', marginBottom: 'var(--space-20)' },
+  card: { background:'var(--raised)', borderRadius:12, padding: 'var(--space-24)', border:'1px solid var(--border-strong)', marginBottom: 'var(--space-20)' },
+  cardTitle: { fontSize: 'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom: 'var(--space-16)' },
+  label: { fontSize: 'var(--fs-body)', color:'var(--text-dim)', display:'block', marginBottom: 'var(--space-6)', marginTop: 'var(--space-12)' },
   select: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
   input: { width:'100%', background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
-  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'var(--accent-ink)', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
-  winnerBanner: { background:'color-mix(in srgb, var(--gain) 8%, var(--surface))', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom:12 },
-  histRow: { display:'flex', gap:16, alignItems:'center', padding:'10px 12px', borderRadius:6, cursor:'pointer', flexWrap:'wrap' },
+  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
+  winnerBanner: { background:'rgba(74,222,128,0.08)', border:'1px solid var(--border-strong)', borderRadius:8, padding:'14px 16px', marginBottom: 'var(--space-12)' },
+  histRow: { display:'flex', gap: 'var(--space-16)', alignItems:'center', padding:'10px 12px', borderRadius:6, cursor:'pointer', flexWrap:'wrap' },
   errorBox: {
-    background:'rgb(var(--loss-rgb) / 0.10)', border:'1px solid var(--loss)', borderRadius:6,
-    padding:'8px 12px', marginTop:12, fontSize: 'var(--fs-body)', color:'var(--loss)',
+    background:'rgba(248,113,113,0.1)', border:'1px solid var(--loss)', borderRadius:6,
+    padding:'8px 12px', marginTop: 'var(--space-12)', fontSize: 'var(--fs-body)', color:'var(--loss)',
   },
 };
 

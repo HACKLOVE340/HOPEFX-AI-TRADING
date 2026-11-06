@@ -79,7 +79,7 @@ def _broker_with(records):
     async def _fake():
         return records
 
-    b.get_open_positions = _fake  # type: ignore[method-assign]
+    b.get_open_positions = _fake
     return b
 
 

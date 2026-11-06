@@ -64,8 +64,8 @@ class FakeEventBus:
 
 def _event_bus_module() -> ModuleType:
     module = ModuleType("core.event_bus")
-    module.CH_ORDER = "order"
-    module.CH_TICK = "tick"
+    module.__dict__["CH_ORDER"] = "order"
+    module.__dict__["CH_TICK"] = "tick"
     return module
 
 

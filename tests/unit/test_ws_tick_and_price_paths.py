@@ -59,7 +59,7 @@ async def run_tick(messages: list[dict], manager) -> list[tuple[str, dict]]:
     async def bcast(channel, msg):
         out.append((channel, msg))
 
-    manager.broadcast = bcast  # type: ignore[method-assign]
+    manager.broadcast = bcast
     with (
         patch.object(ws_live, "_manager", manager),
         patch.dict(sys.modules, {"core.event_bus": fake_bus(messages)}),
@@ -71,40 +71,40 @@ async def run_tick(messages: list[dict], manager) -> list[tuple[str, dict]]:
 class TestTheTickNormalisation:
     @pytest.mark.asyncio
     async def test_a_bid_ask_message_keeps_its_own_mid(self, manager):
-        out = await run_tick([{"symbol": "XAUUSD", "bid": 1999.0, "ask": 2001.0}], manager)
+        out = await run_tick([{"symbol": "EURUSD", "bid": 1.0999, "ask": 1.1001}], manager)
 
         assert out, "a tick with connections attached fanned out nothing"
         data = out[-1][1]["data"]
-        assert data["bid"] == 1999.0
-        assert data["ask"] == 2001.0
+        assert data["bid"] == 1.0999
+        assert data["ask"] == 1.1001
 
     @pytest.mark.asyncio
     async def test_the_symbol_is_normalised_to_slash_form(self, manager):
         """The frontend keys its price map on `XAU/USD`. A raw `XAUUSD` lands
         in a key nothing reads, so the chart silently stops updating."""
-        out = await run_tick([{"symbol": "XAUUSD", "bid": 1999.0, "ask": 2001.0}], manager)
+        out = await run_tick([{"symbol": "EURUSD", "bid": 1.0999, "ask": 1.1001}], manager)
 
-        assert out[-1][1]["data"]["symbol"] == "XAU/USD"
+        assert out[-1][1]["data"]["symbol"] == "EUR/USD"
 
     @pytest.mark.asyncio
     async def test_a_price_only_message_derives_a_straddling_spread(self, manager):
         """No bid/ask, just a price: the derived quotes must straddle it."""
-        out = await run_tick([{"symbol": "XAU/USD", "price": 2000.0}], manager)
+        out = await run_tick([{"symbol": "EUR/USD", "price": 1.1}], manager)
 
         data = out[-1][1]["data"]
-        assert data["bid"] < 2000.0 < data["ask"], f"derived spread does not straddle the mid: {data}"
+        assert data["bid"] < 1.1 < data["ask"], f"derived spread does not straddle the mid: {data}"
 
     @pytest.mark.asyncio
     async def test_a_mid_field_is_accepted_as_well_as_price(self, manager):
-        out = await run_tick([{"symbol": "XAU/USD", "mid": 2000.0}], manager)
+        out = await run_tick([{"symbol": "EUR/USD", "mid": 1.1}], manager)
 
         assert out, "a `mid`-only tick produced nothing"
-        assert out[-1][1]["data"]["bid"] < 2000.0
+        assert out[-1][1]["data"]["bid"] < 1.1
 
     @pytest.mark.asyncio
     async def test_an_idle_server_drops_the_tick(self, manager):
         manager._connections = {}
-        out = await run_tick([{"symbol": "XAU/USD", "bid": 1.0, "ask": 2.0}], manager)
+        out = await run_tick([{"symbol": "EUR/USD", "bid": 1.0, "ask": 2.0}], manager)
 
         assert out == []
 
@@ -112,14 +112,14 @@ class TestTheTickNormalisation:
     async def test_several_messages_each_produce_a_tick(self, manager):
         out = await run_tick(
             [
-                {"symbol": "XAU/USD", "bid": 1999.0, "ask": 2001.0},
                 {"symbol": "EUR/USD", "bid": 1.09, "ask": 1.10},
+                {"symbol": "GBP/USD", "bid": 1.27, "ask": 1.28},
             ],
             manager,
         )
 
         symbols = [m["data"]["symbol"] for _, m in out if m.get("type") == "price_tick"]
-        assert "XAU/USD" in symbols and "EUR/USD" in symbols
+        assert "EUR/USD" in symbols and "GBP/USD" in symbols
 
     @pytest.mark.asyncio
     async def test_a_bus_that_will_not_connect_returns_a_raised_attempt(self, manager):
@@ -169,11 +169,26 @@ class TestTheLivePriceLookup:
 
         assert ws_live._get_live_price("NOT/ASYMBOL") is None
 
-    def test_a_seeded_price_is_returned(self):
+    def test_a_last_known_price_is_returned_for_a_non_gold_symbol(self, monkeypatch):
         from api import ws_live
 
-        with patch.dict(ws_live._last_mid, {"XAU/USD": 2000.0}, clear=False):
-            assert ws_live._get_live_price("XAU/USD") == 2000.0
+        from core.app_state import app_state
+
+        monkeypatch.setattr(ws_live, "_last_mid", {"EUR/USD": 1.1})
+        monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+        monkeypatch.setattr(app_state, "broker", None, raising=False)
+        assert ws_live._get_live_price("EUR/USD") == 1.1
+
+    @pytest.mark.asyncio
+    async def test_a_gold_bus_tick_without_a_canonical_quote_is_never_forwarded(self, manager, monkeypatch):
+        """Gold is canonical-only. A bus value for gold is not a quote, so when
+        the canonical service has none the tick is dropped, not relayed."""
+        from api import ws_live
+
+        monkeypatch.setattr(ws_live, "_make_tick", lambda _symbol: None)
+        out = await run_tick([{"symbol": "XAUUSD", "bid": 1999.0, "ask": 2001.0}], manager)
+
+        assert out == []
 
 
 class TestStartBroadcasters:

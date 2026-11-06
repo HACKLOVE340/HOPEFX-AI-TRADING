@@ -1,4 +1,5 @@
 # helm/hopefx/templates/deployment.yaml
+{{- include "hopefx.validateScale" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,12 +9,16 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   revisionHistoryLimit: 3
-  # Zero-downtime rolling deploys: bring up new pod before removing old one.
   strategy:
+    {{- if or .Values.redis.sidecar.enabled (and .Values.persistence.enabled (ne .Values.persistence.accessMode "ReadWriteMany")) }}
+    # Local Redis/RWO state must not overlap during a rolling replacement.
+    type: Recreate
+    {{- else }}
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
       maxUnavailable: 0
+    {{- end }}
   selector:
     matchLabels:
       {{- include "hopefx.selectorLabels" . | nindent 6 }}
@@ -121,6 +126,7 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
 
         # ── Redis sidecar ────────────────────────────────────────────────────
+        {{- if .Values.redis.sidecar.enabled }}
         - name: redis
           image: {{ .Values.redis.image }}
           ports:
@@ -151,6 +157,7 @@ spec:
                 - ALL
           resources:
             {{- toYaml .Values.redis.resources | nindent 12 }}
+        {{- end }}
 
       volumes:
         - name: data

@@ -58,6 +58,13 @@ class TestUpdate:
         store.update("dxy", "2026-01-05", 102.34)
         assert "dxy" in store.series_names()
 
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_update_rejects_non_finite_values(self, value):
+        store = _make_store()
+        with pytest.raises(ValueError, match="must be finite"):
+            store.update("dxy", "2026-01-05", value)
+        assert "dxy" not in store.series_names()
+
     def test_update_upserts_value(self):
         store = _make_store()
         store.update("dxy", "2026-01-05", 102.34)

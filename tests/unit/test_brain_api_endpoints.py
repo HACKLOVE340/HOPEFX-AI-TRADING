@@ -17,6 +17,7 @@ Covers:
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
 
@@ -40,7 +41,7 @@ def db_store() -> dict[str, Any]:
 
 
 @pytest.fixture()
-def client(db_store: dict[str, Any]) -> TestClient:
+def client(db_store: dict[str, Any]) -> Generator[TestClient, None, None]:
     app = FastAPI()
     _user = TokenPayload(sub="brain-test-user", role="admin")
     app.dependency_overrides[require_role("trader")] = lambda: _user

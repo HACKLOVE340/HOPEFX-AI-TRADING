@@ -84,17 +84,10 @@ const FALLBACK_PLANS: Plan[] = [
   { id: 'elite',        name: 'Elite',        price_usd: 10000, features: ['Everything in Enterprise', 'Dedicated support'] },
 ];
 
-/**
- * `color` is the BRAND MARK — a border, a fill, a bar. `ink` is what paints a
- * GLYPH. They are not the same value: #f7931a measures 1.92:1 as text on the
- * light card (F-122), and a brand colour is not allowed to be illegible just
- * because it is authentic. The ink token keeps the hue and moves the
- * lightness per theme/scope.
- */
-const CRYPTO_META: Record<CryptoOption, { name: string; color: string; ink: string; icon: React.ReactNode; networks?: USDTNetwork[] }> = {
-  BTC:  { name: 'Bitcoin',  color: '#f7931a', ink: 'var(--coin-btc)',  icon: '₿' },
-  ETH:  { name: 'Ethereum', color: '#627eea', ink: 'var(--coin-eth)',  icon: 'Ξ' },
-  USDT: { name: 'Tether',   color: 'var(--coin-usdt)', ink: 'var(--coin-usdt)', icon: '₮', networks: ['TRC20', 'ERC20', 'BEP20'] },
+const CRYPTO_META: Record<CryptoOption, { name: string; color: string; icon: React.ReactNode; networks?: USDTNetwork[] }> = {
+  BTC:  { name: 'Bitcoin',  color: '#f7931a', icon: '₿' },
+  ETH:  { name: 'Ethereum', color: '#627eea', icon: 'Ξ' },
+  USDT: { name: 'Tether',   color: '#26a17b', icon: '₮', networks: ['TRC20', 'ERC20', 'BEP20'] },
 };
 
 /** Status-poll cadence. Exported so a test advances real time by the real
@@ -163,7 +156,7 @@ function parseRates(data: unknown): Record<CryptoOption, number> {
 const PlanCard: React.FC<{ plan: Plan; selected: boolean; onSelect: () => void }> = ({
   plan, selected, onSelect,
 }) => {
-  const accent = PLAN_COLORS[plan.id as keyof typeof PLAN_COLORS] ?? 'var(--text-faint)';
+  const accent = PLAN_COLORS[plan.id as keyof typeof PLAN_COLORS] ?? '#475569';
   return (
     <div onClick={onSelect} style={{
       background: selected ? 'var(--accent-soft)' : 'var(--raised)',
@@ -172,10 +165,10 @@ const PlanCard: React.FC<{ plan: Plan; selected: boolean; onSelect: () => void }
       transition: 'border-color 0.15s, background 0.15s',
     }}>
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: accent,
-        textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>
+        textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-4)' }}>
         {plan.name}
       </div>
-      <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginBottom: 8 }}>
+      <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
         ${plan.price_usd.toLocaleString()}
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', fontWeight: 400 }}>/mo</span>
       </div>
@@ -183,7 +176,7 @@ const PlanCard: React.FC<{ plan: Plan; selected: boolean; onSelect: () => void }
         {plan.features.slice(0, 3).map(f => <li key={f}>{f}</li>)}
       </ul>
       {selected && (
-        <div style={{ marginTop: 8, fontSize: 'var(--fs-label)', fontWeight: 700, color: accent }}><Check size="1em" aria-hidden /> Selected</div>
+        <div style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-label)', fontWeight: 700, color: accent }}><Check size="1em" aria-hidden /> Selected</div>
       )}
     </div>
   );
@@ -195,12 +188,12 @@ const CryptoButton: React.FC<{ currency: CryptoOption; selected: boolean; onSele
   const meta = CRYPTO_META[currency];
   return (
     <button onClick={onSelect} style={{
-      display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px',
+      display: 'flex', alignItems: 'center', gap: 'var(--space-10)', padding: '12px 16px',
       border: '2px solid ' + (selected ? meta.color : 'var(--border-strong)'),
       background: selected ? meta.color + '18' : 'var(--raised)',
       borderRadius: 10, cursor: 'pointer', flex: 1, minWidth: 100,
     }}>
-      <span style={{ fontSize: 'var(--fs-head)', color: meta.ink }}>{meta.icon}</span>
+      <span style={{ fontSize: 'var(--fs-head)', color: meta.color }}>{meta.icon}</span>
       <div style={{ textAlign: 'left' }}>
         <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{meta.name}</div>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{currency}</div>
@@ -430,7 +423,7 @@ const CryptoCheckout: React.FC = () => {
           {plansLoading ? (
             <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading plans…</div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-12)' }}>
               {plans.map(p => (
                 <PlanCard key={p.id} plan={p} selected={selectedPlan.id === p.id}
                   onSelect={() => setSelectedPlan(p)} />
@@ -441,21 +434,21 @@ const CryptoCheckout: React.FC = () => {
 
         <section style={st.section}>
           <h2 style={st.sectionTitle}>2. Choose cryptocurrency</h2>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
             {(Object.keys(CRYPTO_META) as CryptoOption[]).map(c => (
               <CryptoButton key={c} currency={c} selected={selectedCrypto === c}
                 onSelect={() => setSelectedCrypto(c)} />
             ))}
           </div>
           {selectedCrypto === 'USDT' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginTop: 'var(--space-12)', flexWrap: 'wrap' }}>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Network:</span>
               {(['TRC20', 'ERC20', 'BEP20'] as USDTNetwork[]).map(n => (
                 <button key={n} onClick={() => setUsdtNetwork(n)} style={{
                   padding: '5px 14px', borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer',
-                  background: usdtNetwork === n ? 'color-mix(in srgb, var(--coin-usdt) 13%, var(--surface))' : 'transparent',
-                  border: '1px solid ' + (usdtNetwork === n ? 'var(--coin-usdt)' : 'var(--border-strong)'),
-                  color: usdtNetwork === n ? 'var(--coin-usdt)' : 'var(--text-dim)',
+                  background: usdtNetwork === n ? '#26a17b22' : 'transparent',
+                  border: '1px solid ' + (usdtNetwork === n ? '#26a17b' : 'var(--border-strong)'),
+                  color: usdtNetwork === n ? '#26a17b' : 'var(--text-dim)',
                 }}>{n}</button>
               ))}
             </div>
@@ -464,8 +457,8 @@ const CryptoCheckout: React.FC = () => {
 
         {flwEnabled && (
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
-            padding: '20px 24px', marginBottom: 20 }}>
-            <div style={{ fontWeight: 600, color: 'var(--text-strong)', marginBottom: 6 }}>Pay with Flutterwave</div>
+            padding: '20px 24px', marginBottom: 'var(--space-20)' }}>
+            <div style={{ fontWeight: 600, color: 'var(--text-strong)', marginBottom: 'var(--space-6)' }}>Pay with Flutterwave</div>
             <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 12px' }}>
               Recommended for West &amp; Central Africa — card, bank transfer, mobile money.
             </p>
@@ -479,7 +472,7 @@ const CryptoCheckout: React.FC = () => {
 
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
           padding: '16px 20px', display: 'flex', alignItems: 'center',
-          justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-12)' }}>
           <div>
             <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{selectedPlan.name}</span>
             <span style={{ color: 'var(--text-muted)' }}> — ${selectedPlan.price_usd.toLocaleString()}/mo</span>
@@ -496,11 +489,11 @@ const CryptoCheckout: React.FC = () => {
           </button>
         </div>
 
-        <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
+        <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-24)' }} links={[
           { label: 'Wallet', icon: CreditCard,       href: '/wallet',   color: 'var(--focus)' },
           { label: 'Pricing', icon: Gem,      href: '/pricing',  color: 'var(--ai-model)' },
-          { label: 'Settings', icon: Settings,    href: '/settings', color: 'var(--gain)' },
-          { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: 'var(--warn)' },
+          { label: 'Settings', icon: Settings,    href: '/settings', color: '#34d399' },
+          { label: 'Dashboard', icon: BarChart3,   href: '/dashboard',color: '#fbbf24' },
         ]}/>
       </PageShell>
     );
@@ -514,8 +507,8 @@ const CryptoCheckout: React.FC = () => {
       >
 
         <div style={st.card}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-            <span style={{ color: meta.ink, fontSize: 'var(--fs-display-sm)' }}>{meta.icon}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-16)', marginBottom: 'var(--space-20)' }}>
+            <span style={{ color: meta.color, fontSize: 'var(--fs-display-sm)' }}>{meta.icon}</span>
             <div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Send exactly</div>
               <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)' }}>
@@ -538,7 +531,7 @@ const CryptoCheckout: React.FC = () => {
               fallback={
                 <div style={{ width: 180, height: 180, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                   borderRadius: 8, display: 'flex', flexDirection: 'column', alignItems: 'center',
-                  justifyContent: 'center', gap: 8 }}>
+                  justifyContent: 'center', gap: 'var(--space-8)' }}>
                   <span style={{ fontSize: 32 }}><Camera size="1em" aria-hidden /></span>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textAlign: 'center', padding: '0 12px' }}>
                     QR unavailable — copy address below
@@ -550,9 +543,9 @@ const CryptoCheckout: React.FC = () => {
 
           {/* Address */}
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
-            padding: '12px 14px', marginBottom: 14 }}>
-            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 6 }}>Deposit address</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            padding: '12px 14px', marginBottom: 'var(--space-14)' }}>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 'var(--space-6)' }}>Deposit address</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
               <code style={{ flex: 1, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', wordBreak: 'break-all',
                 lineHeight: 1.5 }}>{depositInfo.address}</code>
               <button onClick={copyAddress} style={{ ...st.copyBtn, flexShrink: 0 }}>
@@ -561,15 +554,15 @@ const CryptoCheckout: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
-            padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--warn)', marginBottom: 14 }}>
+          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+            padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--warn)', marginBottom: 'var(--space-14)' }}>
             <AlertTriangle size="1em" aria-hidden /> Send only <strong>{selectedCrypto}</strong> on the{' '}
             <strong>{depositInfo.network.toUpperCase()}</strong> network.
             Sending a different asset will result in permanent loss.
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--fs-body)',
-            color: 'var(--text-muted)', marginBottom: 20 }}>
+            color: 'var(--text-muted)', marginBottom: 'var(--space-20)' }}>
             <span>Confirmations required: <strong style={{ color: 'var(--text-strong)' }}>{depositInfo.confirmations_required}</strong></span>
             <span>Expires in: <ExpiryCountdown expiresAt={depositInfo.expires_at} /></span>
           </div>
@@ -597,20 +590,20 @@ const CryptoCheckout: React.FC = () => {
           className="mb-4"
         />
         <div style={{ ...st.card, textAlign: 'center', padding: '40px 32px' }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}><Hourglass size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 8 }}>
+          <div style={{ fontSize: 48, marginBottom: 'var(--space-16)' }}><Hourglass size="1em" aria-hidden /></div>
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 600, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
             Waiting for blockchain confirmations
           </div>
-          <div style={{ color: 'var(--text-muted)', marginBottom: 24 }}>
+          <div style={{ color: 'var(--text-muted)', marginBottom: 'var(--space-24)' }}>
             {confirmed} / {required} confirmations
             {paymentStatus?.tx_hash && (
-              <div style={{ fontSize: 'var(--fs-body)', marginTop: 6, wordBreak: 'break-all' }}>
+              <div style={{ fontSize: 'var(--fs-body)', marginTop: 'var(--space-6)', wordBreak: 'break-all' }}>
                 TX: {paymentStatus.tx_hash}
               </div>
             )}
           </div>
           <div style={{ width: '100%', height: 8, background: 'var(--raised)', borderRadius: 4,
-            overflow: 'hidden', marginBottom: 16 }}>
+            overflow: 'hidden', marginBottom: 'var(--space-16)' }}>
             <div style={{ height: '100%', borderRadius: 4, background: meta.color,
               width: pct + '%', transition: 'width 0.5s ease' }} />
           </div>
@@ -635,14 +628,14 @@ const CryptoCheckout: React.FC = () => {
       >
 
         <div style={{ ...st.card, textAlign: 'center', padding: '48px 32px' }}>
-          <div style={{ fontSize: 56, marginBottom: 16 }}><CheckCircle2 size="1em" aria-hidden /></div>
-          <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+          <div style={{ fontSize: 56, marginBottom: 'var(--space-16)' }}><CheckCircle2 size="1em" aria-hidden /></div>
+          <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
             Payment confirmed!
           </h2>
-          <p style={{ color: 'var(--text-dim)', marginBottom: 28 }}>
+          <p style={{ color: 'var(--text-dim)', marginBottom: 'var(--space-28)' }}>
             Your <strong style={{ color: 'var(--text-strong)' }}>{selectedPlan.name}</strong> subscription is now active.
           </p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-12)', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link to="/dashboard" style={{ ...st.proceedBtn, textDecoration: 'none', display: 'inline-block' }}>
               Go to Dashboard →
             </Link>
@@ -672,11 +665,11 @@ const CryptoCheckout: React.FC = () => {
       <div style={{ ...st.card, textAlign: 'center', padding: '40px 32px' }}>
         {addressError ? (
           <>
-            <div style={{ fontSize: 32, marginBottom: 12 }}><AlertTriangle size="1em" aria-hidden /></div>
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--loss)', marginBottom: 8 }}>
+            <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><AlertTriangle size="1em" aria-hidden /></div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--loss)', marginBottom: 'var(--space-8)' }}>
               Failed to generate deposit address
             </div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 20 }}>{addressError}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-20)' }}>{addressError}</div>
             <button
               onClick={() => { setAddressError(null); setStep('select'); }}
               style={st.backBtn}
@@ -707,10 +700,10 @@ const CryptoCheckout: React.FC = () => {
 
 const st: Record<string, React.CSSProperties> = {
   page:       { maxWidth: 800, margin: '0 auto', padding: '24px 16px', color: 'var(--text-strong)' },
-  section:    { marginBottom: 28 },
+  section:    { marginBottom: 'var(--space-28)' },
   sectionTitle: { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: '0 0 12px' },
-  card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 16 },
-  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
+  card:       { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)', marginBottom: 'var(--space-16)' },
+  proceedBtn: { padding: '12px 24px', background: 'var(--link)', color: '#fff', border: 'none',
     borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' },
   backBtn:    { background: 'none', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '6px 14px', cursor: 'pointer' },
@@ -718,10 +711,10 @@ const st: Record<string, React.CSSProperties> = {
     color: 'var(--text)', fontSize: 'var(--fs-body)', padding: '5px 12px', cursor: 'pointer' },
   headerLink: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none',
     padding: '6px 14px', border: '1px solid var(--border-strong)', borderRadius: 6 },
-  warnBox:    { background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
-    padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 16 },
-  errorBox:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
-    padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  warnBox:    { background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+    padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)' },
+  errorBox:   { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+    padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)' },
 };
 
 export default CryptoCheckout;

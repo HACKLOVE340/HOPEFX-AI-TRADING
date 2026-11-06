@@ -28,29 +28,32 @@ Design
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import mmap
 import os
 import struct
 import threading
+import time
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, BinaryIO, ClassVar, Protocol, cast
+
+from redis_url import inject_redis_password, redis_url_with_password
 
 UTC = timezone.utc
-from pathlib import Path
-from typing import Any
 
+aioredis: Any = None
+_redis_exc: Any = None
 try:
-    import redis.asyncio as aioredis  # redis-py >= 4.2  # pylint: disable=no-name-in-module
-    import redis.exceptions as _redis_exc
-
+    aioredis = importlib.import_module("redis.asyncio")  # redis-py >= 4.2
+    _redis_exc = importlib.import_module("redis.exceptions")
     _REDIS_ASYNCIO_AVAILABLE = True
 except (ImportError, AttributeError):
-    aioredis = None  # type: ignore[assignment]
-    _redis_exc = None  # type: ignore[assignment]
     _REDIS_ASYNCIO_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
@@ -103,6 +106,10 @@ ALL_CHANNELS = (
 # ── retry / back-off config ───────────────────────────────────────────────────
 MAX_RETRIES: int = 5
 BASE_BACKOFF_S: float = 0.25  # first retry after 250 ms
+# While degraded, the bus re-attempts Redis at most this often. Before this, a single
+# failed startup ping left publish() and subscribe() on the in-process fallback for the
+# life of the process, even after Redis came back.
+RECOVER_INTERVAL_S: float = 5.0
 MAX_BACKOFF_S: float = 30.0  # cap at 30 s
 
 
@@ -121,7 +128,7 @@ class DomainEvent:
     payload: bytes
     priority: int = 5
 
-    _TYPE_CODES: dict[str, int] = None  # populated lazily
+    _TYPE_CODES: ClassVar[dict[str, int] | None] = None
 
     @classmethod
     def _codes(cls) -> dict[str, int]:
@@ -147,13 +154,19 @@ class DomainEvent:
         return cls._TYPE_CODES
 
     @classmethod
-    def create(cls, event_type: str, source: str, data: dict, priority: int = 5) -> DomainEvent:
+    def create(
+        cls,
+        event_type: str,
+        source: str,
+        data: dict[str, Any],
+        priority: int = 5,
+    ) -> DomainEvent:
         try:
-            import lz4.frame
-            import msgpack
+            lz4_frame = importlib.import_module("lz4.frame")
+            msgpack = importlib.import_module("msgpack")
 
             packed = msgpack.packb(data, use_bin_type=True)
-            payload = lz4.frame.compress(packed)
+            payload = lz4_frame.compress(packed)
         except ImportError:
             payload = json.dumps(data).encode()
         return cls(
@@ -164,14 +177,17 @@ class DomainEvent:
             priority=priority,
         )
 
-    def decode(self) -> dict:
+    def decode(self) -> dict[str, Any]:
         try:
-            import lz4.frame
-            import msgpack
+            lz4_frame = importlib.import_module("lz4.frame")
+            msgpack = importlib.import_module("msgpack")
 
-            return msgpack.unpackb(lz4.frame.decompress(self.payload), raw=False)
+            decoded: Any = msgpack.unpackb(lz4_frame.decompress(self.payload), raw=False)
         except Exception:
-            return json.loads(self.payload.decode())
+            decoded = json.loads(self.payload.decode())
+        if isinstance(decoded, dict):
+            return decoded
+        raise ValueError("Decoded event payload must be a dictionary")
 
 
 class MemoryMappedEventStore:
@@ -180,12 +196,12 @@ class MemoryMappedEventStore:
     def __init__(self, base_path: str = "data/events/", max_file_size: int = 1_073_741_824) -> None:
         self.base_path = base_path
         self.max_file_size = max_file_size
-        self.current_file = None
-        self.current_mmap = None
+        self.current_file: BinaryIO | None = None
+        self.current_mmap: mmap.mmap | None = None
         self.current_offset = 0
         self.file_counter = 0
         self._lock = threading.RLock()
-        self._index: dict[str, list] = defaultdict(list)
+        self._index: dict[str, list[tuple[int, int]]] = defaultdict(list)
         self._sequence = 0
         Path(base_path).mkdir(parents=True, exist_ok=True)
         self._rotate_file()
@@ -194,13 +210,15 @@ class MemoryMappedEventStore:
         if self.current_mmap:
             self.current_mmap.flush()
             self.current_mmap.close()
-            self.current_file.close()
+            if self.current_file is not None:
+                self.current_file.close()
         filename = f"{self.base_path}events_{self.file_counter:06d}.bin"
         self.file_counter += 1
         with Path(filename).open("wb") as f:
             f.write(b"\x00" * self.max_file_size)
-        self.current_file = Path(filename).open("r+b")  # noqa: SIM115 — kept open for mmap lifetime
-        self.current_mmap = mmap.mmap(self.current_file.fileno(), self.max_file_size)
+        current_file = Path(filename).open("r+b")  # noqa: SIM115 — kept open for mmap lifetime
+        self.current_file = current_file
+        self.current_mmap = mmap.mmap(current_file.fileno(), self.max_file_size)
         self.current_offset = 0
 
     def append(self, event: DomainEvent) -> int:
@@ -213,7 +231,10 @@ class MemoryMappedEventStore:
             record = header + event.payload
             if self.current_offset + len(record) > self.max_file_size:
                 self._rotate_file()
-            self.current_mmap[self.current_offset : self.current_offset + len(record)] = record
+            current_mmap = self.current_mmap
+            if current_mmap is None:
+                raise RuntimeError("Event store mmap is not open")
+            current_mmap[self.current_offset : self.current_offset + len(record)] = record
             self.current_offset += len(record)
             self._index[event.source].append((self.file_counter - 1, self.current_offset - len(record)))
             return self._sequence
@@ -223,8 +244,8 @@ class MemoryMappedEventStore:
         source: str | None = None,
         event_type: int | None = None,
         limit: int = 1000,
-    ) -> list:
-        results = []
+    ) -> list[DomainEvent]:
+        results: list[DomainEvent] = []
         sources = [source] if source else list(self._index.keys())
         for src in sources:
             for file_num, offset in self._index[src][-limit:]:
@@ -258,6 +279,13 @@ class MemoryMappedEventStore:
 _LOCAL_QUEUE_MAXSIZE: int = int(os.environ.get("EVENT_BUS_LOCAL_QUEUE_MAXSIZE", "10000"))
 
 # Prometheus counter for fallback queue drops (optional — degrades gracefully)
+class _CounterLike(Protocol):
+    def labels(self, **labels: str) -> _CounterLike: ...
+
+    def inc(self, amount: float = 1) -> None: ...
+
+
+_EVENT_BUS_QUEUE_DROPS: _CounterLike
 try:
     from prometheus_client import Counter as _PCounter
 
@@ -268,14 +296,14 @@ try:
     )
 except Exception:  # pragma: no cover
 
-    class _NoopCounter:  # type: ignore[no-redef]
-        def labels(self, **_kw):
+    class _NoopCounter:
+        def labels(self, **_kw: Any) -> _NoopCounter:
             return self
 
         def inc(self, _n: float = 1) -> None:
             pass
 
-    _EVENT_BUS_QUEUE_DROPS = _NoopCounter()  # type: ignore[assignment]
+    _EVENT_BUS_QUEUE_DROPS = _NoopCounter()
 
 
 class _LocalBus:
@@ -289,15 +317,15 @@ class _LocalBus:
     def __init__(self) -> None:
         # Pre-populate all known channels so callers can subscribe before
         # the first publish without triggering a KeyError.
-        self._handlers: dict[str, list[Callable]] = {ch: [] for ch in ALL_CHANNELS}
+        self._handlers: dict[str, list[Callable[[dict[str, Any]], Any]]] = {ch: [] for ch in ALL_CHANNELS}
 
-    def subscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def subscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Register a handler for a channel. Idempotent — duplicate handlers are not added."""
         handlers = self._handlers.setdefault(channel, [])
         if handler not in handlers:
             handlers.append(handler)
 
-    def unsubscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def unsubscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Remove a previously registered handler. No-op if handler is not registered."""
         import contextlib
 
@@ -308,7 +336,7 @@ class _LocalBus:
         """Remove all handlers for a channel (e.g. on reconnect to avoid duplicates)."""
         self._handlers[channel] = []
 
-    async def publish_local(self, channel: str, message: dict) -> None:
+    async def publish_local(self, channel: str, message: dict[str, Any]) -> None:
         """
         Dispatch *message* to every handler registered on *channel*.
 
@@ -343,7 +371,7 @@ _local_bus = _LocalBus()
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _make_redis() -> aioredis.Redis:
+def _make_redis() -> Any:
     """
     Create a Redis client — Sentinel-aware.
 
@@ -367,7 +395,8 @@ def _make_redis() -> aioredis.Redis:
                 else:
                     hosts.append((entry, 26379))
 
-            sentinel = _Sentinel(
+            sentinel_factory = cast(Any, _Sentinel)
+            sentinel = sentinel_factory(
                 hosts,
                 sentinel_kwargs={"password": password, "socket_timeout": 0.5},
                 password=password,
@@ -389,21 +418,19 @@ def _make_redis() -> aioredis.Redis:
     # overwriting credentials that were intentionally embedded in REDIS_URL.
     # Shared helper: the inline version raised ValueError on an empty or
     # schemeless REDIS_URL instead of degrading.
-    from cache.redis_client import inject_redis_password
-
     url = inject_redis_password(url, password)
 
     # socket_timeout=None: pub/sub connections must not time out on idle channels.
     # socket_connect_timeout=5: fail fast if Redis is unreachable at connect time.
     return aioredis.from_url(
-        url,
+        redis_url_with_password(url),
         decode_responses=True,
         socket_connect_timeout=0.5,
         socket_timeout=None,
     )
 
 
-def _make_redis_pubsub() -> aioredis.Redis:
+def _make_redis_pubsub() -> Any:
     """Create a dedicated Redis client for pub/sub subscriptions.
 
     Identical to _make_redis() — kept as a separate factory so callers can
@@ -557,6 +584,7 @@ class EventBus:
     def __init__(self) -> None:
         self._redis: aioredis.Redis | None = None
         self._degraded: bool = False
+        self._next_recover_at: float = 0.0
         self._metrics: dict[str, int] = {
             "published": 0,
             "delivered": 0,
@@ -593,6 +621,34 @@ class EventBus:
                     exc,
                 )
             self._degraded = True
+            self._next_recover_at = time.monotonic() + RECOVER_INTERVAL_S
+            self._ensure_recovery_task()
+
+    def _ensure_recovery_task(self) -> None:
+        """Start a background task that retries Redis while the bus is degraded.
+
+        Recovery on demand (publish and the degraded subscribe loop) only runs when
+        traffic arrives. A quiet process, for example one whose price feeds are down,
+        would otherwise stay on the in-process fallback indefinitely. This task
+        retries every RECOVER_INTERVAL_S and exits as soon as the bus is connected.
+        """
+        task = getattr(self, "_recovery_task", None)
+        if task is not None and not task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # no running loop: publish/subscribe still recover on demand
+        self._recovery_task = loop.create_task(self._recovery_loop())
+
+    async def _recovery_loop(self) -> None:
+        while self._degraded:
+            await asyncio.sleep(RECOVER_INTERVAL_S)
+            if not self._degraded:
+                break
+            self._next_recover_at = 0.0  # this attempt is due now
+            await self._maybe_recover()
+        logger.debug("EventBus recovery task finished (degraded=%s)", self._degraded)
 
     async def close(self) -> None:
         """Close Redis connection gracefully."""
@@ -602,7 +658,7 @@ class EventBus:
 
     # ── publish ───────────────────────────────────────────────────────────────
 
-    async def publish(self, channel: str, message: dict) -> None:
+    async def publish(self, channel: str, message: dict[str, Any]) -> None:
         """
         Publish a dict to a Redis channel.
 
@@ -634,6 +690,8 @@ class EventBus:
         # straight to the local fallback.  This prevents the log from being
         # flooded with "attempt N/5 failed" lines when Redis is persistently
         # unavailable — the degraded state is already logged at connect time.
+        if self._degraded:
+            await self._maybe_recover()
         if self._degraded or self._redis is None:
             self._metrics["published"] += 1  # counts as delivered via local bus
             logger.debug("EventBus: Redis degraded — routing %s to local fallback.", channel)
@@ -676,7 +734,27 @@ class EventBus:
 
     # ── subscribe ─────────────────────────────────────────────────────────────
 
-    async def subscribe(self, *channels: str) -> AsyncIterator[dict]:
+    async def _maybe_recover(self) -> bool:
+        """Re-attempt the Redis connection if degraded, at most every RECOVER_INTERVAL_S.
+
+        Returns True when the bus is connected (not degraded) after the attempt.
+        """
+        if not self._degraded:
+            return True
+        now = time.monotonic()
+        # getattr: some tests build a bus with __new__, which skips __init__.
+        if now < getattr(self, "_next_recover_at", 0.0):
+            return False
+        self._next_recover_at = now + RECOVER_INTERVAL_S
+        try:
+            await asyncio.wait_for(self.connect(), timeout=RECOVER_INTERVAL_S)
+        except TimeoutError:
+            self._degraded = True
+        if not self._degraded:
+            logger.info("EventBus: Redis recovered — publish and subscribe use Redis again.")
+        return not self._degraded
+
+    async def subscribe(self, *channels: str) -> AsyncGenerator[dict[str, Any], None]:
         """
         Async generator yielding decoded dicts from the given channels.
 
@@ -687,9 +765,9 @@ class EventBus:
             # Local fallback: feed a bounded queue from _local_bus handlers.
             # _LOCAL_QUEUE_MAXSIZE is a module-level constant (default 10 000)
             # so it is evaluated once at import time, not on every subscribe().
-            queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=_LOCAL_QUEUE_MAXSIZE)
+            queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=_LOCAL_QUEUE_MAXSIZE)
 
-            async def _enqueue(msg: dict) -> None:
+            async def _enqueue(msg: dict[str, Any]) -> None:
                 try:
                     queue.put_nowait(msg)
                 except asyncio.QueueFull:
@@ -712,9 +790,15 @@ class EventBus:
             for ch in channels:
                 _local_bus.subscribe_local(ch, _enqueue)
 
+            recovered = False
             try:
-                while True:
-                    msg = await queue.get()
+                while not recovered:
+                    try:
+                        msg = await asyncio.wait_for(queue.get(), timeout=RECOVER_INTERVAL_S)
+                    except TimeoutError:
+                        # Quiet period: use it to check whether Redis is back.
+                        recovered = await self._maybe_recover()
+                        continue
                     self._metrics["delivered"] += 1
                     yield msg
             finally:
@@ -723,7 +807,7 @@ class EventBus:
                 # growth and the associated memory leak.
                 for ch in channels:
                     _local_bus.unsubscribe_local(ch, _enqueue)
-            return  # unreachable; satisfies type checker
+            # Redis is back: fall through to the Redis subscription below.
 
         # Redis path with auto-reconnect. It is its own generator so that its
         # final release is bounded and runs on every exit (see the method).
@@ -930,11 +1014,11 @@ class EventBus:
 
     # ── local subscription (in-process handlers) ──────────────────────────────
 
-    def subscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def subscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Register a handler for local fallback delivery on a channel."""
         _local_bus.subscribe_local(channel, handler)
 
-    def unsubscribe_local(self, channel: str, handler: Callable[[dict], Any]) -> None:
+    def unsubscribe_local(self, channel: str, handler: Callable[[dict[str, Any]], Any]) -> None:
         """Remove a previously registered local handler. No-op if not registered."""
         _local_bus.unsubscribe_local(channel, handler)
 
@@ -942,15 +1026,15 @@ class EventBus:
         """Remove all local handlers for a channel (use on reconnect to prevent duplicates)."""
         _local_bus.clear_channel(channel)
 
-    async def publish_local(self, channel: str, message: dict) -> None:
+    async def publish_local(self, channel: str, message: dict[str, Any]) -> None:
         """Publish directly to in-process handlers without Redis transport."""
         await _local_bus.publish_local(channel, message)
 
     async def dispatch_to_handlers(
         self,
         channel: str,
-        message: dict,
-        handlers: list[Callable[[dict], Any]],
+        message: dict[str, Any],
+        handlers: list[Callable[[dict[str, Any]], Any]],
     ) -> None:
         """
         Fan out *message* to every handler in *handlers* with per-handler isolation.
@@ -987,7 +1071,7 @@ class EventBus:
     async def run_subscriber(
         self,
         channel: str,
-        handler: Callable[[dict], Any],
+        handler: Callable[[dict[str, Any]], Any],
         *extra_channels: str,
     ) -> None:
         """
@@ -1019,19 +1103,19 @@ class EventBus:
 
     # ── convenience publishers ────────────────────────────────────────────────
 
-    async def publish_tick(self, data: dict) -> None:
+    async def publish_tick(self, data: dict[str, Any]) -> None:
         await self.publish(CH_TICK, {"type": "tick", **data})
 
-    async def publish_signal(self, data: dict) -> None:
+    async def publish_signal(self, data: dict[str, Any]) -> None:
         await self.publish(CH_SIGNAL, {"type": "signal", **data})
 
-    async def publish_order(self, data: dict) -> None:
+    async def publish_order(self, data: dict[str, Any]) -> None:
         await self.publish(CH_ORDER, {"type": "order", **data})
 
-    async def publish_breach(self, data: dict) -> None:
+    async def publish_breach(self, data: dict[str, Any]) -> None:
         await self.publish(CH_BREACH, {"type": "breach", **data})
 
-    def metrics(self) -> dict:
+    def metrics(self) -> dict[str, int | bool]:
         return {**self._metrics, "degraded": self._degraded}
 
 
@@ -1042,7 +1126,7 @@ class EventBus:
 bus: EventBus = EventBus()
 
 
-async def publish(channel: str, message: dict) -> None:
+async def publish(channel: str, message: dict[str, Any]) -> None:
     """Module-level convenience wrapper — delegates to the global bus singleton.
 
     Allows callers to write::

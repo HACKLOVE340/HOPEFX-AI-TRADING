@@ -42,7 +42,7 @@ const TrialBanner: React.FC = () => {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 12,
+      gap: 'var(--space-12)',
       fontSize: 'var(--fs-body)',
       color: urgency ? 'var(--loss)' : 'var(--focus)',
     }}>
@@ -58,7 +58,7 @@ const TrialBanner: React.FC = () => {
         {' — '}
         Upgrade to keep access to journal, performance analytics, alerts, and more.
       </span>
-      <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', flexShrink: 0 }}>
         <button
           onClick={() => navigate('/pricing')}
           style={{

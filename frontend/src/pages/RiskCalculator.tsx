@@ -400,10 +400,10 @@ const RiskCalculator: React.FC = () => {
   };
 
   const rrColor =
-    !result          ? 'var(--text-muted)' :
-    result.rrRatio >= 2 ? 'var(--gain)' :
-    result.rrRatio >= 1 ? 'var(--warn)' :
-    'var(--loss)';
+    !result          ? '#64748b' :
+    result.rrRatio >= 2 ? '#4ade80' :
+    result.rrRatio >= 1 ? '#facc15' :
+    '#f87171';
 
   return (
     <PageShell width="wide"
@@ -416,26 +416,26 @@ const RiskCalculator: React.FC = () => {
           { label: 'Risk Calculator' },
         ]}
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             {/* Live price indicator. The green dot must not appear while the
                 fetch is failing — the price feeding position sizing would then
                 look current when it is not (F1-01). */}
             {livePrice && !freshness.failed && (
-              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6 }}>
+              <div style={{ fontSize: 'var(--fs-label)', color: livePriceAge < 10 ? 'var(--gain)' : 'var(--warn)', fontFamily: 'monospace', padding: '4px 10px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6 }}>
                 ● {state.symbol} {livePrice.toFixed(livePrice < 10 ? 5 : 2)} <span style={{ color: 'var(--text-faint)' }}>{livePriceAge}s</span>
               </div>
             )}
             <button onClick={() => setShowHistory(h => !h)}
-              style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.12)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 12px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               <ClipboardList size="1em" aria-hidden /> History {history.length > 0 ? `(${history.length})` : ''}
             </button>
-            <Link to="/trade" style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/trade" style={{ padding: '6px 12px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Zap size="1em" aria-hidden /> Trade
             </Link>
-            <Link to="/journal" style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/journal" style={{ padding: '6px 12px', background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <NotebookPen size="1em" aria-hidden /> Journal
             </Link>
-            <Link to="/prop-firm" style={{ padding: '6px 12px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/prop-firm" style={{ padding: '6px 12px', background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Shield size="1em" aria-hidden /> Prop Firm
             </Link>
           </div>
@@ -448,9 +448,9 @@ const RiskCalculator: React.FC = () => {
           role="status"
           aria-live="polite"
           style={{
-            display: 'flex', alignItems: 'flex-start', gap: 8,
-            padding: '8px 12px', borderRadius: 6, marginBottom: 12,
-            background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)',
+            display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
+            padding: '8px 12px', borderRadius: 6, marginBottom: 'var(--space-12)',
+            background: 'rgba(255,184,0,0.1)', border: '1px solid rgba(255,184,0,0.3)',
             fontSize: 'var(--fs-body)', color: 'var(--warn)',
           }}
         >
@@ -572,15 +572,15 @@ const RiskCalculator: React.FC = () => {
                 }}
                 style={{
                   display: 'block', width: '100%', padding: '10px 0', borderRadius: 8,
-                  background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
+                  background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
                   color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none',
-                  textAlign: 'center', marginBottom: 10, boxSizing: 'border-box',
+                  textAlign: 'center', marginBottom: 'var(--space-10)', boxSizing: 'border-box',
                 }}
               >
                 <Zap size="1em" aria-hidden /> Apply to Trade — {state.symbol}
               </Link>
               {/* Save calculation */}
-              <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+              <div style={{ display: 'flex', gap: 'var(--space-6)', marginBottom: 'var(--space-16)' }}>
                 <input aria-label="Label (optional)"
                   value={calcLabel}
                   onChange={e => setCalcLabel(e.target.value)}
@@ -588,7 +588,7 @@ const RiskCalculator: React.FC = () => {
                   style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' }}
                 />
                 <button onClick={() => void handleSave()} disabled={saving}
-                  style={{ padding: '6px 14px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                  style={{ padding: '6px 14px', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                   {saving ? '…' : <><Save size="1em" aria-hidden /> Save</>}
                 </button>
                 {saveMsg && <span style={{ fontSize: 'var(--fs-label)', color: saveMsg.ok ? 'var(--gain)' : 'var(--loss)', alignSelf: 'center' }}>
@@ -611,8 +611,8 @@ const RiskCalculator: React.FC = () => {
 
       {/* ── Saved history panel ── */}
       {showHistory && (
-        <div style={{ marginTop: 24, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <div style={{ marginTop: 'var(--space-24)', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-20)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-14)' }}>
             <div style={s.cardTitle}>Saved Calculations</div>
             <button onClick={() => setShowHistory(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}><X size="1em" aria-hidden /></button>
           </div>
@@ -624,27 +624,27 @@ const RiskCalculator: React.FC = () => {
               compact
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
               {history.map(h => (
-                <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
+                <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>
+                    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-2)' }}>
                       {h.label || h.symbol} · 1:{Number.isFinite(h.rr_ratio) ? h.rr_ratio.toFixed(2) : '—'} R:R
                     </div>
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
                       Entry {h.entry_price} · SL {h.stop_loss} · TP {h.take_profit} · {h.lot_size.toFixed(4)} lots
                     </div>
-                    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2 }}>
+                    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>
                       {new Date(h.saved_at).toLocaleString()}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                     <button onClick={() => loadFromHistory(h)}
-                      style={{ padding: '4px 10px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                      style={{ padding: '4px 10px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                       Load
                     </button>
                     <button onClick={() => void handleDeleteHistory(h.id)}
-                      style={{ padding: '4px 10px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.1)', borderRadius: 5, color: 'var(--loss)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                      style={{ padding: '4px 10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 5, color: 'var(--loss)', fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                       <X size="1em" aria-hidden />
                     </button>
                   </div>
@@ -671,9 +671,9 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
   const pct = (v: number) => ((v - low) / range) * 100;
 
   const levels = [
-    { label: isLong ? 'Take Profit' : 'Stop Loss', price: tp,    color: isLong ? 'var(--gain)' : 'var(--loss)' },
+    { label: isLong ? 'Take Profit' : 'Stop Loss', price: tp,    color: isLong ? '#4ade80' : '#f87171' },
     { label: 'Entry',                               price: entry, color: 'var(--focus)' },
-    { label: isLong ? 'Stop Loss' : 'Take Profit', price: sl,    color: isLong ? 'var(--loss)' : 'var(--gain)' },
+    { label: isLong ? 'Stop Loss' : 'Take Profit', price: sl,    color: isLong ? '#f87171' : '#4ade80' },
   ].sort((a, b) => b.price - a.price);
 
   return (
@@ -684,7 +684,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
           ...s.vizZone,
           bottom: `${pct(Math.min(entry, tp))}%`,
           height: `${Math.abs(pct(tp) - pct(entry))}%`,
-          background: isLong ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
+          background: isLong ? 'rgba(74,222,128,0.15)' : 'rgba(248,113,113,0.15)',
           borderLeft: `3px solid ${isLong ? 'var(--gain)' : 'var(--loss)'}`,
         }} />
         {/* SL zone */}
@@ -692,7 +692,7 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
           ...s.vizZone,
           bottom: `${pct(Math.min(entry, sl))}%`,
           height: `${Math.abs(pct(sl) - pct(entry))}%`,
-          background: isLong ? 'color-mix(in srgb, var(--loss) 11%, var(--surface))' : 'color-mix(in srgb, var(--gain) 14%, var(--surface))',
+          background: isLong ? 'rgba(248,113,113,0.15)' : 'rgba(74,222,128,0.15)',
           borderLeft: `3px solid ${isLong ? 'var(--loss)' : 'var(--gain)'}`,
         }} />
         {/* Price lines */}
@@ -705,12 +705,12 @@ const TradeVisualizer: React.FC<{ entry: number; sl: number; tp: number }> = ({
       </div>
 
       {/* Cross-links */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid var(--border)', marginTop: 8 }}>
-        <Link to="/prop-firm" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Shield size="1em" aria-hidden /> Prop Firm</Link>
-        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><NotebookPen size="1em" aria-hidden /> Trade Journal</Link>
-        <Link to="/trade" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Zap size="1em" aria-hidden /> Trade</Link>
-        <Link to="/portfolio" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><Briefcase size="1em" aria-hidden /> Portfolio</Link>
-        <Link to="/performance" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}><BarChart3 size="1em" aria-hidden /> Performance</Link>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap', padding: '16px 0', borderTop: '1px solid var(--border)', marginTop: 'var(--space-8)' }}>
+        <Link to="/prop-firm" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><Shield size="1em" aria-hidden /> Prop Firm</Link>
+        <Link to="/journal" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><NotebookPen size="1em" aria-hidden /> Trade Journal</Link>
+        <Link to="/trade" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><Zap size="1em" aria-hidden /> Trade</Link>
+        <Link to="/portfolio" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><Briefcase size="1em" aria-hidden /> Portfolio</Link>
+        <Link to="/performance" style={{ padding: '5px 12px', background: 'transparent', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><BarChart3 size="1em" aria-hidden /> Performance</Link>
       </div>
       <RelatedPages
         links={[
@@ -735,18 +735,18 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: "'Inter', system-ui, sans-serif",
     padding: '24px',
   },
-  header: { marginBottom: 32 },
+  header: { marginBottom: 'var(--space-32)' },
   title: { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0, color: 'var(--text-strong)' },
-  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 8 },
+  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-8)' },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-    gap: 24,
+    gap: 'var(--space-24)',
   },
   card: {
     background: 'var(--raised)',
     borderRadius: 12,
-    padding: 24,
+    padding: 'var(--space-24)',
     border: '1px solid var(--border-strong)',
   },
   cardTitle: {
@@ -755,9 +755,9 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-dim)',
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
-    marginBottom: 16,
+    marginBottom: 'var(--space-16)',
   },
-  label: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, marginTop: 12 },
+  label: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-6)', marginTop: 'var(--space-12)' },
   inputWrap: {
     display: 'flex',
     alignItems: 'center',
@@ -797,9 +797,9 @@ const s: Record<string, React.CSSProperties> = {
   },
   divider: { height: 1, background: 'var(--surface-hover)', margin: '20px 0' },
   rrDisplay: { textAlign: 'center', padding: '16px 0' },
-  rrLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 },
+  rrLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' },
   rrValue: { fontSize: 'var(--fs-display-lg)', fontWeight: 800, lineHeight: 1 },
-  rrSub: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 8 },
+  rrSub: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-8)' },
   resultRow: {
     display: 'flex',
     justifyContent: 'space-between',
@@ -807,7 +807,7 @@ const s: Record<string, React.CSSProperties> = {
     padding: '8px 0',
     borderBottom: '1px solid var(--border)',
   },
-  resultRowHighlight: { background: 'var(--raised)', borderRadius: 6, padding: '8px 12px', marginBottom: 4 },
+  resultRowHighlight: { background: 'var(--raised)', borderRadius: 6, padding: '8px 12px', marginBottom: 'var(--space-4)' },
   resultLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)' },
   resultValue: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 },
   placeholder: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: '32px 0' },
@@ -833,7 +833,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   vizLineLabel: { fontSize: 'var(--fs-label)', fontWeight: 600 },
   vizLinePrice: { fontSize: 'var(--fs-label)'},
-  tipList: { display: 'flex', flexDirection: 'column', gap: 8 },
+  tipList: { display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' },
   tip: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.5 },
 };
 

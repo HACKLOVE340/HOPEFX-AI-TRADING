@@ -106,7 +106,7 @@ export const Tag: React.FC<{ tone?: ValueTone; children: React.ReactNode; classN
 }) => (
   <span
     className={`inline-block rounded-pill border border-current px-s2 py-px font-mono text-micro
-                uppercase tracking-wider ${TONE[tone]} ${className}`}
+                uppercase tracking-wider bg-[linear-gradient(180deg,color-mix(in_srgb,var(--raised)_92%,transparent),var(--sunken))] shadow-[inset_0_1px_0_var(--card-edge)] ${TONE[tone]} ${className}`}
   >
     {children}
   </span>

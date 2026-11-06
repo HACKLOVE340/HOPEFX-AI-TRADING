@@ -227,9 +227,9 @@ def test_a_refused_prediction_degrades_the_signal_instead_of_crashing_it(monkeyp
         prob, version = se._compute_ml_probability(data, "XAUUSD", base_confidence=0.61)
 
     # Documented contract (core/signal_engine._compute_ml_probability): an
-    # unmeasured model score is neutral 0.5, never the strategy's base
+    # unmeasured model score is None (absent), never the strategy's base
     # confidence, so a refusal cannot masquerade as a model opinion.
-    assert prob == pytest.approx(0.5), "a refused prediction did not fall back to the neutral probability"
+    assert prob is None, "a refused prediction must be absent, not a neutral probability"
     assert version == "none", f"a refused prediction was reported as model {version!r}"
 
 

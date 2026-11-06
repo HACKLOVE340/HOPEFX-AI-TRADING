@@ -1,4 +1,5 @@
 """Regression coverage for durable AI/risk state added in the remediation."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock

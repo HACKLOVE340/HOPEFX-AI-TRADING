@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef, memo } from 'react'
 import { tokenColor } from '../../../lib/tokenColor';
+import { canvasPx } from '../utils/design-tokens';
 import {
   createChart,
   IChartApi,
@@ -40,17 +41,16 @@ const EquityStats = memo(() => {
   const _dds      = curve.map((p) => p.drawdown).filter((d) => Number.isFinite(d));
   const maxDD     = _dds.length ? Math.min(..._dds) : 0;
 
-  // CSS colours: resolve in the cascade, not through tokenColor().
-  const pnlColor = dailyPnl >= 0 ? 'var(--gain)' : 'var(--loss)';
-  const ddColor  = drawdown < -2 ? 'var(--loss)' : drawdown < -1 ? 'var(--warn)' : 'var(--text-muted)';
+  const pnlColor = dailyPnl >= 0 ? tokenColor('--bull') : tokenColor('--loss');
+  const ddColor  = drawdown < -2 ? tokenColor('--loss') : drawdown < -1 ? tokenColor('--warn') : tokenColor('--text-muted');
 
   return (
     <div style={s.statsRow}>
-      <StatCell label="EQUITY"    value={`$${equity.toLocaleString('en', { minimumFractionDigits: 2 })}`} color="var(--text)" />
+      <StatCell label="EQUITY"    value={`$${equity.toLocaleString('en', { minimumFractionDigits: 2 })}`} color="#f1f5f9" />
       <StatCell label="DAILY P&L" value={`${dailyPnl >= 0 ? '+' : ''}$${dailyPnl.toFixed(2)}`} color={pnlColor} />
       <StatCell label="DRAWDOWN"  value={`${drawdown.toFixed(2)}%`} color={ddColor} />
-      <StatCell label="MAX DD"    value={`${maxDD.toFixed(2)}%`}    color={maxDD < -3 ? 'var(--loss)' : 'var(--text-muted)'} />
-      <StatCell label="BALANCE"   value={`$${balance.toLocaleString('en', { minimumFractionDigits: 2 })}`} color={'var(--text-dim)'} />
+      <StatCell label="MAX DD"    value={`${maxDD.toFixed(2)}%`}    color={maxDD < -3 ? tokenColor('--loss') : tokenColor('--text-muted')} />
+      <StatCell label="BALANCE"   value={`$${balance.toLocaleString('en', { minimumFractionDigits: 2 })}`} color={tokenColor('--text-dim')} />
     </div>
   );
 });
@@ -85,7 +85,7 @@ const NuclearEquityPanel = memo(() => {
         background: { color: tokenColor('--sunken') },
         textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace',
-        fontSize: 10,
+        fontSize: canvasPx('var(--fs-micro)', 10.5),
       },
       grid: {
         vertLines: { color: tokenColor('--bg') },
@@ -242,31 +242,31 @@ export default NuclearEquityPanel;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     height: 200, display: 'flex', flexDirection: 'column',
-    background: 'var(--sunken)',
-    borderTop: '1px solid #1a2e4a',
+    background: tokenColor('--sunken'),
+    borderTop: '1px solid var(--border)',
     flexShrink: 0,
   },
   header: {
-    display: 'flex', alignItems: 'center', gap: 16,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-16)',
     padding: '6px 12px',
-    borderBottom: '1px solid #0a1628',
+    borderBottom: '1px solid var(--surface)',
     flexShrink: 0,
   },
   title: {
-    fontSize: 9, fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)',
+    fontSize: 'var(--fs-micro)', fontWeight: 800, letterSpacing: 2, color: tokenColor('--text-muted'),
     flexShrink: 0,
   },
   statsRow: {
-    display: 'flex', gap: 20, flex: 1,
+    display: 'flex', gap: 'var(--space-20)', flex: 1,
   },
   statCell: {
-    display: 'flex', flexDirection: 'column', gap: 1,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   statLabel: {
-    fontSize: 8, color: 'var(--text-muted)'  /* F-115: a border token used as ink measured 1.71:1 on --sunken */, letterSpacing: 1.5, fontWeight: 700,
+    fontSize: 'var(--fs-micro)', color: tokenColor('--border-strong'), letterSpacing: 1.5, fontWeight: 700,
   },
   statValue: {
-    fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
+    fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
   },
   canvas: {
     flex: 1, minHeight: 0,

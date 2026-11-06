@@ -41,7 +41,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         color: ls.color,
         display: 'flex',
         fontSize: 'var(--fs-body)',
-        gap: 8,
+        gap: 'var(--space-8)',
         padding: '10px 14px',
         ...style,
       }}
@@ -60,7 +60,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
             fontSize: 'var(--fs-body)',
             lineHeight: 1,
             opacity: 0.7,
-            padding: 2,
+            padding: 'var(--space-2)',
           }}
         >
           <X size="1em" aria-hidden />

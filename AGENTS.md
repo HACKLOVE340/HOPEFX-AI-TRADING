@@ -1,5 +1,8 @@
 # AGENTS.md — HOPEFX AI Trading
 
+> **Owner directives (2026-10-23).** Read `docs/ai/OWNER_DIRECTIVES.md` before any AI or design work. AI Core is the one AI surface, and the AI Hub is retired. Design references are in `docs/ai/research/DESIGN_REFERENCES_2026-10-23.md`. Use them, do not substitute defaults.
+
+
 Agent and AI-assistant guidance for this repository.
 
 ---
@@ -577,7 +580,7 @@ want to override. See `ARCHITECTURE.md` — WORDMAP.json section for details.
 
 ## Agent Skills
 
-**55 skills are installed** in `.claude/skills/`. CLAUDE.md carries the full
+**71 skills are installed** in `.claude/skills/`. CLAUDE.md carries the full
 list grouped by when to reach for each; `.claude/skills/README.md` carries the
 provenance, licences, and local patches. This section previously said "two
 skills are installed", naming only the two below — that was wrong in the way

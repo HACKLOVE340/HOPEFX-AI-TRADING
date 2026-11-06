@@ -129,12 +129,15 @@ def test_validation_returns_nothing_when_the_validator_is_unavailable(monkeypatc
     disabled all OHLCV validation while a dependency was missing. Bars that
     were never examined are now absent rather than acceptable.
     """
-    from data_layer import validation
+    import importlib
+
+    # The engine resolves validate_ohlcv through the public orchestrator seam.
+    seam = importlib.import_module("data_layer.orchestrator")
 
     def _boom(*a, **k):
         raise RuntimeError("validator down")
 
-    monkeypatch.setattr(validation, "validate_ohlcv", _boom)
+    monkeypatch.setattr(seam, "validate_ohlcv", _boom)
     bars = [OHLCV(timestamp=1, open=10, high=12, low=9, close=11, volume=5)]
     eng = _engine()
 

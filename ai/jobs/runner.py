@@ -43,6 +43,7 @@ half-converted in between.
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 import math
 import os
@@ -55,7 +56,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from ai.jobs.store import INTERRUPTED, JobRecord, JobStore, interrupted
+from ai.jobs.store import (
+    INTERRUPTED,
+    JobCancellationRequested,
+    JobOwnershipLost,
+    JobRecord,
+    JobStore,
+    interrupted,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +190,7 @@ class Job:
     #: status notes — appending every delta there would turn a status log into
     #: a transcript rendered as bullet points.
     partial: str = ""
+    owner_id: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         """What the screen renders. The prompt is included; the result is not
@@ -220,7 +229,7 @@ class JobRunner:
         # every job here dies with the process, and a runner that claimed
         # otherwise would promise something a restart disproves.
         self._store = store
-        self.require_durable = bool(require_durable)
+        self.require_durable = bool(require_durable or getattr(store, "shared", False))
         if self.require_durable and store is None:
             raise JobPersistenceUnavailable("durable job execution requires an installed job store.")
         self.durable = store is not None
@@ -258,6 +267,106 @@ class JobRunner:
 
         self._admission = AgeingPriorityQueue(max_queued=self.max_queued)
         self._running = 0
+        self._owner_id = uuid.uuid4().hex
+        self._owner_started = False
+        self._heartbeat: threading.Thread | None = None
+        self._heartbeat_stop = threading.Event()
+        self._closed = False
+        self._leased_store = store is not None and callable(getattr(store, "start_owner", None))
+
+    def _ensure_owner(self) -> None:
+        """Acquire a new identity only when no old nonterminal work remains."""
+        if self._closed:
+            raise RuntimeError("the job runner is shut down")
+        if not self._leased_store:
+            return
+        try:
+            if self._owner_started and not self._store.renew_owner(self._owner_id):
+                self._lose_ownership("the worker lease expired before admission")
+                self._owner_id = uuid.uuid4().hex
+                self._owner_started = False
+            if not self._owner_started:
+                if not self._store.start_owner(self._owner_id):
+                    raise JobPersistenceUnavailable("could not acquire the worker lease")
+                self._owner_started = True
+        except JobPersistenceUnavailable:
+            raise
+        except Exception as exc:
+            raise JobPersistenceUnavailable("shared worker liveness is unavailable") from exc
+
+    def _start_heartbeat(self) -> None:
+        # One maintenance thread per active runner, never one per job. Stop
+        # when idle; a subsequent submission restarts it under the same lock.
+        with self._lock:
+            if not self._leased_store or self._closed or self._heartbeat is not None:
+                return
+            self._heartbeat = threading.Thread(target=self._maintain_owner, name="hopefx-ai-owner", daemon=True)
+            self._heartbeat.start()
+
+    def _maintain_owner(self) -> None:
+        while not self._heartbeat_stop.wait(1.0):
+            with self._lock:
+                active = [job for job in self._jobs.values() if job.state not in TERMINAL_STATES]
+                if not active or self._closed:
+                    self._heartbeat = None
+                    return
+                try:
+                    if not self._store.renew_owner(self._owner_id):
+                        self._lose_ownership("the worker lease expired")
+                        self._heartbeat = None
+                        return
+                    for job in active:
+                        if self._store.cancel_requested(job.operator, job.id):
+                            self.cancel(job.id, operator=job.operator)
+                    self._reap()
+                except Exception:
+                    # Do not certify a stale owner or resurrect an expired
+                    # lease. Record publication rechecks the lease atomically.
+                    logger.exception("ai.jobs: shared owner maintenance is unavailable")
+
+    def _lose_ownership(self, reason: str) -> None:
+        for job in self._jobs.values():
+            if job.state in TERMINAL_STATES:
+                continue
+            self._admission.remove(job.id)
+            job.state = INTERRUPTED
+            job.result = None
+            job.error = reason + "; this worker cannot accept a late result"
+            job.finished_at = datetime.now(UTC).isoformat()
+            job.rev += 1
+            _forget_task(job)
+
+    @staticmethod
+    def _record(job: Job) -> JobRecord:
+        return JobRecord(
+            id=job.id,
+            operator=job.operator,
+            prompt=job.prompt,
+            state=job.state,
+            correlation_id=job.correlation_id,
+            result=job.result,
+            error=job.error,
+            progress=list(job.progress),
+            partial=job.partial,
+            submitted_at=job.submitted_at,
+            finished_at=job.finished_at,
+            owner_id=job.owner_id,
+            rev=job.rev,
+            started_at=job.started_at,
+            elapsed_s=job.elapsed_s,
+        )
+
+    def _stored_state(self, record: JobRecord) -> JobRecord:
+        if record.state in TERMINAL_STATES:
+            return record
+        if record.owner_id and self._leased_store:
+            try:
+                if self._store.owner_alive(record.owner_id):
+                    return record
+            except Exception as exc:
+                # An unavailable heartbeat is unknown, not evidence of death.
+                raise JobPersistenceUnavailable("shared job liveness is unavailable") from exc
+        return interrupted(record)
 
     # -- submitting ------------------------------------------------------------
 
@@ -305,6 +414,7 @@ class JobRunner:
                 raise ValueError("correlation_id_value exceeds the 256-character event contract")
 
         with self._lock:
+            self._ensure_owner()
             from core.request_correlation import correlation_id
 
             inherited_correlation = (correlation_id_value or "").strip() or correlation_id()
@@ -313,6 +423,7 @@ class JobRunner:
                 prompt=prompt,
                 operator=operator,
                 correlation_id=inherited_correlation,
+                owner_id=self._owner_id if self._leased_store else "",
             )
             start_now = self._running < self.max_concurrent
             if start_now:
@@ -330,7 +441,9 @@ class JobRunner:
             # Record admission before any worker can finish or start publishing
             # running state. A restart must not erase submitted work.
             try:
-                self._persist(job, require_durable=self.require_durable)
+                acknowledged = self._persist(job, require_durable=self.require_durable)
+                if self.require_durable and not acknowledged:
+                    raise JobPersistenceUnavailable("worker ownership was lost before admission was recorded")
             except Exception:
                 self._jobs.pop(job.id, None)
                 if start_now:
@@ -343,6 +456,7 @@ class JobRunner:
         # swallowed on failure — a context store that cannot be written to must
         # not stop work from being queued.
         _remember_task(job)
+        self._start_heartbeat()
 
         if start_now:
             self._start(job, work, timeout_s, on_change)
@@ -455,20 +569,30 @@ class JobRunner:
         on_change: Callable[[Job], None] | None,
     ) -> None:
         """The worker body. Runs on the dedicated pool, never on the loop."""
-        if job.id in self._cancelled:
-            self._finish(job, "cancelled", on_change=on_change)
-            return
-
-        job.state = "running"
-        job.started_at = datetime.now(UTC).isoformat()
-        started = time.monotonic()
-        job.timeout_s = timeout_s
-        job.deadline = started + timeout_s
-        self._notify(job, on_change)
+        with self._lock:
+            if job.state in TERMINAL_STATES:
+                return
+            if job.id in self._cancelled:
+                self._finish(job, "cancelled", on_change=on_change)
+                return
+            job.state = "running"
+            job.started_at = datetime.now(UTC).isoformat()
+            started = time.monotonic()
+            job.timeout_s = timeout_s
+            job.deadline = started + timeout_s
+            self._notify(job, on_change)
+            # A queued cancellation or an expired owner must refuse before
+            # entering work, including when detected by the shared write.
+            if job.state in TERMINAL_STATES:
+                return
 
         last_output_frame = [0.0]
 
         def report(note: str, *, kind: str = "note") -> None:
+            with self._lock:
+                publish_report(note, kind=kind)
+
+        def publish_report(note: str, *, kind: str = "note") -> None:
             """Say what the job is doing, or hand back a piece of the answer.
 
             `kind="output"` accumulates into `job.partial` and is throttled;
@@ -549,14 +673,19 @@ class JobRunner:
             if job.id in self._cancelled:
                 state, error = "cancelled", None
             elif job.deadline and time.monotonic() > job.deadline:
-                state, error = "timed_out", f"exceeded its {job.timeout_s:.0f}s deadline"
+                state, error = (
+                    "timed_out",
+                    f"exceeded its {job.timeout_s:.0f}s deadline",
+                )
             job.result = result if state == "succeeded" else None
             if error is not None:
                 job.error = error
             job.state = state
             job.finished_at = datetime.now(UTC).isoformat()
-            _forget_task(job)
             self._notify(job, on_change)
+            # Shared cancellation/ownership checks can change the outcome.
+            # Conversation context must remember that accepted outcome.
+            _forget_task(job)
         # Admission is released by the worker's finally block, even when a
         # previously reaped timeout has no new terminal transition to publish.
 
@@ -574,22 +703,32 @@ class JobRunner:
             return False
         try:
             acknowledged = store.write(
-                JobRecord(
-                    id=job.id,
-                    correlation_id=job.correlation_id,
-                    operator=job.operator,
-                    prompt=job.prompt,
-                    state=job.state,
-                    result=job.result,
-                    error=job.error,
-                    progress=list(job.progress),
-                    partial=job.partial,
-                    submitted_at=job.submitted_at,
-                    finished_at=job.finished_at,
-                ),
+                self._record(job),
             )
+        except JobCancellationRequested:
+            # The cancellation marker is checked in the same transaction as
+            # result publication: a last-millisecond request cannot be lost.
+            self._cancelled.add(job.id)
+            self._admission.remove(job.id)
+            job.state = "cancelled"
+            job.result = None
+            job.finished_at = datetime.now(UTC).isoformat()
+            job.rev += 1
+            _forget_task(job)
+            return self._persist(job, require_durable=require_durable)
+        except JobOwnershipLost as exc:
+            job.state = INTERRUPTED
+            job.result = None
+            job.error = str(exc) + "; this worker cannot accept a late result"
+            job.finished_at = datetime.now(UTC).isoformat()
+            job.rev += 1
+            _forget_task(job)
+            return False
         except Exception as exc:
-            logger.exception("ai.jobs: could not record job %s; the work itself is unaffected", job.id)
+            logger.exception(
+                "ai.jobs: could not record job %s; the work itself is unaffected",
+                job.id,
+            )
             if require_durable:
                 raise JobPersistenceUnavailable(f"job {job.id} could not be durably recorded.") from exc
             return False
@@ -621,25 +760,13 @@ class JobRunner:
             for job in self._jobs.values():
                 if job.operator != operator:
                     continue
-                live[job.id] = JobRecord(
-                    id=job.id,
-                    correlation_id=job.correlation_id,
-                    operator=job.operator,
-                    prompt=job.prompt,
-                    state=job.state,
-                    result=job.result,
-                    error=job.error,
-                    progress=list(job.progress),
-                    partial=job.partial,
-                    submitted_at=job.submitted_at,
-                    finished_at=job.finished_at,
-                )
+                live[job.id] = self._record(job)
 
         out = list(live.values())
         for record in self._read_stored_for(operator):
             if record.id in live:
                 continue
-            out.append(interrupted(record))
+            out.append(self._stored_state(record))
         return out
 
     def _read_stored_for(self, operator: str) -> list[JobRecord]:
@@ -658,12 +785,19 @@ class JobRunner:
         out: list[JobRecord] = []
         for record in stored:
             if not isinstance(record, JobRecord) or record.operator != operator:
-                logger.warning("ai.jobs: refusing a malformed or miskeyed stored job for %s", operator)
+                logger.warning(
+                    "ai.jobs: refusing a malformed or miskeyed stored job for %s",
+                    operator,
+                )
                 continue
             out.append(record)
         return out
 
     def _notify(self, job: Job, on_change: Callable[[Job], None] | None) -> None:
+        with self._lock:
+            self._notify_locked(job, on_change)
+
+    def _notify_locked(self, job: Job, on_change: Callable[[Job], None] | None) -> None:
         # Bump BEFORE the listener check: `rev` orders what the screen sees, and
         # the poll sees every change whether or not a publisher is installed.
         # Each job is mutated by exactly one worker thread, so a plain increment
@@ -684,7 +818,10 @@ class JobRunner:
             job.finished_at = datetime.now(UTC).isoformat()
             job.rev += 1
             _forget_task(job)
-            logger.error("ai.jobs: job %s failed closed because persistence is unavailable", job.id)
+            logger.error(
+                "ai.jobs: job %s failed closed because persistence is unavailable",
+                job.id,
+            )
         if on_change is None:
             return
         try:
@@ -720,8 +857,8 @@ class JobRunner:
                 # outrank the last pushed frame or a panel shows `running`
                 # forever.
                 job.rev += 1
-                _forget_task(job)
                 self._persist(job, require_durable=self.require_durable)
+                _forget_task(job)
                 logger.warning(
                     "ai.jobs: job %s passed its %.0fs deadline; the worker thread cannot be "
                     "killed, so its result will be discarded when it returns",
@@ -758,11 +895,22 @@ class JobRunner:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
+                if self._leased_store and operator and operator.strip():
+                    try:
+                        return self._store.request_cancel(operator, job_id)
+                    except Exception as exc:
+                        raise JobPersistenceUnavailable("shared cancellation is unavailable") from exc
                 return False
             if operator is not None and job.operator != operator:
                 return False
             if job.state in TERMINAL_STATES:
                 return False
+            if job.owner_id and self._leased_store:
+                try:
+                    if not self._store.request_cancel(job.operator, job_id):
+                        return False
+                except Exception as exc:
+                    raise JobPersistenceUnavailable("shared cancellation is unavailable") from exc
             self._cancelled.add(job_id)
             future = self._futures.get(job_id)
             queued = self._admission.remove(job_id)
@@ -843,7 +991,7 @@ class JobRunner:
                 # same terminal interrupted truth used by recover(); hiding it
                 # makes restarted work indistinguishable from work that was
                 # never submitted.
-                recovered = interrupted(record)
+                recovered = self._stored_state(record)
                 known.add(recovered.id)
                 jobs.append(
                     {
@@ -855,15 +1003,15 @@ class JobRunner:
                         "error": recovered.error,
                         "progress": list(recovered.progress),
                         "submitted_at": recovered.submitted_at,
-                        "started_at": "",
+                        "started_at": recovered.started_at,
                         "finished_at": recovered.finished_at,
-                        "elapsed_s": 0.0,
-                        "rev": 0,
+                        "elapsed_s": round(recovered.elapsed_s, 3),
+                        "rev": recovered.rev,
                         "partial": recovered.partial,
                     }
                 )
-            running = sum(1 for j in mine if j.state == "running")
-            queued = sum(1 for j in mine if j.state == "queued")
+            running = sum(1 for j in jobs if j["state"] == "running")
+            queued = sum(1 for j in jobs if j["state"] == "queued")
             admission = self._admission.snapshot(operator=operator)
         return {
             "jobs": jobs,
@@ -877,9 +1025,21 @@ class JobRunner:
             "waiting_by_priority": admission["by_priority"],
             "max_concurrent": self.max_concurrent,
             "max_queued": self.max_queued,
+            "capacity_scope": "this_process",
+            "job_counts_scope": "visible_jobs",
+            "waiting_scope": "this_process",
         }
 
     def shutdown(self) -> None:
+        with self._lock:
+            self._closed = True
+            self._heartbeat_stop.set()
+            if self._leased_store and self._owner_started:
+                try:
+                    self._store.release_owner(self._owner_id)
+                except Exception:
+                    logger.exception("ai.jobs: owner release failed; lease will expire")
+                self._lose_ownership("the owning runner shut down")
         self.executor.shutdown(wait=False, cancel_futures=True)
 
 
@@ -900,7 +1060,16 @@ def get_runner() -> JobRunner:
     if _RUNNER is None:
         from ai.jobs.store import build_from_env
 
-        _RUNNER = JobRunner(max_concurrent=configured_max_concurrent(), store=build_from_env())
+        require_shared = os.getenv("HOPEFX_AI_REQUIRE_SHARED_JOBS", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        _RUNNER = JobRunner(
+            max_concurrent=configured_max_concurrent(),
+            store=build_from_env(),
+            require_durable=require_shared,
+        )
     return _RUNNER
 
 

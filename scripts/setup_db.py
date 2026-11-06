@@ -30,10 +30,13 @@ from __future__ import annotations
 
 import argparse
 import os
+from importlib import import_module
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
+from redis_url import redact_redis_url
 
 logger = logging.getLogger(__name__)
 
@@ -117,19 +120,19 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
         db_path = db_url.replace("sqlite:///", "").replace("./", "")
         if not Path(db_path).exists():
             return set(), EXPECTED_TABLES
-        conn = sqlite3.connect(db_path)
-        rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-        conn.close()
+        sqlite_conn = sqlite3.connect(db_path)
+        rows = sqlite_conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        sqlite_conn.close()
         found = {r[0] for r in rows}
     else:
         try:
-            import psycopg2  # type: ignore
+            psycopg2 = import_module("psycopg2")
 
-            conn = psycopg2.connect(db_url)
-            cur = conn.cursor()
+            postgres_conn = psycopg2.connect(db_url)
+            cur = postgres_conn.cursor()
             cur.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'")
             found = {r[0] for r in cur.fetchall()}
-            conn.close()
+            postgres_conn.close()
         except ImportError:
             logger.warning("%s  psycopg2 not installed — cannot verify PostgreSQL tables", WARN)
             return set(), set()
@@ -141,24 +144,12 @@ def verify_tables(db_url: str) -> tuple[set[str], set[str]]:
     return found, missing
 
 
-def _redis_url() -> str:
-    """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
-    from cache.redis_client import redis_url_for_clients
-
-    return redis_url_for_clients()
-
-
 def check_redis() -> bool:
-    """Ping Redis. Returns True if available. An unconfigured Redis is not one."""
+    """Ping Redis. Returns True if available."""
     try:
-        import redis
+        redis_module = import_module("redis")
 
-        # F-33: one source for the URL — a setup script that pings loopback reports a
-        # Redis the deployment cannot use as "connected".
-        url = _redis_url()
-        if not url:
-            return False
-        r = redis.from_url(url)
+        r = redis_module.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
         r.ping()
         return True
     except Exception:
@@ -198,7 +189,9 @@ def main() -> int:
     # ── Redis ─────────────────────────────────────────────────────────────────
     logger.info("\n=== Redis ===")
     if check_redis():
-        logger.info("  %s  Redis connected — %s", OK, _redis_url())
+        logger.info(
+            "  %s  Redis connected — %s", OK, redact_redis_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        )
     else:
         logger.warning("  %s  Redis not reachable — start with: redis-server", WARN)
         logger.info("       Paper trading will work without Redis but caching is disabled")

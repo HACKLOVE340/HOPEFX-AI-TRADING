@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from ai.capabilities.contracts import (
     AdapterDescription,
+    FrozenJSON,
     HealthRequest,
     HealthResult,
     InstallRequest,
@@ -44,7 +45,7 @@ class AhmiaReferenceAdapter:
 
     def invoke(self, request: InvokeRequest) -> InvokeResult:
         section = request.arguments.get("section")
-        base = {
+        base: dict[str, FrozenJSON] = {
             "kind": "official_reference",
             "service": "Ahmia",
             "official_uri": "https://ahmia.fi/",
@@ -52,7 +53,7 @@ class AhmiaReferenceAdapter:
             "automation_performed": False,
         }
         if section == "purpose":
-            data = {
+            data: dict[str, FrozenJSON] = {
                 **base,
                 "purpose": "Official public reference link for the Ahmia service.",
             }

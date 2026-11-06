@@ -26,11 +26,12 @@ GET  /api/data-layer/ml-features     — complete ML feature set
 
 from __future__ import annotations
 
+import importlib
 import logging
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any, ClassVar
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/data-layer", tags=["Data Layer"])
 
 
-def _get_orchestrator():
+def _get_orchestrator() -> Any:
     """Return the MarketDataOrchestrator singleton — the ONLY data entry point."""
     try:
         from data_layer.orchestrator import orchestrator
@@ -87,7 +88,7 @@ async def get_latest_tick(
         fallback_price: float | None = None
         if symbol not in ("XAU_USD", "XAUUSD"):
             try:
-                import yfinance as _yf
+                _yf = importlib.import_module("yfinance")
 
                 _ticker = _yf.Ticker(symbol)
                 _info = _ticker.fast_info
@@ -116,15 +117,20 @@ async def get_latest_tick(
                 " Yahoo Finance has no spot XAU/USD ticker (GC=F is gold futures, "
                 "not spot), so no yfinance fallback is used for gold."
             )
-        from data_layer.quotes import get_display_quote
+        from data_layer.orchestrator import get_display_quote
         from core.app_state import app_state
-        quote = get_display_quote(symbol, price_engine=getattr(app_state, "price_engine", None),
-                                  broker=getattr(app_state, "broker", None))
+
+        quote = get_display_quote(
+            symbol, price_engine=getattr(app_state, "price_engine", None), broker=getattr(app_state, "broker", None)
+        )
         if quote and quote.market_live:
             return {**quote.to_dict(), "timestamp": datetime.fromtimestamp(quote.timestamp, UTC).isoformat()}
         return {
-            "symbol": symbol, "available": False, "market_live": False,
-            "note": note, "timestamp": datetime.now(UTC).isoformat(),
+            "symbol": symbol,
+            "available": False,
+            "market_live": False,
+            "note": note,
+            "timestamp": datetime.now(UTC).isoformat(),
             "paper_quote": quote.to_dict() if quote else None,
         }
     return {
@@ -152,7 +158,7 @@ async def get_sentiment(user: TokenPayload = Depends(get_current_user)) -> dict[
         health = orch.health()
         sentiment_health = health.get("sentiment", {})
 
-        recent_articles: ClassVar[list] = []
+        recent_articles: list[dict[str, Any]] = []
         try:
             articles = orch._sentiment.get_recent_articles(hours=1.0, min_relevance=0.1)
             recent_articles = [
@@ -190,7 +196,7 @@ async def get_macro(user: TokenPayload = Depends(get_current_user)) -> dict[str,
         macro_impact = orch.get_macro_impact_score()
         is_blackout = orch.is_blackout_window()
 
-        upcoming: ClassVar[list] = []
+        upcoming: list[dict[str, Any]] = []
         try:
             events = orch._calendar.get_upcoming_events(hours_ahead=24)
             upcoming = [
@@ -209,7 +215,7 @@ async def get_macro(user: TokenPayload = Depends(get_current_user)) -> dict[str,
         except Exception as exc:
             logger.debug("data_layer API: upcoming events error: %s", exc)
 
-        macro_snapshot: ClassVar[dict] = {}
+        macro_snapshot: dict[str, Any] = {}
         try:
             macro_snapshot = orch._macro_bridge.snapshot()
         except Exception as exc:
@@ -347,12 +353,13 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
 async def get_provider_configuration(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """Read-only diagnostics under existing authentication; no credential values."""
     from data_feed.multi_source_feed import provider_configuration
-    from data_layer.quotes import get_display_quote
+    from data_layer.orchestrator import get_display_quote
     from core.app_state import app_state
 
     result = provider_configuration()
-    quote = get_display_quote("XAUUSD", price_engine=getattr(app_state, "price_engine", None),
-                              broker=getattr(app_state, "broker", None))
+    quote = get_display_quote(
+        "XAUUSD", price_engine=getattr(app_state, "price_engine", None), broker=getattr(app_state, "broker", None)
+    )
     result["gold_quote"] = quote.to_dict() if quote else {"available": False}
     return result
 
@@ -412,7 +419,8 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
             simulated = bool(eng.get("simulated_active"))
             status["simulated_feed_active"] = simulated
             status["price_feed_mode"] = eng.get("feed_mode")
-            from data_layer.quotes import get_display_quote
+            from data_layer.orchestrator import get_display_quote
+
             quote = get_display_quote("XAUUSD", price_engine=pe, broker=getattr(app_state, "broker", None))
             status["price_source"] = quote.source if quote else "none"
             status["market_live"] = bool(quote and quote.market_live)

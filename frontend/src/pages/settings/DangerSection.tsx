@@ -122,7 +122,7 @@ const DangerSection: React.FC = () => {
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>Export your data</div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginBottom: 'var(--space-4)' }}>Export your data</div>
             {/* Describes what the endpoint actually returns. It previously promised
                 audit log, trades and account activity; /settings/privacy/export
                 carries privacy, integration and accessibility settings only.
@@ -140,7 +140,7 @@ const DangerSection: React.FC = () => {
       <Card danger>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 4 }}>Emergency stop</div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 'var(--space-4)' }}>Emergency stop</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Immediately halt all automated trading and close all open positions.
             </div>
@@ -148,7 +148,7 @@ const DangerSection: React.FC = () => {
           {/* The control stays available whatever the state says — losing it is
               how an operator ends up unable to retry a halt that silently
               lapsed. */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
             {tradingHalted === true && (
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 600 }}><OctagonAlert size="1em" aria-hidden /> Trading halted</span>
             )}
@@ -166,7 +166,7 @@ const DangerSection: React.FC = () => {
       <Card danger>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 4 }}>Sign out everywhere</div>
+            <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 'var(--space-4)' }}>Sign out everywhere</div>
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
               Revoke all active sessions across all devices. You will be signed out here too.
             </div>
@@ -209,13 +209,13 @@ const DangerSection: React.FC = () => {
 
       {/* Delete account */}
       <Card danger>
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 4 }}>Delete account</div>
+        <div style={{ marginBottom: 'var(--space-16)' }}>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginBottom: 'var(--space-4)' }}>Delete account</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
             Permanently delete your account, all data, positions, and settings. This cannot be undone.
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'center' }}>
           <input aria-label="Type &quot;DELETE&quot; to confirm"
             type="text"
             value={deleteConfirm}
@@ -237,7 +237,7 @@ const DangerSection: React.FC = () => {
           </Button>
         </div>
         {deleteError && (
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 8 }}><XCircle size="1em" aria-hidden /> {deleteError}</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 'var(--space-8)' }}><XCircle size="1em" aria-hidden /> {deleteError}</div>
         )}
       </Card>
     </div>

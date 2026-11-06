@@ -237,7 +237,7 @@ async def test_connect_subscribes_then_returns_when_the_stream_ends():
     fake_lib = MagicMock()
     fake_lib.connect = AsyncMock(return_value=sock)
     original_available = rtpe.WEBSOCKETS_AVAILABLE
-    rtpe.websockets = fake_lib  # type: ignore[attr-defined]
+    rtpe.websockets = fake_lib
     rtpe.WEBSOCKETS_AVAILABLE = True
     try:
         await asyncio.wait_for(feed.connect(), timeout=5)

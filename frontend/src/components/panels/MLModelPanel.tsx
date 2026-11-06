@@ -121,20 +121,20 @@ function MetricTile({
   const body = (
     <>
       <div className="flex items-center gap-1">
-        <span className="text-[10px] text-slate-500 uppercase tracking-wider">{label}</span>
+        <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">{label}</span>
         {to && (
           <ChevronRight
             size={11}
             strokeWidth={2.5}
             aria-hidden
-            className="ml-auto shrink-0 text-slate-700 transition-colors duration-150 group-hover:text-slate-300 group-focus-visible:text-slate-300"
+            className="ml-auto shrink-0 text-[var(--text-faint)] transition-colors duration-150 group-hover:text-[var(--text)] group-focus-visible:text-[var(--text)]"
           />
         )}
       </div>
-      <span className={cn('text-[15px] font-bold tabular-nums', color ?? 'text-slate-200')}>
+      <span className={cn('text-[15px] font-bold tabular-nums', color ?? 'text-[var(--text-strong)]')}>
         {value}
       </span>
-      {sub && <span className="text-[10px] text-slate-600">{sub}</span>}
+      {sub && <span className="text-[10px] text-[var(--text-muted)]">{sub}</span>}
     </>
   );
 
@@ -172,7 +172,7 @@ function FeatureBar({ name, importance, max }: { name?: string | null; importanc
   return (
     <div className="flex items-center gap-2 group">
       <span
-        className="text-[10px] text-slate-400 truncate shrink-0"
+        className="text-[10px] text-[var(--text-dim)] truncate shrink-0"
         style={{ width: 140 }}
         title={name ?? 'Unknown feature'}
       >
@@ -184,7 +184,7 @@ function FeatureBar({ name, importance, max }: { name?: string | null; importanc
           style={{ width: `${pct}%`, background: color }}
         />
       </div>
-      <span className="text-[10px] tabular-nums text-slate-500 shrink-0 w-10 text-right">
+      <span className="text-[10px] tabular-nums text-[var(--text-muted)] shrink-0 w-10 text-right">
         {formatPercent(importance, 1)}
       </span>
     </div>
@@ -227,7 +227,7 @@ function TabBar({
     { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: 'var(--gain)' },
   ];
   return (
-    <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 2 }}>
+    <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 'var(--space-2)' }}>
       {tabs.map(({ id, icon, label, badge, color }) => {
         const isActive = active === id;
         return (
@@ -236,7 +236,7 @@ function TabBar({
             onClick={() => onChange(id)}
             title={label}
             style={{
-              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-4)',
               padding: '6px 4px',
               background: isActive ? `${color}12` : 'transparent',
               border: 'none',
@@ -416,23 +416,23 @@ function MLModelPanelInner() {
 
                 <div className="flex flex-col gap-1 px-2.5 py-2 bg-[var(--surface)] rounded border border-[var(--border)] text-[10px]">
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Model ID</span>
-                    <span className="text-slate-300 font-mono truncate max-w-[160px]">{acc.model_id ?? '—'}</span>
+                    <span className="text-[var(--text-muted)]">Model ID</span>
+                    <span className="text-[var(--text)] font-mono truncate max-w-[160px]">{acc.model_id ?? '—'}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Total signals</span>
-                    <span className="text-slate-300 tabular-nums">{formatNumber(acc.total_signals)}</span>
+                    <span className="text-[var(--text-muted)]">Total signals</span>
+                    <span className="text-[var(--text)] tabular-nums">{formatNumber(acc.total_signals)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Evaluated</span>
-                    <span className="text-slate-400">
+                    <span className="text-[var(--text-muted)]">Evaluated</span>
+                    <span className="text-[var(--text-dim)]">
                       {acc.evaluated_at ? new Date(acc.evaluated_at).toLocaleDateString() : '—'}
                     </span>
                   </div>
                   {health && (
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Predict count</span>
-                      <span className="text-slate-300 tabular-nums">{formatNumber(health.predict_count)}</span>
+                      <span className="text-[var(--text-muted)]">Predict count</span>
+                      <span className="text-[var(--text)] tabular-nums">{formatNumber(health.predict_count)}</span>
                     </div>
                   )}
                 </div>
@@ -461,12 +461,12 @@ function MLModelPanelInner() {
             {featuresQ.data && (
               <>
                 {featuresQ.data.note && (
-                  <div className="px-2.5 py-1.5 rounded bg-[var(--border)] text-[10px] text-slate-500">
+                  <div className="px-2.5 py-1.5 rounded bg-[var(--border)] text-[10px] text-[var(--text-muted)]">
                     {featuresQ.data.note}
                   </div>
                 )}
                 {featuresQ.data.features.length === 0 ? (
-                  <div className="text-[11px] text-slate-500 text-center py-6">
+                  <div className="text-[11px] text-[var(--text-muted)] text-center py-6">
                     No feature importances available — run training first
                   </div>
                 ) : (
@@ -500,7 +500,7 @@ function MLModelPanelInner() {
               <div className="text-[11px] text-[var(--bear)] px-1">Failed to load models</div>
             )}
             {modelsQ.data && modelsQ.data.length === 0 && (
-              <div className="text-[11px] text-slate-500 text-center py-6">
+              <div className="text-[11px] text-[var(--text-muted)] text-center py-6">
                 No trained models found
               </div>
             )}
@@ -516,15 +516,15 @@ function MLModelPanelInner() {
                       m.available === true ? 'bg-[var(--bull)]' : 'bg-[var(--border-strong)]',
                     )} />
                     <div className="flex-1 min-w-0">
-                      <div className="text-[11px] font-semibold text-slate-200 truncate">{m.name ?? '—'}</div>
-                      <div className="text-[10px] text-slate-500 font-mono truncate">{m.model_id ?? '—'}</div>
+                      <div className="text-[11px] font-semibold text-[var(--text-strong)] truncate">{m.name ?? '—'}</div>
+                      <div className="text-[10px] text-[var(--text-muted)] font-mono truncate">{m.model_id ?? '—'}</div>
                     </div>
                     <div className="flex flex-col items-end gap-0.5 shrink-0">
                       {m.size_kb != null && (
-                        <span className="text-[10px] text-slate-500">{formatNumber(m.size_kb, 0)} KB</span>
+                        <span className="text-[10px] text-[var(--text-muted)]">{formatNumber(m.size_kb, 0)} KB</span>
                       )}
                       {m.trained_at && (
-                        <span className="text-[10px] text-slate-600">
+                        <span className="text-[10px] text-[var(--text-muted)]">
                           {new Date(m.trained_at).toLocaleDateString()}
                         </span>
                       )}

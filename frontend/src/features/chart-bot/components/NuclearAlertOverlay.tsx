@@ -210,14 +210,14 @@ const s: Record<string, React.CSSProperties> = {
     border: '2px solid',
     borderRadius: 8,
     padding: '16px 20px',
-    display: 'flex', flexDirection: 'column', gap: 12,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-12)',
     backdropFilter: 'blur(12px)',
   },
   alertHeader: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
   },
   alertHeaderLeft: {
-    display: 'flex', alignItems: 'center', gap: 12,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
   },
   alertIcon: {
     fontSize: 32, flexShrink: 0,
@@ -227,7 +227,7 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: 'monospace',
   },
   alertSubtitle: {
-    fontSize: 'var(--fs-body)', fontWeight: 700, letterSpacing: 1.5, marginTop: 2,
+    fontSize: 'var(--fs-body)', fontWeight: 700, letterSpacing: 1.5, marginTop: 'var(--space-2)',
     fontFamily: 'monospace',
   },
   dismissBtn: {
@@ -241,7 +241,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 14px',
   },
   explanationLabel: {
-    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 'var(--space-6)',
   },
   explanationText: {
     fontSize: 'var(--fs-body)', color: 'var(--text)', lineHeight: 1.6,
@@ -252,13 +252,13 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6, padding: '10px 14px',
   },
   analogLabel: {
-    fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, marginBottom: 6,
+    fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, marginBottom: 'var(--space-6)',
   },
   analogText: {
     fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6,
   },
   lockNotice: {
-    display: 'flex', alignItems: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
     background: 'rgba(255,0,51,0.1)',
     border: '1px solid rgba(255,0,51,0.3)',
     borderRadius: 6, padding: '8px 12px',

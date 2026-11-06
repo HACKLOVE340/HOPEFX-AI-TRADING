@@ -70,17 +70,6 @@ const FEATURE_LABELS: Record<string, string> = {
 
 const ALL_FEATURES = Object.keys(FEATURE_LABELS);
 
-/** F-115: each plan's accent is a *fill* here, so the badge's ink has to be that
- *  token's on-colour. `color: 'var(--text)'` measured 1.86:1 on `--accent` and
- *  1.70:1 on `--warn` in the dark theme. */
-const PLAN_ON_ACCENT: Record<string, string> = {
-  free:         'var(--bg)',
-  starter:      'var(--accent-ink)',
-  professional: 'var(--accent-ink)',
-  enterprise:   'var(--accent-ink)',
-  elite:        'var(--on-warn)',
-};
-
 const PLAN_ACCENTS: Record<string, string> = {
   free:         'var(--text-muted)',
   starter:      'var(--link)',
@@ -121,8 +110,7 @@ interface PlanCardProps {
 }
 
 function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
-  const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
-  const onAccent = PLAN_ON_ACCENT[plan.id] ?? 'var(--text)';
+  const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
   const badge  = plan.badge ?? PLAN_BADGES[plan.id] ?? null;
   const isFree = plan.price_usd_monthly === 0;
 
@@ -136,7 +124,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       {badge && (
         <div style={{
           position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-          background: accent, color: onAccent, fontSize: 'var(--fs-label)', fontWeight: 700,
+          background: accent, color: '#fff', fontSize: 'var(--fs-label)', fontWeight: 700,
           padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap',
         }}>{badge}</div>
       )}
@@ -148,22 +136,22 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
         }}>CURRENT</div>
       )}
       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: accent,
-        textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
+        textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-4)' }}>
         {plan.name}
       </div>
       {plan.tagline && (
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 8, lineHeight: 1.4 }}>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-8)', lineHeight: 1.4 }}>
           {plan.tagline}
         </div>
       )}
-      <div style={{ marginBottom: 4 }}>
+      <div style={{ marginBottom: 'var(--space-4)' }}>
         <span style={{ fontSize: 'var(--fs-display)', fontWeight: 800, color: 'var(--text-strong)' }}>
           {fmtPrice(plan, annual)}
         </span>
-        {!isFree && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginLeft: 4 }}>/mo</span>}
+        {!isFree && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginLeft: 'var(--space-4)' }}>/mo</span>}
       </div>
       {!isFree && annual && plan.price_usd_annual > 0 && (
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', marginBottom: 4 }}>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', marginBottom: 'var(--space-4)' }}>
           {/* The saving comes from the catalogue (audit #70). `annual_savings_pct`
               was declared on PlanData and never read, while this line asserted
               "2 months free" — a commercial claim hardcoded in the UI that is
@@ -173,28 +161,18 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
           {plan.annual_savings_pct != null && ` — save ${plan.annual_savings_pct}%`}
         </div>
       )}
-      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 20 }}>
+      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-20)' }}>
         {fmtPctRaw((plan.commission_rate ?? 0) * 100, 1)} commission per trade
       </div>
       <button onClick={onSelect} style={{
         width: '100%', padding: '11px 0', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 700,
-        cursor: 'pointer', border: 'none', marginBottom: 24,
-        // F-123: `accent + '22'` was hex-alpha string surgery on a token (it
-        // silently produced `var(--link)22` — no tint at all), and the ink was
-        // a literal #fff on fills that are LIGHT in the dark theme: 1.80:1 on
-        // --link, 2.04 on --warn, 2.24 on --accent. PLAN_ON_ACCENT already
-        // carried the right pairing and was read one line above, unused.
-        background: isActive ? `color-mix(in srgb, ${accent} 22%, var(--surface))` : accent,
-        // The ACTIVE pill is a 22% tint of the plan colour, and the plan colour
-        // itself as ink on that tint measured 4.14:1 (the free plan's
-        // 'Current Plan'). --text-strong on the same tint: 9.6-10.2 dark,
-        // 13.7-13.9 light — and the card's 2px border already carries the plan
-        // colour, so nothing is lost.
-        color: isActive ? 'var(--text-strong)' : onAccent, transition: 'opacity 0.15s',
+        cursor: 'pointer', border: 'none', marginBottom: 'var(--space-24)',
+        background: isActive ? accent + '22' : accent,
+        color: isActive ? accent : '#fff', transition: 'opacity 0.15s',
       }}>
         {isActive ? 'Current Plan' : isFree ? 'Get Started' : 'Upgrade'}
       </button>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 20 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', marginBottom: 'var(--space-20)' }}>
         {([
           ['Signals / day',     fmtLimit(plan.limits?.signals_per_day)],
           ['Backtests / month', fmtLimit(plan.limits?.backtests_per_month)],
@@ -208,10 +186,10 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
           </div>
         ))}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
         {plan.highlights && plan.highlights.length > 0
           ? plan.highlights.map(h => (
-              <div key={h} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-body)'}}>
+              <div key={h} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', fontSize: 'var(--fs-body)'}}>
                 <span style={{ color: 'var(--gain)', fontSize: 'var(--fs-body)', flexShrink: 0 }}><Check size="1em" aria-hidden /></span>
                 <span style={{ color: 'var(--text-dim)' }}>{h}</span>
               </div>
@@ -219,7 +197,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
           : ALL_FEATURES.map(f => {
               const included = hasFeature(plan, f);
               return (
-                <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--fs-body)'}}>
+                <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', fontSize: 'var(--fs-body)'}}>
                   <span style={{ color: included ? 'var(--gain)' : 'var(--text-faint)', fontSize: 'var(--fs-body)', flexShrink: 0 }}>
                     {included ? <Check size="1em" aria-label="Included" /> : <X size="1em" aria-label="Not included" />}
                   </span>
@@ -247,7 +225,7 @@ function ComparisonTable({ plans }: { plans: PlanData[] }) {
   ];
 
   return (
-    <div style={{ overflowX: 'auto', marginBottom: 48 }}>
+    <div style={{ overflowX: 'auto', marginBottom: 'var(--space-48)' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
         <thead>
           <tr>
@@ -256,7 +234,7 @@ function ComparisonTable({ plans }: { plans: PlanData[] }) {
               Feature
             </th>
             {plans.map(p => {
-              const accent = PLAN_ACCENTS[p.id] ?? 'var(--text-faint)';
+              const accent = PLAN_ACCENTS[p.id] ?? '#475569';
               return (
                 <th key={p.id} style={{ textAlign: 'center', padding: '12px 8px',
                   color: accent, fontWeight: 700, borderBottom: '1px solid var(--border-strong)',
@@ -440,7 +418,7 @@ const PricingPage: React.FC = () => {
       />
 
       {/* Hero */}
-      <div style={{ textAlign: 'center', marginBottom: 48 }}>
+      <div style={{ textAlign: 'center', marginBottom: 'var(--space-48)' }}>
         <h1 style={{ margin: '0 0 12px', fontSize: 'var(--fs-display)', fontWeight: 800, color: 'var(--text-strong)' }}>
           Simple, transparent pricing
         </h1>
@@ -448,7 +426,7 @@ const PricingPage: React.FC = () => {
           maxWidth: 520, marginInline: 'auto' }}>
           From paper trading to institutional-grade execution.
         </p>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12,
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-12)',
           background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 30, padding: '6px 8px' }}>
           <button onClick={() => setAnnual(false)} style={{
             padding: '6px 18px', borderRadius: 24, border: 'none', cursor: 'pointer', fontSize: 'var(--fs-body)',
@@ -461,17 +439,17 @@ const PricingPage: React.FC = () => {
             color: annual ? 'var(--text)' : 'var(--text-muted)',
           }}>
             Annual
-            <span style={{ marginLeft: 6, fontSize: 'var(--fs-micro)', color: 'var(--gain)', fontWeight: 700 }}>−17%</span>
+            <span style={{ marginLeft: 'var(--space-6)', fontSize: 'var(--fs-micro)', color: 'var(--gain)', fontWeight: 700 }}>−17%</span>
           </button>
         </div>
       </div>
 
       {/* Plan grid */}
       {isLoading ? (
-        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 40 }}>Loading plans…</div>
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-40)' }}>Loading plans…</div>
       ) : plans.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '48px 0' }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}><ClipboardList size="1em" aria-hidden /></div>
+          <div style={{ fontSize: 40, marginBottom: 'var(--space-12)' }}><ClipboardList size="1em" aria-hidden /></div>
           <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-value)'}}>Plans unavailable — please try again shortly.</div>
         </div>
       ) : (
@@ -479,7 +457,7 @@ const PricingPage: React.FC = () => {
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: 20, marginBottom: 48, alignItems: 'start',
+            gap: 'var(--space-20)', marginBottom: 'var(--space-48)', alignItems: 'start',
           }}>
             {plans.map(plan => (
               <PlanCard
@@ -493,7 +471,7 @@ const PricingPage: React.FC = () => {
           </div>
 
           {/* Toggle comparison table */}
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
+          <div style={{ textAlign: 'center', marginBottom: 'var(--space-32)' }}>
             <button onClick={() => setShowTable(t => !t)} style={{
               background: 'none', border: '1px solid var(--border-strong)', borderRadius: 8,
               color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '8px 20px', cursor: 'pointer',
@@ -506,7 +484,7 @@ const PricingPage: React.FC = () => {
 
           {/* Commission bar */}
           <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 16,
-            padding: '32px 28px', marginBottom: 64 }}>
+            padding: '32px 28px', marginBottom: 'var(--space-64)' }}>
             <h2 style={{ margin: '0 0 20px', fontSize: 'var(--fs-head)', fontWeight: 700,
               color: 'var(--text)', textAlign: 'center' }}>
               Commission rates by plan
@@ -514,7 +492,7 @@ const PricingPage: React.FC = () => {
             <div style={{ display: 'flex', gap: 0, borderRadius: 8, overflow: 'hidden',
               border: '1px solid var(--border-strong)' }}>
               {plans.map((plan, i) => {
-                const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-faint)';
+                const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
                 return (
                   <div key={plan.id} onClick={() => handleSelect(plan.id)} style={{
                     flex: 1, padding: '16px 12px', textAlign: 'center', cursor: 'pointer',
@@ -522,11 +500,11 @@ const PricingPage: React.FC = () => {
                     borderRight: i < plans.length - 1 ? '1px solid var(--border-strong)' : 'none',
                   }}>
                     <div style={{ fontSize: 'var(--fs-label)', color: accent, fontWeight: 700,
-                      marginBottom: 6, textTransform: 'uppercase' }}>{plan.name}</div>
+                      marginBottom: 'var(--space-6)', textTransform: 'uppercase' }}>{plan.name}</div>
                     <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)' }}>
                       {(plan.commission_rate * 100).toFixed(1)}%
                     </div>
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4 }}>per trade</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' }}>per trade</div>
                   </div>
                 );
               })}
@@ -548,24 +526,24 @@ const PricingPage: React.FC = () => {
 
       <CrossLinkBar title="Explore" links={[
         { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
-        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: 'var(--warn)' },
-        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: 'var(--text-muted)' },
-        { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
-        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
-      ]} style={{ marginBottom: 32 }} />
+        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: '#f97316' },
+        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: '#94a3b8' },
+        { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
+        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: '#f59e0b' },
+      ]} style={{ marginBottom: 'var(--space-32)' }} />
 
       {/* CTA footer */}
       <div style={{ textAlign: 'center', padding: '40px 0', borderTop: '1px solid var(--border)' }}>
-        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>
           Questions? Contact us at{' '}
           <a href="mailto:support@hopefx.io" style={{ color: 'var(--accent)', textDecoration: 'none' }}>
             support@hopefx.io
           </a>
         </p>
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', justifyContent: 'center', flexWrap: 'wrap' }}>
           {!isAuth && (
             <Link to="/register" style={{
-              padding: '12px 32px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
+              padding: '12px 32px', background: 'var(--accent)', color: '#fff', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-value)', fontWeight: 700, textDecoration: 'none', display: 'inline-block',
             }}>
               Start for free

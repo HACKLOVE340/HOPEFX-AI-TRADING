@@ -45,12 +45,12 @@ const ALL_FEATURES = [
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const statusColor = (s: string) => ({
-  active:     'var(--gain)',
-  trial:      'var(--warn)',
-  suspended:  'var(--loss)',
-  pending:    'var(--text-faint)',
-  terminated: 'var(--text-muted)',
-}[s] ?? 'var(--text-faint)');
+  active:     '#4ade80',
+  trial:      '#facc15',
+  suspended:  '#f87171',
+  pending:    '#94a3b8',
+  terminated: '#475569',
+}[s] ?? '#94a3b8');
 
 // ─── Create Tenant Modal ──────────────────────────────────────────────────────
 
@@ -107,7 +107,7 @@ const CreateModal: React.FC<{
         <input id="whitelabeladmin-trial-days-0-active-immediately" aria-labelledby="whitelabeladmin-trial-days-0-active-immediately-label" style={s.textInput} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} type="number" min="0" max="365" />
 
         <label id="whitelabel-primary-colour-label" style={s.fieldLabel}>Primary Brand Colour</label>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'center' }}>
           {/* Two controls, one visible label. Both reference it rather than
               restating it; the colour well and the text box announce different
               roles, which is what tells them apart. */}
@@ -130,12 +130,12 @@ const CreateModal: React.FC<{
                   at the same {f} the user sees, so the two cannot disagree. */}
               <input type="checkbox" checked={features.includes(f)} onChange={() => toggleFeature(f)}
                 aria-labelledby={`whitelabel-feature-${f}-label`} />
-              <span id={`whitelabel-feature-${f}-label`} style={{ marginLeft: 6, fontSize: 'var(--fs-body)'}}>{f}</span>
+              <span id={`whitelabel-feature-${f}-label`} style={{ marginLeft: 'var(--space-6)', fontSize: 'var(--fs-body)'}}>{f}</span>
             </label>
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-20)' }}>
           <button style={s.saveBtn} onClick={submit} disabled={saving}>
             {saving ? 'Creating…' : 'Create Tenant'}
           </button>
@@ -160,19 +160,19 @@ const PreviewPanel: React.FC<{ tenant: Tenant; onClose: () => void }> = ({ tenan
         {/* Simulated branded dashboard */}
         <div style={{ background: 'var(--surface)', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border-strong)' }}>
           {/* Nav bar */}
-          <div style={{ background: color, padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ background: color, padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
             {tenant.theme.logo_url
               ? <img src={tenant.theme.logo_url} alt="logo" style={{ height: 28 }} />
-              : <div style={{ width: 28, height: 28, borderRadius: 6, background: 'var(--raised)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: 'var(--text)', fontSize: 'var(--fs-body)'}}>
+              : <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(255,255,255,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, color: '#fff', fontSize: 'var(--fs-body)'}}>
                   {tenant.name.slice(0, 2).toUpperCase()}
                 </div>
             }
-            <span style={{ fontWeight: 700, color: 'var(--text)', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
-            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'var(--on-solid-dim)' }}>Powered by HOPEFX</span>
+            <span style={{ fontWeight: 700, color: '#fff', fontSize: 'var(--fs-value)'}}>{tenant.theme.company_name}</span>
+            <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-body)', color: 'rgba(255,255,255,0.7)' }}>Powered by HOPEFX</span>
           </div>
           {/* Theme preview — shows how the tenant's brand colours apply to the dashboard */}
-          <div style={{ padding: 20 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, marginBottom: 16 }}>
+          <div style={{ padding: 'var(--space-20)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-16)' }}>
               {(['Balance', 'P&L', 'Win Rate'] as const).map((label) => (
                 <div key={label} style={{ background: 'var(--raised)', borderRadius: 8, padding: '12px 14px', borderTop: `3px solid ${color}` }}>
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{label}</div>
@@ -180,12 +180,12 @@ const PreviewPanel: React.FC<{ tenant: Tenant; onClose: () => void }> = ({ tenan
                 </div>
               ))}
             </div>
-            <div style={{ background: 'var(--raised)', borderRadius: 8, padding: 16, height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>
-              Equity chart — accent colour: <span style={{ color, marginLeft: 6, fontWeight: 700 }}>{color}</span>
+            <div style={{ background: 'var(--raised)', borderRadius: 8, padding: 'var(--space-16)', height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>
+              Equity chart — accent colour: <span style={{ color, marginLeft: 'var(--space-6)', fontWeight: 700 }}>{color}</span>
             </div>
           </div>
         </div>
-        <div style={{ marginTop: 16 }}>
+        <div style={{ marginTop: 'var(--space-16)' }}>
           <div style={s.fieldLabel}>Enabled Features</div>
           <div style={s.featureGrid}>
             {tenant.features.map((f) => (
@@ -211,11 +211,11 @@ const TenantRow: React.FC<{
   const color = tenant.theme.primary_color;
   return (
     <div style={s.tenantRow}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-14)', flex: 1, minWidth: 0 }}>
         <div style={{
           width: 40, height: 40, borderRadius: 8, flexShrink: 0,
           background: color, display: 'flex', alignItems: 'center',
-          justifyContent: 'center', fontWeight: 800, color: 'var(--text)', fontSize: 'var(--fs-body)',
+          justifyContent: 'center', fontWeight: 800, color: '#fff', fontSize: 'var(--fs-body)',
         }}>
           {tenant.name.slice(0, 2).toUpperCase()}
         </div>
@@ -227,14 +227,14 @@ const TenantRow: React.FC<{
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
         <span style={{ ...s.statusBadge, color: statusColor(tenant.status), border: `1px solid ${statusColor(tenant.status)}` }}>
           {tenant.status}
         </span>
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{tenant.features.length} features</span>
       </div>
 
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
         <button style={s.actionBtn} onClick={() => onPreview(tenant)}>Preview</button>
         <button style={s.actionBtn} onClick={() => onApiKey(tenant.tenant_id)}>
           {tenant.has_api_key ? 'Regen Key' : 'Gen Key'}
@@ -316,13 +316,13 @@ const WhitelabelAdmin: React.FC = () => {
     <PageShell
       width="wide" title="Whitelabel Tenants"
       subtitle="Manage prop-firm and reseller branded deployments."
-      actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      actions={<><div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
           <button onClick={() => navigate('/trade')}
-            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--link) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--link) 30%, transparent)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Zap size="1em" aria-hidden /> Trade
           </button>
           <button onClick={() => navigate('/performance')}
-            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <BarChart3 size="1em" aria-hidden /> Performance
           </button>
           <button style={s.createBtn} onClick={() => setCreating(true)}>+ New Tenant</button>
@@ -368,7 +368,7 @@ const WhitelabelAdmin: React.FC = () => {
           return (
             <button
               key={f}
-              style={{ ...s.statCard, ...(filter === f ? { border: '1px solid var(--info)' } : {}) }}
+              style={{ ...s.statCard, ...(filter === f ? { border: '1px solid #3b82f6' } : {}) }}
               onClick={() => setFilter(f)}
             >
               <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: f === 'all' ? 'var(--text-strong)' : statusColor(f) }}>{count}</div>
@@ -414,25 +414,25 @@ const s: Record<string, React.CSSProperties> = {
   },
   header: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-    marginBottom: 24, flexWrap: 'wrap', gap: 12,
+    marginBottom: 'var(--space-24)', flexWrap: 'wrap', gap: 'var(--space-12)',
   },
   title:    { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0 },
-  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
+  subtitle: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' },
   createBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: 'var(--accent-ink)', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: '#fff', padding: '10px 20px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
-  statsRow: { display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' },
+  statsRow: { display: 'flex', gap: 'var(--space-12)', marginBottom: 'var(--space-20)', flexWrap: 'wrap' },
   statCard: {
     background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
     padding: '14px 20px', cursor: 'pointer', textAlign: 'center', minWidth: 80,
   },
   card: {
     background: 'var(--raised)', borderRadius: 12, border: '1px solid var(--border-strong)',
-    overflow: 'hidden', marginBottom: 20,
+    overflow: 'hidden', marginBottom: 'var(--space-20)',
   },
   tenantRow: {
-    display: 'flex', alignItems: 'center', gap: 16, padding: '16px 20px',
+    display: 'flex', alignItems: 'center', gap: 'var(--space-16)', padding: '16px 20px',
     borderBottom: '1px solid var(--hairline)', flexWrap: 'wrap',
   },
   statusBadge: {
@@ -443,17 +443,17 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', padding: '5px 10px', fontSize: 'var(--fs-body)', cursor: 'pointer',
   },
-  dim:   { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 },
-  empty: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 48 },
+  dim:   { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' },
+  empty: { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-48)' },
   apiKeyBanner: {
-    background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid var(--gain)', borderRadius: 8,
-    padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--gain)',
+    background: 'rgba(74,222,128,0.1)', border: '1px solid var(--gain)', borderRadius: 8,
+    padding: '12px 16px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--gain)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     wordBreak: 'break-all',
   },
   errorBanner: {
-    background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 8,
-    padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)',
+    background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8,
+    padding: '12px 16px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--loss)',
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     wordBreak: 'break-all',
   },
@@ -464,34 +464,34 @@ const s: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
-    padding: 16,
+    padding: 'var(--space-16)',
   },
   modal: {
-    background: 'var(--raised)', borderRadius: 16, padding: 28,
+    background: 'var(--raised)', borderRadius: 16, padding: 'var(--space-28)',
     border: '1px solid var(--border-strong)', width: '100%', maxWidth: 520,
     maxHeight: '90vh', overflowY: 'auto',
   },
   modalHeader: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20,
+    display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-20)',
   },
   closeBtn: {
     background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 'var(--fs-title)', cursor: 'pointer',
   },
   fieldLabel: {
-    fontSize: 'var(--fs-body)', color: 'var(--text-dim)', display: 'block', marginBottom: 6, marginTop: 14,
+    fontSize: 'var(--fs-body)', color: 'var(--text-dim)', display: 'block', marginBottom: 'var(--space-6)', marginTop: 'var(--space-14)',
   },
   textInput: {
     width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
     color: 'var(--text-strong)', padding: '10px 12px', fontSize: 'var(--fs-body)', outline: 'none', boxSizing: 'border-box',
   },
-  featureGrid: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  featureGrid: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-8)', marginTop: 'var(--space-4)' },
   featureCheck: { display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' },
   featurePill: {
     fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4,
   },
   saveBtn: {
     flex: 1, background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: 'var(--accent-ink)', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
+    color: '#fff', padding: '10px', fontSize: 'var(--fs-body)', cursor: 'pointer', fontWeight: 600,
   },
   cancelBtn: {
     flex: 1, background: 'var(--surface-hover)', border: 'none', borderRadius: 8,

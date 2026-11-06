@@ -81,7 +81,7 @@ describe('PageSurface', () => {
     expect(surfaceFor('/alerts')).toBe('default');
     expect(surfaceFor('/affiliate')).toBe('default');
     expect(surfaceFor('/ai-core')).toBe('ai');
-    expect(surfaceFor('/ai-strategy')).toBe('ai');
+    expect(surfaceFor('/ai-workspace')).toBe('ai');
     expect(densityFor('/trade')).toBe('ultra');
     expect(densityFor('/trading')).toBe('ultra');
     // A deeper path under a listed prefix inherits it — that is the point of

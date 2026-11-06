@@ -139,11 +139,11 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         />
       )}
       <div style={{ position: 'fixed', inset: 0, zIndex: 800, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(3px)' }} onClick={onClose} />
-      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, zIndex: 801, width: 460, background: 'var(--bg)', borderLeft: '1px solid var(--border)', overflowY: 'auto', padding: 24, animation: 'sa-fadein 0.2s ease' }}>
+      <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, zIndex: 801, width: 460, background: 'var(--bg)', borderLeft: '1px solid var(--border)', overflowY: 'auto', padding: 'var(--space-24)', animation: 'sa-fadein 0.2s ease' }}>
 
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
             <div style={{ width: 40, height: 40, borderRadius: '50%', background: roleStyle.bg, border: `2px solid ${roleStyle.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-value)', fontWeight: 700, color: roleStyle.color }}>
               {user.username?.[0]?.toUpperCase() ?? '?'}
             </div>
@@ -156,7 +156,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         </div>
 
         {/* Tabs */}
-        <div style={{ display: 'flex', gap: 4, marginBottom: 18 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-18)' }}>
           {(['overview', 'edit', 'activity'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)} style={{ background: tab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${tab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 7, color: tab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '6px 14px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
               {{ overview: 'Overview', edit: 'Edit', activity: 'Activity' }[t]}
@@ -167,7 +167,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         {/* ── TAB: Overview ── */}
         {tab === 'overview' && (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' }}>
               {[
                 { label: 'Status',     value: <StatusBadge status={user.status} size="sm" /> },
                 { label: 'Role',       value: <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: roleStyle.color }}>{ROLE_LABELS[user.role as UserRole] ?? user.role}</span> },
@@ -179,16 +179,16 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
                 { label: 'Revenue',    value: `$${user.revenue_generated.toFixed(2)}` },
               ].map(r => (
                 <div key={r.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 10px' }}>
-                  <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 3 }}>{r.label}</div>
+                  <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 'var(--space-3)' }}>{r.label}</div>
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{r.value}</div>
                 </div>
               ))}
             </div>
 
             {/* Role + Plan pickers */}
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 12 }}>
-              <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Change Role</div>
-              <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 'var(--space-14)', marginBottom: 'var(--space-12)' }}>
+              <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 'var(--space-8)' }}>Change Role</div>
+              <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                 <Select value={role} onChange={e => setRole(e.target.value)} options={[
                   { value: 'user', label: 'User' }, { value: 'trader', label: 'Trader' },
                   { value: 'admin', label: 'Admin' }, { value: 'superadmin', label: 'Super Admin' },
@@ -197,9 +197,9 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
               </div>
             </div>
 
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 16 }}>
-              <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>Change Plan</div>
-              <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 'var(--space-14)', marginBottom: 'var(--space-16)' }}>
+              <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', marginBottom: 'var(--space-8)' }}>Change Plan</div>
+              <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                 <Select value={plan} onChange={e => setPlan(e.target.value)} options={[
                   { value: 'free',         label: 'Free' },
                   { value: 'starter',      label: 'Starter' },
@@ -211,14 +211,14 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
               <ActionBtn label="Reset Password"   onClick={() => setConfirm({ action: 'reset-pw',    label: 'Reset Password'   })} variant="warning" icon={<KeyRound size={18} aria-hidden />} />
               <ActionBtn label="Impersonate User" onClick={() => setConfirm({ action: 'impersonate', label: 'Impersonate User' })} variant="primary" icon={<User size={18} aria-hidden />} />
               {user.status === 'banned'
                 ? <ActionBtn label="Unban User" onClick={() => setConfirm({ action: 'unban', label: 'Unban User' })} variant="success" icon={<CheckCircle2 size={18} aria-hidden />} />
                 : <ActionBtn label="Ban User"   onClick={() => setConfirm({ action: 'ban',   label: 'Ban User'   })} variant="danger"  icon={<Ban size={18} aria-hidden />} />
               }
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-8)' }}>
                 <ActionBtn label="Delete Account" onClick={() => setDeleteConfirm(true)} loading={deleting} icon={<Trash2 size={18} aria-hidden />} variant="danger" />
               </div>
             </div>
@@ -227,10 +227,10 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
 
         {/* ── TAB: Edit ── */}
         {tab === 'edit' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 16 }}>
-              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)', marginBottom: 12 }}>Edit Profile</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: 'var(--space-16)' }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)', marginBottom: 'var(--space-12)' }}>Edit Profile</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
                 <Input label="Username" value={editFields.username} onChange={e => setEditFields(f => ({ ...f, username: e.target.value }))} />
                 <Input label="Email"    value={editFields.email}    onChange={e => setEditFields(f => ({ ...f, email:    e.target.value }))} />
               </div>
@@ -243,17 +243,17 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         {tab === 'activity' && (
           <div>
             {activityLoading ? (
-              <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>Loading activity…</div>
+              <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' }}>Loading activity…</div>
             ) : activity.length === 0 ? (
-              <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No activity recorded.</div>
+              <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' }}>No activity recorded.</div>
             ) : (
               activity.map((a, i) => (
-                <div key={i} style={{ display: 'flex', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--hairline)', alignItems: 'flex-start' }}>
-                  <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--link)', marginTop: 5, flexShrink: 0 }} />
+                <div key={i} style={{ display: 'flex', gap: 'var(--space-10)', padding: '10px 0', borderBottom: '1px solid var(--hairline)', alignItems: 'flex-start' }}>
+                  <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--link)', marginTop: 'var(--space-5)', flexShrink: 0 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{a.action}</div>
-                    {a.details && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{a.details}</div>}
-                    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2 }}>IP: {a.ip}</div>
+                    {a.details && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{a.details}</div>}
+                    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>IP: {a.ip}</div>
                   </div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                     {new Date(a.timestamp).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -265,7 +265,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         )}
 
         {msg && (
-          <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--on-gain)' : 'var(--on-danger)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
+          <div style={{ marginTop: 'var(--space-14)', padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
             {msg === 'Done' ? <><CheckCircle2 size="1em" aria-hidden="true" /> Action completed successfully</> : <><XCircle size="1em" aria-hidden="true" /> {msg}</>}
           </div>
         )}
@@ -283,16 +283,16 @@ const BulkResultToast: React.FC<{ result: BulkUserResult; onClose: () => void }>
     padding: '16px 20px', minWidth: 280, boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
     animation: 'sa-fadein 0.2s ease',
   }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-10)' }}>
       <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>Bulk Operation Complete</span>
       <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}>x</button>
     </div>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)' }}><CheckCircle2 size="1em" aria-hidden /> {result.succeeded.length} succeeded</div>
     {result.failed.length > 0 && (
-      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 4 }}>
+      <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 'var(--space-4)' }}>
         <XCircle size="1em" aria-hidden /> {result.failed.length} failed
         {result.failed.slice(0, 3).map(f => (
-          <div key={f.user_id} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2 }}>
+          <div key={f.user_id} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 'var(--space-2)' }}>
             {f.user_id}: {f.reason}
           </div>
         ))}
@@ -422,7 +422,7 @@ const UsersSection: React.FC = () => {
         actions={<ActionBtn label="Refresh" onClick={load} icon={<RefreshCw size={18} aria-hidden />} size="sm" />}
       >
         {/* Filters */}
-        <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' }}>
           <Input
             placeholder="Search username or email…"
             value={search}
@@ -455,9 +455,9 @@ const UsersSection: React.FC = () => {
         {/* Bulk toolbar */}
         {checkedIds.size > 0 && (
           <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            background: 'var(--raised)', border: '1px solid var(--accent-edge)',
-            borderRadius: 8, padding: '10px 14px', marginBottom: 12,
+            display: 'flex', alignItems: 'center', gap: 'var(--space-10)', flexWrap: 'wrap',
+            background: '#0f1f35', border: '1px solid #1e3a5f',
+            borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-12)',
           }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--focus)', fontWeight: 600 }}>
               {checkedIds.size} selected
@@ -498,7 +498,7 @@ const UsersSection: React.FC = () => {
                   const rs = roleStyle(u.role);
                   const isChecked = checkedIds.has(u.user_id);
                   return (
-                    <tr key={u.user_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)', transition: 'background 0.1s', background: isChecked ? 'var(--raised)' : undefined }}>
+                    <tr key={u.user_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)', transition: 'background 0.1s', background: isChecked ? '#0f1f35' : undefined }}>
                       <td style={{ padding: '10px 12px' }} onClick={e => e.stopPropagation()}>
                         {/* Named by its row. Twenty checkboxes all announced
                             "checkbox" is a list nobody can act on. */}
@@ -516,7 +516,7 @@ const UsersSection: React.FC = () => {
                           type="button"
                           onClick={() => setSelected(u)}
                           aria-label={`Open ${u.username ?? u.email}`}
-                          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+                          style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', width: '100%',
                                    background: 'none', border: 0, padding: 0, textAlign: 'left',
                                    font: 'inherit', color: 'inherit', cursor: 'pointer' }}
                         >
@@ -559,7 +559,7 @@ const UsersSection: React.FC = () => {
 
         {/* Pagination */}
         {!loading && users.length > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-8)', marginTop: 'var(--space-14)' }}>
             <ActionBtn label="← Prev" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} size="sm" />
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', alignSelf: 'center' }}>Page {page}</span>
             <ActionBtn label="Next →" onClick={() => setPage(p => p + 1)} disabled={users.length < PAGE_SIZE} size="sm" />

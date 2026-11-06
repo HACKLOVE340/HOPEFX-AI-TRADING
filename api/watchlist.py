@@ -27,9 +27,11 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from api.auth import TokenPayload, get_current_user
 
@@ -41,7 +43,7 @@ router = APIRouter(prefix="/api/watchlist", tags=["Watchlist"])
 app_state = None
 
 
-def set_state(state) -> None:
+def set_state(state: Any) -> None:
     global app_state
     app_state = state
 
@@ -86,7 +88,7 @@ def _reset_watchlists() -> None:
 # ── DB session helper ─────────────────────────────────────────────────────────
 
 
-def _get_session():  # type: ignore[return]
+def _get_session() -> Session | None:
     """Return a live SQLAlchemy Session, or None when the DB is unavailable."""
     try:
         from database.connection import get_db_manager
@@ -118,7 +120,7 @@ def _db_load(user_id: str) -> list[str] | None:
             .order_by(WatchlistEntry.sort_order, WatchlistEntry.added_at)
             .all()
         )
-        return [r.symbol for r in rows]
+        return [cast(str, r.symbol) for r in rows]
     except Exception as exc:
         logger.debug("watchlist: DB load failed for %s: %s", user_id, exc)
         return None
@@ -393,18 +395,21 @@ async def reorder_watchlist(
         if session is not None:
             import asyncio
 
-            def _reorder():
-                with session() as db:
-                    # Delete existing rows and re-insert in order.
-                    db.execute(
-                        "DELETE FROM watchlist WHERE user_id = :uid",
-                        {"uid": user.sub},
+            def _reorder() -> None:
+                from database.models import WatchlistEntry
+
+                with session as db:
+                    # Delete existing rows and re-insert in order using the ORM,
+                    # so this works on both SQLite and PostgreSQL.
+                    db.query(WatchlistEntry).filter(WatchlistEntry.user_id == user.sub).delete(
+                        synchronize_session=False
                     )
-                    for idx, sym in enumerate(symbols):
-                        db.execute(
-                            "INSERT OR IGNORE INTO watchlist (user_id, symbol, position) VALUES (:uid, :sym, :pos)",
-                            {"uid": user.sub, "sym": sym, "pos": idx},
-                        )
+                    db.add_all(
+                        [
+                            WatchlistEntry(user_id=user.sub, symbol=sym, sort_order=idx)
+                            for idx, sym in enumerate(symbols)
+                        ]
+                    )
                     db.commit()
 
             await asyncio.get_running_loop().run_in_executor(None, _reorder)

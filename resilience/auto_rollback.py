@@ -71,6 +71,7 @@ _REPEATED_ERROR_THRESHOLD = 3
 # (e.g. in tests) never raises ValueError on duplicate metric registration.
 
 from core.prom_registry import prom_counter as _pc, prom_gauge as _pg
+from redis_url import redis_url_with_password
 
 _ROLLBACK_TOTAL = _pc(
     "hopefx_rollback_total",
@@ -601,17 +602,10 @@ class AutoRollbackManager:
 
         # Write to Redis
         try:
-            import redis as _redis_sync
+            from redis.client import Redis
 
-            from cache.redis_client import redis_url_for_clients
-
-            # F-33: one source for the URL; no URL → no Redis half of the history
-            # (the JSON file written above is the durable record).
-            _url = redis_url_for_clients()
-            if not _url:
-                return
-            _rc = _redis_sync.from_url(
-                _url,
+            _rc = Redis.from_url(
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 decode_responses=True,
                 socket_connect_timeout=2,
             )
@@ -631,16 +625,10 @@ class AutoRollbackManager:
     def _publish_rollback_event(self, result: RollbackResult, strategy: str) -> None:
         """Push rollback event to Redis alerts:critical."""
         try:
-            import redis as _redis_sync
+            from redis.client import Redis
 
-            from cache.redis_client import redis_url_for_clients
-
-            # F-33: one source for the URL; no URL → nothing to publish to.
-            _url = redis_url_for_clients()
-            if not _url:
-                return
-            _rc = _redis_sync.from_url(
-                _url,
+            _rc = Redis.from_url(
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                 decode_responses=True,
                 socket_connect_timeout=2,
             )

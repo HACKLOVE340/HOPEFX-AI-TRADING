@@ -59,8 +59,7 @@ interface MonteCarloResult {
 const nf = (v: number | null | undefined, d = 1) => (Number.isFinite(v as number) ? (v as number).toFixed(d) : '—');
 const nInt = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number).toLocaleString() : '—');
 
-// Resolved per use (canvas-bound series colours — see LineChart.defaultColors).
-const foldColors = (): string[] => [
+const FOLD_COLORS = [
   tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model'),
   tokenColor('--gain'), '#fb923c', tokenColor('--ai-model'), tokenColor('--focus'), '#84cc16',
 ];
@@ -89,7 +88,7 @@ const EquityChart: React.FC<{ folds: FoldResult[]; visibleFolds: Set<number> }> 
     folds.forEach((fold) => {
       if (!visibleFolds.has(fold.fold)) return;
       const series = chart.addSeries(LineSeries, {
-        color: foldColors()[(fold.fold - 1) % foldColors().length],
+        color: FOLD_COLORS[(fold.fold - 1) % FOLD_COLORS.length],
         lineWidth: 2,
         title: `Fold ${fold.fold}`,
       });
@@ -133,7 +132,7 @@ const StabilityBadge: React.FC<{ score: number }> = ({ score }) => {
     score >= 50 ? 'Moderate' :
     'Unstable';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
       <div style={{
         width: 80, height: 80, borderRadius: '50%',
         border: `4px solid ${color}`,
@@ -178,8 +177,11 @@ const WalkForward: React.FC = () => {
         : '/backtesting/walk-forward/latest';
       const res = await api.get(endpoint);
       if (!mountedRef.current) return;
-      setData(res.data);
-      setVisible(new Set((res.data.folds ?? []).map((f: FoldResult) => f.fold)));
+      // `folds` is read in six places and every one but the chart call guarded
+      // it; normalise once here so the chart cannot receive an absent list.
+      const payload = res.data as WalkForwardData;
+      setData({ ...payload, folds: Array.isArray(payload?.folds) ? payload.folds : [] });
+      setVisible(new Set((payload?.folds ?? []).map((f: FoldResult) => f.fold)));
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       const status = (err as { response?: { status?: number } })?.response?.status;
@@ -242,15 +244,15 @@ const WalkForward: React.FC = () => {
     return (
       <PageShell {...shell}>
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}><BarChart3 size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 8 }}>
+          <div style={{ fontSize: 40, marginBottom: 'var(--space-12)' }}><BarChart3 size="1em" aria-hidden /></div>
+          <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 'var(--space-8)' }}>
             {apiError ?? 'No walk-forward data available.'}
           </div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
             Go to the Backtesting page and run a walk-forward analysis to see results here.
           </div>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16 }}>
-            <button onClick={() => load()} style={{ background: 'var(--link)', border: 'none', color: 'var(--accent-ink)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'center', marginTop: 'var(--space-16)' }}>
+            <button onClick={() => load()} style={{ background: tokenColor('--link'), border: 'none', color: '#fff', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
               ↻ Retry
             </button>
             <button onClick={() => navigate('/backtest')} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-dim)', borderRadius: 6, padding: '8px 20px', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
@@ -274,12 +276,12 @@ const WalkForward: React.FC = () => {
       {...shell}
       subtitle={`${data.strategy ?? '—'} · ${data.symbol ?? '—'} · ${(data.folds ?? []).length} folds`}
       actions={(
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             onClick={() => navigate('/ai-strategy')}
             style={{
               padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
-              background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)',
+              background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.3)',
               color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 700, fontFamily: 'inherit',
             }}
           >
@@ -319,7 +321,7 @@ const WalkForward: React.FC = () => {
                 style={{
                   ...s.foldBtn,
                   background: visibleFolds.has(f.fold)
-                    ? foldColors()[(f.fold - 1) % foldColors().length]
+                    ? FOLD_COLORS[(f.fold - 1) % FOLD_COLORS.length]
                     : 'var(--raised)',
                   color: visibleFolds.has(f.fold) ? 'var(--sunken)' : 'var(--text-muted)',
                 }}
@@ -330,7 +332,7 @@ const WalkForward: React.FC = () => {
             ))}
           </div>
         </div>
-        <EquityChart folds={data.folds} visibleFolds={visibleFolds} />
+        <EquityChart folds={data.folds ?? []} visibleFolds={visibleFolds} />
       </div>
 
       {/* Fold table */}
@@ -351,8 +353,8 @@ const WalkForward: React.FC = () => {
                   <td style={s.td}>
                     <span style={{
                       display: 'inline-block', width: 10, height: 10, borderRadius: '50%',
-                      background: foldColors()[(f.fold - 1) % foldColors().length],
-                      marginRight: 6,
+                      background: FOLD_COLORS[(f.fold - 1) % FOLD_COLORS.length],
+                      marginRight: 'var(--space-6)',
                     }} />
                     {f.fold}
                   </td>
@@ -404,7 +406,7 @@ const MetricCard: React.FC<{ label: string; value: string; color: string }> = ({
 
 const MCCard: React.FC<{ label: string; value: string; color: string }> = ({ label, value, color }) => (
   <div style={s.mcCard}>
-    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-4)' }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color }}>{value}</div>
   </div>
 );
@@ -416,37 +418,37 @@ const s: Record<string, React.CSSProperties> = {
   // page renders inside PageShell, which draws the header from a `title` PROP,
   // and nothing had read them since that migration. They were counted as size
   // and colour debt with nothing to convert.
-  loading: { color: 'var(--text-dim)', padding: 48, textAlign: 'center' },
-  searchRow: { display: 'flex', gap: 8 },
+  loading: { color: tokenColor('--text-dim'), padding: 'var(--space-48)', textAlign: 'center' },
+  searchRow: { display: 'flex', gap: 'var(--space-8)' },
   searchInput: {
-    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8,
-    color: 'var(--text-strong)', padding: '8px 12px', fontSize: 14, outline: 'none',
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 8,
+    color: tokenColor('--text-strong'), padding: '8px 12px', fontSize: 'var(--fs-body)', outline: 'none',
   },
   btn: {
-    background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: 'var(--text)', padding: '8px 16px', fontSize: 14, cursor: 'pointer',
+    background: tokenColor('--link'), border: 'none', borderRadius: 8,
+    color: '#fff', padding: '8px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer',
   },
   metricsRow: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-    gap: 16, marginBottom: 24,
+    gap: 'var(--space-16)', marginBottom: 'var(--space-24)',
   },
   metricCard: {
-    background: 'var(--raised)', borderRadius: 12, padding: 20,
-    border: '1px solid var(--border-strong)',
+    background: tokenColor('--raised'), borderRadius: 12, padding: 'var(--space-20)',
+    border: '1px solid #334155',
   },
-  metricLabel: { fontSize: 12, color: 'var(--text-dim)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' },
+  metricLabel: { fontSize: 12, color: tokenColor('--text-dim'), marginBottom: 'var(--space-8)', textTransform: 'uppercase', letterSpacing: '0.05em' },
   metricValue: { fontSize: 'var(--fs-hero)', fontWeight: 800 },
   card: {
-    background: 'var(--raised)', borderRadius: 12, padding: 24,
-    border: '1px solid var(--border-strong)', marginBottom: 24,
+    background: tokenColor('--raised'), borderRadius: 12, padding: 'var(--space-24)',
+    border: '1px solid #334155', marginBottom: 'var(--space-24)',
   },
-  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 },
+  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)', flexWrap: 'wrap', gap: 'var(--space-8)' },
   cardTitle: {
-    fontSize: 14, fontWeight: 600, color: 'var(--text-dim)',
-    textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 16,
+    fontSize: 'var(--fs-body)', fontWeight: 600, color: tokenColor('--text-dim'),
+    textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-16)',
   },
-  foldToggles: { display: 'flex', gap: 6, flexWrap: 'wrap' },
+  foldToggles: { display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' },
   foldBtn: {
     border: 'none', borderRadius: 6, padding: '4px 10px',
     fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
@@ -454,19 +456,19 @@ const s: Record<string, React.CSSProperties> = {
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
   th: {
     textAlign: 'left', padding: '10px 12px',
-    color: 'var(--text-muted)', fontWeight: 600, borderBottom: '1px solid var(--border-strong)',
+    color: tokenColor('--text-muted'), fontWeight: 600, borderBottom: '1px solid #334155',
     whiteSpace: 'nowrap',
   },
-  tr: { borderBottom: '1px solid var(--border)' },
-  td: { padding: '10px 12px', color: 'var(--text)', whiteSpace: 'nowrap' },
+  tr: { borderBottom: '1px solid #1e293b' },
+  td: { padding: '10px 12px', color: tokenColor('--text'), whiteSpace: 'nowrap' },
   mcGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-    gap: 16,
+    gap: 'var(--space-16)',
   },
   mcCard: {
-    background: 'var(--sunken)', borderRadius: 8, padding: 16,
-    border: '1px solid var(--border-strong)',
+    background: tokenColor('--sunken'), borderRadius: 8, padding: 'var(--space-16)',
+    border: '1px solid #334155',
   },
 };
 

@@ -70,8 +70,10 @@ def _write_fake_output(
 ) -> None:
     """The four artifacts ``verify_output_artifacts`` checks, at a size that
     fits a unit test — a real ``LogisticRegression``, not xgboost."""
-    import joblib
-    from sklearn.linear_model import LogisticRegression
+    import importlib
+
+    joblib = importlib.import_module("joblib")
+    LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
 
     if pkl_bytes is not None:
         (out_dir / "advanced_oos.pkl").write_bytes(pkl_bytes)

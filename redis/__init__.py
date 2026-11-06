@@ -39,7 +39,7 @@ assert _spec and _spec.loader, "Could not build spec for real redis package"
 _mod = importlib.util.module_from_spec(_spec)
 # Register before exec so internal relative imports inside redis-py resolve.
 sys.modules["redis"] = _mod
-_spec.loader.exec_module(_mod)  # type: ignore[union-attr]
+_spec.loader.exec_module(_mod)
 
 # Expose everything in this namespace too (supports `from redis import Redis`).
 globals().update({k: v for k, v in vars(_mod).items() if not k.startswith("__")})

@@ -54,7 +54,7 @@ interface AutoPauseConfig {
 const IMPORTANCE_COLOR: Record<string, string> = {
   critical: 'var(--loss)',
   high:     'var(--warn)',
-  medium:   'var(--warn)',
+  medium:   '#eab308',
   low:      'var(--gain)',
 };
 
@@ -119,7 +119,7 @@ function formatDate(iso: string): string {
 // ── Event Row ─────────────────────────────────────────────────────────────────
 
 const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = ({ event: ev, onPlanTrade }) => {
-  const color = IMPORTANCE_COLOR[ev.importance] ?? 'var(--text-muted)';
+  const color = IMPORTANCE_COLOR[ev.importance] ?? '#64748b';
   const country = ev.country || 'GLOBAL';
   const mins  = minutesUntil(ev);
   const isHighImpact = ev.importance === 'high' || ev.importance === 'critical';
@@ -128,19 +128,19 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
     <div style={{ ...s.eventRow, borderLeft: `3px solid ${color}` }}>
       <div style={s.eventTime}>
         <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{formatTime(ev.scheduled_time)}</div>
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{formatCountdown(mins)}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>{formatCountdown(mins)}</div>
       </div>
 
       <div style={s.eventMain}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
           <span style={s.countryBadge} aria-label={COUNTRY_NAME[country] ?? country}>{country}</span>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{ev.title}</span>
           {ev.currency && <span style={s.currencyBadge}>{ev.currency}</span>}
         </div>
-        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
+        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
           <span style={{ color, fontWeight: 600 }}>{IMPORTANCE_LABEL[ev.importance]}</span>
           {mins <= 60 && mins > 0 && (
-            <span style={{ color: 'var(--warn)', marginLeft: 8 }}><AlertTriangle size="1em" aria-hidden /> Approaching</span>
+            <span style={{ color: 'var(--warn)', marginLeft: 'var(--space-8)' }}><AlertTriangle size="1em" aria-hidden /> Approaching</span>
           )}
         </div>
       </div>
@@ -181,7 +181,7 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
             >
               {ev.actual}
               {ev.forecast !== null && ev.actual !== ev.forecast && (
-                <span style={{ color: 'var(--text-dim)', marginLeft: 4, fontSize: 'var(--fs-label)'}}>
+                <span style={{ color: 'var(--text-dim)', marginLeft: 'var(--space-4)', fontSize: 'var(--fs-label)'}}>
                   {ev.actual > ev.forecast ? '▲' : '▼'}
                 </span>
               )}
@@ -193,7 +193,7 @@ const EventRow: React.FC<{ event: CalendarEvent; onPlanTrade?: () => void }> = (
             onClick={onPlanTrade}
             style={{
               padding: '3px 10px', borderRadius: 4, cursor: 'pointer',
-              background: 'rgb(var(--info-rgb) / 0.1)', border: '1px solid rgb(var(--info-rgb) / 0.3)',
+              background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.3)',
               color: 'var(--link)', fontSize: 'var(--fs-micro)', fontWeight: 700, fontFamily: 'inherit',
               whiteSpace: 'nowrap',
             }}
@@ -301,8 +301,8 @@ const EconomicCalendar: React.FC = () => {
       subtitle="Upcoming market-moving events. Red = high impact on gold/USD."
       actions={<>{/* Auto-pause toggle */}
         <div style={s.autoPauseCard}>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 4 }}>Auto-pause trading</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-4)' }}>Auto-pause trading</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
             <button
               onClick={handleToggleAutoPause}
               disabled={savingPause}
@@ -310,7 +310,7 @@ const EconomicCalendar: React.FC = () => {
               aria-label={autoPause.enabled ? 'Auto-pause is on — turn it off' : 'Auto-pause is off — turn it on'}
               style={{
                 ...s.toggleBtn,
-                background: autoPause.enabled ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'var(--surface-hover)',
+                background: autoPause.enabled ? '#166534' : 'var(--surface-hover)',
                 color:      autoPause.enabled ? 'var(--gain)' : 'var(--text-dim)',
                 opacity:    savingPause ? 0.6 : 1,
               }}
@@ -326,7 +326,7 @@ const EconomicCalendar: React.FC = () => {
             </span>
           </div>
           {pauseErr && (
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 6 }}>{pauseErr}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginTop: 'var(--space-6)' }}>{pauseErr}</div>
           )}
         </div></>}
     >
@@ -336,9 +336,9 @@ const EconomicCalendar: React.FC = () => {
       {/* Blackout banner */}
       {macro?.is_blackout && (
         <div style={{
-          background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
-          padding: '10px 16px', marginBottom: 16,
-          display: 'flex', alignItems: 'center', gap: 10,
+          background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+          padding: '10px 16px', marginBottom: 'var(--space-16)',
+          display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
           color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600,
         }}>
           <StatusDot status="error" /> Trading Blackout Active — high-impact event imminent. Order submission is paused.
@@ -369,7 +369,7 @@ const EconomicCalendar: React.FC = () => {
       {tab === 'calendar' && (
         <>
           {/* Filter tabs */}
-          <div style={{ ...s.tabs, marginBottom: 16 }}>
+          <div style={{ ...s.tabs, marginBottom: 'var(--space-16)' }}>
             {(['all', 'high'] as const).map((f) => (
               <button
                 key={f}
@@ -386,12 +386,12 @@ const EconomicCalendar: React.FC = () => {
           ) : fetchErr ? (
             <div style={s.errorBox}>{fetchErr}</div>
           ) : events.length === 0 ? (
-            <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+            <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
               <div style={{ fontSize: 36 }}><Calendar size="1em" aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No events found</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Try adjusting your filters or check back later.</div>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
                 <Zap size="1em" aria-hidden /> Go to Trade
               </button>
             </div>
@@ -421,28 +421,28 @@ const EconomicCalendar: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  page:          { padding: 24, maxWidth: 960, margin: '0 auto' },
-  header:        { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 },
+  page:          { padding: 'var(--space-24)', maxWidth: 960, margin: '0 auto' },
+  header:        { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-20)', flexWrap: 'wrap', gap: 'var(--space-16)' },
   title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   autoPauseCard: { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '12px 16px', minWidth: 260 },
   toggleBtn:     { border: 'none', borderRadius: 6, cursor: 'pointer', padding: '6px 14px', fontWeight: 700, fontSize: 'var(--fs-body)'},
-  tabs:          { display: 'flex', gap: 8, marginBottom: 20 },
+  tabs:          { display: 'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-20)' },
   tab:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--fs-body)'},
-  tabActive:     { background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
-  dayGroup:      { marginBottom: 24 },
-  dayHeader:     { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid var(--border)' },
-  eventRow:      { display: 'flex', alignItems: 'center', gap: 16, background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', marginBottom: 6 },
+  tabActive:     { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  dayGroup:      { marginBottom: 'var(--space-24)' },
+  dayHeader:     { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 'var(--space-8)', paddingBottom: 'var(--space-6)', borderBottom: '1px solid var(--border)' },
+  eventRow:      { display: 'flex', alignItems: 'center', gap: 'var(--space-16)', background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', marginBottom: 'var(--space-6)' },
   eventTime:     { minWidth: 60, textAlign: 'center' },
   eventMain:     { flex: 1 },
-  eventData:     { display: 'flex', gap: 16 },
+  eventData:     { display: 'flex', gap: 'var(--space-16)' },
   dataItem:      { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 60 },
   dataLabel:     { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: 0.5 },
-  dataValue:     { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', marginTop: 2 },
+  dataValue:     { fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', marginTop: 'var(--space-2)' },
   currencyBadge: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-dim)', fontSize: 'var(--fs-label)', padding: '1px 6px' },
   countryBadge:  { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 4, color: 'var(--text-muted)', fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.5, padding: '1px 6px' },
-  empty:         { textAlign: 'center', color: 'var(--text-faint)', padding: 40 },
-  errorBox:      { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  empty:         { textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-40)' },
+  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)' },
 };
 
 export default EconomicCalendar;

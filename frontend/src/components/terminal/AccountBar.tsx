@@ -76,7 +76,7 @@ export function AccountBar() {
   if (!account) {
     return (
       <div className="flex items-center gap-6 px-5 py-2.5 bg-[var(--surface)] border-b border-[var(--border)]">
-        <span className="text-[10px] text-slate-600 font-mono animate-pulse">
+        <span className="text-[10px] text-[var(--text-muted)] font-mono animate-pulse">
           Loading account data…
         </span>
       </div>

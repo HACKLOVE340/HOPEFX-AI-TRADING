@@ -135,40 +135,33 @@ const QK = {
 
 // ── Colour helpers ────────────────────────────────────────────────────────────
 
-/* F-122: these are CSS text colours, so they resolve in the cascade — no
-   tokenColor() and no hex. (The lightweight-charts option objects further
-   down DO keep tokenColor: the library paints them into a canvas.) */
 function slippageColor(bps: number): string {
-  if (bps > 10) return 'var(--loss)';
-  if (bps > 5)  return 'var(--warn)';
-  if (bps > 2)  return 'var(--warn)';
-  if (bps < 0)  return 'var(--gain)';
-  return 'var(--text-dim)';
+  if (bps > 10) return tokenColor('--loss');
+  if (bps > 5)  return tokenColor('--warn');
+  if (bps > 2)  return tokenColor('--warn');
+  if (bps < 0)  return tokenColor('--gain');
+  return tokenColor('--text-dim');
 }
 
 const SESSION_COLOURS: Record<string, string> = {
-  london:    'var(--link)',
-  new_york:  'var(--accent)',
-  asia:      'var(--warn)',
-  off_hours: 'var(--text-muted)',
+  london:    tokenColor('--link'),
+  new_york:  '#8b5cf6',
+  asia:      tokenColor('--warn'),
+  off_hours: tokenColor('--text-muted'),
 };
 
 function sessionDot(session: string): React.CSSProperties {
   return {
     width: 8, height: 8, borderRadius: '50%',
-    background: SESSION_COLOURS[session] ?? 'var(--text-muted)',
+    background: SESSION_COLOURS[session] ?? tokenColor('--text-muted'),
     flexShrink: 0, display: 'inline-block',
   };
 }
 
 function sessionChip(session: string): React.CSSProperties {
-  const c = SESSION_COLOURS[session] ?? 'var(--text-muted)';
+  const c = SESSION_COLOURS[session] ?? tokenColor('--text-muted');
   return {
-    // Was `c + '22'`: a hex-alpha suffix only works while the colour is a
-    // literal, and it caps the colour at whatever the string happens to be.
-    // color-mix resolves in the cascade for a token ink — and the tint sits
-    // under its own role ink inside the derived cap.
-    background: `color-mix(in srgb, ${c} 13%, var(--surface))`, border: `1px solid ${c}`, borderRadius: 10,
+    background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
     color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
     textTransform: 'capitalize', whiteSpace: 'nowrap',
   };
@@ -439,11 +432,11 @@ const TCADashboard: React.FC = () => {
         title="Transaction Cost Analysis"
         subtitle="Signal-price vs fill-price slippage across all brokers and sessions"
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--sp-4)', alignItems: 'center' }}>
             {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
             <button
               onClick={() => navigate('/pnl')}
-              style={{ ...pg.btn, background: 'rgb(var(--ai-model-rgb) / 0.1)', borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)' }}
+              style={{ ...pg.btn, background: 'rgba(139,92,246,0.1)', borderColor: 'rgba(139,92,246,0.3)', color: 'var(--ai-model)' }}
             >
               <TrendingUp size="1em" aria-hidden /> View P&L Impact
             </button>
@@ -455,7 +448,7 @@ const TCADashboard: React.FC = () => {
               <button style={pg.btnDanger} onClick={() => setFlushConfirm(true)}>Flush Records</button>
             )}
             {isAdmin && flushConfirm && (
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 'var(--pad-chip-x)', alignItems: 'center' }}>
                 <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)'}}>Confirm flush?</span>
                 <button
                   style={{ ...pg.btnDanger, opacity: flushMutation.isPending ? 0.6 : 1 }}
@@ -600,14 +593,14 @@ const TCADashboard: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {Object.entries(stats.by_session).map(([session, s]) => (
                 <div key={session} style={pg.sessionRow}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--pad-card)' }}>
                     <span style={sessionDot(session)} />
                     <span style={{ color: 'var(--text-strong)', fontSize: 'var(--fs-body)', fontWeight: 600, textTransform: 'capitalize' }}>
                       {session.replace('_', ' ')}
                     </span>
                     <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>{s.n_trades} trades</span>
                   </div>
-                  <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 'var(--sp-6)', alignItems: 'center' }}>
                     <span style={{ color: slippageColor(s.mean_slippage_bps), fontSize: 'var(--fs-body)', fontWeight: 600 }}>
                       {Number.isFinite(s.mean_slippage_bps) ? s.mean_slippage_bps.toFixed(2) : '—'} bps
                     </span>
@@ -622,9 +615,9 @@ const TCADashboard: React.FC = () => {
 
           {alerts.length > 0 && (
             <>
-              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border)', marginTop: 8 }}>
+              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 'var(--sp-4)' }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
-                <span style={{ ...pg.badge, background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)' }}>
+                <span style={{ ...pg.badge, background: '#ef444422', color: 'var(--loss)' }}>
                   {alerts.length}
                 </span>
               </div>
@@ -632,8 +625,8 @@ const TCADashboard: React.FC = () => {
                 <div key={i} style={pg.alertRow}>
                   <div>
                     <span style={pg.brokerBadge}>{a.broker}</span>
-                    {a.symbol && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginLeft: 6 }}>{a.symbol}</span>}
-                    <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 2 }}>
+                    {a.symbol && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginLeft: 'var(--pad-chip-x)' }}>{a.symbol}</span>}
+                    <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 'var(--pad-chip-y)' }}>
                       {new Date(a.generated_at).toLocaleTimeString()} · {a.n_trades} trades
                     </div>
                   </div>
@@ -656,7 +649,7 @@ const TCADashboard: React.FC = () => {
       <div style={pg.panel}>
         <div style={pg.panelHdr}>
           <span style={pg.panelTitle}>Recent Fills</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', flexWrap: 'wrap' }}>
             {/* Filters */}
             <select style={pg.select} value={brokerFilter}  onChange={e => handleBrokerFilter(e.target.value)}>
               <option value="">All Brokers</option>
@@ -672,7 +665,7 @@ const TCADashboard: React.FC = () => {
             </select>
             <span style={pg.badge}>{filteredRecords.length} records</span>
             {/* Pagination */}
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 'var(--pad-row)', alignItems: 'center' }}>
               <button style={pg.pageBtn} onClick={() => setRecordsPage(p => Math.max(0, p - 1))} disabled={recordsPage === 0}>‹</button>
               <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '0 4px' }}>
                 {recordsPage + 1}/{totalPages}
@@ -683,7 +676,7 @@ const TCADashboard: React.FC = () => {
         </div>
 
         {filteredRecords.length === 0 ? (
-          <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--sp-5)' }}>
             <div style={{ fontSize: 36 }}><BarChart3 size="1em" aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>
               {records.length === 0 ? 'No fill records yet' : 'No records match the current filters'}
@@ -695,7 +688,7 @@ const TCADashboard: React.FC = () => {
             </div>
             {records.length === 0 && (
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--pad-row)' }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             )}
@@ -766,65 +759,65 @@ const TCADashboard: React.FC = () => {
 
 const pg: Record<string, React.CSSProperties> = {
   page: {
-    display: 'flex', flexDirection: 'column', gap: 16,
+    display: 'flex', flexDirection: 'column', gap: 'var(--sp-6)',
     padding: '20px 24px', maxWidth: 1600, margin: '0 auto',
   },
   btn: {
-    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6,
-    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 6,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnCsv: {
-    background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 6,
-    color: 'var(--gain)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: '#0f2a1a', border: '1px solid #166534', borderRadius: 6,
+    color: tokenColor('--gain'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   btnDanger: {
-    background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))', borderRadius: 6,
-    color: 'var(--loss)', cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: '#2d0a0a', border: '1px solid #7f1d1d', borderRadius: 6,
+    color: tokenColor('--loss'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
   },
   alertBanner: {
-    alignItems: 'center', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))',
-    borderRadius: 8, color: 'var(--loss)', display: 'flex', gap: 12,
+    alignItems: 'center', background: '#ef444422', border: '1px solid #ef4444',
+    borderRadius: 8, color: tokenColor('--loss'), display: 'flex', gap: 'var(--sp-5)',
     justifyContent: 'space-between', padding: '10px 16px',
   },
   errorBanner: {
-    background: 'var(--raised)', border: '1px solid var(--warn)', borderRadius: 8,
-    color: 'var(--warn)', fontSize: 12, padding: '10px 16px',
+    background: '#f9731622', border: '1px solid #f97316', borderRadius: 8,
+    color: '#fdba74', fontSize: 12, padding: '10px 16px',
   },
   kpiGrid: {
-    display: 'grid', gap: 12,
+    display: 'grid', gap: 'var(--sp-5)',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
   },
   twoCol: {
-    display: 'grid', gap: 16,
+    display: 'grid', gap: 'var(--sp-6)',
     gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))',
   },
   panel: {
     background: 'var(--surface, #1e293b)',
-    border: '1px solid var(--border)',
+    border: '1px solid var(--border, #334155)',
     borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden',
   },
   panelHdr: {
-    alignItems: 'center', borderBottom: '1px solid var(--border)',
+    alignItems: 'center', borderBottom: '1px solid var(--border, #334155)',
     display: 'flex', justifyContent: 'space-between',
-    flexWrap: 'wrap', gap: 8, padding: '12px 16px',
+    flexWrap: 'wrap', gap: 'var(--sp-4)', padding: '12px 16px',
   },
   panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 13, fontWeight: 700 },
   badge: {
-    background: 'var(--sunken)', borderRadius: 10, color: 'var(--text-dim)',
+    background: tokenColor('--border-strong'), borderRadius: 10, color: tokenColor('--text-dim'),
     fontSize: 11, fontWeight: 700, padding: '2px 8px',
   },
-  empty: { color: 'var(--text-muted)', fontSize: 12, padding: '24px 16px', textAlign: 'center' },
+  empty: { color: tokenColor('--text-muted'), fontSize: 12, padding: '24px 16px', textAlign: 'center' },
   sessionRow: {
     alignItems: 'center', borderBottom: '1px solid #0f172a',
     display: 'flex', justifyContent: 'space-between', padding: '10px 16px',
   },
   alertRow: {
-    borderBottom: '1px solid var(--border)', display: 'flex',
+    borderBottom: '1px solid #1e293b', display: 'flex',
     justifyContent: 'space-between', padding: '10px 16px',
   },
   table: { borderCollapse: 'collapse', fontSize: 12, width: '100%' },
   th: {
-    background: 'var(--sunken)', color: 'var(--text-muted)', fontSize: 10, fontWeight: 700,
+    background: tokenColor('--sunken'), color: tokenColor('--text-muted'), fontSize: 10, fontWeight: 700,
     letterSpacing: 0.5, padding: '8px 12px', textAlign: 'left',
     textTransform: 'uppercase', whiteSpace: 'nowrap',
   },
@@ -834,26 +827,26 @@ const pg: Record<string, React.CSSProperties> = {
     padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap',
   },
   rowEven: { background: 'transparent' },
-  rowOdd:  { background: 'rgb(var(--slate-900-rgb) / 0.33)' },
+  rowOdd:  { background: '#0f172a55' },
   brokerBadge: {
-    background: 'var(--accent-edge)', border: '1px solid var(--focus)', borderRadius: 4,
-    color: 'var(--info)', fontSize: 11, fontWeight: 700, padding: '2px 7px',
+    background: '#1e3a5f', border: '1px solid #1d4ed8', borderRadius: 4,
+    color: '#93c5fd', fontSize: 11, fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
-    background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 10,
-    color: 'var(--loss)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,
+    color: tokenColor('--loss'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
-    background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 10,
-    color: 'var(--gain)', fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    background: '#16a34a22', border: '1px solid #16a34a', borderRadius: 10,
+    color: tokenColor('--gain'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
   },
   select: {
-    background: 'var(--sunken)', border: '1px solid var(--border-strong)', borderRadius: 6,
-    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 12, padding: '4px 8px',
+    background: tokenColor('--sunken'), border: '1px solid #334155', borderRadius: 6,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '4px 8px',
   },
   pageBtn: {
-    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4,
-    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 14, lineHeight: 1,
+    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 'var(--fs-body)', lineHeight: 1,
     padding: '2px 8px',
   },
 };

@@ -14,10 +14,10 @@ import { Badge } from '../components/Badge';
 import { CircleDot, Microscope, Search, Shield, Stethoscope, Wrench, Zap } from 'lucide-react';
 import { StatusDot } from '../components/ui/StatusDot';
 const SR_CROSS_LINKS = [
-  { label: 'Super Admin',         href: '/superadmin',         icon: Zap, color: 'var(--loss)' },
-  { label: 'System Status',       href: '/status',             icon: CircleDot, color: 'var(--gain)' },
-  { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: 'var(--gain)' },
-  { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: 'var(--warn)' },
+  { label: 'Super Admin',         href: '/superadmin',         icon: Zap, color: '#f87171' },
+  { label: 'System Status',       href: '/status',             icon: CircleDot, color: '#4ade80' },
+  { label: 'Auto-Heal',           href: '/auto-heal',          icon: Stethoscope, color: '#34d399' },
+  { label: 'Security Dashboard',  href: '/security',           icon: Shield, color: '#f59e0b' },
   { label: 'Audit Log',           href: '/audit',              icon: Search, color: 'var(--ai-model)' },
   { label: 'Admin Panel',         href: '/admin',              icon: Wrench, color: 'var(--focus)' },
 ];
@@ -28,7 +28,7 @@ const SystemReliabilitySection = lazy(
 
 const Fallback: React.FC = () => (
   <div style={{
-    display: 'flex', alignItems: 'center', gap: 10,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
     color: 'var(--text-muted)', padding: '48px 0',
     fontFamily: 'Inter, system-ui, sans-serif',
   }}>
@@ -56,13 +56,13 @@ const SystemReliability: React.FC = () => (
           ]}
           badge={<Badge variant="info" style={{ fontSize: 'var(--fs-label)'}}><Microscope size="1em" aria-hidden /> Live</Badge>}
           actions={
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <Link to="/superadmin"
-                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--loss) 30%, transparent)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
+                style={{ padding: '6px 14px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
                 <Zap size="1em" aria-hidden /> Super Admin
               </Link>
               <Link to="/status"
-                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 30%, transparent)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
+                style={{ padding: '6px 14px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
                 <StatusDot status="ok" /> Status
               </Link>
             </div>
@@ -74,7 +74,7 @@ const SystemReliability: React.FC = () => (
           <SystemReliabilitySection />
         </Suspense>
 
-        <CrossLinkBar links={SR_CROSS_LINKS} title="Related" style={{ marginTop: 32 }} />
+        <CrossLinkBar links={SR_CROSS_LINKS} title="Related" style={{ marginTop: 'var(--space-32)' }} />
     </PageShell>
   </>
 );

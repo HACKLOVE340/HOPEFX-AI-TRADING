@@ -534,9 +534,10 @@ class ConeValidator:
             upper_2s_1m = cone.upper_2sigma_1m
             lower_2s_1m = cone.lower_2sigma_1m
         else:
-            bias = cone_merged.get("bias", "neutral")
-            vol_regime = cone_merged.get("vol_regime", "normal_vol")
-            dots = cone_merged.get("dots", {})
+            merged = cone_merged or {}
+            bias = merged.get("bias", "neutral")
+            vol_regime = merged.get("vol_regime", "normal_vol")
+            dots = merged.get("dots") or {}
             dot_1m = dots.get("1m", {})
             upper_2s_1m = dot_1m.get("upper_2sigma", signal.entry_price * 1.05)
             lower_2s_1m = dot_1m.get("lower_2sigma", signal.entry_price * 0.95)

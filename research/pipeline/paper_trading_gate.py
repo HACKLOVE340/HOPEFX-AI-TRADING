@@ -83,7 +83,7 @@ class PaperTradingGate:
     """
 
     def __init__(self, state_path: str | None = None) -> None:
-        self._state_path = Path(state_path or os.getenv("PAPER_GATE_STATE_PATH", _DEFAULT_STATE_PATH))
+        self._state_path = Path(state_path or os.getenv("PAPER_GATE_STATE_PATH") or _DEFAULT_STATE_PATH)
         self._state: dict = self._load_state()
 
     # ── State persistence ─────────────────────────────────────────────────────
@@ -94,7 +94,7 @@ class PaperTradingGate:
             # Broker-agnostic: a paper run on ANY supported broker counts.
             # Prefer the neutral vars; fall back to the legacy OANDA_* names.
             "run_start_utc": os.getenv("PAPER_RUN_START_UTC") or os.getenv("OANDA_PAPER_RUN_START_UTC", ""),
-            "fill_count": int(os.getenv("PAPER_FILL_COUNT") or os.getenv("OANDA_PAPER_FILL_COUNT", "0")),
+            "fill_count": int(os.getenv("PAPER_FILL_COUNT") or os.getenv("OANDA_PAPER_FILL_COUNT") or "0"),
             "fills": [],  # list of {ts, pnl} dicts
             "sharpe_before": None,
             "sharpe_after": None,
@@ -368,7 +368,10 @@ def _cli() -> None:
 
     if args.set_start:
         gate.set_run_start()
-        logger.info("Run start set to %s", gate.run_start.isoformat())
+        run_start = gate.run_start
+        if run_start is None:
+            raise RuntimeError("Run start was not persisted; refusing to report a start time")
+        logger.info("Run start set to %s", run_start.isoformat())
 
     if args.record_fill is not None:
         count = gate.record_fill(pnl=args.record_fill)

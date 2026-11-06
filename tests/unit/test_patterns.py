@@ -388,7 +388,7 @@ class TestChartPatternDetector:
         # empty list or raises a predictable exception (not an obscure crash).
         for bad_input in (None, "invalid"):
             try:
-                result = det.detect_patterns(bad_input)  # type: ignore[arg-type]
+                result = det.detect_patterns(bad_input)
                 assert isinstance(result, list)
             except (AttributeError, TypeError):
                 ...  # nosec B110
@@ -569,7 +569,7 @@ class TestCandlestickPatternDetector:
         from analysis.patterns.candlestick import CandlestickPatternDetector
 
         det = CandlestickPatternDetector()
-        assert det.detect_patterns(None) == []  # type: ignore[arg-type]
+        assert det.detect_patterns(None) == []
 
     def test_detect_patterns_confidence_filter(self):
         """min_confidence parameter filters results correctly."""
@@ -1195,7 +1195,7 @@ class TestSupportResistanceDetector:
         from analysis.patterns.support_resistance import SupportResistanceDetector
 
         det = SupportResistanceDetector()
-        result = det.detect_levels(None)  # type: ignore[arg-type]
+        result = det.detect_levels(None)
         assert isinstance(result, dict)
 
 

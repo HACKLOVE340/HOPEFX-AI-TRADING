@@ -52,6 +52,7 @@ Output
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import hashlib
@@ -63,7 +64,7 @@ from datetime import datetime, timedelta, timezone
 UTC = timezone.utc
 from pathlib import Path
 
-import joblib
+joblib = importlib.import_module("joblib")
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -81,7 +82,7 @@ MODEL_DIR = ROOT / "ml" / "saved_models"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 import os as _os
-from typing import Any, ClassVar
+from typing import Any
 
 from ml.oos_skill import base_rate_baselines
 
@@ -99,6 +100,49 @@ _CV = 2 if _CI else 3
 
 class CorruptTrainingDataError(RuntimeError):
     """Raised when a training source contains implausible price history."""
+
+
+def _assert_ohlc_integrity_for_training(df, source) -> None:
+    """Refuse training input whose bars are structurally impossible.
+
+    Training runs ``validate_ohlcv`` with ``strict=True`` and
+    ``drop_bad_rows=False``: any NaN OHLC value, inverted bar, OHLC-consistency
+    violation, non-positive price, out-of-order timestamp or future timestamp
+    raises ``CorruptTrainingDataError``. Rows are never silently dropped on this
+    path, because a dropped bar leaves a gap the model would train across.
+
+    The absolute price band is deliberately NOT applied here. The XAUUSD band
+    ($500-$10,000) would refuse genuine gold prices before about 2005 (gold
+    traded near $270-$450 in 2000-2004), which is a false refusal. Only
+    price-level-independent checks run. Overrides are the same as for the
+    plausibility gate: ``TRAIN_ALLOW_CORRUPT_HISTORY=true``.
+    """
+    from data_layer.orchestrator import PriceSanityError, TemporalOrderError, validate_ohlcv
+
+    frame = df.copy()
+    frame.columns = [str(c).lower() for c in frame.columns]
+    ohlc = ["open", "high", "low", "close"]
+    missing = [c for c in ohlc if c not in frame.columns]
+    if missing:
+        raise CorruptTrainingDataError(f"Refusing to train on {source}: missing columns {missing}.")
+    nan_rows = int((~frame[ohlc].notna().all(axis=1)).sum())  # rows with any NaN OHLC value
+    if nan_rows:
+        raise CorruptTrainingDataError(
+            f"Refusing to train on {source}: {nan_rows} of {len(frame)} bars have NaN in OHLC. "
+            "Training does not drop rows; fix or narrow the source window."
+        )
+    try:
+        # symbol="" selects the default (0, 1e6) band: positivity still checked, XAU band not applied.
+        validate_ohlcv(frame, symbol="", strict=True, drop_bad_rows=False)
+    except (PriceSanityError, TemporalOrderError) as exc:
+        raise CorruptTrainingDataError(
+            f"Refusing to train on {source}: {exc}\n"
+            "Training refuses bad bars by default and does not drop them.\n"
+            "  Narrow the window to a clean span: --years 7 (from 2019-10-29; the documented\n"
+            "  training window is ml.cached_series.CLEAN_SINCE = 2020-01-01),\n"
+            "  or repair the source.\n"
+            "  Override: TRAIN_ALLOW_CORRUPT_HISTORY=true"
+        ) from exc
 
 
 def _assert_price_history_is_plausible(df, csv_path) -> None:
@@ -151,7 +195,7 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
         return
 
     try:
-        from data_layer.validation import (
+        from data_layer.orchestrator import (
             MAX_PLAUSIBLE_FLAT_BAR_RATE,
             SYNTHETIC_MEAN_TOLERANCE,
             detect_price_spikes,
@@ -177,8 +221,8 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
             raise CorruptTrainingDataError(
                 f"Refusing to train on {csv_path}: {detail}.{clean_hint}\n"
                 "A bar that moves 500% in one session is not data.\n"
-                "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 25\n"
-                "                 (2000→2026, zero implausible moves)\n"
+                "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 7\n"
+                "                 (from 2019-10-29; 2001-2011 has bar-integrity violations; CLEAN_SINCE is 2020-01-01)\n"
                 "  Override:      TRAIN_MAX_SPIKE_RATE=<rate> or TRAIN_ALLOW_CORRUPT_HISTORY=true"
             )
         logger.warning("Price history sanity: %s — %s", csv_path, detail)
@@ -201,11 +245,16 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
                 f"Refusing to train on {csv_path} (window {window}): {detail}\n"
                 f"That exceeds the {flat_threshold * 100:.0f}% flat-bar threshold for plausible "
                 "real market data.\n"
-                "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 25\n"
-                "                 (2000→2026, flat-bar rate well under the threshold)\n"
+                "  Clean source:  --cached-csv data/XAUUSD_40Y.csv --years 7\n"
+                "                 (from 2019-10-29; 2001-2011 has bar-integrity violations; CLEAN_SINCE is 2020-01-01)\n"
                 "  Override:      TRAIN_MAX_FLAT_BAR_RATE=<rate> or TRAIN_ALLOW_CORRUPT_HISTORY=true"
             )
         logger.warning("Price history sanity: %s — %s", csv_path, detail)
+
+    # ── 3. Bar integrity (refuse by default; drop_bad_rows=False) ───────────
+    # Runs last so the spike and flat-bar messages, which quantify the problem,
+    # are reported first when they apply.
+    _assert_ohlc_integrity_for_training(df, csv_path)
 
 
 def fetch_gold_ohlcv(
@@ -224,7 +273,9 @@ def fetch_gold_ohlcv(
 
     Priority order
     --------------
-    1. Cached CSV on disk — default ``data/XAUUSD_40Y.csv`` (≈26y clean daily;
+    1. Cached CSV on disk — default ``data/XAUUSD_40Y.csv`` (2000→2026, but it has
+       441 bars of impossible OHLC in 2001-2011, so a window reaching them is refused;
+       ``--years 7`` is the nearest clean window to ``CLEAN_SINCE`` (2020-01-01);
        ``data/XAUUSD_50Y.csv`` is deliberately **not** an automatic candidate —
        37% of its bars from 2016 onward are manufactured flat prints (see
        ``_assert_price_history_is_plausible``). Passing it explicitly via
@@ -261,8 +312,9 @@ def fetch_gold_ohlcv(
                 df = pd.read_csv(csv_path, index_col=0, parse_dates=True)
                 df.columns = [c.lower() for c in df.columns]
                 cutoff = datetime.now(UTC) - timedelta(days=years * 365)
-                cutoff = cutoff if df.index.tz is not None else cutoff.replace(tzinfo=None)
-                df = df[df.index >= cutoff]
+                cache_index = pd.DatetimeIndex(df.index)
+                cutoff = cutoff if cache_index.tz is not None else cutoff.replace(tzinfo=None)
+                df = df.loc[cache_index >= pd.Timestamp(cutoff)]
                 if not df.empty:
                     logger.info(
                         "Loaded %d bars from cache (%s → %s)",
@@ -282,7 +334,7 @@ def fetch_gold_ohlcv(
             f"forbidden: refusing the Yahoo Finance fallback ({symbol}), which is futures, not XAUUSD spot."
         )
     logger.info("Falling back to Yahoo Finance daily data for %s", symbol)
-    import yfinance as yf
+    yf = importlib.import_module("yfinance")
 
     end = datetime.now(UTC)
     start = end - timedelta(days=years * 365)
@@ -307,6 +359,7 @@ def fetch_gold_ohlcv(
 
     raw.index = pd.to_datetime(raw.index).tz_localize(None)
     logger.info("Downloaded %d bars for %s (Yahoo Finance daily)", len(raw), symbol)
+    _assert_price_history_is_plausible(raw, f"yahoo:{symbol}")
     return raw
 
 
@@ -334,11 +387,10 @@ def fetch_macro(start: datetime, end: datetime) -> pd.DataFrame | None:
 def _build_base_models():
     """Return list of (name, estimator) base learners."""
     import xgboost as xgb
-    from sklearn.ensemble import (
-        ExtraTreesClassifier,
-        GradientBoostingClassifier,
-        RandomForestClassifier,
-    )
+    ensemble = importlib.import_module("sklearn.ensemble")
+    ExtraTreesClassifier = ensemble.ExtraTreesClassifier
+    GradientBoostingClassifier = ensemble.GradientBoostingClassifier
+    RandomForestClassifier = ensemble.RandomForestClassifier
 
     _ne = _N_EST or 600  # CI: 20, prod: 600
     _rf = _N_EST or 500
@@ -435,11 +487,13 @@ def build_stacking_ensemble():
       Base: XGBoost + RF + ExtraTrees + GBM [+ LightGBM]
       Meta: Calibrated LogisticRegression
     """
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.ensemble import StackingClassifier
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    StackingClassifier = importlib.import_module("sklearn.ensemble").StackingClassifier
+    LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     base_models = _build_base_models()
 
@@ -496,10 +550,15 @@ def walk_forward_eval(
     the previous behaviour exactly.)
     """
     import xgboost as xgb
-    from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
-    from sklearn.model_selection import TimeSeriesSplit
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score, f1_score, roc_auc_score = (
+        metrics.accuracy_score,
+        metrics.f1_score,
+        metrics.roc_auc_score,
+    )
+    TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     gap = max(int(horizon), 1)
     tscv = TimeSeriesSplit(n_splits=n_splits, gap=gap)
@@ -663,16 +722,17 @@ def train_final_model(
     accuracy on large datasets.
     """
     import xgboost as xgb
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.metrics import (
-        accuracy_score,
-        classification_report,
-        confusion_matrix,
-        f1_score,
-        roc_auc_score,
-    )
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score = metrics.accuracy_score
+    classification_report = metrics.classification_report
+    confusion_matrix = metrics.confusion_matrix
+    f1_score = metrics.f1_score
+    roc_auc_score = metrics.roc_auc_score
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     X_train, X_test, y_train, y_test, split_meta = _purged_holdout_split(
         X,
@@ -1255,15 +1315,16 @@ def oos_eval_advanced(
     """
     import xgboost as xgb
     from scipy.stats import binomtest
-    from sklearn.calibration import CalibratedClassifierCV
-    from sklearn.metrics import (
-        accuracy_score,
-        classification_report,
-        f1_score,
-        roc_auc_score,
-    )
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    CalibratedClassifierCV = importlib.import_module(
+        "sklearn.calibration"
+    ).CalibratedClassifierCV
+    metrics = importlib.import_module("sklearn.metrics")
+    accuracy_score = metrics.accuracy_score
+    classification_report = metrics.classification_report
+    f1_score = metrics.f1_score
+    roc_auc_score = metrics.roc_auc_score
+    Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+    StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
     base = xgb.XGBClassifier(
         n_estimators=_N_EST or 600,
@@ -1818,7 +1879,7 @@ def main(argv: list[str] | None = None):
     write_feature_stats(X_cv)
 
     # ── Held-out OOS evaluation ───────────────────────────────────────────────
-    oos_metrics: ClassVar[dict] = {}
+    oos_metrics: dict[str, Any] = {}
     if X_oos is not None:
         logger.info("\n=== Held-out OOS evaluation (%d bars) ===", oos_n)
         oos_metrics = oos_eval_advanced(
@@ -2036,7 +2097,7 @@ class AdvancedTrainer:
 
     # ── public API ────────────────────────────────────────────────────────────
 
-    def train(self, df: pd.DataFrame) -> dict[str, _Any]:  # type: ignore[name-defined]
+    def train(self, df: pd.DataFrame) -> dict[str, _Any]:
         """
         Run the full advanced training pipeline on *df* and return the report.
 
@@ -2051,16 +2112,10 @@ class AdvancedTrainer:
         """
         from ml.advanced_features import build_advanced_features
 
-        # 1. Build X, y from raw OHLCV
-        feat_df = build_advanced_features(df)
-        target_col = "target"
-        if target_col not in feat_df.columns:
-            raise ValueError(
-                "build_advanced_features did not produce a 'target' column — "
-                "check that df contains OHLCV columns (open, high, low, close, volume)."
-            )
-        X_all = feat_df.drop(columns=[target_col]).dropna()
-        y_all = feat_df[target_col].loc[X_all.index]
+        # 1. Build X, y from raw OHLCV. The feature builder returns the matrix
+        # and label separately; it does not add a "target" column to X.
+        _horizon = max(int(self.config.horizon), 1)
+        X_all, y_all = build_advanced_features(df, horizon=_horizon)
 
         # 2. Split in-sample / OOS by DATE (A0 fix #7), same rule as the CLI.
         min_n = round(self.config.min_years * 252)
@@ -2070,7 +2125,6 @@ class AdvancedTrainer:
                 f"need at least {min_n} ({self.config.min_years} years)."
             )
 
-        _horizon = max(int(getattr(self.config, "horizon", 1)), 1)
         split = split_oos_by_date(X_all, y_all, float(self.config.oos_years), horizon=_horizon)
         if split["X_oos"] is not None:
             X_cv, y_cv, X_oos, y_oos = split["X_cv"], split["y_cv"], split["X_oos"], split["y_oos"]

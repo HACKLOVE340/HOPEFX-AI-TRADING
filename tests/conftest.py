@@ -8,6 +8,7 @@ HOPEFX Test Configuration
 Pytest fixtures and test utilities
 """
 
+import importlib
 import logging
 import os
 import tempfile
@@ -725,7 +726,7 @@ def _refuse_to_rewrite_committed_models():
                 "Redirect the writer instead — e.g. monkeypatch.setattr(twm, 'MODEL_DIR', tmp_path)."
             )
 
-    import joblib
+    joblib = importlib.import_module("joblib")
 
     _orig_dump = joblib.dump
     _orig_open = _pathlib.Path.open

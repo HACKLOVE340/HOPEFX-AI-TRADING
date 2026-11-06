@@ -213,7 +213,7 @@ const TAB_GROUPS: TabGroup[] = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const SectionFallback: React.FC = () => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: '32px 0' }}>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: '32px 0' }}>
     <div style={{
       width: 20, height: 20, border: '2px solid var(--border-strong)',
       borderTopColor: 'var(--link)', borderRadius: '50%',
@@ -228,8 +228,8 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     padding: '48px 32px', textAlign: 'center',
     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14,
   }}>
-    <div style={{ fontSize: 40, marginBottom: 16 }}><Lock size="1em" aria-hidden /></div>
-    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+    <div style={{ fontSize: 40, marginBottom: 'var(--space-16)' }}><Lock size="1em" aria-hidden /></div>
+    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
       {requiredPlan.charAt(0).toUpperCase() + requiredPlan.slice(1)} Plan Required
     </div>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', maxWidth: 360, margin: '0 auto 20px' }}>
@@ -237,7 +237,7 @@ const UpgradeNotice: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => 
     </div>
     <Link to="/pricing" style={{
       display: 'inline-block', padding: '10px 24px',
-      background: 'var(--link)', color: 'var(--accent-ink)', borderRadius: 8,
+      background: 'var(--link)', color: '#fff', borderRadius: 8,
       fontWeight: 600, fontSize: 'var(--fs-body)', textDecoration: 'none',
     }}>
       View Plans
@@ -373,17 +373,17 @@ const Settings: React.FC = () => {
         subtitle="Manage your account, trading preferences, integrations, and platform configuration."
         badge={superAdmin ? <span style={S.saBadge}>SUPER ADMIN — Full Platform Control</span> : undefined}
         actions={(
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--info) 12%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Zap size="1em" aria-hidden /> Trade
               </button>
               <button onClick={() => navigate('/journal')}
-                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.12)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <NotebookPen size="1em" aria-hidden /> Journal
               </button>
               <button onClick={() => navigate('/wallet')}
-                style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.12)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Banknote size="1em" aria-hidden /> Wallet
               </button>
           </div>
@@ -394,7 +394,7 @@ const Settings: React.FC = () => {
             {/* Search box */}
             <div style={{ padding: '0 0 12px', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}>
               <div style={{
-                display: 'flex', alignItems: 'center', gap: 6,
+                display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
                 background: 'var(--raised)', border: '1px solid var(--border-strong)',
                 borderRadius: 8, padding: '7px 10px',
               }}>
@@ -420,9 +420,9 @@ const Settings: React.FC = () => {
 
             {/* Quick-access shortcuts (always visible) */}
             {!search && (
-              <div style={{ marginBottom: 16 }}>
+              <div style={{ marginBottom: 'var(--space-16)' }}>
                 <div style={S.groupLabel}>Quick Access</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '2px 0 8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-6)', padding: '2px 0 8px' }}>
                   {[
                     { id: 'profile' as SettingsTab,        icon: User,          label: 'Profile' },
                     { id: 'security' as SettingsTab,       icon: Lock,          label: 'Security' },
@@ -436,7 +436,7 @@ const Settings: React.FC = () => {
                       onClick={() => selectTab(id)}
                       style={{
                         padding: '4px 10px',
-                        background: activeTab === id ? 'color-mix(in srgb, var(--info) 15%, var(--surface))' : 'var(--surface-hover)',
+                        background: activeTab === id ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.04)',
                         border: `1px solid ${activeTab === id ? 'var(--link)' : 'var(--raised)'}`,
                         borderRadius: 6,
                         color: activeTab === id ? 'var(--link)' : 'var(--text-muted)',
@@ -467,7 +467,7 @@ const Settings: React.FC = () => {
               if (visibleTabs.length === 0) return null;
 
               return (
-                <div key={group.label} style={{ marginBottom: 2 }}>
+                <div key={group.label} style={{ marginBottom: 'var(--space-2)' }}>
                   <div style={S.groupLabel}>{group.label}</div>
                   {visibleTabs.map((tab) => {
                     const active   = activeTab === tab.id;
@@ -477,9 +477,9 @@ const Settings: React.FC = () => {
                       ? userPlanRank < planRank(tab.minPlan)
                       : false;
 
-                    const activeColor   = isDanger || isSA ? 'var(--loss)' : 'var(--focus)';
-                    const inactiveColor = locked ? 'var(--text-faint)' : (isDanger || isSA ? 'var(--loss)' : 'var(--text-faint)');
-                    const borderColor   = isDanger || isSA ? 'var(--loss)' : 'var(--link)';
+                    const activeColor   = isDanger || isSA ? '#fca5a5' : 'var(--focus)';
+                    const inactiveColor = locked ? '#475569' : (isDanger || isSA ? '#f87171' : '#94a3b8');
+                    const borderColor   = isDanger || isSA ? '#ef4444' : 'var(--link)';
 
                     return (
                       <button
@@ -528,9 +528,9 @@ const S: Record<string, React.CSSProperties> = {
   },
   header:    { maxWidth: 1400, margin: '0 auto 28px' },
   heading:   { fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', margin: 0, letterSpacing: '-0.02em' },
-  subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--raised)', color: 'var(--loss)', border: '1px solid var(--loss)' },
-  layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 28, alignItems: 'flex-start' },
+  subheading: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-6)', marginBottom: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' },
+  saBadge:   { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
+  layout:    { maxWidth: 1400, margin: '0 auto', display: 'flex', gap: 'var(--space-28)', alignItems: 'flex-start' },
   sidebar: {
     width: 230, flexShrink: 0, background: 'var(--surface)', borderRadius: 12,
     border: '1px solid var(--border)', padding: '10px 0',
@@ -543,14 +543,14 @@ const S: Record<string, React.CSSProperties> = {
     padding: '8px 16px 3px',
   },
   tabBtn: {
-    display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)', width: '100%',
     padding: '7px 14px', border: 'none', borderLeft: '3px solid transparent',
     background: 'transparent', cursor: 'pointer', fontSize: 'var(--fs-body)',
     textAlign: 'left' as const, transition: 'background 0.15s, color 0.15s', borderRadius: 0,
   },
   tabIcon:     { fontSize: 'var(--fs-body)', flexShrink: 0, width: 16, textAlign: 'center' as const },
-  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid var(--accent-edge)' },
-  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--raised)', color: 'var(--loss)', border: '1px solid var(--loss)' },
+  adminBadge:  { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--accent-soft)', color: 'var(--link)', border: '1px solid #1e3a5f' },
+  saBadgeSmall: { fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '1px 4px', borderRadius: 3, background: 'var(--loss)', color: 'var(--loss)', border: '1px solid var(--loss)' },
   content:     { flex: 1, minWidth: 0 },
 };
 

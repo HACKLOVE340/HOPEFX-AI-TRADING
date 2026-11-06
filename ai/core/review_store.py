@@ -79,11 +79,11 @@ def decide_task(operator: str, task_id: str, *, decision: str, note: str) -> dic
     scan_output(f"{task_id}\n{decision}\n{note}")
     with _LOCK:
         rows, _ = _read(operator)
-        for stored_row in rows:
-            if stored_row.get("id") != task_id:
+        for row in rows:
+            if row.get("id") != task_id:
                 continue
-            row = dict(stored_row)
-            row.update(
+            decided = dict(row)
+            decided.update(
                 {
                     "updated_at": _now(),
                     "status": "completed" if decision in {"accepted", "rejected"} else "deferred",
@@ -92,9 +92,9 @@ def decide_task(operator: str, task_id: str, *, decision: str, note: str) -> dic
                     "decided_at": _now(),
                 }
             )
-            updated = [row if item.get("id") == task_id else item for item in rows]
+            updated = [decided if item.get("id") == task_id else item for item in rows]
             durable = _write(operator, updated)
-            return {"task": row, "durable": durable}
+            return {"task": decided, "durable": durable}
     return None
 
 

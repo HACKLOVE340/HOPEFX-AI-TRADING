@@ -33,7 +33,7 @@ class RSIStrategy(BaseStrategy):
     def __init__(
         self,
         config: StrategyConfig,
-        *_args,
+        *_args: object,
         period: int = 14,
         oversold: float = 30,
         overbought: float = 70,
@@ -68,7 +68,7 @@ class RSIStrategy(BaseStrategy):
             "overbought": self.overbought,
         }
 
-    def generate_signal(self, analysis) -> Any:
+    def generate_signal(self, analysis: pd.DataFrame | dict[str, Any]) -> Any:
         """Dual-dispatch: DataFrame → dict signal, dict → Optional[Signal]."""
         if isinstance(analysis, pd.DataFrame):
             return self._generate_dict_signal(analysis)

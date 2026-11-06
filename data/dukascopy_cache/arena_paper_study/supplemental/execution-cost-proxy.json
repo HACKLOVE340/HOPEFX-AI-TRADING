@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "status": "paper-orderbook-proxy-not-account-specific",
+  "venue": "Coinbase Exchange",
+  "account_specific": false,
+  "source": "public level-2 order-book snapshots",
+  "source_path": "data/dukascopy_cache/arena_paper_study/supplemental/orderbook-observations.jsonl",
+  "fee_schedule_source": "https://help.coinbase.com/exchange/trading-and-funding/exchange-fees",
+  "fee_schedule_profile": "published $0K-$10K tier only; not asserted as the user account tier",
+  "maker_fee_bps": 40,
+  "taker_fee_bps": 60,
+  "financing_applicable": false,
+  "financing_note": "Spot order-book proxy only; no financing or borrow claim.",
+  "spread_summary_bps": {
+    "BTC-USD": {
+      "observations": 3,
+      "mean_spread_bps": 0.001282,
+      "p95_spread_bps": 0.001282,
+      "min_spread_bps": 0.001282,
+      "max_spread_bps": 0.001282
+    },
+    "ETH-USD": {
+      "observations": 3,
+      "mean_spread_bps": 0.07287,
+      "p95_spread_bps": 0.122428,
+      "min_spread_bps": 0.043713,
+      "max_spread_bps": 0.131172
+    }
+  },
+  "slippage_calibration": "not established from real account fills; order-book crossing proxy only.",
+  "percentile_method": "linear interpolation over sorted observations"
+}

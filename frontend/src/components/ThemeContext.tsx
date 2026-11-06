@@ -40,10 +40,8 @@ function getInitialTheme(): Theme {
   } catch {
     // localStorage unavailable (SSR / private browsing)
   }
-  // Respect OS preference
-  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches) {
-    return 'light';
-  }
+  // Obsidian is the default for every visitor. The OS preference is not read:
+  // the design system has no prefers-color-scheme query (see index.css).
   return 'dark';
 }
 

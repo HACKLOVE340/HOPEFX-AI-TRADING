@@ -229,6 +229,7 @@ def _trusted_marker_imports(node: ast.ImportFrom) -> set[str]:
         alias.name
         for alias in node.names
         if not node.level
+        and node.module is not None
         and alias.name in sources.get(node.module, set())
         and (alias.asname is None or alias.asname == alias.name)
     }
@@ -407,24 +408,24 @@ def _verified_auth_aliases(tree: ast.Module) -> set[str]:
             # Do not preserve a binding through unsupported module control flow.
             # Conservative lexical invalidation may report a false positive;
             # accepting a replacement factory would waive a real auth check.
-            names: set[str] = set()
+            invalidated_names: set[str] = set()
             for child in ast.walk(node):
                 if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store | ast.Del):
-                    names.add(child.id)
+                    invalidated_names.add(child.id)
                 elif isinstance(child, ast.Assign | ast.Delete):
-                    names.update(_binding_names(child.targets))
+                    invalidated_names.update(_binding_names(child.targets))
                 elif isinstance(child, ast.AnnAssign | ast.AugAssign):
-                    names.update(_binding_names([child.target]))
+                    invalidated_names.update(_binding_names([child.target]))
                 elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                    names.add(child.name)
+                    invalidated_names.add(child.name)
                 elif isinstance(child, ast.Import | ast.ImportFrom):
                     if any(alias.name == "*" for alias in child.names):
-                        names.update(set(factories) | factory_aliases | AUTH_DEPENDS_MARKERS | {"Depends"})
-                    names.update(alias.asname or alias.name.split(".")[0] for alias in child.names)
-            for name in names:
+                        invalidated_names.update(set(factories) | factory_aliases | AUTH_DEPENDS_MARKERS | {"Depends"})
+                    invalidated_names.update(alias.asname or alias.name.split(".")[0] for alias in child.names)
+            for name in invalidated_names:
                 factories.pop(name, None)
-            module_shadowed.update(names)
-            factory_aliases.difference_update(names)
+            module_shadowed.update(invalidated_names)
+            factory_aliases.difference_update(invalidated_names)
     return aliases | factory_aliases
 
 

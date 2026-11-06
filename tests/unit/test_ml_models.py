@@ -19,11 +19,14 @@ _MAX_UNCATEGORISED_FRACTION = 0.3
 import tempfile
 from pathlib import Path
 
+import importlib
+
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LogisticRegression
+
+DummyClassifier = importlib.import_module("sklearn.dummy").DummyClassifier
+LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
 
 from ml.features.technical import TechnicalFeatureEngineer
 from ml.models.base import BaseMLModel
@@ -161,7 +164,7 @@ class TestBaseMLModel:
 
     def test_get_feature_importance_with_feature_importances_(self):
         """feature_importances_ path — use a real trained RandomForest."""
-        from sklearn.ensemble import RandomForestClassifier
+        RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
 
         model = _ConcreteModel(name="fi_test2")
         np.random.seed(0)
@@ -285,7 +288,7 @@ class TestLSTMPricePredictor:
 
     def test_predict_next_raises_insufficient_data(self):
         """predict_next() raises ValueError when fewer than sequence_length points given."""
-        from sklearn.preprocessing import MinMaxScaler
+        MinMaxScaler = importlib.import_module("sklearn.preprocessing").MinMaxScaler
 
         lstm = LSTMPricePredictor(config={"sequence_length": 10})
         lstm.is_trained = True
@@ -343,7 +346,7 @@ class TestLSTMPricePredictor:
 
     def test_predict_with_real_scalers_and_stub_model(self):
         """predict() returns correct shape with real MinMaxScalers and a stub model."""
-        from sklearn.preprocessing import MinMaxScaler
+        MinMaxScaler = importlib.import_module("sklearn.preprocessing").MinMaxScaler
 
         seq_len = 5
         n_input = 12  # produces n_input - seq_len = 7 sequences
@@ -630,7 +633,7 @@ class TestEnsemblePredictor:
     def test_calculate_model_confidence_no_history(self):
         ep = EnsemblePredictor()
         conf = ep._calculate_model_confidence("lstm")
-        assert conf == pytest.approx(0.5)
+        assert conf is None  # unmeasured is absent, not a 0.5 prior (owner decision 2026-10-22)
 
     def test_calculate_model_confidence_with_history(self):
         ep = EnsemblePredictor()

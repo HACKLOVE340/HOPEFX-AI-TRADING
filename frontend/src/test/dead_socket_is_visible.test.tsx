@@ -47,8 +47,17 @@ import { useStore, selectFeedLive } from '../store';
 
 // ── The single source of truth ───────────────────────────────────────────────
 
+const livePrice = {
+  symbol: 'XAU/USD', bid: 2300, ask: 2300.2, mid: 2300.1, spread: 0.2,
+  timestamp: Date.now(), change_pct: 0,
+};
+
 const feed = (over: Record<string, unknown>) =>
-  ({ wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(), ...over }) as never;
+  ({
+    wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(),
+    prices: { 'XAU/USD': livePrice },
+    ...over,
+  }) as never;
 
 describe('selectFeedLive — F1-02', () => {
   it('is true only when connected, not stale, and something has arrived', () => {
@@ -70,6 +79,11 @@ describe('selectFeedLive — F1-02', () => {
     // Connected but nothing received yet is "unknown", not "live". A safety
     // indicator may over-report a problem; it must never under-report one.
     expect(selectFeedLive(feed({ lastDataAt: null }))).toBe(false);
+  });
+
+  it('is false, without throwing, when price data is missing', () => {
+    expect(selectFeedLive(feed({ prices: undefined }))).toBe(false);
+    expect(selectFeedLive(feed({ prices: {} }))).toBe(false);
   });
 });
 
@@ -119,6 +133,7 @@ const setFeed = (over: Record<string, unknown>) =>
     wsStatus: 'connected',
     feedStale: false,
     lastDataAt: Date.now(),
+    prices: { 'XAU/USD': livePrice },
     ...over,
   } as never);
 

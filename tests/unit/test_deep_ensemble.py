@@ -24,6 +24,7 @@ Covers:
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -263,7 +264,7 @@ class TestDeepEnsembleSignalEngine:
 # ── DeepPredictor architecture validation ─────────────────────────────────────
 
 try:
-    import torch as _torch  # noqa: F401
+    _torch = importlib.import_module("torch")
 
     _TORCH_AVAILABLE = True
 except ImportError:

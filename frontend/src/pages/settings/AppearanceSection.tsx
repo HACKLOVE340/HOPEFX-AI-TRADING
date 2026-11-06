@@ -100,8 +100,8 @@ const AppearanceSection: React.FC = () => {
 
       {/* Theme */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>Theme</h3>
-        <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>Theme</h3>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
           {(['dark', 'light', 'system'] as const).map((t) => (
             <button
               key={t}
@@ -112,7 +112,7 @@ const AppearanceSection: React.FC = () => {
                 background: form.theme === t ? 'var(--raised)' : 'var(--surface)',
                 color: form.theme === t ? 'var(--link)' : 'var(--text-muted)',
                 fontSize: 'var(--fs-body)', fontWeight: 600, transition: 'all 0.15s',
-                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-6)',
               }}
             >
               <span style={{ fontSize: 'var(--fs-head)'}}>
@@ -132,8 +132,8 @@ const AppearanceSection: React.FC = () => {
           accessible name. The Theme picker above already uses a heading plus a
           group for exactly this reason.
         */}
-        <div style={{ marginBottom: 20 }}>
-          <h3 id="density-label" style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>
+        <div style={{ marginBottom: 'var(--space-20)' }}>
+          <h3 id="density-label" style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>
             Density
           </h3>
           <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 12px' }}>
@@ -141,7 +141,7 @@ const AppearanceSection: React.FC = () => {
             order ticket — stay at Ultra whatever you choose here, because how many
             rows of open risk you can see at once is not a preference.
           </p>
-          <div role="group" aria-labelledby="density-label" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div role="group" aria-labelledby="density-label" style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
             {DENSITIES.map((option) => {
               const selected = density === option.value;
               return (
@@ -156,7 +156,7 @@ const AppearanceSection: React.FC = () => {
                     background: selected ? 'var(--raised)' : 'var(--surface)',
                     color: selected ? 'var(--link)' : 'var(--text-muted)',
                     fontSize: 'var(--fs-body)', fontWeight: 600, transition: 'border-color .15s, color .15s',
-                    display: 'grid', gap: 4, textAlign: 'left',
+                    display: 'grid', gap: 'var(--space-4)', textAlign: 'left',
                   }}
                 >
                   {option.label}
@@ -170,7 +170,7 @@ const AppearanceSection: React.FC = () => {
         </div>
 
         <Field label="Accent color">
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
             {ACCENT_COLORS.map((color) => (
               <button
                 key={color}
@@ -206,7 +206,7 @@ const AppearanceSection: React.FC = () => {
 
       {/* Charts */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>Charts</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>Charts</h3>
         <Field label="Default chart style">
           <Select
             value={form.chart_style}
@@ -223,8 +223,8 @@ const AppearanceSection: React.FC = () => {
 
       {/* Display */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 8 }}>Display</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-8)' }}>Display</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-16)' }}>
           <Field label="Number format">
             <Select
               value={form.number_format}

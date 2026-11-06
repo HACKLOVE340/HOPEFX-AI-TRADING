@@ -50,6 +50,7 @@ from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user, require_role
 from api.error_details import safe_error
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -665,7 +666,7 @@ def get_performance_metrics(user: TokenPayload = Depends(require_role("admin")))
 
         _t0 = _time_perf.perf_counter()
         _rc = _redis_mod.Redis.from_url(
-            _os2.environ.get("REDIS_URL", "redis://localhost:6379/0"),
+            redis_url_with_password(_os2.environ.get("REDIS_URL", "redis://localhost:6379/0")),
             socket_connect_timeout=1,
             socket_timeout=1,
         )

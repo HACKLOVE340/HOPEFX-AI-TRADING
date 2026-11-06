@@ -7,6 +7,7 @@ recorded CI conclusion is successful, the commit is the requested commit, the
 OCI image config digest is bound to an integrity-checked docker save archive,
 and the BuildKit attestation references are present.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -111,9 +112,7 @@ def validate_evidence(
         raise EvidenceError("image.archive_sha256 must be a lowercase SHA-256 hash")
     actual_archive_sha256 = _sha256(archive_path)
     if actual_archive_sha256 != archive_sha256:
-        raise EvidenceError(
-            f"image archive hash mismatch: evidence={archive_sha256}, actual={actual_archive_sha256}"
-        )
+        raise EvidenceError(f"image archive hash mismatch: evidence={archive_sha256}, actual={actual_archive_sha256}")
 
     attestations = evidence.get("attestations")
     if not isinstance(attestations, dict):

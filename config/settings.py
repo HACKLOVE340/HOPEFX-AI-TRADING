@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="DB_")
 
-    url: SecretStr = Field(default="postgresql+asyncpg://localhost/hopefx")
+    url: SecretStr = Field(default=SecretStr("postgresql+asyncpg://localhost/hopefx"))
 
     # Connection pool sizing
     # pool_size: number of persistent connections kept open.
@@ -75,7 +75,7 @@ class DatabaseSettings(BaseSettings):
 class RedisSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="REDIS_")
 
-    url: SecretStr = Field(default="redis://localhost:6379/0")
+    url: SecretStr = Field(default=SecretStr("redis://localhost:6379/0"))
     socket_timeout: float = 5.0
     socket_connect_timeout: float = 5.0
     health_check_interval: int = 30

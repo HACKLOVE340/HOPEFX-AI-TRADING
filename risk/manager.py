@@ -40,18 +40,20 @@ import logging
 import math
 import os
 import signal as _signal
-import sys
 import threading
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from invariants.enforcement import enforce_pre_trade
+
+if TYPE_CHECKING:
+    from risk.drawdown_tracker import DrawdownTracker
 
 UTC = timezone.utc
 
@@ -642,6 +644,7 @@ class RiskManager:
         self._state_lock: threading.Lock = threading.Lock()
 
         # Precise drawdown tracker (trailing HWM + daily reset)
+        self._dd_tracker: DrawdownTracker | None = None
         try:
             from risk.drawdown_tracker import DrawdownTracker
 
@@ -1229,14 +1232,18 @@ class RiskManager:
         Non-blocking: returns sizing unchanged on any error.
         """
         if self._halt or self._trading_halted:
-            return PositionSizingResult(
+            blocked = PositionSizingResult(
                 symbol=sizing.symbol,
                 direction=sizing.direction,
                 quantity=0.0,
                 notional_usd=0.0,
-                approved=False,
-                reason="halted",
+                stop_loss_usd=sizing.stop_loss_usd,
+                take_profit_usd=sizing.take_profit_usd,
+                risk_usd=0.0,
+                risk_approval_token="",
             )
+            blocked._halt_reason_override = "halted"
+            return blocked
 
         _FACTOR_VAR_LIMIT = float(os.getenv("RISK_FACTOR_VAR_LIMIT", "0.40"))
 
@@ -1341,6 +1348,14 @@ class RiskManager:
         """Replace the open-positions list (used by tests to set up state)."""
         self._open_positions_list = list(value)
         self._state.open_positions = len(self._open_positions_list)
+
+    @property
+    def account_equity(self) -> float | None:
+        """Read-only account equity from the risk state. None until it is set."""
+        equity = getattr(getattr(self, "_state", None), "account_equity", None)
+        if isinstance(equity, bool) or not isinstance(equity, (int, float)):
+            return None
+        return float(equity)
 
     # ── Direct state attribute proxies (used by tests and monitoring) ─────────
 
@@ -2142,17 +2157,35 @@ class RiskManager:
             )
             return
 
-        def _handle(signum, frame):
-            sig_name = _signal.Signals(signum).name
-            logger.warning("Signal %s received — halting trading.", sig_name)
-            self._halt_trading(f"OS_signal:{sig_name}")
-            sys.exit(0)
-
+        self._previous_signal_handlers = {}
         try:
-            _signal.signal(_signal.SIGTERM, _handle)
-            _signal.signal(_signal.SIGINT, _handle)
+            for _sig in (_signal.SIGTERM, _signal.SIGINT):
+                self._previous_signal_handlers[_sig] = _signal.getsignal(_sig)
+                _signal.signal(_sig, self._on_shutdown_signal)
         except (OSError, ValueError):
             ...  # nosec B110
+
+    def _on_shutdown_signal(self, signum, frame) -> None:
+        """Halt trading, persist the halt, then let the process exit.
+
+        Order matters (A21 item 4, decided 2026-10-22):
+        1. ``_halt_trading`` writes the halt state file and fires the kill switch.
+           A restart restores that halt and stays halted until an operator resumes.
+        2. The signal is then handed to the shutdown handler that was installed
+           before this one (for example uvicorn's graceful stop). If there was none,
+           the OS default is restored and the signal is re-delivered, so the
+           process exits. Calling ``sys.exit`` from inside the handler is avoided:
+           a server loop can swallow ``SystemExit`` and keep serving after the halt.
+        """
+        sig_name = _signal.Signals(signum).name
+        logger.warning("Signal %s received — halting trading.", sig_name)
+        self._halt_trading(f"OS_signal:{sig_name}")
+        previous = getattr(self, "_previous_signal_handlers", {}).get(signum)
+        if callable(previous):
+            previous(signum, frame)
+            return
+        _signal.signal(signum, _signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
 
     # ── Lineage ───────────────────────────────────────────────────────────────
 

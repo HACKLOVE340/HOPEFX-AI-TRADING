@@ -77,7 +77,7 @@ class Signal:
     confidence: float  # 0.0 to 1.0
     metadata: dict[str, Any] | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate signal data"""
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("Confidence must be between 0.0 and 1.0")
@@ -109,7 +109,12 @@ class BaseStrategy(ABC):
     - on_bar(): Process new bar data
     """
 
-    def __init__(self, config_or_name, symbol: str | None = None, config: "StrategyConfig | None" = None):
+    def __init__(
+        self,
+        config_or_name: str | StrategyConfig,
+        symbol: str | None = None,
+        config: StrategyConfig | None = None,
+    ) -> None:
         """
         Initialize strategy.
 
@@ -126,10 +131,10 @@ class BaseStrategy(ABC):
             # 1-arg form: (config,)
             self.config = config_or_name
         self.status = StrategyStatus.IDLE
-        self.positions = []
-        self.signals_history = []
+        self.positions: list[object] = []
+        self.signals_history: list[Signal] = []
         self.logger = logging.getLogger(f"{__name__}.{self.config.name}")
-        self.performance_metrics = {
+        self.performance_metrics: dict[str, Any] = {
             "total_signals": 0,
             "winning_signals": 0,
             "losing_signals": 0,
@@ -154,7 +159,7 @@ class BaseStrategy(ABC):
         return self.status == StrategyStatus.RUNNING
 
     @property
-    def performance(self) -> dict:
+    def performance(self) -> dict[str, Any]:
         """Alias for performance_metrics."""
         return self.performance_metrics
 
@@ -240,27 +245,27 @@ class BaseStrategy(ABC):
             self.status = StrategyStatus.ERROR
             return None
 
-    def start(self):
+    def start(self) -> None:
         """Start strategy execution"""
         self.status = StrategyStatus.RUNNING
         logger.info("Started strategy: %s", self.config.name)
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop strategy execution"""
         self.status = StrategyStatus.STOPPED
         logger.info("Stopped strategy: %s", self.config.name)
 
-    def pause(self):
+    def pause(self) -> None:
         """Pause strategy execution"""
         self.status = StrategyStatus.PAUSED
         logger.info("Paused strategy: %s", self.config.name)
 
-    def resume(self):
+    def resume(self) -> None:
         """Resume strategy execution"""
         self.status = StrategyStatus.RUNNING
         logger.info("Resumed strategy: %s", self.config.name)
 
-    def _record_signal(self, signal: Signal):
+    def _record_signal(self, signal: Signal) -> None:
         """Record signal in history"""
         self.signals_history.append(signal)
         self.performance_metrics["total_signals"] += 1
@@ -283,13 +288,13 @@ class BaseStrategy(ABC):
 
     def update_performance(
         self,
-        signal_id_or_pnl=None,
-        pnl_or_side=None,
-        is_winner=None,
-        profit_loss=None,
-        pnl=None,
-        signal_type=None,
-    ):
+        signal_id_or_pnl: str | int | float | None = None,
+        pnl_or_side: str | int | float | None = None,
+        is_winner: bool | None = None,
+        profit_loss: int | float | None = None,
+        pnl: int | float | None = None,
+        signal_type: SignalType | str | None = None,
+    ) -> None:
         """
         Update performance metrics after trade completion.
 
@@ -308,6 +313,8 @@ class BaseStrategy(ABC):
             pnl = float(profit_loss)
             is_winner = pnl > 0 if is_winner is None else is_winner
         elif is_winner is None and pnl_or_side is not None:
+            if signal_id_or_pnl is None:
+                raise TypeError("P&L must be provided when a side is supplied")
             pnl = float(signal_id_or_pnl)
             is_winner = pnl > 0
         elif is_winner is None:

@@ -102,10 +102,41 @@ class TestModelLoading:
         model = tmp_path / "model.zip"
         model.write_bytes(b"stub")
         monkeypatch.setattr(ns, "_SB3_AVAILABLE", True)
-        loaded = object()
+        loaded = SimpleNamespace(
+            observation_space=SimpleNamespace(shape=(7,)),
+            action_space=SimpleNamespace(n=4),
+        )
         monkeypatch.setattr(ns, "PPO", SimpleNamespace(load=lambda path: loaded), raising=False)
 
         assert NuclearHopeFXSupervisor(model_path=model).rl_agent is loaded
+
+    def test_review_only_candidate_is_rejected_before_ppo_load(self, isolated, tmp_path, monkeypatch):
+        import json
+
+        model = tmp_path / "candidate.zip"
+        model.write_bytes(b"candidate")
+        (tmp_path / "candidate_manifest.json").write_text(
+            json.dumps({"promotion_state": "candidate_requires_review", "serving_state": "not_serving"}),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(ns, "_SB3_AVAILABLE", True)
+        loader = MagicMock()
+        monkeypatch.setattr(ns, "PPO", SimpleNamespace(load=loader), raising=False)
+
+        assert NuclearHopeFXSupervisor(model_path=model).rl_agent is None
+        loader.assert_not_called()
+
+    def test_model_with_incompatible_policy_contract_is_rejected(self, isolated, tmp_path, monkeypatch):
+        model = tmp_path / "model.zip"
+        model.write_bytes(b"wrong-contract")
+        monkeypatch.setattr(ns, "_SB3_AVAILABLE", True)
+        incompatible = SimpleNamespace(
+            observation_space=SimpleNamespace(shape=(38,)),
+            action_space=SimpleNamespace(n=3),
+        )
+        monkeypatch.setattr(ns, "PPO", SimpleNamespace(load=lambda path: incompatible), raising=False)
+
+        assert NuclearHopeFXSupervisor(model_path=model).rl_agent is None
 
     def test_a_corrupt_model_degrades_to_the_rule_based_path(self, isolated, tmp_path, monkeypatch):
         """A bad artifact must not take the process down — it must halt-capable-degrade."""
@@ -126,7 +157,11 @@ class TestModelLoading:
     def test_reload_picks_up_a_model_written_after_startup(self, supervisor, tmp_path, monkeypatch):
         supervisor._model_path.write_bytes(b"stub")
         monkeypatch.setattr(ns, "_SB3_AVAILABLE", True)
-        monkeypatch.setattr(ns, "PPO", SimpleNamespace(load=lambda p: object()), raising=False)
+        compatible = SimpleNamespace(
+            observation_space=SimpleNamespace(shape=(7,)),
+            action_space=SimpleNamespace(n=4),
+        )
+        monkeypatch.setattr(ns, "PPO", SimpleNamespace(load=lambda p: compatible), raising=False)
 
         assert supervisor.reload_rl_agent() is True
 

@@ -41,7 +41,22 @@ import signal
 import sys
 from collections import deque
 from datetime import datetime, timezone
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
+
+if TYPE_CHECKING:
+    from brain.hopefx_brain import HOPEFXBrain
+    from data_feed.nuclear_streamer import NuclearStreamer
+    from data_layer.orchestrator import MarketDataOrchestrator
+    from execution.engine import ExecutionEngine
+    from execution.oms import OrderLifecycleManager
+    from execution.position_tracker import PositionTracker
+    from execution.smart_router import SmartRouter
+    from ml.advanced_predictor import AdvancedPredictor
+    from monitoring.trade_logger import TradeLogger
+    from notifications.heartbeat import HeartbeatService
+    from nuclear.nuclear_agent import NuclearStrategyAgent
+    from risk.manager import RiskManager
+    from strategies.sniper_entry_engine import SniperEntryEngine
 
 # ── Prometheus metrics ────────────────────────────────────────────────────────
 # Imported from core.metrics so they are registered in the shared Prometheus
@@ -52,7 +67,7 @@ try:
     from core.metrics import NEWS_QUEUE_ENQUEUED as _NEWS_QUEUE_ENQUEUED
 except Exception:  # pragma: no cover — core.metrics import failure (test isolation)
 
-    class _NoopCounter:  # type: ignore[no-redef]
+    class _NoopCounter:
         def inc(self, amount: float = 1) -> None:
             pass
 
@@ -276,19 +291,19 @@ class HopeFXEngine:
         self.trading_mode = _optional("TRADING_MODE", "paper")
 
         # ── component handles ─────────────────────────────────────────────────
-        self._broker = None
+        self._broker: Any | None = None
         # NuclearStreamer instance — live price ticks (WebSocket, broker-free).
         # OANDA / MT5 are NEVER used for streaming; they are execution-only.
-        self._streamer = None
-        self._streamer_task = None
-        self._brain = None
-        self._risk_manager = None
-        self._trade_logger = None
-        self._heartbeat = None
-        self._predictor = None
+        self._streamer: NuclearStreamer | None = None
+        self._streamer_task: asyncio.Task[Any] | None = None
+        self._brain: HOPEFXBrain | None = None
+        self._risk_manager: RiskManager | None = None
+        self._trade_logger: TradeLogger | None = None
+        self._heartbeat: HeartbeatService | None = None
+        self._predictor: AdvancedPredictor | None = None
         # Data layer orchestrator — started in start(), stopped in stop().
         # Provides live gold ticks, sentiment, macro features to all components.
-        self._dl_orchestrator = None
+        self._dl_orchestrator: MarketDataOrchestrator | None = None
 
         # Rolling OHLCV window per symbol
         self._ohlcv_window: dict[str, deque] = {}
@@ -305,25 +320,25 @@ class HopeFXEngine:
         self._streamer_active_symbols: set = set()
 
         # Smart router (lazy-initialised on first live order)
-        self._smart_router = None
+        self._smart_router: SmartRouter | None = None
 
         # ── Canonical execution path ──────────────────────────────────────────
         # ExecutionEngine provides OTel tracing, Redis state persistence, TCA
         # recording, SL/TP monitoring, and the 12-check pre-trade gate.
         # Initialised in start() after broker and risk manager are ready.
-        self._execution_engine = None
+        self._execution_engine: ExecutionEngine | None = None
 
         # ── Position tracking ─────────────────────────────────────────────────
         # PositionTracker maintains real-time P&L for all open positions.
         # OMS tracks the full order lifecycle (created → filled → closed).
-        self._position_tracker = None
-        self._oms = None
+        self._position_tracker: PositionTracker | None = None
+        self._oms: OrderLifecycleManager | None = None
 
         # ── NuclearStrategyAgent ──────────────────────────────────────────────
         # Runs the full nuclear pipeline (Redis → features → regime → signal).
         # Approved signals are merged with HOPEFXBrain decisions in the main loop.
-        self._nuclear_agent = None
-        self._nuclear_agent_task = None
+        self._nuclear_agent: NuclearStrategyAgent | None = None
+        self._nuclear_agent_task: asyncio.Task[Any] | None = None
 
         # Drift monitor interval
         self._bars_since_drift_check: int = 0
@@ -332,7 +347,7 @@ class HopeFXEngine:
         # ── SniperEntryEngine (lazy-initialised on first qualifying signal) ───
         # Refines SMC brain decisions into precision limit-order setups using
         # HTF OB detection + LTF (M5) BOS/CHoCH + displacement CE placement.
-        self._sniper = None
+        self._sniper: SniperEntryEngine | None = None
 
         # ── Nuclear supervisor integration ────────────────────────────────────
         # News events are pushed here by _on_news_event() and drained by the
@@ -438,18 +453,20 @@ class HopeFXEngine:
         from risk.manager import RiskManager
 
         initial_balance = float(_optional("INITIAL_BALANCE", "100000"))
-        self._risk_manager = RiskManager(
+        risk_manager = RiskManager(
             initial_balance=initial_balance,
             orchestrator=self._dl_orchestrator,
             lineage_store=getattr(self._dl_orchestrator, "_lineage", None) if self._dl_orchestrator else None,
         )
+        self._risk_manager = risk_manager
         logger.info("RiskManager initialised (balance=%.2f)", initial_balance)
 
         # 2. HOPEFXBrain
         from brain.hopefx_brain import get_brain
 
-        self._brain = get_brain()
-        self._brain.inject(risk_manager=self._risk_manager)
+        brain = get_brain()
+        self._brain = brain
+        brain.inject(risk_manager=risk_manager)
         logger.info("HOPEFXBrain initialised")
 
         # Inject strategy manager into brain
@@ -457,7 +474,7 @@ class HopeFXEngine:
             from strategies import StrategyManager
 
             sm = StrategyManager()
-            self._brain.inject(strategy_manager=sm)
+            brain.inject(strategy_manager=sm)
             logger.info("StrategyManager injected into brain (%d strategies)", len(sm.list_strategies()))
         except Exception as exc:
             logger.warning("StrategyManager injection failed: %s", exc)
@@ -466,12 +483,13 @@ class HopeFXEngine:
         try:
             from strategies.sniper_entry_engine import SniperEntryEngine
 
-            self._sniper = SniperEntryEngine()
+            sniper = SniperEntryEngine()
+            self._sniper = sniper
             logger.info(
                 "SniperEntryEngine initialised — enabled=%s htf=%s ltf=%s",
-                self._sniper.enabled,
-                self._sniper.htf_timeframe,
-                self._sniper.ltf_timeframe,
+                sniper.enabled,
+                sniper.htf_timeframe,
+                sniper.ltf_timeframe,
             )
         except Exception as exc:
             logger.warning("SniperEntryEngine init failed (will use market orders): %s", exc)
@@ -481,8 +499,9 @@ class HopeFXEngine:
         try:
             from ml.advanced_predictor import get_predictor
 
-            self._predictor = get_predictor()
-            self._brain.inject(ml_predictor=self._predictor)
+            predictor = get_predictor()
+            self._predictor = predictor
+            brain.inject(ml_predictor=predictor)
             logger.info("AdvancedPredictor artifact loaded — influence remains gated by verified active-model skill")
         except Exception as exc:
             logger.warning("AdvancedPredictor load failed (will degrade): %s", exc)
@@ -490,17 +509,19 @@ class HopeFXEngine:
         # 4. Trade logger
         from monitoring.trade_logger import get_trade_logger
 
-        self._trade_logger = get_trade_logger()
+        trade_logger = get_trade_logger()
+        self._trade_logger = trade_logger
         logger.info(
             "TradeLogger initialised — log_dir=%s",
-            self._trade_logger.stats["log_dir"],
+            trade_logger.stats["log_dir"],
         )
 
         # 5. Telegram heartbeat
         from notifications.heartbeat import start_heartbeat
 
-        self._heartbeat = start_heartbeat(get_status_fn=self._get_status)
-        logger.info("HeartbeatService started — stats=%s", self._heartbeat.stats)
+        heartbeat = start_heartbeat(get_status_fn=self._get_status)
+        self._heartbeat = heartbeat
+        logger.info("HeartbeatService started — stats=%s", heartbeat.stats)
 
         # 6. Broker
         await self._init_broker()
@@ -519,8 +540,10 @@ class HopeFXEngine:
             from execution.position_tracker import PositionTracker
             from execution.oms import OMS
 
-            self._position_tracker = PositionTracker()
-            self._oms = OMS()
+            position_tracker = PositionTracker()
+            oms = OMS()
+            self._position_tracker = position_tracker
+            self._oms = oms
             logger.info("PositionTracker and OMS initialised")
         except Exception as exc:
             logger.warning("PositionTracker/OMS init failed: %s", exc)
@@ -529,14 +552,15 @@ class HopeFXEngine:
         try:
             from execution.engine import ExecutionEngine
 
-            self._execution_engine = ExecutionEngine(
+            execution_engine = ExecutionEngine(
                 broker_manager=self._broker,
                 risk_manager=self._risk_manager,
                 position_manager=self._position_tracker,
             )
-            await self._execution_engine.start()
+            self._execution_engine = execution_engine
+            await execution_engine.start()
             # Bridge tick feed so ExecutionEngine always has fresh bid/ask
-            self._execution_engine.update_last_tick(self.primary_symbol.replace("_", "/"), None)
+            execution_engine.update_last_tick(self.primary_symbol.replace("_", "/"), None)
             logger.info("ExecutionEngine started (canonical execution path)")
         except Exception as exc:
             logger.warning(
@@ -549,16 +573,17 @@ class HopeFXEngine:
         try:
             from nuclear.nuclear_agent import get_nuclear_agent
 
-            self._nuclear_agent = get_nuclear_agent(symbol=self.primary_symbol.replace("/", "_"))
-            await self._nuclear_agent.start()
-            self._brain.inject(cone_provider=self._nuclear_agent)
+            nuclear_agent = get_nuclear_agent(symbol=self.primary_symbol.replace("/", "_"))
+            self._nuclear_agent = nuclear_agent
+            await nuclear_agent.start()
+            brain.inject(cone_provider=nuclear_agent)
             logger.info("NuclearStrategyAgent started and cone evidence injected (symbol=%s)", self.primary_symbol)
         except Exception as exc:
             logger.warning("NuclearStrategyAgent init failed: %s", exc)
             self._nuclear_agent = None
 
         # 8. Equity snapshotter (background thread)
-        self._trade_logger.start_equity_snapshotter(
+        trade_logger.start_equity_snapshotter(
             get_equity_fn=self._get_equity_for_snapshot,
         )
 
@@ -592,6 +617,11 @@ class HopeFXEngine:
         OANDA is used exclusively for order placement, account queries, and
         position management.  Live price streaming is handled by NuclearStreamer.
         """
+        risk_manager = self._risk_manager
+        trade_logger = self._trade_logger
+        if risk_manager is None or trade_logger is None:
+            raise RuntimeError("Risk manager and trade logger must be ready before OANDA initialization")
+
         oanda_key = _optional("OANDA_API_KEY")
         oanda_account = _optional("OANDA_ACCOUNT_ID")
         if not oanda_key or not oanda_account:
@@ -620,8 +650,8 @@ class HopeFXEngine:
                     account.balance,
                     account.equity,
                 )
-                self._risk_manager.update_equity(account.equity)
-                self._trade_logger.log_equity(
+                risk_manager.update_equity(account.equity)
+                trade_logger.log_equity(
                     equity=account.equity,
                     balance=account.balance,
                 )
@@ -632,6 +662,9 @@ class HopeFXEngine:
             self._init_generic_broker()
 
     def _init_mt5(self) -> None:
+        risk_manager = self._risk_manager
+        if risk_manager is None:
+            raise RuntimeError("Risk manager must be ready before MT5 initialization")
         try:
             from brokers.mt5_bridge import MT5Bridge
 
@@ -645,7 +678,7 @@ class HopeFXEngine:
                     acct.get("equity", 0),
                     acct.get("server", "?"),
                 )
-                self._risk_manager.update_equity(acct.get("equity", 0))
+                risk_manager.update_equity(acct.get("equity", 0))
             else:
                 logger.warning("MT5 connect failed — running in signal-export mode")
             logger.info("MT5Bridge ready")
@@ -772,17 +805,23 @@ class HopeFXEngine:
                 entry_price,
             )
 
-            if self._execution_engine is not None:
+            risk_manager = self._risk_manager
+            if risk_manager is None:
+                logger.error("Risk manager unavailable — dropping nuclear signal (fail-safe)")
+                return
+
+            execution_engine = self._execution_engine
+            if execution_engine is not None:
                 from execution.engine import ExecutionRequest
 
                 # Size via risk manager before submitting to ExecutionEngine
                 class _NuclearDecision:
-                    action = direction
-                    self_confidence = confidence
-                    reason = f"nuclear:{getattr(signal, 'strategy_id', 'unknown')}"
+                    def __init__(self) -> None:
+                        self.action = direction
+                        self.confidence = confidence
+                        self.reason = f"nuclear:{getattr(signal, 'strategy_id', 'unknown')}"
 
-                _NuclearDecision.confidence = confidence
-                sized = self._risk_manager.size_order(_NuclearDecision())
+                sized = risk_manager.size_order(_NuclearDecision())
                 if sized.quantity == 0:
                     logger.info("NuclearSignal blocked by risk manager (quantity=0)")
                     return
@@ -798,25 +837,33 @@ class HopeFXEngine:
                     strategy_id=f"nuclear:{getattr(signal, 'strategy_id', 'agent')}",
                     metadata={"confidence": confidence, "source": "nuclear_agent"},
                 )
-                report = await self._execution_engine.execute(req)
+                trade_logger = self._trade_logger
+                if trade_logger is None:
+                    logger.error("Trade logger unavailable — dropping nuclear execution (fail-safe)")
+                    return
+
+                report = await execution_engine.execute(req)
                 if _confirmed_execution_fill(report):
-                    self._trade_logger.log_fill(
+                    order_id = report.order_id
+                    if not isinstance(order_id, str) or not order_id.strip():
+                        logger.error("Nuclear execution fill lacks an order ID; refusing to record it")
+                        return
+                    trade_logger.log_fill(
                         symbol=symbol,
                         side=side,
                         lots=report.filled_quantity,
                         requested_price=entry_price,
                         fill_price=report.average_price,
                         broker=self.broker_name,
-                        order_id=report.order_id,
+                        order_id=order_id,
                         notes=f"nuclear|latency={report.latency_ms:.1f}ms",
                     )
-                    self._risk_manager.notify_position_opened(symbol)
+                    risk_manager.notify_position_opened(symbol)
                     if self._position_tracker is not None:
                         from execution.position_tracker import Position
-                        import uuid as _uuid
 
                         pos = Position(
-                            id=report.order_id or str(_uuid.uuid4())[:16],
+                            id=order_id,
                             symbol=symbol,
                             side="long" if side == "BUY" else "short",
                             quantity=report.filled_quantity,
@@ -837,7 +884,9 @@ class HopeFXEngine:
             else:
                 # Fallback: synthesise a brain-compatible decision and execute directly
                 class _FallbackDecision:
-                    pass
+                    action: str
+                    confidence: float
+                    reason: str
 
                 d = _FallbackDecision()
                 d.action = direction
@@ -853,7 +902,7 @@ class HopeFXEngine:
                 exc,
             )
             # Enqueue to dead-letter buffer so operators can inspect dropped signals.
-            _dead_letter: deque = getattr(self, "_nuclear_dead_letter", None)
+            _dead_letter: deque[Any] | None = getattr(self, "_nuclear_dead_letter", None)
             if _dead_letter is None:
                 self._nuclear_dead_letter: deque = deque(maxlen=100)
                 _dead_letter = self._nuclear_dead_letter
@@ -946,14 +995,18 @@ class HopeFXEngine:
             await asyncio.sleep(interval)
 
     async def _poll_symbol(self, symbol: str) -> None:
+        broker = self._broker
+        if broker is None:
+            logger.error("Broker unavailable; refusing poll for %s", symbol)
+            return
         try:
             price_data: Any = None
             from brokers.paper_trading import PaperTradingBroker
 
-            if isinstance(self._broker, PaperTradingBroker):
+            if isinstance(broker, PaperTradingBroker):
                 # The seed table is not feed evidence. Replay only the original
                 # timestamped tick; _on_tick validates its age before marking.
-                tick = self._broker._read_tick(symbol)
+                tick = broker._read_tick(symbol)
                 if tick is None:
                     return
                 await self._on_tick(
@@ -964,11 +1017,11 @@ class HopeFXEngine:
                     tick_timestamp=tick.timestamp,
                 )
                 return
-            if hasattr(self._broker, "get_price"):
-                price_data = self._broker.get_price(symbol)
-            elif hasattr(self._broker, "market_prices"):
-                price_data = self._broker.market_prices.get(symbol, {})
-            if not price_data:
+            if hasattr(broker, "get_price"):
+                price_data = broker.get_price(symbol)
+            elif hasattr(broker, "market_prices"):
+                price_data = broker.market_prices.get(symbol, {})
+            if price_data is None or not price_data:
                 return
             # get_price() may return a scalar mid-price (float — e.g.
             # MultiSourceFeed) or a bid/ask dict, depending on the broker/feed
@@ -976,8 +1029,14 @@ class HopeFXEngine:
             if isinstance(price_data, (int, float)) and not isinstance(price_data, bool):
                 bid = ask = float(price_data)
             elif isinstance(price_data, dict):
-                bid = float(price_data.get("bid", price_data.get("price", 0)))
-                ask = float(price_data.get("ask", bid))
+                raw_bid = price_data.get("bid")
+                if raw_bid is None:
+                    raw_bid = price_data.get("price")
+                if raw_bid is None:
+                    return
+                bid = float(raw_bid)
+                raw_ask = price_data.get("ask")
+                ask = float(raw_ask) if raw_ask is not None else bid
             else:
                 return
             mid = (bid + ask) / 2
@@ -1019,6 +1078,11 @@ class HopeFXEngine:
             logger.warning("Invalid market tick refused for %s", symbol)
             return
 
+        broker = self._broker
+        if broker is None:
+            logger.error("Broker unavailable; refusing market tick for %s", symbol)
+            return
+
         sym_key = symbol.replace("/", "_")
         received_at = datetime.now(timezone.utc)
         source_timestamp = received_at if tick_timestamp is None else tick_timestamp
@@ -1038,8 +1102,8 @@ class HopeFXEngine:
                 return
         if (
             self.trading_mode == "paper"
-            and self._broker._price_stale_secs > 0
-            and received_at.timestamp() - source_seconds > self._broker._price_stale_secs
+            and broker._price_stale_secs > 0
+            and received_at.timestamp() - source_seconds > broker._price_stale_secs
         ):
             logger.warning("Stale paper source tick refused for %s", symbol)
             return
@@ -1059,22 +1123,23 @@ class HopeFXEngine:
                     else float("inf")
                 )
                 dl_limit = 120.0
-                if self.trading_mode == "paper" and self._broker._price_stale_secs > 0:
-                    dl_limit = min(dl_limit, self._broker._price_stale_secs)
+                if self.trading_mode == "paper" and broker._price_stale_secs > 0:
+                    dl_limit = min(dl_limit, broker._price_stale_secs)
                 previously_seen = float("-inf")
                 if self.trading_mode == "paper":
                     previously_seen = max(
                         (
                             stamp
-                            for alias, stamp in self._broker._price_timestamps.items()
+                            for alias, stamp in broker._price_timestamps.items()
                             if alias.replace("/", "").replace("_", "").upper()
                             == symbol.replace("/", "").replace("_", "").upper()
-                            and alias in self._broker._fed_symbols
+                            and alias in broker._fed_symbols
                         ),
                         default=float("-inf"),
                     )
                 if (
-                    dl_tick
+                    isinstance(dl_stamp, datetime)
+                    and dl_tick
                     and dl_tick.is_valid()
                     and dl_symbol.replace("/", "").replace("_", "").upper()
                     == symbol.replace("/", "").replace("_", "").upper()
@@ -1115,11 +1180,11 @@ class HopeFXEngine:
         if self.trading_mode == "paper":
             from brokers.paper_trading import PaperTradingBroker
 
-            if not isinstance(self._broker, PaperTradingBroker):
+            if not isinstance(broker, PaperTradingBroker):
                 logger.error("Paper tick refused: canonical broker unavailable")
                 return
             try:
-                if not self._broker.observe_tick(tick):
+                if not broker.observe_tick(tick):
                     logger.warning("Paper tick refused for %s", symbol)
                     return
             except (RuntimeError, ValueError, ConnectionError) as exc:
@@ -1131,8 +1196,8 @@ class HopeFXEngine:
             # Committed broker history can contain a closure made by another
             # worker. Consume it only for an exact locally tracked opening ID.
             local_open_ids = {pos.id for pos in self._position_tracker.get_all_positions()}
-            pending_closures = {closed.trade_id: closed for closed in self._broker._last_observed_closures}
-            for closed in self._broker._closed_trades:
+            pending_closures = {closed.trade_id: closed for closed in broker._last_observed_closures}
+            for closed in broker._closed_trades:
                 position_id = getattr(closed, "position_id", None)
                 if isinstance(position_id, str) and position_id in local_open_ids:
                     pending_closures.setdefault(closed.trade_id, closed)
@@ -1187,7 +1252,7 @@ class HopeFXEngine:
                 if self._risk_manager is not None:
                     self._risk_manager.notify_position_closed(closed.symbol)
             if reconciled_trade_ids:
-                self._broker.acknowledge_observed_closures(reconciled_trade_ids)
+                broker.acknowledge_observed_closures(reconciled_trade_ids)
 
         if self._execution_engine is not None:
             self._execution_engine.update_last_tick(symbol, tick)
@@ -1261,20 +1326,24 @@ class HopeFXEngine:
         ohlcv_df = pd.DataFrame(window)
 
         # ── Brain decision (ML + regime + strategy) ───────────────────────────
+        brain = self._brain
+        if brain is None:
+            logger.error("Brain unavailable; refusing to process a trade signal for %s", sym_key)
+            return
         try:
-            decision = self._brain.process_bar(ohlcv_df, symbol=sym_key)
+            decision = brain.process_bar(ohlcv_df, symbol=sym_key)
         except Exception as exc:
             logger.error("Brain.process_bar failed for %s: %s", sym_key, exc)
             return
 
         logger.info(
-            "Brain[%s]: action=%s conf=%.3f regime=%s strategy=%s ml_prob=%.3f ml_conf=%.3f abstain=%s reason=%s",
+            "Brain[%s]: action=%s conf=%.3f regime=%s strategy=%s ml_prob=%s ml_conf=%.3f abstain=%s reason=%s",
             sym_key,
             decision.action,
             decision.confidence,
             decision.regime,
             decision.strategy,
-            decision.ml_probability,
+            "unmeasured" if decision.ml_probability is None else f"{decision.ml_probability:.3f}",
             decision.ml_confidence,
             decision.ml_abstain,
             decision.reason,
@@ -1423,8 +1492,10 @@ class HopeFXEngine:
                 from ml.drift_monitor import get_drift_monitor
 
                 dm = get_drift_monitor()
-                report = dm.get_report()
-                if report.get("any_drift_detected"):
+                report = dm.compute(ohlcv_df)
+                if report.n_features_checked == 0:
+                    logger.warning("Drift monitor could not compare any live features; drift status remains unknown.")
+                elif report.requires_retrain:
                     logger.warning("Feature drift detected — consider retraining: %s", report)
             except Exception as _drift_exc:
                 logger.debug("Drift check failed: %s", _drift_exc)
@@ -1451,7 +1522,7 @@ class HopeFXEngine:
             sentiment = 0.0
             if hasattr(decision, "metadata") and isinstance(decision.metadata, dict):
                 sentiment = float(decision.metadata.get("sentiment", 0.0))
-            elif hasattr(decision, "ml_probability"):
+            elif getattr(decision, "ml_probability", None) is not None:
                 # Proxy: ml_probability > 0.5 = bullish, < 0.5 = bearish
                 sentiment = float(decision.ml_probability) * 2 - 1.0
 
@@ -1564,6 +1635,13 @@ class HopeFXEngine:
         if not self._execution_binding_is_safe():
             return
 
+        risk_manager = self._risk_manager
+        trade_logger = self._trade_logger
+        if risk_manager is None or trade_logger is None:
+            logger.error("Risk manager or trade logger unavailable; refusing order (fail-safe)")
+            return
+
+        execution_engine = self._execution_engine
         import inspect as _inspect
 
         side = "BUY" if decision.action == "long" else "SELL"
@@ -1581,7 +1659,7 @@ class HopeFXEngine:
             take_profit_price = None
 
         # ── Risk-manager position sizing ──────────────────────────────────────
-        sized = self._risk_manager.size_order(decision)
+        sized = risk_manager.size_order(decision)
         if sized.quantity == 0:
             logger.info(
                 "Order rejected by risk manager for %s — reason=%s",
@@ -1616,7 +1694,7 @@ class HopeFXEngine:
         try:
             fill_price = exec_price
 
-            if self._execution_engine is not None:
+            if execution_engine is not None:
                 # ── Canonical path: ExecutionEngine ───────────────────────────
                 from execution.engine import ExecutionRequest
 
@@ -1635,7 +1713,7 @@ class HopeFXEngine:
                         "source": "hopefx_engine",
                     },
                 )
-                report = await self._execution_engine.execute(req)
+                report = await execution_engine.execute(req)
 
                 if report.status.name not in ("FILLED", "PARTIAL"):
                     # A refusal, pending acceptance, or unknown outcome ends this
@@ -1650,15 +1728,19 @@ class HopeFXEngine:
                     )
                     return
                 else:
+                    order_id = report.order_id
+                    if not isinstance(order_id, str) or not order_id.strip():
+                        logger.error("ExecutionEngine fill lacks an order ID; refusing to record it")
+                        return
                     fill_price = report.average_price
-                    self._trade_logger.log_fill(
+                    trade_logger.log_fill(
                         symbol=symbol,
                         side=side,
                         lots=report.filled_quantity,
                         requested_price=exec_price,
                         fill_price=fill_price,
                         broker=self.broker_name,
-                        order_id=report.order_id,
+                        order_id=order_id,
                         notes=f"{getattr(decision, 'reason', 'brain')}|latency={report.latency_ms:.1f}ms",
                     )
                     logger.info(
@@ -1672,15 +1754,14 @@ class HopeFXEngine:
                         take_profit_price or 0.0,
                         report.latency_ms,
                     )
-                    self._risk_manager.notify_position_opened(symbol)
+                    risk_manager.notify_position_opened(symbol)
 
                     # Register fill with PositionTracker
                     if self._position_tracker is not None:
                         from execution.position_tracker import Position
-                        import uuid as _uuid
 
                         pos = Position(
-                            id=report.order_id or str(_uuid.uuid4())[:16],
+                            id=order_id,
                             symbol=symbol,
                             side="long" if side == "BUY" else "short",
                             quantity=report.filled_quantity,
@@ -1723,6 +1804,10 @@ class HopeFXEngine:
 
             # ── Fallback path: SmartRouter → direct broker call ───────────────
             # Used only when ExecutionEngine was unavailable before this order.
+            broker = self._broker
+            if broker is None:
+                logger.error("Broker unavailable; refusing direct fallback order for %s", symbol)
+                return
             # The kill switch must also be enforced here, including if reading
             # its persisted state fails; this path bypasses ExecutionEngine.
             try:
@@ -1735,8 +1820,8 @@ class HopeFXEngine:
                 logger.critical("Fallback kill-switch check failed for %s: %s", symbol, ks_exc)
                 return
             # Check for existing opposite position — close first
-            if hasattr(self._broker, "get_positions"):
-                _pos_coro = self._broker.get_positions()
+            if hasattr(broker, "get_positions"):
+                _pos_coro = broker.get_positions()
                 positions = await _pos_coro if _inspect.isawaitable(_pos_coro) else _pos_coro
                 for pos in positions or []:
                     pos_symbol = getattr(pos, "symbol", "")
@@ -1752,12 +1837,12 @@ class HopeFXEngine:
                                 symbol,
                                 side,
                             )
-                            if hasattr(self._broker, "close_position"):
-                                _close = self._broker.close_position(symbol)
+                            if hasattr(broker, "close_position"):
+                                _close = broker.close_position(symbol)
                                 await _close if _inspect.isawaitable(_close) else _close
-                            self._risk_manager.notify_position_closed(symbol)
+                            risk_manager.notify_position_closed(symbol)
 
-            if not hasattr(self._broker, "place_order"):
+            if not hasattr(broker, "place_order"):
                 logger.warning("Broker has no place_order — skipping live order")
                 return
 
@@ -1770,7 +1855,7 @@ class HopeFXEngine:
             # and reach OANDA as negative units. See S13-03.
             from brokers.base import OrderSide as _OrderSide
 
-            if isinstance(self._broker, OANDAStream):
+            if isinstance(broker, OANDAStream):
                 order_kwargs: dict = {
                     "symbol": symbol,
                     "side": _OrderSide.BUY if side == "BUY" else _OrderSide.SELL,
@@ -1792,11 +1877,11 @@ class HopeFXEngine:
 
                 if self._smart_router is None:
                     self._smart_router = _SmartRouter()
-                    self._smart_router.add_broker("primary", self._broker)
+                    self._smart_router.add_broker("primary", broker)
                     try:
                         from brokers.factory import BrokerFactory as _BF
 
-                        _seen_classes: set[type] = {type(self._broker)}
+                        _seen_classes: set[type] = {type(broker)}
                         for _broker_name in _BF.list_brokers():
                             if _broker_name in ("primary",):
                                 continue
@@ -1873,7 +1958,7 @@ class HopeFXEngine:
                 return
 
             if not _used_smart_router:
-                _order_coro = self._broker.place_order(**order_kwargs)
+                _order_coro = broker.place_order(**order_kwargs)
                 result = await _order_coro if _inspect.isawaitable(_order_coro) else _order_coro
 
             # Broker acceptance and transport errors are not fills. A missing
@@ -1911,7 +1996,7 @@ class HopeFXEngine:
                 logger.error("Broker returned invalid fill details for %s — reconcile before retry", symbol)
                 return
 
-            self._trade_logger.log_fill(
+            trade_logger.log_fill(
                 symbol=symbol,
                 side=side,
                 lots=filled_quantity,
@@ -1930,7 +2015,7 @@ class HopeFXEngine:
                 stop_loss_price or 0.0,
                 take_profit_price or 0.0,
             )
-            self._risk_manager.notify_position_opened(symbol)
+            risk_manager.notify_position_opened(symbol)
 
             # Register with PositionTracker even on fallback path
             if self._position_tracker is not None:
@@ -1989,6 +2074,12 @@ class HopeFXEngine:
         return default if value is None else value
 
     async def _update_equity(self) -> None:
+        broker = self._broker
+        risk_manager = self._risk_manager
+        trade_logger = self._trade_logger
+        if broker is None or risk_manager is None or trade_logger is None:
+            logger.warning("Equity update unavailable — broker, risk manager, or trade logger is missing")
+            return
         try:
             equity = balance = 0.0
             open_pos = 0
@@ -2004,10 +2095,10 @@ class HopeFXEngine:
             from execution.broker_call import call_broker
 
             info = None
-            if hasattr(self._broker, "get_account_info"):
-                info = await call_broker(self._broker.get_account_info)
-            elif hasattr(self._broker, "get_account"):
-                info = await call_broker(self._broker.get_account)
+            if hasattr(broker, "get_account_info"):
+                info = await call_broker(broker.get_account_info)
+            elif hasattr(broker, "get_account"):
+                info = await call_broker(broker.get_account)
 
             if info is not None:
                 equity = float(self._acct_field(info, "equity", 0.0))
@@ -2019,8 +2110,8 @@ class HopeFXEngine:
                     self._acct_field(info, "open_positions", None) or self._acct_field(info, "positions_count", 0) or 0
                 )
             if equity > 0:
-                self._risk_manager.update_equity(equity)
-                self._trade_logger.log_equity(
+                risk_manager.update_equity(equity)
+                trade_logger.log_equity(
                     equity=equity,
                     balance=balance,
                     open_positions=open_pos,
@@ -2031,40 +2122,31 @@ class HopeFXEngine:
     # ── status / snapshot helpers ─────────────────────────────────────────────
 
     def _brain_stats(self) -> dict:
-        """The injected brain's counters, or an empty dict when it has none.
+        """The brain's stats mapping, or {} when the brain does not expose one.
 
-        There are two classes named ``HOPEFXBrain`` in this repository
-        (``brain/brain.py`` and ``brain/hopefx_brain.py``) and the engine can be
-        handed either, so a counter read must not assume which one it got. It
-        must also not invent a zero: a caller that needs "signals" asks
-        :meth:`_brain_counter`, which reports absence as ``None`` so the reader
-        can say *not measured* instead of printing a number nobody counted.
+        startup_factories injects the canonical brain.brain.HOPEFXBrain, which
+        has no `stats`; the per-bar helper (brain.hopefx_brain) does. Status and
+        stop must not raise on either.
         """
-        brain = getattr(self, "_brain", None)
+        brain = self._brain
         if brain is None:
             return {}
-        stats = getattr(brain, "stats", None)
-        return stats if isinstance(stats, dict) else {}
+        value = getattr(brain, "stats", None)
+        if callable(value):
+            value = value()
+        return dict(value) if isinstance(value, dict) else {}
 
-    def _brain_counter(self, name: str) -> int | None:
-        """One counter from the brain, or ``None`` when the brain has no such counter."""
-        value = self._brain_stats().get(name)
-        return value if isinstance(value, int) and not isinstance(value, bool) else None
-
+    def _brain_recent_decisions(self, n: int) -> list:
+        brain = self._brain
+        reader = getattr(brain, "recent_decisions", None) if brain is not None else None
+        if not callable(reader):
+            return []
+        return list(reader(n) or [])
 
     def _get_status(self) -> dict:
-        tl_stats = self._trade_logger.stats if self._trade_logger else {}
+        tl_stats: dict[str, Any] = self._trade_logger.stats if self._trade_logger else {}
         brain_stats = self._brain_stats()
-        # `recent_decisions` is the other brain's API; this brain keeps the same
-        # information in `decision_history`. Ask for whichever exists rather than
-        # assuming, because an unhandled AttributeError here turns a status
-        # endpoint into a 500 on the two deployments that inject the other class.
-        _recent = getattr(self._brain, "recent_decisions", None) if self._brain else None
-        if callable(_recent):
-            last_decision = (_recent(1) or [{}])[0]
-        else:
-            _history = list(getattr(self._brain, "decision_history", []) or []) if self._brain else []
-            last_decision = _history[-1] if _history else {}
+        last_decision = (self._brain_recent_decisions(1) or [{}])[0]
         return {
             "equity": tl_stats.get("equity", 0),
             "balance": tl_stats.get("balance", 0),
@@ -2080,7 +2162,7 @@ class HopeFXEngine:
             if last_decision
             else None,
             "risk_alerts": [],
-            "brain_signal_rate": brain_stats.get("signal_rate"),  # None = this brain does not measure it
+            "brain_signal_rate": brain_stats.get("signal_rate", 0),
         }
 
     def _get_equity_for_snapshot(self) -> dict:
@@ -2121,11 +2203,10 @@ class HopeFXEngine:
                 logger.info("Data layer orchestrator stopped")
             except Exception as _exc:
                 logger.debug("Data layer orchestrator stop error: %s", _exc)
-        _signals = self._brain_counter("signal_count")
         logger.info(
-            "HOPEFX Engine stopped — bars=%d signals=%s",
+            "HOPEFX Engine stopped — bars=%d signals=%d",
             self._bar_count,
-            _signals if _signals is not None else "not measured (the injected brain exposes no signal counter)",
+            self._brain_stats().get("signal_count", 0),
         )
 
 

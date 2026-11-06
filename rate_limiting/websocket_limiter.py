@@ -68,6 +68,8 @@ import logging
 import os
 import time
 from collections import defaultdict, deque
+from typing import Any
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +95,7 @@ class WebSocketConnectionLimiter:
     """
 
     def __init__(self) -> None:
-        self._redis = None
+        self._redis: Any | None = None
         self._redis_connect_failed: bool = False  # True after first failed attempt
         # In-process fallback state
         self._open_conns: dict[str, int] = defaultdict(int)
@@ -137,7 +139,7 @@ class WebSocketConnectionLimiter:
             redis_url = os.getenv("REDIS_URL", _default_url)
 
             self._redis = aioredis.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 socket_connect_timeout=0.5,
                 socket_timeout=1.0,
                 decode_responses=True,
@@ -161,14 +163,17 @@ class WebSocketConnectionLimiter:
 
     # ── Redis-backed checks ───────────────────────────────────────────────────
 
-    async def _redis_check_and_register(self, ip: str) -> tuple[bool, str]:
+    async def _redis_check_and_register(self, ip: str) -> tuple[bool | None, str]:
         """Check limits and register connection in Redis. Returns (allowed, reason)."""
+        redis_client = self._redis
+        if redis_client is None:
+            return None, ""
         try:
             now = time.time()
             conn_key = f"{_KEY_CONNS}{ip}"
             rate_key = f"{_KEY_RATE}{ip}"
 
-            pipe = self._redis.pipeline()
+            pipe = redis_client.pipeline()
             # Current open connections
             pipe.get(conn_key)
             # Rate window: count entries in last _RATE_WINDOW_S seconds
@@ -184,7 +189,7 @@ class WebSocketConnectionLimiter:
                 return False, (f"Connection rate limit exceeded (max {_MAX_CONNS_PER_MINUTE} per {_RATE_WINDOW_S}s)")
 
             # Register: increment open count + add timestamp to rate window
-            pipe2 = self._redis.pipeline()
+            pipe2 = redis_client.pipeline()
             pipe2.incr(conn_key)
             pipe2.expire(conn_key, _RATE_WINDOW_S * 10)  # TTL safety net
             pipe2.zadd(rate_key, {str(now): now})
@@ -195,15 +200,18 @@ class WebSocketConnectionLimiter:
             return True, ""
         except Exception as exc:
             logger.debug("Redis WS limiter error: %s — falling back", exc)
-            return None, ""  # type: ignore[return-value]  # None signals fallback
+            return None, ""
 
     async def _redis_release(self, ip: str) -> None:
         """Decrement open connection count in Redis."""
+        redis_client = self._redis
+        if redis_client is None:
+            return
         try:
             conn_key = f"{_KEY_CONNS}{ip}"
-            val = await self._redis.decr(conn_key)
+            val = await redis_client.decr(conn_key)
             if val < 0:
-                await self._redis.set(conn_key, 0)
+                await redis_client.set(conn_key, 0)
         except Exception as exc:
             logger.debug("Redis WS release error: %s", exc)
 

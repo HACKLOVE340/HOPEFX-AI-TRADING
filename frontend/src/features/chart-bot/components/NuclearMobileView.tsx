@@ -13,7 +13,6 @@ import { severityColor, actionColor } from '../types/nuclear';
 import NuclearCandleChart from './NuclearCandleChart';
 import NuclearAlertOverlay from './NuclearAlertOverlay';
 import { BarChart3, Lock } from 'lucide-react';
-import { onColour } from '../../../lib/tokenColor';
 
 // ─── Mobile gauge strip ───────────────────────────────────────────────────────
 
@@ -30,7 +29,7 @@ const MobileGaugeStrip = memo(() => {
       borderColor: color,
       background: isAlert ? `rgba(255,0,51,0.1)` : `rgba(0,255,136,0.04)`,
     }}>
-      <div style={{ ...ms.severityCircle, background: color, color: onColour(color), boxShadow: `0 0 10px ${color}` }}>
+      <div style={{ ...ms.severityCircle, background: color, boxShadow: `0 0 10px ${color}` }}>
         {severity}
       </div>
       <div style={ms.gaugeCenter}>
@@ -191,12 +190,12 @@ const ms: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: 'var(--sunken)', color: 'var(--text-strong)',
+    background: '#020408', color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui', overflow: 'hidden',
   },
   statusBar: {
-    display: 'flex', alignItems: 'center', gap: 6,
-    padding: '4px 12px', background: 'var(--sunken)',
+    display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
+    padding: '4px 12px', background: 'var(--bg)',
     borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
   statusDot: { width: 6, height: 6, borderRadius: '50%' },
@@ -208,16 +207,16 @@ const ms: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-label)', color: 'var(--loss)', fontWeight: 700, flexShrink: 0,
   },
   gaugeStrip: {
-    display: 'flex', alignItems: 'center', gap: 10,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
     padding: '8px 12px', borderBottom: '2px solid',
     flexShrink: 0, transition: 'all 0.4s ease',
   },
   severityCircle: {
     width: 36, height: 36, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 'var(--fs-value)', fontWeight: 900, flexShrink: 0,
+    fontSize: 'var(--fs-value)', fontWeight: 900, color: '#000', flexShrink: 0,
   },
-  gaugeCenter: { flex: 1, display: 'flex', flexDirection: 'column', gap: 4 },
+  gaugeCenter: { flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   gaugeTrack: { height: 4, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden' },
   gaugeFill: { height: '100%', borderRadius: 2, transition: 'width 0.6s ease' },
   gaugeLabel: { fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 1 },
@@ -226,7 +225,7 @@ const ms: Record<string, React.CSSProperties> = {
     border: '1px solid', borderRadius: 3, flexShrink: 0,
   },
   priceBar: {
-    display: 'flex', alignItems: 'center', gap: 10,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
     padding: '8px 12px', borderBottom: '1px solid var(--bg)', flexShrink: 0,
   },
   symbol: { fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--warn)' },
@@ -244,22 +243,22 @@ const ms: Record<string, React.CSSProperties> = {
   },
   accordionTitle: { letterSpacing: 2 },
   accordionChevron: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' },
-  accordionBody: { padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 10 },
+  accordionBody: { padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' },
   explainText: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7, margin: 0 },
   analogBox: {
-    background: 'rgb(var(--warn-rgb) / 0.06)', border: '1px solid rgb(var(--warn-rgb) / 0.2)',
+    background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)',
     borderRadius: 6, padding: '8px 10px',
   },
-  analogLabel: { fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 4 },
+  analogLabel: { fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 'var(--space-4)' },
   analogText: { fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.6, margin: 0 },
-  riskGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
-  riskCell: { display: 'flex', flexDirection: 'column', gap: 2 },
+  riskGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)' },
+  riskCell: { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   riskLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1 },
   riskValue: { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', fontFamily: 'monospace' },
-  signalList: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 },
-  sectionTitle: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4 },
+  signalList: { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' },
+  sectionTitle: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 'var(--space-4)' },
   signalRow: {
-    display: 'flex', alignItems: 'center', gap: 10,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
     padding: '6px 0', borderBottom: '1px solid var(--bg)',
   },
   signalDir:   { fontSize: 'var(--fs-label)', fontWeight: 800, width: 40 },

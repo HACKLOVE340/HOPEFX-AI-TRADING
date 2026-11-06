@@ -44,8 +44,6 @@ import sys
 from pathlib import Path
 from statistics import mean, stdev
 
-from ml.artifact_provenance import digest_matches, sidecar_digest
-
 _SAVED = Path(__file__).parent / "saved_models"
 _REGISTRY = _SAVED / "registry.json"
 _SYMLINK = _SAVED / "current.pkl"
@@ -68,15 +66,14 @@ def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, d
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return False, f"trade evidence unavailable or invalid at {path}: {exc}", empty
-    if not isinstance(data, dict):
-        return False, "trade evidence is not a JSON object", empty
-    # The ledger is a separate document with its own schema, so it names the digest
-    # with the same field set the sidecar does — read through the one declaration.
-    # A document that records the wrong digest, or two that disagree, still fails.
-    recorded, why = digest_matches(data, model_sha256)
-    if not recorded:
-        return False, f"trade evidence does not bind the active artifact: {why}", empty
+        return (
+            False,
+            f"trade evidence unavailable or invalid at {path}: {exc}. The file must be a JSON object "
+            "whose model_sha256 equals the active artifact's sha256",
+            empty,
+        )
+    if not isinstance(data, dict) or data.get("model_sha256") != model_sha256:
+        return False, "trade evidence model_sha256 does not match the active artifact", empty
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
@@ -135,9 +132,8 @@ def verify_live_evidence(model_path: Path, meta_path: Path, pointer_path: Path) 
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return False, f"model metadata unavailable: {exc}"
-    recorded, why = digest_matches(meta, digest)
-    if not recorded:
-        return False, f"advanced_oos_meta.json does not record an artifact-bound digest: {why}"
+    if meta.get("model_sha256") != digest:
+        return False, "advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact"
     passed, reason, _metrics = validate_trade_evidence(meta_path.parent / "trade_evidence.json", digest)
     return passed, reason
 
@@ -247,10 +243,9 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         # A training summary with a valid classification holdout is useful for
         # paper CI but cannot certify live trade outcomes. Legacy `sha256` is
         # not an artifact-bound trade receipt: require the explicit new field.
-        sidecar_sha, sidecar_why = sidecar_digest(meta)
-        if (not ci_quarantine or sidecar_sha is not None) and sidecar_sha != reg_sha:
-            detail = sidecar_why or f"the sidecar records {str(sidecar_sha)[:12]}…"
-            failures.append(f"advanced_oos_meta.json digest does not match the active artifact ({detail})")
+        model_sha = meta.get("model_sha256")
+        if (not ci_quarantine or model_sha is not None) and model_sha != reg_sha:
+            failures.append("advanced_oos_meta.json model_sha256 is missing or mismatches active artifact")
 
         # oos_accuracy must not be null for the active production model
         if meta.get("oos_accuracy") is None:

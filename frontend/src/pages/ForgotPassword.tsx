@@ -82,7 +82,7 @@ const ForgotPassword: React.FC = () => {
                   style={{
                     ...s.input,
                     border:    `1px solid ${focused ? 'var(--link)' : 'var(--border-strong)'}`,
-                    boxShadow: focused ? '0 0 0 3px rgb(var(--info-rgb) / 0.15)' : 'none',
+                    boxShadow: focused ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
                   }}
                   placeholder="trader@hopefx.io"
                   autoComplete="email" autoFocus disabled={loading}
@@ -91,7 +91,7 @@ const ForgotPassword: React.FC = () => {
 
               {error && (
                 <div style={s.error} role="alert">
-                  <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} />
                   <span>{error}</span>
                 </div>
               )}
@@ -120,7 +120,7 @@ const ForgotPassword: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   page: {
     minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'radial-gradient(ellipse at 50% 0%,rgb(var(--info-rgb) / 0.06) 0%,var(--surface) 60%)',
+    background: 'radial-gradient(ellipse at 50% 0%,rgba(59,130,246,0.06) 0%,var(--surface) 60%)',
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
@@ -129,19 +129,19 @@ const s: Record<string, React.CSSProperties> = {
     width: '100%', maxWidth: 420,
     boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
   },
-  logoLink: { display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', textDecoration: 'none', marginBottom: 20 },
+  logoLink: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)', justifyContent: 'center', textDecoration: 'none', marginBottom: 'var(--space-20)' },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid rgb(var(--info-rgb) / 0.3)',
+    background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   logo:        { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
-  successIcon: { display: 'flex', justifyContent: 'center', marginBottom: 16 },
+  successIcon: { display: 'flex', justifyContent: 'center', marginBottom: 'var(--space-16)' },
   heading:     { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', textAlign: 'center', margin: '0 0 8px' },
   subtext:     { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.6, margin: '0 0 24px' },
-  form:        { display: 'flex', flexDirection: 'column', gap: 16 },
+  form:        { display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' },
   field:       { display: 'flex', flexDirection: 'column' },
-  label:       { fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
+  label:       { fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 'var(--space-6)' },
   input: {
     background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8,
     padding: '12px 14px', fontSize: 'var(--fs-value)', /* prevents iOS zoom */
@@ -150,22 +150,22 @@ const s: Record<string, React.CSSProperties> = {
     WebkitAppearance: 'none',
   },
   error: {
-    display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgb(var(--loss-rgb) / 0.08)', border: '1px solid rgb(var(--loss-rgb) / 0.25)',
+    display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
+    background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.25)',
     borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
-    background: 'linear-gradient(135deg,var(--info) 0%,var(--info) 100%)',
-    color: 'var(--text)', border: 'none', borderRadius: 8, padding: '14px',
+    background: 'linear-gradient(135deg,#3b82f6 0%,#2563eb 100%)',
+    color: '#fff', border: 'none', borderRadius: 8, padding: '14px',
     fontSize: 'var(--fs-value)', fontWeight: 700, cursor: 'pointer',
     minHeight: 48, width: '100%',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
     transition: 'opacity 0.15s', touchAction: 'manipulation',
   },
-  footer:   { display: 'flex', justifyContent: 'center', marginTop: 20 },
-  backLink: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none', minHeight: 44 },
+  footer:   { display: 'flex', justifyContent: 'center', marginTop: 'var(--space-20)' },
+  backLink: { display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none', minHeight: 44 },
   backBtn: {
-    display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44,
+    display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', minHeight: 44,
     fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none', fontWeight: 500,
   },
 };

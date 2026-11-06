@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 try:
     from backtesting.enhanced_engine import (
         EnhancedBacktestEngine,
+        NanosecondTimestamp,
         TickData,
         TransactionCostModel,
     )
@@ -70,7 +71,7 @@ class TestResult:
     passed: bool
     duration_ms: float
     error_message: str | None = None
-    metadata: dict[str, Any] = None
+    metadata: dict[str, Any] | None = None
 
 
 class TestDataGenerator:
@@ -119,7 +120,7 @@ class TestDataGenerator:
 
             ticks.append(
                 TickData(
-                    timestamp=datetime(2024, 1, 1) + timedelta(minutes=i),
+                    timestamp=NanosecondTimestamp.from_datetime(datetime(2024, 1, 1) + timedelta(minutes=i)),
                     symbol="XAUUSD",
                     bid=price - half_spread,
                     ask=price + half_spread,

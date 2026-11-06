@@ -24,7 +24,33 @@ These tests assert on module state and the tick payload, not on prose.
 
 from __future__ import annotations
 
+import importlib
+
+# The package attribute ``data_layer.orchestrator`` is the MarketDataOrchestrator
+# instance, so a dotted monkeypatch string or ``import ... as`` would patch the
+# wrong object. The module itself is what production code's ``from ... import``
+# binds to, so the seam is the module object.
+_ORCH = importlib.import_module("data_layer.orchestrator")
 import pytest
+
+
+class _Quote:
+    """The shape _make_tick reads from the canonical quote service.
+
+    _make_tick reads get_display_quote(), not the old _get_live_price() helper,
+    so the price is stubbed at that seam.
+    """
+
+    def __init__(self, mid):
+        self.mid = mid
+        self.timestamp = 1791476000.0
+        self.paper_only = False
+
+    def to_dict(self):
+        return {"bid": self.mid - 0.1, "ask": self.mid + 0.1, "mid": self.mid}
+
+
+QUOTE_SEAM = "get_display_quote"  # attribute name on data_layer.orchestrator
 
 
 @pytest.fixture
@@ -88,7 +114,7 @@ def test_a_zero_or_negative_stored_baseline_is_replaced(ws):
 
 def test_make_tick_does_not_report_a_percentage_against_the_seed(ws, monkeypatch):
     monkeypatch.setattr(ws, "_seed_from_broker", lambda: None)
-    monkeypatch.setattr(ws, "_get_live_price", lambda sym: 4390.20)
+    monkeypatch.setattr(_ORCH, QUOTE_SEAM, lambda *a, **k: _Quote(4390.20))
 
     first = ws._make_tick("XAU/USD")
     assert first is not None
@@ -101,7 +127,7 @@ def test_make_tick_reports_a_real_move_on_the_second_tick(ws, monkeypatch):
     monkeypatch.setattr(ws, "_seed_from_broker", lambda: None)
 
     prices = iter([4390.20, 4412.00])
-    monkeypatch.setattr(ws, "_get_live_price", lambda sym: next(prices))
+    monkeypatch.setattr(_ORCH, QUOTE_SEAM, lambda *a, **k: _Quote(next(prices)))
 
     ws._make_tick("XAU/USD")
     second = ws._make_tick("XAU/USD")
@@ -125,7 +151,7 @@ def test_a_freshly_imported_module_reports_no_change_on_its_first_tick(monkeypat
 
     ws_live = importlib.reload(ws_live)
     monkeypatch.setattr(ws_live, "_seed_from_broker", lambda: None)
-    monkeypatch.setattr(ws_live, "_get_live_price", lambda sym: 4390.20)
+    monkeypatch.setattr(_ORCH, "get_display_quote", lambda *a, **k: _Quote(4390.20))
 
     tick = ws_live._make_tick("XAU/USD")
     assert tick is not None
@@ -143,7 +169,7 @@ def test_every_configured_symbol_starts_at_zero_change(ws, monkeypatch):
         # A real price deliberately far from the seed, so a seed baseline would
         # show an obviously wrong percentage.
         real = seed * 1.33
-        monkeypatch.setattr(ws, "_get_live_price", lambda sym, _r=real: _r)
+        monkeypatch.setattr(_ORCH, QUOTE_SEAM, lambda *a, _r=real, **k: _Quote(_r))
         tick = ws._make_tick(symbol)
         assert tick is not None, symbol
         assert tick["data"]["change_pct"] == 0.0, (

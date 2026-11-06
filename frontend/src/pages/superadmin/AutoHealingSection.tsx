@@ -112,12 +112,12 @@ interface TestRunResult {
 const TEST_CATEGORIES: TestCategory[] = [
   { key: 'unit',        label: 'Core Unit Tests',            description: 'Fast isolated unit tests for core modules', accent: 'var(--link)', icon: <Microscope size={16} aria-hidden /> },
   { key: 'api',         label: 'API & Endpoint Tests',       description: 'FastAPI route and schema validation tests',  accent: 'var(--accent)', icon: <Globe size={16} aria-hidden /> },
-  { key: 'broker',      label: 'Broker Integration Tests',   description: 'Broker connector and order routing tests',   accent: 'var(--warn)', icon: <Landmark size={16} aria-hidden /> },
-  { key: 'risk',        label: 'Risk & Position Tests',      description: 'VaR, circuit breakers, position sizing',     accent: 'var(--loss)', icon: <Zap size={16} aria-hidden /> },
-  { key: 'ml',          label: 'ML Model & Signal Tests',    description: 'Model inference, drift, signal pipeline',    accent: 'var(--ai-model)', icon: <Brain size={16} aria-hidden /> },
-  { key: 'security',    label: 'Security & Integrity Tests', description: 'Auth, JWT, self-healer, vault tests',        accent: 'var(--degraded)', icon: <Shield size={16} aria-hidden /> },
+  { key: 'broker',      label: 'Broker Integration Tests',   description: 'Broker connector and order routing tests',   accent: '#f59e0b', icon: <Landmark size={16} aria-hidden /> },
+  { key: 'risk',        label: 'Risk & Position Tests',      description: 'VaR, circuit breakers, position sizing',     accent: '#ef4444', icon: <Zap size={16} aria-hidden /> },
+  { key: 'ml',          label: 'ML Model & Signal Tests',    description: 'Model inference, drift, signal pipeline',    accent: '#a78bfa', icon: <Brain size={16} aria-hidden /> },
+  { key: 'security',    label: 'Security & Integrity Tests', description: 'Auth, JWT, self-healer, vault tests',        accent: '#f97316', icon: <Shield size={16} aria-hidden /> },
   { key: 'performance', label: 'Performance & Load Tests',   description: 'Latency, throughput, k6 load scenarios',     accent: 'var(--link)', icon: <BarChart3 size={16} aria-hidden /> },
-  { key: 'e2e',         label: 'End-to-End Trading Tests',   description: 'Full pipeline from signal to execution',     accent: 'var(--gain)', icon: <RefreshCw size={16} aria-hidden /> },
+  { key: 'e2e',         label: 'End-to-End Trading Tests',   description: 'Full pipeline from signal to execution',     accent: '#22c55e', icon: <RefreshCw size={16} aria-hidden /> },
 ];
 
 const STRATEGY_OPTIONS = [
@@ -181,9 +181,9 @@ const LiveStatusCard: React.FC<{
     : status.running ? 'running'
     : 'stopped';
 
-  const stateColor = healerState === 'running' ? 'var(--gain)'
-    : healerState === 'stopped' ? 'var(--loss)'
-    : 'var(--warn)';
+  const stateColor = healerState === 'running' ? '#4ade80'
+    : healerState === 'stopped' ? '#f87171'
+    : '#fbbf24';
 
   return (
     <div style={{
@@ -192,13 +192,13 @@ const LiveStatusCard: React.FC<{
       borderTop: `3px solid ${stateColor}`,
       borderRadius: 14,
       padding: '20px 24px',
-      marginBottom: 20,
+      marginBottom: 'var(--space-20)',
       position: 'relative',
       overflow: 'hidden',
     }}>
       <div style={{ position: 'absolute', top: 0, right: 0, width: 200, height: 200, background: `${stateColor}08`, borderRadius: '50%', transform: 'translate(60px, -60px)' }} />
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-16)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
           <div style={{
             width: 40, height: 40, borderRadius: 10,
             background: `${stateColor}22`, border: `1px solid ${stateColor}44`,
@@ -206,24 +206,24 @@ const LiveStatusCard: React.FC<{
           }}><Shield size="1em" aria-hidden /></div>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>Autonomous Healing Engine</div>
-            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 1 }}>Real-time integrity monitor · Self-patching system</div>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-1)' }}>Real-time integrity monitor · Self-patching system</div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
           <StatusBadge status={healerState === 'running' ? 'running' : healerState === 'stopped' ? 'stopped' : 'degraded'} />
           <ActionBtn label="Refresh" onClick={onRefresh} icon={<RefreshCw size={18} aria-hidden />} size="sm" loading={refreshing} />
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)' }}>
         {[
           { label: 'Baseline Files',    value: status ? String(status.baseline_files) : '—',   icon: <Folder size={16} aria-hidden />, accent: 'var(--link)' },
-          { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? 'var(--warn)' : 'var(--gain)' },
-          { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
-          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? 'var(--loss)' : 'var(--text-dim)' },
+          { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? '#f59e0b' : '#22c55e' },
+          { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: '#22c55e' },
+          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? '#ef4444' : '#475569' },
           { label: 'Tests Indexed',     value: testIndex ? String(testIndex.total) : '—',       icon: <FlaskConical size={16} aria-hidden />, accent: 'var(--accent)' },
           { label: 'Last Scan',         value: fmtAgo(status?.last_scan ?? null),               icon: <Clock size={16} aria-hidden />, accent: 'var(--link)' },
-          { label: 'Last Test Run',     value: fmtAgo(testIndex?.last_run ?? null),             icon: <Play size={16} aria-hidden />, accent: 'var(--ai-model)' },
-          { label: 'Last Run Result',   value: testIndex?.last_run_passed != null ? `${testIndex.last_run_passed} passed · ${testIndex.last_run_failed ?? 0} failed` : '—', icon: <ClipboardList size={16} aria-hidden />, accent: testIndex?.last_run_failed ? 'var(--loss)' : 'var(--gain)' },
+          { label: 'Last Test Run',     value: fmtAgo(testIndex?.last_run ?? null),             icon: <Play size={16} aria-hidden />, accent: '#a78bfa' },
+          { label: 'Last Run Result',   value: testIndex?.last_run_passed != null ? `${testIndex.last_run_passed} passed · ${testIndex.last_run_failed ?? 0} failed` : '—', icon: <ClipboardList size={16} aria-hidden />, accent: testIndex?.last_run_failed ? '#ef4444' : '#22c55e' },
         ].map(tile => (
           <KpiTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} accent={tile.accent} />
         ))}
@@ -251,7 +251,7 @@ const HealingCorePanel: React.FC<{
     />
     <Divider />
 
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginTop: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-16)', marginTop: 'var(--space-12)' }}>
       <Input
         label="Scan Frequency (seconds)"
         type="number"
@@ -277,7 +277,7 @@ const HealingCorePanel: React.FC<{
 
     <Divider />
 
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 4 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)', marginTop: 'var(--space-4)' }}>
       <div>
         <Toggle
           label="Baseline Auto-Rebuild"
@@ -286,7 +286,7 @@ const HealingCorePanel: React.FC<{
           onChange={v => onChange({ baseline_auto_rebuild: v })}
         />
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', paddingTop: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', paddingTop: 'var(--space-8)' }}>
         <ActionBtn
           label={rebuildBusy ? 'Rebuilding…' : 'Manual Rebuild Now'}
           onClick={onRebuildBaseline}
@@ -306,7 +306,7 @@ const HealingCorePanel: React.FC<{
       onChange={v => onChange({ quarantine_enabled: v })}
     />
     {cfg.quarantine_enabled && (
-      <div style={{ marginTop: 8, paddingLeft: 0 }}>
+      <div style={{ marginTop: 'var(--space-8)', paddingLeft: 0 }}>
         <Input
           label="Quarantine Retention (days)"
           type="number"
@@ -363,25 +363,25 @@ const TestIntelligencePanel: React.FC<{
       {/* Index stats bar */}
       <div style={{
         display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-        gap: 10, marginBottom: 20,
+        gap: 'var(--space-10)', marginBottom: 'var(--space-20)',
         padding: '14px 16px',
         background: 'var(--bg)', borderRadius: 10, border: '1px solid var(--border)',
       }}>
         <div>
           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Total Tests</div>
-          <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 2 }}>{testIndex?.total ?? '—'}</div>
+          <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 'var(--space-2)' }}>{testIndex?.total ?? '—'}</div>
         </div>
         {TEST_CATEGORIES.map(cat => (
           <div key={cat.key}>
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{cat.label.split(' ')[0]}</div>
-            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: cat.accent, marginTop: 2 }}>
+            <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: cat.accent, marginTop: 'var(--space-2)' }}>
               {testIndex?.by_category?.[cat.key] ?? 0}
             </div>
           </div>
         ))}
         <div>
           <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Last Indexed</div>
-          <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-dim)', marginTop: 4 }}>{fmtAgo(testIndex?.last_indexed ?? null)}</div>
+          <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{fmtAgo(testIndex?.last_indexed ?? null)}</div>
         </div>
       </div>
 
@@ -397,8 +397,8 @@ const TestIntelligencePanel: React.FC<{
         <>
           <Divider />
           {/* Master toggle + category grid */}
-          <div style={{ marginBottom: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ marginBottom: 'var(--space-12)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-10)' }}>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Test Categories
               </div>
@@ -409,7 +409,7 @@ const TestIntelligencePanel: React.FC<{
                 variant={allEnabled ? 'danger' : 'success'}
               />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--space-8)' }}>
               {TEST_CATEGORIES.map(cat => {
                 const count = testIndex?.by_category?.[cat.key] ?? 0;
                 const enabled = cfg.test_categories[cat.key] ?? false;
@@ -421,14 +421,14 @@ const TestIntelligencePanel: React.FC<{
                     transition: 'all 0.15s',
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                         <span style={{ fontSize: 'var(--fs-value)'}}>{cat.icon}</span>
                         <div>
                           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: enabled ? 'var(--text-strong)' : 'var(--text-muted)' }}>{cat.label}</div>
-                          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 1 }}>{cat.description}</div>
+                          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-1)' }}>{cat.description}</div>
                         </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexShrink: 0, marginLeft: 'var(--space-8)' }}>
                         <span style={{
                           fontSize: 'var(--fs-label)', fontWeight: 700,
                           color: enabled ? cat.accent : 'var(--text-faint)',
@@ -444,7 +444,7 @@ const TestIntelligencePanel: React.FC<{
                           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onChange({ test_categories: { ...cfg.test_categories, [cat.key]: !enabled } })}
                           style={{
                             width: 36, height: 20, borderRadius: 10, flexShrink: 0,
-                            background: enabled ? cat.accent : 'var(--border-strong)',
+                            background: enabled ? cat.accent : '#374151',
                             position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                           }}
                         >
@@ -466,11 +466,11 @@ const TestIntelligencePanel: React.FC<{
           <Divider />
 
           {/* Execution strategy */}
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+          <div style={{ marginBottom: 'var(--space-16)' }}>
+            <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-10)' }}>
               Test Execution Strategy
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-8)' }}>
               {STRATEGY_OPTIONS.map(opt => {
                 const active = cfg.test_execution_strategy.includes(opt.value);
                 return (
@@ -489,7 +489,7 @@ const TestIntelligencePanel: React.FC<{
               })}
             </div>
             {cfg.test_execution_strategy.includes('on_schedule') && (
-              <div style={{ marginTop: 12 }}>
+              <div style={{ marginTop: 'var(--space-12)' }}>
                 <Input
                   label="Schedule Interval (minutes)"
                   type="number"
@@ -505,7 +505,7 @@ const TestIntelligencePanel: React.FC<{
           <Divider />
 
           {/* Timeouts + parallelism */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-16)' }}>
             <Input
               label="Timeout Per Suite (seconds)"
               type="number"
@@ -521,7 +521,7 @@ const TestIntelligencePanel: React.FC<{
               min={60}
             />
           </div>
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 'var(--space-12)' }}>
             <Toggle
               label="Run Tests in Parallel"
               description="Execute test suites concurrently — faster but uses more resources"
@@ -538,10 +538,10 @@ const TestIntelligencePanel: React.FC<{
 // ── Safety Gates Panel ────────────────────────────────────────────────────────
 
 const AGGRESSIVENESS_OPTS = [
-  { value: 'low',        label: 'Low — Read-only analysis, no auto-patch',         color: 'var(--gain)' },
-  { value: 'medium',     label: 'Medium — Patch safe files, skip critical paths',   color: 'var(--warn)' },
-  { value: 'aggressive', label: 'Aggressive — Patch all tracked files',             color: 'var(--warn)' },
-  { value: 'nuclear',    label: 'Nuclear — Full override, no approval gates',       color: 'var(--loss)' },
+  { value: 'low',        label: 'Low — Read-only analysis, no auto-patch',         color: '#4ade80' },
+  { value: 'medium',     label: 'Medium — Patch safe files, skip critical paths',   color: '#fbbf24' },
+  { value: 'aggressive', label: 'Aggressive — Patch all tracked files',             color: '#f97316' },
+  { value: 'nuclear',    label: 'Nuclear — Full override, no approval gates',       color: '#ef4444' },
 ];
 
 const SafetyGatesPanel: React.FC<{
@@ -562,11 +562,11 @@ const SafetyGatesPanel: React.FC<{
       subtitle="Approval matrix, protected paths, rollback sensitivity, and operational limits">
 
       {/* Aggressiveness */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+      <div style={{ marginBottom: 'var(--space-16)' }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-10)' }}>
           Healing Aggressiveness
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
           {AGGRESSIVENESS_OPTS.map(opt => {
             const active = cfg.aggressiveness === opt.value;
             return (
@@ -574,7 +574,7 @@ const SafetyGatesPanel: React.FC<{
                 key={opt.value}
                 onClick={() => onChange({ aggressiveness: opt.value as HealingConfig['aggressiveness'] })}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 12,
+                  display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
                   padding: '10px 14px', borderRadius: 10, cursor: 'pointer',
                   background: active ? `${opt.color}11` : 'var(--surface)',
                   border: `1px solid ${active ? opt.color + '44' : 'var(--raised)'}`,
@@ -594,7 +594,7 @@ const SafetyGatesPanel: React.FC<{
                 {opt.value === 'nuclear' && active && (
                   <span style={{
                     marginLeft: 'auto', fontSize: 'var(--fs-micro)', fontWeight: 700,
-                    color: 'var(--loss)', background: 'var(--raised)',
+                    color: 'var(--loss)', background: 'var(--loss)',
                     border: '1px solid var(--loss)', borderRadius: 4, padding: '2px 7px',
                   }}><AlertTriangle size="1em" aria-hidden /> DANGEROUS</span>
                 )}
@@ -607,14 +607,14 @@ const SafetyGatesPanel: React.FC<{
       <Divider />
 
       {/* Approval matrix */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+      <div style={{ marginBottom: 'var(--space-16)' }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-4)' }}>
           Smart Approval Matrix
         </div>
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 10 }}>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 'var(--space-10)' }}>
           Categories that require manual approval before the healer applies a patch
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-8)' }}>
           {TEST_CATEGORIES.map(cat => {
             const required = cfg.require_approval_categories.includes(cat.key);
             return (
@@ -637,11 +637,11 @@ const SafetyGatesPanel: React.FC<{
       <Divider />
 
       {/* Protected paths */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+      <div style={{ marginBottom: 'var(--space-16)' }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-4)' }}>
           Protected Paths
         </div>
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 8 }}>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginBottom: 'var(--space-8)' }}>
           Comma-separated files/directories the healer is forbidden from modifying
         </div>
         <Input
@@ -654,7 +654,7 @@ const SafetyGatesPanel: React.FC<{
       <Divider />
 
       {/* Operational limits */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-16)', marginBottom: 'var(--space-16)' }}>
         <Select
           label="Auto-Rollback Sensitivity"
           value={cfg.auto_rollback_sensitivity}
@@ -772,24 +772,22 @@ const PatchHistoryPanel: React.FC<{
       {patches.length === 0 ? (
         <EmptyState compact icon={Bandage} title="No patches applied yet" description="Auto-heal patches will appear here once the system detects and resolves issues." />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
           {patches.slice().reverse().map((p, i) => (
             <div key={i} style={{
-              // Pinned to the surface rather than left translucent over the parent,
-              // and inside the cap the status ink survives in both themes.
-              background: p.success ? 'color-mix(in srgb, var(--gain) 14%, var(--surface))' : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
-              border: `1px solid ${p.success ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
+              background: p.success ? '#052e1622' : '#450a0a22',
+              border: `1px solid ${p.success ? '#16a34a33' : '#dc262633'}`,
               borderRadius: 8, padding: '10px 14px',
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-4)' }}>
                     <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: p.success ? 'var(--gain)' : 'var(--loss)' }}>
                       {p.success ? <><Check size="1em" aria-hidden /> APPLIED</> : <><X size="1em" aria-hidden /> REJECTED</>}
                     </span>
                     <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{fmtDate(p.applied_at)}</span>
                   </div>
-                  <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontFamily: 'monospace', marginBottom: 2 }}>{p.file}</div>
+                  <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontFamily: 'monospace', marginBottom: 'var(--space-2)' }}>{p.file}</div>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{p.message}</div>
                 </div>
                 {p.diff && (
@@ -802,8 +800,8 @@ const PatchHistoryPanel: React.FC<{
               </div>
               {expandedDiff === i && p.diff && (
                 <pre style={{
-                  marginTop: 10, padding: '10px 12px', borderRadius: 6,
-                  background: 'var(--sunken)', border: '1px solid var(--border)',
+                  marginTop: 'var(--space-10)', padding: '10px 12px', borderRadius: 6,
+                  background: '#020817', border: '1px solid var(--border)',
                   fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', overflowX: 'auto',
                   maxHeight: 300, lineHeight: 1.5,
                 }}>{p.diff}</pre>
@@ -829,11 +827,11 @@ const QuarantinePanel: React.FC<{
     {entries.length === 0 ? (
       <EmptyState compact icon={Lock} title="Quarantine is empty" description="Suspicious files and processes will be isolated here when detected." />
     ) : (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
         {entries.slice().reverse().map((e, i) => (
           <div key={i} style={{
             display: 'grid', gridTemplateColumns: '140px 1fr 1fr',
-            gap: 12, padding: '8px 12px', borderRadius: 7,
+            gap: 'var(--space-12)', padding: '8px 12px', borderRadius: 7,
             background: 'var(--surface)', border: '1px solid var(--border)',
             fontSize: 'var(--fs-label)', alignItems: 'center',
           }}>
@@ -862,17 +860,17 @@ const PendingApprovalPanel: React.FC<{
     {patches.length === 0 ? (
       <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No patches awaiting approval</div>
     ) : (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
         {patches.map((p, i) => (
           <div key={i} style={{
-            background: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))', border: '1px solid color-mix(in srgb, var(--ai-model) 20%, transparent)',
+            background: '#1e1040', border: '1px solid #4c1d9533',
             borderRadius: 8, padding: '12px 14px',
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-12)',
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-4)' }}>
                 {p.category && (
-                  <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--ai-model)', background: 'color-mix(in srgb, var(--ai-model) 18%, var(--surface))', padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--ai-model)', background: '#2e1065', padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase' }}>
                     {p.category}
                   </span>
                 )}
@@ -905,7 +903,7 @@ const TestRunPanel: React.FC<{
   return (
     <SectionCard title="Manual Test Trigger" icon={<Play size={18} aria-hidden />} accent='var(--link)'
       subtitle="Run the enabled test suites immediately and see results">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: lastResult ? 16 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-16)', marginBottom: lastResult ? 16 : 0 }}>
         <ActionBtn
           label={running ? 'Running Tests…' : 'Run Tests Now'}
           onClick={onRunTests}
@@ -914,7 +912,7 @@ const TestRunPanel: React.FC<{
           loading={running}
         />
         {lastResult && !running && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
             <span style={{
               fontSize: 'var(--fs-body)', fontWeight: 700,
               color: lastResult.success ? 'var(--gain)' : 'var(--loss)',
@@ -945,8 +943,8 @@ const TestRunPanel: React.FC<{
           />
           {showOutput && (
             <pre style={{
-              marginTop: 10, padding: '12px 14px', borderRadius: 8,
-              background: 'var(--sunken)', border: '1px solid var(--border)',
+              marginTop: 'var(--space-10)', padding: '12px 14px', borderRadius: 8,
+              background: '#020817', border: '1px solid var(--border)',
               fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', overflowX: 'auto',
               maxHeight: 400, lineHeight: 1.6, whiteSpace: 'pre-wrap',
             }}>{lastResult.output}</pre>
@@ -964,10 +962,10 @@ const TestRunPanel: React.FC<{
 type LiveTab = 'drift' | 'patches' | 'quarantine' | 'approval';
 
 const LIVE_TABS: { id: LiveTab; label: string; icon: React.ReactNode; accent: string }[] = [
-  { id: 'drift',     label: 'Drift Events',      icon: <AlertTriangle size={16} aria-hidden />, accent: 'var(--warn)' },
-  { id: 'patches',   label: 'Patch History',      icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
-  { id: 'quarantine',label: 'Quarantine',         icon: <ShieldCheck size={16} aria-hidden />, accent: 'var(--degraded)' },
-  { id: 'approval',  label: 'Pending Approval',   icon: <ClipboardList size={16} aria-hidden />, accent: 'var(--ai-model)' },
+  { id: 'drift',     label: 'Drift Events',      icon: <AlertTriangle size={16} aria-hidden />, accent: '#f59e0b' },
+  { id: 'patches',   label: 'Patch History',      icon: <Wrench size={16} aria-hidden />, accent: '#22c55e' },
+  { id: 'quarantine',label: 'Quarantine',         icon: <ShieldCheck size={16} aria-hidden />, accent: '#f97316' },
+  { id: 'approval',  label: 'Pending Approval',   icon: <ClipboardList size={16} aria-hidden />, accent: '#a78bfa' },
 ];
 
 // ── Main Component ────────────────────────────────────────────────────────────
@@ -1184,7 +1182,7 @@ const AutoHealingSection: React.FC = () => {
       const res = await superadminApi.autoHealRunTests();
       setLastTestResult(res.data);
       showMsg(res.data.success ? `Tests passed: ${res.data.passed ?? 0}` : (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}>
           {`Tests failed: ${res.data.failed ?? 0}`}
           <XCircle size="1em" aria-hidden="true" />
         </span>
@@ -1247,8 +1245,8 @@ const AutoHealingSection: React.FC = () => {
 
       <style>{`
         @keyframes heal-pulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgb(var(--gain-rgb) / 0.4); }
-          50%       { box-shadow: 0 0 0 6px rgb(var(--gain-rgb) / 0); }
+          0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.4); }
+          50%       { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
         }
       `}</style>
 
@@ -1315,12 +1313,12 @@ const AutoHealingSection: React.FC = () => {
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '16px 20px', background: 'var(--bg)',
-        border: '1px solid var(--border)', borderRadius: 12, marginTop: 4, marginBottom: 24,
+        border: '1px solid var(--border)', borderRadius: 12, marginTop: 'var(--space-4)', marginBottom: 'var(--space-24)',
       }}>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
           Changes are applied immediately to the live healing engine
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)' }}>
           <ActionBtn label="Reset to Defaults" onClick={() => setCfg(DEFAULT_CONFIG)} variant="ghost" size="sm" />
           <ActionBtn
             label={saving ? 'Saving…' : 'Save Configuration'}
@@ -1342,12 +1340,12 @@ const AutoHealingSection: React.FC = () => {
       {/* Live data tabs */}
       <div style={{
         background: 'var(--bg)', border: '1px solid var(--border)',
-        borderRadius: 14, overflow: 'hidden', marginTop: 4,
+        borderRadius: 14, overflow: 'hidden', marginTop: 'var(--space-4)',
       }}>
         {/* Tab bar */}
         <div style={{
           display: 'flex', borderBottom: '1px solid var(--border)',
-          background: 'var(--sunken)', overflowX: 'auto',
+          background: '#060f1e', overflowX: 'auto',
         }}>
           {LIVE_TABS.map(tab => {
             const active = activeTab === tab.id;
@@ -1358,7 +1356,7 @@ const AutoHealingSection: React.FC = () => {
                 className="sa-tab-btn"
                 onClick={() => setActiveTab(tab.id)}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 7,
+                  display: 'flex', alignItems: 'center', gap: 'var(--space-7)',
                   padding: '12px 18px', border: 'none', cursor: 'pointer',
                   background: active ? 'var(--surface)' : 'transparent',
                   borderBottom: `2px solid ${active ? tab.accent : 'transparent'}`,
@@ -1371,7 +1369,7 @@ const AutoHealingSection: React.FC = () => {
                 <span>{tab.label}</span>
                 {badge != null && (
                   <span style={{
-                    background: 'var(--ai-model)', color: 'var(--accent-ink)',
+                    background: 'var(--ai-model)', color: '#0f0a1e',
                     borderRadius: 10, fontSize: 'var(--fs-micro)', fontWeight: 800,
                     padding: '1px 6px', minWidth: 18, textAlign: 'center',
                   }}>{badge}</span>
@@ -1446,9 +1444,9 @@ const AutoHealingSection: React.FC = () => {
 
       {msg && (
         <div style={{
-          marginTop: 12, padding: '12px 16px', borderRadius: 8,
+          marginTop: 'var(--space-12)', padding: '12px 16px', borderRadius: 8,
           background: msgType === 'ok' ? 'var(--gain)' : 'var(--loss)',
-          color: msgType === 'ok' ? 'var(--on-gain)' : 'var(--on-danger)',
+          color: msgType === 'ok' ? 'var(--gain)' : 'var(--loss)',
           border: `1px solid ${msgType === 'ok' ? 'var(--gain)' : 'var(--loss)'}`,
           fontSize: 'var(--fs-body)', fontWeight: 600,
         }}>{msg}</div>

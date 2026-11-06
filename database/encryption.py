@@ -87,7 +87,7 @@ def _load_key() -> bytes | None:
         return None
 
 
-def _get_aesgcm():  # type: ignore[return]
+def _get_aesgcm():
     """Return a fresh AESGCM cipher object, or None if key is unavailable."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -100,7 +100,7 @@ def _get_aesgcm():  # type: ignore[return]
 # ── EncryptedString TypeDecorator ──────────────────────────────────────────────
 if _SQLA_AVAILABLE:
 
-    class EncryptedString(TypeDecorator):  # type: ignore[misc]
+    class EncryptedString(TypeDecorator):
         """
         SQLAlchemy TypeDecorator that transparently encrypts/decrypts a string
         column using AES-256-GCM.

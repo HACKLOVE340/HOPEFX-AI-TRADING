@@ -599,14 +599,6 @@ def main() -> int:
     import joblib
     from sklearn.preprocessing import StandardScaler
 
-    try:
-        from scipy.stats import binomtest as _binomtest
-
-        def binom_test(k, n, p, alternative):
-            return _binomtest(k, n, p, alternative=alternative).pvalue
-    except ImportError:
-        from scipy.stats import binom_test
-
     logger.info("=" * 65)
     logger.info("MTF ACCURACY RETRAIN — targeting 70-80%% OOS accuracy")
     logger.info("  Data:     58Y XAUUSD (1968-2026)")
@@ -779,7 +771,14 @@ def main() -> int:
 
     # Binomial significance test
     n_correct = int(oos_metrics["accuracy"] * len(y_oos))
-    p_value = binom_test(n_correct, len(y_oos), 0.5, alternative="greater")
+    try:
+        from scipy.stats import binomtest
+
+        p_value = float(binomtest(n_correct, len(y_oos), 0.5, alternative="greater").pvalue)
+    except ImportError:
+        from scipy.stats import binom_test
+
+        p_value = float(binom_test(n_correct, len(y_oos), 0.5, alternative="greater"))
     oos_metrics["p_value"] = round(float(p_value), 6)
     oos_metrics["significant"] = bool(p_value < 0.05)
 

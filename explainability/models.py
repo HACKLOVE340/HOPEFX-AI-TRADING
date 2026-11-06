@@ -6,7 +6,7 @@
 """explainability/models.py — Data models for AI explainability."""
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 
@@ -62,6 +62,7 @@ class Explanation:
     confidence_interval: tuple[float, float]
     key_factors: list[str]
     natural_language: str
+    features: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass

@@ -3,11 +3,18 @@ name: Slow tests
 # CI (ci.yml, tests.yml) runs `-m "not slow and not e2e"`, so tests marked
 # `slow` run in no pull-request or push job. This workflow is the place they
 # run: the repo-wide security and documentation scans, and the other slow
-# tests. It runs on a schedule and on demand, not on every push.
+# tests. It runs nightly (ADR 0014, accepted 2026-09-09) and on demand, not on
+# every push.
+#
+# The `e2e` tier (tests/e2e, 161 tests) runs in its own job below, nightly. Its
+# conftest once said these need a live broker. Measured 2026-10-25 in a sandbox
+# with no broker and no Postgres or Redis: 155 passed, 6 skipped, 0 failed. Those
+# tests skip cleanly when a dependency is absent, so the job uses the services
+# this workflow already starts and needs no broker credentials.
 
 on:
   schedule:
-    - cron: "17 3 * * 1"  # weekly, Monday 03:17 UTC
+    - cron: "17 3 * * *"  # nightly, 03:17 UTC (ADR 0014)
   workflow_dispatch:
 
 permissions:
@@ -56,7 +63,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade --retries 5 --timeout 60 pip
-        pip install --retries 5 --timeout 60 -r requirements-ci.txt
+        pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
 
     - name: Install ripgrep for source-scanning tests
       run: |
@@ -87,4 +94,66 @@ jobs:
           --asyncio-mode=auto \
           --timeout=900 \
           --junitxml=slow-test-results.xml \
+          -q
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres  # pragma: allowlist secret
+          POSTGRES_DB: hopefx
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Python 3.12
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade --retries 5 --timeout 60 pip
+        pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+
+    - name: Run e2e tests
+      env:
+        CONFIG_ENCRYPTION_KEY: ${{ secrets.CONFIG_ENCRYPTION_KEY || 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
+        CONFIG_SALT: ${{ secrets.CONFIG_SALT || 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' }}
+        SECURITY_JWT_SECRET: ${{ secrets.SECURITY_JWT_SECRET || 'ci-test-secret-key-minimum-32-characters-long' }}  # pragma: allowlist secret
+        DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
+        DB_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
+        REDIS_URL: redis://localhost:6379/14
+        ENVIRONMENT: testing
+        CSRF_PROTECTION: "false"
+      run: |
+        pytest tests/e2e \
+          -m e2e \
+          --asyncio-mode=auto \
+          --timeout=300 \
+          --junitxml=e2e-test-results.xml \
+          -rfEs \
           -q

@@ -333,7 +333,11 @@ def stage_ml_inference() -> str:
     conf = result["confidence"]
     direction = result["direction"]
 
-    if not (0.0 <= prob <= 1.0):
+    if prob is None:
+        # A refusal carries no probability; it must say so by abstaining.
+        if result.get("abstain") is not True:
+            raise ValueError("predict() returned no probability without abstaining")
+    elif not (0.0 <= prob <= 1.0):
         raise ValueError(f"probability out of range: {prob}")
     if not (0.0 <= conf <= 1.0):
         raise ValueError(f"confidence out of range: {conf}")
@@ -343,7 +347,7 @@ def stage_ml_inference() -> str:
     ctx.predictor = predictor
     ctx.ml_result = result
     return (
-        f"direction={direction}  prob={prob:.4f}  conf={conf:.4f}  "
+        f"direction={direction}  prob={'unmeasured' if prob is None else format(prob, '.4f')}  conf={conf:.4f}  "
         f"abstain={result['abstain']}  latency={result['latency_ms']:.1f}ms  "
         f"model={result['model_version']}"
     )
@@ -415,7 +419,8 @@ def stage_brain_signal() -> str:
     ctx.brain_decision = decision
     return (
         f"action={decision.action}  conf={decision.confidence:.4f}  "
-        f"regime={decision.regime}  ml_prob={decision.ml_probability:.4f}  "
+        f"regime={decision.regime}  "
+        f"ml_prob={'unmeasured' if decision.ml_probability is None else format(decision.ml_probability, '.4f')}  "
         f"reason={decision.reason!r}"
     )
 

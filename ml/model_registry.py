@@ -89,6 +89,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import importlib
 import io
 import json
 import logging
@@ -99,7 +100,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any
+from typing import Any, SupportsInt, cast
 
 logger = logging.getLogger(__name__)
 
@@ -207,7 +208,7 @@ def _positive_whole_number(raw: object) -> int | None:
     if isinstance(raw, bool):
         return None
     try:
-        parsed = int(raw)
+        parsed = int(cast(SupportsInt, raw))
         if not isinstance(raw, str) and raw != parsed:
             return None
     except (TypeError, ValueError, OverflowError):
@@ -765,8 +766,7 @@ class ModelRegistry:
         if hashlib.sha256(payload).hexdigest() != expected:
             raise RuntimeError(f"Model load refused for {name!r}: SHA-256 MISMATCH")
 
-        import joblib
-
+        joblib = importlib.import_module("joblib")
         return joblib.load(io.BytesIO(payload))  # nosec B301 - exact buffer SHA-256 verified above
 
     def _resolve_artifact(self, entry: dict[str, Any]) -> Path:

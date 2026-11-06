@@ -31,8 +31,8 @@ export const CrossLinkBar: React.FC<CrossLinkBarProps> = ({ links, title, style,
     className={className}
     style={{
       borderTop: '1px solid var(--border, var(--border))',
-      paddingTop: 16,
-      marginTop: 8,
+      paddingTop: 'var(--space-16)',
+      marginTop: 'var(--space-8)',
       ...style,
     }}
   >
@@ -40,12 +40,12 @@ export const CrossLinkBar: React.FC<CrossLinkBarProps> = ({ links, title, style,
       <div style={{
         fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)',
         textTransform: 'uppercase', letterSpacing: '0.08em',
-        marginBottom: 10,
+        marginBottom: 'var(--space-10)',
       }}>
         {title}
       </div>
     )}
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
       {links.map((link) => (
         <Link
           // Keyed on destination AND label. `href` alone is not unique: a bar
@@ -65,7 +65,7 @@ export const CrossLinkBar: React.FC<CrossLinkBarProps> = ({ links, title, style,
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 5,
+            gap: 'var(--space-5)',
             minHeight: 44,
             cursor: 'pointer',
             padding: '0 14px',

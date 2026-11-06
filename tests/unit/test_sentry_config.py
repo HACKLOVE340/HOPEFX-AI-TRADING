@@ -106,7 +106,7 @@ class TestScrubDict:
     def test_handles_non_dict_input(self):
         from monitoring.sentry_config import _scrub_dict
 
-        assert _scrub_dict("plain string") == "plain string"  # type: ignore[arg-type]
+        assert _scrub_dict("plain string") == "plain string"
 
 
 # ── _before_send ──────────────────────────────────────────────────────────────

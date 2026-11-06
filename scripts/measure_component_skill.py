@@ -153,7 +153,7 @@ def _strategies() -> dict[str, tuple[type, str]]:
         StochasticStrategy,
     )
     stream = (MovingAverageCrossover, SMCICTStrategy, ITS8OSStrategy)
-    out = {c.__name__: (c, "frame") for c in frame}
+    out: dict[str, tuple[type, str]] = {c.__name__: (c, "frame") for c in frame}
     out.update({c.__name__: (c, "stream") for c in stream})
     return out
 

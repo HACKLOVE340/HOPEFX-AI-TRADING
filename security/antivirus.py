@@ -49,6 +49,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import importlib
 import logging
 import math
 import os
@@ -76,7 +77,7 @@ AV_REPORT_PATH = PROJECT_ROOT / "data" / "av_last_scan.json"
 # ── YARA ──────────────────────────────────────────────────────────────────────
 
 try:
-    import yara  # type: ignore[import]
+    yara = importlib.import_module("yara")
 
     YARA_AVAILABLE = True
 except ImportError:
@@ -93,7 +94,7 @@ try:
 
     with _warnings.catch_warnings():
         _warnings.filterwarnings("ignore", message="pkg_resources is deprecated", category=UserWarning)
-        import clamd  # type: ignore[import]
+        clamd = importlib.import_module("clamd")
 
     CLAMD_AVAILABLE = True
 except ImportError:
@@ -203,6 +204,27 @@ SUSPICIOUS_PATTERNS: list[tuple[str, re.Pattern, str]] = [
 
 # File extensions to scan
 SCAN_EXTENSIONS: set[str] = {".py", ".js", ".ts", ".sh", ".bash", ".php", ".rb", ".pl"}
+# Reviewed YARA false positives, scoped to one file and one rule each. A match
+# outside this list is still reported. Each entry was read by hand on review.
+YARA_REVIEWED_ALLOWLIST: dict[str, dict[str, str]] = {
+    "scripts/runtime_invariant_check.py": {
+        "PythonReverseShell": (
+            "socket.socket() only probes for a free port and subprocess.Popen only starts the "
+            "app under test; no outbound shell or reverse connection"
+        ),
+    },
+    "ml/shared_learning.py": {
+        "SuspiciousImport": ('__import__("os") with a literal module name to read APP_ENV; not obfuscated'),
+    },
+    "monetization/marketplace_submission.py": {
+        "SuspiciousImport": (
+            "the file is the checker that denies __import__ and names it in comments and a "
+            "denylist string; the pattern is quoted, not executed"
+        ),
+    },
+}
+
+
 SCAN_BINARY_EXTENSIONS: set[str] = {".exe", ".dll", ".so", ".dylib", ".bin", ".elf"}
 
 # Paths to skip — relative path segments that should never be scanned.
@@ -241,6 +263,9 @@ SKIP_PATHS: set[str] = {
 
 
 # ── Entropy calculator ────────────────────────────────────────────────────────
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _shannon_entropy(data: bytes) -> float:
@@ -293,7 +318,8 @@ class AntivirusScanner:
         # /api/security/av/* via get_scanner() delegation — no re-mount needed.
         self._running = True
         _t = asyncio.create_task(self._scan_loop(), name="av-scanner")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("AntivirusScanner: started (YARA=%s, ClamAV=%s)", YARA_AVAILABLE, CLAMD_AVAILABLE)
 
     def _load_yara_rules(self) -> None:
@@ -561,7 +587,11 @@ rule SuspiciousImport {
         if self._yara_rules is not None:
             try:
                 matches = self._yara_rules.match(data=raw)
+                reviewed = YARA_REVIEWED_ALLOWLIST.get(rel.replace("\\", "/"), {})
                 for m in matches:
+                    if m.rule in reviewed:
+                        logger.debug("AV: YARA %s on %s is a reviewed false positive", m.rule, rel)
+                        continue
                     severity = m.meta.get("severity", "medium")
                     threats.append(
                         self._make_threat(

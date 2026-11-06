@@ -71,7 +71,7 @@ try:
 
     _CCXT_AVAILABLE = True
 except ImportError:
-    _ccxt_module = None  # type: ignore[assignment]
+    _ccxt_module = None
     _CCXT_AVAILABLE = False
 
 # ---------------------------------------------------------------------------

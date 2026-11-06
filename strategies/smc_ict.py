@@ -66,8 +66,8 @@ class SMCICTStrategy(BaseStrategy):
         self.last_higher_low = None
         self.last_lower_high = None
         self.last_lower_low = None
-        self.order_blocks = {"bullish": [], "bearish": []}
-        self.fair_value_gaps = {"bullish": [], "bearish": []}
+        self.order_blocks: dict[str, list[float]] = {"bullish": [], "bearish": []}
+        self.fair_value_gaps: dict[str, list[dict[str, Any]]] = {"bullish": [], "bearish": []}
 
         logger.info("SMC ICT Strategy initialized for %s", config.symbol)
 
@@ -182,7 +182,7 @@ class SMCICTStrategy(BaseStrategy):
                 liquidity_swept = liquidity_zones.get("swept_below", False)
 
                 # Calculate bullish confidence
-                bullish_score = 0
+                bullish_score = 0.0
                 if bullish_ob:
                     bullish_score += 0.25
                 if bullish_fvg:
@@ -233,7 +233,7 @@ class SMCICTStrategy(BaseStrategy):
                 liquidity_swept = liquidity_zones.get("swept_above", False)
 
                 # Calculate bearish confidence
-                bearish_score = 0
+                bearish_score = 0.0
                 if bearish_ob:
                     bearish_score += 0.25
                 if bearish_fvg:

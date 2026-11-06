@@ -280,7 +280,7 @@ class TestLSTMSignalLayerNoModel:
         result = self.layer.predict(ohlcv, symbol="XAUUSD")
         assert result["direction"] == "neutral"
         assert result["abstain"] is True
-        assert result["probability"] == 0.5
+        assert result["probability"] is None  # refused: absent, never 0.5
 
     def test_predict_returns_neutral_insufficient_bars(self):
         ohlcv = _make_ohlcv(5)  # fewer than min_bars=20
@@ -308,7 +308,7 @@ class TestLSTMSignalLayerNoModel:
     def test_predict_probability_in_range(self):
         ohlcv = _make_ohlcv(50)
         result = self.layer.predict(ohlcv, symbol="XAUUSD")
-        assert 0.0 <= result["probability"] <= 1.0
+        assert result["probability"] is None or 0.0 <= result["probability"] <= 1.0
 
     def test_predict_confidence_in_range(self):
         ohlcv = _make_ohlcv(50)

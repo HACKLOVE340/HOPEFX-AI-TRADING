@@ -193,7 +193,11 @@ class TestMonetizationEndpointTable:
 
         app = FastAPI()
         register_routers(app, FeatureFlags())
-        return {(method, _normalise(route.path)) for route in iter_api_routes(app.routes) for method in route.methods}
+        return {
+            (method, _normalise(route.path))
+            for route in iter_api_routes(app.routes)
+            for method in route.methods or ()
+        }
 
     def test_the_table_was_found_and_is_not_empty(self):
         rows = _documented_rows("## Monetization Endpoints")

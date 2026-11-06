@@ -1175,7 +1175,7 @@ class RealTimePriceEngine:
         Each bar spans 1 hour; price is constant (no movement fabricated).
         """
         try:
-            from core.app_state import app_state  # type: ignore[import]
+            from core.app_state import app_state
 
             broker = getattr(app_state, "broker", None)
             market_prices = getattr(broker, "market_prices", {}) if broker else {}
@@ -1221,7 +1221,7 @@ class RealTimePriceEngine:
         offline/demo seed prices can read the paper broker explicitly; callers
         using this interface are asking for observed market data.
         """
-        from data_layer.quotes import canonical_symbol, fresh_quote, get_market_quote
+        from data_layer.orchestrator import canonical_symbol, fresh_quote, get_market_quote
 
         symbol = canonical_symbol(symbol)
         canonical = get_market_quote(symbol)
@@ -1259,7 +1259,7 @@ class RealTimePriceEngine:
             return bars
         try:
             import pandas as pd
-            from data_layer.validation import validate_ohlcv
+            from data_layer.orchestrator import validate_ohlcv
 
             df = pd.DataFrame(
                 [

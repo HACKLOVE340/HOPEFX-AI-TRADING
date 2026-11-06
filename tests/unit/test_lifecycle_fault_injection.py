@@ -14,6 +14,7 @@ from core.ai_operations import HealthObservation, should_rollback
 from core.ai_tool_permissions import ToolPermission, ToolPermissionRegistry, ToolRisk
 from core.safety_kernel import AdmissionCode, SafetyAdmissionKernel, SafetyAdmissionRequest, TradingMode
 from ml.model_eligibility import active_model_eligibility
+from persistence.approval_store import DurableApprovalStore
 
 
 def _paper(**overrides: object) -> SafetyAdmissionRequest:
@@ -62,10 +63,11 @@ def test_memory_dependency_failure_is_not_reported_as_empty_or_success() -> None
     assert "temporarily unavailable" in str(raised.value.detail)
 
 
-def test_agent_paper_tool_requires_bound_human_approval_and_revocation_wins() -> None:
+def test_agent_paper_tool_requires_bound_human_approval_and_revocation_wins(tmp_path) -> None:
     registry = ToolPermissionRegistry(
         [ToolPermission("paper_order", "v1", ToolRisk.PAPER_TRADING, requires_approval=True)],
         "v1",
+        approval_store=DurableApprovalStore(tmp_path / "approvals.sqlite3"),
     )
     parameters = {"symbol": "XAUUSD", "quantity": 1}
 

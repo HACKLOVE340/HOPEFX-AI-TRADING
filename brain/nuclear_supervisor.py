@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 import json
 import logging
 import time
@@ -90,11 +91,11 @@ except ImportError:
 
 # ── Optional RL imports ───────────────────────────────────────────────────────
 try:
-    from stable_baselines3 import PPO
+    PPO = importlib.import_module("stable_baselines3").PPO
 
     _SB3_AVAILABLE = True
 except ImportError:
-    PPO = None  # type: ignore
+    PPO = None
     _SB3_AVAILABLE = False
     logger.warning("stable-baselines3 not installed — RL agent disabled, using rule-based fallback")
 
@@ -237,8 +238,36 @@ class NuclearHopeFXSupervisor:
             )
             return None
 
+        # Shared Forex PPO candidates are review-only artifacts. Refuse them
+        # before SB3 deserializes anything; this supervisor's separate policy
+        # must be explicitly released for its 7-observation / 4-action contract.
+        candidate_manifest_path = self._model_path.parent / "candidate_manifest.json"
+        if candidate_manifest_path.is_file():
+            try:
+                candidate_manifest = json.loads(candidate_manifest_path.read_text(encoding="utf-8"))
+            except Exception as exc:
+                logger.error("RL candidate manifest is unreadable; refusing to serve candidate: %s", exc)
+                return None
+            if (
+                candidate_manifest.get("promotion_state") != "approved_for_serving"
+                or candidate_manifest.get("serving_state") != "production"
+            ):
+                logger.error("Refusing to load a review-only RL candidate into NuclearSupervisor")
+                return None
+
         try:
             agent = PPO.load(str(self._model_path))
+            observation_shape = tuple(getattr(agent.observation_space, "shape", ()) or ())
+            action_count = getattr(agent.action_space, "n", None)
+            if observation_shape != (7,) or action_count != 4:
+                logger.error(
+                    "RL model contract mismatch at %s: observation=%s actions=%s; "
+                    "expected observation=(7,) and actions=4",
+                    self._model_path,
+                    observation_shape,
+                    action_count,
+                )
+                return None
             logger.info("RL agent loaded from %s", self._model_path)
             return agent
         except Exception as exc:
@@ -262,15 +291,18 @@ class NuclearHopeFXSupervisor:
             )
             return None
         try:
-            import gymnasium as gym
-            from gymnasium import spaces
-            from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+            gym = importlib.import_module("gymnasium")
+            spaces = importlib.import_module("gymnasium.spaces")
+            vec_env = importlib.import_module("stable_baselines3.common.vec_env")
+            DummyVecEnv, VecNormalize = vec_env.DummyVecEnv, vec_env.VecNormalize
 
             # Build a minimal env whose observation space exactly matches the
             # 7-dim Box used during PPO training (see module docstring for the
             # observation vector layout).  CartPole has a 4-dim space and would
             # cause a shape mismatch that silently corrupts normalisation.
-            class _HopeFXDummyEnv(gym.Env):
+            gym_env_base: Any = gym.Env
+
+            class _HopeFXDummyEnv(gym_env_base):
                 """Minimal env matching the 7-dim observation space of the RL agent."""
 
                 observation_space = spaces.Box(

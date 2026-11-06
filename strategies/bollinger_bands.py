@@ -35,7 +35,7 @@ class BollingerBandsStrategy(BaseStrategy):
     def __init__(
         self,
         config: StrategyConfig,
-        *_args,
+        *_args: object,
         period: int = 20,
         std_dev: float = 2.0,
     ):
@@ -77,7 +77,7 @@ class BollingerBandsStrategy(BaseStrategy):
             "prev_lower": float(np.nan_to_num(lower.iloc[-2], nan=0.0)) if len(lower) > 1 else None,
         }
 
-    def generate_signal(self, analysis):  # type: ignore[override]
+    def generate_signal(self, analysis: pd.DataFrame | dict[str, Any]) -> Any:
         """Generate trading signal.
 
         Accepts either:
@@ -95,7 +95,7 @@ class BollingerBandsStrategy(BaseStrategy):
         lower = analysis.get("lower")
         price = analysis.get("price")
         prev_price = analysis.get("prev_price", price)
-        if any(v is None for v in (upper, lower, price)):
+        if upper is None or lower is None or price is None or prev_price is None:
             return None
         if price < lower:
             conf = 0.85 if price > prev_price else 0.70

@@ -326,7 +326,8 @@ describe('presence overlay — wiring', () => {
     const app = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
 
     expect(app).toContain('PresenceAnywhereMount');
-    expect(app).toMatch(/isAuth && <PresenceAnywhereMount \/>/);
+    // Mounted only for the Super Admin: the AI Hub is theirs alone (AI_HUB_DECISIONS D5).
+    expect(app).toMatch(/isAuth && hubUser && isSuperAdmin\(hubUser\.role\) && <PresenceAnywhereMount \/>/);
   });
 
   it('is behind authentication, like every other AI surface', () => {

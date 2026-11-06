@@ -97,7 +97,7 @@ const MetricRow = memo(({
         </div>
       )}
       <span style={{ ...rh.metricValue, color: color ?? COLORS.text.primary }}>
-        {warning && <AlertTriangle size={11} aria-hidden style={{ color: COLORS.neon.amber, marginRight: 4 }} />}
+        {warning && <AlertTriangle size={11} aria-hidden style={{ color: COLORS.neon.amber, marginRight: 'var(--space-4)' }} />}
         {value}
       </span>
     </div>
@@ -265,7 +265,7 @@ const rhDynamic = {
     width: 8, height: 8, borderRadius: '50%',
     background: color,
     boxShadow: `0 0 8px ${color}`,
-    flexShrink: 0, marginTop: 2,
+    flexShrink: 0, marginTop: 'var(--space-2)',
   }),
 };
 
@@ -292,10 +292,10 @@ const rh: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', fontWeight: 700,
     padding: '2px 7px', borderRadius: 4, letterSpacing: '0.06em',
   },
-  body: { padding: '10px 12px', display: 'flex', flexDirection: 'column' as const, gap: 10 },
+  body: { padding: '10px 12px', display: 'flex', flexDirection: 'column' as const, gap: 'var(--space-10)' },
 
   ksBanner: {
-    display: 'flex', alignItems: 'flex-start', gap: 8,
+    display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
     padding: '7px 10px', borderRadius: 6,
   },
   ksOk: {
@@ -311,33 +311,33 @@ const rh: Record<string, React.CSSProperties> = {
     animation: 'hk-pulse 2s infinite',
   },
   ksText: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.06em' },
-  ksReason: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)', color: COLORS.text.secondary, marginTop: 2 },
+  ksReason: { fontFamily: '"Inter", sans-serif', fontSize: 'var(--fs-micro)', color: COLORS.text.secondary, marginTop: 'var(--space-2)' },
 
-  topSection: { display: 'flex', alignItems: 'center', gap: 12 },
-  ringWrapper: { display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 2, flexShrink: 0 },
-  ringLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.1em' },
+  topSection: { display: 'flex', alignItems: 'center', gap: 'var(--space-12)' },
+  ringWrapper: { display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0 },
+  ringLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.1em' },
 
-  cvarGrid: { flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 },
-  cvarCell: { borderRadius: 5, padding: '6px 8px', display: 'flex', flexDirection: 'column' as const, gap: 2 },
-  cvarLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 8, color: COLORS.text.muted, letterSpacing: '0.06em' },
+  cvarGrid: { flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' },
+  cvarCell: { borderRadius: 5, padding: '6px 8px', display: 'flex', flexDirection: 'column' as const, gap: 'var(--space-2)' },
+  cvarLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em' },
   cvarValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-label)', fontWeight: 700 },
 
-  dlMeter: { display: 'flex', flexDirection: 'column' as const, gap: 5 },
+  dlMeter: { display: 'flex', flexDirection: 'column' as const, gap: 'var(--space-5)' },
   dlHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
   dlBarBg: { height: 6, background: COLORS.bg.elevated, borderRadius: 3, overflow: 'hidden', position: 'relative' as const },
   dlBarFill: { height: '100%', borderRadius: 3, transition: 'width 400ms ease' },
   dlThreshold: { position: 'absolute' as const, top: 0, bottom: 0, width: 1, background: COLORS.neon.amber, opacity: 0.6 },
 
-  metricsSection: { display: 'flex', flexDirection: 'column' as const, gap: 7 },
-  metricRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  metricsSection: { display: 'flex', flexDirection: 'column' as const, gap: 'var(--space-7)' },
+  metricRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-8)' },
   metricLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', color: COLORS.text.muted, letterSpacing: '0.06em', flexShrink: 0 },
-  metricRight: { display: 'flex', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' as const },
+  metricRight: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flex: 1, justifyContent: 'flex-end' as const },
   metricBarBg: { width: 60, height: 3, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   metricBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
   metricValue: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700, minWidth: 80, textAlign: 'right' as const },
 
-  dqRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTop: `1px solid ${COLORS.bg.border}` },
-  dqRight: { display: 'flex', alignItems: 'center', gap: 8 },
+  dqRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-8)', paddingTop: 'var(--space-6)', borderTop: `1px solid ${COLORS.bg.border}` },
+  dqRight: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)' },
   dqBarBg: { width: 60, height: 3, background: COLORS.bg.elevated, borderRadius: 2, overflow: 'hidden' },
   dqBarFill: { height: '100%', borderRadius: 2, transition: 'width 400ms ease' },
   dqLabel: { fontFamily: '"JetBrains Mono", monospace', fontSize: 'var(--fs-micro)', fontWeight: 700 },

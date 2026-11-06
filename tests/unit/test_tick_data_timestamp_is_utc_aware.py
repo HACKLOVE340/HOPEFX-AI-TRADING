@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Generator
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 from alembic import command
+from sqlalchemy.engine import URL
 from alembic.config import Config
 
 pytestmark = [pytest.mark.unit]
@@ -47,7 +49,7 @@ _UNPROVEN = (
 )
 
 
-def _admin_url() -> str | None:
+def _admin_url() -> URL | None:
     for var in _URL_VARS:
         raw = os.getenv(var, "")
         if not raw:
@@ -70,7 +72,7 @@ def _require_postgres(reason: str) -> None:
 def _alembic_upgrade(url: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, target: str = "head") -> None:
     cfg = Config(str(REPO / "alembic.ini"))
     cfg.set_main_option("script_location", str(REPO / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("HOPEFX_CRYPTO_COUNTER_PATH", str(tmp_path / "no-counter.json"))
     command.upgrade(cfg, target)
@@ -121,10 +123,11 @@ def test_sqlite_round_trip_preserves_the_instant(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def pg_database(monkeypatch, tmp_path) -> str:
+def pg_database(monkeypatch, tmp_path) -> Generator[str, None, None]:
     admin_url = _admin_url()
     if admin_url is None:
         _require_postgres(f"none of {', '.join(_URL_VARS)} names a postgresql:// server")
+    assert admin_url is not None
 
     admin_engine = sa.create_engine(admin_url, isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 3})
     try:

@@ -37,11 +37,11 @@ const STATUS_CONFIG: Record<KYCStatus, {
   badgeVariant: 'success' | 'warning' | 'info' | 'danger' | 'neutral';
 }> = {
   unknown:      { label: 'Status unavailable', color: 'var(--warn)', bg: '#78350f22', border: '#92400e', icon: '?', badgeVariant: 'warning' },
-  not_started:  { label: 'Not Started',  color: 'var(--text-muted)', bg: 'var(--raised)', border: 'var(--border)', icon: <Circle size={16} aria-hidden />, badgeVariant: 'neutral' },
-  pending:      { label: 'Pending',       color: 'var(--warn)', bg: 'var(--raised)', border: 'var(--warn)', icon: <Hourglass size={16} aria-hidden />, badgeVariant: 'warning' },
-  under_review: { label: 'Under Review',  color: 'var(--focus)', bg: 'var(--accent-edge)', border: 'var(--accent)', icon: <Search size={16} aria-hidden />, badgeVariant: 'info' },
-  approved:     { label: 'Approved',      color: 'var(--gain)', bg: 'var(--raised)', border: 'var(--gain)', icon: <Check size={16} aria-hidden />, badgeVariant: 'success' },
-  rejected:     { label: 'Rejected',      color: 'var(--loss)', bg: 'var(--raised)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, badgeVariant: 'danger' },
+  not_started:  { label: 'Not Started',  color: '#94a3b8', bg: '#1e293b22', border: '#334155', icon: <Circle size={16} aria-hidden />, badgeVariant: 'neutral' },
+  pending:      { label: 'Pending',       color: '#f59e0b', bg: '#78350f22', border: '#92400e', icon: <Hourglass size={16} aria-hidden />, badgeVariant: 'warning' },
+  under_review: { label: 'Under Review',  color: 'var(--focus)', bg: '#1e3a5f22', border: 'var(--accent)', icon: <Search size={16} aria-hidden />, badgeVariant: 'info' },
+  approved:     { label: 'Approved',      color: '#4ade80', bg: '#14532d22', border: '#166534', icon: <Check size={16} aria-hidden />, badgeVariant: 'success' },
+  rejected:     { label: 'Rejected',      color: '#f87171', bg: '#450a0a22', border: '#7f1d1d', icon: <X size={16} aria-hidden />, badgeVariant: 'danger' },
 };
 
 const DOC_TYPES = [
@@ -90,23 +90,20 @@ function getStep(status: KYCStatus): number {
 const StepIndicator: React.FC<{ status: KYCStatus }> = ({ status }) => {
   const current = getStep(status);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 28 }}>
+    <div style={{ display: 'flex', alignItems: 'center', marginBottom: 'var(--space-28)' }}>
       {STEPS.map((step, idx) => {
         const done   = step.id < current;
         const active = step.id === current;
         return (
           <React.Fragment key={step.id}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flex: 1 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-6)', flex: 1 }}>
               <div style={{
                 width: 32, height: 32, borderRadius: '50%',
-                background: done ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : active ? 'var(--accent)' : 'var(--raised)',
+                background: done ? '#166534' : active ? 'var(--accent)' : 'var(--raised)',
                 border: `2px solid ${done ? 'var(--gain)' : active ? 'var(--link)' : 'var(--border-strong)'}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 'var(--fs-body)', fontWeight: 700,
-                // F-122: the ACTIVE step is a --accent disc, and --focus
-                // (#6b5220) measured 1.32:1 on it. The number inside a solid
-                // fill takes the fill's own ink, not the focus ring's colour.
-                color: done ? 'var(--gain)' : active ? 'var(--accent-ink)' : 'var(--text-faint)',
+                color: done ? 'var(--gain)' : active ? 'var(--focus)' : 'var(--text-faint)',
               }}>
                 {done ? <Check size="1em" aria-label="Completed" /> : step.id}
               </div>
@@ -115,7 +112,7 @@ const StepIndicator: React.FC<{ status: KYCStatus }> = ({ status }) => {
               </span>
             </div>
             {idx < STEPS.length - 1 && (
-              <div style={{ height: 2, flex: 1, marginBottom: 18, background: done ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'var(--raised)' }} />
+              <div style={{ height: 2, flex: 1, marginBottom: 'var(--space-18)', background: done ? '#166534' : 'var(--raised)' }} />
             )}
           </React.Fragment>
         );
@@ -249,7 +246,7 @@ const KYCPage: React.FC = () => {
             style={{
               background: 'transparent', border: '1px solid var(--border-strong)',
               borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer',
-              fontSize: 'var(--fs-body)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 6,
+              fontSize: 'var(--fs-body)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
             }}
           >
             {loading ? <Spinner size="sm" /> : '↻'} Refresh
@@ -257,10 +254,10 @@ const KYCPage: React.FC = () => {
         }
     >
 
-      {error && <ErrorBanner message={error} style={{ marginBottom: 20 }} />}
+      {error && <ErrorBanner message={error} style={{ marginBottom: 'var(--space-20)' }} />}
 
       {loading && !kycState ? (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 200, gap: 12, color: 'var(--text-muted)' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 200, gap: 'var(--space-12)', color: 'var(--text-muted)' }}>
           <Spinner size="md" /> Loading KYC status…
         </div>
       ) : (
@@ -268,8 +265,8 @@ const KYCPage: React.FC = () => {
           <StepIndicator status={status} />
 
           {/* Status card */}
-          <div style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 12, padding: '20px 24px', marginBottom: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
+          <div style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-24)' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-16)' }}>
               <div style={{
                 width: 48, height: 48, borderRadius: 12,
                 background: `${cfg.color}22`, border: `1px solid ${cfg.border}`,
@@ -280,7 +277,7 @@ const KYCPage: React.FC = () => {
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: cfg.color }}>{cfg.label}</div>
-                <div style={{ display: 'flex', gap: 20, marginTop: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-20)', marginTop: 'var(--space-6)', flexWrap: 'wrap' }}>
                   {kycState?.submitted_at && (
                     <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
                       Submitted: <strong style={{ color: 'var(--text-dim)' }}>{new Date(kycState.submitted_at).toLocaleDateString()}</strong>
@@ -317,24 +314,23 @@ const KYCPage: React.FC = () => {
               </div>
             </div>
             {status === 'rejected' && kycState?.rejection_reason && (
-              // F-105: the fill was the same token as the heading's ink inside it.
-              <div style={{ marginTop: 16, background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 700, marginBottom: 4 }}>Rejection Reason</div>
+              <div style={{ marginTop: 'var(--space-16)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 700, marginBottom: 'var(--space-4)' }}>Rejection Reason</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5 }}>{kycState.rejection_reason}</div>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 8 }}>Please re-upload corrected documents and resubmit.</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-8)' }}>Please re-upload corrected documents and resubmit.</div>
               </div>
             )}
           </div>
 
           {/* Previously uploaded docs */}
           {(kycState?.documents ?? []).length > 0 && (
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '18px 22px', marginBottom: 20 }}>
-              <h3 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '18px 22px', marginBottom: 'var(--space-20)' }}>
+              <h3 style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                 <span><FileText size="1em" aria-hidden /></span> Submitted Documents
               </h3>
               {kycState!.documents.map((doc, i) => {
                 const docLabel = DOC_TYPES.find(d => d.id === doc.type)?.label ?? doc.type;
-                const sc = doc.status === 'approved' ? 'var(--gain)' : doc.status === 'rejected' ? 'var(--loss)' : 'var(--warn)';
+                const sc = doc.status === 'approved' ? '#4ade80' : doc.status === 'rejected' ? '#f87171' : '#f59e0b';
                 return (
                   <div key={doc.type} style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -344,7 +340,7 @@ const KYCPage: React.FC = () => {
                     <div>
                       <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)', fontWeight: 500 }}>{docLabel}</span>
                       {doc.uploaded_at && (
-                        <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginLeft: 10 }}>
+                        <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginLeft: 'var(--space-10)' }}>
                           {new Date(doc.uploaded_at).toLocaleDateString()}
                         </span>
                       )}
@@ -360,36 +356,36 @@ const KYCPage: React.FC = () => {
 
           {/* Upload form */}
           {canSubmit && (
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '22px 24px', marginBottom: 24 }}>
-              <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '22px 24px', marginBottom: 'var(--space-24)' }}>
+              <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                 <span><Upload size="1em" aria-hidden /></span> Upload Documents
               </h3>
               <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: '0 0 20px', lineHeight: 1.5 }}>
                 Upload at least a government-issued ID and proof of address. Files must be JPG, PNG, or PDF under 10 MB.
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
                 {DOC_TYPES.map(doc => {
                   const isUploaded = uploadedDocs.includes(doc.id);
                   const hasFile    = !!uploads[doc.id];
                   const err        = uploadErrors[doc.id];
                   return (
                     <div key={doc.id} style={{
-                      background: isUploaded ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))' : 'var(--raised)',
-                      border: `1px solid ${isUploaded ? 'rgb(var(--gain-rgb) / .12)' : err ? 'var(--loss)' : 'var(--raised)'}`,
+                      background: isUploaded ? '#05200e' : 'var(--raised)',
+                      border: `1px solid ${isUploaded ? '#166534' : err ? 'var(--loss)' : 'var(--raised)'}`,
                       borderRadius: 10, padding: '14px 16px',
                     }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-8)' }}>
                         <div>
                           <label id={`kyc-doc-${doc.id}-label`} style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{doc.label}</label>
-                          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{doc.desc}</div>
+                          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{doc.desc}</div>
                         </div>
                         {isUploaded && (
-                          <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700, background: 'var(--raised)', border: '1px solid var(--gain)', borderRadius: 6, padding: '2px 8px', flexShrink: 0 }}>
+                          <span style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700, background: 'var(--gain)', border: '1px solid #166534', borderRadius: 6, padding: '2px 8px', flexShrink: 0 }}>
                             <Check size="1em" aria-hidden /> Uploaded
                           </span>
                         )}
                       </div>
-                      <div style={{ display: 'flex', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                         <input
                           type="file"
                           // Every row's picker is otherwise identical: without the
@@ -421,13 +417,13 @@ const KYCPage: React.FC = () => {
                             borderRadius: 8, color: hasFile ? 'var(--focus)' : 'var(--text-faint)',
                             cursor: hasFile ? 'pointer' : 'not-allowed',
                             fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px',
-                            display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
+                            display: 'flex', alignItems: 'center', gap: 'var(--space-6)', flexShrink: 0,
                           }}
                         >
                           {uploading === doc.id ? <Spinner size="sm" /> : '↑'} Upload
                         </button>
                       </div>
-                      {err && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginTop: 6 }}>{err}</div>}
+                      {err && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', marginTop: 'var(--space-6)' }}>{err}</div>}
                     </div>
                   );
                 })}
@@ -436,8 +432,8 @@ const KYCPage: React.FC = () => {
               {submitMsg && (
                 <div style={{
                   background: submitOk ? 'var(--gain)' : 'var(--loss)',
-                  border: `1px solid ${submitOk ? 'rgb(var(--gain-rgb) / .12)' : 'var(--loss)'}`,
-                  borderRadius: 8, color: submitOk ? 'var(--on-gain)' : 'var(--on-danger)',
+                  border: `1px solid ${submitOk ? '#166534' : 'var(--loss)'}`,
+                  borderRadius: 8, color: submitOk ? 'var(--gain)' : 'var(--loss)',
                   fontSize: 'var(--fs-body)', padding: '12px 16px', margin: '18px 0 0', lineHeight: 1.5,
                 }}>
                   {submitMsg}
@@ -446,7 +442,7 @@ const KYCPage: React.FC = () => {
 
               {missing.length > 0 && uploadedDocs.length > 0 && (
                 <div style={{
-                  background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
+                  background: '#1e1b0b', border: '1px solid var(--warn)', borderRadius: 8,
                   color: 'var(--warn)', fontSize: 'var(--fs-body)', padding: '12px 16px', margin: '18px 0 0', lineHeight: 1.5,
                 }}>
                   Still needed before you can submit: {missing.join(' and ')}.
@@ -462,8 +458,8 @@ const KYCPage: React.FC = () => {
                   borderRadius: 10, color: canSubmitDocs ? '#fff' : 'var(--text-faint)',
                   cursor: canSubmitDocs ? 'pointer' : 'not-allowed',
                   fontSize: 'var(--fs-body)', fontWeight: 700, padding: '13px 28px',
-                  marginTop: 18, width: '100%',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  marginTop: 'var(--space-18)', width: '100%',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
                 }}
               >
                 {submitting ? <><Spinner size="sm" /> Submitting…</> : `Submit for Review (${uploadedDocs.length} document${uploadedDocs.length !== 1 ? 's' : ''})`}
@@ -472,7 +468,7 @@ const KYCPage: React.FC = () => {
           )}
 
           {/* Info grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 28 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-28)' }}>
             {[
               { icon: <Lock size={16} aria-hidden />, title: 'AES-256 Encrypted',  body: 'All documents are encrypted at rest and in transit.' },
               { icon: <Timer size={16} aria-hidden />, title: '1–2 Business Days',  body: 'Most verifications are completed within 48 hours.' },
@@ -480,18 +476,18 @@ const KYCPage: React.FC = () => {
               { icon: <Trash2 size={16} aria-hidden />, title: 'GDPR Compliant',     body: 'Documents are retained only as required by regulation.' },
             ].map(({ icon, title, body }) => (
               <div key={title} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '14px 16px' }}>
-                <div style={{ fontSize: 'var(--fs-head)', marginBottom: 8 }}>{icon}</div>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>{title}</div>
+                <div style={{ fontSize: 'var(--fs-head)', marginBottom: 'var(--space-8)' }}>{icon}</div>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-4)' }}>{title}</div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', lineHeight: 1.5 }}>{body}</div>
               </div>
             ))}
           </div>
 
-          <CrossLinkBar title="Related" style={{ marginTop: 20 }} links={[
+          <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-20)' }} links={[
             { label: 'Profile',   href: '/profile',            icon: User, color: 'var(--focus)' },
-            { label: 'Security',  href: '/settings?tab=security', icon: ShieldCheck, color: 'var(--loss)' },
-            { label: 'Wallet',    href: '/wallet',             icon: CreditCard, color: 'var(--gain)' },
-            { label: 'Settings',  href: '/settings',           icon: Settings, color: 'var(--text-muted)' },
+            { label: 'Security',  href: '/settings?tab=security', icon: ShieldCheck, color: '#f87171' },
+            { label: 'Wallet',    href: '/wallet',             icon: CreditCard, color: '#4ade80' },
+            { label: 'Settings',  href: '/settings',           icon: Settings, color: '#94a3b8' },
           ]} />
         </>
       )}

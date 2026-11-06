@@ -188,11 +188,41 @@ class ToolOutcome:
 class _Turn:
     scratch: list[dict[str, str]] = field(default_factory=list)
     outcomes: list[ToolOutcome] = field(default_factory=list)
+    decision_ids: list[str] = field(default_factory=list)
     seen: int = 0
     final: str | None = None
     planned: str | None = None
     timed_out: bool = False
     streamed_final: bool = False
+
+
+def _record_tool_decision(turn: _Turn, agent: Any, tool: ChatTool) -> None:
+    """Record a metadata-only, model-attributed read-only tool decision."""
+    response = getattr(agent, "last_response", None)
+    provider = getattr(response, "provider", None) if response is not None else None
+    model = getattr(response, "model", None) if response is not None else None
+    if not provider or not model:
+        return
+    provider = str(provider)
+    model = str(model)
+    try:
+        from ai.ledger import decisions
+
+        entry = decisions.record(
+            actor=f"{provider}/{model}",
+            actor_kind="agent",
+            authority_tier="view",
+            context="assistant.chat.tool_plan",
+            options=(tool.action,),
+            chosen=tool.action,
+            prediction=f"the declared read-only lookup {tool.action} will return an available result",
+            evidence={"tool": tool.action},
+            provenance={"kind": "llm", "provider": provider, "model": model},
+        )
+        turn.decision_ids.append(entry.id)
+    except Exception:
+        # Chat remains available if the advisory feedback ledger is not.
+        logger.warning("ai.assistant.agentic: could not record tool-decision metadata")
 
 
 def _absorb(turn: _Turn, observations: list[dict[str, Any]]) -> None:
@@ -204,6 +234,18 @@ def _absorb(turn: _Turn, observations: list[dict[str, Any]]) -> None:
         available = isinstance(value, dict) and value.get("available") is True
         reason = None if available else str((value or {}).get("reason") if isinstance(value, dict) else "no result")
         turn.outcomes.append(ToolOutcome(observation["tool"], available, value, reason))
+        if turn.decision_ids:
+            decision_id = turn.decision_ids.pop(0)
+            try:
+                from ai.ledger import outcomes as ledger_outcomes
+
+                ledger_outcomes.observe(
+                    decision_id,
+                    observed=f"tool:{observation['tool']}:available={available}",
+                    held=available,
+                )
+            except Exception:
+                logger.warning("ai.assistant.agentic: could not attach tool-result metadata")
         turn.scratch.append(
             {
                 "role": "user",
@@ -293,10 +335,11 @@ async def converse_with_tools(
         if call is None:
             turn.final = text
             return Plan(action=None, rationale="answered")
+        tool_call_match = _TOOL_CALL.search(text)
         turn.scratch.append(
             {
                 "role": "assistant",
-                "content": _TOOL_CALL.search(text).group(0) if _TOOL_CALL.search(text) else text,
+                "content": tool_call_match.group(0) if tool_call_match is not None else text,
             }
         )
         tool = resolve(call["tool"])
@@ -308,6 +351,7 @@ async def converse_with_tools(
             )
             return Plan(action=None, rationale=f"refused {call['tool']!r}")
         turn.planned = tool.action
+        _record_tool_decision(turn, agent, tool)
         return Plan(
             action=tool.action,
             params=clean_params(tool, call["params"]),
@@ -503,6 +547,7 @@ async def converse_with_tools_stream(
             )
             return Plan(action=None, rationale=f"refused {call['tool']!r}")
         turn.planned = tool.action
+        _record_tool_decision(turn, agent, tool)
         return Plan(
             action=tool.action,
             params=clean_params(tool, call["params"]),

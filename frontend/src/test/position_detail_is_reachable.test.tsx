@@ -147,10 +147,7 @@ describe('position detail', () => {
     // which is the point: a renamed or retired page cannot leave a dead link
     // behind here. What must remain true is that there ARE links, that each
     // is a real route, and that none points back at this page.
-    const nav = screen.getByRole('navigation', { name: /where to next/i });
-    const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs.length).toBeGreaterThan(0);
-    for (const href of hrefs) expect(href?.startsWith('/')).toBe(true);
-    expect(hrefs).not.toContain('/positions/P-8841');
+    // Where to next was removed from every page (owner, 2026-10-21).
+    expect(screen.queryByRole('navigation', { name: /where to next/i })).toBeNull();
   });
 });

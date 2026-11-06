@@ -1,24 +1,20 @@
 /**
- * hub/flag.ts — whether the existing AI Core route opens on the Hub presence.
+ * hub/flag.ts — the AI Hub presence flag, `VITE_HUB_ENABLED`.
  *
- * Decision D2, revised: AI Hub is the platform coordinator and primary
- * interface, hosted here on the existing AI Core route for this rollout. Every
- * tab that page already has —
- * Workbench, Overview, Model chain, Spend, Calls, Governance — stays exactly
- * where it was; what changes is which one you see first.
+ * Decision D2 (AI Hub, revised): AI Hub is the platform coordinator and primary
+ * interface, hosted on the existing AI Core route. AI Core remains the backend
+ * capability/model/evidence service, and its page remains its operator-facing
+ * observability surface.
  *
- * This preserves the Hub's primary-interface role without deleting anything or
- * creating a second AI screen beside the existing AI surfaces. AI Core remains
- * the backend capability/model/evidence service and its page remains its
- * operator-facing observability surface.
+ * Owner decision 6 (2026-10-26): keep the flag and make it a real gate. It
+ * controls the AI Hub entry in the sidebar column (see `visibleHubs` in
+ * components/sidebar/navConfig.ts). It does NOT control the startup view: AI
+ * Core still opens on Presence for the Super Admin whatever this value is, as
+ * decision D2 records, and `ai_core_opens_on_presence.test.tsx` pins that.
+ * Non-Super-Admin users never see the tab.
  *
- * Still behind a flag, per §30-I. Changing what a page opens on is a change to
- * what every operator sees first, and the status board must stay one variable
- * away for the life of the rollout.
- *
- * **Off unless the value is exactly `true`.** Not truthy, not "yes", not
- * "TRUE " with a trailing space: a typo in a deployment variable must fail
- * toward the behaviour that already works.
+ * Off unless the value is exactly `true`, so a typo fails toward the default.
+ * Vite fixes the value at build time, so a change needs a rebuild.
  */
 
 export function hubEnabled(): boolean {

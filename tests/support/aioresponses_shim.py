@@ -27,11 +27,12 @@ base URL plus ``params=``, and the test regexes already end in ``.*``.
 from __future__ import annotations
 
 import re
-import types
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import patch
 
 import aiohttp
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
 
 
 class _FakeResponse:
@@ -45,7 +46,7 @@ class _FakeResponse:
     async def __aenter__(self) -> _FakeResponse:
         return self
 
-    async def __aexit__(self, *_exc: object) -> bool:
+    async def __aexit__(self, *_exc: object) -> Literal[False]:
         return False
 
     async def json(self, **_kwargs: Any) -> Any:
@@ -57,7 +58,12 @@ class _FakeResponse:
     def raise_for_status(self) -> None:
         if self.status >= 400:
             raise aiohttp.ClientResponseError(
-                request_info=types.SimpleNamespace(real_url="mock://test", url="mock://test"),
+                request_info=aiohttp.RequestInfo(
+                    url=URL("mock://test"),
+                    method="GET",
+                    headers=CIMultiDictProxy(CIMultiDict()),
+                    real_url=URL("mock://test"),
+                ),
                 history=(),
                 status=self.status,
                 message=f"HTTP {self.status}",
@@ -73,7 +79,7 @@ class _ExceptionCtx:
     async def __aenter__(self) -> Any:
         raise self._exc
 
-    async def __aexit__(self, *_exc: object) -> bool:
+    async def __aexit__(self, *_exc: object) -> Literal[False]:
         return False
 
 
@@ -133,7 +139,7 @@ class aioresponses:
             self._patchers.append(p)
         return self
 
-    def __exit__(self, *_exc: object) -> bool:
+    def __exit__(self, *_exc: object) -> Literal[False]:
         for p in reversed(self._patchers):
             p.stop()
         self._patchers.clear()

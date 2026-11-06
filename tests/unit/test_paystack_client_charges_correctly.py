@@ -59,7 +59,7 @@ def _stub_initialize(client: PaystackClient) -> MagicMock:
             "access_code": "ac-1",
         }
     )
-    client._post_dict = post  # type: ignore[method-assign]
+    client._post_dict = post
     return post
 
 
@@ -218,7 +218,7 @@ def test_a_payout_is_rounded_not_truncated(client: PaystackClient) -> None:
         posts.append((path, payload))
         return {"recipient_code": "RCP_1", "transfer_code": "TRF_1", "reference": "ref-1", "status": "pending"}
 
-    client._post_dict = _post  # type: ignore[method-assign]
+    client._post_dict = _post
 
     client.initiate_transfer(
         user_id="u-1",

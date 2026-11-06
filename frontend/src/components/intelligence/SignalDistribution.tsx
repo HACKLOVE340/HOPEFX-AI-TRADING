@@ -12,16 +12,16 @@ import type { SignalAnalyticsReport } from '../../types';
 const Panel: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div style={{
     background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
-    padding: 14, flex: 1, minWidth: 240,
+    padding: 'var(--space-14)', flex: 1, minWidth: 240,
   }}>
-    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 10 }}>{title}</div>
+    <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', marginBottom: 'var(--space-10)' }}>{title}</div>
     {children}
   </div>
 );
 
 // Horizontal labelled bar.
 const Bar: React.FC<{ label: string; value: number; max: number; color: string }> = ({ label, value, max, color }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-6)' }}>
     <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', width: 78, flexShrink: 0, textTransform: 'capitalize' }}>{label}</span>
     <div style={{ flex: 1, height: 8, background: 'var(--raised)', borderRadius: 4, overflow: 'hidden' }}>
       <div style={{ width: max > 0 ? `${(value / max) * 100}%` : '0%', height: '100%', background: color }} />
@@ -59,7 +59,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
   const symMax = Math.max(1, ...topSymbols.map(([, v]) => v));
 
   return (
-    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap' }}>
       <Panel title="By strength tier">
         {STRENGTH_ORDER.map((tier) => (
           <Bar
@@ -96,7 +96,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
                 <Bar label={sym} value={count} max={symMax} color='var(--link)' />
               </button>
             ))}
-            <Link to="/performance" style={{ display: 'inline-block', marginTop: 8, fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' }}>
+            <Link to="/performance" style={{ display: 'inline-block', marginTop: 'var(--space-8)', fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' }}>
               How these signals performed →
             </Link>
           </>
@@ -104,7 +104,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
       </Panel>
 
       <Panel title="By hour (UTC)">
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 110 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 'var(--space-2)', height: 110 }}>
           {hours.map((v, h) => (
             <div
               key={h}
@@ -119,7 +119,7 @@ export const SignalDistribution: React.FC<{ analytics: SignalAnalyticsReport }> 
             />
           ))}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-4)', fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
           <span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>
         </div>
       </Panel>

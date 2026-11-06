@@ -130,7 +130,7 @@ function CodeInput({ value, onChange, disabled, placeholder = '000000', labelId 
       style={{
         width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)',
         borderRadius: 8, color: 'var(--text-strong)', padding: '12px', fontSize: 'var(--fs-hero)',
-        textAlign: 'center', letterSpacing: 10, marginBottom: 16,
+        textAlign: 'center', letterSpacing: 10, marginBottom: 'var(--space-16)',
         boxSizing: 'border-box', fontFamily: 'monospace',
         opacity: disabled ? 0.5 : 1,
       }}
@@ -261,11 +261,11 @@ const TwoFactorSetup: React.FC = () => {
           ]}
         />
         <div style={{ ...s.card, textAlign: 'center', padding: '48px 32px' }}>
-          <div style={{ fontSize: 40, marginBottom: 16 }}><Wrench size="1em" aria-hidden /></div>
-          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text)', marginBottom: 8 }}>
+          <div style={{ fontSize: 40, marginBottom: 'var(--space-16)' }}><Wrench size="1em" aria-hidden /></div>
+          <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-8)' }}>
             2FA is not available
           </div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 24 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-24)' }}>
             Two-factor authentication is not enabled on this instance.
             Contact your administrator to enable it.
           </div>
@@ -309,7 +309,7 @@ const TwoFactorSetup: React.FC = () => {
       <div style={{
         ...s.statusBanner,
         background: status.enabled ? 'var(--gain)' : 'var(--raised)',
-        border: '1px solid ' + (status.enabled ? 'rgb(var(--gain-rgb) / .12)' : 'var(--border-strong)'),
+        border: '1px solid ' + (status.enabled ? '#166534' : 'var(--border-strong)'),
       }}>
         <span style={{ fontSize: 'var(--fs-head)'}}>{status.enabled ? <Lock size="1em" aria-label="Two-factor enabled" /> : <LockOpen size="1em" aria-label="Two-factor disabled" />}</span>
         <div style={{ flex: 1 }}>
@@ -344,7 +344,7 @@ const TwoFactorSetup: React.FC = () => {
             <strong style={{ color: 'var(--text)' }}>Authy</strong>. After setup, you'll enter a
             6-digit code each time you log in.
           </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap', marginBottom: 'var(--space-20)' }}>
             <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2"
               target="_blank" rel="noopener noreferrer" style={s.appLink}>
               Google Authenticator (Android)
@@ -385,7 +385,7 @@ const TwoFactorSetup: React.FC = () => {
                 <div style={{
                   width: 200, height: 200, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                   borderRadius: 8, display: 'flex', flexDirection: 'column',
-                  alignItems: 'center', justifyContent: 'center', padding: 12, gap: 8,
+                  alignItems: 'center', justifyContent: 'center', padding: 'var(--space-12)', gap: 'var(--space-8)',
                 }}>
                   <span style={{ fontSize: 32 }}><Camera size="1em" aria-hidden /></span>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textAlign: 'center' }}>
@@ -398,7 +398,7 @@ const TwoFactorSetup: React.FC = () => {
 
           {/* Manual secret */}
           <div style={s.secretBox}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-6)' }}>
               <span style={s.secretLabel}>Manual entry secret</span>
               <button onClick={handleCopySecret} style={s.copyBtn}>
                 {copiedSecret ? <><CheckCircle2 size="1em" aria-hidden /> Copied</> : 'Copy'}
@@ -408,7 +408,7 @@ const TwoFactorSetup: React.FC = () => {
           </div>
 
           {/* Issuer info */}
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 20 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 'var(--space-20)' }}>
             Issuer: <strong style={{ color: 'var(--text-muted)' }}>HOPEFX</strong> ·
             Algorithm: SHA1 · Digits: 6 · Period: 30s
           </div>
@@ -423,7 +423,7 @@ const TwoFactorSetup: React.FC = () => {
             {loading ? 'Verifying…' : 'Verify & Activate'}
           </button>
           <button onClick={() => { setStep('idle'); setSetupData(null); setCode(''); setError(''); }}
-            style={{ ...s.btnSecondary, marginTop: 8 }}>
+            style={{ ...s.btnSecondary, marginTop: 'var(--space-8)' }}>
             Cancel
           </button>
         </div>
@@ -432,7 +432,7 @@ const TwoFactorSetup: React.FC = () => {
       {/* ── ACTIVE: just enabled ── */}
       {step === 'active' && (
         <div style={s.card}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
             <span style={{ fontSize: 'var(--fs-hero)'}}><CheckCircle2 size="1em" aria-hidden /></span>
             <div>
               <div style={{ fontWeight: 700, color: 'var(--gain)', fontSize: 'var(--fs-value)'}}>2FA Activated!</div>
@@ -447,7 +447,7 @@ const TwoFactorSetup: React.FC = () => {
             style={{ ...s.btn, background: 'var(--accent)' }}>
             {loading ? 'Generating…' : 'Generate Backup Codes'}
           </button>
-          <button onClick={() => setStep('idle')} style={{ ...s.btnSecondary, marginTop: 8 }}>
+          <button onClick={() => setStep('idle')} style={{ ...s.btnSecondary, marginTop: 'var(--space-8)' }}>
             Skip for now
           </button>
         </div>
@@ -457,8 +457,8 @@ const TwoFactorSetup: React.FC = () => {
       {step === 'backup' && backupCodes.length > 0 && (
         <div style={s.card}>
           <h2 style={s.cardTitle}>Backup Codes</h2>
-          <div style={{ background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid var(--warn)', borderRadius: 8,
-            padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
+          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+            padding: '10px 14px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             <AlertTriangle size="1em" aria-hidden /> Save these codes now. They will not be shown again.
             Each code can only be used once.
           </div>
@@ -467,7 +467,7 @@ const TwoFactorSetup: React.FC = () => {
               <code key={i} style={s.backupCode}>{c}</code>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', marginTop: 'var(--space-20)', flexWrap: 'wrap' }}>
             <button
               onClick={() => downloadBackupCodes(backupCodes, user?.id ?? user?.email ?? 'user')}
               style={{ ...s.btn, flex: 1, background: 'var(--accent)' }}
@@ -483,7 +483,7 @@ const TwoFactorSetup: React.FC = () => {
               Copy all
             </button>
           </div>
-          <button onClick={() => setStep('idle')} style={{ ...s.btnSecondary, marginTop: 8, width: '100%' }}>
+          <button onClick={() => setStep('idle')} style={{ ...s.btnSecondary, marginTop: 'var(--space-8)', width: '100%' }}>
             Done
           </button>
         </div>
@@ -491,7 +491,7 @@ const TwoFactorSetup: React.FC = () => {
 
       {/* ── DISABLE 2FA ── */}
       {status.enabled && step !== 'active' && step !== 'backup' && (
-        <div style={{ ...s.card, border: '1px solid var(--loss)', marginTop: 8 }}>
+        <div style={{ ...s.card, border: '1px solid var(--loss)', marginTop: 'var(--space-8)' }}>
           <h2 style={{ ...s.cardTitle, color: 'var(--loss)' }}>Disable 2FA</h2>
           <p style={s.cardText}>
             Enter your current authenticator code to disable 2FA. This will remove all
@@ -508,18 +508,18 @@ const TwoFactorSetup: React.FC = () => {
           </button>
           {status.enabled && (
             <button onClick={handleGetBackupCodes} disabled={loading}
-              style={{ ...s.btnSecondary, marginTop: 8 }}>
+              style={{ ...s.btnSecondary, marginTop: 'var(--space-8)' }}>
               {loading ? 'Loading…' : 'View / Regenerate Backup Codes'}
             </button>
           )}
         </div>
       )}
 
-      <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
+      <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-24)' }} links={[
         { label: 'Settings', icon: Settings,  href: '/settings',  color: 'var(--focus)' },
         { label: 'Profile', icon: User,   href: '/profile',   color: 'var(--ai-model)' },
-        { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: 'var(--warn)' },
-        { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: 'var(--gain)' },
+        { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: '#fbbf24' },
+        { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: '#34d399' },
       ]}/>
     </PageShell>
   );
@@ -528,36 +528,36 @@ const TwoFactorSetup: React.FC = () => {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  page:         { padding: 24, maxWidth: 640, margin: '0 auto' },
-  statusBanner: { display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px',
-    borderRadius: 10, marginBottom: 20 },
+  page:         { padding: 'var(--space-24)', maxWidth: 640, margin: '0 auto' },
+  statusBanner: { display: 'flex', alignItems: 'center', gap: 'var(--space-14)', padding: '14px 18px',
+    borderRadius: 10, marginBottom: 'var(--space-20)' },
   card:         { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
-    padding: 24, marginBottom: 16 },
+    padding: 'var(--space-24)', marginBottom: 'var(--space-16)' },
   cardTitle:    { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' },
   cardText:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 20px', lineHeight: 1.6 },
   btn:          { display: 'block', width: '100%', background: 'var(--link)', border: 'none',
-    borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
+    borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
     padding: '12px 0', transition: 'opacity 0.15s' },
   btnSecondary: { display: 'block', width: '100%', background: 'var(--surface-hover)', border: 'none',
     borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 500, cursor: 'pointer',
     padding: '10px 0' },
-  label:        { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, fontWeight: 500 },
+  label:        { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-6)', fontWeight: 500 },
   qrContainer:  { display: 'flex', justifyContent: 'center', margin: '16px 0' },
-  secretBox:    { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 8,
-    padding: '10px 14px', marginBottom: 16 },
+  secretBox:    { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8,
+    padding: '10px 14px', marginBottom: 'var(--space-16)' },
   secretLabel:  { fontSize: 'var(--fs-body)', color: 'var(--text-faint)' },
   secretCode:   { fontSize: 'var(--fs-body)', color: 'var(--link)', letterSpacing: 2, wordBreak: 'break-all',
-    display: 'block', marginTop: 4 },
+    display: 'block', marginTop: 'var(--space-4)' },
   copyBtn:      { background: 'none', border: '1px solid var(--border-strong)', borderRadius: 6,
     color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '3px 10px', cursor: 'pointer' },
-  codesGrid:    { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '16px 0' },
-  backupCode:   { background: 'var(--surface)', border: '1px solid var(--accent-edge)', borderRadius: 6,
+  codesGrid:    { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)', margin: '16px 0' },
+  backupCode:   { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 6,
     padding: '10px 12px', fontSize: 'var(--fs-value)', color: 'var(--text-dim)', textAlign: 'center',
     letterSpacing: 3, fontFamily: 'monospace' },
-  errorBox:     { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
-    padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 16 },
+  errorBox:     { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+    padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)' },
   appLink:      { fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none',
-    padding: '4px 10px', border: '1px solid var(--accent-edge)', borderRadius: 6,
+    padding: '4px 10px', border: '1px solid #1e3a5f', borderRadius: 6,
     background: 'var(--surface)' },
   crossLink:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textDecoration: 'none' },
 };

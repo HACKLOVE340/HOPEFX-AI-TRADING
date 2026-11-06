@@ -45,7 +45,8 @@ Usage
     engine.subscribe(brain)
     engine.subscribe(risk_manager)
     _t = asyncio.create_task(engine.start())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 """
 
 import asyncio
@@ -56,13 +57,22 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import aiohttp
 import yaml
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
+
+
+class _MT5Backup(Protocol):
+    """Async surface required from the optional MT5 backup provider."""
+
+    async def connect(self) -> bool: ...
+
+    async def get_price(self) -> float | None: ...
+
 
 # Default plausible price bounds per symbol.  Overridden by
 # ``data_feed.price_bounds.<SYMBOL>.min/max`` in config/data_feed.yaml.
@@ -95,6 +105,9 @@ _HYSTERESIS_COUNT = int(os.getenv("FEED_HYSTERESIS_COUNT", "3"))
 
 # Health score EMA alpha
 _HEALTH_ALPHA = float(os.getenv("FEED_HEALTH_ALPHA", "0.2"))
+
+
+_HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs; discarded on completion
 
 
 class _SourceHealth:
@@ -176,7 +189,7 @@ def _resolve_env(value: Any) -> str:
     default after the colon is used.  Plain strings are returned unchanged.
     """
     if not isinstance(value, str):
-        return value
+        return str(value) if value is not None else ""
     if value.startswith("${") and value.endswith("}"):
         inner = value[2:-1]
         if ":" in inner:
@@ -261,7 +274,9 @@ class ProductionDataEngine:
         # State
         self.current_price: float | None = None
         self.last_update: datetime | None = None
-        self.price_history: deque = deque(maxlen=int(self._cfg.get("history_size", 5000)))
+        self.price_history: deque[tuple[float, datetime | None]] = deque(
+            maxlen=int(self._cfg.get("history_size", 5000))
+        )
         self.subscribers: list[Any] = []
         self.is_running: bool = True
 
@@ -284,7 +299,7 @@ class ProductionDataEngine:
         self._session: aiohttp.ClientSession | None = None
 
         # MT5 backup (lazy-initialised)
-        self._mt5_backup = None
+        self._mt5_backup: _MT5Backup | None = None
 
         logger.info(
             "ProductionDataEngine initialised | primary=%s | fallback=%s",
@@ -511,7 +526,12 @@ class ProductionDataEngine:
         else:
             headers = {}
 
-        async with self._session.get(url, headers=headers) as resp:
+        session = self._session
+        if session is None:
+            logger.debug("REST provider %s skipped before the engine starts", provider)
+            return None
+
+        async with session.get(url, headers=headers) as resp:
             resp.raise_for_status()
             data = await resp.json()
 
@@ -577,7 +597,7 @@ class ProductionDataEngine:
     # ── Config loading ────────────────────────────────────────────────────────
 
     @staticmethod
-    def _load_config(path: str) -> dict:
+    def _load_config(path: str) -> dict[str, Any]:
         """
         Load the data-feed YAML config.
 
@@ -613,7 +633,10 @@ class ProductionDataEngine:
                 }
             }
         with config_path.open("r", encoding="utf-8") as fh:
-            return yaml.safe_load(fh)
+            loaded: object = yaml.safe_load(fh)
+        if not isinstance(loaded, dict):
+            return {}
+        return {str(key): value for key, value in loaded.items()}
 
     # ── Diagnostics ───────────────────────────────────────────────────────────
 
@@ -625,7 +648,7 @@ class ProductionDataEngine:
         """Return health scores for all providers."""
         return {p: round(h.score, 4) for p, h in self._health.items()}
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         """Return a snapshot of engine health for monitoring / dashboards."""
         return {
             "active_provider": self.active_provider,

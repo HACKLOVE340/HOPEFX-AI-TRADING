@@ -95,7 +95,7 @@ def _require_string(value: Any, field: str) -> str:
     return value
 
 
-def _require_equal(actual: Any, expected: str, field: str) -> None:
+def _require_equal(actual: Any, expected: object, field: str) -> None:
     if actual != expected:
         raise VerificationError(f"GitHub API {field} does not match the requested evidence")
 
@@ -156,6 +156,8 @@ def verify_deployment_evidence(
 
     if not manual_artifact:
         return Evidence(run_id, commit, None, None)
+    if artifact_id is None or artifact_digest is None:
+        raise VerificationError("manual deployment requires both artifact identity fields")
 
     artifact = client.get(f"/repos/{client.repository}/actions/artifacts/{artifact_id}")
     _require_equal(artifact.get("id"), int(artifact_id), "artifact id")

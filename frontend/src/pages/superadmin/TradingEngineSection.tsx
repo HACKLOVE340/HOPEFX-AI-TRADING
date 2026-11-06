@@ -155,17 +155,17 @@ const TradingEngineSection: React.FC = () => {
         const borderColor = isRunning ? 'rgb(var(--gain-rgb) / 0.27)' : isStandby ? 'rgb(var(--warn-rgb) / 0.27)' : 'rgb(var(--loss-rgb) / 0.27)';
         return (
         <div style={{
-          display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap',
-          padding: '12px 18px', borderRadius: 10, marginBottom: 16,
+          display: 'flex', alignItems: 'center', gap: 'var(--space-16)', flexWrap: 'wrap',
+          padding: '12px 18px', borderRadius: 10, marginBottom: 'var(--space-16)',
           background: bgColor,
           border: `1px solid ${borderColor}`,
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: dotColor, display: 'inline-block', boxShadow: isRunning ? '0 0 6px var(--gain)' : 'none' }} />
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: textColor }}>
               Engine {label}
             </span>
-            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginLeft: 4 }}>{status.mode}</span>
+            <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginLeft: 'var(--space-4)' }}>{status.mode}</span>
           </div>
           {[
             { label: 'Uptime',         value: `${Math.floor(status.uptime_seconds / 3600)}h ${Math.floor((status.uptime_seconds % 3600) / 60)}m` },
@@ -181,7 +181,7 @@ const TradingEngineSection: React.FC = () => {
 
           {/* Last-signal direction chip + confidence bar (shown when live engine data available) */}
           {status.last_signal_direction && status.last_signal_direction !== 'hold' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginLeft: 'var(--space-4)' }}>
               <span style={{
                 fontSize: 'var(--fs-label)', fontWeight: 800, padding: '2px 8px', borderRadius: 4,
                 // Was a 53% dark-green veil with the role ink on it, so a light
@@ -197,7 +197,7 @@ const TradingEngineSection: React.FC = () => {
                 {status.last_signal_direction === 'buy' ? '▲' : '▼'} {status.last_signal_direction}
               </span>
               {typeof status.last_signal_confidence === 'number' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-5)' }}>
                   <div style={{ width: 60, height: 5, background: 'var(--raised)', borderRadius: 3, overflow: 'hidden' }}>
                     <div style={{
                       width: `${Math.round(status.last_signal_confidence * 100)}%`,
@@ -244,10 +244,10 @@ const TradingEngineSection: React.FC = () => {
       {cfg.kill_switch_active && (
         <div style={{
           background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 10,
-          padding: '14px 18px', marginBottom: 20,
+          padding: '14px 18px', marginBottom: 'var(--space-20)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
             <span style={{ fontSize: 'var(--fs-head)'}}><OctagonAlert size="1em" aria-hidden /></span>
             <div>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--loss)' }}>KILL SWITCH ACTIVE</div>
@@ -260,7 +260,7 @@ const TradingEngineSection: React.FC = () => {
 
       {/* Metrics */}
       {metrics && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 12, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
           <KpiTile label="Trades Today"      value={metrics.trades_today}                    icon={<BarChart3 size={18} aria-hidden />} accent='var(--link)' />
           <KpiTile label="Open Positions"    value={metrics.open_positions}                  icon={<TrendingUp size={18} aria-hidden />} accent="var(--gain)" />
           <KpiTile label="PnL Today"         value={`$${metrics.pnl_today.toFixed(2)}`}      icon={<Banknote size={18} aria-hidden />} accent={metrics.pnl_today >= 0 ? 'var(--gain)' : 'var(--loss)'} />
@@ -275,7 +275,7 @@ const TradingEngineSection: React.FC = () => {
       {/* Engine status + controls */}
       <SectionCard title="Engine Controls" icon={<Settings size={18} aria-hidden />} accent="var(--loss)"
         subtitle={`Status: ${cfg.engine_status} · Broker: ${cfg.broker_type}`}>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', marginBottom: 'var(--space-16)' }}>
           <StatusBadge status={cfg.engine_status} />
           <ActionBtn
             label={cfg.kill_switch_active ? 'Kill Switch ACTIVE' : 'Activate Kill Switch'}
@@ -289,7 +289,7 @@ const TradingEngineSection: React.FC = () => {
             : <ActionBtn label="Resume Engine" onClick={() => pauseResume('resume')} variant="success" icon={<Play size={18} aria-hidden />} loading={saving} />
           }
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)' }}>
           <Toggle label="Paper Trading Mode"   checked={cfg.paper_trading_mode}    onChange={v => set('paper_trading_mode', v)} accent="var(--warn)" />
           <Toggle label="Live Trading Enabled" checked={cfg.live_trading_enabled}  onChange={v => set('live_trading_enabled', v)} accent="var(--gain)" />
           <Toggle label="Auto-Trade Enabled"   checked={cfg.auto_trade_enabled}    onChange={v => set('auto_trade_enabled', v)} />
@@ -299,7 +299,7 @@ const TradingEngineSection: React.FC = () => {
       {/* Risk parameters */}
       <SectionCard title="Risk Parameters" icon={<Shield size={18} aria-hidden />} accent="var(--warn)"
         actions={<ActionBtn label={saving ? 'Saving…' : 'Save'} onClick={save} variant="primary" loading={saving} size="sm" />}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-14)' }}>
           <Input label="Max Open Positions"        value={cfg.max_open_positions}           onChange={e => set('max_open_positions', Number(e.target.value))}           type="number" />
           <Input label="Max Risk Per Trade (%)"    value={cfg.max_risk_per_trade}           onChange={e => set('max_risk_per_trade', Number(e.target.value))}           type="number" step="0.1" />
           <Input label="Max Daily Loss (%)"        value={cfg.max_daily_loss_pct}           onChange={e => set('max_daily_loss_pct', Number(e.target.value))}           type="number" step="0.1" />
@@ -309,7 +309,7 @@ const TradingEngineSection: React.FC = () => {
           <Input label="Default Leverage"          value={cfg.default_leverage}             onChange={e => set('default_leverage', Number(e.target.value))}             type="number" />
           <Input label="Signal Confidence Threshold" value={cfg.signal_confidence_threshold} onChange={e => set('signal_confidence_threshold', Number(e.target.value))} type="number" step="0.01" min="0" max="1" />
         </div>
-        <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div style={{ marginTop: 'var(--space-14)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-14)' }}>
           <Select label="Broker Type"
             value={cfg.broker_type}
             onChange={e => set('broker_type', e.target.value)}
@@ -382,31 +382,31 @@ const DecisionEnginePanel: React.FC = () => {
   return (
     <>
       <SectionCard title="Decision Engine Pipeline" icon={<Zap size={18} aria-hidden />} accent="var(--warn)">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>5-phase HOPEFXDecisionEngine — runs on every market tick</div>
           <button onClick={load} disabled={loading} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
             {loading ? '…' : '↻'}
           </button>
         </div>
         {loadErr && <ActionBanner message={loadErr} ok={false} onDismiss={() => setLoadErr('')} />}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
           {phases.map(p => (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            <div key={p.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)', padding: '10px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
               <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--link)', flexShrink: 0 }}>
                 {p.id}
               </div>
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{p.name}</div>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{p.desc}</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{p.desc}</div>
               </div>
             </div>
           ))}
         </div>
         {status && (
-          <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
+          <div style={{ marginTop: 'var(--space-16)', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 'var(--space-8)' }}>
             {Object.entries(status as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
               <div key={key} style={{ background: 'var(--raised)', borderRadius: 6, padding: '8px 12px' }}>
-                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 2 }}>{key.replace(/_/g, ' ')}</div>
+                <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 'var(--space-2)' }}>{key.replace(/_/g, ' ')}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
               </div>
             ))}
@@ -415,22 +415,22 @@ const DecisionEnginePanel: React.FC = () => {
       </SectionCard>
 
       <SectionCard title="Gatekeeper Checks (11)" icon={<Shield size={18} aria-hidden />} accent="var(--gain)">
-        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 12 }}>
+        <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-12)' }}>
           Reference list of the checks the gatekeeper applies — all 11 must pass before any trade is
           executed, and failures are logged to the audit trail. This panel does not report live check
           state; see the engine status above.
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 'var(--space-6)' }}>
           {gatekeeperChecks.map((check, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 6, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', padding: '8px 12px', borderRadius: 6, background: 'var(--surface)', border: '1px solid var(--border)' }}>
               <span style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>•</span>
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{check}</span>
             </div>
           ))}
         </div>
-        <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 6 }}>Decision Outcomes</div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ marginTop: 'var(--space-12)', padding: '10px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-6)' }}>Decision Outcomes</div>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
             {['NO_SIGNAL', 'ML_FILTERED', 'RISK_BLOCKED', 'SIZING_REJECTED', 'EXECUTED', 'EXECUTION_ERROR'].map(o => (
               <span key={o} style={{ fontSize: 'var(--fs-label)', padding: '3px 8px', borderRadius: 4, background: 'var(--raised)', color: 'var(--text-dim)', fontFamily: 'monospace' }}>{o}</span>
             ))}

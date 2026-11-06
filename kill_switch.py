@@ -46,15 +46,62 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
+from redis_url import redis_url_with_password
 
 # FastAPI Request imported at module scope so route annotations resolve correctly
 # under Pydantic v2 (inner-function imports create unresolvable ForwardRefs).
-try:
-    from fastapi import Request as _FastAPIRequest
-except ImportError:
-    _FastAPIRequest = None  # type: ignore[assignment,misc]
+from fastapi import Request as _FastAPIRequest
 
 logger = logging.getLogger(__name__)
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
+def _write_kill_switch_audit(*, actor: str, action: str, detail: str) -> None:
+    """Commit one hash-chained audit row, or raise.
+
+    Unlike the superadmin audit helper this does NOT swallow failures: the
+    caller must refuse the operation when the row is not durable.
+    """
+    import hashlib as _hashlib
+    import json as _json
+
+    from database.connection import SessionLocal
+    from database.models import AuditLogEntry
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    db = SessionLocal()
+    try:
+        last = db.query(AuditLogEntry).order_by(AuditLogEntry.sequence_number.desc()).first()
+        seq = (last.sequence_number + 1) if last else 1
+        prev_hash = last.hash_chain if last else "0" * 64
+        chain_input = f"{prev_hash}:{seq}:{actor}:{action}:{detail}:{now.isoformat()}"
+        new_hash = _hashlib.sha256(chain_input.encode()).hexdigest()
+        db.add(
+            AuditLogEntry(
+                sequence_number=seq,
+                timestamp=now,
+                created_at=now,
+                level="COMPLIANCE",
+                category="KILL_SWITCH",
+                actor=actor,
+                action=action,
+                data_json=_json.dumps({"detail": detail}),
+                hash_chain=new_hash,
+                event_type=action,
+                user_id=actor,
+                detail=detail,
+                ip_address=None,
+            )
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
 
 # --------------------------------------------------------------------------- #
 # Pydantic request models — module-scope so Pydantic v2 can resolve them      #
@@ -176,6 +223,26 @@ class KillSwitch:
             return False
         return await self._broker_cancel_all_async(reason)
 
+    def check_deactivation_token(self, token: str | None) -> None:
+        """Raise PermissionError unless ``token`` authorises deactivation.
+
+        Has no side effects, so the API can refuse a bad token before it writes
+        anything. Constant-time comparison prevents timing attacks.
+        """
+        import hmac as _hmac
+
+        if not self._deactivation_token:
+            raise PermissionError(
+                "Kill switch deactivation is disabled: no HOPEFX_KILL_SWITCH_TOKEN "
+                "is configured.  Set the env var or pass deactivation_token= to "
+                "KillSwitch() to enable authenticated deactivation."
+            )
+        provided = (token or "").encode()
+        expected = self._deactivation_token.encode()
+        if not _hmac.compare_digest(provided, expected):
+            logger.critical("Kill switch deactivation REFUSED — invalid token supplied")
+            raise PermissionError("Kill switch deactivation refused: invalid token.")
+
     def deactivate(self, token: str | None = None) -> None:
         """
         Deactivate the kill switch and allow trading to resume.
@@ -199,21 +266,7 @@ class KillSwitch:
         if not self._active:
             return
 
-        # Authentication check — refuse if no token is configured or token
-        # does not match.  Use constant-time comparison to prevent timing attacks.
-        import hmac as _hmac
-
-        if not self._deactivation_token:
-            raise PermissionError(
-                "Kill switch deactivation is disabled: no HOPEFX_KILL_SWITCH_TOKEN "
-                "is configured.  Set the env var or pass deactivation_token= to "
-                "KillSwitch() to enable authenticated deactivation."
-            )
-        provided = (token or "").encode()
-        expected = self._deactivation_token.encode()
-        if not _hmac.compare_digest(provided, expected):
-            logger.critical("Kill switch deactivation REFUSED — invalid token supplied")
-            raise PermissionError("Kill switch deactivation refused: invalid token.")
+        self.check_deactivation_token(token)
 
         self._active = False
         self._reason = ""
@@ -575,7 +628,7 @@ class KillSwitch:
 
             # socket_connect_timeout prevents indefinite blocking when Redis is down.
             return _redis_lib.from_url(
-                redis_url,
+                redis_url_with_password(redis_url),
                 decode_responses=True,
                 socket_connect_timeout=2,
                 socket_timeout=2,
@@ -959,7 +1012,8 @@ class KillSwitch:
             try:
                 loop = asyncio.get_running_loop()
                 _t = loop.create_task(_redis_bus.publish_breach(payload))
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
                 logger.info("Kill switch breach event scheduled on Redis CH_BREACH")
                 return
             except RuntimeError:
@@ -990,7 +1044,8 @@ class KillSwitch:
                 try:
                     loop = asyncio.get_running_loop()
                     _t = loop.create_task(self._event_bus.publish(event))
-                    _t.add_done_callback(lambda _: None)
+                    _HELD_TASKS.add(_t)
+                    _t.add_done_callback(_HELD_TASKS.discard)
                 except RuntimeError:
                     import inspect as _inspect
 
@@ -1226,7 +1281,8 @@ class KillSwitch:
         try:
             loop = asyncio.get_running_loop()
             _t = loop.create_task(_async_patch(), name="kill_switch_k8s_patch")
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
         except RuntimeError:
             # No running loop — use sync kubernetes client
             try:
@@ -1462,6 +1518,9 @@ def create_kill_switch_router(ks: KillSwitch):
         Requires role >= 'admin' AND the HMAC deactivation token configured
         via HOPEFX_KILL_SWITCH_TOKEN.  Both checks must pass.
         Rate limited to 5 requests per minute per user.
+
+        The audit row is committed BEFORE the switch is cleared. If it cannot
+        be written, the switch stays engaged and the request returns 503.
         """
         user_id = getattr(user, "sub", "unknown")
         _check_rate_limit(user_id)
@@ -1469,6 +1528,32 @@ def create_kill_switch_router(ks: KillSwitch):
         if not ks.is_active():
             logger.info("Kill switch deactivate called but already inactive (user=%s)", user_id)
             return {"status": "already_inactive"}
+
+        ip = request.client.host if request.client else "unknown"
+        # A bad or missing token is refused before anything is written.
+        try:
+            ks.check_deactivation_token(req.token or None)
+        except PermissionError as exc:
+            logger.critical(
+                "AUDIT: Kill switch deactivation REFUSED | user=%s | ip=%s | reason=%s",
+                user_id,
+                ip,
+                exc,
+            )
+            raise HTTPException(status_code=403, detail="Permission denied") from None
+
+        try:
+            _write_kill_switch_audit(
+                actor=str(user_id),
+                action="kill_switch.deactivate_requested",
+                detail=f"ip={ip}",
+            )
+        except Exception as exc:
+            logger.critical("AUDIT: kill switch clear refused, audit not durable | user=%s | %s", user_id, exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Audit trail unavailable; kill switch remains engaged.",
+            ) from None
 
         try:
             ks.deactivate(token=req.token or None)

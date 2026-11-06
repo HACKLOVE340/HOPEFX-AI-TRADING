@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -144,7 +145,8 @@ class ChaosController:
         self._inj.clear(FaultType.PRICE_SPIKE)
 
         rejected_after = self._get_dqe_rejected_count()
-        spike_rejected = rejected_after > rejected_before
+        delta = self._count_delta(rejected_before, rejected_after)
+        spike_rejected = delta is not None and delta > 0
         duration = time.monotonic() - t0
 
         return ScenarioResult(
@@ -153,8 +155,10 @@ class ChaosController:
             duration_s=duration,
             sla_s=_SPIKE_REJECT_SLA + 3.0,
             detail=(
-                f"rejected_delta={rejected_after - rejected_before}"
+                f"rejected_delta={delta}"
                 if spike_rejected
+                else "DQE rejection count unavailable"
+                if delta is None
                 else "DQE did not reject spike — check anomaly threshold"
             ),
         )
@@ -172,7 +176,8 @@ class ChaosController:
         self._inj.clear(FaultType.STALE_FEED)
 
         stale_after = self._get_dqe_stale_count()
-        detected = stale_after > stale_before
+        delta = self._count_delta(stale_before, stale_after)
+        detected = delta is not None and delta > 0
         duration = time.monotonic() - t0
 
         return ScenarioResult(
@@ -180,7 +185,13 @@ class ChaosController:
             passed=detected,
             duration_s=duration,
             sla_s=_STALE_DETECT_SLA,
-            detail=(f"stale_delta={stale_after - stale_before}" if detected else "DQE did not detect stale feed"),
+            detail=(
+                f"stale_delta={delta}"
+                if detected
+                else "DQE stale count unavailable"
+                if delta is None
+                else "DQE did not detect stale feed"
+            ),
         )
 
     async def _scenario_spread_gate(self) -> ScenarioResult:
@@ -196,7 +207,7 @@ class ChaosController:
         spread_bps = self._get_current_spread_bps()
         from execution.smart_router import _MAX_SPREAD_BPS
 
-        gate_would_fire = spread_bps > _MAX_SPREAD_BPS
+        gate_would_fire = spread_bps is not None and spread_bps > _MAX_SPREAD_BPS
 
         self._inj.clear(FaultType.SPREAD_WIDEN)
         duration = time.monotonic() - t0
@@ -208,7 +219,9 @@ class ChaosController:
             sla_s=5.0,
             detail=(
                 f"spread={spread_bps:.1f}bps > max={_MAX_SPREAD_BPS:.1f}bps — gate fires"
-                if gate_would_fire
+                if gate_would_fire and spread_bps is not None
+                else "spread unavailable — gate result is unverified"
+                if spread_bps is None
                 else f"spread={spread_bps:.1f}bps — gate would NOT fire (check ROUTER_MAX_SPREAD_BPS)"
             ),
         )
@@ -226,14 +239,15 @@ class ChaosController:
         self._inj.clear(FaultType.CORRUPT_TICK)
 
         rejected_after = self._get_dqe_rejected_count()
+        delta = self._count_delta(rejected_before, rejected_after)
         duration = time.monotonic() - t0
 
         return ScenarioResult(
             scenario="corrupt_tick_rejection",
-            passed=rejected_after > rejected_before,
+            passed=delta is not None and delta > 0,
             duration_s=duration,
             sla_s=5.0,
-            detail=f"rejected_delta={rejected_after - rejected_before}",
+            detail=f"rejected_delta={delta}" if delta is not None else "DQE rejection count unavailable",
         )
 
     async def _scenario_clock_skew_detection(self) -> ScenarioResult:
@@ -250,11 +264,12 @@ class ChaosController:
         self._inj.clear(FaultType.CLOCK_SKEW)
 
         rejected_after = self._get_dqe_rejected_count()
+        delta = self._count_delta(rejected_before, rejected_after)
         duration = time.monotonic() - t0
 
         # The normalization pipeline rejects ticks with timestamps > 5s in
         # the future. A 120s skew must produce at least one rejection.
-        skew_detected = rejected_after > rejected_before
+        skew_detected = delta is not None and delta > 0
 
         return ScenarioResult(
             scenario="clock_skew_detection",
@@ -262,8 +277,10 @@ class ChaosController:
             duration_s=duration,
             sla_s=10.0,
             detail=(
-                f"future-timestamp rejections delta={rejected_after - rejected_before}"
+                f"future-timestamp rejections delta={delta}"
                 if skew_detected
+                else "DQE rejection count unavailable"
+                if delta is None
                 else "causal guard did not reject skewed ticks — check NormalizationPipeline"
             ),
         )
@@ -297,34 +314,58 @@ class ChaosController:
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
-    def _get_dqe_rejected_count(self) -> int:
+    def _get_dqe_rejected_count(self) -> int | None:
+        if self._orch is None:
+            return None
         try:
             report = self._orch.get_quality_report("XAU_USD")
-            return report.ticks_rejected if report else 0
+            return report.ticks_rejected if report is not None else None
         except Exception:  # nosec B110
-            return 0
+            return None
 
-    def _get_dqe_stale_count(self) -> int:
+    def _get_dqe_stale_count(self) -> int | None:
+        if self._orch is None:
+            return None
         try:
             report = self._orch.get_quality_report("XAU_USD")
-            return report.stale_count if report else 0
+            return report.stale_count if report is not None else None
         except Exception:  # nosec B110
-            return 0
+            return None
 
-    def _get_current_spread_bps(self) -> float:
+    def _get_current_spread_bps(self) -> float | None:
+        if self._orch is None:
+            return None
         try:
             features = self._orch.get_ml_features()
-            spread = features.get("micro_spread", 0.5)
-            mid = self._orch.get_current_gold_price() or 2350.0
-            return spread / mid * 10_000 * 10  # 10x widened
+            spread = features.get("micro_spread") if features is not None else None
+            mid = self._orch.get_current_gold_price()
+            if (
+                isinstance(spread, bool)
+                or not isinstance(spread, int | float)
+                or not math.isfinite(float(spread))
+                or spread < 0
+                or isinstance(mid, bool)
+                or not isinstance(mid, int | float)
+                or not math.isfinite(float(mid))
+                or mid <= 0
+            ):
+                return None
+            return float(spread) / float(mid) * 10_000 * 10  # 10x widened
         except Exception:  # nosec B110
-            return 999.0  # assume wide if unavailable
+            return None
 
     def _get_orchestrator_health(self) -> dict[str, Any]:
+        if self._orch is None:
+            return {"started": False}
         try:
             return self._orch.health()
         except Exception:  # nosec B110
             return {"started": False}
+
+    @staticmethod
+    def _count_delta(before: int | None, after: int | None) -> int | None:
+        """Return an observed count delta, never a fabricated zero."""
+        return after - before if before is not None and after is not None else None
 
     # ── Report ────────────────────────────────────────────────────────────────
 

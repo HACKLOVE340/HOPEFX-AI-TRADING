@@ -21,6 +21,11 @@ This decision changes terminology and ownership descriptions only. Existing
 routes, authentication, authorization, and permissions remain unchanged; no AI
 component receives a new ability to approve, execute, or grant access.
 
+> **Note, 2026-10-18 — partly superseded by D5.** The sentence "AI Assistant is
+> one conversational interface presented through the Hub" no longer describes
+> access. The AI Hub is open to the Super Admin alone, and the AI Assistant is a
+> trader and user surface at `/ai-assistant`. The terminology above stands.
+
 ## D1 — The five capabilities §3 says exist but do not
 
 **Decided: build them. There is no second prototype to merge.**
@@ -63,7 +68,8 @@ and defeats it in practice.
 
 **Decided: the presence is the AI Core page's first tab.** Not a new route.
 
-* `AICore` opens on `Presence` when `VITE_HUB_ENABLED=true`.
+* `AICore` opens on `Presence` for the Super Admin. The `VITE_HUB_ENABLED` flag does not
+  change this, because no page reads it (owner decision 6, `docs/ai/OWNER_DECISIONS_2026-10-25.md`).
 * Its six existing tabs — Workbench, Overview, Model chain, Spend, Calls,
   Governance — are untouched and one click away.
 * With the flag off it opens on Overview, exactly as it always did.
@@ -508,3 +514,119 @@ that something other than the code under test can also satisfy.** I3's pointer
 tests fired an event first; I4's concurrency test never reached the race; I5's
 consent test was satisfied by the next branch; I6's queried a shared DOM. None
 was found by reading.
+
+---
+
+## D5 — The AI Hub is the Super Admin's alone
+
+**Decided by the user on 2026-10-18 and approved as the first milestone.**
+
+Before this decision, `/ai` required only a logged-in session, and the presence
+overlay mounted and polled the AI endpoints for every authenticated user. The
+Hub reads `/api/ai-core/capabilities/app` and `/api/ai-core/telemetry`, which
+were admin-readable. The audit (`docs/audit/MASTER_REPOSITORY_TRUTH_AUDIT_COMPLETE_2026-10-18.md`)
+treats this as a boundary defect, not a presentation choice.
+
+**What changed.**
+
+- Server: `api/ai_core.py` `_hub_operator` requires the exact role `superadmin`,
+  and is applied to `/capabilities/app` and `/telemetry`. Admin and trader get
+  403. The rank dependency alone is not used, because `require_role` is rank-based
+  and an admin outranks the trader.
+- UI: `/ai` is `superAdminOnly`. The presence overlay mounts only for
+  `isSuperAdmin(hubUser.role)`, and its effects are gated, so a summon cannot
+  speak for another role. The AI Core Presence tab and its default are gated the
+  same way. The AI Hub hub item is `superAdminOnly` in `navConfig.ts` and
+  `Sidebar.tsx`.
+- Navigation: `/ai-core` moves to `operations`; the seven trader AI pages move to
+  `analytics`; `/ai-assistant` becomes top-level, because it is a trader surface.
+- Copy: the trader-facing assistant no longer says "AI Hub"; the assistant's
+  system prompt in `brain/llm_agent.py` no longer presents itself as the Hub and
+  tells the model never to direct a user to it. The prompt wording changed, so
+  the assistant's phrasing may shift. That is intended.
+
+**What was decided against.**
+
+- *Two-factor on the Hub endpoints.* Not applied. The owner chose, on 2026-10-18,
+  that 2FA (D5) covers the existing Super Admin routes, and that the AI Hub
+  endpoints stay on their own role gate. This is a recorded choice, not an
+  omission. The Hub's endpoints are tested in `tests/unit/test_ai_hub_is_superadmin_only.py`.
+- *Hiding the route's existence from others.* `SuperAdminGuard` still shows
+  "SUPERADMIN ONLY / Access denied", which discloses that the page exists. Audit
+  §4.4 asks for less disclosure. That is a separate change and stays open.
+- *Redesigning the Hub for traders.* Not in scope. Any trader-facing AI page
+  needs `flow-prototype` approval first.
+
+**Verified by.** `tests/unit/test_ai_hub_is_superadmin_only.py` and
+`frontend/src/test/ai_hub_is_superadmin_only.test.tsx`, both registered in
+`docs/GATE_EVIDENCE.toml`. Each guard was reverted in a scratch copy and the
+tests were confirmed to fail.
+
+## Owner decisions, 2026-10-18
+
+- **Decision 1, approval-store design: approved as built.** The policy engine takes an explicitly injected durable store and fails closed when none is supplied. There is no silent default.
+- **Decision 3, revocation with Redis down: fail closed for every role.** A revoked token is never accepted during a Redis outage. Users are signed out during the outage. This is the chosen policy, not an open question.
+- **Decision 4, AIChart size ratchet: map the literal sizes to spacing tokens.** The 22-entry baseline stays. The gate must pass on the token change, not by raising the baseline.
+- **Decision 5, Super Admin 2FA: owner is enrolled. Scope is the existing Super Admin routes (`api/superadmin/*`, about 170 routes that share `_require_superadmin`); the AI Hub endpoints are excluded.** Status: enforced. `_require_superadmin` in `api/superadmin/_shared.py` is now `require_superadmin_2fa`, which requires the role and the `two_factor_verified` claim. The claim survives token refresh: migration `e2f3a4b5c6d7` adds `user_sessions.two_factor_verified`, login stores it, and refresh copies it forward. Before that migration, refresh silently dropped the claim, so enforcement would have locked the owner out after the first refresh. Sessions created before the migration default to unverified and must log in with TOTP again.
+
+## Owner decisions, 2026-10-19
+
+- **AI Hub scope: the Hub only, as D5 records.** The Super Admin-only rule covers the AI Hub: `/ai` (the Hub page), the presence overlay, and `GET /api/ai-core/capabilities/app` and `GET /api/ai-core/telemetry`. These are refused to every role below Super Admin on the server, and `/ai` is wrapped in `superAdminOnly` in `frontend/src/App.tsx`. `/ai-core`, the AI Operations page and the other AI Core read endpoints remain admin-level operations pages. `test_admin_keeps_the_rest_of_ai_core` in `tests/unit/test_ai_hub_is_superadmin_only.py` pins that. No code changed for this decision. The reading that would have widened it to every AI Core and AI Operations surface was considered and not chosen.
+- **ArgoCD image contract: Helm-native digest.** `k8s/argocd-app.yaml` sets `image.repository=hopefx/ai-trading` and `image.digest=sha256:${HOPEFX_RELEASE_DIGEST}`, which is what `helm/hopefx` renders (`repository@digest`, fail-closed on a missing or malformed digest). `release.yml` fills the placeholder with the digest it pushed and verified. `image.tag` is metadata only and no longer selects the image. The earlier shape (`image.tag` set to the digest) would not have rendered.
+
+
+## D6 — Spatial redesign of the existing Super Admin Hub
+
+**Approved by the user on 2026-10-19; implementation requested on 2026-10-20.**
+
+The user approved the supplied HOPEFX AI Hub art direction and requested an immersive, detailed, interactive experience integrated into the real application. Redesign the existing `/ai` Super Admin Hub in place; do not add `/ai-hub`, replace `/ai-core`, or change the audience/security policy. The implementation is scoped to AIHubScene.tsx (removed 2026-10-23, see `docs/ai/OWNER_DIRECTIVES.md`) and its page-local Three.js renderer, with route-backed accessible controls and the supplied/generated concept artwork. The shared PresenceCore/head remains unchanged; the WebGL layer is lazy-loaded only on `/ai`.
+
+**Preserved boundaries.** D5 still governs: `/ai` and the two Hub GET endpoints require the exact Super Admin role; the Hub GET endpoints are deliberately not TOTP-gated. `/ai-core` remains its separate Admin/Super Admin operations surface. The latest Arena base `9975187` enforces TOTP on the existing `api/superadmin/*` family and carries `two_factor_verified` through refresh; this UI change does not modify authentication, session, API, trading, account, broker or deployment code.
+
+**Reference use.** OrgoAI/BOPS at `62c7f98d8873707cf792ee518e06868d4f622cde` informs abstract workflow behaviors only (workspace grouping, context, global search/summon, visible status, follow/pin and separate inspect/approve/execute states). No BOPS code, assets, screens, branding or copy are reused. The page is navigational/read-only; consequential actions remain in their existing guarded workspaces.
+
+**Scope limitation.** The generated city/citadel artwork is a static image layer. The Three.js layer provides procedural orbital geometry, a distant arch/pillars and a separate stylized chamber; it is not a fully authored navigable 3D city/GLB interior. A deeper physical architecture experience requires a separate visual-asset and scene-authoring decision. See `docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md` for implementation details, evidence and remaining work.
+
+## Owner decisions, 2026-10-20
+
+These decisions widen or reverse earlier entries. Where they conflict, this section wins.
+
+- **One surface, Super Admin only (reverses the admin reading of D5 for AI Core).** AI Core and the AI Hub are one surface. Only the Super Admin may read it. `/ai-core` is wrapped in `superAdminOnly`, and the AI Core read endpoints (`api/ai_core.py`, `_VIEWER_ROLE`) require `superadmin`. Admins receive 403. Tests that pinned the admin split are replaced, not deleted: `tests/unit/test_ai_hub_is_superadmin_only.py`, `tests/unit/test_ai_core_surface.py`, `tests/unit/test_ai_core_defensive_intelligence.py`, and `frontend/src/test/ai_hub_is_superadmin_only.test.tsx`. D5's list of Super Admin only routes is superseded by this entry for AI Core.
+- **`/ai` redirects to `/ai-core` (supersedes D6's separate `/ai` page).** The AI Hub no longer renders its own page at `/ai`. The URL is kept as a redirect so old links land on AI Core.
+- **Presence and headroom (supersedes D2).** The AI Hub's live presence replaces the AI Core headroom card. **Done 2026-10-20, see "Implementation, 2026-10-20" below.** Originally: the headroom card still renders on AI Core's Overview. It is replaced only when the live full-body presence exists, so AI Core is never left without a presence.
+- **Live, not a picture (done in commit prep, 2026-10-20).** The static concept image is no longer rendered behind the Hub. It is removed from the working tree, from the `AIHubScene.tsx` render and CSS, and from the PWA precache file set. It stays in git history and can be restored if the owner asks. The Three.js layer and the overlay remain. The live full-body 3D presence and a moving background are **not done yet**; React Three Fiber is approved but not installed.
+- **Hub colours are theme tokens (done in commit prep, 2026-10-20).** `AIHubScene.css` has no hex literals. Each hex was mapped by role to `index.css` tokens: saturated cyan to `--accent`, other saturated hues to `--link`, and neutrals by lightness to `--text-strong`, `--text`, `--text-dim`, `--text-muted`, `--border` or `--surface`. `AIHubThreeScene.tsx` reads the same tokens at load time through the `P` palette, with `white` as the no-DOM fallback. This is a visible colour change: the Hub accent moves from cyan to gold. The `rgba()` literals in the Hub CSS are not counted by the ratchet and are still present; they are disclosed here, not hidden.
+- **Redirects.** Presence and landmarks open in-Hub panels, not the AI Assistant. Done 2026-10-20: the central Presence now calls `openContext`, as the landmarks already did. Explicit "open" actions inside a panel still navigate, which is a deliberate user choice.
+
+## Implementation, 2026-10-20 (live presence, Bops and REA)
+
+**Live full-body presence.** `frontend/src/hub/LivePresence3D.tsx` draws a jointed, full-body figure with React Three Fiber 9.8.2 (exact pin, React 19 peer range `>=19 <19.4`). It takes its state from `derivePresence` (unchanged) and its joint angles from `frontend/src/hub/presencePose.ts`, a pure function with tests in `hub_presence_pose.test.ts`. Offline holds still and dark. Reduced motion holds the gesture pose and stops the render loop. The figure sits in the presence plane, lazy-loaded, and has a real button beside it that carries the presence's reason for keyboard and screen-reader users.
+
+**Live background.** `AIHubThreeScene` is mounted behind the presence plane. The plane is an isolated stacking context, and the backdrop sits at `z-index: -1`. Both lazy components load only where WebGL exists. Without WebGL the 2D core draws alone and no three.js is fetched.
+
+**Headroom.** The "Your headroom" card is removed from AI Core's Spend tab. The presence now shows the risk headroom it was missing: until 2026-10-20 `PresencePanel` passed `riskHeadroom: null` on every render, so the presence always read "Not measured". The value now comes from `hub/usePresenceRisk.ts`, which uses the same measured constraints as the risk bar (`lib/risk_headroom.ts`, `remainingFraction`: what is left of the nearest rule). It is `null`, shown as "Not measured", when no constraint can be measured, including below the professional plan. It is never shown as full. Tests: `frontend/src/test/presence_risk_headroom.test.tsx`. **Known gap:** the operator's AI budget (`headroom_usd`) still has no reading on the presence, and the presence does not show budget exhaustion. Refused calls are still enforced by the server.
+
+**Bops, adopted.** Bops' approval rule (reading runs at once; sending, creating and paying wait for an OK) is implemented in `frontend/src/hub/actionPolicy.ts` on the server's own tiers (`view`, `propose`, `approve`, `execute`). Unknown tiers are refused. The client only chooses how to present an action. The server remains the authority for role, 2FA and quorum. **Not yet wired** to any presence action, because the presence does not dispatch actions yet.
+
+**REA, not yet adopted in code.** REA's pattern for this surface is that every claim shows its evidence (source, route, timestamp). The presence's `reason` is a sentence, but it does not yet link to its source. This is open.
+
+**Not done.** Navigating the Hub's capabilities from the presence; showing gated AIs with reasons; the approval dialog for gated actions (`gateFor` is implemented; no dialog yet); lip sync and pointing on the 3D figure (the 2D core still has them); a test that renders the real WebGL canvas (jsdom has no WebGL, so the drawing is checked in a browser only). Browser verification of the 3D figure is still to be done.
+
+## Owner direction, 2026-10-20 (after the remote spatial hub)
+
+The owner's answers, recorded on merge of the remote branch (`dd8c5e2`) with this work:
+
+- **Rebuild on top of the remote; keep its history.** The spatial hub commits (`9d2edcb`, `dd8c5e2`) stay. Their static concept image is no longer the art layer.
+- **The AI Hub page is retired.** `/ai` redirects to `/ai-core`. Everything the Hub could do (its destinations, landmarks, workflow routes, command search and inspectors) now lives in AI Core as the **Destinations** tab, next to the **Presence** tab. Nothing is left behind.
+- **Live, not a picture.** the concept WebP in the public folder is deleted and the `aihub-concept-art` image and its CSS are removed. The live Three.js scene and the jointed 3D presence replace them.
+- **AI Core is Super Admin only, including its read endpoints.** An Admin is refused `/api/ai-core/summary`, `/capabilities` and `/chain` (`test_admin_is_refused_the_whole_ai_core`). The earlier admin-visible test, from before this decision, is replaced.
+- **Design direction.** Obsidian surfaces, luxury minimalism, cinematic glass, and real 3D depth only where it carries meaning. Major UI work follows the flow-prototype process before production.
+
+**Known gap, stated plainly:** the Destinations tab and the Presence tab have not been checked in a browser against a running backend. The Chromium check here reaches public pages only, because the superadmin session needs the API.
+
+
+## Owner decision, 2026-10-21 — mobile AI Assistant
+
+**Approved by the user on 2026-10-21; implementation requested.** The approved flow is the read-only mobile assistant prototype at `mobile-app/prototypes/ai-assistant-approval.html`: enter from **More → AI Assistant**, use the existing authenticated `POST /api/chat/stream` NDJSON endpoint, retain per-user quota/session/grounding/fallback behavior, and surface actual model/provider and read-only tool provenance when supplied by the server. The mobile client must show streaming, explicit stop and recovery states, offline/provider failure, and expired-auth states; a manual resend is a new request that may consume quota because the earlier request may have reached the server. It must not persist conversation contents locally or invent live values. Server-side context remains governed by the existing account chat-memory policy.
+
+**Permission boundary.** This decision authorizes implementation of the mobile chat UI and its client transport only. Generic chat remains unable to place, amend, close, or cancel trades; existing trading workflows and their gates remain separate. Phone calls are not part of this flow. Inbound calling is a later, separate provider-selection/consent phase; outbound calling remains separately reviewed. This decision authorizes no telephony spend, external service activation, release, or deployment.

@@ -61,7 +61,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       {/* Left: icon + title + subtitle */}
       <div className="flex items-start gap-3 min-w-0">
         {icon && (
-          <div className="w-10 h-10 rounded-xl bg-[var(--raised)] border border-[var(--link)] flex items-center justify-center text-lg text-[var(--link)] flex-shrink-0 mt-0.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-lg text-blue-400 flex-shrink-0 mt-0.5">
             {typeof icon === 'string'
               ? icon                            /* legacy emoji call sites */
               : React.createElement(icon, { size: 18, strokeWidth: 1.75, 'aria-hidden': true })}
@@ -69,13 +69,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-strong text-lg sm:text-xl font-bold tracking-tight m-0 leading-tight">
+            <h1 className="text-[var(--text-strong)] text-lg sm:text-xl font-bold tracking-tight m-0 leading-tight">
               {title}
             </h1>
             {badge && badge}
           </div>
           {subtitle && (
-            <p className="text-slate-500 text-xs sm:text-sm mt-1 leading-relaxed m-0">
+            <p className="text-[var(--text-muted)] text-xs sm:text-sm mt-1 leading-relaxed m-0">
               {subtitle}
             </p>
           )}
@@ -112,8 +112,8 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
                 <span
                   className={`text-2xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
                     isActive
-                      ? 'bg-[var(--raised)] text-[var(--link)]'
-                      : 'bg-terminal-raised text-slate-500'
+                      ? 'bg-blue-500/25 text-blue-400'
+                      : 'bg-terminal-raised text-[var(--text-muted)]'
                   }`}
                 >
                   {tab.badge}
@@ -123,11 +123,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           );
 
           const sharedStyle: React.CSSProperties = {
-            borderBottom: isActive ? '2px solid var(--info)' : '2px solid transparent',
+            borderBottom: isActive ? '2px solid #3b82f6' : '2px solid transparent',
           };
 
           const sharedClass = `flex min-h-[44px] items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset ${
-            isActive ? 'text-blue-400' : 'text-slate-500 hover:text-slate-300'
+            isActive ? 'text-blue-400' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
           }`;
 
           if (tab.href) {

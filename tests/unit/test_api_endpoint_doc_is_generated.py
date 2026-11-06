@@ -149,6 +149,8 @@ class TestTheAuthColumnDoesNotUnderstate:
             "/api/billing/stripe/config",  # publishable key only
             "/api/payments/webhook",  # HMAC-SHA256 over the raw body
             "/api/webhooks/tradingview",  # HMAC-SHA256, X-TV-Signature
+            "/api/telephony/agentphone/webhook",  # HMAC-SHA256 over raw body, flagged off
+            "/api/v1/telephony/agentphone/webhook",  # same handler, v1 alias
             "/api/backtesting/replay/regimes",  # static list of stress scenarios
             "/api/custom-indicators/builtin",  # standard indicator definitions
             "/api/sentiment/latest",

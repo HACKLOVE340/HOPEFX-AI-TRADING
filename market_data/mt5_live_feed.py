@@ -32,7 +32,7 @@ from dataclasses import dataclass
 logger = logging.getLogger(__name__)
 
 try:
-    import websocket  # type: ignore[import]
+    import websocket
 
     WEBSOCKET_AVAILABLE = True
 except ImportError:
@@ -43,7 +43,7 @@ except ImportError:
     )
 
 try:
-    import sentry_sdk  # type: ignore[import]
+    import sentry_sdk
 
     _SENTRY_AVAILABLE = True
 except ImportError:

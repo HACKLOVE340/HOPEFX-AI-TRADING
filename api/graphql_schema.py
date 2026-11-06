@@ -39,17 +39,20 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-from collections.abc import AsyncGenerator
-from typing import ClassVar
+from collections.abc import AsyncGenerator, Callable
+from typing import Any, Literal
 
 import strawberry
+from fastapi import Request
 from strawberry.dataloader import DataLoader
 from strawberry.fastapi import GraphQLRouter
+from strawberry.http import GraphQLHTTPResponse
 from strawberry.subscriptions import (
     GRAPHQL_TRANSPORT_WS_PROTOCOL,
     GRAPHQL_WS_PROTOCOL,
 )
 from strawberry.types import Info
+from strawberry.types.execution import ExecutionResult
 
 logger = logging.getLogger(__name__)
 
@@ -149,14 +152,14 @@ async def _batch_load_signals(keys: list[tuple[str, int]]) -> list[list]:
             return [[] for _ in keys]
 
         max_limit = max((limit for _, limit in keys), default=10)
-        raw = getattr(signal_engine, "get_recent_signals", lambda n: [])(max_limit) or []
+        raw: list[dict[str, Any]] = getattr(signal_engine, "get_recent_signals", lambda n: [])(max_limit) or []
         all_signals = [
             Signal(
                 signal_id=str(s.get("id", uuid.uuid4())),
                 symbol=s.get("symbol", "XAU/USD"),
                 direction=str(s.get("direction", "neutral")),
                 confidence=float(s.get("confidence", 0.0)),
-                probability=float(s.get("probability", 0.5)),
+                probability=_optional_float(s.get("probability")),
                 high_confidence=bool(s.get("high_confidence", False)),
                 abstain=bool(s.get("abstain", False)),
                 entry_price=float(s.get("entry_price", 0)),
@@ -294,7 +297,10 @@ def _subscription_credential_expired(info: Info, last_checked: float) -> tuple[b
 # ── Custom error formatter ────────────────────────────────────────────────────
 
 
-def _format_error(error, default_formatter):
+def _format_error(
+    error: Any,
+    default_formatter: Callable[[Any], dict[str, Any]],
+) -> dict[str, Any]:
     """
     Structured error formatting: adds error_code to every error.
     Hides internal tracebacks in production (DEBUG != true).
@@ -358,13 +364,23 @@ class Trade:
     duration_minutes: int
 
 
+def _optional_float(value: object) -> float | None:
+    """Return a numeric float, or None when no trustworthy value is present."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
 @strawberry.type
 class Signal:
     signal_id: str
     symbol: str
     direction: str
     confidence: float
-    probability: float
+    probability: float | None  # None = refused, never 0.5
     high_confidence: bool
     abstain: bool
     entry_price: float
@@ -422,11 +438,11 @@ class PerformanceSummary:
 @strawberry.type
 class RiskStatus:
     can_trade: bool
-    daily_pnl: float
-    daily_pnl_pct: float
-    current_drawdown: float
-    margin_used_pct: float
-    total_exposure_pct: float
+    daily_pnl: float | None
+    daily_pnl_pct: float | None
+    current_drawdown: float | None
+    margin_used_pct: float | None
+    total_exposure_pct: float | None
     risk_level: str
     messages: list[str]
     prop_firm_enabled: bool
@@ -490,7 +506,7 @@ class SignalEvent:
     symbol: str
     direction: str
     confidence: float
-    probability: float
+    probability: float | None  # None = refused, never 0.5
     timestamp: str
 
 
@@ -506,7 +522,7 @@ class AccountEvent:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
-def _get_broker_state():
+def _get_broker_state() -> Any | None:
     try:
         from app import app as _app
 
@@ -588,7 +604,7 @@ def _live_account(user_id: str = "") -> AccountInfo:
             if info is None:
                 raise AttributeError("no account info")
 
-            def _get(key, default=0.0):
+            def _get(key: str, default: Any = 0.0) -> Any:
                 if hasattr(info, key):
                     return getattr(info, key) or default
                 if isinstance(info, dict):
@@ -740,7 +756,7 @@ class Query:
 
             pred = get_predictor()
             history = getattr(pred, "signal_history", None) or []
-            results: ClassVar[list[Signal]] = []
+            results: list[Signal] = []
             for sig in history[: min(limit, len(history))]:
                 results.append(
                     Signal(
@@ -748,7 +764,7 @@ class Query:
                         symbol=str(sig.get("symbol", "XAU/USD")),
                         direction=str(sig.get("direction", "neutral")),
                         confidence=float(sig.get("confidence", 0.0)),
-                        probability=float(sig.get("probability", 0.5)),
+                        probability=_optional_float(sig.get("probability")),
                         high_confidence=bool(sig.get("high_confidence", False)),
                         abstain=bool(sig.get("abstain", False)),
                         entry_price=float(sig.get("entry_price", 0.0)),
@@ -846,11 +862,11 @@ class Query:
                         peak = max(peak, cum)
                         max_dd = max(max_dd, peak - cum)
                     # Best symbol by total PnL
-                    sym_pnl: ClassVar[dict] = {}
+                    sym_pnl: dict[str, float] = {}
                     for t in trades:
-                        s = t.get("symbol", "XAU/USD")
-                        sym_pnl[s] = sym_pnl.get(s, 0.0) + float(t.get("pnl", 0))
-                    best_sym = max(sym_pnl, key=sym_pnl.get) if sym_pnl else "XAU/USD"
+                        symbol = str(t.get("symbol", "XAU/USD"))
+                        sym_pnl[symbol] = sym_pnl.get(symbol, 0.0) + float(t.get("pnl", 0))
+                    best_sym = max(sym_pnl, key=lambda symbol: sym_pnl[symbol]) if sym_pnl else "XAU/USD"
                     return PerformanceSummary(
                         total_trades=len(trades),
                         win_rate=round(win_rate, 2),
@@ -894,10 +910,12 @@ class Query:
                             cum += p
                             peak = max(peak, cum)
                             max_dd = max(max_dd, peak - cum)
-                        sym_pnl: dict = {}
-                        for t in db_trades:
-                            sym_pnl[t.symbol] = sym_pnl.get(t.symbol, 0.0) + float(t.realized_pnl or 0)
-                        best_sym = max(sym_pnl, key=sym_pnl.get) if sym_pnl else "XAU/USD"
+                        db_sym_pnl: dict[str, float] = {}
+                        for trade in db_trades:
+                            db_sym_pnl[trade.symbol] = db_sym_pnl.get(trade.symbol, 0.0) + float(
+                                trade.realized_pnl or 0
+                            )
+                        best_sym = max(db_sym_pnl, key=lambda symbol: db_sym_pnl[symbol]) if db_sym_pnl else "XAU/USD"
                         return PerformanceSummary(
                             total_trades=len(db_trades),
                             win_rate=round(win_rate, 2),
@@ -951,29 +969,29 @@ class Query:
                 logger.debug("Suppressed exception: %s", _exc)
             return RiskStatus(
                 can_trade=assessment.can_trade,
-                daily_pnl=assessment.daily_pnl,
-                daily_pnl_pct=assessment.daily_pnl_pct,
-                current_drawdown=assessment.current_drawdown,
-                margin_used_pct=assessment.margin_used_pct,
-                total_exposure_pct=assessment.total_exposure_pct,
-                risk_level=assessment.level.value,
+                daily_pnl=None,
+                daily_pnl_pct=None,
+                current_drawdown=assessment.drawdown,
+                margin_used_pct=None,
+                total_exposure_pct=None,
+                risk_level=assessment.level,
                 messages=assessment.messages,
                 prop_firm_enabled=bool(prop_cfg.get("enabled", False)),
                 prop_firm_name=str(prop_cfg.get("active_firm", "none")),
             )
         except (RuntimeError, ValueError, OSError, AttributeError) as exc:
-            logger.debug("Risk status fetch failed: %s", exc)
+            logger.error("Risk status unavailable; failing closed: %s", exc)
             return RiskStatus(
-                can_trade=True,
-                daily_pnl=0,
-                daily_pnl_pct=0,
-                current_drawdown=0,
-                margin_used_pct=0,
-                total_exposure_pct=0,
-                risk_level="low",
-                messages=[],
+                can_trade=False,
+                daily_pnl=None,
+                daily_pnl_pct=None,
+                current_drawdown=None,
+                margin_used_pct=None,
+                total_exposure_pct=None,
+                risk_level="unknown",
+                messages=["Risk status unavailable; trading must remain blocked."],
                 prop_firm_enabled=False,
-                prop_firm_name="none",
+                prop_firm_name="unknown",
             )
 
 
@@ -1072,8 +1090,12 @@ class Mutation:
                 side=normalised_side,
                 quantity=lots,
                 order_type=order_type,
+                price=None,
+                stop_price=None,
                 stop_loss=stop_loss,
                 take_profit=take_profit,
+                trailing_distance=None,
+                comment=None,
             )
 
             await _validate_order(order, user_id)
@@ -1355,7 +1377,7 @@ class Subscription:
                     symbol=symbol,
                     direction=str(sig.get("direction", "neutral")),
                     confidence=float(sig.get("confidence", 0.0)),
-                    probability=float(sig.get("probability", 0.5)),
+                    probability=_optional_float(sig.get("probability")),
                     timestamp=_utcnow().isoformat(),
                 )
             # No live signal available — skip this tick, do not emit synthetic data
@@ -1405,7 +1427,9 @@ schema = strawberry.Schema(
 # full schema and all field names without authentication — individual resolvers
 # require a JWT but schema introspection does not.  Set APP_ENV=development
 # (the default) to re-enable it locally.
-_graphql_ide = None if os.getenv("APP_ENV", "development").lower() == "production" else "graphiql"
+_graphql_ide: Literal["graphiql"] | None = (
+    None if os.getenv("APP_ENV", "development").lower() == "production" else "graphiql"
+)
 
 
 async def _get_context() -> dict:
@@ -1436,7 +1460,11 @@ class _FormattingGraphQLRouter(GraphQLRouter):
     Overriding ``process_result`` is the hook that exists for this.
     """
 
-    async def process_result(self, request, result):  # type: ignore[override]
+    async def process_result(
+        self,
+        request: Request,
+        result: ExecutionResult,
+    ) -> GraphQLHTTPResponse:
         response = await super().process_result(request, result)
         errors = getattr(result, "errors", None)
         if errors and isinstance(response, dict) and "errors" in response:

@@ -42,9 +42,16 @@ import asyncio
 import logging
 import math
 import os
-from typing import Any
+from typing import Any, Protocol
 
 logger = logging.getLogger(__name__)
+
+
+class _PriceTick(Protocol):
+    """Tick shape required by account price refreshes."""
+
+    symbol: str
+
 
 __all__ = [
     "AccountResolution",
@@ -215,13 +222,13 @@ class AccountRegistry:
             broker.set_price_feed(feed)
         if feed is not None and hasattr(feed, "register_price_callback"):
 
-            def on_tick(tick):
+            def on_tick(tick: _PriceTick) -> None:
                 if self._price_feed is feed:
                     self._on_price_tick(tick)
 
             feed.register_price_callback(on_tick)
 
-    def _on_price_tick(self, tick) -> None:
+    def _on_price_tick(self, tick: _PriceTick) -> None:
         """Refresh only accounts with existing exposure; never create orders to open."""
         symbol = str(tick.symbol).replace("/", "").replace("_", "").upper()
         for broker in list(self._brokers.values()):

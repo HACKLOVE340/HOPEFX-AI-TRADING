@@ -59,12 +59,12 @@ interface TeamPerformance {
 
 /** Fallback for an unrecognised role, named so it is not itself an index
     access (audit #38). Value unchanged — same as `viewer`. */
-const ROLE_COLORS_DEFAULT = { bg: 'rgb(var(--border-strong-rgb) / 0.13)', color: 'var(--text-dim)' };
+const ROLE_COLORS_DEFAULT = { bg: '#64748b22', color: 'var(--text-dim)' };
 
 const ROLE_COLORS: Record<string, { bg: string; color: string }> = {
-  owner:   { bg: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', color: 'var(--warn)' },
-  manager: { bg: 'color-mix(in srgb, var(--accent) 8%, var(--surface))', color: 'var(--accent)' },
-  trader:  { bg: 'color-mix(in srgb, var(--info) 13%, var(--surface))', color: 'var(--link)' },
+  owner:   { bg: '#f59e0b22', color: 'var(--warn)' },
+  manager: { bg: '#8b5cf622', color: 'var(--accent)' },
+  trader:  { bg: '#3b82f622', color: 'var(--link)' },
   viewer:  ROLE_COLORS_DEFAULT,
 };
 
@@ -83,7 +83,7 @@ function RoleBadge({ role }: { role: string }) {
 function StatCard({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px' }}>
-      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
+      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{label}</div>
       <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: color ?? 'var(--text)' }}>{value}</div>
     </div>
   );
@@ -135,8 +135,8 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
   const isOwner = detailData?.owner_id === currentUser?.id;
 
   return (
-    <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+    <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-20)' }}>
         <div>
           <h2 style={{ margin: '0 0 4px', fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)' }}>{detailData?.name}</h2>
           <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{detailData?.description}</p>
@@ -147,13 +147,13 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 20, borderBottom: '1px solid var(--border-strong)', paddingBottom: 0 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-20)', borderBottom: '1px solid var(--border-strong)', paddingBottom: 0 }}>
         {(['members', 'performance'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
             style={{ padding: '8px 16px', background: 'none', border: 'none', cursor: 'pointer',
               fontSize: 'var(--fs-body)', fontWeight: tab === t ? 600 : 400,
               color: tab === t ? 'var(--accent)' : 'var(--text-muted)',
-              borderBottom: tab === t ? '2px solid var(--accent)' : '2px solid transparent',
+              borderBottom: tab === t ? '2px solid #8b5cf6' : '2px solid transparent',
               textTransform: 'capitalize' }}>
             {t}
           </button>
@@ -164,8 +164,8 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
         <div>
           {/* Invite form (owner/manager only) */}
           {isOwner && (
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ marginBottom: 'var(--space-16)' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                 <input aria-label="Email address" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)}
                   placeholder="Email address"
                   style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6,
@@ -178,31 +178,31 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                   <option value="viewer">Viewer</option>
                 </select>
                 <button onClick={() => inviteMut.mutate()} disabled={!inviteEmail.trim() || inviteMut.isPending}
-                  style={{ padding: '8px 14px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
+                  style={{ padding: '8px 14px', background: 'var(--accent)', color: '#fff', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!inviteEmail.trim() || inviteMut.isPending) ? 0.5 : 1 }}>
                   Invite
                 </button>
               </div>
               {inviteMut.isError && (
-                <div style={{ marginTop: 6, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+                <div style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
                   <AlertTriangle size="1em" aria-hidden /> {extractApiError(inviteMut.error, 'Invite failed')}
                 </div>
               )}
               {inviteMut.isSuccess && (
-                <div style={{ marginTop: 6, fontSize: 'var(--fs-body)', color: 'var(--gain)' }}>Invitation sent.</div>
+                <div style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-body)', color: 'var(--gain)' }}>Invitation sent.</div>
               )}
             </div>
           )}
 
           {/* Member list */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
             {members.length === 0 && (
-              <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 20 }}>No members yet</div>
+              <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-20)' }}>No members yet</div>
             )}
             {members.map(m => (
               <div key={m.user_id} style={{
-                display: 'flex', alignItems: 'center', gap: 12,
+                display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
                 background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px',
               }}>
                 <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--surface-hover)',
@@ -220,8 +220,8 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
                 </div>
                 {isOwner && m.role !== 'owner' && (
                   <button onClick={() => removeMut.mutate(m.user_id)}
-                    style={{ padding: '4px 8px', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)',
-                      border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                    style={{ padding: '4px 8px', background: '#ef444422', color: 'var(--loss)',
+                      border: '1px solid #ef444444', borderRadius: 4, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                     Remove
                   </button>
                 )}
@@ -232,10 +232,10 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
       )}
 
       {tab === 'performance' && perf && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 'var(--space-10)' }}>
             <StatCard label="Total P&L" value={`$${fmtPrice(perf.total_pnl)}`}
-              color={(perf.total_pnl ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)'} />
+              color={(perf.total_pnl ?? 0) >= 0 ? '#22c55e' : '#ef4444'} />
             <StatCard label="Win Rate" value={Number.isFinite(perf.win_rate) ? `${(perf.win_rate * 100).toFixed(1)}%` : '—'} />
             <StatCard label="Total Trades" value={(perf.total_trades ?? 0).toString()} />
             <StatCard label="Sharpe" value={fmtRatio(perf.sharpe)} />
@@ -247,7 +247,7 @@ function TeamDetail({ team, onClose }: { team: Team; onClose: () => void }) {
       )}
 
       {tab === 'performance' && !perf && (
-        <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 30 }}>
+        <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-30)' }}>
           No performance data available yet
         </div>
       )}
@@ -302,17 +302,17 @@ const TeamsPage: React.FC = () => {
     <PageShell
       width="wide" title="Teams"
       subtitle="Collaborative trading with shared strategies and P&L — enterprise tier"
-      actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      actions={<><div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.12)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
           <button onClick={() => navigate('/copy-trading')}
-            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             <Repeat size="1em" aria-hidden /> Copy Trading
           </button>
           <button onClick={() => setShowCreate(s => !s)}
-            style={{ padding: '9px 18px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
+            style={{ padding: '9px 18px', background: 'var(--link)', color: '#fff', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
             + New Team
           </button>
@@ -323,10 +323,10 @@ const TeamsPage: React.FC = () => {
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: 'var(--raised)', border: '1px solid color-mix(in srgb, var(--info) 27%, transparent)', borderRadius: 12,
-          padding: 20, marginBottom: 20 }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid #06b6d444', borderRadius: 12,
+          padding: 'var(--space-20)', marginBottom: 'var(--space-20)' }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>Create Team</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
             <input aria-label="Team name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Team name"
               style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6,
                 padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
@@ -334,9 +334,9 @@ const TeamsPage: React.FC = () => {
               style={{ background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6,
                 padding: '8px 10px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={!newName.trim() || createMut.isPending}
-              style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: (!newName.trim() || createMut.isPending) ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create'}
@@ -355,35 +355,30 @@ const TeamsPage: React.FC = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: selected ? '280px 1fr' : '1fr', gap: 'var(--space-20)' }}>
         {/* Team list */}
         <div>
-          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 20, textAlign: 'center' }}>Loading…</div>}
+          {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 'var(--space-20)', textAlign: 'center' }}>Loading…</div>}
           {!isLoading && teams.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
-              padding: 40, textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 12 }}><Users size="1em" aria-hidden /></div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 8 }}>No teams yet</div>
+              padding: 'var(--space-40)', textAlign: 'center' }}>
+              <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><Users size="1em" aria-hidden /></div>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No teams yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Create a team to collaborate with other traders</div>
             </div>
           )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
             {teams.map(t => (
               <div key={t.team_id} onClick={() => setSelected(t)}
                 style={{
-                  background: selected?.team_id === t.team_id ? 'color-mix(in srgb, var(--accent) 12%, var(--surface))' : 'var(--raised)',
+                  background: selected?.team_id === t.team_id ? '#0c2340' : 'var(--raised)',
                   border: `1px solid ${selected?.team_id === t.team_id ? 'var(--link)' : 'var(--border-strong)'}`,
                   borderRadius: 10, padding: '14px 16px', cursor: 'pointer',
                 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{t.name}</span>
-                  {/* status chip: the ink and its fill are the same role, so the fill is
-                      pinned to a surface (F-111) — a veil of the ink's own colour lets the
-                      page ground lighten it, and 0.13 measured under AA on --bg */}
                   <span style={{ fontSize: 'var(--fs-label)', color: t.status === 'active' ? 'var(--gain)' : 'var(--loss)',
-                    background: t.status === 'active'
-                      ? 'color-mix(in srgb, var(--gain) 13%, var(--surface))'
-                      : 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
+                    background: t.status === 'active' ? '#22c55e22' : '#ef444422',
                     padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                     {t.status}
                   </span>
@@ -398,7 +393,7 @@ const TeamsPage: React.FC = () => {
 
         {/* Team detail */}
         {selected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
             <TeamDetail
               team={selected}
               onClose={() => setSelected(null)}
@@ -410,16 +405,16 @@ const TeamsPage: React.FC = () => {
             <div style={{
               border: '1px solid var(--loss)', borderRadius: 10, padding: '14px 16px',
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              gap: 12, flexWrap: 'wrap',
+              gap: 'var(--space-12)', flexWrap: 'wrap',
             }}>
               <div>
                 <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>Delete this team</div>
-                <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 2 }}>
+                <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 'var(--space-2)' }}>
                   Removes {selected.name} and every membership in it. Trades and journals are not affected.
                 </div>
               </div>
               {confirmDelete === selected.team_id ? (
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                   <button type="button" onClick={() => setConfirmDelete(null)}
                     style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
                     Cancel

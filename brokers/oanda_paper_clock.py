@@ -183,27 +183,26 @@ class OandaPaperClock:
 
             # A stamp with no connection marker (seed file, hand edit) is not
             # evidence of a running clock. Discard it, so the clock restarts on
-            # this real connection. Conservative: the live gate cannot open early
-            # — which is why the discarded stamp's start time goes with it. Keeping
-            # it would count days no connection ever qualified for, and
-            # `live_gate_opens` is that timestamp plus the target: an unverified
-            # seed stamp would have opened the live gate on the day it was written.
+            # this real connection. Conservative: the live gate cannot open early.
             if not existing.get("requires_real_account", False) and not existing.get("verified_by_connection", False):
                 logger.warning(
                     "OandaPaperClock: ignoring unverified stamp at %s; clock restarts on this connection",
                     self._stamp_path,
                 )
+                # The discarded stamp's start time must not survive: the clock
+                # restarts now, on this connection.
                 existing = {}
                 started_utc_str = None
                 started_dt = datetime.now(UTC)
 
             # If a real account is already stamped, preserve the clock.
             if existing and not existing.get("requires_real_account", False):
+                # Name the account the existing stamp belongs to, masked the same
+                # way every other log line in this module masks it.
+                stored_account = self._masked_account_id(str(existing.get("account_id") or "?"))
                 logger.debug(
-                    "OandaPaperClock: already running (account=%s…), not overwriting",
-                    # The stamp stores the account masked, and this line reads the
-                    # stamp: it must not print more than the stamp itself holds.
-                    str(existing.get("account_id", ""))[:8],
+                    "OandaPaperClock: already running (account=%s), not overwriting",
+                    stored_account,
                 )
                 return False
 
@@ -302,23 +301,13 @@ class OandaPaperClock:
             logger.debug("OandaPaperClock: Prometheus update failed: %s", exc)
 
         # ── Structured log ────────────────────────────────────────────────────
-        # `sharpe_se` is None until two trades exist (`_sharpe_se` returns None
-        # rather than inf, because this snapshot is served over HTTP — see
-        # ml/train_advanced.py). Formatting it with `%.3f` raised
-        # `TypeError: must be real number, not NoneType` from inside
-        # `logger.info`, which took the whole call down: **the first closed trade
-        # on any fresh tracker crashed the fill-recording path**. A missing
-        # measurement is printed as missing, never as a number and never as a
-        # crash. `sharpe` and `pct_to_gate` are always reals in the snapshot.
-        _se = status.get("sharpe_se")
-        _se_txt = f"{_se:.3f}" if isinstance(_se, (int, float)) and not isinstance(_se, bool) else "unmeasured"
         logger.info(
-            "OandaPaperClock fill: symbol=%s return=%.4f n=%d sharpe=%.3f se=%s gate=%s pct=%.1f%%",
+            "OandaPaperClock fill: symbol=%s return=%.4f n=%d sharpe=%.3f se=%.3f gate=%s pct=%.1f%%",
             symbol,
             trade_return,
             status["n_trades"],
             status["sharpe"],
-            _se_txt,
+            status["sharpe_se"],
             status["gate_passed"],
             status["pct_to_gate"],
         )

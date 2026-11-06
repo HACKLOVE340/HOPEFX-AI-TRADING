@@ -20,13 +20,14 @@ import os
 import sys
 import uuid
 import re
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from core.request_correlation import request_id
 
 logger = logging.getLogger(__name__)
@@ -188,10 +189,10 @@ class BearerNormalizationMiddleware:
     without each endpoint having to know about the fallback header.
     """
 
-    def __init__(self, app):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in ("http", "websocket"):
             headers = list(scope.get("headers") or [])
             xat = None
@@ -348,7 +349,11 @@ def setup_security_headers(app: FastAPI) -> None:
     class _SecurityHeaders(BaseHTTPMiddleware):
         _headers: ClassVar[dict[str, str]] = _static_headers
 
-        async def dispatch(self, request: _Req, call_next):
+        async def dispatch(
+            self,
+            request: _Req,
+            call_next: RequestResponseEndpoint,
+        ) -> Response:
             # Generate or propagate a request ID for distributed tracing
             supplied = request.headers.get("X-Request-ID", "")
             req_id = supplied if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", supplied) else str(uuid.uuid4())
@@ -446,10 +451,10 @@ class BodySizeLimitMiddleware:
     the metering without ever taking the body away from the route.
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
@@ -473,7 +478,7 @@ class BodySizeLimitMiddleware:
         received = 0
         too_large = False
 
-        async def metered_receive() -> dict:
+        async def metered_receive() -> Message:
             nonlocal received, too_large
             message = await receive()
             if message.get("type") == "http.request":
@@ -488,7 +493,7 @@ class BodySizeLimitMiddleware:
         route_response_started = False
         replaced_with_413 = False
 
-        async def guarded_send(message) -> None:
+        async def guarded_send(message: Message) -> None:
             nonlocal route_response_started, replaced_with_413
             if replaced_with_413:
                 # Already answered 413; drop whatever the route still emits.
@@ -506,7 +511,7 @@ class BodySizeLimitMiddleware:
         await self.app(scope, metered_receive, guarded_send)
 
 
-async def _send_json(send, status: int, payload: dict) -> None:
+async def _send_json(send: Send, status: int, payload: dict[str, Any]) -> None:
     body = _json.dumps(payload).encode()
     await send(
         {
@@ -521,7 +526,7 @@ async def _send_json(send, status: int, payload: dict) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-async def _send_413(send) -> None:
+async def _send_413(send: Send) -> None:
     await _send_json(send, 413, {"detail": f"Request body exceeds {_MAX_BODY_BYTES} bytes"})
 
 
@@ -617,6 +622,29 @@ def _is_static_asset(path: str) -> bool:
     return lowered.endswith(_RL_EXEMPT_SUFFIXES)
 
 
+def _record_rate_limit_attack(request: Request) -> None:
+    """Feed a rate-limit rejection into the security attack feed (A15).
+
+    Recorded only on the rejection path, which already returns a 429, so
+    successful requests pay nothing. The append is an in-process deque write;
+    a recorder failure must never change the response the caller receives.
+    """
+    try:
+        from security.monitor import record_attack
+
+        client = request.client
+        record_attack(
+            {
+                "event_type": "rate_limited",
+                "ip": client.host if client else None,
+                "method": request.method,
+                "path": request.url.path,
+            }
+        )
+    except Exception as exc:  # pragma: no cover - defensive, see docstring
+        logger.debug("Attack feed record failed: %s", exc)
+
+
 class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     """Apply GLOBAL_DEFAULT_RATE to every request not covered by a tighter limit.
 
@@ -635,7 +663,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     outage than one that briefly stops counting, and the exemption is logged.
     """
 
-    def __init__(self, app, rate: str | None = None) -> None:
+    def __init__(self, app: ASGIApp, rate: str | None = None) -> None:
         super().__init__(app)
         from rate_limiting_configuration import GLOBAL_DEFAULT_RATE
 
@@ -662,7 +690,11 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
         # TRUSTED_PROXY_IPS — otherwise any client could forge its own key).
         return "default:ip:" + get_client_ip(request)
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         path = request.url.path
         if request.method == "OPTIONS" or path.startswith(_RL_EXEMPT_PREFIXES) or _is_static_asset(path):
             return await call_next(request)
@@ -677,6 +709,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
 
         if not allowed:
             logger.info("Default rate limit exceeded: %s %s", request.method, path)
+            _record_rate_limit_attack(request)
             return JSONResponse(
                 status_code=429,
                 content={"detail": f"Rate limit exceeded ({self._rate_str})"},
@@ -775,7 +808,11 @@ class CSRFMiddleware(BaseHTTPMiddleware):
     _LOOPBACK_ADDRS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
     _INTERNAL_HEADER = "X-Internal-Health-Check"
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         if not _csrf_enabled():
             return await call_next(request)
 
@@ -931,7 +968,7 @@ def _with_v1_aliases(prefixes: tuple[str, ...]) -> tuple[str, ...]:
 _STARTUP_GATE_ALLOW_EFFECTIVE: tuple[str, ...] = _with_v1_aliases(_STARTUP_GATE_ALWAYS_ALLOW)
 
 
-def _server_claims_path(app, path: str) -> bool:
+def _server_claims_path(app: Any, path: str) -> bool:
     """True when a server route owns *path* — so the startup gate should hold it.
 
     False means no registered route is under this path, i.e. it is a SPA
@@ -961,7 +998,11 @@ class StartupGateMiddleware(BaseHTTPMiddleware):
     don't run the full startup sequence).
     """
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         if os.getenv("STARTUP_GATE", "true").lower() in ("false", "0", "no"):
             return await call_next(request)
 
@@ -1048,7 +1089,11 @@ class SubscriptionPaywallMiddleware(BaseHTTPMiddleware):
     still log in and turn it off.
     """
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         if os.getenv("HOPEFX_PAYWALL_ENABLED", "false").lower() not in ("true", "1", "yes"):
             return await call_next(request)
 

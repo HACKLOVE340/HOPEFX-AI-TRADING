@@ -45,7 +45,7 @@ const FALLBACKS: Record<string, string> = {
  * 1. THEME. The cache used to be keyed on the token name alone, so the first
  *    call of a session fixed that token for every later call — even if the
  *    theme attribute changed afterwards. `/tca` served the DARK `--text-muted`
- *    (#8d9399, 3.10:1 on white) while the light palette was painted, because a
+ *    (3.10:1 on white) while the light palette was painted, because a
  *    read had happened before (or across) the switch and nothing re-read it.
  *    `invalidateTokenColorCache()` exists and `ThemeContext` calls it, but a
  *    cache whose correctness depends on every writer remembering to invalidate
@@ -55,7 +55,7 @@ const FALLBACKS: Record<string, string> = {
  * 2. SCOPE. A page can repaint the same token names — `[data-surface="ai"]`
  *    declares its own --surface/--gain/--text and is dark in BOTH themes. A
  *    value read from `:root` on that page is the other palette's answer: the AI
- *    ground is #101318 while root's light --gain is #147745 (2.3:1 on it).
+ *    ground differs from root's light --gain (2.3:1 on it).
  *    So ask the nearest declaring element: the caller's own element when it
  *    passes one, else the page's instrument surface, else the root.
  *

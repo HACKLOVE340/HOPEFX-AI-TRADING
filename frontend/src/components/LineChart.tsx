@@ -155,7 +155,7 @@ export const LineChart: React.FC<LineChartProps> = ({
       {legend && series.length > 1 && (
         <div style={legendStyle}>
           {series.map((s, i) => (
-            <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-label)'}}>
+            <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-label)'}}>
               <span style={{
                 background: s.color ?? defaultColors()[i % defaultColors().length],
                 borderRadius: 2,
@@ -177,7 +177,7 @@ const legendStyle: React.CSSProperties = {
   color: 'var(--text-dim)',
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 12,
+  gap: 'var(--space-12)',
   left: 8,
   position: 'absolute',
 };

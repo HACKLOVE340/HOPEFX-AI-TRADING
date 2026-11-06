@@ -72,7 +72,7 @@ class TestLSTMSignalLayer:
         df = _ohlcv()
         result = layer._neutral(df, reason="test_reason", t0=time.perf_counter())
         assert result["direction"] == "neutral"
-        assert result["probability"] == 0.5
+        assert result["probability"] is None  # refused: absent, never 0.5
         assert result["confidence"] == 0.0
         assert result["abstain"] is True
         assert result["reason"] == "test_reason"

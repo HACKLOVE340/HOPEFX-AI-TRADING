@@ -663,7 +663,7 @@ def _broadcast_binop(
     return _apply_binop(op, left, right)
 
 
-def _interp_node(node: _ast.expr, name_map: dict) -> list | float:  # type: ignore[name-defined]
+def _interp_node(node: _ast.expr, name_map: dict) -> list | float:
     """Recursively evaluate a validated AST node against *name_map*."""
     if isinstance(node, _ast.Constant):
         return node.value

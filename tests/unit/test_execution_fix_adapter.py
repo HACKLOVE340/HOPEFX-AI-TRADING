@@ -222,6 +222,22 @@ def _make_fake_fix() -> tuple[types.SimpleNamespace, types.SimpleNamespace, list
     return fix, fix44, sent
 
 
+@pytest.fixture(autouse=True)
+def _backend_globals_match_the_ci_environment(monkeypatch: pytest.MonkeyPatch):
+    """Pin the module's backend globals to the CI state: no quickfix, no pyfixmsg.
+
+    These tests describe the no-library environment that CI runs in. Whether
+    quickfix is installed locally (runtime lock pins quickfix==1.15.1) must not
+    change their outcome. Tests that need a backend opt in through `fake_fix`
+    or their own monkeypatching.
+    """
+    monkeypatch.setattr(fa, "_FIX_BACKEND", "none")
+    monkeypatch.setattr(fa, "fix", None)
+    monkeypatch.setattr(fa, "fix44", None)
+    monkeypatch.setattr(fa, "pyfixmsg", None, raising=False)
+    monkeypatch.setattr(fa, "FixMessage", None, raising=False)
+
+
 @pytest.fixture
 def fake_fix(monkeypatch: pytest.MonkeyPatch):
     """Install the FIX 4.4 stand-in over the module's backend globals."""
@@ -394,7 +410,7 @@ class TestReadingAFieldOffAMessage:
         assert "fix.fromAdmin: Logout Text" in caplog.text
 
     def test_an_unreadable_value_is_empty_rather_than_an_exception(self, fake_fix) -> None:
-        class _Exploding(fake_fix.fix.Text):  # type: ignore[misc,valid-type]
+        class _Exploding(fake_fix.fix.Text):
             def getString(self) -> str:
                 raise ValueError("corrupt field")
 
@@ -864,7 +880,7 @@ class TestStartingAndStopping:
         """Paper trading and CI have no broker credentials and must still run."""
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         try:
             adapter.start()
             assert adapter._running is True
@@ -874,7 +890,7 @@ class TestStartingAndStopping:
     def test_simulation_mode_says_so(self, clean_env, monkeypatch, caplog) -> None:
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         with caplog.at_level(logging.WARNING, logger="execution.fix_adapter"):
             try:
                 adapter.start()
@@ -886,7 +902,7 @@ class TestStartingAndStopping:
         """A non-daemon heartbeat keeps the process alive after shutdown."""
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         try:
             adapter.start()
             assert adapter._hb_thread is not None
@@ -899,7 +915,7 @@ class TestStartingAndStopping:
         reason the loop uses `Event.wait` and not `time.sleep`."""
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 30  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 30
         adapter.start()
         thread = adapter._hb_thread
         assert thread is not None
@@ -912,7 +928,7 @@ class TestStartingAndStopping:
         an order being refused. A heartbeat that always printed CLOSED would be
         a status line that cannot report the one status worth reporting."""
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         adapter.circuit_breaker.record_latency(500.0)
         adapter._running = True
         thread = threading.Thread(target=adapter._heartbeat_loop, daemon=True)
@@ -935,7 +951,7 @@ class TestStartingAndStopping:
     def test_stop_is_idempotent(self, clean_env, monkeypatch) -> None:
         monkeypatch.setenv("APP_ENV", "development")
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         adapter.start()
         adapter.stop()
         adapter.stop()
@@ -2061,7 +2077,7 @@ class TestStartPicksTheBackendItWasBuiltFor:
 
     def _adapter(self) -> FIXAdapter:
         adapter = FIXAdapter()
-        adapter.HEARTBEAT_INTERVAL = 0.01  # type: ignore[misc]
+        adapter.HEARTBEAT_INTERVAL = 0.01
         return adapter
 
     def test_the_quickfix_backend_brings_up_a_quickfix_session(self, monkeypatch) -> None:

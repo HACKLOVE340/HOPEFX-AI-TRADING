@@ -116,7 +116,7 @@ const ReportingSection: React.FC = () => {
 
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Total Reports" value={reports.length} icon={<BarChart3 size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Completed" value={completed} icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Generating" value={generating} icon={<Hourglass size={18} aria-hidden />} accent={generating > 0 ? 'var(--warn)' : 'var(--text-dim)'} />
@@ -126,7 +126,7 @@ const ReportingSection: React.FC = () => {
       {/* Generate */}
       <SectionCard title="Generate Report" icon={<TrendingUp size={18} aria-hidden />} accent='var(--focus)'
         subtitle="Trigger on-demand report generation">
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 180 }}>
             <Select
               label="Report type"
@@ -164,7 +164,7 @@ const ReportingSection: React.FC = () => {
           <ActionBtn label="Refresh" onClick={load} accent="var(--text-muted)" size="sm" />
         }>
         {reports.length === 0 ? (
-          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' }}>
             No reports generated yet. Use the form above to generate your first report.
           </div>
         ) : (
@@ -181,7 +181,7 @@ const ReportingSection: React.FC = () => {
                 <tr key={r.report_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                   <td style={{ padding: '10px 16px' }}>
                     <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--text-strong)' }}>{r.report_id}</div>
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{r.period}</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{r.period}</div>
                   </td>
                   <td style={{ padding: '10px 16px' }}>
                     <span style={{
@@ -199,7 +199,7 @@ const ReportingSection: React.FC = () => {
                     {r.size_kb ? `${r.size_kb.toFixed(1)} KB` : '—'}
                   </td>
                   <td style={{ padding: '10px 16px' }}>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                       {r.status === 'completed' && (
                         <ActionBtn
                           label="Download"

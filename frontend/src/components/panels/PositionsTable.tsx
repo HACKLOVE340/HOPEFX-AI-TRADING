@@ -42,13 +42,13 @@ function ConfirmDialog({
     <div role="group" aria-label="Confirm closing displayed positions"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } }}
       className="mx-4 mt-3 px-s4 py-2.5 rounded bg-[var(--raised)] border border-[var(--loss)] flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-      <span className="text-[12px] text-slate-300">{message}</span>
+      <span className="text-[12px] text-[var(--text-dim)]">{message}</span>
       <div className="flex gap-2 shrink-0">
         <button
           ref={cancel}
           type="button"
           onClick={onCancel}
-          className="min-h-touch px-2.5 py-1 rounded text-[11px] font-semibold border border-[var(--border-strong)] text-slate-400 hover:text-slate-200 transition-colors"
+          className="min-h-touch px-2.5 py-1 rounded text-[11px] font-semibold border border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-strong)] transition-colors"
         >
           Cancel
         </button>
@@ -90,7 +90,7 @@ function SideBadge({ side }: { side: 'long' | 'short' | null }) {
     // Not reported by the API. Defaulting to Short would state the opposite of
     // the truth half the time (audit #37).
     return (
-      <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-500/10 text-slate-400">
+      <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[var(--raised)] text-[var(--text-dim)]">
         —
       </span>
     );
@@ -138,7 +138,7 @@ function CloseBtn({
         'disabled:opacity-40 disabled:cursor-not-allowed',
         danger
           ? 'border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]'
-          : 'border-[var(--border-strong)] text-slate-400 hover:text-slate-200 hover:border-[var(--text-muted)]',
+          : 'border-[var(--border-strong)] text-[var(--text-dim)] hover:text-[var(--text-strong)] hover:border-[var(--text-muted)]',
       )}
     >
       {loading ? 'Closing…' : label}
@@ -467,25 +467,25 @@ function PositionRow({
 
   return (
     <tr className="border-b border-[var(--border)] hover:bg-[var(--surface-hover)] transition-colors motion-reduce:transition-none">
-      <td className="px-3 py-2.5 font-semibold text-slate-200 whitespace-nowrap">
+      <td className="px-3 py-2.5 font-semibold text-[var(--text-strong)] whitespace-nowrap">
         {pos.symbol}
       </td>
       <td className="px-3 py-2.5">
         <SideBadge side={positionSide(pos)} />
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">
+      <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-dim)]">
         {finiteNumber(pos.size) ?? '—'}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">
+      <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-dim)]">
         {fmtPrice(pos.entry_price)}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-200 font-medium">
+      <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-strong)] font-medium">
         {fmtPrice(pos.current_price)}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
+      <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">
         {finiteNumber(pos.stop_loss) !== null && Number(pos.stop_loss) > 0 ? fmtPrice(pos.stop_loss) : '—'}
       </td>
-      <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">
+      <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">
         {finiteNumber(pos.take_profit) !== null && Number(pos.take_profit) > 0 ? fmtPrice(pos.take_profit) : '—'}
       </td>
       <td className="px-3 py-2.5">
@@ -494,7 +494,7 @@ function PositionRow({
           {pnlPct === null ? (
             // Direction not reported: the percentage cannot be signed, and a
             // guessed sign is worse than no number (F5-02).
-            <span className="text-[10px] tabular-nums text-slate-500" title="Direction not reported">
+            <span className="text-[10px] tabular-nums text-[var(--text-muted)]" title="Direction not reported">
               —
             </span>
           ) : (
@@ -507,7 +507,7 @@ function PositionRow({
           )}
         </div>
       </td>
-      <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
+      <td className="px-3 py-2.5 text-[var(--text-muted)] whitespace-nowrap">
         {fmtDateTime(pos.opened_at)}
       </td>
       <td className="px-3 py-2.5">
@@ -515,7 +515,7 @@ function PositionRow({
           <a
             href={`/positions/${encodeURIComponent(pos.id)}`}
             aria-label={`Inspect position ${pos.symbol} ${pos.id}`}
-            className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-s2 py-s1 text-label font-semibold text-slate-300 hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-s2 py-s1 text-label font-semibold text-[var(--link)] hover:border-[var(--focus)] hover:text-[var(--focus)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
           >
             Inspect
           </a>

@@ -186,9 +186,9 @@ def test_the_refusal_comes_from_the_repair(clock):
 def _compare_with(v: ShadowDataValidator, emit):
     """Run one comparison with `_emit` replaced by `emit`."""
     original = v._emit
-    v._emit = emit
+    v.__dict__["_emit"] = emit
     try:
         v.on_production_tick(_tick(2000.0))
         v.on_shadow_tick(_tick(2100.0))
     finally:
-        v._emit = original
+        v.__dict__["_emit"] = original

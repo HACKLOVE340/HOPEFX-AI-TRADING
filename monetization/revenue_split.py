@@ -46,24 +46,19 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 from decimal import ROUND_HALF_UP, Decimal
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 logger = logging.getLogger(__name__)
 
 # ── optional Stripe ───────────────────────────────────────────────────────────
 try:
-    import stripe as _stripe  # type: ignore
+    import stripe as _stripe
 
     _STRIPE_AVAILABLE = True
 except ImportError:
@@ -226,7 +221,7 @@ class RevenueSplitEngine:
         #: Where the refund policy is read from. None means "use the process
         #: default store"; tests inject a stand-in. Never cached — see
         #: resolve_refund_policy for why.
-        self.config_store = None
+        self.config_store: Any | None = None
         # `record_sale` credits pending_usd while `process_weekly_payouts`
         # reads it, transfers, and writes it back. There was no lock anywhere
         # in this module, so the read-modify-write raced and the payout also
@@ -733,7 +728,7 @@ class RevenueSplitEngine:
     def _execute_stripe_transfer(self, payout: PayoutRecord, bal: CreatorBalance) -> PayoutRecord:
         """Execute a Stripe Connect transfer to the creator's account."""
         try:
-            transfer = _stripe.Transfer.create(  # type: ignore[union-attr]
+            transfer = _stripe.Transfer.create(
                 amount=to_cents(payout.amount_usd),
                 currency="usd",
                 destination=bal.stripe_account_id,

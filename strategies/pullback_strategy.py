@@ -140,7 +140,7 @@ class PullbackStrategy(BaseStrategy):
         self.tp_atr_mult = tp_atr_mult
         self.vol_confirm_mult = vol_confirm_mult
         self.vwap_filter = vwap_filter
-        self._bar_buffer: list = []
+        self._bar_buffer: list[dict[str, Any]] = []
 
         logger.info(
             "PullbackStrategy '%s' initialised: symbol=%s ema=%d/%d adx_min=%.0f "
@@ -236,9 +236,10 @@ class PullbackStrategy(BaseStrategy):
             "size": 0,  # sized by RiskManager.filter_signals()
         }
 
-    def analyze(self, data: pd.DataFrame) -> dict[str, Any]:  # type: ignore[override]
-        """Alias for generate_signal — satisfies BaseStrategy ABC."""
-        return self.generate_signal(data)
+    def analyze(self, data: dict[str, Any] | pd.DataFrame) -> dict[str, Any]:
+        """Normalize BaseStrategy input and delegate to the signal generator."""
+        frame = pd.DataFrame(data) if isinstance(data, dict) else data
+        return self.generate_signal(frame)
 
     def on_bar(self, bar: dict[str, Any]) -> Signal | None:
         """
@@ -382,7 +383,7 @@ class PullbackStrategy(BaseStrategy):
             logger.debug("PullbackStrategy._compute_indicators failed: %s", exc)
             return None
 
-    def _evaluate_conditions(self, ind: dict[str, Any]) -> tuple:
+    def _evaluate_conditions(self, ind: dict[str, Any]) -> tuple[str, float, str]:
         """
         Evaluate entry conditions and return (signal_type, confidence, reason).
 

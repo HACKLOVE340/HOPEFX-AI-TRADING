@@ -252,6 +252,7 @@ class TestTheStopGoesOnTheRightSideOfThePrice:
         from api.ws_live import _compute_atr_sl_tp
 
         sl, tp = _compute_atr_sl_tp("XAU/USD", 2000.0, direction)
+        assert sl is not None and tp is not None
         assert sl < 2000.0 < tp, f"{direction!r} produced short levels for a long"
 
     def test_the_target_is_further_away_than_the_stop(self):
@@ -531,7 +532,7 @@ class _Endpoint(_WS):
             k, _, v = query.partition("=")
             self.query_params = {k: v}
         self.url = SimpleNamespace(query=query)
-        self.scope = {"subprotocols": []}
+        self.scope: dict[str, list[str]] = {"subprotocols": []}
 
     async def accept(self, subprotocol=None):
         return None

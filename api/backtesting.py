@@ -273,7 +273,7 @@ def _sanitize_symbol(symbol: str) -> str:
     return symbol
 
 
-def _safe_csv_path(data_dir: pathlib.Path, stem: str) -> pathlib.Path | None:  # type: ignore[name-defined]
+def _safe_csv_path(data_dir: pathlib.Path, stem: str) -> pathlib.Path | None:
     """Return the resolved CSV path only if it stays inside *data_dir*.
 
     Path traversal prevention — two independent guards:

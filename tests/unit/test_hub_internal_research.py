@@ -24,7 +24,9 @@ def test_fresh_result_uses_selected_loader_as_provenance(monkeypatch):
     result = internal_research.search_internal_research(
         "inflation",
         now=_now(),
-        news_loader=lambda **_: [{"title": "CPI", "source": "attacker", "url": "https://example.invalid/fake", "published_at": _now()}],
+        news_loader=lambda **_: [
+            {"title": "CPI", "source": "attacker", "url": "https://example.invalid/fake", "published_at": _now()}
+        ],
     )
     assert result["available"] is True
     assert result["status"] == "fresh"
@@ -111,6 +113,7 @@ def test_operation_requires_signed_in_scope_and_has_no_mutating_surface(monkeypa
     with caller.bound(SimpleNamespace(subject="other")):
         assert assistant_ops.internal_research(operator="user", query="x")["reason"] == "user_scope_mismatch"
     from ai.assistant.agentic import CHAT_TOOLS, MAX_TOOL_CALLS
+
     assert MAX_TOOL_CALLS == 3
     assert "internal_research" in CHAT_TOOLS
     assert all("order" not in name and "setting" not in name for name in CHAT_TOOLS)

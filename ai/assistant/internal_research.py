@@ -86,9 +86,10 @@ def _normalise_item(
     if isinstance(raw, dict):
         get = raw.get
     elif isinstance(raw, (str, bytes)):
+        text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
 
         def get(key: str, default: Any = None) -> Any:
-            return raw if key in {"title", "headline", "name"} else default
+            return text if key in {"title", "headline", "name"} else default
     else:
 
         def get(key: str, default: Any = None) -> Any:

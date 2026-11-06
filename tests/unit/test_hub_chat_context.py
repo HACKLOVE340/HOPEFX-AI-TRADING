@@ -122,8 +122,7 @@ def test_maximum_valid_fields_produce_bounded_valid_json():
     surface = {"id": "i" * 96, "kind": "k" * 80, "meaning": "m" * 240, "priority": "p" * 32}
     context = HubChatContext.model_validate(
         {
-            "page": {"label": "l" * 160, "area": "a" * 120, "known": True,
-                     "inspected": True, "reason": "r" * 320},
+            "page": {"label": "l" * 160, "area": "a" * 120, "known": True, "inspected": True, "reason": "r" * 320},
             "workspace": {"surfaces": [surface] * 8},
             "focused_surface": surface,
         }
@@ -138,8 +137,7 @@ def test_oversized_escaped_fields_are_valid_json_and_mark_truncation():
     surface = {"id": '"' * 96, "kind": '"' * 80, "meaning": '"' * 240, "priority": '"' * 32}
     context = HubChatContext.model_validate(
         {
-            "page": {"label": '"' * 160, "area": '"' * 120, "known": True,
-                     "inspected": True, "reason": '"' * 320},
+            "page": {"label": '"' * 160, "area": '"' * 120, "known": True, "inspected": True, "reason": '"' * 320},
             "workspace": {"surfaces": [surface] * 8},
             "focused_surface": surface,
         }
@@ -179,7 +177,6 @@ class _RecordingAgent:
     async def chat(self, message, **kwargs):
         self.calls.append({"message": message, **kwargs})
         return "safe answer"
-
 
 
 def test_context_is_ephemeral_and_cannot_trigger_actions():

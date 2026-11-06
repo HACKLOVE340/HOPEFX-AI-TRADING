@@ -62,11 +62,11 @@ function DepthRow({ price, size, maxSize, side, isBest, onPick }: DepthRowProps)
       {side === 'bid' ? (
         <>
           <span className="relative z-10" style={{ color }}>{fmtPrice(price)}</span>
-          <span className="relative z-10 text-slate-400">{size.toFixed(2)}</span>
+          <span className="relative z-10 text-[var(--text-dim)]">{size.toFixed(2)}</span>
         </>
       ) : (
         <>
-          <span className="relative z-10 text-slate-400">{size.toFixed(2)}</span>
+          <span className="relative z-10 text-[var(--text-dim)]">{size.toFixed(2)}</span>
           <span className="relative z-10" style={{ color }}>{fmtPrice(price)}</span>
         </>
       )}
@@ -83,7 +83,7 @@ function DepthImbalanceBar({ imbalance }: { imbalance: number }) {
 
   return (
     <div className="flex items-center gap-2 px-3 py-2 border-t border-[var(--border)]">
-      <span className="text-[9px] text-slate-600 uppercase tracking-wider w-16 shrink-0">Depth Imbal</span>
+      <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider w-16 shrink-0">Depth Imbal</span>
       <div className="flex-1 flex h-1.5 rounded-full overflow-hidden">
         <div className="h-full bg-[var(--bull)] transition-all duration-300" style={{ width: `${bidPct}%` }} />
         <div className="h-full bg-[var(--bear)] transition-all duration-300" style={{ width: `${askPct}%` }} />
@@ -158,22 +158,22 @@ export function OrderBookDepth() {
   return (
     <Panel title="Estimated Depth" noPad bodyClass="p-0">
       {!hasData ? (
-        <div className="flex items-center justify-center h-full text-slate-600 text-xs p-4">
+        <div className="flex items-center justify-center h-full text-[var(--text-muted)] text-xs p-4">
           Awaiting depth data…
         </div>
       ) : (
         <div className="flex flex-col h-full">
           {/* Disclaimer — not a real L2 book */}
           <div className="px-3 py-1 bg-[var(--surface)] border-b border-[var(--border)]">
-            <span className="text-[9px] text-slate-600 italic">
+            <span className="text-[9px] text-[var(--text-muted)] italic">
               Estimated from microstructure — not real L2 resting orders
             </span>
           </div>
           {/* Column headers */}
           <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
             <span className="text-[9px] text-[var(--bull)] uppercase tracking-wider">Price (Bid)</span>
-            <span className="text-[9px] text-slate-600 uppercase tracking-wider">Size</span>
-            <span className="text-[9px] text-slate-600 uppercase tracking-wider">Size</span>
+            <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Size</span>
+            <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Size</span>
             <span className="text-[9px] text-[var(--bear)] uppercase tracking-wider">Price (Ask)</span>
           </div>
 
@@ -183,7 +183,7 @@ export function OrderBookDepth() {
               <div key={i} className="flex items-center">
                 <div className="w-1/2">
                   {/* Empty bid side for ask rows */}
-                  <div className="px-3 py-0.5 text-[10px] font-mono text-slate-700">—</div>
+                  <div className="px-3 py-0.5 text-[10px] font-mono text-[var(--text-faint)]">—</div>
                 </div>
                 <div className="w-1/2">
                   <DepthRow
@@ -205,7 +205,7 @@ export function OrderBookDepth() {
               {fmtPrice(bid)}
             </span>
             <div className="flex flex-col items-center">
-              <span className="text-[9px] text-slate-600 uppercase tracking-wider">Spread</span>
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Spread</span>
               <span className="font-mono tabular-nums text-[10px] text-warn">
                 {(spread * 100).toFixed(1)} pts
               </span>
@@ -230,7 +230,7 @@ export function OrderBookDepth() {
                   />
                 </div>
                 <div className="w-1/2">
-                  <div className="px-3 py-0.5 text-[10px] font-mono text-slate-700">—</div>
+                  <div className="px-3 py-0.5 text-[10px] font-mono text-[var(--text-faint)]">—</div>
                 </div>
               </div>
             ))}
@@ -242,7 +242,7 @@ export function OrderBookDepth() {
             <Link to="/trade?symbol=XAU%2FUSD" className="text-label font-semibold text-[var(--link)] no-underline">
               Trade XAU/USD →
             </Link>
-            <Link to="/docs" className="text-label text-slate-500 no-underline hover:text-[var(--link)]">
+            <Link to="/docs" className="text-label text-[var(--text-muted)] no-underline hover:text-[var(--link)]">
               How this depth is estimated
             </Link>
           </div>

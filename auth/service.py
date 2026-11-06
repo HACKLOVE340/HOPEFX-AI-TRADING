@@ -234,7 +234,8 @@ class _TokenBlacklist:
             except Exception as exc:
                 logger.error(
                     "Could not check token revocation against the shared store (%s); "
-                    "refusing to accept an unknown token state",
+                    "the token's revoked status is unknown, so the request is refused "
+                    "rather than treated as valid",
                     exc,
                 )
                 if jti in self._mem:
@@ -339,53 +340,24 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-# ── TOTP secret encryption at rest ───────────────────────────────────────────
-# Uses Fernet (AES-128-CBC + HMAC-SHA256) keyed from CONFIG_ENCRYPTION_KEY.
-# Falls back to base64 identity encoding when cryptography is not installed.
-
-
-def _get_fernet():
-    try:
-        import base64
-
-        from cryptography.fernet import Fernet
-
-        raw_key = os.getenv("CONFIG_ENCRYPTION_KEY", "")
-        if not raw_key:
-            return None
-        # Derive a 32-byte key from the env var via SHA-256, then base64url-encode
-        key_bytes = hashlib.sha256(raw_key.encode()).digest()
-        fernet_key = base64.urlsafe_b64encode(key_bytes)
-        return Fernet(fernet_key)
-    except Exception:
-        logger.debug("_get_fernet: key derivation failed", exc_info=True)
-        return None
+# ── TOTP secret encryption at rest ────────────────────────────────────────
+# Delegates to core/totp_secret_codec.py, the single codec for TOTP secrets.
+# Writes use the KeyManager vault when the root key is persistent; reads accept
+# the legacy CONFIG_ENCRYPTION_KEY Fernet format until the migration has run.
 
 
 def encrypt_totp_secret(plain: str) -> str:
-    """Encrypt a TOTP secret for database storage.
+    """Encrypt a TOTP secret for database storage (refuses plaintext)."""
+    from core.totp_secret_codec import encrypt_totp_secret as _encrypt
 
-    TOTP secrets are bearer credentials. Falling back to plaintext would make
-    a database read equivalent to bypassing the second factor, so enrolment is
-    refused when the encryption key is not configured.
-    """
-    f = _get_fernet()
-    if f is None:
-        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
-    return f.encrypt(plain.encode()).decode()
+    return _encrypt(plain)
 
 
 def decrypt_totp_secret(stored: str) -> str:
     """Decrypt a stored TOTP secret, refusing plaintext or invalid ciphertext."""
-    f = _get_fernet()
-    if f is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before reading a TOTP secret; refusing unverified plaintext"
-        )
-    try:
-        return f.decrypt(stored.encode()).decode()
-    except Exception as exc:
-        raise ValueError("Stored TOTP secret is not valid encrypted data") from exc
+    from core.totp_secret_codec import decrypt_totp_secret as _decrypt
+
+    return _decrypt(stored)
 
 
 # ── Password hashing ─────────────────────────────────────────────────────────
@@ -454,13 +426,13 @@ try:
 
 except ImportError:
 
-    def generate_totp_secret() -> str:  # type: ignore[misc]
+    def generate_totp_secret() -> str:
         return secrets.token_hex(20)
 
-    def get_totp_uri(secret: str, email: str) -> str:  # type: ignore[misc]
+    def get_totp_uri(secret: str, email: str) -> str:
         return f"otpauth://totp/HOPEFX:{email}?secret={secret}&issuer=HOPEFX"
 
-    def verify_totp(secret: str, code: str) -> bool:  # type: ignore[misc]
+    def verify_totp(secret: str, code: str) -> bool:
         logger.warning("pyotp not installed — 2FA verification always fails")
         return False
 
@@ -743,8 +715,6 @@ class AuthService:
             # so we must call ping() to confirm reachability before trusting _rc.
             _rc = None
             try:
-                import redis as _redis_sync
-
                 # F-33: an unconfigured deployment is not a reason to dial loopback for
                 # the lockout check — the handler below already falls back to the DB, and
                 # the warning it logs now says why. Lockout counting is the one place where
@@ -754,7 +724,9 @@ class AuthService:
                 _lockout_url = redis_url_for_clients()
                 if not _lockout_url:
                     raise RuntimeError("REDIS_URL is not configured")
-                _rc_candidate = _redis_sync.from_url(
+                from redis.client import Redis
+
+                _rc_candidate = Redis.from_url(
                     _lockout_url,
                     decode_responses=True,
                     socket_connect_timeout=0.5,
@@ -904,14 +876,14 @@ class AuthService:
             try:
                 _clear_rc = _rc
                 if _clear_rc is None:
-                    import redis as _redis_sync
-
                     from cache.redis_client import redis_url_for_clients
 
                     _clear_url = redis_url_for_clients()
                     if not _clear_url:
                         raise RuntimeError("REDIS_URL is not configured")
-                    _clear_rc = _redis_sync.from_url(
+                    from redis.client import Redis
+
+                    _clear_rc = Redis.from_url(
                         _clear_url,
                         decode_responses=True,
                         socket_connect_timeout=0.5,
@@ -1267,6 +1239,7 @@ class AuthService:
         ip_address: str,
         device_info: str,
         session,
+        *,
         two_factor_verified: bool = False,
     ) -> tuple[str, object]:
         """Open a refresh session, recording whether this login proved a second factor.

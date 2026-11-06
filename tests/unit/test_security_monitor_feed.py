@@ -69,13 +69,13 @@ def feed() -> monitor_mod.SecurityMonitor:
 
 class TestWhatTheOperatorSeesWhenNothingHasHappened:
     @pytest.mark.asyncio
-    async def test_dashboard_marks_the_unwired_feed_as_unavailable(self):
+    async def test_connected_feed_with_no_events_reports_active_zero(self):
         from api.security_dashboard import get_attack_log
 
         response = await get_attack_log(limit=100, user=object())
         assert response["events"] == []
         assert response["total"] == 0
-        assert response["feed_status"] == "unwired"
+        assert response["feed_status"] == "active"
 
     @pytest.mark.asyncio
     async def test_fallback_buffer_does_not_claim_a_connected_feed(self):
@@ -85,7 +85,7 @@ class TestWhatTheOperatorSeesWhenNothingHasHappened:
 
         with patch("security.monitor.get_security_monitor", side_effect=RuntimeError("monitor down")):
             response = await get_attack_log(limit=100, user=object())
-        assert response["feed_status"] == "unwired"
+        assert response["feed_status"] == "unknown"
 
     def test_an_untouched_feed_is_empty_rather_than_absent(self, feed):
         assert feed.recent_attacks() == []
@@ -234,11 +234,11 @@ class TestWhatThePackageDoesWhenASubmoduleWillNotImport:
         try:
             for key in list(saved):
                 del sys.modules[key]
-            builtins.__import__ = _fail
+            builtins.__dict__["__import__"] = _fail
             with caplog.at_level(logging.DEBUG, logger="security"):
                 return importlib.import_module("security")
         finally:
-            builtins.__import__ = real_import
+            builtins.__dict__["__import__"] = real_import
             for key in [k for k in sys.modules if k == "security" or k.startswith("security.")]:
                 del sys.modules[key]
             sys.modules.update(saved)
@@ -265,3 +265,54 @@ class TestWhatThePackageDoesWhenASubmoduleWillNotImport:
         package = self._reload_with_broken("security.antivirus", caplog)
         assert callable(package.get_security_monitor)
         assert callable(package.get_lockdown_manager)
+
+
+class TestRateLimitRejectionIsRecorded:
+    """A15: the default rate limiter is the one wired recorder."""
+
+    @staticmethod
+    def _app(allowed: bool):
+        from unittest.mock import AsyncMock, patch
+
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        from core.middleware import DefaultRateLimitMiddleware
+
+        app = FastAPI()
+        app.add_middleware(DefaultRateLimitMiddleware, rate="1 per minute")
+
+        @app.get("/api/thing")
+        async def thing():
+            return {"ok": True}
+
+        patcher = patch(
+            "rate_limiting.advanced._redis_is_allowed",
+            new=AsyncMock(return_value=allowed),
+        )
+        return TestClient(app), patcher
+
+    def test_a_429_records_an_attack_event(self):
+        client, patcher = self._app(allowed=False)
+        with patcher:
+            r = client.get("/api/thing")
+        assert r.status_code == 429
+        events = monitor_mod.get_security_monitor().recent_attacks(limit=5)
+        assert events and events[0]["event_type"] == "rate_limited"
+        assert events[0]["path"] == "/api/thing"
+        assert events[0]["method"] == "GET"
+
+    def test_an_allowed_request_records_nothing(self):
+        client, patcher = self._app(allowed=True)
+        with patcher:
+            r = client.get("/api/thing")
+        assert r.status_code == 200
+        assert monitor_mod.get_security_monitor().attack_count() == 0
+
+    def test_a_recorder_failure_does_not_change_the_429(self):
+        from unittest.mock import patch
+
+        client, patcher = self._app(allowed=False)
+        with patcher, patch("security.monitor.record_attack", side_effect=RuntimeError("boom")):
+            r = client.get("/api/thing")
+        assert r.status_code == 429

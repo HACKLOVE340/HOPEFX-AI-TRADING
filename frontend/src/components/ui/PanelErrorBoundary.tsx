@@ -42,12 +42,12 @@ export class PanelErrorBoundary extends Component<Props, State> {
             {this.props.title ?? 'Panel'} Error
           </span>
         </div>
-        <p className="text-[10px] text-slate-600 text-center max-w-[200px] font-mono leading-relaxed">
+        <p className="text-[10px] text-[var(--text-muted)] text-center max-w-[200px] font-mono leading-relaxed">
           {this.state.message || 'An unexpected error occurred'}
         </p>
         <button
           onClick={this.reset}
-          className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded border border-[var(--border)] text-slate-400 hover:text-slate-200 hover:border-edge-strong transition-colors"
+          className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded border border-[var(--border)] text-[var(--text-dim)] hover:text-[var(--text-strong)] hover:border-[#2d4a6b] transition-colors"
         >
           Retry
         </button>

@@ -177,15 +177,15 @@ class TechnicalFeatureEngineer:
         # Average True Range (ATR)
         for period in [7, 14, 21]:
             high_low = high - low
-            high_close = np.abs(high - close.shift())
-            low_close = np.abs(low - close.shift())
+            high_close = (high - close.shift()).abs()
+            low_close = (low - close.shift()).abs()
             true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1).fillna(0.0)
             df[f"atr_{period}"] = true_range.rolling(window=period, min_periods=1).mean().fillna(0.0)
 
         # Historical Volatility
         close_safe = close.clip(lower=1e-10)
         for period in [10, 20, 30]:
-            returns = np.log(close_safe / close_safe.shift()).fillna(0.0)
+            returns = close_safe.div(close_safe.shift()).map(np.log).fillna(0.0)
             df[f"volatility_{period}"] = returns.rolling(window=period, min_periods=2).std().fillna(0.0) * np.sqrt(252)
 
         return df
@@ -267,8 +267,8 @@ class TechnicalFeatureEngineer:
 
         # Log returns — guard against zero/negative prices
         close_safe = close.clip(lower=1e-10)
-        df["log_returns_1"] = np.log(close_safe / close_safe.shift()).fillna(0.0)
-        df["log_returns_5"] = np.log(close_safe / close_safe.shift(5)).fillna(0.0)
+        df["log_returns_1"] = close_safe.div(close_safe.shift()).map(np.log).fillna(0.0)
+        df["log_returns_5"] = close_safe.div(close_safe.shift(5)).map(np.log).fillna(0.0)
 
         # Rolling statistics
         for period in [10, 20]:

@@ -213,7 +213,7 @@ def test_every_recorded_file_really_contains_what_the_record_claims():
 
     sys.path.insert(0, str(REPO / "scripts"))
     try:
-        from frontend_colour_ratchet import count_literals
+        from scripts.frontend_colour_ratchet import count_literals
     finally:
         sys.path.pop(0)
 

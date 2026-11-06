@@ -62,7 +62,7 @@ Quick tasks keep this contract in the conversation. Standard or deeper tasks upd
 
 ## Durable artifacts
 
-Use `templates/foundation-pack.md` for full foundations, including `PROJECT_BIBLE.md`. It also holds the two verification manifest schemas: the persistent foundation-execution manifest (`verification/commands.json`) and the build-evidence manifest (`BUILD_VERIFICATION.json`). Generate those manifests inside the product, not inside this skill. Update existing project documentation instead of duplicating it.
+Use templates/foundation-pack.md (not shipped in this repo) for full foundations, including `PROJECT_BIBLE.md`. It also holds the two verification manifest schemas: the persistent foundation-execution manifest (`verification/commands.json`) and the build-evidence manifest (`BUILD_VERIFICATION.json`). Generate those manifests inside the product, not inside this skill. Update existing project documentation instead of duplicating it.
 
 ## Stop conditions
 
@@ -72,7 +72,7 @@ Stop for missing authority, credentials, spending, legal acceptance, production 
 
 Read `references/verification.md` and perform each applicable gate directly, since this bundle ships no executables:
 
-1. Foundation structure — the foundation matches the `templates/foundation-pack.md` schema.
+1. Foundation structure — the foundation matches the templates/foundation-pack.md (not shipped in this repo) schema.
 2. Foundation execution — for persistent products, bootstrap runs twice idempotently, migrations replay deterministically, and real-caller authorization is proven.
 3. Build evidence — declared tests, build, and runtime-proof commands are project-owned, inspected, executed, and produce fresh evidence and a command transcript.
 4. Build-state truth — `BUILD_STATE.json` is reconstructed from repository truth, never a hand-edited narrative.

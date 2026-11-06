@@ -25,11 +25,9 @@ const MAX_SURFACES = 8;
 const MAX_TEXT = 480;
 
 function bounded(value: string, limit = MAX_TEXT): string {
-  const clean = Array.from(value, (char) => {
-    const code = char.charCodeAt(0);
-    return code <= 31 || code === 127 ? ' ' : char;
-  }).join('');
-  return clean.trim().slice(0, limit);
+  // Control characters are replaced on purpose: this text goes into a model prompt.
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
 }
 
 function displaySurface(surface: Pick<Surface, 'id' | 'kind' | 'meaning' | 'priority'>): HubChatSurface {

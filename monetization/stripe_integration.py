@@ -29,13 +29,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 UTC = timezone.utc
@@ -50,7 +44,7 @@ logger = logging.getLogger(__name__)
 # ── Stripe SDK availability ───────────────────────────────────────────────────
 
 try:
-    import stripe as _stripe  # type: ignore[import]
+    import stripe as _stripe
 
     _STRIPE_AVAILABLE = True
 except ImportError:

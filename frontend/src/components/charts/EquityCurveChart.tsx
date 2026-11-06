@@ -195,7 +195,7 @@ export function EquityCurveChart() {
 
   // ── Range selector ─────────────────────────────────────────────────────────
   const rangeSelector = (
-    <div style={{ display: 'flex', gap: 2 }}>
+    <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
       {RANGES.map((r) => (
         <button
           key={r}
@@ -233,7 +233,7 @@ export function EquityCurveChart() {
   return (
     <Panel title="Equity Curve" headerRight={headerRight} noPad bodyClass="p-0">
       {rawCurve.length === 0 ? (
-        <div className="flex items-center justify-center h-full text-slate-600 text-sm">
+        <div className="flex items-center justify-center h-full text-[var(--text-muted)] text-sm">
           Awaiting equity data…
         </div>
       ) : (

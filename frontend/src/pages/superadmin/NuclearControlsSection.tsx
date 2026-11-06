@@ -147,17 +147,17 @@ const NuclearControlsSection: React.FC = () => {
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
       {/* Status KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
-        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? 'var(--loss)' : 'var(--gain)'} />
-        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? 'var(--loss)' : 'var(--gain)'} />
-        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? 'var(--warn)' : 'var(--text-dim)'} />
-        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? 'var(--degraded)' : 'var(--text-dim)'} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
+        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? '#ef4444' : '#22c55e'} />
+        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? '#ef4444' : '#22c55e'} />
+        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? '#fbbf24' : '#475569'} />
+        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? '#f97316' : '#475569'} />
       </div>
 
       {/* Emergency Halt */}
       <SectionCard title="Emergency Halt" icon={<OctagonAlert size={18} aria-hidden />} accent="var(--loss)"
         subtitle={halted ? `Halted: ${status?.halt_reason ?? 'unknown reason'}` : 'Immediately stops all trading platform-wide'}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 240 }}>
             <Input
               label="Halt reason"
@@ -186,7 +186,7 @@ const NuclearControlsSection: React.FC = () => {
           )}
         </div>
         {halted && status?.halted_at && (
-          <div style={{ marginTop: 12, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+          <div style={{ marginTop: 'var(--space-12)', fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
             Halted at {fmtDate(status.halted_at)} — reason: {status.halt_reason ?? 'not specified'}
           </div>
         )}
@@ -195,7 +195,7 @@ const NuclearControlsSection: React.FC = () => {
       {/* Hedge Activation */}
       <SectionCard title="Emergency Hedge" icon={<Shield size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Activate a counter-position hedge to neutralise open exposure">
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 160 }}>
             <Input
               label="Hedge ratio (0–1)"
@@ -238,7 +238,7 @@ const NuclearControlsSection: React.FC = () => {
       {/* Max Risk Override */}
       <SectionCard title="Max Risk Override" icon={<AlertTriangle size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Override the platform-wide maximum risk fraction for all new positions">
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ width: 200 }}>
             <Input
               label="Max risk fraction (0–1)"
@@ -261,7 +261,7 @@ const NuclearControlsSection: React.FC = () => {
           />
         </div>
         {status?.risk_override && (
-          <div style={{ marginTop: 10, fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
+          <div style={{ marginTop: 'var(--space-10)', fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             Active override: max risk = {((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%
           </div>
         )}
@@ -271,26 +271,26 @@ const NuclearControlsSection: React.FC = () => {
       <SectionCard title="Nuclear Action Log" icon={<ClipboardList size={18} aria-hidden />} accent="var(--text-muted)"
         subtitle="Immutable log of all emergency actions">
         {log.length === 0 ? (
-          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No nuclear actions recorded</div>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' }}>No nuclear actions recorded</div>
         ) : (
           <div>
             {log.slice(0, 50).map((entry, i) => (
               <div key={i} style={{
-                display: 'flex', alignItems: 'flex-start', gap: 12,
+                display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)',
                 padding: '10px 0', borderBottom: '1px solid var(--hairline)',
               }}>
                 <div style={{
-                  width: 8, height: 8, borderRadius: '50%', marginTop: 5, flexShrink: 0,
+                  width: 8, height: 8, borderRadius: '50%', marginTop: 'var(--space-5)', flexShrink: 0,
                   background: ACTION_COLORS[entry.action] ?? 'var(--text-muted)',
                 }} />
                 <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
                     <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: ACTION_COLORS[entry.action] ?? 'var(--text-dim)', textTransform: 'uppercase' }}>
                       {entry.action.replace(/_/g, ' ')}
                     </span>
                     <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{entry.actor}</span>
                   </div>
-                  {entry.reason && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 2 }}>{entry.reason}</div>}
+                  {entry.reason && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-2)' }}>{entry.reason}</div>}
                 </div>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(entry.timestamp)}</div>
               </div>
@@ -347,11 +347,11 @@ const PropFirmBreachPanel: React.FC = () => {
   useEffect(() => { load(); }, [load]);
 
   const severityColor = (s: string) =>
-    s === 'disqualified' ? 'var(--loss)' : s === 'breach' ? 'var(--loss)' : 'var(--warn)';
+    s === 'disqualified' ? '#dc2626' : s === 'breach' ? '#ef4444' : '#f59e0b';
 
   return (
     <SectionCard title="Prop Firm Breach Tracker" icon={<BarChart3 size={18} aria-hidden />} accent="var(--warn)">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
         <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Real-time prop firm rule violation monitoring</div>
         <button onClick={load} disabled={loading} style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)'}}>
           {loading ? '…' : '↻'}
@@ -359,16 +359,16 @@ const PropFirmBreachPanel: React.FC = () => {
       </div>
 
       {drawdown && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' }}>
           {[
-            { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? 'var(--loss)' : 'var(--gain)' },
-            { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: 'var(--warn)' },
-            { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: 'var(--text-muted)' },
-            { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: 'var(--loss)' },
+            { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? '#ef4444' : '#22c55e' },
+            { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: '#f59e0b' },
+            { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: '#94a3b8' },
+            { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: '#ef4444' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
               <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>
-              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 2, textTransform: 'uppercase' }}>{m.label}</div>
+              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-2)', textTransform: 'uppercase' }}>{m.label}</div>
             </div>
           ))}
         </div>
@@ -376,8 +376,8 @@ const PropFirmBreachPanel: React.FC = () => {
 
       {loadErr && (
         <div style={{
-          background: 'rgb(var(--loss-rgb) / 0.10)', border: '1px solid var(--loss)', borderRadius: 8,
-          padding: '10px 14px', marginBottom: 12, fontSize: 'var(--fs-body)', color: 'var(--loss)',
+          background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8,
+          padding: '10px 14px', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)', color: 'var(--loss)',
         }} role="alert">
           <AlertTriangle size="1em" aria-hidden /> {loadErr}
         </div>
@@ -391,29 +391,29 @@ const PropFirmBreachPanel: React.FC = () => {
 
       {breaches.map((b, i) => (
         <div key={i} style={{
-          padding: '12px 14px', borderRadius: 8, marginBottom: 6,
-          background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
+          padding: '12px 14px', borderRadius: 8, marginBottom: 'var(--space-6)',
+          background: '#1a0a0a', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{String(b.username ?? b.user_id ?? '')}</span>
-              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginLeft: 8 }}>{String(b.breach_type ?? '').replace(/_/g, ' ')}</span>
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginLeft: 'var(--space-8)' }}>{String(b.breach_type ?? '').replace(/_/g, ' ')}</span>
             </div>
             <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: severityColor(String(b.severity ?? '')), textTransform: 'uppercase' }}>
               {String(b.severity ?? '')}
             </span>
           </div>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>
             Threshold: {String(b.threshold ?? '')} | Actual: {String(b.actual_value ?? '')}
           </div>
-          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{String(b.detected_at ?? '')}</div>
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>{String(b.detected_at ?? '')}</div>
         </div>
       ))}
 
       {/* Prop firm modes info */}
-      <div style={{ marginTop: 16, padding: '12px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>Supported Prop Firm Modes</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6 }}>
+      <div style={{ marginTop: 'var(--space-16)', padding: '12px 14px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>Supported Prop Firm Modes</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-6)' }}>
           {[
             { name: 'FTMO Standard', dd: '10%', daily: '5%', target: '10%' },
             { name: 'FTMO Aggressive', dd: '20%', daily: '10%', target: '10%' },
@@ -422,7 +422,7 @@ const PropFirmBreachPanel: React.FC = () => {
           ].map(f => (
             <div key={f.name} style={{ padding: '8px 10px', borderRadius: 6, background: 'var(--raised)' }}>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{f.name}</div>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>DD: {f.dd} | Daily: {f.daily} | Target: {f.target}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>DD: {f.dd} | Daily: {f.daily} | Target: {f.target}</div>
             </div>
           ))}
         </div>

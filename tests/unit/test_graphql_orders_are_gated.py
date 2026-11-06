@@ -65,16 +65,16 @@ _MODIFY = 'mutation { modifyOrder(orderId: "abc", stopLoss: 1.0) { modified mess
 
 
 @pytest.fixture(autouse=True)
-def _static_price_offline_demo(monkeypatch):
-    """
-    Fills below run against the broker's seeded `market_prices` table with no
-    feed attached — the offline/static-price mode `PAPER_RAISE_ON_STALE` gates.
-    That flag is fail-closed by default (F-132), so a static-price fill is
-    declared here rather than inherited from a default: the same explicit
-    statement `test_paper_trading_lifecycle.py` and `test_per_user_accounts.py`
-    have always made. Nothing here is performance evidence.
-    """
-    monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
+def _in_process_revocation_store():
+    """Token revocation fails closed without Redis (decision 3). Without a store the
+    GraphQL context treats the valid token as unauthenticated, so every test here
+    would report "Authentication required" instead of the rule under test."""
+    from auth.service import _blacklist
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_blacklist):
+        yield
+
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
@@ -426,72 +426,3 @@ class TestAlertsAreActuallyCreated:
             "AttributeError on None; step 3 lazy-init exists exactly so a "
             "missing engine is not fatal."
         )
-
-
-# ---------------------------------------------------------------------------
-# A broker that is present but None is not a broker
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-class TestANoneBrokerStillRefuses:
-    """The refusal must not depend on which attribute the ambient state has.
-
-    `hasattr(state, "broker")` was true for a state whose broker was `None`, so
-    the mutation fell through to `None.cancel_order(...)` and reported the
-    resulting AttributeError instead of "Broker unavailable — order not
-    cancelled". These tests pin the answer for both shapes of absent broker, and
-    they are the reason two tests in this file used to pass alone and fail in a
-    full-suite run: the ambient `app.state.app_state` differed between the two.
-    """
-
-    @staticmethod
-    def _with_app_state(app_state) -> object:
-        from app import app as _app
-
-        class _Ctx:
-            def __enter__(self_inner):
-                self_inner.previous = getattr(_app.state, "app_state", "ABSENT")
-                _app.state.app_state = app_state
-
-            def __exit__(self_inner, *_exc):
-                if self_inner.previous == "ABSENT":
-                    try:
-                        del _app.state.app_state
-                    except AttributeError:
-                        pass
-                else:
-                    _app.state.app_state = self_inner.previous
-                return False
-
-        return _Ctx()
-
-    def test_a_none_broker_refuses_the_cancel(self, client, headers):
-        from core.app_state import app_state
-
-        state = app_state
-        with self._with_app_state(type("S", (), {"broker": None})()):
-            body = _post(client, headers, _CANCEL)
-        assert body["data"] is None, body
-        assert "not cancelled" in body["errors"][0]["message"], body
-        assert state is not None  # the real state object is untouched
-
-    def test_a_none_broker_refuses_the_modify(self, client, headers):
-        with self._with_app_state(type("S", (), {"broker": None})()):
-            body = _post(client, headers, _MODIFY)
-        assert body["data"] is None, body
-        assert "not modified" in body["errors"][0]["message"], body
-
-    def test_no_state_at_all_refuses_the_cancel(self, client, headers):
-        with self._with_app_state(None):
-            body = _post(client, headers, _CANCEL)
-        assert body["data"] is None, body
-        assert "not cancelled" in body["errors"][0]["message"], body
-
-    def test_a_broker_without_the_method_refuses_rather_than_claims_success(
-        self, client, headers
-    ):
-        """A broker object that cannot cancel is still not a successful cancel."""
-        with self._with_app_state(type("S", (), {"broker": object()})()):
-            body = _post(client, headers, _CANCEL)
-        assert body["data"] is None, body

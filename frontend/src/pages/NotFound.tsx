@@ -2,7 +2,7 @@
  * NotFound — 404 page shown for any unmatched route.
  *
  * "Go to Dashboard" resolves to the role-appropriate landing page:
- *   superadmin → /superadmin
+ *   superadmin → /ai-core (Presence startup)
  *   admin      → /audit
  *   trader/user → /dashboard
  *
@@ -17,9 +17,9 @@ import type { UserRole } from '../store';
 
 function dashboardForRole(role: UserRole | undefined, isAuth: boolean): string {
   if (!isAuth) return '/login';
-  if (role === 'superadmin') return '/superadmin';
+  if (role === 'superadmin') return '/ai-core';
   if (role === 'admin') return '/audit';
-  return '/dashboard';
+  return '/trading-terminal';
 }
 
 const NotFound: React.FC = () => {

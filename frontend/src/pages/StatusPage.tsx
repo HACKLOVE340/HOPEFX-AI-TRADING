@@ -99,17 +99,6 @@ const STATUS_BG: Record<string, string> = {
   unknown:   'var(--raised)',
 };
 
-/** F-115: the banner's ground is a solid semantic fill, so its ink must be that
- *  fill's on-colour. `--text-strong` on `--warn` measured 1.92:1 and
- *  `--text-dim` on it 1.11:1 in the dark theme (the light theme passes by
- *  accident, because there the fills are dark). */
-const STATUS_ON: Record<string, string> = {
-  healthy:   'var(--on-gain)',
-  degraded:  'var(--on-warn)',
-  unhealthy: 'var(--on-danger)',
-  unknown:   'var(--text-strong)',
-};
-
 const STATUS_BORDER: Record<string, string> = {
   healthy:   'var(--gain)',
   degraded:  'var(--warn)',
@@ -131,8 +120,12 @@ const STATUS_TEXT: Record<string, string> = {
   unknown:   'Status unknown',
 };
 
-const fmtTime = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+// A missing or malformed timestamp reads as a dash, not "Invalid Date".
+const fmtTime = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+};
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -147,7 +140,7 @@ const Dot: React.FC<{ status: string }> = ({ status }) => (
 );
 
 const UptimeBar: React.FC<{ history: HistoryDay[] }> = ({ history }) => (
-  <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end', height: 32, marginTop: 12 }}>
+  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-end', height: 32, marginTop: 'var(--space-12)' }}>
     {history.map((day) => {
       const pct = day.uptime_pct;
       const h = Math.max(4, Math.round(32 * pct / 100));
@@ -268,11 +261,10 @@ const StatusPage: React.FC = () => {
     return (
       <PageShell {...shell}>
         <div style={{ ...styles.banner, background: 'var(--loss)', border: '1px solid var(--loss)' }}>
-          {/* the on-loss ink, not the theme's reading ink: the fill is solid */}
           <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
           <div>
-            <div style={{ ...styles.bannerTitle, color: STATUS_ON.unhealthy }}>Status unavailable</div>
-            <div style={{ ...styles.bannerSub, color: STATUS_ON.unhealthy }}>{error ?? 'No data received from the API.'}</div>
+            <div style={styles.bannerTitle}>Status unavailable</div>
+            <div style={styles.bannerSub}>{error ?? 'No data received from the API.'}</div>
           </div>
           <button onClick={load} style={styles.refreshBtn} title="Retry">↻</button>
         </div>
@@ -299,26 +291,19 @@ const StatusPage: React.FC = () => {
       }}>
         <span style={{ fontSize: 32 }}>{(() => { const I = STATUS_ICON[status] ?? HelpCircle; return <I size="1em" aria-hidden />; })()}</span>
         <div>
-          <div style={{ ...styles.bannerTitle, color: STATUS_ON[status] ?? 'var(--text-strong)' }}>{STATUS_TEXT[status]}</div>
-          <div style={{ ...styles.bannerSub, color: STATUS_ON[status] ?? 'var(--text-strong)' }}>
+          <div style={styles.bannerTitle}>{STATUS_TEXT[status]}</div>
+          <div style={styles.bannerSub}>
             Uptime: {data?.uptime_human ?? '—'} &nbsp;·&nbsp; Checked: {data ? fmtTime(data.checked_at) : '—'}
           </div>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
           <button
             onClick={() => navigate('/dashboard')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold
-                       cursor-pointer transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none
+                       text-[var(--link)] cursor-pointer transition-colors duration-150
+                       hover:bg-[rgba(59,130,246,0.25)] focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{
-              // NOT a veil of the on-colour: over a solid semantic fill it lightens
-              // the ground the ink sits on (measured 3.94:1 on the warning banner,
-              // from 5.20:1 without it). The pill is drawn with a border instead, so
-              // the text stays on the banner's own fill.
-              background: 'transparent',
-              border: `1px solid color-mix(in srgb, ${STATUS_ON[status] ?? 'var(--text-strong)'} 40%, transparent)`,
-              color: STATUS_ON[status] ?? 'var(--text-strong)',
-            }}
+            style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)' }}
           >
             <LayoutDashboard size={14} strokeWidth={1.75} aria-hidden /> Dashboard
           </button>
@@ -327,9 +312,9 @@ const StatusPage: React.FC = () => {
             title="Refresh now"
             aria-label="Refresh status now"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg
-                       cursor-pointer transition-opacity duration-150 hover:opacity-80 focus-visible:outline-none
-                       focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ color: STATUS_ON[status] ?? 'var(--text-strong)' }}
+                       text-[var(--text-dim)] cursor-pointer transition-colors duration-150
+                       hover:bg-[var(--border)] focus-visible:outline-none focus-visible:ring-2
+                       focus-visible:ring-sky-500"
           >
             <RefreshCw size={15} strokeWidth={2} aria-hidden />
           </button>
@@ -340,7 +325,7 @@ const StatusPage: React.FC = () => {
              /status/paper-trading/gate and /status/sharpe-progress, none of
              which had a caller anywhere in the SPA (F185/F230). ── */}
       {(liveGate || paperGate || sharpe) && (
-        <section aria-labelledby="readiness-h" style={{ marginBottom: 16 }}>
+        <section aria-labelledby="readiness-h" style={{ marginBottom: 'var(--space-16)' }}>
           <h2 id="readiness-h" style={{
             fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase',
             letterSpacing: '0.08em', color: 'var(--text-faint)', margin: '0 0 8px 2px',
@@ -350,14 +335,14 @@ const StatusPage: React.FC = () => {
 
           {liveGate && (
             <div style={{
-              display: 'flex', alignItems: 'flex-start', gap: 12,
-              background: liveGate.allowed ? 'color-mix(in srgb, var(--gain) 8%, var(--surface))' : 'color-mix(in srgb, var(--warn) 8%, var(--surface))',
-              border: `1px solid ${liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.3)' : 'rgb(var(--warn-rgb) / 0.3)'}`,
-              borderRadius: 10, padding: '12px 16px', marginBottom: 10,
+              display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)',
+              background: liveGate.allowed ? 'rgba(34,197,94,0.08)' : 'rgba(251,191,36,0.08)',
+              border: `1px solid ${liveGate.allowed ? 'rgba(34,197,94,0.3)' : 'rgba(251,191,36,0.3)'}`,
+              borderRadius: 10, padding: '12px 16px', marginBottom: 'var(--space-10)',
             }}>
               {liveGate.allowed
-                ? <CheckCircle2 size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 1 }} />
-                : <ShieldAlert size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--warn)', flexShrink: 0, marginTop: 1 }} />}
+                ? <CheckCircle2 size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 'var(--space-1)' }} />
+                : <ShieldAlert size={18} strokeWidth={2} aria-hidden style={{ color: 'var(--warn)', flexShrink: 0, marginTop: 'var(--space-1)' }} />}
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: liveGate.allowed ? 'var(--ok)' : 'var(--warn)' }}>
                   {liveGate.allowed
@@ -373,13 +358,13 @@ const StatusPage: React.FC = () => {
             </div>
           )}
 
-          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+          <div style={{ display: 'grid', gap: 'var(--space-10)', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
             {sharpe && (
               <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>
                   Statistical confidence
                 </div>
-                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 4 }}>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text)', fontFamily: 'ui-monospace, monospace', marginTop: 'var(--space-4)' }}>
                   {sharpe.trade_count ?? 0} / {sharpe.n_needed ?? '—'} trades
                 </div>
                 {/* Progress toward a Sharpe the platform will trust. */}
@@ -389,14 +374,14 @@ const StatusPage: React.FC = () => {
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-label="Progress toward a statistically stable Sharpe ratio"
-                  style={{ height: 6, borderRadius: 3, background: 'var(--border)', marginTop: 8, overflow: 'hidden' }}
+                  style={{ height: 6, borderRadius: 3, background: 'var(--border)', marginTop: 'var(--space-8)', overflow: 'hidden' }}
                 >
                   <div style={{
                     width: `${Math.min(100, Math.max(0, sharpe.pct_complete ?? 0))}%`,
                     height: '100%', background: 'var(--accent)', transition: 'width 0.3s',
                   }} />
                 </div>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 6 }}>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-6)' }}>
                   {(sharpe.pct_complete ?? 0).toFixed(1)}% of the sample needed for a stable Sharpe
                 </div>
               </div>
@@ -407,15 +392,15 @@ const StatusPage: React.FC = () => {
                 <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-faint)' }}>
                   Validation phases
                 </div>
-                <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
                   {[
                     { n: 'Phase 2 — anomaly weighting', ok: paperGate.phase2_ready, why: paperGate.phase2_reason },
                     { n: 'Phase 3 — online learning',   ok: paperGate.phase3_ready, why: paperGate.phase3_reason },
                   ].map((ph) => (
-                    <li key={ph.n} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                    <li key={ph.n} style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-start' }}>
                       {ph.ok
-                        ? <CheckCircle2 size={13} strokeWidth={2.5} aria-hidden style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 2 }} />
-                        : <Circle size={13} strokeWidth={2} aria-hidden style={{ color: 'var(--text-faint)', flexShrink: 0, marginTop: 2 }} />}
+                        ? <CheckCircle2 size={13} strokeWidth={2.5} aria-hidden style={{ color: 'var(--ok)', flexShrink: 0, marginTop: 'var(--space-2)' }} />
+                        : <Circle size={13} strokeWidth={2} aria-hidden style={{ color: 'var(--text-faint)', flexShrink: 0, marginTop: 'var(--space-2)' }} />}
                       <span style={{ minWidth: 0 }}>
                         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: ph.ok ? 'var(--ok)' : 'var(--text-dim)' }}>{ph.n}</span>
                         {ph.why && <span style={{ display: 'block', fontSize: 'var(--fs-label)', color: 'var(--text-muted)', lineHeight: 1.5 }}>{ph.why}</span>}
@@ -423,7 +408,7 @@ const StatusPage: React.FC = () => {
                     </li>
                   ))}
                 </ul>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 8 }}>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-8)' }}>
                   {paperGate.fill_count ?? 0} fills over {paperGate.elapsed_days ?? 0} days
                 </div>
               </div>
@@ -434,9 +419,9 @@ const StatusPage: React.FC = () => {
 
       {/* WebSocket live status */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 10,
+        display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
         background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
-        padding: '10px 16px', marginBottom: 16,
+        padding: '10px 16px', marginBottom: 'var(--space-16)',
       }}>
         <span style={{
           width: 9, height: 9, borderRadius: '50%', flexShrink: 0,
@@ -456,14 +441,14 @@ const StatusPage: React.FC = () => {
       {/* Server-side market-feed truth. Kept separate from WebSocket transport:
           a socket can be connected while every price provider is down, and a
           healthy provider can exist while the browser's socket is stalled. */}
-      {feedOutage && (
+      {feedOutage?.health && feedOutage?.queue && (
         <div style={{
-          display: 'flex', alignItems: 'flex-start', gap: 10,
+          display: 'flex', alignItems: 'flex-start', gap: 'var(--space-10)',
           background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
-          padding: '10px 16px', marginBottom: 16,
+          padding: '10px 16px', marginBottom: 'var(--space-16)',
         }}>
           <span style={{
-            width: 9, height: 9, borderRadius: '50%', flexShrink: 0, marginTop: 5,
+            width: 9, height: 9, borderRadius: '50%', flexShrink: 0, marginTop: 'var(--space-5)',
             background:
               feedOutage.health.state === 'healthy'
                 ? 'var(--ok)'
@@ -493,16 +478,16 @@ const StatusPage: React.FC = () => {
                 : `last valid tick ${Math.max(0, Math.round(feedOutage.health.age_s))}s ago`}
             </div>
             {feedOutage.provider_configuration && (
-              <div style={{ marginTop: 3, fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+              <div style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
                 {Object.entries(feedOutage.provider_configuration)
-                  .filter(([, provider]) => !provider.configured)
-                  .map(([name, provider]) => `${name.replace(/_/g, ' ')}: ${provider.status}`)
+                  .filter(([, provider]) => !provider?.configured)
+                  .map(([name, provider]) => `${name.replace(/_/g, ' ')}: ${provider?.status ?? 'not configured'}`)
                   .join(' · ')}
                 {feedOutage.paper_reference_active ? ' · Gold display: paper reference, not live spot' : ''}
               </div>
             )}
             {(feedOutage.queue.pending > 0 || feedOutage.queue.dropped > 0 || feedOutage.outage_since) && (
-              <div style={{ marginTop: 3, fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
+              <div style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>
                 {feedOutage.outage_since ? `Outage since ${fmtTime(feedOutage.outage_since)} · ` : ''}
                 {feedOutage.queue.pending} deferred evaluation{feedOutage.queue.pending === 1 ? '' : 's'}
                 {feedOutage.queue.dropped > 0 ? ` · ${feedOutage.queue.dropped} dropped by queue bound` : ''}
@@ -536,7 +521,7 @@ const StatusPage: React.FC = () => {
             <div style={styles.componentMsg}>
               {info.message}
               {info.response_time_ms != null && (
-                <span style={{ color: 'var(--text-faint)', marginLeft: 6 }}>{info.response_time_ms}ms</span>
+                <span style={{ color: 'var(--text-faint)', marginLeft: 'var(--space-6)' }}>{info.response_time_ms}ms</span>
               )}
             </div>
           </div>
@@ -546,7 +531,7 @@ const StatusPage: React.FC = () => {
       {/* Uptime */}
       <div style={styles.sectionTitle}>Uptime</div>
       <div style={styles.uptimeCard}>
-        <div style={{ display: 'flex', gap: 32, marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-32)', marginBottom: 'var(--space-16)' }}>
           <div>
             <div style={styles.uptimeValue}>{avg30.toFixed(2)}%</div>
             <div style={styles.uptimeLabel}>30-day uptime</div>
@@ -609,13 +594,13 @@ const styles: Record<string, React.CSSProperties> = {
     border: '1px solid var(--border-strong)',
     borderRadius: 12,
     padding: '20px 24px',
-    marginBottom: 32,
+    marginBottom: 'var(--space-32)',
     display: 'flex',
     alignItems: 'center',
-    gap: 16,
+    gap: 'var(--space-16)',
   },
   bannerTitle: { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
-  bannerSub: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
+  bannerSub: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' },
   refreshBtn: {
     marginLeft: 'auto',
     background: 'transparent',
@@ -633,52 +618,52 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
-    marginBottom: 10,
+    marginBottom: 'var(--space-10)',
   },
   componentsCard: {
     background: 'var(--raised)',
     border: '1px solid var(--border-strong)',
     borderRadius: 12,
     overflow: 'hidden',
-    marginBottom: 28,
+    marginBottom: 'var(--space-28)',
   },
   componentRow: {
     display: 'grid',
     gridTemplateColumns: '1fr auto 1fr',
     alignItems: 'center',
     padding: '13px 20px',
-    gap: 12,
+    gap: 'var(--space-12)',
   },
   componentName: { fontSize: 'var(--fs-body)', fontWeight: 500, color: 'var(--text)' },
-  componentStatus: { display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' },
+  componentStatus: { display: 'flex', alignItems: 'center', gap: 'var(--space-7)', whiteSpace: 'nowrap' },
   componentMsg: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'right' },
   uptimeCard: {
     background: 'var(--raised)',
     border: '1px solid var(--border-strong)',
     borderRadius: 12,
     padding: '20px 24px',
-    marginBottom: 28,
+    marginBottom: 'var(--space-28)',
   },
   uptimeValue: { fontSize: 'var(--fs-display)', fontWeight: 800, color: 'var(--gain)' },
-  uptimeLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 },
+  uptimeLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' },
   historyLabels: {
     display: 'flex',
     justifyContent: 'space-between',
     fontSize: 'var(--fs-label)',
     color: 'var(--text-faint)',
-    marginTop: 6,
+    marginTop: 'var(--space-6)',
   },
   incidentCard: {
     background: 'var(--raised)',
     border: '1px solid var(--border-strong)',
     borderRadius: 12,
     padding: '16px 20px',
-    marginBottom: 28,
+    marginBottom: 'var(--space-28)',
   },
   incidentRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
+    gap: 'var(--space-12)',
     padding: '8px 0',
     borderBottom: '1px solid var(--border)',
     fontSize: 'var(--fs-body)',
@@ -687,7 +672,7 @@ const styles: Record<string, React.CSSProperties> = {
     textAlign: 'center',
     fontSize: 'var(--fs-body)',
     color: 'var(--text-faint)',
-    paddingTop: 8,
+    paddingTop: 'var(--space-8)',
   },
 };
 

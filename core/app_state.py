@@ -16,6 +16,7 @@ Import the singleton via:
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Callable
 
 
@@ -71,6 +72,12 @@ class AppState:
         self.feature_engineer = None
         # Signal engine — asyncio task handle returned by init_signal_engine()
         self.signal_engine = None
+        # Shared PPO remains opt-in. The registry key is (tenant_id, symbol);
+        # provider and sink are account-scoped and must never use the global
+        # signal broadcast for tenant-specific state or recommendations.
+        self.shared_rl_serving_adapters: dict[tuple[str, str], Any] = {}
+        self.shared_rl_context_provider: Callable[..., Any] | None = None
+        self.shared_rl_advisory_sink: Callable[..., Any] | None = None
         # Master Control Centre — strategy orchestration and lifecycle management
         self.mcc = None
         # HopeFXEngine — main trading engine (populated by init_trading_engine)
@@ -79,7 +86,7 @@ class AppState:
         # Populated by init_multi_source_feed() in startup_factories.py
         self.multi_source_feed = None
         # Background asyncio tasks — populated at startup, cancelled at shutdown
-        self.background_tasks: list = []
+        self.background_tasks: list[asyncio.Task[Any]] = []
 
 
 # Module-level singleton — imported by app.py and all API modules

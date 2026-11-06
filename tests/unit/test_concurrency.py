@@ -24,6 +24,7 @@ Test strategy:
 import asyncio
 import os
 import threading
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pytest
@@ -111,7 +112,7 @@ class TestRiskManagerConcurrency:
     def test_calculate_position_size_concurrent_results_valid(self, risk_manager) -> None:
         """All concurrent sizing results must have non-negative recommended_size."""
         errors: list[Exception] = []
-        all_results: list[list[dict]] = []
+        all_results: list[dict[str, Any]] = []
         lock = threading.Lock()
 
         def worker(wid):

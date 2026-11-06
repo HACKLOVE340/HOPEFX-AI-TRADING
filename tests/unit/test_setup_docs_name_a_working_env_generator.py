@@ -12,9 +12,6 @@ Owner report, 2026-09-26: "the env file doesn't generate correctly". Measured
   (placeholder JWT secret). Its ``DATABASE_URL`` also names the host
   ``postgres``, which resolves only inside Docker Compose. Twenty occurrences
   across seventeen files gave this instruction.
-* ``python quickstart.py`` -- README's step 2. The root ``quickstart.py`` is a
-  leftover generator that writes to ``/mnt/kimi/output/...``; it exits 1 with
-  ``FileNotFoundError`` on every OS and writes no .env.
 
 The generators that do work, each verified by execution against the startup
 validator: ``scripts/bootstrap_dev.py`` (local; run by ``start.sh`` /
@@ -36,7 +33,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 _BROKEN = {
     re.compile(r"\b(cp|copy)\s+\.env\.example\s+\.env\b"): "copies a template the startup validator rejects",
-    re.compile(r"\bpython3?\s+quickstart\.py\b"): "runs a script that exits 1 and writes no .env",
 }
 
 #: Historical records describe what was true when written; they are not instructions.

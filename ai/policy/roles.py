@@ -139,8 +139,14 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # at what risk tier, and which actions are actually implemented. Reporting
     # only — invoking an action is the tool bus, behind its own two gates.
     "ai_core_departments": _VIEW,
+    # The department council: read-only readings and one synthesis. Reporting only.
+    "ai_core_council": _VIEW,
+    # Read-only Model Context Protocol endpoint: lists and calls only READ_ONLY,
+    # approval-free department actions, each through the tool bus (ai/tools/mcp_readonly.py).
+    "ai_core_mcp": _VIEW,
     # Aggregated, read-only defensive intelligence evidence for the AI Core.
     "ai_core_defensive_intelligence": _VIEW,
+    "ai_core_presence": _VIEW,
     "generate_explanation": _PROPOSE,
     "list_review_tasks": _VIEW,
     "create_review_task": _PROPOSE,

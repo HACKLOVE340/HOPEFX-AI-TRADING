@@ -23,6 +23,7 @@ No mocks, no stubs.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import time
@@ -575,7 +576,7 @@ class TestDashboardModule:
     def test_dashboard_module_importable(self):
         """dashboard/web_dashboard.py must be importable."""
         try:
-            import dashboard.web_dashboard as wd
+            wd = importlib.import_module("dashboard.web_dashboard")
 
             assert wd is not None
         except (ImportError, NameError, Exception):
@@ -584,7 +585,7 @@ class TestDashboardModule:
     def test_dashboard_app_attribute_exists(self):
         """dashboard module must expose an app or router."""
         try:
-            import dashboard.web_dashboard as wd
+            wd = importlib.import_module("dashboard.web_dashboard")
 
             assert hasattr(wd, "app") or hasattr(wd, "router") or hasattr(wd, "dashboard_router")
         except (ImportError, NameError, Exception):

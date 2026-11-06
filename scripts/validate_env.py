@@ -17,7 +17,8 @@ except Exception:
 errors = []
 
 # AUTH_RATE_LIMIT_REQUESTS must be a plain integer (e.g. 10), not a duration (e.g. "1h")
-val = env.get("AUTH_RATE_LIMIT_REQUESTS", "10").strip()
+raw_val = env.get("AUTH_RATE_LIMIT_REQUESTS", "10")
+val = raw_val.strip() if isinstance(raw_val, str) else ""
 if not re.fullmatch(r"[0-9]+", val):
     errors.append(
         f"AUTH_RATE_LIMIT_REQUESTS={val!r} must be a plain integer (e.g. 10), "
@@ -25,7 +26,8 @@ if not re.fullmatch(r"[0-9]+", val):
     )
 
 # AUTH_RATE_LIMIT_WINDOW_SECONDS must also be a plain integer
-val2 = env.get("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60").strip()
+raw_val2 = env.get("AUTH_RATE_LIMIT_WINDOW_SECONDS", "60")
+val2 = raw_val2.strip() if isinstance(raw_val2, str) else ""
 if not re.fullmatch(r"[0-9]+", val2):
     errors.append(
         f"AUTH_RATE_LIMIT_WINDOW_SECONDS={val2!r} must be a plain integer in seconds "

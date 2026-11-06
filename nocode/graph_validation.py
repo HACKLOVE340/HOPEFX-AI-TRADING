@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from typing import Any
 
-NODE_TYPES = {
+NODE_TYPES: dict[str, list[dict[str, Any]]] = {
     "indicators": [
         {"id": "rsi", "name": "RSI", "params": ["period"], "outputs": ["value"]},
         {

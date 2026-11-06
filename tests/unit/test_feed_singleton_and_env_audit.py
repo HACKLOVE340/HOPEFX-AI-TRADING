@@ -103,9 +103,10 @@ def test_an_uninitialised_feed_still_reports_honestly(tmp_path):
 
 
 async def _audit() -> dict:
+    from api.auth import TokenPayload
     from api.superadmin.reliability import get_env_audit
 
-    return await get_env_audit(user=None)
+    return await get_env_audit(user=TokenPayload(sub="env-audit-test-user", role="admin"))
 
 
 async def test_a_required_variable_that_is_missing_is_an_error(monkeypatch):

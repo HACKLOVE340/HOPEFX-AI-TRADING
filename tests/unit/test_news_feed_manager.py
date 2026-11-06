@@ -48,30 +48,35 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from data_layer.types import NewsArticle, NewsSource
+
 pytestmark = pytest.mark.unit
 
 UTC = timezone.utc
 
 
-def _article(article_id: str, headline: str, minutes_ago: int = 0, **overrides):
-    from data_layer.types import NewsArticle, NewsSource
-
+def _article(
+    article_id: str,
+    headline: str,
+    minutes_ago: int = 0,
+    *,
+    sentiment_label: str = "neutral",
+    impact_score: float = 0.1,
+) -> NewsArticle:
     now = datetime.now(UTC)
-    kwargs = {
-        "article_id": article_id,
-        "source": NewsSource.FINNHUB,
-        "headline": headline,
-        "summary": f"summary of {headline}",
-        "url": f"https://example.test/{article_id}",
-        "published_at": now - timedelta(minutes=minutes_ago),
-        "fetched_at": now,
-        "sentiment_score": 0.0,
-        "sentiment_label": "neutral",
-        "gold_relevance": 0.9,
-        "impact_score": 0.1,
-    }
-    kwargs.update(overrides)
-    return NewsArticle(**kwargs)
+    return NewsArticle(
+        article_id=article_id,
+        source=NewsSource.FINNHUB,
+        headline=headline,
+        summary=f"summary of {headline}",
+        url=f"https://example.test/{article_id}",
+        published_at=now - timedelta(minutes=minutes_ago),
+        fetched_at=now,
+        sentiment_score=0.0,
+        sentiment_label=sentiment_label,
+        gold_relevance=0.9,
+        impact_score=impact_score,
+    )
 
 
 class _StubFeed:
@@ -104,6 +109,42 @@ class _StubFeed:
 
     async def close(self) -> None:
         self.closed = True
+
+
+class TestNewsFeedBaseRetry:
+    @pytest.mark.asyncio
+    async def test_rate_limit_exhaustion_raises_instead_of_returning_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from unittest.mock import AsyncMock, Mock
+
+        from data_layer.feeds.news.base import NewsFeedBase
+        from data_layer.types import NewsSource
+
+        class _Feed(NewsFeedBase):
+            name = NewsSource.FINNHUB
+
+            async def fetch_articles(self, limit: int = 50) -> list[NewsArticle]:
+                return []
+
+        class _RateLimitedResponse:
+            status = 429
+
+            async def __aenter__(self) -> _RateLimitedResponse:
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                return None
+
+        feed = _Feed()
+        session = Mock()
+        session.get.return_value = _RateLimitedResponse()
+        monkeypatch.setattr(feed, "_get_session", AsyncMock(return_value=session))
+        monkeypatch.setattr(feed, "_rate_limit", AsyncMock())
+        monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+
+        with pytest.raises(RuntimeError, match="remained rate-limited"):
+            await feed._get("https://example.test/news")
+
+        assert session.get.call_count == 4
 
 
 class TestTheManagerExists:

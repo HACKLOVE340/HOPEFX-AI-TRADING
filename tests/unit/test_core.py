@@ -31,6 +31,7 @@ async def test_event_bus(tmp_path):
     # Force degraded mode so publish() routes through the local fallback
     # without attempting Redis (which is not available in CI).
     bus._degraded = True
+    bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
     received: list = []
 

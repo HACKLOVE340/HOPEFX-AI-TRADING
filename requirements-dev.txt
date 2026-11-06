@@ -8,7 +8,7 @@ pytest-timeout>=2.2.0
 pytest-xdist>=3.5.0
 hypothesis>=6.100.0
 # aioresponses removed: incompatible with aiohttp >= 3.14; tests use tests/support/aioresponses_shim
-fakeredis>=2.20.0
+fakeredis[lua]>=2.20.0  # Lua scripting path (budget reservations, account locks); matches requirements-ci.txt
 
 # Linting & Formatting
 # No upper bound (matches requirements-ci.txt): the old <0.10.0 cap kept this
@@ -22,6 +22,7 @@ pre-commit>=4.1.0,<5.0.0
 # Type Stubs
 types-redis>=4.6.0,<5.0.0
 types-pyyaml>=6.0.0,<7.0.0
+types-aiofiles>=24.1.0,<26.0.0
 # types-python-jose removed: python-jose replaced by PyJWT
 pandas-stubs>=2.2.0,<3.0.0
 
@@ -30,7 +31,9 @@ mutmut>=2.4.0,<3.0.0
 
 # Security Scanning
 bandit>=1.8.0,<2.0.0
-safety>=3.3.0,<4.0.0
+# safety removed: unused in CI and scripts (CI audits with pip-audit), and safety
+# 3.8.1, the newest release, caps filelock below 4.0, which blocks the filelock
+# security floor in requirements.txt.
 pip-audit>=2.7.0,<3.0.0
 
 # Documentation

@@ -18,6 +18,7 @@ import {
   Routes,
   Route,
   Navigate,
+  useLocation,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -35,7 +36,8 @@ import { ToastProvider } from './components/Toast';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { KillSwitchHotkey } from './components/KillSwitchHotkey';
 import { CommandPalette } from './components/CommandPalette';
-import { useStore, selectIsAuth, useHasHydrated } from './store';
+import { useStore, selectIsAuth, selectUser, useHasHydrated } from './store';
+import { isSuperAdmin } from './lib/subscription';
 import { useWebSocket } from './hooks/useWebSocket';
 import { usePlan } from './hooks/usePlan';
 import { useBootstrapData } from './hooks/useOrchestratorData';
@@ -59,17 +61,12 @@ const DocsPage                = React.lazy(() => import('./pages/DocsPage'));
 
 // ── Core ──────────────────────────────────────────────────────────────────────
 const Dashboard        = React.lazy(() => import('./pages/Dashboard'));
+const TraderTerminal   = React.lazy(() => import('./pages/TraderTerminal'));
+const WorkspacePrototype = React.lazy(() => import('./pages/WorkspacePrototype'));
 const TradingTerminal  = React.lazy(() => import('./pages/Trading'));
 const Trade            = React.lazy(() => import('./pages/Trade'));
 const Portfolio        = React.lazy(() => import('./pages/Portfolio'));
 const PositionDetail   = React.lazy(() => import('./pages/PositionDetail'));
-const OrderDetail      = React.lazy(() => import('./pages/OrderDetail'));
-const TradeDetail      = React.lazy(() => import('./pages/TradeDetail'));
-const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
-// The superadmin alerting pilot (WP-12), approved 2026-10-13. Both are record
-// pages: durable, linkable, and guarded to the surfaces that may read them.
-const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
-const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
 const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
@@ -91,9 +88,9 @@ const RiskCalculator   = React.lazy(() => import('./pages/RiskCalculator'));
 const Performance          = React.lazy(() => import('./pages/Performance'));
 const PnLDashboard         = React.lazy(() => import('./pages/PnLDashboard'));
 const AIStrategyGenerator  = React.lazy(() => import('./pages/AIStrategyGenerator'));
+const Backtest            = React.lazy(() => import('./pages/Backtest'));
 const CorrelationDashboard = React.lazy(() => import('./pages/CorrelationDashboard'));
 const CustomIndicators     = React.lazy(() => import('./pages/CustomIndicators'));
-const Backtest             = React.lazy(() => import('./pages/Backtest'));
 const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
 const ABTesting            = React.lazy(() => import('./pages/ABTesting'));
 const TCADashboard         = React.lazy(() => import('./pages/TCADashboard'));
@@ -128,16 +125,13 @@ const NotificationsPage   = React.lazy(() => import('./pages/NotificationsPage')
 const KYCPage             = React.lazy(() => import('./pages/KYCPage'));
 const ChatPage            = React.lazy(() => import('./pages/ChatPage'));
 const AIAssistant         = React.lazy(() => import('./pages/AIAssistant'));
+const AIWorkspace         = React.lazy(() => import('./pages/AIWorkspace').then(m => ({ default: m.AIWorkspace })));
 const MobilePage          = React.lazy(() => import('./pages/MobilePage'));
 const Academy             = React.lazy(() => import('./pages/Academy'));
 
 // ── Admin-only (legacy /admin route redirects to /audit — the admin landing) ──
 const AdminPanel        = React.lazy(() => import('./pages/AdminPanel'));
 const AuditLog          = React.lazy(() => import('./pages/AuditLog'));
-const AuditProgress     = React.lazy(() => import('./pages/AuditProgress'));
-const Geospatial        = React.lazy(() => import('./pages/Geospatial'));
-const AIOperations      = React.lazy(() => import('./pages/AIOperations'));
-const StepUpAuthorization = React.lazy(() => import('./pages/StepUpAuthorization'));
 const SecurityDashboard = React.lazy(() => import('./pages/SecurityDashboard'));
 const AutoHealDashboard = React.lazy(() => import('./pages/AutoHealDashboard'));
 const Observability = React.lazy(() => import('./pages/Observability'));
@@ -178,7 +172,7 @@ const PageFallback: React.FC = () => (
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     height: '100vh', background: 'var(--bg, var(--surface))',
   }}>
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
       <div style={{
         width: 32, height: 32, border: '3px solid var(--border-strong)',
         borderTopColor: 'var(--link)', borderRadius: '50%',
@@ -257,27 +251,27 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
       <div style={{
         minHeight: '100vh', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
-        background: 'var(--bg)', color: 'var(--text)', padding: 40, textAlign: 'center',
+        background: 'var(--bg)', color: 'var(--text)', padding: 'var(--space-40)', textAlign: 'center',
         fontFamily: "'Inter', system-ui, sans-serif",
       }}>
         {/* Logo */}
-        <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 8 }}>
+        <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 'var(--space-8)' }}>
           HOPE<span style={{ color: 'var(--link)' }}>FX</span>
         </div>
 
         <div style={{
           width: 48, height: 48, borderRadius: '50%',
-          background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.27)',
+          background: '#ff3b5c22', border: '1px solid #ff3b5c44',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          marginBottom: 16,
+          marginBottom: 'var(--space-16)',
         }}>
           <AlertTriangle size={22} aria-hidden />
         </div>
 
-        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+        <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
           {this.state.isChunk ? 'Updating to the latest version' : 'Something went wrong'}
         </h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 24, maxWidth: 420, lineHeight: 1.6 }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-24)', maxWidth: 420, lineHeight: 1.6 }}>
           {this.state.message || 'An unexpected error occurred. The page will reload when you click Retry.'}
         </p>
 
@@ -287,7 +281,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
             background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
             color: 'var(--text-dim)', fontSize: 'var(--fs-label)', lineHeight: 1.5, maxWidth: 640,
             maxHeight: 200, overflow: 'auto', padding: '12px 16px',
-            textAlign: 'left', marginBottom: 24, whiteSpace: 'pre-wrap',
+            textAlign: 'left', marginBottom: 'var(--space-24)', whiteSpace: 'pre-wrap',
           }}>
             {this.state.stack}
           </pre>
@@ -297,7 +291,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
           onClick={this.handleReset}
           style={{
             background: 'var(--link)', border: 'none', borderRadius: 8,
-            color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
+            color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
             padding: '10px 24px', transition: 'background 0.2s',
           }}
           onMouseOver={(e) => { (e.target as HTMLButtonElement).style.background = 'var(--accent)'; }}
@@ -358,8 +352,9 @@ const NoLiveFeedBanner: React.FC = () => {
         : 'No live broker feed — prices updating via REST (30 s). Connect a broker in Settings.';
 
   // Always amber — this is an informational notice, not an error state.
-  const bg     = 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
-  const border = 'color-mix(in srgb, var(--warn) 45%, transparent)';
+  // Theme tokens, not literals: the banner must read under Light as well as Dark.
+  const bg     = 'var(--surface-hover)';
+  const border = 'var(--warn)';
   const color  = 'var(--warn)';
 
   return (
@@ -369,7 +364,7 @@ const NoLiveFeedBanner: React.FC = () => {
       style={{
         background: bg, borderBottom: `1px solid ${border}`,
         color, fontSize: 'var(--fs-body)', fontWeight: 600,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
         padding: '6px 16px', flexShrink: 0,
       }}
     >
@@ -399,6 +394,15 @@ const wrap = (el: React.ReactNode) => (
     <PageSurface>{el}</PageSurface>
   </ErrorBoundary>
 );
+
+/**
+ * An old AI page path, now a tab on /ai-workspace. Keeps the router state, because
+ * the Hub passes its context to the Assistant through it.
+ */
+const LegacyTab = ({ tab }: { tab: string }) => {
+  const location = useLocation();
+  return <Navigate to={`/ai-workspace?tab=${tab}`} replace state={location.state} />;
+};
 
 const gated = (featureKey: string, el: React.ReactNode) => (
   <AuthGuard>
@@ -477,6 +481,7 @@ const AppShell: React.FC = () => {
   const [collapsed,    setCollapsed]    = useState(false);
   const [drawerOpen,   setDrawerOpen]   = useState(false);
   const isAuth   = useStore(selectIsAuth);
+  const hubUser  = useStore(selectUser);
   const hydrated = useHasHydrated();
 
   // Lock body scroll when mobile drawer is open
@@ -579,14 +584,12 @@ const AppShell: React.FC = () => {
                 /observability, which is named for exactly that and was
                 rendering 395 characters. /home redirects so nothing breaks. */}
             <Route path="/dashboard"    element={wrap(gated('dashboard',    <Dashboard />))} />
+            <Route path="/trading-terminal" element={wrap(gated('trade', <TraderTerminal />))} />
+            {_IS_DEV && <Route path="/workspace-prototype" element={wrap(<WorkspacePrototype />)} />}
             <Route path="/home"         element={<Navigate to="/dashboard" replace />} />
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
             <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
-            {/* The blotter's rows had no destination: an order could be cancelled
-                and amended through /orders/{order_id} but not read. Gated as trade,
-                exactly like the list it comes from. */}
-            <Route path="/orders/:id"  element={wrap(gated('trade',        <OrderDetail />))} />
             {/* The first drill-down in the app. 87 routes and, until this one,
                 exactly one took a parameter — which is why a large product read
                 as a shallow one. Gated as portfolio: a position detail is
@@ -597,7 +600,7 @@ const AppShell: React.FC = () => {
                 entry, listing what used to be fifty more sidebar entries.
                 Content comes from navConfig, so a page cannot exist in the
                 app while being invisible in it. */}
-            <Route path="/ai"          element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
+            <Route path="/ai"          element={<Navigate to="/ai-core" replace />} />
             <Route path="/analytics"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
             <Route path="/community"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
             <Route path="/account"     element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
@@ -605,31 +608,27 @@ const AppShell: React.FC = () => {
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
-            {/* Reads /api/alerts/{id} — the ownership-checked family the list uses,
-                not the unscoped /api/signals/alerts store (see F-48). */}
-            <Route path="/alerts/:id"   element={wrap(gated('alerts',       <AlertDetail />))} />
-            {/* Superadmin alerting: one fired incident, and every incident from a
-                rule. Guarded like the surface they belong to, not like /alerts
-                (which is a trader's price alerts — a different record entirely). */}
-            <Route path="/alerting/fired/:eventId"            element={wrap(superAdminOnly(<AlertIncident />))} />
-            <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
             <Route path="/status"        element={<Navigate to="/system-status" replace />} />
 
             {/* Trading */}
-            {/* /ai-chart = AI Chart Bot (canonical); /ai-charts kept as alias */}
-            <Route path="/ai-chart"           element={wrap(gated('ai-chart',     <ChartDashboard />))} />
+            {/* AI Chart Bot, AI Chart Dashboard, AI Strategy and the Assistant are tabs on one page.
+                Each tab keeps its own gate. The old paths redirect to their tab. */}
+            <Route path="/ai-workspace" element={wrap(
+              <AIWorkspace tabs={[
+                { id: 'chart', label: 'Chart Bot', featureKey: 'ai-chart', element: gated('ai-chart', <ChartDashboard />) },
+                { id: 'dashboard', label: 'Chart Dashboard', featureKey: 'ai-chart', element: gated('ai-chart', <AIChartDashboard />) },
+                { id: 'strategy', label: 'Strategy', featureKey: 'ai-strategy', element: gated('ai-strategy', <AIStrategyGenerator />) },
+                { id: 'assistant', label: 'Assistant', element: <AuthGuard><AIAssistant /></AuthGuard> },
+              ]} />
+            )} />
+            <Route path="/ai-chart"           element={<LegacyTab tab="chart" />} />
             <Route path="/ai-charts"          element={<Navigate to="/ai-chart" replace />} />
-            {/* /ai-chart-dashboard = AI Chart Dashboard (full AI analysis view) */}
-            <Route path="/ai-chart-dashboard" element={wrap(gated('ai-chart',     <AIChartDashboard />))} />
+            <Route path="/ai-chart-dashboard" element={<LegacyTab tab="dashboard" />} />
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
-            {/* /trading kept as alias for backward compat */}
-            {/* `/trading` is answered with a charting page one line above, under a URL that
-                names the trading surface. `/trade` is that surface — the paper trading
-                terminal, reachable on the free tier — so the alias points there. The
-                charting alias keeps its own name at `/ai-charts`. (F-39) */}
+            {/* /trading is the trade surface; the charting alias keeps its own name. */}
             <Route path="/trading"            element={<Navigate to="/trade" replace />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
@@ -637,10 +636,6 @@ const AppShell: React.FC = () => {
 
             {/* Tools */}
             <Route path="/journal"           element={wrap(gated('journal',         <TradeJournal />))} />
-            {/* A journal row can carry a symbol, a side and a P&L — and not the two
-                prices the P&L came from, nor the note written about it. Gated as
-                journal: it is the journal's own record. */}
-            <Route path="/journal/:id"       element={wrap(gated('journal',         <TradeDetail />))} />
             <Route path="/prop-firm"         element={wrap(gated('prop-firm',       <PropFirmTracker />))} />
             <Route path="/copy-trading"      element={wrap(gated('copy-trading',    <CopyTrading />))} />
             {/* /risk-calculator = canonical; /risk-calc kept as alias */}
@@ -651,7 +646,7 @@ const AppShell: React.FC = () => {
             <Route path="/intelligence" element={wrap(gated('ai-strategy',  <AIIntelligence />))} />
             <Route path="/performance"  element={wrap(gated('performance',  <Performance />))} />
             <Route path="/pnl"          element={wrap(gated('performance',  <PnLDashboard />))} />
-            <Route path="/ai-strategy"  element={wrap(gated('ai-strategy',  <AIStrategyGenerator />))} />
+            <Route path="/ai-strategy"  element={<LegacyTab tab="strategy" />} />
             <Route path="/correlation"  element={wrap(gated('correlation',  <CorrelationDashboard />))} />
             <Route path="/indicators"        element={wrap(gated('indicators',        <CustomIndicators />))} />
             <Route path="/pattern-detector"  element={wrap(gated('pattern-detector',  <PatternDetector />))} />
@@ -697,40 +692,14 @@ const AppShell: React.FC = () => {
             <Route path="/support"         element={wrap(<AuthGuard><Support /></AuthGuard>)} />
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
             <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
-            <Route path="/ai-assistant"    element={wrap(<AuthGuard><AIAssistant /></AuthGuard>)} />
-            <Route path="/mobile"          element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
+            <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
+            <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 
             {/* Admin */}
             <Route path="/admin"        element={wrap(adminOnly(<AdminPanel />))} />
             <Route path="/audit"        element={wrap(adminOnly(<AuditLog />))} />
-            {/* The audit's own progress: every finding, review surface, captured
-                frame and injected-defect harness, read from the artifacts. */}
-            <Route path="/audit-progress" element={wrap(adminOnly(<AuditProgress />))} />
-            {/* The map and location surface: what this deployment's assets report,
-                what imagery it can ask for, and what it refuses to claim. Admin-tier
-                like the rest of the reviewer's material; the acting controls inside
-                it need a superadmin with a verified second factor, which the backend
-                enforces and the page surfaces as the refusal it is. */}
-            <Route path="/geospatial"    element={wrap(adminOnly(<Geospatial />))} />
-            {/* The supervised-agent operations surface (api/safe_agent_platform.py).
-                Fifteen of that module's write routes had no caller on any screen — a
-                task could be planned, approved, executed and rolled back only by curl.
-                Admin-tier to read; the execute, rollback and model-routing controls
-                inside it need a superadmin with a verified second factor, which the
-                backend enforces and the page states before the click. */}
-            <Route path="/ai-operations" element={wrap(adminOnly(<AIOperations />))} />
-            {/* Step-up authorization: the operator's side of the mechanism that
-                replaces the session as proof of presence. Superadmin-only, because
-                every route behind it requires a superadmin with a verified second
-                factor — the page would render nothing but 403s for anyone else. */}
-            <Route path="/step-up"       element={wrap(superAdminOnly(<StepUpAuthorization />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
-            {/* A backtest is an operation, not a redirect. `/backtest` used to send the
-                reader to `/ai-strategy`, which generates a strategy and displays the backtest
-                the generator happened to run — it cannot run one. Four pages link here
-                ("Test the generated strategy", "Single-strategy run", "Test a research
-                idea"), and they landed back on the page they came from. This one runs it. */}
             <Route path="/backtest"     element={wrap(gated('backtest', <Backtest />))} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />
             <Route path="/auto-heal"    element={wrap(adminOnly(<AutoHealDashboard />))} />
@@ -741,7 +710,8 @@ const AppShell: React.FC = () => {
                 below it. */}
             <Route path="/observability" element={wrap(adminOnly(<Observability />))} />
             <Route path="/ml-ops"        element={wrap(adminOnly(<MLDashboard />))} />
-            <Route path="/ai-core"       element={wrap(adminOnly(<AICore />))} />
+            <Route path="/ai-core"       element={wrap(superAdminOnly(<AICore />))} />
+            {/* Owner decision 2026-10-20: one surface. /ai is kept as a redirect so old links land on AI Core. */}
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
             <Route path="/transparency"  element={wrap(<Transparency />)} />
@@ -755,15 +725,15 @@ const AppShell: React.FC = () => {
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
 
-            {/* Fallback — runs the SAME session-restore path as every other route.
-                Reading isAuth here directly made a full page load of an unknown
-                path redirect a SIGNED-IN user to the login form: isAuthenticated
-                is deliberately false until the restore round-trip finishes, and
-                this route never waited for it (F-124 — measured as
-                `auth-lost / still-signed-out` on /this-page-does-not-exist by the
-                rendered-contrast walk, the only row in the walk that failed).
-                AuthGuard also preserves the attempted path in `state.from`. */}
-            <Route path="*" element={<AuthGuard><NotFound /></AuthGuard>} />
+            {/* Fallback — authenticated users see 404 page, others redirect to /login */}
+            <Route
+              path="*"
+              element={
+                isAuth
+                  ? <NotFound />
+                  : <Navigate to="/login" replace />
+              }
+            />
           </Routes>
         </Suspense>
         </div>
@@ -776,7 +746,7 @@ const AppShell: React.FC = () => {
         presence, and nothing at all when it cannot see the page: an assistant
         overlay must never be the reason a trading page fails to render, and
         must never claim to be watching something it cannot see. */}
-    {isAuth && <PresenceAnywhereMount />}
+    {isAuth && hubUser && isSuperAdmin(hubUser.role) && <PresenceAnywhereMount />}
     </>
   );
 };

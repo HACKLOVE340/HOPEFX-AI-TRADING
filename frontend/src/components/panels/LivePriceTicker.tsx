@@ -71,8 +71,8 @@ function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
     >
       {/* Symbol */}
       <div className="flex flex-col gap-0.5 min-w-[72px]">
-        <span className="text-[11px] font-semibold text-slate-200 tracking-wider">{symbol}</span>
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">
+        <span className="text-[11px] font-semibold text-[var(--text-strong)] tracking-wider">{symbol}</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">
           {tick?.paper_only ? 'Paper reference · not live' : (tick?.quality ?? '—')}
         </span>
       </div>
@@ -80,22 +80,22 @@ function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
       {/* Bid / Ask */}
       <div className="flex flex-col gap-0.5 min-w-[120px]">
         <div className="flex items-baseline gap-2">
-          <span className="text-[10px] text-slate-600 w-5">BID</span>
+          <span className="text-[10px] text-[var(--text-muted)] w-5">BID</span>
           <span
             className={cn(
               'font-mono tabular-nums text-sm font-semibold transition-colors duration-200',
-              flash === 'bear' ? 'text-[var(--bear)]' : 'text-slate-200',
+              flash === 'bear' ? 'text-[var(--bear)]' : 'text-[var(--text-strong)]',
             )}
           >
             {tick ? fmtPrice(tick.bid) : '—'}
           </span>
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-[10px] text-slate-600 w-5">ASK</span>
+          <span className="text-[10px] text-[var(--text-muted)] w-5">ASK</span>
           <span
             className={cn(
               'font-mono tabular-nums text-sm font-semibold transition-colors duration-200',
-              flash === 'bull' ? 'text-[var(--bull)]' : 'text-slate-200',
+              flash === 'bull' ? 'text-[var(--bull)]' : 'text-[var(--text-strong)]',
             )}
           >
             {tick ? fmtPrice(tick.ask) : '—'}
@@ -120,7 +120,7 @@ function TickerCell({ symbol, tick, history, active }: TickerCellProps) {
 
       {/* Spread */}
       <div className="flex flex-col gap-0.5 min-w-[72px]">
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">Spread</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">Spread</span>
         <span className="font-mono tabular-nums text-xs text-warn">
           {tick ? fmtSpread(tick.spread) : '—'}
         </span>
@@ -167,7 +167,7 @@ function MicroStrip() {
   return (
     <div className="flex items-center gap-6 px-5 py-2 border-t border-[var(--border)] bg-[var(--bg)]">
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">OFI</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">OFI</span>
         <span
           className="font-mono tabular-nums text-[11px] font-semibold"
           style={{ color: ofiColor }}
@@ -177,7 +177,7 @@ function MicroStrip() {
         </span>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">Δ Vol</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">Δ Vol</span>
         <span
           className={cn(
             'font-mono tabular-nums text-[11px] font-semibold',
@@ -188,7 +188,7 @@ function MicroStrip() {
         </span>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">Buy Press</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">Buy Press</span>
         <div className="flex items-center gap-1">
           <div className="w-16 h-1 bg-[var(--border)] rounded-full overflow-hidden">
             <div
@@ -199,19 +199,19 @@ function MicroStrip() {
               }}
             />
           </div>
-          <span className="font-mono tabular-nums text-[10px] text-slate-400">
+          <span className="font-mono tabular-nums text-[10px] text-[var(--text-dim)]">
             {enough ? `${(pressure * 100).toFixed(0)}%` : '—'}
           </span>
         </div>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">VWAP</span>
-        <span className="font-mono tabular-nums text-[11px] text-slate-300">
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">VWAP</span>
+        <span className="font-mono tabular-nums text-[11px] text-[var(--text)]">
           {fmtPrice(micro.vwap)}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-slate-600 uppercase tracking-widest">Ticks</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">Ticks</span>
         <span
           className="font-mono tabular-nums text-[11px]"
           style={{ color: enough ? 'var(--text-dim)' : 'var(--warn)' }}
@@ -260,7 +260,7 @@ export function LivePriceTicker() {
         <div className="ml-auto flex items-center gap-4 px-5 shrink-0">
           {quality != null && (
             <div className="flex flex-col items-end gap-0.5">
-              <span className="text-[9px] text-slate-600 uppercase tracking-widest">
+              <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">
                 Data Quality
               </span>
               <span
@@ -290,7 +290,7 @@ export function LivePriceTicker() {
           {/* S10-05: there was no data-age indicator anywhere in the app, so a
               frozen price and a live one looked identical. */}
           <div className="flex flex-col items-end gap-0.5">
-            <span className="text-[9px] text-slate-600 uppercase tracking-widest">Updated</span>
+            <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest">Updated</span>
             <DataAge at={lastDataAt} />
           </div>
 

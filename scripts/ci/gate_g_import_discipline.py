@@ -100,18 +100,10 @@ DATA_LAYER_PUBLIC: frozenset[str] = frozenset(
 # `data_layer.sentiment`, and nothing else — not another module in that file,
 # not that module in another file. It is insensitive only to *where in the
 # file* the import sits, which was never the debt.
-KNOWN_VIOLATIONS: frozenset[str] = frozenset(
-    {
-        "api/signals.py:data_layer.sentiment",
-        "api/trading.py:data_layer.microstructure",
-        "ml/inference_engine.py:data_layer.validation",
-        "ml/train_advanced.py:data_layer.validation",
-        "backtesting/data_handler.py:data_layer.validation",
-        # engine_config.py imports data_layer.validation twice (was lines 220
-        # and 593). One entry, because it is one piece of debt.
-        "backtesting/engine_config.py:data_layer.validation",
-    }
-)
+KNOWN_VIOLATIONS: frozenset[str] = frozenset({})
+# Paid down 2026-10-18: the validation, quote, microstructure and sentiment
+# helpers are re-exported on data_layer.orchestrator (the public surface), and
+# the callers import them from there. The gate now passes with no recorded debt.
 
 
 def _is_legacy_import(node: ast.Import | ast.ImportFrom) -> tuple[bool, str, str]:

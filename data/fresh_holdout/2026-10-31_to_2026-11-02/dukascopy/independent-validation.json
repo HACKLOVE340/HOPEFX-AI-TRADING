@@ -1,0 +1,352 @@
+{
+  "checked_at_utc": "2026-11-03T08:46:42.978633+00:00",
+  "entries": 36,
+  "invalid": 0,
+  "limits": [
+    "Hash and locator checks do not cryptographically prove the provider generated a file.",
+    "Bid-only OHLCV cannot independently prove executable ask spread or account-specific fees.",
+    "Calendar checks detect obvious weekend/24-7 violations but do not certify every holiday or DST rule."
+  ],
+  "manifest": "data/fresh_holdout/2026-10-31_to_2026-11-02/dukascopy/manifest.json",
+  "results": [
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "xauusd",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "xauusd",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "eurusd",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "eurusd",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "gbpusd",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "gbpusd",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdjpy",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdjpy",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "audusd",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "audusd",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdchf",
+      "timeframe": "D1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdchf",
+      "timeframe": "H1",
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "xauusd",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "xauusd",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "xauusd",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "xauusd",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "eurusd",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "eurusd",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "eurusd",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "eurusd",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "gbpusd",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "gbpusd",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "gbpusd",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "gbpusd",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdjpy",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdjpy",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdjpy",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdjpy",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "audusd",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "audusd",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "audusd",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "audusd",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdchf",
+      "timeframe": "H4",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdchf",
+      "timeframe": "W1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdchf",
+      "timeframe": "MN1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    },
+    {
+      "errors": [],
+      "source": "Dukascopy",
+      "symbol": "usdchf",
+      "timeframe": "Q1",
+      "valid": true,
+      "warnings": [
+        "derived timeframe: source-authenticity checks apply to its source D1/H1 inputs"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "validator": "scripts/validate_market_source_independently.py",
+  "warnings": 24
+}

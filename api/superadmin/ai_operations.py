@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload
 from core.ai_tool_permissions import ToolPermissionRegistry, ToolPermission, ToolRisk
+from persistence.approval_store import DurableApprovalStore
 from ._shared import _log_superadmin_action, _require_superadmin
 
 router = APIRouter(prefix="/superadmin/ai-operations", tags=["ai-operations"])
@@ -18,6 +19,9 @@ _registry = ToolPermissionRegistry(
         ToolPermission("live.order", "1.0.0", ToolRisk.LIVE_TRADING),
     ),
     version="permissions-2026-09-05",
+    # The router owns its own durable store, as the tool bus does. It does not reach
+    # into the `ai` package for one.
+    approval_store=DurableApprovalStore.from_env(),
 )
 
 

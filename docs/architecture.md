@@ -33,10 +33,11 @@ Redis, with a gated ML/strategy stack. Historical model metrics are retained as 
 ### Confirmed AI surface hierarchy
 
 The human owner/superadmin is the **ultimate authority**. AI Hub is the
-platform coordinator and **primary interface**. AI Core is a backend
+platform coordinator and **primary interface**, open to the Super Admin alone
+(AI_HUB_DECISIONS D5). AI Core is a backend
 capability/model/evidence service that feeds the Hub, not an authority or the
 primary product interface. AI Assistant is **one conversational interface**
-through the Hub, backed by AI Core. This is an ownership and presentation
+for traders and users at `/ai-assistant`, backed by AI Core, outside the Hub. This is an ownership and presentation
 contract only: existing routes, auth guards, authorization, and permissions are
 unchanged, and no AI component gains permission by being represented in the Hub.
 

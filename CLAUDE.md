@@ -48,6 +48,7 @@ is always today's. Everything below is the shape; that command is the state.
 | Why are there still emoji where icons belong? | `python scripts/frontend_emoji_ratchet.py --check` · `docs/FRONTEND_EMOJI_DEBT.json` — **0 across 0 files — F175 is closed (2026-09-24)**, down from 1,407 at the audit, 750 on 2026-09-18 and 58 earlier on 2026-09-24. Retire them with `python scripts/frontend_emoji_codemod.py --check` · `--apply`, which converts ONLY a glyph outside every string literal in a `.tsx` file — a bare glyph there can only be JSX children, and converting one inside a string yields `'<Zap /> Plan'` rendered to the user. It emits `size="1em"`, never a pixel count, so the icon follows `data-density` exactly as the glyph did. **The last 52 were inside strings and were converted by hand:** `label: '<glyph> Text'` arrays each gained an `icon:` field for the render site to draw, and new component names were picked to shadow nothing — `MapIcon` not `Map` (`new Map()` is 1,100 lines below the import in PlatformConfiguration), `Link2` not `Link` (react-router exports one) — with regional-indicator flags becoming plain country codes. **The final 6 went by owner decision:** `useNuclearWS.ts`'s tab-title flash is now the plain text `[!]`, because a tab title cannot render an SVG; `AdminPanel.tsx`'s `KpiCard.sub` and `AutoHealingSection.tsx`'s `showMsg` text were widened to `React.ReactNode`; and the `Affiliate.tsx` medals are a `RankBadge` — a Lucide `Medal` tinted by `--rank-gold` / `--rank-silver` / `--rank-bronze` plus the numeral and an `aria-label`, so rank is never colour alone. The gate is a RANGE SWEEP, not a presentation test — it also counts `✓ ✕ ✗`, text-presentation dingbats in the icon role. **Converting a glyph can delete an accessible name:** six controls had theirs only because the glyph was their text content — `npx vitest run src/test/controls_use_icons_not_glyphs.test.tsx` fails if an icon-only button has no name. The ratchet now holds 0: any new emoji fails pre-commit |
 | How can an Unsloth-trained local model answer in the AI Hub? | Export GGUF, run `python scripts/import_unsloth_gguf.py <file.gguf> --name hopefx-assistant:trial`, then select it with `OLLAMA_MODEL` or AI Core's `llm_local_model`. `docs/AI_PROVIDER.md` explains the optional import; it does not start training inside the API. |
 | Which model answers an AI page, and does it know the platform? | `ai/assistant/` — `routing.py` asks the gateway's own chain (every AI page: assistant, support widget, strategy generator, status/health), `knowledge.py` builds the platform reference sent with every chat turn (curated `platform_facts.md`, the page catalogue derived from navConfig, live routing — names only), `service.py` is the one chat path, images included. `GET /api/chat/status` says who answers and why not — including that hosted vendors stay blocked until a superadmin saves the egress policy (§A22). `python scripts/ai_platform_catalogue.py --check` · `pytest tests/unit/test_every_ai_surface_routes_through_the_chain.py` |
+| How do OOF ML signals, PPO, market decisions and assistant feedback share learning evidence? | `docs/ai/SHARED_ML_RL_TRAINING.md`; `ml/shared_learning.py` (hash-bound OOF manifests and purged walk-forward); `ai/learning/experience_store.py` + `component_experience.py` (tenant-scoped append-only events and explicit labels); `ml/shared_candidate_serving.py` + `api/ml_ops.py` (reviewed, revocable suggestion serving). Shared datasets/provenance do not mean sharing optimizer weights or bypassing trading risk. `pytest tests/unit/test_shared_candidate_serving.py tests/unit/test_component_experience.py` |
 | Can model-written strategy code go live without running? | No. `backtesting/strategy_dry_run.py` (composed with the sandbox and security screen by `core/strategy_dry_run.py`, because of the package boundaries) runs inside `DynamicStrategyRegistry.register_strategy`, BEFORE the in-process compile, on every route that registers code — whatever `LLM_CODE_EXECUTION_ENABLED` says. Compiled through the registry's own namespace in `ai/sandbox`, backtested by `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on 500 held-out daily XAUUSD bars; refused if any bar raises, no order, net < 0% or DD > 25% (env tightens; floors −10% / 50%). `deploy-strategy` returns `status="dry_run_failed"` with the report. Until 2026-10-02 the registry could compile no class at all (`__build_class__` missing) — repaired only together with this gate (§A24). `pytest tests/unit/test_generated_strategy_must_pass_a_dry_run.py` |
 | Who may generate an AI strategy, and what bounds it? | The `professional` plan (admins bypass), the per-user AI quota at 3 units per generation, and the caller's own gateway spend ceiling — generation is billed to the user's `sub`. One `AI_STRATEGY` audit entry per request (§A23). `pytest tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` |
 | Why do hosted AI models work on my fresh clone but not on a fresh server? | By design (§A22): `scripts/bootstrap_dev.py` saves the egress policy (`llm_local_only: false`) on a development database with none saved; production generators never do, so a superadmin must save Platform Configuration. `pytest tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` |
@@ -295,7 +296,7 @@ every task, always.** Not "when it seems worth it" — every time. They exist
 because this codebase has cost real money to get wrong, and each one encodes a
 class of mistake already made here.
 
-`.claude/skills/` holds **55** skills (`licenses/` is not one). All of them are
+`.claude/skills/` holds **71** skills (`licenses/` is not one). All of them are
 listed below. An earlier version of this file listed only thirteen "the ones
 that earn their keep most often" — that was wrong in a way that mattered: a
 skill nobody can see is a skill nobody loads, and the omitted 48 included every
@@ -420,6 +421,32 @@ this repository. See `.claude/skills/README.md` for the evidence behind each.
 |---|---|
 | `writing-skills` | Creating/editing skills and verifying them before deployment. |
 | `manage-local-skills` | Standardising and syncing local skills into agent directories. |
+
+### ModelOpt (vendored, NVIDIA Model-Optimizer `d7cbff34`, Apache-2.0)
+
+Adapters for the vendored ModelOpt skills. Each one is marked **not executable
+here**: the work needs GPU hosts, SLURM or NVIDIA containers this repository does
+not have. Read the adapter first; it states the HOPEFX limits. Canonical
+instructions live under `.claude/skills/_vendor/modelopt-d7cbff34/`.
+
+| Skill | When |
+|---|---|
+| `modelopt-accessing-mlflow` | Browse and compare evaluation runs stored in MLflow (not executable in this repo). |
+| `modelopt-benchmark-model-kernels` | Plan per-rank GEMM / fused-MoE microbenchmarks for a model, GPU and TP/EP choice. |
+| `modelopt-common` | Shared ModelOpt support files; read only when another ModelOpt skill directs you here. |
+| `modelopt-compare-results` | Compare baseline vs quantized evaluation results and judge feasibility or regression. |
+| `modelopt-day0-release` | End-to-end day-0 quantized-checkpoint release driver with enforced stage gates. |
+| `modelopt-debug` | Run commands in a remote Docker/GPU container through the debugger relay. |
+| `modelopt-deployment` | Serve an LLM checkpoint as an OpenAI-compatible endpoint (vLLM, SGLang, TRT-LLM). |
+| `modelopt-evaluation` | Evaluate accuracy of LLM checkpoints with NeMo Evaluator Launcher. |
+| `modelopt-launching-evals` | Run, monitor and debug NEL evaluation jobs and export their artifacts. |
+| `modelopt-monitor` | Check status of submitted PTQ, evaluation or deployment jobs on SLURM. |
+| `modelopt-ptq` | Post-training quantization of a pretrained model to a HuggingFace checkpoint. |
+| `modelopt-qad` | Quantization-aware distillation, only when explicitly requested. |
+| `modelopt-quant-recipe-search` | Multi-candidate search for the best quantization recipe for a model. |
+| `modelopt-release-cherry-pick` | Audit merged bug-fix PRs and cherry-pick labelled PRs into a release branch. |
+| `modelopt-run-agentx` | Run the AgentX agentic serving benchmark and its concurrency sweeps. |
+| `modelopt-speculative-decoding` | Train and validate EAGLE3 / DFlash / DSpark / Domino draft models. |
 
 ---
 

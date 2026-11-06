@@ -2266,7 +2266,7 @@ class TestFinnhubTradeFeed:
 
         feed = FinnhubTradeFeed(shared_books={})
         original = sys.modules.get("websockets")
-        sys.modules["websockets"] = None  # type: ignore
+        sys.modules["websockets"] = None
         try:
             with pytest.raises((RuntimeError, ImportError, TypeError)):
                 await feed._stream()
@@ -2904,7 +2904,7 @@ class TestPolygonL2FeedAsync:
         feed._api_key = "test_key"  # pragma: allowlist secret
         # Temporarily hide websockets
         original = sys.modules.get("websockets")
-        sys.modules["websockets"] = None  # type: ignore
+        sys.modules["websockets"] = None
         try:
             with pytest.raises((RuntimeError, ImportError, TypeError)):
                 await feed._stream(["XAU_USD"])

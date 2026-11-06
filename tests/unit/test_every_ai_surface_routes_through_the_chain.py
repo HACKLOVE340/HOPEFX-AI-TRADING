@@ -257,7 +257,7 @@ def test_the_model_is_told_what_the_platform_is(client, monkeypatch):
 
     prompt = local.calls[-1]["prompt"]
     assert "HOPEFX platform reference" in prompt
-    assert "/ai-strategy" in prompt, "the page catalogue did not reach the model"
+    assert "/ai-workspace" in prompt, "the page catalogue did not reach the model"
     assert "kill switch" in prompt.lower(), "the curated risk facts did not reach the model"
     assert "say you do not know" in prompt, "the honesty rules did not reach the model"
     assert "ollama/" in prompt, "the live model routing did not reach the model"

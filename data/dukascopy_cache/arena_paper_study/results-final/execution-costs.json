@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "simulation_only": true,
+  "status": "local-simulation-placeholder",
+  "venue": "SIMULATED_MULTI_VENUE",
+  "venues": ["Coinbase Exchange", "Dukascopy"],
+  "account_type": "local-simulation",
+  "account_currency": "USD",
+  "account_specific": false,
+  "effective_date": "2026-11-02T00:00:00Z",
+  "fee_schedule_source": "PLACEHOLDER_FOR_LOCAL_SIMULATION_ONLY",
+  "quote_fill_observations": [],
+  "observations_by_venue": {"Coinbase Exchange": 0, "Dukascopy": 0},
+  "calibration_status": "placeholder",
+  "calibration": {
+    "mean_slippage_bps": null,
+    "p95_slippage_bps": null,
+    "p99_slippage_bps": null
+  },
+  "financing": {"status": "not supplied"},
+  "note": "Shape-only placeholder for local simulation tests. It contains no venue/account facts and must never satisfy readiness or configure live execution."
+}

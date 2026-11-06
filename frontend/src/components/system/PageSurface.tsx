@@ -24,7 +24,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { RelatedPages } from '../RelatedPages';
+import { RelatedPages, SHOW_WHERE_TO_NEXT } from '../RelatedPages';
 import { RelatedSlotProvider } from './RelatedContext';
 import { relatedFor } from '../../lib/related';
 import { useDensityPref } from '../../lib/densityPref';
@@ -83,8 +83,8 @@ const COMFORTABLE = [
  * and why it stays dark in both themes.
  */
 const AI = [
-  '/ai-core', '/ai-assistant', '/ai-strategy', '/ai-chart', '/ai-charts',
-  '/ai-chart-dashboard', '/intelligence', '/nuclear', '/pattern-detector',
+  '/ai-core', '/ai-workspace',
+  '/intelligence', '/nuclear', '/pattern-detector',
   '/strategy-builder',
 ];
 
@@ -98,10 +98,10 @@ const AI = [
  */
 const NO_FOOTER = [
   '/login', '/register', '/forgot-password', '/reset-password', '/landing',
-  '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile',
+  '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile-app',
 ];
 
-/** Longest prefix wins, so `/ai-strategy` is not caught by a bare `/ai`. */
+/** Longest prefix wins, so `/ai-workspace` is not caught by a bare `/ai`. */
 function match(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
@@ -166,7 +166,7 @@ export const PageSurface: React.FC<{ children: React.ReactNode }> = ({ children 
     [],
   );
 
-  const wantsFooter = !match(pathname, NO_FOOTER);
+  const wantsFooter = SHOW_WHERE_TO_NEXT && !match(pathname, NO_FOOTER);
   const fallback = useCallback(() => relatedFor(pathname), [pathname]);
   const links = claims === 0 && wantsFooter ? fallback() : [];
 

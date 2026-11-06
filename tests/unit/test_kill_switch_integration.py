@@ -16,6 +16,8 @@ tests/unit/test_kill_switch_integration.py
 """
 
 import json
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
@@ -123,22 +125,33 @@ def test_authenticated_deactivation_resumes_trading(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_wrong_token_rejected():
+def test_wrong_token_rejected(tmp_path):
+    """The real KillSwitch refuses deactivation for a wrong or missing token.
+
+    This test used to compute two HMACs in its own body and compare them, so it
+    could not fail whatever KillSwitch did. It now calls the production check.
     """
-    The kill-switch deactivation endpoint validates an HMAC-SHA256 token.
-    Verify that a mismatched token does not produce a valid signature.
-    """
-    import hashlib
-    import hmac
+    from kill_switch import KillSwitch
 
-    secret = "correct_secret_key"  # pragma: allowlist secret
-    wrong_secret = "wrong_secret_key"  # pragma: allowlist secret
-    message = "deactivate"
+    ks = KillSwitch(
+        flag_file=tmp_path / "kill_switch.flag", deactivation_token="correct_secret_key"
+    )  # pragma: allowlist secret
+    with pytest.raises(PermissionError):
+        ks.check_deactivation_token("wrong_secret_key")  # pragma: allowlist secret
+    with pytest.raises(PermissionError):
+        ks.check_deactivation_token(None)
+    ks.check_deactivation_token("correct_secret_key")  # pragma: allowlist secret
 
-    correct_sig = hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
-    wrong_sig = hmac.new(wrong_secret.encode(), message.encode(), hashlib.sha256).hexdigest()
 
-    assert not hmac.compare_digest(correct_sig, wrong_sig), "Wrong token must not match the correct HMAC signature"
+def test_no_configured_token_refuses_every_deactivation(tmp_path, monkeypatch):
+    """With no token configured, deactivation is disabled. An empty token must not match an empty one."""
+    from kill_switch import KillSwitch
+
+    monkeypatch.delenv("HOPEFX_KILL_SWITCH_TOKEN", raising=False)
+    ks = KillSwitch(flag_file=tmp_path / "kill_switch.flag")
+    for token in ("", None, "anything"):
+        with pytest.raises(PermissionError):
+            ks.check_deactivation_token(token)
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +181,7 @@ def test_reconciliation_breach_activates_the_canonical_switch(monkeypatch):
     import asyncio
     from types import SimpleNamespace
 
-    import invariants.enforcement as enforcement
+    from invariants import enforcement
     import kill_switch as kill_switch_module
     from core.position_reconciler import PositionReconciler
 

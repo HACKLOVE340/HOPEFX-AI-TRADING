@@ -860,7 +860,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
       // the same accessible name are two indistinguishable stops in a screen
       // reader's landmark list, and this one is the readout inside the other.
       aria-label="Presence core"
-      style={{ display: 'grid', justifyItems: 'center', gap: 16, minWidth: 0 }}
+      style={{ display: 'grid', justifyItems: 'center', gap: 'var(--space-16)', minWidth: 0 }}
     >
       <div ref={artworkFrameRef} style={{ position: 'relative', width: size, height: artwork === 'library-gold' ? undefined : size }}>
         {artwork === 'library-gold' ? (
@@ -913,7 +913,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           {/* The ring's own qualifier, not the state word — the caption below
               already carries that, and saying it twice wastes the one line
               that could tell an operator what the number means. */}
-          <div style={{ ...LABEL, marginTop: 6, color: TONE[presence.tone] }}>
+          <div style={{ ...LABEL, marginTop: 'var(--space-6)', color: TONE[presence.tone] }}>
             {riskHeadroom !== null ? headroomWord(riskHeadroom) : 'Not measured'}
           </div>
         </div>
@@ -931,7 +931,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
       <div
         role="status"
         aria-live="polite"
-        style={{ maxWidth: '62ch', textAlign: 'center', display: 'grid', gap: 6 }}
+        style={{ maxWidth: '62ch', textAlign: 'center', display: 'grid', gap: 'var(--space-6)' }}
       >
         <p style={{ margin: 0, fontSize: 'var(--fs-title)', lineHeight: 1.55, fontWeight: 300, color: 'var(--text)' }}>
           {presence.reason}
@@ -955,7 +955,7 @@ function headroomWord(fraction: number): string {
 }
 
 const LABEL: React.CSSProperties = {
-  fontSize: 10,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.13em',
   textTransform: 'uppercase',

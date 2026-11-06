@@ -179,13 +179,18 @@ def _make_stubs(recorder: Recorder) -> dict[str, types.ModuleType]:
                     out[row, hash(word) % 384] += 1.0
             if normalize_embeddings:
                 norms = np.linalg.norm(out, axis=1, keepdims=True)
-                out = out / np.where(norms == 0, 1.0, norms)
+                return np.asarray(out / np.where(norms == 0, 1.0, norms), dtype=np.float32)
             return out
 
     faiss = types.ModuleType("faiss")
     faiss.IndexFlatIP = _Index  # type: ignore[attr-defined]
     faiss.write_index = lambda index, path: pathlib.Path(path).write_bytes(b"index")  # type: ignore[attr-defined]
-    faiss.read_index = lambda path: recorder.record("read_index", path) or _Index(384)  # type: ignore[attr-defined]
+
+    def read_index(path):
+        recorder.record("read_index", path)
+        return _Index(384)
+
+    faiss.read_index = read_index  # type: ignore[attr-defined]
 
     sentence_transformers = types.ModuleType("sentence_transformers")
     sentence_transformers.SentenceTransformer = _Encoder  # type: ignore[attr-defined]
@@ -227,6 +232,17 @@ def _stubs_installed(recorder: Recorder) -> Any:
                 sys.modules.pop(name, None)
             else:
                 sys.modules[name] = previous
+
+
+@pytest.fixture
+def _optional_deps_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI's situation: gymnasium, stable-baselines3, faiss and sentence-transformers
+    are not installed. Pin the availability flags so a locally installed package
+    cannot change what these tests describe."""
+    import ml.advanced_ai as real
+
+    for flag in ("_GYM_AVAILABLE", "_SB3_AVAILABLE", "_FAISS_AVAILABLE", "_ST_AVAILABLE"):
+        monkeypatch.setattr(real, flag, False)
 
 
 @pytest.fixture
@@ -579,6 +595,7 @@ class TestTheObservationVector:
     def test_the_action_space_offers_exactly_three_choices(self, ai: Any) -> None:
         assert ai.TradingEnv(_bars(), window=5).action_space.n == 3
 
+    @pytest.mark.usefixtures("_optional_deps_absent")
     def test_it_refuses_to_build_without_gymnasium(self) -> None:
         """The unstubbed module — CI's actual situation. Constructing an
         environment that cannot step is worse than failing at construction."""
@@ -595,6 +612,7 @@ class TestTheObservationVector:
 
 
 class TestThePPOWrapper:
+    @pytest.mark.usefixtures("_optional_deps_absent")
     def test_it_refuses_to_build_without_its_libraries(self) -> None:
         import ml.advanced_ai as real
 
@@ -712,6 +730,7 @@ class TestTheRetrievalSentimentScorer:
     path is a keyword wordmap, not an embedding model. Whether to adopt it is
     an open proposal; what it does is testable now."""
 
+    @pytest.mark.usefixtures("_optional_deps_absent")
     def test_it_refuses_to_build_without_its_libraries(self) -> None:
         import ml.advanced_ai as real
 
@@ -988,6 +1007,7 @@ class TestTheOnlineRetrainer:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("_optional_deps_absent")
 class TestTheEnsembleWithoutItsDependencies:
     """CI's situation, and the one the module is actually in today: neither
     subsystem can be constructed, so the ensemble must still be usable and must
