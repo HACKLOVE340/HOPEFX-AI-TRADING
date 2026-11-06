@@ -332,6 +332,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/feed-status` | JWT | Whether the price feed can be believed right now, and what is held. | Data Layer |
 | `GET` | `/api/data-layer/feeds` | JWT | Per-feed health and configuration status — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/health` | JWT | Full orchestrator health snapshot. | Data Layer |
+| `GET` | `/api/data-layer/history-coverage` | JWT | Which bundled OHLCV history exists, per symbol and timeframe. | Data Layer |
 | `GET` | `/api/data-layer/lineage` | JWT | Recent lineage records (immutable audit trail) — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/macro` | JWT | Current macro features and economic calendar — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/microstructure` | JWT | Current microstructure snapshot — via orchestrator. | Data Layer |
