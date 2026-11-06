@@ -22,10 +22,11 @@ literal in Trade.tsx: it derives from the server's catalogue (every six-letter
 ticker, slash-joined), so this file reads that authority instead of parsing a
 frontend const that no longer exists. The feed-config reader also stopped
 using a ``[A-Z]{6,8}`` regex, which had been silently blind to ``USOIL`` (5
-chars) and ``US30`` (4) — three configured symbols the broadcaster does not
-send, hidden from this very test by its own parser. Those exclusions are now
-pinned by name: a new configured-but-unbroadcast symbol fails until someone
-consciously adds it to the list or broadcasts it.
+chars) and ``US30`` (4) — three configured symbols the broadcaster did not
+send, hidden from this very test by its own parser. Those three were pinned by
+name until ADR 0048 taught the store non-pair tickers and they were
+broadcast; since then the assertion is stronger than any pin: the feed config
+and the broadcast set must be EQUAL, both directions, no exclusions.
 """
 
 from __future__ import annotations
@@ -41,12 +42,6 @@ pytestmark = pytest.mark.unit
 REPO = Path(__file__).resolve().parents[2]
 FEED_CONFIG = REPO / "config" / "multi_source_feed.yaml"
 WATCHLIST_PAGE = REPO / "frontend" / "src" / "pages" / "Watchlist.tsx"
-
-#: Configured feed symbols with no client mapping yet (not six letters, so
-#: the store cannot split them into BASE/QUOTE — the trade strip's rule).
-#: Broadcast one of these, or configure a new unmapped one, and this list must
-#: change with you: that is the point of pinning it.
-KNOWN_UNBROADCAST = {"USOIL", "NAS100", "US30"}
 
 
 def _slash(compact: str) -> str:
@@ -73,11 +68,15 @@ def _feed_symbols() -> set[str]:
 
 def _strip_symbols() -> set[str]:
     """The trade strip's universe, derived as the frontend derives it
-    (ADR 0044): every catalogue ticker that is six letters, slash-joined."""
+    (ADR 0044/0048): six-letter tickers slash-joined, the rest passed through
+    unchanged — the catalogue is exactly the offerable set."""
     from api.trading import _SYMBOL_CATALOGUE
 
-    strip = {f"{s[:3]}/{s[3:]}" for s in _SYMBOL_CATALOGUE if re.fullmatch(r"[A-Za-z]{6}", s)}
-    assert strip, "catalogue has no slash-mappable members — the derivation has gone stale"
+    strip = {
+        f"{s[:3]}/{s[3:]}" if re.fullmatch(r"[A-Za-z]{6}", s) else s
+        for s in _SYMBOL_CATALOGUE
+    }
+    assert strip, "catalogue has no members — the derivation has gone stale"
     return strip
 
 
@@ -89,33 +88,31 @@ def _ts_string_list(path: Path, const: str) -> set[str]:
     return set(re.findall(r"'([^']+)'", m.group(1)))
 
 
-def test_broadcaster_covers_every_mapped_feed_symbol():
-    """A symbol the feed fetches and the client can map must be one the browser
-    can receive. Unmapped symbols (no BASE/QUOTE split) are pinned by name in
-    KNOWN_UNBROADCAST rather than hidden by a parser that could not spell them."""
+def test_broadcaster_covers_every_configured_feed_symbol():
+    """The feed config and the broadcast set must be EQUAL, both directions.
+
+    A configured symbol the broadcaster never sends is fetched, cached and
+    dropped — the original defect. A broadcast symbol the feed does not
+    configure is a price the system invents. Since ADR 0048 the client maps
+    non-pair tickers too (US30, NAS100, USOIL pass through unsliced), so
+    there is no exclusions list left to hide behind.
+    """
     from api.ws_live import _SYMBOLS
 
     configured = _feed_symbols()
-    mapped = {s for s in configured if "/" in s}
-    unmapped = configured - mapped
+    broadcast = set(_SYMBOLS)
 
-    unexpected_unmapped = unmapped - KNOWN_UNBROADCAST
-    assert not unexpected_unmapped, (
-        f"the feed config now configures {sorted(unexpected_unmapped)}, which "
-        "the client cannot map to a pair. Broadcast them or pin them in "
-        "KNOWN_UNBROADCAST with a reason — do not let a parser decide."
-    )
-    retired = KNOWN_UNBROADCAST - unmapped
-    assert not retired, (
-        f"{sorted(retired)} are pinned in KNOWN_UNBROADCAST but the feed no "
-        "longer configures them — strike them from the list."
-    )
-
-    missing = mapped - set(_SYMBOLS)
+    missing = configured - broadcast
     assert not missing, (
         "config/multi_source_feed.yaml configures these symbols but the price "
         f"broadcaster will never send them: {sorted(missing)}. They are fetched "
         "and cached, then dropped."
+    )
+    invented = broadcast - configured
+    assert not invented, (
+        f"the broadcaster sends {sorted(invented)} but the feed config does not "
+        "configure them — a price the system invents. Configure them or stop "
+        "sending them (ADR 0048)."
     )
 
 

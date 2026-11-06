@@ -82,11 +82,15 @@ def _broadcast_symbols() -> set[str]:
 
 def _strip_symbols() -> list[str]:
     """The trade strip's universe, derived exactly as the frontend derives it
-    (ADR 0044): every catalogue ticker that is six letters, slash-joined."""
+    (ADR 0044/0048): six-letter tickers slash-joined, the rest passed through —
+    the catalogue is exactly the offerable set."""
     from api.trading import _SYMBOL_CATALOGUE
 
-    strip = [f"{s[:3]}/{s[3:]}" for s in _SYMBOL_CATALOGUE if re.fullmatch(r"[A-Za-z]{6}", s)]
-    assert strip, "catalogue has no slash-mappable members — the derivation has gone stale"
+    strip = [
+        f"{s[:3]}/{s[3:]}" if re.fullmatch(r"[A-Za-z]{6}", s) else s
+        for s in _SYMBOL_CATALOGUE
+    ]
+    assert strip, "catalogue has no members — the derivation has gone stale"
     return strip
 
 

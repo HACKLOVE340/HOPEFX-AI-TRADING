@@ -2041,7 +2041,6 @@ _DEPTH_SPREAD_MAP: dict[str, float] = {
     "USDCHF": 0.0001,
     "NZDUSD": 0.0001,
     "US30": 2.0,
-    "US500": 0.25,
     "NAS100": 0.5,
     "USOIL": 0.03,
 }
@@ -2306,18 +2305,6 @@ _SYMBOL_CATALOGUE: dict[str, dict] = {
         "swap_short": 0.5,
         "trading_hours": "Mon-Fri 01:00-22:15",
     },
-    "US500": {
-        "description": "S&P 500 Index",
-        "category": "indices",
-        "pip_size": 0.25,
-        "lot_size": 50,
-        "min_lot": 0.01,
-        "max_lot": 20.0,
-        "margin_rate": 0.05,
-        "swap_long": -2.0,
-        "swap_short": 0.4,
-        "trading_hours": "Mon-Fri 01:00-22:15",
-    },
     "NAS100": {
         "description": "NASDAQ 100 Index",
         "category": "indices",
@@ -2340,18 +2327,6 @@ _SYMBOL_CATALOGUE: dict[str, dict] = {
         "margin_rate": 0.05,
         "swap_long": -3.0,
         "swap_short": 0.5,
-        "trading_hours": "Mon-Fri 01:00-24:00",
-    },
-    "UKOIL": {
-        "description": "Brent Crude Oil",
-        "category": "commodities",
-        "pip_size": 0.01,
-        "lot_size": 1000,
-        "min_lot": 0.01,
-        "max_lot": 50.0,
-        "margin_rate": 0.05,
-        "swap_long": -2.8,
-        "swap_short": 0.4,
         "trading_hours": "Mon-Fri 01:00-24:00",
     },
     "XPTUSD": {
@@ -3120,7 +3095,13 @@ def _bundled_history_bars(symbol: str, timeframe: str, limit: int) -> list[dict]
 # (see b439bef), and the tracking ETFs quote a different number entirely, so a
 # substitute would be worse than no quote. Real data must come from
 # twelve_data / alpha_vantage.
-_YF_TICKER_EXTRA: dict[str, str] = {"US500": "", "UKOIL": ""}
+
+
+# Catalogue symbols with an explicit "no yfinance ticker" verdict — an empty
+# string means "Yahoo does not serve this instrument, skip yfinance entirely"
+# rather than "unknown". Empty since ADR 0048 pruned the unpriced US500/UKOIL;
+# kept as the opt-out table for any future catalogue member without a ticker.
+_YF_TICKER_EXTRA: dict[str, str] = {}
 
 
 @lru_cache(maxsize=1)
@@ -4333,7 +4314,6 @@ async def get_regime_status(
         "USDJPY": "JPY=X",
         "BTCUSD": "BTC-USD",
         "ETHUSD": "ETH-USD",
-        "US500": "ES=F",
         "NAS100": "NQ=F",
     }
     ticker_sym = _YF_MAP.get(symbol_norm, "GC=F")

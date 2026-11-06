@@ -26,12 +26,12 @@ import {
   FALLBACK_TRADEABLE_SYMBOLS,
 } from '../hooks/useInstrumentSpecs';
 
-// The server catalogue as `GET /api/trading/symbols` serves it today — all 17
-// entries, in catalogue order, including the five the strip must never offer.
+// The server catalogue as `GET /api/trading/symbols` serves it today — all 15
+// entries, in catalogue order (ADR 0048 pruned US500 and UKOIL, which nothing
+// priced, so the catalogue now lists only orderable instruments).
 const FULL_CATALOGUE = [
   'XAUUSD', 'XAGUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD',
-  'NZDUSD', 'USDCAD', 'BTCUSD', 'ETHUSD', 'US30', 'US500', 'NAS100',
-  'USOIL', 'UKOIL', 'XPTUSD',
+  'NZDUSD', 'USDCAD', 'BTCUSD', 'ETHUSD', 'US30', 'NAS100', 'USOIL', 'XPTUSD',
 ].map((symbol) => ({ symbol }));
 
 const qcWrapper = () => {
@@ -74,21 +74,24 @@ describe('isBaseQuoteTicker', () => {
 });
 
 describe('tradeableSymbolsFromCatalogue', () => {
-  it('derives the strip from the real catalogue: twelve pairs, catalogue order', () => {
+  it('derives the strip from the real catalogue: fifteen instruments, catalogue order', () => {
     // Order is the catalogue's, because digits 1–9 select by index — the strip
-    // must not renumber a trader's keys.
+    // must not renumber a trader's keys. Six-letter tickers become pairs; the
+    // indices and oil keep their own names (ADR 0048).
     expect(tradeableSymbolsFromCatalogue(FULL_CATALOGUE)).toEqual([
       'XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF',
-      'AUD/USD', 'NZD/USD', 'USD/CAD', 'BTC/USD', 'ETH/USD', 'XPT/USD',
+      'AUD/USD', 'NZD/USD', 'USD/CAD', 'BTC/USD', 'ETH/USD',
+      'US30', 'NAS100', 'USOIL', 'XPT/USD',
     ]);
   });
 
-  it('leaves out the indices and oil the slash rule always excluded', () => {
+  it('never slices a non-pair ticker into a nonsense pair', () => {
     const strip = tradeableSymbolsFromCatalogue(FULL_CATALOGUE);
-    expect(strip).not.toContain('US30');
-    expect(strip).not.toContain('US500');
     expect(strip).not.toContain('NAS/100');
-    expect(strip).not.toContain('USOIL');
+    expect(strip).toContain('NAS100');
+    // US500 and UKOIL were pruned from the catalogue itself (nothing prices
+    // them), so they reach this function nowhere.
+    expect(strip).not.toContain('US500');
     expect(strip).not.toContain('UKOIL');
   });
 
@@ -101,8 +104,9 @@ describe('tradeableSymbolsFromCatalogue', () => {
       { symbol: 42 },
       null,
       { symbol: 'USOIL' },
+      { symbol: 'US30' },
     ];
-    expect(tradeableSymbolsFromCatalogue(rows)).toEqual(['EUR/USD']);
+    expect(tradeableSymbolsFromCatalogue(rows)).toEqual(['EUR/USD', 'USOIL', 'US30']);
   });
 
   it('answers an unusable input with empty — the caller falls back, not an empty strip', () => {
@@ -122,7 +126,7 @@ describe('useTradeableSymbols', () => {
     const { result } = renderHook(() => useTradeableSymbols(), { wrapper: qcWrapper() });
     await waitFor(() => expect(result.current.source).toBe('server'));
     expect(result.current.symbols[0]).toBe('XAU/USD');
-    expect(result.current.symbols).toHaveLength(12);
+    expect(result.current.symbols).toHaveLength(15);
     expect(result.current.failed).toBe(false);
   });
 
@@ -136,7 +140,7 @@ describe('useTradeableSymbols', () => {
     await waitFor(() => expect(result.current.failed).toBe(true));
     expect(result.current.source).toBe('fallback');
     expect(result.current.symbols).toEqual([...FALLBACK_TRADEABLE_SYMBOLS]);
-    expect(result.current.symbols).toHaveLength(12);
+    expect(result.current.symbols).toHaveLength(15);
   });
 
   it('an empty-but-successful catalogue falls back without claiming a failure', async () => {
@@ -170,10 +174,11 @@ describe('Trade.tsx asks instead of copying', () => {
   it('carries no hand-written universe and consumes the hook', async () => {
     const src = await import('../pages/Trade.tsx?raw').then((m) => m.default);
     expect(src).toContain('useTradeableSymbols()');
-    // Not one pair of the old hand list survives in the page.
+    // Not one entry of the old hand list survives in the page.
     expect(src).not.toContain("'XAG/USD'");
     expect(src).not.toContain("'XPT/USD'");
     expect(src).not.toContain("'USD/JPY'");
+    expect(src).not.toContain("'NAS100'");
     // The card contract the existing suites pin is unchanged.
     expect(src).toContain('onClick={() => setSelectedSymbol(sym)}');
     expect(src).toContain('symbol={selectedSymbol}');

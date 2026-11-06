@@ -37,6 +37,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { toSlashSymbol } from '../lib/utils';
 import { tradingApi } from './useApi';
 
 export interface InstrumentSpec {
@@ -59,11 +60,10 @@ export const BUILTIN_SPECS: Record<string, InstrumentSpec> = {
   'ETH/USD': { pipSize: 0.1,    contractSize: 1,      quoteIsUsd: true,  label: 'Ethereum (ETH/USD)' },
 };
 
-/** `XAUUSD` → `XAU/USD`; already-slashed input is returned unchanged. */
+/** `XAUUSD` → `XAU/USD`; already-slashed input is returned unchanged.
+ *  Delegates to `toSlashSymbol` — one slash rule for the whole client. */
 export function toSlashPair(symbol: string): string {
-  if (!symbol || symbol.includes('/')) return symbol;
-  if (symbol.length !== 6) return symbol;
-  return `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
+  return toSlashSymbol(symbol);
 }
 
 /**
@@ -80,21 +80,23 @@ export function isBaseQuoteTicker(symbol: string): boolean {
 
 /**
  * The trade strip's universe, derived from the catalogue rather than
- * hand-maintained (ADR 0044): every symbol the server will accept an order
- * for, whose ticker maps cleanly to BASE/QUOTE, in the catalogue's own order.
- * An empty result means the input was unusable, never "nothing is tradeable" —
- * callers fall back rather than render an empty strip.
+ * hand-maintained (ADR 0044; extended by ADR 0048): every symbol the server
+ * will accept an order for, in the catalogue's own order. Six-letter tickers
+ * become slash pairs (the store's key format); the rest — US30, NAS100, USOIL
+ * — pass through unchanged, because the catalogue now lists only instruments
+ * the deployment prices and the gate permits. An empty result means the input
+ * was unusable, never "nothing is tradeable" — callers fall back rather than
+ * render an empty strip.
  */
 export function tradeableSymbolsFromCatalogue(rows: unknown): string[] {
   if (!Array.isArray(rows)) return [];
   const out: string[] = [];
   for (const row of rows) {
     const sym = (row as { symbol?: unknown } | null)?.symbol;
-    if (typeof sym !== 'string') continue;
+    if (typeof sym !== 'string' || !sym) continue;
     const upper = sym.toUpperCase();
-    if (!isBaseQuoteTicker(upper)) continue;
-    const pair = toSlashPair(upper);
-    if (!out.includes(pair)) out.push(pair);
+    const display = isBaseQuoteTicker(upper) ? toSlashPair(upper) : upper;
+    if (!out.includes(display)) out.push(display);
   }
   return out;
 }
@@ -111,7 +113,7 @@ export function tradeableSymbolsFromCatalogue(rows: unknown): string[] {
 export const FALLBACK_TRADEABLE_SYMBOLS: readonly string[] = [
   'XAU/USD', 'XAG/USD',
   'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'NZD/USD', 'USD/CAD',
-  'BTC/USD', 'ETH/USD', 'XPT/USD',
+  'BTC/USD', 'ETH/USD', 'US30', 'NAS100', 'USOIL', 'XPT/USD',
 ];
 
 export interface TradeableSymbols {

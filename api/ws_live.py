@@ -585,6 +585,11 @@ _SYMBOLS: dict[str, dict[str, float]] = {
     # ── Crypto ───────────────────────────────────────────────────────────────
     "BTC/USD": {"price": 85000.0, "spread": 10.0},
     "ETH/USD": {"price": 3000.0, "spread": 1.0},
+    # Indices & energy: non-pair tickers, published and keyed as-is (the
+    # store's normaliser passes non-pair tickers through unchanged).
+    "US30": {"price": 44000.0, "spread": 3.0},
+    "NAS100": {"price": 21000.0, "spread": 1.5},
+    "USOIL": {"price": 70.0, "spread": 0.03},
 }
 
 

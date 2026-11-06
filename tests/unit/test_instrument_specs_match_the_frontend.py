@@ -138,22 +138,24 @@ def test_the_calculator_only_offers_symbols_the_server_knows():
 # depending on whether one fetch succeeded.
 
 def _fallback_strip() -> list[str]:
-    """Parse FALLBACK_TRADEABLE_SYMBOLS out of useInstrumentSpecs.ts."""
+    """Parse FALLBACK_TRADEABLE_SYMBOLS out of useInstrumentSpecs.ts.
+
+    Entries are slash pairs (XAU/USD) or bare non-pair tickers (US30, NAS100,
+    USOIL) since ADR 0048 — read both, in order."""
     src = _SPECS_TS.read_text(encoding="utf-8")
     block = re.search(r"FALLBACK_TRADEABLE_SYMBOLS[^=]*=\s*\[(.*?)\];", src, re.S)
     assert block, "FALLBACK_TRADEABLE_SYMBOLS not found in useInstrumentSpecs.ts"
-    pairs = re.findall(r"'([A-Za-z]{3}/[A-Za-z]{3})'", block.group(1))
-    assert pairs, "parsed no symbols out of FALLBACK_TRADEABLE_SYMBOLS"
-    return pairs
+    entries = re.findall(r"'([A-Za-z]{3}/[A-Za-z]{3}|[A-Z0-9]{2,8})'", block.group(1))
+    assert entries, "parsed no symbols out of FALLBACK_TRADEABLE_SYMBOLS"
+    return entries
 
 
 def _catalogue_strip() -> list[str]:
-    """The strip the catalogue itself implies: slash-mappable tickers, in
-    catalogue order — the same rule the page's comment used to state in prose."""
+    """The strip the catalogue itself implies (ADR 0044/0048): six-letter
+    tickers slash-joined, the rest passed through, in catalogue order."""
     return [
-        f"{sym[:3]}/{sym[3:]}"
+        f"{sym[:3]}/{sym[3:]}" if re.fullmatch(r"[A-Za-z]{6}", sym) else sym
         for sym in _SYMBOL_CATALOGUE
-        if re.fullmatch(r"[A-Za-z]{6}", sym)
     ]
 
 
@@ -168,7 +170,8 @@ def test_the_trade_strip_fallback_matches_the_catalogue():
     )
 
 
-def test_the_trade_strip_fallback_excludes_indices_and_oil():
-    excluded = sorted(set(_SYMBOL_CATALOGUE) - set(_catalogue_strip()))
-    assert excluded, "the catalogue grew slash-mappable members this test did not expect"
-    assert not (set(_fallback_strip()) & set(excluded))
+def test_the_trade_strip_fallback_is_the_whole_catalogue():
+    """ADR 0048: the catalogue lists only orderable instruments, so the strip
+    (and its fallback) is the catalogue transformed — nothing excluded."""
+    assert len(_fallback_strip()) == len(_SYMBOL_CATALOGUE)
+    assert set(_fallback_strip()) == set(_catalogue_strip())
