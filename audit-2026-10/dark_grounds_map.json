@@ -1,0 +1,183 @@
+{
+ "note": "Exported by audit-2026-10/codemod_dark_grounds.py. frontend/src/test/theme_token_sweep.test.ts reads this so the sweep and the gate cannot drift apart.",
+ "exact": [
+  "'#1e293b'",
+  "'1px solid #1e293b'",
+  "'#0f172a55'",
+  "'#0c2340'",
+  "'#1c2438'",
+  "'#06b6d444'",
+  "'1px solid #4c1d95'",
+  "'1px solid #4c1d9533'",
+  "'1px solid #d97706'",
+  "'1px solid #1d4ed8'",
+  "'#fca5a5'",
+  "'#fef2f2'",
+  "'#eff6ff'",
+  "'#78350f'",
+  "'#1c1200'",
+  "'#1a0000'",
+  "'#2d0000'",
+  "'rgba(255,255,255,0.04)'",
+  "'rgba(255,255,255,0.7)'",
+  "rgba(255,255,255,0.1)`",
+  "background: #0f1f35 !important;",
+  "background: #1e293b !important;"
+ ],
+ "role_rgba": [
+  "ai-model",
+  "bear",
+  "bear",
+  "bull",
+  "gain",
+  "gain",
+  "info",
+  "link",
+  "link",
+  "loss",
+  "loss",
+  "slate-400",
+  "warn",
+  "warn",
+  "warn"
+ ],
+ "role_rgba_map": {
+  "74,222,128": "gain",
+  "52,211,153": "gain",
+  "251,191,36": "warn",
+  "217,119,6": "warn",
+  "248,113,113": "loss",
+  "239,68,68": "loss",
+  "96,165,250": "link",
+  "59,130,246": "link",
+  "0,212,255": "info",
+  "148,163,184": "slate-400",
+  "139,92,246": "ai-model",
+  "255,184,0": "warn",
+  "0,230,118": "bull",
+  "255,23,68": "bear",
+  "255,59,92": "bear"
+ },
+ "pins": [
+  {
+   "path": "frontend/src/pages/settings/AppearanceSection.tsx",
+   "marker": "#1e293b",
+   "reason": "theme_switcher: these hexes are the token values"
+  },
+  {
+   "path": "frontend/src/components/CandleChart.tsx",
+   "marker": "#1e293b",
+   "reason": "canvas: lightweight-charts cannot read var()"
+  },
+  {
+   "path": "frontend/src/components/LineChart.tsx",
+   "marker": "#ffffff",
+   "reason": "canvas: chart background"
+  },
+  {
+   "path": "frontend/src/components/charts/AIChart.tsx",
+   "marker": "#ffb800",
+   "reason": "canvas: chart line colours"
+  },
+  {
+   "path": "frontend/src/components/charts/EquityCurveChart.tsx",
+   "marker": "rgba(0,212,255",
+   "reason": "canvas: area gradient"
+  },
+  {
+   "path": "frontend/src/components/QRCode.tsx",
+   "marker": "#1e293b",
+   "reason": "canvas: QR renderer defaults (inverted QR still scans)"
+  },
+  {
+   "path": "frontend/src/pages/settings/AccessibilitySection.tsx",
+   "marker": "#0077bb",
+   "reason": "colour_blind_palette: Okabe-Ito values"
+  },
+  {
+   "path": "frontend/src/components/GlobalAttackMap.tsx",
+   "marker": "#1e293b",
+   "reason": "map_chrome: Leaflet controls over an always-dark basemap"
+  },
+  {
+   "path": "frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx",
+   "marker": "#20304a",
+   "reason": "dark_panel_aesthetic"
+  },
+  {
+   "path": "frontend/src/components/ai/GenerationWorkbench.tsx",
+   "marker": "#20304a",
+   "reason": "dark_panel_aesthetic"
+  },
+  {
+   "path": "frontend/src/components/ai/AIChat.tsx",
+   "marker": "#1e4a7f",
+   "reason": "dark_panel_aesthetic: own-message bubble"
+  },
+  {
+   "path": "frontend/src/pages/Trading.tsx",
+   "marker": "#00e67630",
+   "reason": "canvas: lightweight-charts candle colours"
+  },
+  {
+   "path": "frontend/src/pages/TermsAndRiskDisclosure.tsx",
+   "marker": "rgba(15,23,42",
+   "reason": "page_band: deliberate dark band, inks walked"
+  },
+  {
+   "path": "frontend/src/components/GlobalAttackMap.tsx",
+   "marker": "rgba(15,23,42",
+   "reason": "map_chrome: dark controls over the basemap"
+  },
+  {
+   "path": "frontend/src/components/charts/EquityCurveChart.tsx",
+   "marker": "rgba(255,59,92",
+   "reason": "canvas: drawdown series colour"
+  },
+  {
+   "path": "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx",
+   "marker": "rgba(59,130,246",
+   "reason": "canvas: chart series/cone options"
+  },
+  {
+   "path": "frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx",
+   "marker": "rgba(239,68,68",
+   "reason": "canvas: chart data colours"
+  },
+  {
+   "path": "frontend/src/features/chart-bot/utils/design-tokens.ts",
+   "marker": "rgba(251,191,36",
+   "reason": "canvas: chart-bot palette table"
+  },
+  {
+   "path": "frontend/src/pages/Dashboard.tsx",
+   "marker": "topColor",
+   "reason": "canvas: area series options beside DOM styles"
+  },
+  {
+   "path": "frontend/src/pages/PnLDashboard.tsx",
+   "marker": "topColor",
+   "reason": "canvas: area series options beside DOM styles"
+  },
+  {
+   "path": "frontend/src/pages/WalkForward.tsx",
+   "marker": "#fb923c",
+   "reason": "categorical: 8 chart series hues, tokens would collide"
+  },
+  {
+   "path": "frontend/src/pages/GeopoliticalRiskPage.tsx",
+   "marker": "#84cc16",
+   "reason": "categorical: map-layer legend hues"
+  },
+  {
+   "path": "frontend/src/components/panels/OrderBookDepth.tsx",
+   "marker": "rgba(0,230,118",
+   "reason": "canvas: depth chart bars"
+  },
+  {
+   "path": "frontend/src/components/panels/LiveSignalFeed.tsx",
+   "marker": "rgba(0,230,118",
+   "reason": "keyframes: pulse ring from the bull colour"
+  }
+ ]
+}

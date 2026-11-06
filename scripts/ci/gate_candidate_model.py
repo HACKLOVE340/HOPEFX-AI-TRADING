@@ -21,6 +21,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+# The retrain workflows invoke this gate with `PYTHONPATH: .`; a developer running
+# every gate in `scripts/ci/` does not. Without the path the import below raised
+# `ModuleNotFoundError: No module named 'ml'` and the gate never reached the
+# question it exists to answer — an import error wearing the shape of a refusal.
+# Same shape as `scripts/ci/gate_e_dead_files.py`.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 from ml.oos_skill import skill_over_base_rate_check
 
 _REQUIRED_NUMERIC = (

@@ -209,7 +209,7 @@ export function MicrostructurePanel() {
   }
 
   const ofi      = micro.order_flow_imbalance;
-  const ofiColor = ofi > 0.1 ? tokenColor('--bull') : ofi < -0.1 ? tokenColor('--bear') : '#ffb800';
+  const ofiColor = ofi > 0.1 ? tokenColor('--bull') : ofi < -0.1 ? tokenColor('--bear') : tokenColor('--warn');
   const delta    = micro.volume_delta;
   const cumDelta = micro.cumulative_delta;
   const spread   = micro.spread;

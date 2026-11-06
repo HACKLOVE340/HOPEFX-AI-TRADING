@@ -917,7 +917,8 @@ def _balance_from_ledger(user_id: str) -> dict:
     `balance` is the subscription wallet, which is what `debit_wallet` checks a
     withdrawal against. A user with no wallet is shown 0.00 with `wallet_exists`
     false, because that is what a withdrawal would find. If the ledger is not
-    wired, the balance is reported unknown rather than zero.
+    wired or cannot be read, the balance and wallet existence are reported
+    unknown rather than zero.
     """
     from decimal import ROUND_HALF_UP, Decimal
 
@@ -938,9 +939,25 @@ def _balance_from_ledger(user_id: str) -> dict:
             "source": None,
             "ledger_balance": None,
             "sources_agree": None,
-            "wallet_exists": False,
+            "wallet_exists": None,
         }
-    wallet_exists = wallet_manager.get_wallet(user_id) is not None
+    from payments.wallet import WalletLedgerReadError
+
+    try:
+        wallet_exists = wallet_manager.get_wallet(user_id) is not None
+    except WalletLedgerReadError as exc:
+        logger.warning("Balance: wallet ledger read failed for user=%s: %s", user_id, exc)
+        return {
+            "balance": None,
+            "frozen": None,
+            "pending": None,
+            "currency": "USD",
+            "balance_known": False,
+            "source": "wallet_ledger",
+            "ledger_balance": None,
+            "sources_agree": None,
+            "wallet_exists": None,
+        }
     ledger_balance = _cents(wallet_manager.get_balance(user_id)["subscription_balance"]) if wallet_exists else 0.0
     return {
         "balance": ledger_balance,

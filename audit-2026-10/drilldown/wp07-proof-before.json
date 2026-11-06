@@ -1,0 +1,108 @@
+{
+  "role": "trader",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 7000,
+  "at": "2026-10-13T01:51:35.666Z",
+  "fixture_symbols": [
+    "XAUUSD",
+    "EURUSD"
+  ],
+  "pages": [
+    {
+      "route": "/dashboard",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 2,
+      "position_anchors": [],
+      "anchor_labels": [],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "XAUUSD BUY 0.10 3,300.5684 3,300.0000 -$0.06 Invalid Date",
+          "detail_anchors": [],
+          "cursor": "pointer",
+          "has_click_listener_hint": true
+        },
+        {
+          "tag": "tr",
+          "text": "EURUSD SELL 0.20 1.0816 1.0820 -$0.00 Invalid Date",
+          "detail_anchors": [],
+          "cursor": "pointer",
+          "has_click_listener_hint": true
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-shots/_dashboard-trader.png"
+    },
+    {
+      "route": "/portfolio",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [
+        "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+        "/positions/fae7c60d-4c7f-4143-a811-48656d007199"
+      ],
+      "anchor_labels": [
+        "Inspect"
+      ],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "XAUUSD ▲ LONG 0.1 3,300.57 3,300.00 — — -$0.06 -0.02% — Inspect Close 50% Close",
+          "detail_anchors": [
+            {
+              "href": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        },
+        {
+          "tag": "tr",
+          "text": "EURUSD ▼ SHORT 0.2 1.08 1.08 — — -$0.00 -0.04% — Inspect Close 50% Close",
+          "detail_anchors": [
+            {
+              "href": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-shots/_portfolio-trader.png"
+    },
+    {
+      "route": "/orders",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [],
+      "anchor_labels": [],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "10/13/2026, 1:49:32 AM EURUSD SELL — 0.2 1.0815799005599247 — FILLED",
+          "detail_anchors": [],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        },
+        {
+          "tag": "tr",
+          "text": "10/13/2026, 1:49:32 AM XAUUSD BUY — 0.1 3300.5683748321826 — FILLED",
+          "detail_anchors": [],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-shots/_orders-trader.png"
+    }
+  ],
+  "clickthrough": {
+    "from": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+    "path": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+    "heading": "XAUUSD",
+    "empty_state": false,
+    "text_sample": "Dashboard Portfolio XAUUSD XAUUSD LONG LONG · opened NaNd ago All positions Open ticket 4E012DC3-1954-49EA-B50B-B51A7138E489 · SIZE 0.10 · ENTRY 3,300.57 Unrealised on the open position -$0.06 Risk to stop is not derivable until the price moves off the entry No stop is set on this position, so there is no bracket to show and the downside is unbounded. MARK 3,300.00 ENTRY 3,300.57 TO STOP — — TO TARGET — — REWARD / RISK — needs both levels POSITION Instrument XAUUSD Side LONG Size 0.10 Entry price 3,300.57 Stop loss — Take profit — Opened — RISK AND RESULT Unrealised -$0.06 Realised +$0.00 Risk",
+    "cards": 26,
+    "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-shots/detail_positions_4e012dc3-1954-49ea-b50b-b51a7138e489-trader.png"
+  }
+}

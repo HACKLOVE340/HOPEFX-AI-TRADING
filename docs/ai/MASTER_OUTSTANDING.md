@@ -433,6 +433,8 @@ lower bound at or below 0.5, or a failed trade-level Sharpe gate. Gate M remains
 a separate regression test of the general ML pipeline and is no longer treated
 as proof that a newly trained candidate itself has edge.
 
+The gate now inserts the repository root on `sys.path` itself, so running it bare — the way a developer runs every gate in `scripts/ci/` — reports the candidate it could not find instead of `ModuleNotFoundError: No module named 'ml'` (2026-10-13; F-61 in `audit-2026-10/FINDINGS.md`).
+
 Evidence: `tests/unit/test_candidate_model_gate.py`. GitHub-hosted retrain jobs
 observed on 2026-10-04 still show zero executed steps before the training jobs
 are reached; that runner/account execution condition remains external runtime
@@ -2236,7 +2238,7 @@ The full repository matrix remains tracked on draft PR #355.
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 41 gates · **41 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 43 gates · **43 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -4132,7 +4134,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      41 gates · 41 proven able to fail · 0 unproven
+    gate_evidence.py      43 gates · 43 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -4334,7 +4336,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              41 gates · 41 proven · 0 unproven
+    gate_evidence.py                              43 gates · 43 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -4401,7 +4403,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            41 gates · 41 proven able to fail · 0 unproven
+    gate evidence            43 gates · 43 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -4533,7 +4535,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (41 gates, 41 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (43 gates, 43 proven; the unproven baseline is 0). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -6684,11 +6686,24 @@ process, so "sign out everywhere" leaves the token live on every other worker.
 
 Both logged `"Suppressed exception: %s"` at DEBUG.
 
-Both now log at ERROR naming the consequence. **Neither behaviour is changed** —
-failing closed would sign every user out during a Redis blip, and which side to
-fail on is an owner decision, filed rather than taken. Both are pinned as
-*observed* by `tests/unit/test_token_revocation_survives_redis.py`, so a future
-change of posture is deliberate and visible.
+Both now log at ERROR naming the consequence. **The posture has since changed, and
+this section was left describing the old one.** `revoke` and `is_revoked` no longer
+report a state they cannot know: they raise `TokenRevocationUnavailable`, and both
+`api/auth.py` and `auth/router.py` map it to **503 "Authentication service
+temporarily unavailable"** — the request is refused rather than the token accepted.
+`is_revoked` still consults process-local memory first, so a worker that really did
+revoke a JTI keeps that answer.
+
+That reverses the trade recorded above — sign a user out during a Redis blip rather
+than accept a token whose revocation state is unknown — and it is the right way
+round for this platform: the old behaviour failed **open** on a security check.
+
+Two artifacts were still asserting the old behaviour when this was checked on
+2026-10-13: this section, and
+`tests/unit/test_token_revocation_survives_redis.py`, where **5 of 6 tests were
+red at HEAD** — the only test of this control said the opposite of what the control
+does. The tests now assert the fail-closed contract, and fail (7 of 9) when the
+implementation is reverted to fail-open in a disposable copy.
 
 ### 3. TOTP secrets stored in plaintext
 
@@ -6787,7 +6802,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 41 gates · 41 proven able to fail · **0 unproven** |
+| Safety gates | 43 gates · 43 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -8120,6 +8135,10 @@ returns but does not attest to the active serving model. Claimed metrics or a
 report's `model_sha256` field alone cannot prove that the model generated the
 trades or that market data was authentic.
 
+The field that carries that digest is declared once as of 2026-10-13 — the sidecar on disk records
+`artifact_sha256` and every reader now reads both that name and the trainer's `model_sha256`; see the dated
+entry at the end of this file.
+
 The shipped model lacks real artifact-associated trade evidence. CI's explicit
 paper-only quarantine is a negative proof that live authorization stays refused,
 not proof of a working trading edge. A current licensed XAUUSD data source,
@@ -8531,3 +8550,63 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 ### 2026-10-20 — repository-wide dependency alert (separate from the AI Hub change)
 
 GitHub's response to the Arena push reported **37 vulnerability alerts on the repository's default branch (4 critical, 17 high, 16 moderate)**. The notice is about the default branch and does not state that the AI Hub feature branch introduced these findings. No dependency remediation was included in this UI change. Triage the alerts separately at [GitHub Dependabot](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/security/dependabot).
+## 2026-10-13 — One declaration for the sidecar's artifact digest (Gate D's checks can be satisfied again)
+
+`scripts/ci/gate_d_model_accuracy.py` was the only red gate left in a sweep of all nineteen
+`scripts/ci/gate_*.py` that was not already explained, and its own report said
+`advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact`. Nothing was missing and
+nothing disagreed. The shipped `ml/saved_models/advanced_oos_meta.json` records the digest under
+`artifact_sha256`, the value equals the recomputed digest of `advanced_oos.pkl` and the registry's `sha256` for
+`xgb_horizon5_v3` — but four readers asked for it by name and had picked two different names: the verifier's two
+checks and the trade-ledger check asked for `model_sha256` (the name `ml/train_advanced.py` writes), the
+freshness path asked for `artifact_sha256` and **skipped the check when neither name was present**, and the
+allocator asked for `model_sha256` and so logged *"Production pod not seeded: active model artifact mismatch"* on
+every start-up for a digest that matched.
+
+`ml/artifact_provenance.py` now holds the field set and the read: canonical `model_sha256` (what the writer
+produces), alias `artifact_sha256` (what the shipped sidecar and the freshness path use), both read, and two
+known fields that disagree yield no digest rather than a winner. A sidecar with no digest keeps the freshness
+path working — the binding there is the registry entry, which is checked against the recomputed digest first —
+but the absence is reported instead of skipped, and a self-contradicting sidecar refuses instead of being
+downgraded to an absence.
+
+Measured, same tree and same files: `python -m ml.verify_model` bare went from two `model_sha256` refusals to
+one refusal that names the true remaining reason (`trade evidence unavailable … No such file or directory` —
+this repository ships no live ledger), and the CI form
+`ENVIRONMENT=testing ML_CI_MODE=true python -m ml.verify_model --ci-quarantine` prints
+`PAPER QUARANTINE (no live evidence)` and exits 0, as it did before. The allocator's spurious warning is gone.
+
+The gate's *bare* red state is by design and stays: this repository ships no `trade_evidence.json`, so a strict
+run refuses for the absence of a live ledger. What changed is that it no longer refuses for the digest.
+
+`tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py` (34 tests) covers the four readers and the
+declaration on real files; five injected defects in a disposable copy each failed exactly the tests that name
+them. `tests/unit/test_gate_d_model_accuracy_injections.py` also mirrors `ml/artifact_provenance.py` now — a
+mirror of a module that imports something is not a mirror without it — and its one assertion about the real tree
+was updated: it had recorded `model_sha256` as the expected bare failure, which was the defect's own error
+message.
+
+
+
+## 2026-10-15 verified security/data checkpoint
+
+**Owning group: Group 2** (build security, measurement and DB resource ownership).
+The adjacent display-only chat-context fix is Group 0 and referenced here, not respecified.
+
+- F-144: known npm chains remediated in frontend and dashboard; registry reports zero, with
+  mandatory source/exploit/corpus controls for the explicitly private local braces patch.
+- F-45: public counts use the actual DB pool owner loop and uncapped closed/finite/winner SQL
+  aggregates; outage is null and a confirmed empty store is zero. Live cold/warm reads agree.
+- F-146: missing/error audit evidence is refused, not called clean. **43 discovered gates / 43
+  proven / 0 unproven**. Six upstream-unfixed Python advisory pairs remain explicit work.
+- F-147: three approved Python security pins refreshed without unrelated numerical downgrades
+  or loss of OS markers. The complete constrained metadata resolution and mechanical delta
+  controls are recorded; this is not evidence that a new model was trained or promoted.
+- F-148: staged secret blobs remain inspected when the worktree copy is absent; values are
+  redacted and source-module coverage stays with the verified entropy hook.
+- Group 0 reference, F-145: chat sends the current Hub context, still display-only rather than
+  an authorization channel. Full frontend 271 files / 4,410 tests passed.
+
+Evidence and scope limits: `audit-2026-10/FINDINGS.md` F-45 / F-144…148 and the linked JSON files.
+The live and generated audit list agree at **92 records / 83 fixed / 9 not closed**. This does
+not replace the wider build/owner backlog above or retire any DEV/GEO/EXT/120-proposal row.

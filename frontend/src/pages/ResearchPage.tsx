@@ -217,7 +217,7 @@ function CreateModal({ templates, onClose, onCreate, creating }: CreateModalProp
         <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-20)' }}>
           <button onClick={() => onCreate({ title, template, symbol, timeframe, description })}
             disabled={!title.trim() || !template || creating}
-            style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: '#fff', border: 'none',
+            style={{ flex: 1, padding: '9px 0', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
               borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: creating ? 'not-allowed' : 'pointer',
               opacity: (!title.trim() || !template || creating) ? 0.5 : 1 }}>
             {creating ? 'Creating…' : 'Create Notebook'}
@@ -285,7 +285,7 @@ const ResearchPage: React.FC = () => {
       width="wide" title="Research"
       subtitle="AI-powered market analysis notebooks — enterprise tier"
       actions={<><button onClick={() => setShowCreate(true)}
-          style={{ padding: '9px 18px', background: 'var(--accent)', color: '#fff', border: 'none',
+          style={{ padding: '9px 18px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
             borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer' }}>
           + New Notebook
         </button></>}
@@ -306,7 +306,7 @@ const ResearchPage: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No research notebooks yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create one to start AI-powered market analysis</div>
               <button onClick={() => navigate('/ai-strategy')}
-                style={{ padding: '7px 18px', background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Bot size="1em" aria-hidden /> AI Strategy
               </button>
             </div>
@@ -355,7 +355,7 @@ const ResearchPage: React.FC = () => {
                   aria-label="Run notebook"
                   title={canRun ? undefined : NOTEBOOK_RESTRICTED_MESSAGE}
                   disabled={!canRun || runMut.isPending || selected.status === 'running'}
-                  style={{ padding: '7px 14px', background: 'var(--gain)', color: '#fff', border: 'none',
+                  style={{ padding: '7px 14px', background: 'var(--gain)', color: 'var(--on-gain)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (!canRun || runMut.isPending || selected.status === 'running') ? 0.5 : 1 }}>
                   {selected.status === 'running' ? <><Hourglass size="1em" aria-hidden="true" /> Running…</> : <><Play size="1em" aria-hidden="true" /> Run</>}
@@ -363,7 +363,7 @@ const ResearchPage: React.FC = () => {
                 <button
                   onClick={() => deleteMut.mutate(selected.notebook_id)}
                   disabled={deleteMut.isPending}
-                  style={{ padding: '7px 14px', background: '#ef444422', color: 'var(--loss)', border: '1px solid #ef444444',
+                  style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))',
                     borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
                   Delete
                 </button>
@@ -420,7 +420,7 @@ const ResearchPage: React.FC = () => {
                         onClick={() => navigate('/ai-strategy', { state: { signals: selected.results?.signals ?? [], source: 'research', title: selected.title } })}
                         style={{
                           padding: '4px 12px', borderRadius: 5, cursor: 'pointer',
-                          background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)',
+                          background: 'color-mix(in srgb, var(--ai-model) 10%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.1)',
                           color: 'var(--ai-model)', fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'inherit',
                         }}
                         title="Use these research signals to generate a trading strategy"

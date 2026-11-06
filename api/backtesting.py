@@ -146,6 +146,23 @@ def _load_wf_results_from_db() -> None:
     _wf_results_loaded = True
 
 
+#: A distinct type, so the endpoint can tell "this backtest cannot be run with the data
+#: this deployment has" (a refusal the caller can act on) apart from "the request itself
+#: names something that does not exist" and from "the engine raised" (a fault). Keep it a
+#: ValueError subclass: callers that already catch ValueError keep working.
+class BacktestDataUnavailable(ValueError):
+    """No price data covers this symbol and range on this deployment."""
+
+
+class StrategyRaised(RuntimeError):
+    """The strategy raised on every bar and placed no trades.
+
+    Not the same as "the strategy found nothing": this one carries the first
+    traceback line, because a run where every bar raised used to be reported as a flat
+    equity curve and a 0.00% return — a result, instead of a failure.
+    """
+
+
 # ── Request / response models ─────────────────────────────────────────────────
 
 
@@ -207,20 +224,35 @@ _STRATEGY_MAP = {
 }
 
 
-def _load_strategy(name: str, params: dict | None = None):
-    """Dynamically load a strategy class by name."""
-    if name not in _STRATEGY_MAP:
-        raise ValueError(f"Unknown strategy '{name}'. Available: {list(_STRATEGY_MAP)}")
-    module_path, class_name = _STRATEGY_MAP[name].rsplit(".", 1)
-    try:
-        import importlib
+def _load_strategy(
+    name: str,
+    params: dict | None = None,
+    symbol: str = "XAUUSD",
+    timeframe: str = "1h",
+):
+    """Build a strategy through `strategies.registry`.
 
-        mod = importlib.import_module(module_path)
-        cls = getattr(mod, class_name)
-        return cls(**(params or {}))
+    This used to import the class straight out of `_STRATEGY_MAP` and call `cls(**params)`,
+    which no strategy in the registry accepts: every one of them takes a `StrategyConfig`
+    first, so *all fourteen advertised names raised*
+    `TypeError: __init__() missing 1 required positional argument: 'config'` and the endpoint
+    reported it as "check server logs". `strategies.registry.build()` already knows both
+    constructor conventions and carries the parameters into the config — one implementation,
+    so the backtest surface and the live surface cannot disagree about which strategies exist
+    or how they are built.
+    """
+    from strategies.registry import UnknownStrategyError, build
+
+    try:
+        # Parameters reach the strategy two ways, both handled here: as config.parameters
+        # (the canonical route, which is how the classes read fast_period/slow_period) and
+        # as constructor keywords where the class accepts them.
+        return build(name, symbol=symbol, timeframe=timeframe, **(params or {}))
+    except UnknownStrategyError as exc:
+        raise ValueError(str(exc)) from None
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("Failed to load strategy '%s': %s", name, exc)
-        raise ValueError(f"Failed to load strategy '{name}' — check server logs") from None
+        logger.error("Failed to build strategy '%s': %s", name, exc)
+        raise ValueError(f"Failed to build strategy '{name}' — check server logs") from None
 
 
 import re as _re
@@ -287,6 +319,47 @@ def _safe_csv_path(data_dir: pathlib.Path, stem: str) -> pathlib.Path | None:
     return candidate
 
 
+#: Date-column spellings this deployment's CSVs are known to use. The first match wins.
+_DATE_COLUMNS = ("timestamp", "time", "datetime", "date")
+
+#: Filename hints per requested frequency, longest history first. Applied to the symbol's
+#: own stem — never to a fixed list of files.
+_FREQ_HINTS = {
+    "1d": ("_D", "_40Y", "_50Y", "_5Y", "_2Y"),
+    "1h": ("_H1",),
+    "4h": ("_H4",),
+    "30m": ("_M30",),
+    "15m": ("_M15",),
+    "5m": ("_M5",),
+    "1m": ("_M1",),
+}
+
+
+def _read_ohlcv_csv(csv_path: pathlib.Path) -> pd.DataFrame:
+    """Read one price CSV into a UTC-indexed OHLCV frame, whatever its date column is called.
+
+    Split out from `_fetch_ohlcv` so each shipped file can be exercised directly instead of
+    only through whichever path the frequency map happens to resolve to.
+    """
+    raw = pd.read_csv(str(csv_path))  # nosec B506 — csv_path comes from _safe_csv_path
+    raw.columns = [str(c).strip().lower() for c in raw.columns]
+    date_col = next((c for c in _DATE_COLUMNS if c in raw.columns), None)
+    if date_col is None:
+        raise ValueError(f"{csv_path.name} has no date column; found {list(raw.columns)}")
+    df = raw.rename(columns={date_col: "time"})
+    missing = [c for c in ("open", "high", "low", "close") if c not in df.columns]
+    if missing:
+        raise ValueError(f"{csv_path.name} is missing {missing}")
+    if "volume" not in df.columns:
+        # Absent is not zero: a price-only export has no volume, and a 0 would read as
+        # "traded nothing" rather than "not recorded".
+        df["volume"] = float("nan")
+    df = df[["time", "open", "high", "low", "close", "volume"]].dropna(subset=["time", "open", "high", "low", "close"])
+    df = df.set_index("time")
+    df.index = pd.to_datetime(df.index, utc=True)
+    return df
+
+
 def _fetch_ohlcv(symbol: str, start: str, end: str, freq: str) -> pd.DataFrame:
     """Fetch OHLCV data for backtesting.
 
@@ -320,23 +393,30 @@ def _fetch_ohlcv(symbol: str, start: str, end: str, freq: str) -> pd.DataFrame:
     if "_" not in sym_upper and len(sym_upper) == 6:
         sym_upper = sym_upper[:3] + "_" + sym_upper[3:]
 
-    # Map requested frequency to available CSV files
-    freq_file_map = {
-        "1d": ["XAU_USD_D", "XAUUSD_40Y", "XAUUSD_5Y", "XAUUSD_2Y"],
-        "1h": ["XAU_USD_H1"],
-        "4h": ["XAU_USD_H4"],
-        "15m": ["XAU_USD_M15"],
-        "30m": ["XAU_USD_M30"],
-        "5m": ["XAU_USD_M5"],
-        "1m": ["XAU_USD_M1"],
-    }
     data_dir = pathlib.Path(__file__).parent.parent / "data"
-    candidates = freq_file_map.get(freq, freq_file_map["1d"])
 
-    # Also try generic symbol-based names.
+    # The file stem must belong to THIS symbol. The map that used to sit here listed
+    # XAUUSD's files for every symbol — `{"1d": ["XAU_USD_D", "XAUUSD_40Y", ...]}` — so a
+    # EURUSD backtest was served gold bars under a EURUSD label. Nothing caught it: the
+    # load failed on the date-column defect (see `_read_ohlcv_csv`), which turned a
+    # silently wrong instrument into a plausible-looking "no data" refusal.
+    #
     # sym_upper has already been sanitised to [A-Za-z0-9_] by _re.sub above;
     # _safe_csv_path applies a second allowlist check before any path is used.
-    candidates = [*candidates, sym_upper + "_H1", sym_upper + "_D", sym_upper]
+    # `sym_upper` above is the SPLIT form (XAUUSD → XAU_USD), and the shipped files use
+    # both spellings — XAUUSD_40Y.csv and XAU_USD_M.csv — so both are tried, compact first
+    # because that is what the daily history is named.
+    compact = sym_upper.replace("_", "")
+    forms = [compact]
+    if len(compact) == 6:
+        forms.append(f"{compact[:3]}_{compact[3:]}")
+    if sym_upper not in forms:
+        forms.append(sym_upper)
+    candidates: list[str] = []
+    for form in forms:
+        for hint in _FREQ_HINTS.get(freq, _FREQ_HINTS["1d"]):
+            candidates.append(f"{form}{hint}")
+    candidates += [f"{sym_upper}_H1", f"{sym_upper}_D", sym_upper]
 
     for stem in candidates:
         # _safe_csv_path enforces _STEM_RE (alphanumeric + underscore only,
@@ -346,14 +426,19 @@ def _fetch_ohlcv(symbol: str, start: str, end: str, freq: str) -> pd.DataFrame:
         if csv_path is None or not csv_path.exists():
             continue
         try:
+            # Read the file, then find its own date column. The shipped CSVs do not
+            # agree on what to call it — `data/XAUUSD_2Y.csv` says `date`, the 40Y/50Y
+            # files say `Date` — and the loader used to demand `timestamp`, so every
+            # one of them failed with "Missing column provided to 'parse_dates'" and
+            # the endpoint answered 201 with zeroed metrics while its own error text
+            # said "Available local data: XAUUSD (2005–present)". A refusal that names
+            # data the loader then cannot read is worse than no message at all.
+            #
             # csv_path is the output of _safe_csv_path which validates the stem
             # against an alphanumeric allowlist and confirms containment inside
             # data_dir via resolve()+relative_to().  No user-supplied string
             # reaches pd.read_csv directly.
-            df = pd.read_csv(str(csv_path), parse_dates=["timestamp"])  # nosec B506
-            df = df.rename(columns={"timestamp": "time"}).set_index("time")
-            df = df[["open", "high", "low", "close", "volume"]].dropna()
-            df.index = pd.to_datetime(df.index, utc=True)
+            df = _read_ohlcv_csv(csv_path)
 
             # Filter to requested date range
             start_ts = pd.Timestamp(start, tz="UTC")
@@ -373,48 +458,116 @@ def _fetch_ohlcv(symbol: str, start: str, end: str, freq: str) -> pd.DataFrame:
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.debug("CSV load failed (%s): %s", csv_path, exc)
 
-    raise ValueError(
-        f"No data for {symbol} {start}→{end}. "
-        "Available local data: XAUUSD (2005–present). "
-        "For other symbols set up yfinance or add CSV files to data/."
+    # Say what is actually here, read from the directory rather than asserted from a
+    # comment, so this message cannot name data the loader will then fail to read.
+    available = sorted(p.stem for p in data_dir.glob("*.csv")) if data_dir.is_dir() else []
+    raise BacktestDataUnavailable(
+        f"No data for {symbol} {start}→{end} at {freq}. "
+        f"Local CSVs present: {', '.join(available) if available else 'none'}. "
+        "For another symbol attach a market-data feed, or add a CSV to data/ whose "
+        "columns include a date column (timestamp/time/datetime/date) and open, high, "
+        "low, close."
     )
+
+
+async def _run_backtest(req: BacktestRequest) -> dict:
+    """Run the backtest on the platform's canonical engine.
+
+    Three defects lived in the ten lines this replaces, and each one hid the next:
+
+    1. It drove `backtesting.engine.BacktestEngine` through its own duplicate data
+       loader, which demanded a `timestamp` column while every shipped XAUUSD CSV says
+       `date`/`Date` — so no local dataset could load and the endpoint's own message
+       ("Available local data: XAUUSD (2005–present)") named data it could not read.
+       `experiments/engine_config.HistoricalDataLoader` had read those files correctly
+       all along; this module was the second implementation, and the wrong one.
+    2. It built the strategy with `cls(**params)`, which no class in `strategies/`
+       accepts (every one takes a `StrategyConfig`), so all fourteen advertised names
+       raised `TypeError: __init__() missing 1 required positional argument: 'config'`.
+       `strategies.registry.build()` is the constructor-aware builder.
+    3. Even constructed, a `BaseStrategy` is not the callable that engine wants.
+       `BacktestStrategyAdapter` is the translation layer, and `api/advanced_trading.py`
+       already wires it — this is now the same wiring, so the two backtest surfaces
+       cannot disagree about how a strategy is run.
+
+    A run in which the strategy raised on every bar is refused, not returned as a flat
+    curve (the rule `api/advanced_trading.py` states and this module now shares).
+    """
+    from backtesting.engine_config import BacktestConfig, BacktestEngine
+    from backtesting.strategy_adapter import BacktestStrategyAdapter
+
+    start_dt = datetime.fromisoformat(req.start_date)
+    end_dt = datetime.fromisoformat(req.end_date)
+    start_dt = start_dt if start_dt.tzinfo else start_dt.replace(tzinfo=UTC)
+    end_dt = end_dt if end_dt.tzinfo else end_dt.replace(tzinfo=UTC)
+
+    config = BacktestConfig(
+        start_date=start_dt,
+        end_date=end_dt,
+        symbols=[req.symbol],
+        initial_capital=req.initial_capital,
+        timeframe=req.data_frequency,
+        ticker=req.symbol,
+    )
+    engine = BacktestEngine(config=config)
+
+    strategy = _load_strategy(
+        req.strategy,
+        req.strategy_params,
+        symbol=req.symbol,
+        timeframe=req.data_frequency,
+    )
+    adapter = BacktestStrategyAdapter(strategy, req.symbol)
+    engine.add_strategy(adapter)
+
+    try:
+        result = await engine.run()
+    except FileNotFoundError as exc:
+        # The loader's own words: which symbol, which dates, which sources it tried.
+        raise BacktestDataUnavailable(str(exc)) from exc
+
+    errors = [*engine.strategy_errors, *adapter.errors]
+    if errors and result.total_trades == 0:
+        raise StrategyRaised(f"'{req.strategy}' raised on every bar and placed no trades. First error: {errors[0]}")
+
+    final_equity = req.initial_capital * (1.0 + result.total_return)
+    raw = dict(result.metrics or {})
+    raw.update(
+        {
+            "winning_trades": result.winning_trades,
+            "losing_trades": result.losing_trades,
+            "profit_factor": result.profit_factor,
+            "sharpe_se": result.sharpe_se,
+            "strategy_errors": errors[:5],
+            "bars": len(result.equity_curve or []),
+        }
+    )
+    return {
+        "final_equity": round(final_equity, 2),
+        "total_return_pct": round(result.total_return * 100, 4),
+        "max_drawdown_pct": round(result.max_drawdown * 100, 4),
+        "sharpe_ratio": round(result.sharpe_ratio, 4),
+        "total_trades": result.total_trades,
+        "win_rate_pct": round(result.win_rate * 100, 2),
+        "raw": raw,
+    }
 
 
 def _run_backtest_sync(req: BacktestRequest) -> dict:
-    """Run the backtest synchronously and return a result dict."""
-    from backtesting.engine import BacktestEngine, DataFrameDataHandler
+    """Synchronous entry point, for the walk-forward path (which is not async).
 
-    df = _fetch_ohlcv(req.symbol, req.start_date, req.end_date, req.data_frequency)
+    Same shape as `refresh_leaderboard_cache` in `api/social_feed.py`: run the coroutine
+    directly when no loop is running, and on a worker thread's own loop when one is —
+    never `asyncio.run` inside a running loop, which raises instead of running.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(_run_backtest(req))
+    import concurrent.futures
 
-    engine = BacktestEngine(
-        initial_capital=req.initial_capital,
-        data_frequency=req.data_frequency,
-    )
-
-    strategy = _load_strategy(req.strategy, req.strategy_params)
-    engine.set_strategy(strategy, symbols=[req.symbol])
-    engine.set_data_handler(DataFrameDataHandler(df, symbol=req.symbol))
-
-    start_dt = datetime.fromisoformat(req.start_date).replace(tzinfo=UTC)
-    end_dt = datetime.fromisoformat(req.end_date).replace(tzinfo=UTC)
-    metrics = engine.run(start_dt, end_dt)
-
-    # PerformanceMetrics is a dataclass — access fields directly.
-    equity_curve_df = metrics.equity_curve
-    if hasattr(equity_curve_df, "empty") and not equity_curve_df.empty:
-        final_equity = float(equity_curve_df.iloc[-1].get("equity", req.initial_capital))
-    else:
-        final_equity = req.initial_capital * (1.0 + metrics.total_return)
-
-    return {
-        "final_equity": round(final_equity, 2),
-        "total_return_pct": round(metrics.total_return * 100, 4),
-        "max_drawdown_pct": round(metrics.max_drawdown * 100, 4),
-        "sharpe_ratio": round(metrics.sharpe_ratio, 4),
-        "total_trades": metrics.total_trades,
-        "win_rate_pct": round(metrics.win_rate * 100, 2),
-        "raw": metrics.to_dict(),
-    }
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, _run_backtest(req)).result()
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -443,8 +596,18 @@ def _run_real_backtest(
 
 @router.get("/strategies")
 async def list_strategies(_user: TokenPayload = Depends(get_current_user)):
-    """List available strategies for backtesting."""
-    return {"strategies": list(_STRATEGY_MAP.keys())}
+    """List the strategies this deployment can actually build.
+
+    The list is filtered by the registry that builds them, so it cannot advertise a name
+    that `POST /run` would then fail to construct — which is what it did for all fourteen
+    names before 2026-10-14. Canonical registry names are included as well as the aliases
+    this map has always carried.
+    """
+    from strategies.registry import available_strategies, normalise
+
+    built = set(available_strategies())
+    advertised = [n for n in _STRATEGY_MAP if normalise(n) in built]
+    return {"strategies": sorted({*advertised, *built})}
 
 
 @router.post("/run", response_model=BacktestResult, status_code=status.HTTP_201_CREATED)
@@ -455,8 +618,16 @@ async def run_backtest(
     """
     Run a backtest for the given strategy and symbol.
 
-    Fetches OHLCV data from Yahoo Finance, runs the strategy through the
-    BacktestEngine, and returns performance metrics.
+    Loads the symbol's own history — the repository's CSV files under ``data/`` or the
+    database — through the canonical engine (``backtesting.engine_config.BacktestEngine``)
+    with the strategy built by ``strategies.registry.build``, and returns the engine's
+    metrics. This docstring used to say "Fetches OHLCV data from Yahoo Finance", which was
+    never true of the code below it: an offline deployment has no Yahoo feed, so the run
+    fell back to whatever local file matched a symbol-independent list (F-138).
+
+    A run that cannot produce metrics **refuses** — 422 with the reason and a remedy, or
+    500 when the engine itself raises — and persists nothing. It never answers ``201`` with
+    zeros standing in for a result.
     """
     # Sanitize user-supplied symbol at the handler boundary so CodeQL can
     # verify no tainted value reaches filesystem path construction.
@@ -466,7 +637,7 @@ async def run_backtest(
     created_at = datetime.now(UTC).isoformat()
 
     try:
-        metrics = _run_backtest_sync(req)
+        metrics = await _run_backtest(req)
         # _run_backtest_sync returns a 'raw' key with the full PerformanceMetrics
         # dict for internal use.  Strip it before building BacktestResult so
         # Pydantic doesn't raise a validation error on the unknown field.
@@ -483,25 +654,71 @@ async def run_backtest(
             "created_at": created_at,
             **metrics_for_model,
         }
+    except BacktestDataUnavailable as exc:
+        # A backtest that could not be run is not a backtest that returned zero.
+        # This used to answer `201 Created` with `final_equity = initial_capital`,
+        # `sharpe_ratio = 0.0`, `win_rate_pct = 0.0` and `status: "error"` — every
+        # number fabricated from the request, served under the same status as a real
+        # result, and persisted, so a caller reading only the metrics saw a flat,
+        # zero-drawdown "result". The refusal now carries what is missing and what
+        # would fix it, and nothing is persisted: no run happened.
+        logger.warning("Backtest refused: %s", exc)
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "backtest_data_unavailable",
+                "message": str(exc),
+                "symbol": req.symbol,
+                "start_date": req.start_date,
+                "end_date": req.end_date,
+                "data_frequency": req.data_frequency,
+                "remedy": [
+                    "Run XAUUSD over a range the local daily CSV covers (data/XAUUSD_40Y.csv begins 2000-08-30).",
+                    "Or attach a market-data feed so the requested symbol has bars.",
+                ],
+            },
+        ) from exc
+    except StrategyRaised as exc:
+        # The strategy exists and was built, then raised on every bar. The caller is
+        # told which strategy and what the first error was, instead of being handed a
+        # flat 0.00% "result".
+        logger.warning("Backtest strategy raised: %s", exc)
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "strategy_raised",
+                "message": str(exc),
+                "strategy": req.strategy,
+                "symbol": req.symbol,
+                "remedy": [
+                    "Try another strategy from GET /api/backtesting/strategies.",
+                    "Or widen the date range: a strategy that raises on every bar of a "
+                    "short range is usually short of history.",
+                ],
+            },
+        ) from exc
+    except ValueError as exc:
+        # The request names a strategy or parameter that does not exist — a client
+        # error, not a server fault, and not a zero-filled result either.
+        logger.warning("Backtest request rejected: %s", exc)
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_backtest_request",
+                "message": str(exc),
+                "strategy": req.strategy,
+                "symbol": req.symbol,
+            },
+        ) from exc
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning("Backtest failed: %s", exc)
-        result = {
-            "run_id": run_id,
-            "strategy": req.strategy,
-            "symbol": req.symbol,
-            "start_date": req.start_date,
-            "end_date": req.end_date,
-            "initial_capital": req.initial_capital,
-            "final_equity": req.initial_capital,
-            "total_return_pct": 0.0,
-            "max_drawdown_pct": 0.0,
-            "sharpe_ratio": 0.0,
-            "total_trades": 0,
-            "win_rate_pct": 0.0,
-            "status": "error",
-            "error": "Backtest failed — check server logs",
-            "created_at": created_at,
-        }
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "backtest_failed",
+                "message": "The backtest engine raised; the traceback is in the server log.",
+            },
+        ) from exc
 
     _persist_result(run_id, result, user_id=_user.sub)
     return BacktestResult(**result)
@@ -637,7 +854,7 @@ def _walk_forward_execute(req: WalkForwardRequest, run_id: str, user_id: str) ->
     }
 
     try:
-        _load_strategy(req.strategy, req.strategy_params)
+        _load_strategy(req.strategy, req.strategy_params, symbol=req.symbol, timeframe=req.data_frequency)
     except ValueError as exc:
         _persist_wf_result(run_id, {**pending, "status": "error", "error": str(exc)}, user_id=user_id)
         return
@@ -850,7 +1067,9 @@ class MultiSymbolBacktestResponse(BaseModel):
     n_symbols: int
     pooled_n_trades: int
     pooled_sharpe: float
-    pooled_sharpe_se: float
+    # Unmeasured is None, never 0.0: a report with no trades has no Sharpe SE, and
+    # `inf` cannot be served at all (F-47 follow-on, found live 2026-10-14).
+    pooled_sharpe_se: float | None
     sharpe_gate_passed: bool
     sharpe_credible: bool
     message: str
@@ -921,7 +1140,7 @@ async def run_multi_symbol_backtest(
         n_symbols=report.get("n_symbols", len(report.get("symbols", []))),
         pooled_n_trades=pooled.get("n_total_trades", 0),
         pooled_sharpe=pooled.get("pooled_sharpe", 0.0),
-        pooled_sharpe_se=pooled.get("pooled_sharpe_se", 0.0),
+        pooled_sharpe_se=pooled.get("pooled_sharpe_se"),
         sharpe_gate_passed=pooled.get("sharpe_gate_passed", False),
         sharpe_credible=pooled.get("sharpe_credible", False),
         message=pooled.get("message", ""),

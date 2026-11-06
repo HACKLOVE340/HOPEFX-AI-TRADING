@@ -77,26 +77,11 @@ jobs:
             safety scan -r requirements.txt --severity high
           else
             echo "SAFETY_API_KEY not set — using pip-audit as fallback"
-            pip-audit -r requirements.txt --desc --no-deps \
-              --format json -o safety-report.json || true
-            python - <<'PY'
-          import json
-          from pathlib import Path
-
-          report = json.loads(Path("safety-report.json").read_text())
-          fixable = [
-              vulnerability
-              for dependency in report.get("dependencies", [])
-              for vulnerability in dependency.get("vulns", [])
-              if vulnerability.get("fix_versions")
-          ]
-          if fixable:
-              print(f"BLOCKED: {len(fixable)} vulnerability(s) have a published fix")
-              for vulnerability in fixable:
-                  print(f"  {vulnerability['id']}: {vulnerability.get('description', '')[:120]}")
-              raise SystemExit(1)
-          print("pip-audit: no fixable CVEs found")
-          PY
+            audit_exit=0
+            pip-audit -r requirements.lock --desc --no-deps --disable-pip \
+              --vulnerability-service pypi --format json -o safety-report.json || audit_exit=$?
+            python scripts/ci/gate_dependency_audit_report.py \
+              safety-report.json --kind pypi --audit-exit-code "$audit_exit"
           fi
         env:
           SAFETY_API_KEY: ${{ secrets.SAFETY_API_KEY }}
@@ -120,8 +105,10 @@ jobs:
     # code, which is why nothing broke; a compromised build chain still writes
     # the bundle a browser executes.
     #
-    # Same policy as the Python gate: block only on advisories that have a
-    # published fix, since an unfixable one is information, not an action.
+    # Keep the published-fix threshold, but never turn an audit error into a
+    # clean report. Unfixed findings remain explicit remediation work. The
+    # private local braces patch requires actual source/exploit tests too; the
+    # registry service alone does not assess file dependencies.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -138,37 +125,21 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Verify the private frontend dependency patch
+        if: ${{ matrix.workspace == 'frontend' }}
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run security:patches
+
       - name: Audit ${{ matrix.workspace }}
         working-directory: ${{ matrix.workspace }}
         run: |
           set -o pipefail
-          npm audit --json > npm-audit-${{ matrix.workspace }}.json || true
-          node -e '
-            const fs = require("fs");
-            const report = JSON.parse(
-              fs.readFileSync("npm-audit-${{ matrix.workspace }}.json", "utf8")
-            );
-            const vulns = report.vulnerabilities || {};
-            const fixable = Object.entries(vulns).filter(
-              ([, v]) => v.fixAvailable && ["high", "critical"].includes(v.severity)
-            );
-            const counts = (report.metadata || {}).vulnerabilities || {};
-            console.log("severity counts:", JSON.stringify(counts));
-            if (fixable.length) {
-              console.log(
-                `BLOCKED: ${fixable.length} high/critical advisory(s) have a published fix`
-              );
-              for (const [name, v] of fixable) {
-                const fix = typeof v.fixAvailable === "object"
-                  ? `${v.fixAvailable.name}@${v.fixAvailable.version}`
-                  : "npm audit fix";
-                console.log(`  ${v.severity} ${name} -> ${fix}`);
-              }
-              console.log("Run: cd ${{ matrix.workspace }} && npm audit fix");
-              process.exit(1);
-            }
-            console.log("npm audit: no fixable high/critical advisories");
-          '
+          audit_exit=0
+          npm audit --json > npm-audit-${{ matrix.workspace }}.json || audit_exit=$?
+          python3 ../scripts/ci/gate_dependency_audit_report.py \
+            npm-audit-${{ matrix.workspace }}.json --kind npm --audit-exit-code "$audit_exit"
 
       - name: Upload report
         if: always()

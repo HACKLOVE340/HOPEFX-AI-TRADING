@@ -1,0 +1,167 @@
+{
+  "verdict": "PASS",
+  "checked_at": "2026-10-13T23:47:26.572Z",
+  "base_url": "http://127.0.0.1:8000",
+  "runs_against": "a live uvicorn process serving the built SPA with HOPEFX_STEP_UP_EMULATED=1 (the emulated matcher is labelled everywhere it appears)",
+  "checks": [
+    {
+      "name": "the superadmin session is established",
+      "ok": true
+    },
+    {
+      "name": "the page reads its policy from the backend and gets it",
+      "ok": true
+    },
+    {
+      "name": "no superadmin read on this page is refused",
+      "ok": true
+    },
+    {
+      "name": "the policy card is rendered from that answer",
+      "ok": true
+    },
+    {
+      "name": "the page states whether a proof is mintable, or why not",
+      "ok": true
+    },
+    {
+      "name": "the matcher and its kind are shown",
+      "ok": true
+    },
+    {
+      "name": "the emulated matcher is labelled as emulated evidence where the deployment enabled it",
+      "ok": true
+    },
+    {
+      "name": "enrolment runs from the page, and the deployment records it as emulated",
+      "ok": true
+    },
+    {
+      "name": "the enrolment result is shown, and the policy now reports a reference",
+      "ok": true
+    },
+    {
+      "name": "a challenge is asked for, bound to the operation",
+      "ok": true
+    },
+    {
+      "name": "the challenge id, nonce and binding are rendered",
+      "ok": true
+    },
+    {
+      "name": "frames are captured on the page",
+      "ok": true
+    },
+    {
+      "name": "the answer card exists — the challenge left the page able to answer it",
+      "ok": true
+    },
+    {
+      "name": "a wrong second factor is refused, and the refusal does not claim zero checks failed",
+      "ok": true
+    },
+    {
+      "name": "the refusal names what failed",
+      "ok": true
+    },
+    {
+      "name": "the ledger the refusal wrote is readable from the page",
+      "ok": true
+    },
+    {
+      "name": "a second challenge can be captured for",
+      "ok": true
+    },
+    {
+      "name": "the answer is submitted",
+      "ok": true
+    },
+    {
+      "name": "a correct attempt mints a proof, labelled with the matcher that produced it",
+      "ok": true
+    },
+    {
+      "name": "the spend card reports the queue honestly",
+      "ok": true
+    },
+    {
+      "name": "no sideways scroll at 1440",
+      "ok": true
+    },
+    {
+      "name": "no console errors beyond the ones this environment and this run expect",
+      "ok": true
+    }
+  ],
+  "checks_passed": 22,
+  "checks_total": 22,
+  "proof_minted_in_this_run": true,
+  "api_calls": [
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/status"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/trading/interventions"
+    },
+    {
+      "status": 200,
+      "method": "POST",
+      "url": "/api/superadmin/step-up/enrol"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/status"
+    },
+    {
+      "status": 200,
+      "method": "POST",
+      "url": "/api/superadmin/step-up/challenge"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/attempts/su_fee1debcadb54681"
+    },
+    {
+      "status": 403,
+      "method": "POST",
+      "url": "/api/superadmin/step-up/su_fee1debcadb54681/verify"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/attempts/su_fee1debcadb54681"
+    },
+    {
+      "status": 200,
+      "method": "POST",
+      "url": "/api/superadmin/step-up/challenge"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/attempts/su_db5e207794ec4064"
+    },
+    {
+      "status": 200,
+      "method": "POST",
+      "url": "/api/superadmin/step-up/su_db5e207794ec4064/verify"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/step-up/attempts/su_db5e207794ec4064"
+    },
+    {
+      "status": 200,
+      "method": "GET",
+      "url": "/api/superadmin/trading/interventions"
+    }
+  ],
+  "labelled": "emulated — the deployment under test runs the emulated matcher; every proof in this run is emulated evidence"
+}

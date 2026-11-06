@@ -45,6 +45,17 @@ class TokenRevocationUnavailable(RuntimeError):
     """Raised when a JWT's revocation status cannot be established safely."""
 
 
+# The client-facing message for that state, in one place because five call sites
+# raise it and an operator debugging a 503 should not have to guess which
+# dependency is down. Fail-closed is deliberate (a token whose revocation status
+# is unknown must not be accepted); a message that hides the reason is not.
+AUTH_STORE_UNAVAILABLE_DETAIL = (
+    "Authentication service temporarily unavailable: the token-revocation store "
+    "cannot be reached, so a token's revocation status cannot be verified. "
+    "Requests that cannot verify revocation are refused."
+)
+
+
 class _TokenBlacklist:
     """
     Thin wrapper around Redis for access-token revocation.
@@ -58,41 +69,125 @@ class _TokenBlacklist:
 
     _RETRY_INTERVAL_S: float = 30.0
 
+    # The readiness probe is allowed to refresh a stale connection state more
+    # eagerly than the request path — but not without limit, because probes run
+    # every few seconds and a down Redis should not be dialled once per probe.
+    _FORCE_MIN_INTERVAL_S: float = 2.0
+
     def __init__(self):
         self._redis = None
         self._mem: set = set()
         self._last_attempt: float = 0.0  # epoch of last connection attempt
 
-    def _try_connect(self):
+    @staticmethod
+    def _redacted(target: str) -> str:
+        """*target* with any credential in it replaced, for logs and errors.
+
+        A Redis URL may carry the password (`redis://:secret@host:6379/0`) or an
+        ACL user's, and this string reaches log lines and readiness messages.
+        """
+        password = os.getenv("REDIS_PASSWORD")
+        if password:
+            target = target.replace(f":{password}@", ":***@")
+        if "://" in target and "@" in target.split("://", 1)[1]:
+            scheme, _, rest = target.partition("://")
+            creds, _, host = rest.rpartition("@")
+            user = creds.split(":", 1)[0]
+            target = f"{scheme}://{user}:***@{host}"
+        return target
+
+    @staticmethod
+    def _connection_target() -> tuple[str, str | None]:
+        """Where the revocation store is, and the URL to open it with.
+
+        Returns ``(kind, url)``: ``("url", <url>)`` when ``REDIS_URL`` is set, or
+        ``("host", None)`` when it is not.
+
+        **Why the URL wins.** This class used to build its client from
+        ``REDIS_HOST``/``REDIS_PORT``/``REDIS_PASSWORD`` alone and ignored
+        ``REDIS_URL`` — the variable the rest of the platform reads (53 modules)
+        and the only place a password is ever injected
+        (``cache.redis_client.inject_redis_password``). On a deployment that sets
+        ``REDIS_URL`` and not ``REDIS_HOST`` — a managed instance, a ``rediss://``
+        TLS endpoint, a non-default database — the *authentication* path silently
+        connected to ``localhost:6379``: a different Redis from every other
+        component, or none at all, while the blacklist logged that it was
+        connected.
+
+        A URL that is set but unusable is an error, never a cue to try somewhere
+        else: two pods must not disagree about which store holds revocations,
+        because a revoked token seen by one and not the other is a token that
+        still works (F-33).
+        """
+        raw_url = (os.getenv("REDIS_URL") or "").strip()
+        if not raw_url:
+            return "host", None
+        # The URL may already carry a credential; if it does not, this is the one
+        # implementation that adds one (and it does not raise on a schemeless URL).
+        from cache.redis_client import inject_redis_password
+
+        return "url", inject_redis_password(raw_url, os.getenv("REDIS_PASSWORD") or None)
+
+    def _try_connect(self, force: bool = False):
         now = time.monotonic()
         if self._redis is not None:
             return  # already connected
-        if now - self._last_attempt < self._RETRY_INTERVAL_S:
+        if force:
+            if now - self._last_attempt < self._FORCE_MIN_INTERVAL_S:
+                return
+        elif now - self._last_attempt < self._RETRY_INTERVAL_S:
             return  # back-off: don't hammer a down Redis
         self._last_attempt = now
+        # Initialised before the `try` so the failure branch can always name the
+        # target it failed at: an exception raised while *resolving* the target
+        # (an import error, an unreadable URL) used to leave `where` unbound and
+        # turn the connect failure into an UnboundLocalError — an operator would
+        # have been shown a NameError instead of "Redis is unreachable".
+        where = "<no target resolved>"
         try:
             import redis as _redis_lib
 
-            host = os.getenv("REDIS_HOST", "localhost")
-            port = int(os.getenv("REDIS_PORT", "6379"))
+            kind, url = self._connection_target()
+            where = self._redacted(url) if url else "<REDIS_URL unset>"
             password = os.getenv("REDIS_PASSWORD") or None
-            client = _redis_lib.Redis(
-                host=host,
-                port=port,
-                password=password,
-                socket_connect_timeout=0.5,
-                socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
-                decode_responses=True,
-                retry_on_error=[],
-                retry=None,
-            )
+            if kind == "url":
+                if not url:
+                    raise ValueError("REDIS_URL is set but empty after whitespace")
+                client = _redis_lib.Redis.from_url(
+                    url,
+                    password=None,  # already in the URL, or absent by configuration
+                    socket_connect_timeout=0.5,
+                    socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
+                    decode_responses=True,
+                    retry_on_error=[],
+                    retry=None,
+                )
+                where = self._redacted(url)
+            else:
+                host = os.getenv("REDIS_HOST", "localhost")
+                port = int(os.getenv("REDIS_PORT", "6379"))
+                client = _redis_lib.Redis(
+                    host=host,
+                    port=port,
+                    password=password,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
+                    decode_responses=True,
+                    retry_on_error=[],
+                    retry=None,
+                )
+                where = f"{host}:{port}"
             client.ping()
             self._redis = client
-            logger.info("Token blacklist: Redis connected at %s:%s", host, port)
+            logger.info(
+                "Token blacklist: Redis connected at %s (%s)",
+                where,
+                "REDIS_URL" if kind == "url" else "REDIS_HOST/REDIS_PORT",
+            )
         except Exception as exc:
             # Log the error detail at DEBUG — the traceback adds no actionable
             # information beyond the exception message itself.
-            logger.debug("Token blacklist: Redis connect failed: %s", exc)
+            logger.debug("Token blacklist: Redis connect failed at %s: %s", where, exc)
             # Emit the WARNING once per retry window (i.e. only when we actually
             # attempted a connection, not when we skipped due to back-off).
             logger.warning(
@@ -150,8 +245,38 @@ class _TokenBlacklist:
             return True
         raise TokenRevocationUnavailable("Token revocation store is unavailable; refusing the request")
 
+    def status(self) -> tuple[bool, str]:
+        """Whether the shared store can answer a revocation check right now.
+
+        Raises nothing: an unanswerable store is a *state to report*, and the
+        request path is where that state becomes a refusal. Readiness calls this
+        because the two must agree — while this returns ``False``, every
+        authenticated request is refused (503), so a readiness probe that says
+        ready is describing a platform that cannot serve anybody (F-33).
+        """
+        self._try_connect(force=True)
+        if self._redis is None:
+            return False, (
+                "token revocation store unreachable — authenticated requests are "
+                "refused while revocation status is unknown"
+            )
+        try:
+            self._redis.exists(f"revoked:{uuid.uuid4().hex}")
+        except Exception as exc:
+            return False, f"token revocation store connected but not answering: {exc}"
+        return True, "store reachable"
+
 
 _blacklist = _TokenBlacklist()
+
+
+def revocation_store_status() -> tuple[bool, str]:
+    """Whether the shared token-revocation store can answer right now.
+
+    The readiness probe for the auth path: ``False`` means every authenticated
+    request is being refused, whatever the rest of the health surface says.
+    """
+    return _blacklist.status()
 
 
 def revoke_access_token(jti: str, ttl_seconds: int) -> None:
@@ -178,6 +303,8 @@ def _access_token_expire_minutes() -> int:
 
 
 REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+from sqlalchemy import func
+
 MAX_LOGIN_ATTEMPTS = int(os.getenv("MAX_LOGIN_ATTEMPTS", "5"))
 LOCKOUT_MINUTES = int(os.getenv("LOCKOUT_MINUTES", "15"))
 ALGORITHM = "HS256"
@@ -241,7 +368,6 @@ def decrypt_totp_secret(stored: str) -> str:
 # the same scheme verified at login — previously this module used pbkdf2_sha256
 # while auth.jwt used bcrypt, causing "hash could not be identified" on login.
 from auth.jwt import hash_password, verify_password
-from redis_url import redis_url_with_password
 
 # ── Login timing: an unknown email must cost what a known one costs ─────────
 #
@@ -309,6 +435,90 @@ except ImportError:
     def verify_totp(secret: str, code: str) -> bool:
         logger.warning("pyotp not installed — 2FA verification always fails")
         return False
+
+
+# ── Refresh-rotation grace window ─────────────────────────────────────────────
+# Rotation revokes the presented token and issues a new one — correct, and also
+# the mechanism that logs a client out when two of its own callers race: the
+# deduplicated REST refresher and the WebSocket handshake cannot see each
+# other's in-flight request (F-46). Each rotation therefore remembers the pair
+# it just issued for a short window; a replay of the *just-rotated* token inside
+# that window gets the same pair back instead of a refusal.
+#
+# It deliberately does not weaken revocation: a token revoked without being
+# rotated has no entry (logged in → logout → replay is still refused), the
+# entries are per-process and time-boxed, and every path that revokes a user's
+# sessions purges their entries first.
+
+_ROTATION_GRACE_DEFAULT_SECONDS: Final[float] = 30.0
+
+
+def _rotation_grace_seconds() -> float:
+    """
+    How long a just-rotated refresh token may be re-presented, read per call.
+
+    Read at call time (not import time) so an operator or a test can change
+    the window without reloading the module: ``REFRESH_ROTATION_GRACE_SECONDS=0``
+    (or a negative value) disables the window and restores strict single-use
+    rotation, where a second presentation of an already-rotated token is
+    refused outright.
+    """
+    raw = os.getenv("REFRESH_ROTATION_GRACE_SECONDS")
+    if raw is None:
+        return _ROTATION_GRACE_DEFAULT_SECONDS
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        logger.warning(
+            "REFRESH_ROTATION_GRACE_SECONDS=%r is not a number; using %s seconds",
+            raw,
+            _ROTATION_GRACE_DEFAULT_SECONDS,
+        )
+        return _ROTATION_GRACE_DEFAULT_SECONDS
+
+
+_ROTATION_GRACE_MAX_ENTRIES: Final[int] = 2048
+_rotation_grace: dict[str, tuple[float, str, dict]] = {}
+_rotation_grace_lock = threading.Lock()
+
+
+def _rotation_grace_put(token_hash: str, user_id: str, tokens: dict) -> None:
+    """Remember the pair issued for a rotated token, for the grace window."""
+    window = _rotation_grace_seconds()
+    if window <= 0:
+        return  # window disabled — strict single-use rotation
+    now = time.monotonic()
+    with _rotation_grace_lock:
+        for stale in [k for k, (expires, _u, _t) in _rotation_grace.items() if expires <= now]:
+            _rotation_grace.pop(stale, None)
+        while len(_rotation_grace) >= _ROTATION_GRACE_MAX_ENTRIES:
+            oldest = min(_rotation_grace.items(), key=lambda kv: kv[1][0])[0]
+            _rotation_grace.pop(oldest, None)
+        _rotation_grace[token_hash] = (now + window, user_id, tokens)
+
+
+def _rotation_grace_get(token_hash: str) -> dict | None:
+    """The pair issued for a just-rotated token, or None if the window has passed."""
+    if _rotation_grace_seconds() <= 0:
+        return None
+    with _rotation_grace_lock:
+        entry = _rotation_grace.get(token_hash)
+        if entry is None:
+            return None
+        expires_at, _user_id, tokens = entry
+        if expires_at <= time.monotonic():
+            _rotation_grace.pop(token_hash, None)
+            return None
+        return dict(tokens)  # copy — callers must not mutate the cached pair
+
+
+def _rotation_grace_purge(user_id: str) -> int:
+    """Forget every pair issued to a user whose sessions were just revoked."""
+    with _rotation_grace_lock:
+        victims = [k for k, (_e, uid, _t) in _rotation_grace.items() if uid == user_id]
+        for victim in victims:
+            _rotation_grace.pop(victim, None)
+    return len(victims)
 
 
 class AuthService:
@@ -505,10 +715,19 @@ class AuthService:
             # so we must call ping() to confirm reachability before trusting _rc.
             _rc = None
             try:
+                # F-33: an unconfigured deployment is not a reason to dial loopback for
+                # the lockout check — the handler below already falls back to the DB, and
+                # the warning it logs now says why. Lockout counting is the one place where
+                # talking to the wrong server silently weakens a security control.
+                from cache.redis_client import redis_url_for_clients
+
+                _lockout_url = redis_url_for_clients()
+                if not _lockout_url:
+                    raise RuntimeError("REDIS_URL is not configured")
                 from redis.client import Redis
 
                 _rc_candidate = Redis.from_url(
-                    redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+                    _lockout_url,
                     decode_responses=True,
                     socket_connect_timeout=0.5,
                     socket_timeout=1,
@@ -534,12 +753,22 @@ class AuthService:
 
             # DB fallback: count recent failures within the lockout window
             cutoff = _now() - timedelta(minutes=LOCKOUT_MINUTES)
+            # A refusal *while already locked* is not a credential failure, and counting
+            # it as one made the lockout self-perpetuating: every retry (or an attacker's
+            # one request every window) wrote another "failure" row and pushed the window
+            # forward, so a victim could be kept out indefinitely and the account could
+            # never unlock on its own. Observed live 2026-10-14: a cleared lockout was
+            # re-set by the next request, whose only "failure" was the lockout itself.
+            # The rows are still written (they are the audit trail); they are just not
+            # evidence of a wrong password.
             recent_failures = (
                 session.query(LoginAttempt)
                 .filter(
                     LoginAttempt.user_id == user.id,
-                    LoginAttempt.success == False,
+                    # SQLAlchemy comparison, not a Python boolean test
+                    LoginAttempt.success.is_(False),
                     LoginAttempt.attempted_at >= cutoff,
+                    func.coalesce(LoginAttempt.failure_reason, "") != "account_locked",
                 )
                 .count()
             )
@@ -629,6 +858,9 @@ class AuthService:
                 ip_address,
                 device_info,
                 session,
+                # The session records what this login proved, because the
+                # access token that carries the claim is replaced on every
+                # rotation and the claim has to outlive it (F-86).
                 two_factor_verified=_totp_verified,
             )
 
@@ -644,10 +876,15 @@ class AuthService:
             try:
                 _clear_rc = _rc
                 if _clear_rc is None:
+                    from cache.redis_client import redis_url_for_clients
+
+                    _clear_url = redis_url_for_clients()
+                    if not _clear_url:
+                        raise RuntimeError("REDIS_URL is not configured")
                     from redis.client import Redis
 
                     _clear_rc = Redis.from_url(
-                        redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+                        _clear_url,
                         decode_responses=True,
                         socket_connect_timeout=0.5,
                         socket_timeout=1,
@@ -713,6 +950,13 @@ class AuthService:
                 .first()
             )
             if not sess_row:
+                replayed = _rotation_grace_get(token_hash)
+                if replayed is not None:
+                    return (
+                        True,
+                        "Refresh token already rotated; replaying the same pair",
+                        replayed,
+                    )
                 return False, "Invalid or expired refresh token", None
             _expires = sess_row.expires_at if sess_row.expires_at.tzinfo else sess_row.expires_at.replace(tzinfo=UTC)
             if _now() > _expires:
@@ -729,18 +973,28 @@ class AuthService:
             sess_row.is_revoked = True
             sess_row.revoked_at = now
             sess_row.last_active_at = now
+            # Read before the session closes: the row is detached afterwards and
+            # the grace entry needs the owner to be purgeable on logout.
+            sess_row_user_id = sess_row.user_id
 
-            # Issue new pair
-            # The 2FA state is a property of the session, not of the moment of
-            # refresh: rotation must neither drop it nor add it.
-            carried_2fa = bool(sess_row.two_factor_verified)
-            access_token = self._create_access_token(user, two_factor_verified=carried_2fa)
+            # Issue new pair.
+            #
+            # `two_factor_verified` comes from the *session*, not from the
+            # account's current settings (F-86). A rotation continues the
+            # authentication event that opened the session, so a login that
+            # proved a TOTP code keeps its claim for as long as that session
+            # lives; a session that never proved one never gains it. The inner
+            # `user.totp_enabled` guard demotes a rotation whose account has
+            # since turned the second factor off — the evidence must outlive the
+            # token, not the factor.
+            session_two_factor = bool(sess_row.two_factor_verified) and bool(user.totp_enabled)
+            access_token = self._create_access_token(user, two_factor_verified=session_two_factor)
             raw_new, _ = self._create_refresh_session(
                 user,
                 ip_address,
                 sess_row.device_info or "",
                 session,
-                two_factor_verified=carried_2fa,
+                two_factor_verified=session_two_factor,
             )
             session.commit()
 
@@ -766,16 +1020,16 @@ class AuthService:
                 # Expired or invalid — already unusable, no need to blacklist.
                 logger.debug("refresh: old access token not blacklisted: %s", _exc)
 
-        return (
-            True,
-            "Token refreshed",
-            {
-                "access_token": access_token,
-                "refresh_token": raw_new,
-                "token_type": "bearer",  # nosec B105 - OAuth2 token_type value, not a credential
-                "expires_in": _access_token_expire_minutes() * 60,
-            },
-        )
+        new_tokens = {
+            "access_token": access_token,
+            "refresh_token": raw_new,
+            "token_type": "bearer",  # nosec B105 - OAuth2 token_type value, not a credential
+            "expires_in": _access_token_expire_minutes() * 60,
+        }
+        # Record the pair against the token we just consumed, so a replay of that
+        # token inside the window is answered idempotently instead of refused.
+        _rotation_grace_put(token_hash, sess_row_user_id, new_tokens)
+        return True, "Token refreshed", new_tokens
 
     # ── Logout ────────────────────────────────────────────────────────────────
 
@@ -794,7 +1048,13 @@ class AuthService:
                 if sess_row:
                     sess_row.is_revoked = True
                     sess_row.revoked_at = _now()
+                    _logged_out_user = sess_row.user_id
                     session.commit()
+            # A logout must not be undone by a racing replay: drop the pair this
+            # token rotated into, and any other pair this user holds.
+            _rotation_grace.pop(token_hash, None)
+            if _logged_out_user:
+                _rotation_grace_purge(_logged_out_user)
 
         # Blacklist the access token immediately so it can't be reused
         if access_token:
@@ -827,6 +1087,7 @@ class AuthService:
                 is_revoked=False,
             ).update({"is_revoked": True, "revoked_at": _now()})
             session.commit()
+        _rotation_grace_purge(user_id)
         return True, "All sessions revoked"
 
     # ── Password reset ────────────────────────────────────────────────────────
@@ -909,6 +1170,31 @@ class AuthService:
             session.commit()
             return True, "2FA enabled successfully"
 
+    def verify_totp_for_user(self, user_id: str, code: str) -> tuple[bool, str]:
+        """Verify one TOTP code against the account's own enrolled secret.
+
+        Written for the step-up authorization path, which must re-prove the
+        account's second factor at the moment of a high-risk action. It is here,
+        on the service that already owns secret decryption and the verifier, so
+        the login flow and the step-up flow cannot drift apart — a second TOTP
+        implementation would be a second thing to get wrong. Read-only: unlike
+        :meth:`confirm_2fa` it never enables or changes anything.
+        """
+        from database.user_models import User
+
+        if not code:
+            return False, "no code presented"
+        with self._sf() as session:
+            user = session.query(User).filter_by(id=user_id).first()
+            if user is None:
+                return False, "no account holds that id"
+            if not getattr(user, "totp_enabled", False) or not user.totp_secret:
+                return False, "this account has no active TOTP secret, so it cannot prove a second factor"
+            plain_secret = decrypt_totp_secret(user.totp_secret)
+            if not verify_totp(plain_secret, code):
+                return False, "Invalid code"
+        return True, "the TOTP code verified against this account's own secret"
+
     def disable_2fa(self, user_id: str, code: str) -> tuple[bool, str]:
         from database.user_models import User
 
@@ -956,6 +1242,13 @@ class AuthService:
         *,
         two_factor_verified: bool = False,
     ) -> tuple[str, object]:
+        """Open a refresh session, recording whether this login proved a second factor.
+
+        The default is `False` so that every caller that has not thought about
+        the question writes a session that cannot claim a factor it never
+        proved — the fail-closed direction for the superadmin guard, which reads
+        the claim that rotations derive from this column (F-86).
+        """
         from database.user_models import UserSession
 
         now = _now()

@@ -115,7 +115,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   const killSwitch = useStore(selectKillSwitch);
   const feedStale = useStore((s) => s.feedStale);
   const jobs = useStore(selectAiJobs);
-  const voice = useVoice();
+  const voice = useVoice('en-US', { filteredInput: true });
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);

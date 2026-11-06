@@ -24,6 +24,19 @@ os.environ.setdefault(
 )
 # Disable the startup gate so tests don't receive 503 before app_state.initialized.
 os.environ.setdefault("STARTUP_GATE", "false")
+# CI's test environment exports these two (`.github/workflows/ci.yml`,
+# `tests.yml` and `slow-tests.yml` all set the same values), and the TOTP
+# persistence paths refuse to store a secret without them — correctly, because a
+# plaintext TOTP secret is a second factor anyone with a database read can
+# bypass. Without the default, three nodes fail on any machine that is not CI:
+# they were measuring the shell, not the code. `setdefault`, so a test that
+# wants the key absent still gets that — several call
+# `monkeypatch.delenv(..., raising=False)` and assert the refusal.
+os.environ.setdefault(
+    "CONFIG_ENCRYPTION_KEY",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+)
+os.environ.setdefault("CONFIG_SALT", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 # Raise WS rate limits so the test suite (which opens many connections) is
 # not blocked by the per-IP concurrent/rate caps.
 os.environ.setdefault("WS_MAX_CONNECTIONS_PER_IP", "200")
@@ -154,6 +167,63 @@ def _sweep_this_runs_redis_keys():
             logging.getLogger(__name__).info("Swept %d Redis keys from this test run", removed)
     except Exception:  # nosec B110 - cleanup is best-effort by design
         logging.getLogger(__name__).debug("Redis sweep skipped", exc_info=True)
+
+
+@pytest.fixture(autouse=True)
+def _clear_the_order_intent_journal():
+    """Leave no unresolved order intent behind for the next test.
+
+    `TradeExecutor._refuse_if_unresolved_intent` refuses a replacement order while
+    an earlier intent is unresolved. That is correct in production, where a human
+    reconciles against the broker, and wrong as an inheritance between tests: as
+    soon as any test wires the app's real store into the process-global
+    `position_manager` singleton (anything that runs `init_position_manager`), the
+    first test that journals an intent leaves *every later test in the process*
+    unable to place an order, with
+
+        Unresolved order hopefx-…; reconcile with the broker before a replacement entry
+
+    Measured 2026-10-13: `pytest audit-2026-10/loop_probe_first.py tests/unit/test_crash_recovery.py`
+    failed 7 of 19 this way (and 11 of 19 in the full suite) while the same file
+    passed alone. The session sweeper below does not cover this: it removes the
+    `pytest:<run token>:` namespaces the paper broker builds, and the position
+    manager's journal is not in one of those.
+
+    Best-effort and never raises, exactly like the session sweeper: no Redis, no
+    store, or a failed sweep must not fail a run that has otherwise passed.
+    """
+
+    def _clear() -> None:
+        try:
+            import redis as _redis
+
+            from execution.position_manager import position_manager as _pm
+
+            store = getattr(_pm, "_redis_store", None)
+            index = getattr(store, "_order_index", None)
+            prefix = getattr(store, "_order_prefix", None)
+            # A test may have replaced the store with a mock; only real key names count.
+            if not isinstance(index, str) or not isinstance(prefix, str):
+                return
+            client = _redis.from_url(
+                os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                decode_responses=True,
+                socket_connect_timeout=2,
+            )
+            order_ids = client.smembers(index) or set()
+            keys = [f"{prefix}{order_id}" for order_id in order_ids]
+            keys.append(index)
+            client.delete(*keys)
+        except Exception:  # nosec B110 - cleanup is best-effort by design
+            logging.getLogger(__name__).debug("Order-intent sweep skipped", exc_info=True)
+
+    # Both sides, deliberately. Before: an intent left by an interrupted or
+    # pre-fix run must not decide this run's first assertion — measured, one test
+    # failed on exactly that on the first run after the sweep was added. After:
+    # what this test wrote must not decide the next one.
+    _clear()
+    yield
+    _clear()
 
 
 @pytest.fixture(autouse=True)

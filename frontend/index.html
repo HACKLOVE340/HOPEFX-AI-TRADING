@@ -167,6 +167,29 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Apply the persisted theme BEFORE the bundle evaluates.
+         Module-scope style maps call tokenColor() during import; with no
+         data-theme attribute yet they read the default palette and hold that
+         value for the life of the document, so a light-theme load painted dark
+         inks until a reload. Kept byte-identical in behaviour to
+         ThemeContext.getInitialTheme (store key + OS fallback): if you change
+         one, change the other, and src/test/module_scope_colors.test.ts asserts
+         this script is still present. -->
+    <script>
+      (function () {
+        var t;
+        try {
+          t = localStorage.getItem('hopefx-theme');
+          if (t !== 'light' && t !== 'dark') {
+            t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light' : 'dark';
+          }
+        } catch (e) {
+          t = 'dark';
+        }
+        document.documentElement.setAttribute('data-theme', t);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

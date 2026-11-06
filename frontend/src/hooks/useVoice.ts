@@ -48,7 +48,7 @@ interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  start(): void;
+  start(audioTrack?: MediaStreamTrack): void;
   stop(): void;
   abort(): void;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
@@ -81,9 +81,10 @@ export interface UseVoice {
   error: string | null;
   speaking: boolean;
   transcript: string;
+  microphoneStatus: string;
   /** Begin dictation. `onFinal` fires with the final transcript when the user stops. */
   startListening: (onFinal?: (text: string) => void) => void;
-  stopListening: () => void;
+  stopListening: (discard?: boolean) => void;
   /** Speak `text` aloud (cancels any in-progress utterance). */
   speak: (text: string) => void;
   cancelSpeak: () => void;
@@ -170,7 +171,8 @@ export function speechText(markdown: string): string {
 }
 
 
-export function useVoice(lang = 'en-US'): UseVoice {
+export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = {}): UseVoice {
+  const filteredInput = options.filteredInput === true;
   const browserSttSupported = getRecognitionCtor() !== null;
   const recorderSupported = typeof MediaRecorder !== 'undefined'
     && typeof navigator !== 'undefined'
@@ -188,6 +190,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
   const [transcript, setTranscript] = useState('');
   const [spokenText, setSpokenText] = useState('');
   const [speechProgress, setSpeechProgress] = useState<number | null>(null);
+  const [microphoneStatus, setMicrophoneStatus] = useState('');
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playbackOwnerRef = useRef<symbol>(Symbol('useVoice'));
@@ -375,12 +378,24 @@ export function useVoice(lang = 'en-US'): UseVoice {
     }).catch(reportCaptureError);
   }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely]);
 
-  const stopListening = useCallback(() => {
-    try { recRef.current?.stop(); } catch { /* ignore */ }
+  const stopListening = useCallback((discard = false) => {
+    const recognition = recRef.current;
+    if (discard && recognition) recRef.current = null;
+    try {
+      if (discard) recognition?.abort();
+      else recognition?.stop();
+    } catch { /* ignore */ }
+    if (discard && recognition) {
+      releaseMicrophone();
+      setListening(false);
+      if (filteredInput) setMicrophoneStatus('Microphone stopped.');
+      return;
+    }
+    if (filteredInput && recognition) return;
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
-      cancelCloudUploadRef.current = false;
-      stopRecorderSafely(recorder);
+      cancelCloudUploadRef.current = discard;
+      stopRecorderSafely(recorder, discard);
       return;
     }
     cloudCaptureIdRef.current += 1;
@@ -388,7 +403,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
     clearRecordingTimer();
     releaseMicrophone();
     setListening(false);
-  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely]);
+  }, [clearRecordingTimer, filteredInput, releaseMicrophone, stopRecorderSafely]);
 
   const startListening = useCallback((onFinal?: (text: string) => void) => {
     if (transcribing) return;
@@ -430,15 +445,25 @@ export function useVoice(lang = 'en-US'): UseVoice {
       setTranscript(heard);
       if (finalText) deliver(finalText);
     };
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       if (recRef.current !== rec) return;
       errored = true;
       setVoiceError('Speech recognition failed. Please try again or type your message.');
+      if (filteredInput) {
+        releaseMicrophone();
+        setMicrophoneStatus(event.error === 'not-allowed'
+          ? 'Microphone access denied. Allow access or use typed input.'
+          : 'Speech recognition failed. Retry or use typed input.');
+      }
       setListening(false);
     };
     rec.onend = () => {
       if (recRef.current !== rec) return;
       setListening(false);
+      if (filteredInput) {
+        releaseMicrophone();
+        if (!errored) setMicrophoneStatus('Microphone stopped.');
+      }
       // Safari/WebKit and some OS speech engines occasionally end a session
       // after producing only an interim hypothesis. Once the recognizer has
       // ended normally there is no later revision coming, so that last heard
@@ -446,12 +471,58 @@ export function useVoice(lang = 'en-US'): UseVoice {
       if (!errored && !delivered && lastHeard) deliver(lastHeard);
     };
     recRef.current = rec;
-    try { rec.start(); setListening(true); } catch {
-      if (recRef.current === rec) recRef.current = null;
-      setListening(false);
-      setVoiceError('Speech recognition could not start. Please try again or type your message.');
+    const start = (audioTrack?: MediaStreamTrack) => {
+      if (recRef.current !== rec) return;
+      try { rec.start(audioTrack); setListening(true); } catch {
+        if (recRef.current === rec) recRef.current = null;
+        releaseMicrophone();
+        setListening(false);
+        setVoiceError('Speech recognition could not start. Please try again or type your message.');
+        if (filteredInput) setMicrophoneStatus('Speech input could not start. Retry or use typed input.');
+      }
+    };
+    const chromium = typeof navigator === 'undefined' ? null : /(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent);
+    const trackInput = filteredInput && Number(chromium?.[1] ?? 0) >= 135
+      && typeof navigator.mediaDevices?.getUserMedia === 'function';
+    if (!trackInput) {
+      if (filteredInput) setMicrophoneStatus('Browser-managed microphone; noise filtering is not verified.');
+      start();
+      return;
     }
-  }, [cloudSttAvailable, lang, recorderSupported, startCloudRecording, transcribing]);
+    setMicrophoneStatus('Requesting microphone with noise suppression and echo cancellation.');
+    void navigator.mediaDevices.getUserMedia({ audio: {
+      noiseSuppression: true,
+      echoCancellation: true,
+      autoGainControl: true,
+    } }).then((stream) => {
+      if (recRef.current !== rec) {
+        stream.getTracks().forEach((track) => { try { track.stop(); } catch { /* ignore */ } });
+        return;
+      }
+      mediaStreamRef.current = stream;
+      const audioTrack = stream.getAudioTracks()[0];
+      if (!audioTrack) {
+        recRef.current = null;
+        setListening(false);
+        setMicrophoneStatus('No live microphone track. Retry or use typed input.');
+        releaseMicrophone();
+        return;
+      }
+      const settings = audioTrack.getSettings();
+      const setting = (value: boolean | undefined) => value === true ? 'on' : value === false ? 'off' : 'unmeasured';
+      setMicrophoneStatus(
+        `Microphone: noise suppression ${setting(settings.noiseSuppression)}, echo cancellation ${setting(settings.echoCancellation)}, automatic gain ${setting(settings.autoGainControl)}.`,
+      );
+      start(audioTrack);
+    }).catch((error: unknown) => {
+      if (recRef.current !== rec) return;
+      recRef.current = null;
+      setListening(false);
+      setMicrophoneStatus((error as { name?: string }).name === 'NotAllowedError'
+        ? 'Microphone access denied. Allow access or use typed input.'
+        : 'Microphone unavailable. Retry or use typed input.');
+    });
+  }, [cloudSttAvailable, filteredInput, lang, recorderSupported, releaseMicrophone, startCloudRecording, transcribing]);
 
   const stopCloudAudio = useCallback(() => {
     const audio = audioRef.current;
@@ -646,6 +717,7 @@ export function useVoice(lang = 'en-US'): UseVoice {
     error: voiceError,
     speaking,
     transcript,
+    microphoneStatus,
     startListening,
     stopListening,
     speak,

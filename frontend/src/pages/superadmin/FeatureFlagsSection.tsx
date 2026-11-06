@@ -101,9 +101,9 @@ const FeatureFlagsSection: React.FC = () => {
       <div style={{ display: 'flex', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
         {[
           { label: 'Total Flags',  value: flags.length,   color: 'var(--link)' },
-          { label: 'Enabled',      value: enabledCount,   color: '#22c55e' },
-          { label: 'Disabled',     value: disabledCount,  color: '#64748b' },
-          { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: '#f59e0b' },
+          { label: 'Enabled',      value: enabledCount,   color: 'var(--gain)' },
+          { label: 'Disabled',     value: disabledCount,  color: 'var(--text-muted)' },
+          { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: 'var(--warn)' },
         ].map(s => (
           <div key={s.label} style={{
             flex: 1, background: 'var(--surface)', border: '1px solid var(--border)',
@@ -130,7 +130,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.user_overrides > 0 && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--warn)',
-                    background: 'var(--warn)', border: '1px solid #d97706',
+                    background: 'var(--raised)', border: '1px solid var(--warn)',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.user_overrides} override{flag.user_overrides !== 1 ? 's' : ''}
@@ -139,7 +139,7 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.rollout_pct < 100 && flag.enabled && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--link)',
-                    background: 'var(--accent-soft)', border: '1px solid #1d4ed8',
+                    background: 'var(--accent-soft)', border: '1px solid var(--focus)',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.rollout_pct}% rollout
@@ -162,7 +162,7 @@ const FeatureFlagsSection: React.FC = () => {
                 onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && toggleFlag(flag.name, !flag.enabled)}
                 style={{
                   width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                  background: flag.enabled ? 'var(--gain)' : '#374151',
+                  background: flag.enabled ? 'var(--gain)' : 'var(--border-strong)',
                   position: 'relative', cursor: busy ? 'not-allowed' : 'pointer',
                   transition: 'background 0.2s', opacity: busy === flag.name ? 0.5 : 1,
                 }}
@@ -234,7 +234,7 @@ const FeatureFlagsSection: React.FC = () => {
                     onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && setUserOverride(flag.name, !effectiveValue)}
                     style={{
                       width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                      background: effectiveValue ? 'var(--warn)' : '#374151',
+                      background: effectiveValue ? 'var(--warn)' : 'var(--border-strong)',
                       position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                       opacity: busy === `user-${flag.name}` ? 0.5 : 1,
                     }}

@@ -313,6 +313,7 @@ class NuclearStreamer:
         # Shared state — protected by an asyncio lock.
         self._price_lock: asyncio.Lock = asyncio.Lock()
         self._last_price: float | None = None
+        self._last_accepted_quote: dict[str, Any] | None = None
         self._anomaly_counts: dict[str, int] = {}
 
         # ── Deduplication ─────────────────────────────────────────────────────
@@ -676,8 +677,6 @@ class NuclearStreamer:
                         price,
                     )
                     return  # Discard anomalous tick; keep last known price.
-            self._last_price = price
-
         _PRICE_GAUGE.labels(source=source).set(price)
 
         # ── Consensus filter ──────────────────────────────────────────────────
@@ -745,6 +744,19 @@ class NuclearStreamer:
                     self._consensus_reject_count,
                 )
                 return  # Do not publish — wait for more sources to agree.
+
+        if consensus_price is None:
+            return
+
+        accepted_quote = {
+            "price": consensus_price,
+            "timestamp": event_ts,
+            "received_at": now,
+            "source": source,
+        }
+        async with self._price_lock:
+            self._last_price = consensus_price
+            self._last_accepted_quote = accepted_quote
 
         payload = {
             "symbol": self.symbol,
@@ -1051,6 +1063,9 @@ class NuclearStreamer:
         return {
             "symbol": self.symbol,
             "last_price": self._last_price,
+            "last_accepted_quote": (
+                dict(self._last_accepted_quote) if self._last_accepted_quote is not None else None
+            ),
             "anomaly_counts": dict(self._anomaly_counts),
             "dedup_counts": dict(self._dedup_counts),
             "seq_gap_counts": dict(self._seq_gap_counts),

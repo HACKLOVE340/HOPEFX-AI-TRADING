@@ -324,6 +324,8 @@ class ChartReplayEngine:
         order_type: str = "MARKET",
         price: float | None = None,
         session_id: str | None = None,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
     ) -> dict[str, Any] | None:
         """
         Place a practice order in the replay session.
@@ -334,9 +336,21 @@ class ChartReplayEngine:
             order_type: 'MARKET' or 'LIMIT'
             price: Limit price (optional)
             session_id: Session ID
+            stop_loss: Recorded on the trade. **Not enforced**: see below.
+            take_profit: Recorded on the trade. **Not enforced**: see below.
 
         Returns:
             Trade details or None
+
+        On stop-loss and take-profit: `POST /api/replay/sessions/{id}/orders`
+        accepted both and dropped them. They are now recorded on the trade and
+        returned with `stops_enforced: False`, because this engine has no trigger
+        loop — it replays bars and fills practice orders at a bar's close, and
+        nothing watches a price against a level. A stop that is recorded and
+        reported as unenforced is a fact the blotter can show; a stop that is
+        accepted and silently discarded is a position an operator believes is
+        protected. Inventing a trigger the engine cannot run would be worse than
+        both.
         """
         session = self._get_session(session_id)
         if not session:
@@ -359,6 +373,11 @@ class ChartReplayEngine:
             "order_type": order_type,
             "pnl": 0.0,
             "status": "FILLED",
+            "stop_loss": stop_loss,
+            "take_profit": take_profit,
+            # The trade carries the levels and this flag together: a reader who
+            # sees a stop on the blotter can also see that nothing enforces it.
+            "stops_enforced": False,
         }
 
         session.trades.append(trade)

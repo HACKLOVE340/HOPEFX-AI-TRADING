@@ -156,6 +156,40 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "execute_safe_tool": _PROPOSE,
     "presence_capabilities": _VIEW,
     "catalog": _VIEW,
+    # ── the device operative surface (api/devices.py) ─────────────────────────
+    # Reading the inventory, the capability states and the action ledger is a VIEW:
+    # it tells a reviewer what the deployment can and cannot do. Acting is EXECUTE:
+    # submitting a job and cancelling one are behind superadmin + 2FA, on the same
+    # reasoning that made executing an AI proposal superadmin-only — a stolen admin
+    # token must not be able to start work on the platform.
+    "device_inventory": _VIEW,
+    "device_operative_catalog": _VIEW,
+    "device_capability": _VIEW,
+    "device_actions": _VIEW,
+    "device_action_detail": _VIEW,
+    "device_ledger_summary": _VIEW,
+    "device_job_submit": _SUPERADMIN,
+    "device_job_cancel": _SUPERADMIN,
+    # ── geospatial: reads are admin, recording and sharing are superadmin + 2FA ──
+    "geospatial_surface": _VIEW,
+    "geospatial_layers": _VIEW,
+    "geospatial_layer_budget": _VIEW,
+    "geospatial_catalogue": _VIEW,
+    "geospatial_compare": _VIEW,
+    "geospatial_product": _VIEW,
+    "geospatial_places": _VIEW,
+    "geospatial_location": _VIEW,
+    "geospatial_trajectory": _VIEW,
+    "geospatial_watches": _VIEW,
+    "geospatial_shares": _VIEW,
+    "geospatial_evidence": _VIEW,
+    "geospatial_record_observation": _SUPERADMIN,
+    "geospatial_watch_create": _SUPERADMIN,
+    "geospatial_watch_evaluate": _SUPERADMIN,
+    "geospatial_share_create": _SUPERADMIN,
+    "geospatial_share_revoke": _SUPERADMIN,
+    "geospatial_follow_start": _SUPERADMIN,
+    "geospatial_follow_stop": _SUPERADMIN,
     "submit": _PROPOSE,
     "get_job": _VIEW,
     "cancel": Capability(APPROVE, "admin"),

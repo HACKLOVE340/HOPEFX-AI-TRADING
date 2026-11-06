@@ -531,6 +531,23 @@ def _get_broker_state() -> Any | None:
         return None
 
 
+def _broker_or_none():
+    """The attached broker, or None.
+
+    ``hasattr(state, "broker")`` is not the same question as "is a broker
+    attached". A state whose ``broker`` attribute exists but is ``None`` — the
+    ordinary shape of an app that has not finished startup, or of a test run
+    after another test reset it — passed that check and fell through to
+    ``None.cancel_order(...)``. The caller then received the AttributeError
+    dressed up as an internal error instead of the honest "Broker unavailable —
+    order not cancelled", which is exactly the claim this module was fixed to
+    stop making (S-17). Measured live: two of these tests failed only when the
+    whole suite ran in one process, and passed alone, because the ambient
+    ``app.state.app_state`` differed.
+    """
+    return getattr(_get_broker_state(), "broker", None)
+
+
 def _isolation_supported() -> bool:
     """False when the deployment is one real account at a venue."""
     try:
@@ -636,10 +653,10 @@ class Query:
         limit: int = 10,
     ) -> list[TradingData]:
         _require_auth(info)
-        state = _get_broker_state()
-        if state and hasattr(state, "broker"):
+        broker = _broker_or_none()
+        if broker is not None:
             try:
-                prices = getattr(state.broker, "prices", {})
+                prices = getattr(broker, "prices", {})
                 tick = prices.get(symbol)
                 if tick:
                     mid = float(tick.get("mid", tick.get("price", 0)))
@@ -814,10 +831,10 @@ class Query:
     @strawberry.field(description="Performance summary")
     def performance(self, info: Info) -> PerformanceSummary:
         _require_auth(info)
-        state = _get_broker_state()
-        if state and hasattr(state, "broker"):
+        broker = _broker_or_none()
+        if broker is not None:
             try:
-                raw = state.broker.get_trade_history(limit=10_000)
+                raw = broker.get_trade_history(limit=10_000)
                 trades = raw or []
                 if trades:
                     pnls = [float(t.get("pnl", 0)) for t in trades]
@@ -1116,12 +1133,12 @@ class Mutation:
         above for the same defect on the placement path.
         """
         user = _require_auth(info)
-        state = _get_broker_state()
-        if not (state and hasattr(state, "broker")):
+        broker = _broker_or_none()
+        if broker is None:
             raise ValueError("Broker unavailable — order not cancelled")
 
         try:
-            state.broker.cancel_order(order_id)
+            broker.cancel_order(order_id)
         except Exception as exc:
             logger.warning("Broker cancel_order failed: %s", exc)
             raise _as_graphql_error(exc) from None
@@ -1150,12 +1167,12 @@ class Mutation:
         if stop_loss is None and take_profit is None:
             raise ValueError("Provide at least one of stop_loss or take_profit")
 
-        state = _get_broker_state()
-        if not (state and hasattr(state, "broker")):
+        broker = _broker_or_none()
+        if broker is None:
             raise ValueError("Broker unavailable — order not modified")
 
         try:
-            state.broker.modify_order(
+            broker.modify_order(
                 order_id,
                 stop_loss=stop_loss,
                 take_profit=take_profit,
@@ -1303,13 +1320,13 @@ class Subscription:
                 logger.info("GraphQL price_ticks: credential no longer valid, closing stream")
                 return
 
-            state = _get_broker_state()
+            broker = _broker_or_none()
             mid: float | None = None
             spread = 0.0002 if "EUR" in symbol else 0.30
 
-            if state and hasattr(state, "broker"):
+            if broker is not None:
                 try:
-                    prices = getattr(state.broker, "prices", {})
+                    prices = getattr(broker, "prices", {})
                     tick = prices.get(symbol)
                     if tick:
                         mid = float(tick.get("mid", tick.get("price", 0))) or None

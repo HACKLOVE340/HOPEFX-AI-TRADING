@@ -37,7 +37,7 @@ const COLOR = {
   bad: 'var(--failed)',
   info: 'var(--link)',
   muted: '#70809a',
-  text: '#e7edf7',
+  text: 'var(--text)',
   dim: '#a7b5c9',
 } as const;
 
@@ -56,7 +56,7 @@ const label: React.CSSProperties = {
 const button: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 'var(--space-7)', justifyContent: 'center',
   minHeight: 44, padding: '0 14px', borderRadius: 8,
-  background: '#172740', border: '1px solid #2c4c7a', color: '#c9dcfb',
+  background: 'var(--raised)', border: '1px solid var(--border)', color: 'var(--text)',
   fontSize: 'var(--fs-body)', fontWeight: 800, cursor: 'pointer',
 };
 

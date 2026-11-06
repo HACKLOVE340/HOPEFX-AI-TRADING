@@ -80,9 +80,9 @@ def test_redis_requires_a_password_and_the_url_carries_it(compose: Path):
     assert urls and "redis://:" in urls[0], "REDIS_URL must carry the password"
 
 
-def test_deployment_compose_uses_postgres_16_matching_the_app():
+def test_deployment_compose_preserves_the_postgres_15_data_volume_version():
     services = _load(REPO / "deployment" / "docker-compose.yml")["services"]
-    assert services["postgres"]["image"].startswith("postgres:16")
+    assert services["postgres"]["image"].startswith("postgres:15")
 
 
 def test_secrets_are_required_not_defaulted_to_empty():

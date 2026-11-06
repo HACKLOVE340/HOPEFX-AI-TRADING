@@ -521,7 +521,10 @@ def _sharpe_stats(pnls: np.ndarray, n_total: int, target_n: int) -> dict:
         return {
             "n_total_trades": 0,
             "pooled_sharpe": 0.0,
-            "pooled_sharpe_se": float("inf"),
+            # Unmeasured, not infinite: `inf` is not JSON — this report cannot be served
+            # (FastAPI answers 500 serializing it) and `Infinity` is not valid JSON on
+            # disk. core/live_trading_gate already reads a missing SE as unmeasured → BLOCKED.
+            "pooled_sharpe_se": None,
             "sharpe_gate_passed": False,
             "sharpe_credible": False,
             "target_n": target_n,
@@ -576,7 +579,10 @@ def compute_pooled_metrics(symbol_results: list[dict], target_n: int = 600) -> d
         return {
             "n_total_trades": 0,
             "pooled_sharpe": 0.0,
-            "pooled_sharpe_se": float("inf"),
+            # Unmeasured, not infinite: `inf` is not JSON — this report cannot be served
+            # (FastAPI answers 500 serializing it) and `Infinity` is not valid JSON on
+            # disk. core/live_trading_gate already reads a missing SE as unmeasured → BLOCKED.
+            "pooled_sharpe_se": None,
             "sharpe_gate_passed": False,
             "target_n": target_n,
             "message": "No trades generated across all symbols.",

@@ -363,3 +363,7 @@ sbom/
 # quickfix runtime stores written by the FIX adapter (sequence numbers, logs)
 fix_store/
 fix_log/
+
+# Rendered screenshots from the browser harnesses (audit-2026-10/browser/*.mjs).
+# Evidence that resolves is regenerated on demand; the tarball stays small.
+audit-2026-10/browser/*.jpg

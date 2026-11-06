@@ -41,6 +41,7 @@ import contextlib
 import logging
 import os
 from collections.abc import Callable
+from typing import Any
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -579,7 +580,7 @@ class KillSwitch:
         except Exception as exc:
             logger.debug("Kill switch: could not clear Redis latch (non-fatal): %s", exc)
 
-    def _get_latch_redis(self):
+    def _get_latch_redis(self) -> Any | None:
         """
         Return a sync Redis client for latch operations.
 
@@ -604,7 +605,16 @@ class KillSwitch:
         try:
             import redis as _redis_lib
 
-            redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. With none configured the latch is local to
+            # this process — the kill switch still latches (file + in-process state),
+            # it just cannot be seen by the other pods, and saying so is better than
+            # latching against a loopback server nobody else shares.
+            redis_url = redis_url_for_clients()
+            if not redis_url:
+                logger.debug("Kill switch: REDIS_URL is not configured — latch is local to this process")
+                return None
             password = os.getenv("REDIS_PASSWORD", "") or None
 
             # Inject REDIS_PASSWORD when not already embedded in the URL.
@@ -1078,29 +1088,57 @@ class KillSwitch:
             return
 
         logger.info("Kill switch: listening for breach events on Redis CH_BREACH")
-        try:
-            async for message in _redis_bus.subscribe(CH_BREACH):
-                if not self._running:
-                    break
-                try:
-                    msg_type = message.get("type", "")
-                    if msg_type != "kill_switch":
-                        continue
-                    reason = message.get("reason", "remote kill switch activation")
-                    if not self._active:
-                        logger.warning(
-                            "Kill switch: received remote activation via Redis CH_BREACH — reason: %s",
-                            reason,
-                        )
-                        # activate() is idempotent; it will not re-publish since
-                        # we are already in the activated state from the remote pod.
-                        await self.activate_async(f"[remote] {reason}")
-                except Exception as exc:
-                    logger.warning("Kill switch: error processing breach message: %s", exc)
-        except asyncio.CancelledError:
-            ...  # nosec B110
-        except Exception as exc:
-            logger.error("Kill switch: Redis breach listener exited unexpectedly: %s", exc)
+
+        async def _handle(message: dict) -> None:
+            msg_type = message.get("type", "")
+            if msg_type != "kill_switch":
+                return
+            reason = message.get("reason", "remote kill switch activation")
+            if not self._active:
+                logger.warning(
+                    "Kill switch: received remote activation via Redis CH_BREACH — reason: %s",
+                    reason,
+                )
+                # activate() is idempotent; it will not re-publish since
+                # we are already in the activated state from the remote pod.
+                await self.activate_async(f"[remote] {reason}")
+
+        # The listener supervises its own subscription. `EventBus.subscribe` already
+        # reconnects a dropped Redis connection and degrades to the local bus, but a
+        # subscription can still *end* (breaker give-up, degraded-mode queue closed,
+        # transport change). Returning there would disable cross-pod propagation for
+        # the life of the process with nothing but one log line — so the loop reopens
+        # the subscription with a bounded backoff until the task is cancelled or the
+        # kill switch stops. `label` is kept in the log lines for the same reason the
+        # old call passed it: one switch, several transports, and the log must say
+        # which one spoke.
+        backoff = 1.0
+        while self._running:
+            try:
+                async for message in _redis_bus.subscribe(CH_BREACH):
+                    if not self._running:
+                        break
+                    try:
+                        await _handle(message)
+                    except Exception as exc:
+                        logger.warning("Kill switch: error processing breach message: %s", exc)
+                backoff = 1.0  # a subscription that delivered is not a failing one
+            except asyncio.CancelledError:
+                # RE-RAISE. Swallowing this made the cross-pod kill-switch listener
+                # uncancellable: a cancelled task that keeps running is a shutdown
+                # that cannot finish (F-57 class).
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Kill switch: Redis breach listener (label=kill_switch.redis_breach) dropped: %s — "
+                    "reopening in %.1fs",
+                    exc,
+                    backoff,
+                )
+            if not self._running:
+                break
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2.0, 30.0)
 
     # ── K8s ConfigMap fallback ────────────────────────────────────────────────
 

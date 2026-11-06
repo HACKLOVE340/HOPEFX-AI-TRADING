@@ -169,6 +169,23 @@ def test_on_without_a_ledger_admits_it_does_not_know(ledger_on, wired):
     body = _get_balance()
     assert body["balance"] is None
     assert body["balance_known"] is False
+    assert body["wallet_exists"] is None
+
+
+def test_on_with_a_ledger_read_failure_reports_an_unavailable_balance(ledger_on, wired):
+    from payments.wallet import WalletManager
+
+    def broken_session_factory():
+        raise ConnectionError("database unavailable")
+
+    wired(broker_balance=500.0, wallet=WalletManager(session_factory=broken_session_factory))
+    body = _get_balance()
+
+    assert body["balance"] is None
+    assert body["ledger_balance"] is None
+    assert body["balance_known"] is False
+    assert body["sources_agree"] is None
+    assert body["wallet_exists"] is None
 
 
 def test_the_shown_figure_is_the_one_a_withdrawal_is_refused_against(ledger_on, wired, monkeypatch):

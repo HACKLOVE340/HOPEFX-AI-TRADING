@@ -353,8 +353,12 @@ describe('ReplayPage', () => {
       // role and accessible name now — which is what a person using the page
       // has, and does not change again the next time the icon does.
       expect(screen.getByRole('button', { name: /step/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /play|pause/i })).toBeInTheDocument();
     });
+    // The playback button is the one from this browser: the engine's own
+    // transport added Play, Pause, Resume and Stop alongside it, so `/play|pause/i`
+    // now names five controls and a loose query cannot say which was meant.
+    expect(screen.getByTitle('Play/Pause (Space)')).toBeInTheDocument();
+    expect(document.querySelector("[data-transport='play']")).toBeTruthy();
   });
 });
 

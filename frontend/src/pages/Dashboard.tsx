@@ -47,8 +47,10 @@ import type { EquityPoint } from '../types';
 export const fmt = (n: number, d = 2) =>
   n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export const fmtUSD = (n: number) =>
-  (n >= 0 ? '+' : '') + n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+export const fmtUSD = (n: number) => {
+  const value = Object.is(n, -0) ? 0 : n;
+  return (value > 0 ? '+' : '') + value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+};
 
 export const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 

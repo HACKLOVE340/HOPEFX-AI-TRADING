@@ -56,7 +56,7 @@ export const Surface: React.FC<SurfaceProps> = ({
           {title}
         </h2>
         {aside !== undefined && (
-          <span className="font-mono text-micro tabular-nums text-faint">{aside}</span>
+          <div className="font-mono text-micro tabular-nums text-faint">{aside}</div>
         )}
       </div>
     )}
@@ -65,7 +65,8 @@ export const Surface: React.FC<SurfaceProps> = ({
 );
 
 /** Padded body for a Surface whose content is not a table. */
-export const SurfaceBody: React.FC<{ children: React.ReactNode; className?: string }> = ({
+export const SurfaceBody: React.FC<React.HTMLAttributes<HTMLDivElement> & { children: React.ReactNode }> = ({
   children,
   className = '',
-}) => <div className={`p-card ${className}`}>{children}</div>;
+  ...attributes
+}) => <div {...attributes} className={`p-card ${className}`}>{children}</div>;

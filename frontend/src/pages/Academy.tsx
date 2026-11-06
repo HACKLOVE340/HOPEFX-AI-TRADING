@@ -59,7 +59,7 @@ interface Episode {
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function planColor(plan: Plan): string {
-  return PLAN_COLORS[plan] ?? '#475569';
+  return PLAN_COLORS[plan] ?? 'var(--text-faint)';
 }
 
 function levelColor(level: string): string {
@@ -165,7 +165,7 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
         overflow: 'hidden', transition: 'border-color 0.15s, transform 0.15s',
       }}
-      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : 'var(--link)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? 'var(--border-strong)' : 'var(--link)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
       onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
     >
       {/* Thumbnail strip (text-based until artwork is uploaded) */}
@@ -223,14 +223,14 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
               <Lock size="1em" aria-hidden /> {PLAN_LABELS[ep.plan]}
             </span>
           ) : ep.published ? (
-            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(74,222,128,0.12)', color: 'var(--gain)', border: '1px solid rgba(74,222,128,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', color: 'var(--gain)', border: '1px solid color-mix(in srgb, var(--gain) 35%, transparent)', textTransform: 'uppercase' }}>
               Watch
             </span>
           ) : ep.has_lesson ? (
             /* The script is written. Saying "Coming soon" over a finished lesson
                was the page's own defect: it had something to teach and showed a
                placeholder instead. */
-            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(96,165,250,0.12)', color: 'var(--link)', border: '1px solid rgba(96,165,250,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgb(var(--link-rgb) / 0.12)', color: 'var(--link)', border: '1px solid color-mix(in srgb, var(--link) 35%, transparent)', textTransform: 'uppercase' }}>
               <BookOpen size="1em" aria-hidden /> Read
             </span>
           ) : (
@@ -281,7 +281,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
         {/* Player or preview */}
         <div style={{ paddingTop: 'var(--space-20)', display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
           {ep.published && ep.video_url ? (
-            <div style={{ position: 'relative', paddingTop: '56.25%', background: '#000', borderRadius: 10, overflow: 'hidden' }}>
+            <div style={{ position: 'relative', paddingTop: '56.25%', background: 'rgba(0, 0, 0, .55)', borderRadius: 10, overflow: 'hidden' }}>
               <iframe
                 src={ep.video_url}
                 title={ep.title}
@@ -441,7 +441,10 @@ const Academy: React.FC = () => {
       breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Academy' }]}
       width="wide"
       badge={
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: `${PLAN_COLORS[userPlan]}18`, color: PLAN_COLORS[userPlan], border: `1px solid ${PLAN_COLORS[userPlan]}40`, letterSpacing: 1 }}>
+        // F-123: `${colour}18` is a hex-alpha suffix — it only works while the
+        // colour is a literal, and it silently drops the ground when the value
+        // is a token.
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: `color-mix(in srgb, ${PLAN_COLORS[userPlan]} 10%, var(--surface))`, color: PLAN_COLORS[userPlan], border: `1px solid color-mix(in srgb, ${PLAN_COLORS[userPlan]} 35%, var(--surface))`, letterSpacing: 1 }}>
           {PLAN_LABELS[userPlan]}
         </span>
       }

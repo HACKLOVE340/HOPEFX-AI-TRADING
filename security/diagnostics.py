@@ -53,7 +53,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -798,7 +797,7 @@ class DiagnosticsEngine:
                     duration_ms=(time.monotonic() - t0) * 1000,
                 )
             url = url or "redis://localhost:6379/0"
-            client = aioredis.from_url(redis_url_with_password(url), decode_responses=True, socket_connect_timeout=5)
+            client = aioredis.from_url(url, decode_responses=True, socket_connect_timeout=5)
             try:
                 pong = await asyncio.wait_for(client.ping(), timeout=5)
                 dur = (time.monotonic() - t0) * 1000
@@ -820,7 +819,7 @@ class DiagnosticsEngine:
                     check_name="redis", status="error", message="Redis PING returned falsy", duration_ms=dur
                 )
             finally:
-                await client.close()
+                await client.aclose()
         except Exception as exc:
             return DiagnosticResult(
                 check_name="redis",
@@ -1127,8 +1126,22 @@ class DiagnosticsEngine:
         try:
             import redis.asyncio as aioredis
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-            client = aioredis.from_url(redis_url_with_password(url), decode_responses=True, socket_connect_timeout=3)
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. No configuration is not a green check and
+            # not a loopback probe — it is a reported gap in the diagnostic itself.
+            url = redis_url_for_clients()
+            if not url:
+                return [
+                    DiagnosticResult(
+                        check_name="data_feeds_redis",
+                        status="warning",
+                        message="REDIS_URL is not configured — feed freshness cannot be checked",
+                        remediation="Set REDIS_URL so this check can measure the feed keys",
+                        duration_ms=(time.monotonic() - t0) * 1000,
+                    )
+                ]
+            client = aioredis.from_url(url, decode_responses=True, socket_connect_timeout=3)
             try:
                 found_feeds: list[str] = []
                 stale_feeds: list[str] = []
@@ -1169,7 +1182,7 @@ class DiagnosticsEngine:
                         )
                     )
             finally:
-                await client.close()
+                await client.aclose()
         except Exception as exc:
             results.append(
                 DiagnosticResult(

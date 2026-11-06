@@ -201,13 +201,13 @@ const BillingSection: React.FC = () => {
             <div key={id} style={{
               padding: '14px', borderRadius: 10,
               border: `1px solid ${highlight ? 'var(--link)' : 'var(--border-strong)'}`,
-              background: highlight ? '#0c1a2e' : 'var(--surface)',
+              background: highlight ? 'var(--raised)' : 'var(--surface)',
               position: 'relative',
             }}>
               {highlight && (
                 <div style={{
                   position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)',
-                  background: 'var(--link)', color: '#fff', fontSize: 'var(--fs-micro)', fontWeight: 700,
+                  background: 'var(--link)', color: 'var(--accent-ink)', fontSize: 'var(--fs-micro)', fontWeight: 700,
                   padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap',
                 }}>
                   MOST POPULAR

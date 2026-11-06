@@ -142,8 +142,8 @@ export function SentimentGauge() {
           onClick={() => navigate('/trade', { state: { signal: { symbol: 'XAU/USD', direction: extremeDir } } })}
           style={{
             padding: '2px 8px', borderRadius: 4, cursor: 'pointer',
-            background: score > 0 ? 'rgba(0,230,118,0.12)' : 'rgba(255,23,68,0.12)',
-            border: `1px solid ${score > 0 ? 'rgba(0,230,118,0.35)' : 'rgba(255,23,68,0.35)'}`,
+            background: score > 0 ? 'color-mix(in srgb, var(--bull) 12%, var(--surface))' : 'rgb(var(--bear-rgb) / 0.12)',
+            border: `1px solid ${score > 0 ? 'rgb(var(--bull-rgb) / 0.35)' : 'rgb(var(--bear-rgb) / 0.35)'}`,
             color: score > 0 ? 'var(--bull)' : 'var(--bear)',
             fontSize: 'var(--fs-micro)', fontWeight: 800, fontFamily: 'inherit',
           }}

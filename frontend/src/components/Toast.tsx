@@ -64,11 +64,17 @@ export function useToast(): ToastContextValue {
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
+// F-105: `success` and `error` painted their text in the same token as their own
+// fill — invisible in every theme, and the linter found the two of them after a
+// token scan had already missed the file. All four variants now read the same
+// way: a palette ground, a hue border that carries the meaning, and the hue
+// itself as the ink. The two variants that used a dark literal fill (#431407,
+// #0c1a2e) said the same thing in a colour that could not follow the theme.
 const VARIANT_STYLES: Record<ToastVariant, { bg: string; border: string; icon: React.ReactNode; color: string }> = {
-  success: { bg: 'var(--gain)', border: '#166534', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
-  error:   { bg: 'var(--loss)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
-  warning: { bg: '#431407', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: '#fb923c' },
-  info:    { bg: '#0c1a2e', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
+  success: { bg: 'var(--raised)', border: 'var(--gain)', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
+  error:   { bg: 'var(--raised)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
+  warning: { bg: 'var(--raised)', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: 'var(--warn)' },
+  info:    { bg: 'var(--raised)', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
 };
 
 // ── Single toast item ─────────────────────────────────────────────────────────
@@ -151,8 +157,8 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
           cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '0 2px', flexShrink: 0,
           lineHeight: 1, marginTop: 'var(--space-1)',
         }}
-        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#475569'; }}
+        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
+        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
       >
         ×
       </button>

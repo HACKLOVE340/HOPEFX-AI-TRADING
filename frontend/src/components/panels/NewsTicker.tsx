@@ -19,11 +19,11 @@ interface NewsItem {
 }
 
 const sentimentColor = (s: number | string | undefined): string => {
-  if (s === undefined || s === null) return '#64748b';
+  if (s === undefined || s === null) return 'var(--text-muted)';
   const val = typeof s === 'string' ? parseFloat(s) : s;
   if (val > 0.2)  return 'var(--bull)';
   if (val < -0.2) return 'var(--bear)';
-  return '#fbbf24';
+  return 'var(--warn)';
 };
 
 const sentimentLabel = (s: number | string | undefined): string => {
@@ -46,7 +46,7 @@ export function NewsTicker() {
 
   return (
     <div style={{
-      background: '#060d18',
+      background: 'var(--sunken)',
       borderBottom: '1px solid var(--raised)',
       display: 'flex',
       alignItems: 'center',

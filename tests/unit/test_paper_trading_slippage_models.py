@@ -24,6 +24,19 @@ UTC = timezone.utc
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _static_price_offline_demo(monkeypatch):
+    """
+    These tests fill against the broker's seeded `market_prices` table with no
+    feed attached, which is the offline/static-price mode `PAPER_RAISE_ON_STALE`
+    exists to gate. The flag's default is fail-closed (F-132), so a test that
+    wants a static-price fill has to say so — the same explicit declaration
+    `test_paper_trading_lifecycle.py`, `test_per_user_accounts.py`,
+    `test_signal_fill_protection.py` and `test_trading_route_safety_parity.py`
+    have always made. Nothing here is performance evidence.
+    """
+    monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
+
 def _make_broker(
     initial_balance: float = 10_000.0,
     commission_per_lot: float = 0.0,

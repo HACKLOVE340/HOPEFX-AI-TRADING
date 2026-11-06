@@ -30,6 +30,10 @@ CENTS = Decimal("0.01")
 logger = logging.getLogger(__name__)
 
 
+class WalletLedgerReadError(RuntimeError):
+    """Raised when a configured wallet ledger cannot be read."""
+
+
 class WalletType:
     """Wallet type constants"""
 
@@ -221,6 +225,9 @@ class WalletManager:
         credit followed by a restart silently overwrote the subscription balance
         with an unrelated number. credit/debit_wallet store the type in
         ``notes``, which is what makes the filter possible.
+
+        Raises:
+            WalletLedgerReadError: The configured ledger could not be queried.
         """
         if not self._session_factory:
             return None
@@ -236,8 +243,9 @@ class WalletManager:
                 )
                 if row:
                     return Decimal(str(row.balance_after))
-        except Exception:
+        except Exception as exc:
             logger.exception("Wallet DB read failed: user=%s wallet_type=%s", user_id, wallet_type)
+            raise WalletLedgerReadError("Wallet ledger read failed") from exc
         return None
 
     def create_wallet(
@@ -303,6 +311,7 @@ class WalletManager:
         a restart a user with 40.00 in the ledger was shown 0.00 and refused
         every withdrawal as \"Wallet not found\". A user with no ledger rows
         still has no wallet, as before. Caller must hold ``self._lock``.
+        A failed ledger read raises instead of being treated as an absent wallet.
         """
         wallet_id = f"WAL-{user_id}"
         wallet = self._wallets.get(wallet_id)

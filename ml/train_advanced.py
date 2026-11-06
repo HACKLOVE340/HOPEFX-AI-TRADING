@@ -1074,9 +1074,9 @@ def write_feature_importances(importance: dict, path: Path | None = None) -> Non
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _sharpe_se(n_trades: int, sr_est: float = 1.52) -> float:
+def _sharpe_se(n_trades: int, sr_est: float = 1.52) -> float | None:
     """
-    Standard error of the Sharpe ratio estimate.
+    Standard error of the Sharpe ratio estimate, or **None when it cannot be measured**.
 
     For i.i.d. returns: SE(SR) ≈ sqrt((1 + 0.5*SR²) / T).
     At SR=1.52 and T=48:  SE ≈ 0.21 — NOT robust.
@@ -1086,9 +1086,19 @@ def _sharpe_se(n_trades: int, sr_est: float = 1.52) -> float:
     which inflate the true SE further.
 
     Gate: require N >= 600 trades before treating Sharpe as a credible metric.
+
+    **N < 2 returns None, not `float("inf")`.** With fewer than two trades the SE
+    does not exist, and this dict is served over HTTP: `json.dumps` rejects
+    infinity, so an `inf` here answers **500** on `POST /api/broker/stamp-oanda`
+    (found live 2026-10-14 — the paper clock's `clock.status()` carries this
+    snapshot) and writes `Infinity`, which is not JSON, into
+    `multi_symbol_report.json`. `None` is also what the rest of the platform
+    already means by unmeasured: `core/live_trading_gate.py` reads a missing SE
+    as *"trade count or Sharpe SE unmeasured"* and **blocks**, which is the
+    correct direction for an unknown number.
     """
     if n_trades < 2:
-        return float("inf")
+        return None
     return float(np.sqrt(max((1 + 0.5 * float(np.nan_to_num(sr_est, nan=0.0)) ** 2) / max(n_trades, 1), 0.0)))
 
 
@@ -1106,21 +1116,24 @@ def sharpe_gate_check(n_trades: int, sharpe: float = 1.52, target_n: int = 600) 
     se = _sharpe_se(n_trades, sr_est=sharpe)
     # Solve for N where SE = 0.10: N = (1 + 0.5*SR²) / 0.01
     n_required = int(np.ceil((1 + 0.5 * sharpe**2) / 0.01))
-    credible = se <= 0.10
+    # An unmeasured SE is not a small SE: `se <= 0.10` on None used to be a
+    # TypeError, and the `inf` it replaced evaluated False by luck. Say it.
+    credible = se is not None and se <= 0.10
     gate_passed = n_trades >= target_n and credible
+    se_text = f"{se:.3f}" if se is not None else "unmeasured"
 
     if gate_passed and credible:
-        msg = f"Sharpe gate PASSED: N={n_trades} >= {target_n}, SE={se:.3f} <= 0.10"
+        msg = f"Sharpe gate PASSED: N={n_trades} >= {target_n}, SE={se_text} <= 0.10"
     else:
         msg = (
-            f"Sharpe gate BLOCKED: N={n_trades} trades, SE={se:.3f}. "
+            f"Sharpe gate BLOCKED: N={n_trades} trades, SE={se_text}. "
             f"Need N>={target_n} (SE<=0.10 requires N>={n_required}). "
             f"Run multi-symbol backtest targeting N=600 trades."
         )
     return {
         "n_trades": n_trades,
         "sharpe": sharpe,
-        "se": round(se, 4),
+        "se": round(se, 4) if se is not None else None,
         "credible": credible,
         "gate_passed": gate_passed,
         "target_n": target_n,
@@ -1198,7 +1211,8 @@ class SharpeProgressTracker:
             return {
                 "n_trades": n,
                 "sharpe": 0.0,
-                "sharpe_se": float("inf"),
+                # Unmeasured, and this snapshot is served: an `inf` here is a 500.
+                "sharpe_se": None,
                 "annualised_return": 0.0,
                 "annualised_vol": 0.0,
                 "gate_passed": False,
@@ -1233,7 +1247,7 @@ class SharpeProgressTracker:
         return {
             "n_trades": n,
             "sharpe": round(sharpe, 4),
-            "sharpe_se": round(se, 4),
+            "sharpe_se": round(se, 4) if se is not None else None,
             "annualised_return": round(ann_return, 4),
             "annualised_vol": round(ann_vol, 4),
             "gate_passed": gate_passed,

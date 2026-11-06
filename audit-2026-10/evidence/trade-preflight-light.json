@@ -1,0 +1,215 @@
+{
+  "theme": "light",
+  "base": "http://127.0.0.1:8000",
+  "when": "2026-10-15T01:28:39.529Z",
+  "dashboard": {
+    "strip_links": [
+      {
+        "href": "/wallet",
+        "name": "Equity: $99,999.79 — open the balance and every movement in it",
+        "title": "Equity: $99,999.79 (-0.00% over whole series) — open the balance and every movement in it",
+        "height": 61,
+        "doors": true
+      },
+      {
+        "href": "/journal",
+        "name": "Daily P&L: -$0.21 — open the trades behind the day",
+        "title": "Daily P&L: -$0.21 (-0.00% of balance) — open the trades behind the day",
+        "height": 61,
+        "doors": true
+      },
+      {
+        "href": "/performance",
+        "name": "Max DD · ALL: 0.00 % — open the drawdown curve",
+        "title": "Max DD · ALL: 0.00 % (2 samples · from 2026-10-14 23:15) — open the drawdown curve",
+        "height": 61,
+        "doors": true
+      },
+      {
+        "href": "/trade",
+        "name": "Open Trades: 2 — open the open tickets",
+        "title": "Open Trades: 2 ($1,704.10 gross) — open the open tickets",
+        "height": 61,
+        "doors": true
+      },
+      {
+        "href": "/portfolio",
+        "name": "Net exposure: +$1,595.90 — open how the book is positioned",
+        "title": "Net exposure: +$1,595.90 (long minus short notional) — open how the book is positioned",
+        "height": 61,
+        "doors": true
+      },
+      {
+        "href": "/portfolio",
+        "name": "Unrealised: -$0.21 — open each position marked to market",
+        "title": "Unrealised: -$0.21 (all positions measured) — open each position marked to market",
+        "height": 61,
+        "doors": true
+      }
+    ],
+    "strip_link_count": 6,
+    "all_at_least_44px": true,
+    "every_name_names_destination": true,
+    "distinct_routes": [
+      "/journal",
+      "/performance",
+      "/portfolio",
+      "/trade",
+      "/wallet"
+    ],
+    "layout": [
+      {
+        "viewport": 1600,
+        "rows": [
+          2,
+          3
+        ],
+        "values": [
+          {
+            "text": "$100,000.00",
+            "fits": true
+          },
+          {
+            "text": "$0.00",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          }
+        ],
+        "all_values_fit": true
+      },
+      {
+        "viewport": 1280,
+        "rows": [
+          2,
+          3
+        ],
+        "values": [
+          {
+            "text": "$100,000.00",
+            "fits": true
+          },
+          {
+            "text": "$0.00",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          }
+        ],
+        "all_values_fit": true
+      },
+      {
+        "viewport": 768,
+        "rows": [
+          2,
+          2,
+          1
+        ],
+        "values": [
+          {
+            "text": "$100,000.00",
+            "fits": true
+          },
+          {
+            "text": "$0.00",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          }
+        ],
+        "all_values_fit": true
+      },
+      {
+        "viewport": 390,
+        "rows": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "values": [
+          {
+            "text": "$100,000.00",
+            "fits": true
+          },
+          {
+            "text": "$0.00",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          },
+          {
+            "text": "—",
+            "fits": true
+          }
+        ],
+        "all_values_fit": true
+      }
+    ]
+  },
+  "trade": {
+    "panel_present": true,
+    "panel_above_submit": true,
+    "risk_at_stop": "Risk (no stop set)—",
+    "utilisation": [
+      {
+        "id": "utilisation-this-order-vs-position-limit",
+        "text": "This order vs position limit— / limit 2%this order’s size is not known yet — no bar is drawn until it is"
+      },
+      {
+        "id": "utilisation-risk-vs-per-trade-cap",
+        "text": "Risk vs per-trade cap— / limit 1%this order’s size is not known yet — no bar is drawn until it is"
+      },
+      {
+        "id": "utilisation-open-positions",
+        "text": "Open positions2 open / limit 3"
+      }
+    ],
+    "meters": [
+      {
+        "label": "Open positions: 2 open of 3",
+        "now": "67",
+        "max": "100",
+        "text": ""
+      }
+    ],
+    "panel_text": "Pre-trade risk — BUY XAU/USDNotional—no live XAU/USD price yetOf equity—no notional to compareMargin at 1:100—Risk (no stop set)—Account limits in forceThis order vs position limit— / limit 2%this order’s size is not known yet — no bar is drawn until it isRisk vs per-trade cap— / limit 1%this order’s size is not known yet — no bar is drawn until it isOpen positions2 open / limit 3Daily loss limit5% of balanceDrawdown halt10% from peakBook gross$1,704.10Limits read from the server's own risk config (per-user paper account)."
+  }
+}

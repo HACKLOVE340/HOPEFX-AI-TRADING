@@ -1,0 +1,325 @@
+{
+  "harness": "audit-2026-10/browser/wp07-traverse.mjs",
+  "prototype": "docs/audit/prototypes/WP-07-step3-inspector/evidence-inspector.html",
+  "at": "2026-10-14T00:02:27.870933+00:00",
+  "control_script": "audit-2026-10/browser/wp07-inject-ui-defects.py",
+  "baseline": {
+    "verdict": "PASS",
+    "checks_run": 82
+  },
+  "injections": [
+    {
+      "label": "the cost total counts an unmeasured row as zero",
+      "expected": [
+        "an unmeasured cost is a dash, not a zero"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "an unmeasured cost is a dash, not a zero",
+        "the unmeasured cost names its reason"
+      ],
+      "failures": [
+        "an unmeasured cost is a dash, not a zero ([[\"slippage \u00b7 paper-lmax\",\"-0.24\",\"/api/transparency/audit?order_id=o-8843\"],[\"slippage \u00b7 paper-currenex\",\"0.18\",\"/api/transparency/audit?order_id=o-8843\"],[\"commission\",\"0.00\",\"trades table \u00b7 commission\"]])",
+        "the unmeasured cost names its reason"
+      ]
+    },
+    {
+      "label": "the unrecorded risk hop claims to be measured",
+      "expected": [
+        "the risk hop is not-recorded"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the risk hop is not-recorded"
+      ],
+      "failures": [
+        "the risk hop is not-recorded (measured)"
+      ]
+    },
+    {
+      "label": "the risk hop claims the checks passed",
+      "expected": [
+        "the unrecorded hop never claims no check ran"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the unrecorded hop never claims no check ran"
+      ],
+      "failures": [
+        "the unrecorded hop never claims no check ran"
+      ]
+    },
+    {
+      "label": "an absent value renders as a zero",
+      "expected": [
+        "an absent stop renders as a dash, never as a zero"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "an absent stop renders as a dash, never as a zero"
+      ],
+      "failures": [
+        "an absent stop renders as a dash, never as a zero ({\"stop_header_present\":true,\"stop_cell\":\"0.0000\",\"is_a_dash\":false,\"is_not_a_zero\":false,\"model_stop\":null})"
+      ]
+    },
+    {
+      "label": "the ledger drops rows below the metric it explains",
+      "expected": [
+        "the ledger's row count matches the executions"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the ledger's row count matches the executions"
+      ],
+      "failures": [
+        "the ledger's row count matches the executions (1 rows vs 2 executions)"
+      ]
+    },
+    {
+      "label": "a figure loses its source chip",
+      "expected": [
+        "every figure is sourced"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "every figure is sourced"
+      ],
+      "failures": [
+        "every figure is sourced ({\"figures\":4,\"with_value\":4,\"sourced\":3,\"every_figure_is_sourced\":false,\"popover_open\":true,\"popover_names_endpoint\":true,\"popover_names_resolution\":true,\"popover_names_fetched_at\":true,\"popover_names_freshness\":true,\"popover_says_no_state_claimed\":true,\"aria_expanded_set\":true})"
+      ]
+    },
+    {
+      "label": "the popover stops naming resolution",
+      "expected": [
+        "the source popover names resolution"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the source popover names resolution"
+      ],
+      "failures": [
+        "the source popover names resolution"
+      ]
+    },
+    {
+      "label": "the popover stops saying when no state is claimed",
+      "expected": [
+        "the source popover says when no state is claimed"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the source popover says when no state is claimed"
+      ],
+      "failures": [
+        "the source popover says when no state is claimed"
+      ]
+    },
+    {
+      "label": "loading prints a figure",
+      "expected": [
+        "loading prints no figure"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "loading prints no figure"
+      ],
+      "failures": [
+        "loading prints no figure"
+      ]
+    },
+    {
+      "label": "a hop that cannot apply claims to be measured",
+      "expected": [
+        "a hop that cannot apply is N/A with a reason"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a hop that cannot apply is N/A with a reason"
+      ],
+      "failures": [
+        "a hop that cannot apply is N/A with a reason ([{\"k\":\"order\",\"s\":\"measured\"},{\"k\":\"risk\",\"s\":\"not-recorded\"},{\"k\":\"fills\",\"s\":\"na\"},{\"k\":\"costs\",\"s\":\"na\"},{\"k\":\"position\",\"s\":\"measured\"},{\"k\":\"ledger\",\"s\":\"na\"}])"
+      ]
+    },
+    {
+      "label": "a foreign id becomes a claim of absence",
+      "expected": [
+        "a foreign id is 404 and never claims absence"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a foreign id is 404 and never claims absence"
+      ],
+      "failures": [
+        "a foreign id is 404 and never claims absence"
+      ]
+    },
+    {
+      "label": "an unreadable store reads as not found",
+      "expected": [
+        "an unreadable store is 503 and says it is not absence"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "an unreadable store is 503 and says it is not absence"
+      ],
+      "failures": [
+        "an unreadable store is 503 and says it is not absence"
+      ]
+    },
+    {
+      "label": "escape stops closing the drawer",
+      "expected": [
+        "escape closes the drawer"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "escape closes the drawer"
+      ],
+      "failures": [
+        "escape closes the drawer"
+      ]
+    },
+    {
+      "label": "the source chip always reports collapsed",
+      "expected": [
+        "the source chip reports its own expanded state"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the source chip reports its own expanded state"
+      ],
+      "failures": [
+        "the source chip reports its own expanded state"
+      ]
+    },
+    {
+      "label": "reduced motion is ignored",
+      "expected": [
+        "reduced motion collapses travel"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "reduced motion collapses travel"
+      ],
+      "failures": [
+        "reduced motion collapses travel (0.22s, 0.22s -> 0.22s, 0.22s)"
+      ]
+    },
+    {
+      "label": "the density tiers collapse into one",
+      "expected": [
+        "promax rows are 40px"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "promax rows are 40px"
+      ],
+      "failures": [
+        "promax rows are 40px (measured=33)"
+      ]
+    },
+    {
+      "label": "the return trip focuses the top of the page",
+      "expected": [
+        "the return trip focuses the row's own link"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the return trip focuses the row's own link"
+      ],
+      "failures": [
+        "the return trip focuses the row's own link ({\"scene_is_focus_return\":true,\"focus_on_the_row_link\":false,\"focused_order\":null,\"row_is_the_one_returned_to\":false,\"announced\":true,\"not_the_top_of_the_page\":false})"
+      ]
+    },
+    {
+      "label": "the inspector adds a column of its own",
+      "expected": [
+        "columns come from the saved view, exactly"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no scene renders an unmeasured value",
+        "every scene has content",
+        "columns come from the saved view, exactly",
+        "the inspector says it owns no column list",
+        "the columns are in canonical order",
+        "the review toggle never sits over the content box",
+        "the collapsed state reserves the toggle's strip",
+        "collapsing hides the panel",
+        "the export parses and carries the context",
+        "the export carries the clause verdicts",
+        "the export carries the hops walked",
+        "the export names its mocks",
+        "the export names what it does not claim",
+        "a full session exports every scene as opened",
+        "a fresh session exports exactly the 3 opened",
+        "a fresh session names the 15 not opened",
+        "the fresh export takes the verdict that was clicked"
+      ],
+      "failures": [
+        "no scene renders an unmeasured value (chain-order-open:undefined,chain-order-closed:undefined,chain-order-unfilled:undefined,hop-order:undefined,citation-source:undefined,return-state:undefined,focus-return:undefined,peek-drawer:undefined,loading:undefined,density-breakpoints:undefined,column-config-consumer:undefined)",
+        "every scene has content (chain-order-open,chain-order-closed,chain-order-unfilled,hop-order,citation-source,return-state,focus-return,peek-drawer,loading,density-breakpoints,column-config-consumer)",
+        "columns come from the saved view, exactly (null)",
+        "the inspector says it owns no column list",
+        "the columns are in canonical order",
+        "the review toggle never sits over the content box (open=undefined collapsed=undefined)",
+        "the collapsed state reserves the toggle's strip",
+        "collapsing hides the panel",
+        "the export parses and carries the context",
+        "the export carries the clause verdicts",
+        "the export carries the hops walked",
+        "the export names its mocks",
+        "the export names what it does not claim",
+        "a full session exports every scene as opened (undefined/18)",
+        "a fresh session exports exactly the 3 opened",
+        "a fresh session names the 15 not opened (not_opened=undefined)",
+        "the fresh export takes the verdict that was clicked"
+      ]
+    },
+    {
+      "label": "the export claims every scene as opened",
+      "expected": [
+        "a fresh session exports exactly the 3 opened"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a fresh session exports exactly the 3 opened",
+        "a fresh session names the 15 not opened"
+      ],
+      "failures": [
+        "a fresh session exports exactly the 3 opened ([\"chain-order-open\",\"chain-order-closed\",\"chain-order-unfilled\",\"hop-order\",\"hop-risk\",\"hop-risk-proposed\",\"hop-fills\",\"hop-costs\",\"hop-position\",\"hop-ledger\",\"citation-source\",\"return-state\",\"focus-return\",\"peek-drawer\",\"refusals\",\"loading\",\"density-breakpoints\",\"column-config-consumer\"])",
+        "a fresh session names the 15 not opened (not_opened=0)"
+      ]
+    },
+    {
+      "label": "the drawer becomes a modal",
+      "expected": [
+        "the drawer is non-modal"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the drawer is non-modal"
+      ],
+      "failures": [
+        "the drawer is non-modal"
+      ]
+    },
+    {
+      "label": "the stage readout never warns",
+      "expected": [
+        "a stage wider than the room warns in the readout"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a stage wider than the room warns in the readout"
+      ],
+      "failures": [
+        "a stage wider than the room warns in the readout (stage: 1440px stage \u00b7 860px available \u2014 narrower than the stage, layout reflows)"
+      ]
+    }
+  ],
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injected": 21
+}

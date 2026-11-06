@@ -14,16 +14,11 @@ import logging
 import os
 import uuid
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
-
-if TYPE_CHECKING:
-    from redis.client import Redis
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -66,15 +61,19 @@ _MEM_DMS: dict[str, list[dict]] = {}
 _MEM_ONLINE: dict[str, float] = {}
 
 
-def _redis() -> Redis[Any] | None:
+def _redis():
     try:
-        from redis.client import Redis
+        import redis as _r
 
-        c = Redis.from_url(
-            redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
-            socket_connect_timeout=1,
-            socket_timeout=1,
-        )
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL. A loopback default meant an unset REDIS_URL
+        # talked to whatever answered on localhost instead of falling through to the
+        # in-process rooms/messages below.
+        url = redis_url_for_clients()
+        if not url:
+            return None
+        c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
         c.ping()
         return c
     except Exception:

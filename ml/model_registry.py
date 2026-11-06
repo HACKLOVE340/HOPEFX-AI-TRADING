@@ -1087,6 +1087,36 @@ class ModelRegistry:
             return None
         return self._resolve_artifact(entry)
 
+    def declared_identity(self) -> tuple[str, Path, dict[str, Any]] | None:
+        """The manifest's declared record: its name, artifact path and entry, *whatever state is in*.
+
+        ``active_version()`` answers the serving question, and refuses a
+        quarantined, retired or otherwise non-active pointer on purpose — bytes
+        in that state must not serve. That is not the same question as "which
+        record does this manifest claim, and where are its bytes?", which three
+        callers have to answer:
+
+        * ``api/superadmin/ml_ai.py`` quotes the incumbent's OOS accuracy and
+          must quote the same record's baseline beside it;
+        * ``ml/component_skill.py`` names the evidence a model lacks rather
+          than reporting "no registered model" for a record that exists;
+        * ``ml/live_inference.py`` refuses bytes that do not match the digest
+          recorded for them, which does not depend on whether they may serve.
+
+        Returning the entry here never implies it may serve: the state travels
+        with it, and ``active_version()`` remains the only serving pointer.
+        ``None`` when the manifest names nothing, or names a version it does not
+        describe.
+        """
+        manifest = self._load()
+        name = manifest.get("authoritative_version") or manifest.get("active_version")
+        if not isinstance(name, str) or not name.strip():
+            return None
+        entry = manifest.get("versions", {}).get(name)
+        if not isinstance(entry, dict):
+            return None
+        return name, self._resolve_artifact(entry), dict(entry)
+
     def list_versions(self) -> dict[str, dict[str, Any]]:
         """Return all registered versions keyed by name."""
         return dict(self._load()["versions"])

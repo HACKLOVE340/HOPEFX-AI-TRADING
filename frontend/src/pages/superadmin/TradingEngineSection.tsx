@@ -146,11 +146,13 @@ const TradingEngineSection: React.FC = () => {
         const engineStatus = status.status ?? (status.running ? 'running' : 'stopped');
         const isRunning  = status.running;
         const isStandby  = engineStatus === 'standby';
-        const dotColor   = isRunning ? '#4ade80' : isStandby ? '#f59e0b' : '#f87171';
-        const textColor  = isRunning ? '#4ade80' : isStandby ? '#f59e0b' : '#f87171';
+        const dotColor   = isRunning ? 'var(--gain)' : isStandby ? 'var(--warn)' : 'var(--loss)';
+        const textColor  = isRunning ? 'var(--gain)' : isStandby ? 'var(--warn)' : 'var(--loss)';
         const label      = isRunning ? 'RUNNING' : isStandby ? 'STANDBY' : engineStatus.toUpperCase();
-        const bgColor    = isRunning ? '#052e16' : isStandby ? '#1c1408' : '#450a0a';
-        const borderColor = isRunning ? '#16a34a44' : isStandby ? '#d9770644' : '#dc262644';
+        // F-105's rule: the hue belongs to the ink and the edge, the ground stays
+        // a palette surface, which is the pair the F-38 gate measures.
+        const bgColor    = 'var(--raised)';
+        const borderColor = isRunning ? 'rgb(var(--gain-rgb) / 0.27)' : isStandby ? 'rgb(var(--warn-rgb) / 0.27)' : 'rgb(var(--loss-rgb) / 0.27)';
         return (
         <div style={{
           display: 'flex', alignItems: 'center', gap: 'var(--space-16)', flexWrap: 'wrap',
@@ -182,9 +184,14 @@ const TradingEngineSection: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginLeft: 'var(--space-4)' }}>
               <span style={{
                 fontSize: 'var(--fs-label)', fontWeight: 800, padding: '2px 8px', borderRadius: 4,
-                background: status.last_signal_direction === 'buy' ? '#052e1688' : '#450a0a88',
-                color: status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)',
-                border: `1px solid ${status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)'}`,
+                // Was a 53% dark-green veil with the role ink on it, so a light
+                // theme read --gain on #7b9a86. A signal chip says one thing, so
+                // it is a SOLID role fill carrying that fill's own on-colour:
+                // the veil-cap question disappears (5.3:1 / 6.5:1 light,
+                // 8.0:1 / 4.1:1 dark) and the chip is legible in both themes.
+                background: status.last_signal_direction === 'buy' ? 'var(--gain)' : 'var(--loss)',
+                color: status.last_signal_direction === 'buy' ? 'var(--on-gain)' : 'var(--on-danger)',
+                border: 'none',
                 textTransform: 'uppercase' as const,
               }}>
                 {status.last_signal_direction === 'buy' ? '▲' : '▼'} {status.last_signal_direction}
@@ -256,7 +263,7 @@ const TradingEngineSection: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
           <KpiTile label="Trades Today"      value={metrics.trades_today}                    icon={<BarChart3 size={18} aria-hidden />} accent='var(--link)' />
           <KpiTile label="Open Positions"    value={metrics.open_positions}                  icon={<TrendingUp size={18} aria-hidden />} accent="var(--gain)" />
-          <KpiTile label="PnL Today"         value={`$${metrics.pnl_today.toFixed(2)}`}      icon={<Banknote size={18} aria-hidden />} accent={metrics.pnl_today >= 0 ? '#22c55e' : '#ef4444'} />
+          <KpiTile label="PnL Today"         value={`$${metrics.pnl_today.toFixed(2)}`}      icon={<Banknote size={18} aria-hidden />} accent={metrics.pnl_today >= 0 ? 'var(--gain)' : 'var(--loss)'} />
           <KpiTile label="Win Rate"          value={`${(metrics.win_rate_today * 100).toFixed(1)}%`} icon={<Target size={18} aria-hidden />} accent='var(--accent)' />
           <KpiTile label="Avg Execution"     value={`${metrics.avg_execution_ms}ms`}         icon={<Zap size={18} aria-hidden />} accent="var(--warn)" />
           <KpiTile label="Rejected Orders"   value={metrics.rejected_orders}                 icon={<Ban size={18} aria-hidden />} accent="var(--loss)" />

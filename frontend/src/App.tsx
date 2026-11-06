@@ -88,6 +88,7 @@ const RiskCalculator   = React.lazy(() => import('./pages/RiskCalculator'));
 const Performance          = React.lazy(() => import('./pages/Performance'));
 const PnLDashboard         = React.lazy(() => import('./pages/PnLDashboard'));
 const AIStrategyGenerator  = React.lazy(() => import('./pages/AIStrategyGenerator'));
+const Backtest            = React.lazy(() => import('./pages/Backtest'));
 const CorrelationDashboard = React.lazy(() => import('./pages/CorrelationDashboard'));
 const CustomIndicators     = React.lazy(() => import('./pages/CustomIndicators'));
 const WalkForward          = React.lazy(() => import('./pages/WalkForward'));
@@ -627,8 +628,8 @@ const AppShell: React.FC = () => {
             <Route path="/ai-chart-dashboard" element={<LegacyTab tab="dashboard" />} />
             {/* /terminal = classic trading terminal */}
             <Route path="/terminal"           element={wrap(gated('terminal',     <TradingTerminal />))} />
-            {/* /trading kept as alias for backward compat */}
-            <Route path="/trading"            element={<Navigate to="/trading-terminal" replace />} />
+            {/* /trading is the trade surface; the charting alias keeps its own name. */}
+            <Route path="/trading"            element={<Navigate to="/trade" replace />} />
             <Route path="/bot"          element={wrap(gated('trade',        <BotOperations />))} />
             <Route path="/nuclear"      element={wrap(gated('nuclear',      <NuclearDashboard />))} />
             <Route path="/geopolitical" element={wrap(gated('geopolitical', <GeopoliticalRiskPage />))} />
@@ -699,7 +700,7 @@ const AppShell: React.FC = () => {
             <Route path="/admin"        element={wrap(adminOnly(<AdminPanel />))} />
             <Route path="/audit"        element={wrap(adminOnly(<AuditLog />))} />
             <Route path="/audit-log"    element={<Navigate to="/audit" replace />} />
-            <Route path="/backtest"     element={<Navigate to="/ai-strategy" replace />} />
+            <Route path="/backtest"     element={wrap(gated('backtest', <Backtest />))} />
             <Route path="/security"     element={wrap(adminOnly(<SecurityDashboard />))} />
             <Route path="/auto-heal"    element={wrap(adminOnly(<AutoHealDashboard />))} />
             {/* One page, not two components side by side. `Observability`

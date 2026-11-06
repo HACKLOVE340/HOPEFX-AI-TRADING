@@ -17,31 +17,19 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Protocol, cast
+from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
-
-
-class _RedisClient(Protocol):
-    def get(self, key: str) -> bytes | None: ...
-
-    def close(self) -> None: ...
-
-
-class _RedisModule(Protocol):
-    def from_url(self, url: str, **kwargs: Any) -> _RedisClient: ...
 
 
 class HealthResponse(BaseModel):
     status: str
     version: str
     environment: str
-    components: dict[str, str]
+    components: dict
 
 
 class StatusResponse(BaseModel):
@@ -59,9 +47,9 @@ def _schema_verified(app_state: Any) -> bool:
     return getattr(getattr(app_state, "schema_state", None), "verified", False) is True
 
 
-def _probe_components(app_state: Any, kill_switch: Any) -> dict[str, str]:
+def _probe_components(app_state: Any, kill_switch: Any) -> dict:
     """Probe each component and return a status dict."""
-    components: dict[str, str] = {"api": "healthy"}
+    components: dict = {"api": "healthy"}
 
     components["config"] = "healthy" if app_state.config else "unavailable"
 
@@ -166,7 +154,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
     """Mount /health and /status endpoints on *app*."""
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
-    async def health_check() -> HealthResponse:
+    async def health_check():
         """Health check — probes each component and reports real status."""
         components = _probe_components(app_state, kill_switch)
 
@@ -183,7 +171,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
         )
 
     @app.get("/api/system/status", response_model=StatusResponse, tags=["System"], include_in_schema=False)
-    async def get_status() -> StatusResponse:
+    async def get_status():
         """System status — returns component availability summary (JSON)."""
         cache_connected = False
         if app_state.cache is not None:
@@ -202,8 +190,8 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             api_configs=len(app_state.config.api_configs) if app_state.config else 0,
         )
 
-    @app.get("/ready", tags=["System"], include_in_schema=False, response_model=None)
-    async def readiness_probe() -> JSONResponse | dict[str, bool | str | None]:
+    @app.get("/ready", tags=["System"], include_in_schema=False)
+    async def readiness_probe():
         """
         Kubernetes readiness probe — faster than /health.
 
@@ -220,9 +208,11 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
 
         Returns 503 on any failure so Kubernetes removes the pod from rotation.
         """
+        from fastapi.responses import JSONResponse as _JSONResponse
+
         # 1. Startup complete?
         if not getattr(app_state, "initialized", False):
-            return JSONResponse(
+            return _JSONResponse(
                 status_code=503,
                 content={"ready": False, "reason": "initializing"},
             )
@@ -236,7 +226,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                     _conn.execute(_text("SELECT 1"))
             except Exception as _dbe:
                 logger.warning("Readiness: DB probe failed: %s", _dbe)
-                return JSONResponse(
+                return _JSONResponse(
                     status_code=503,
                     content={"ready": False, "reason": "database_unavailable"},
                 )
@@ -247,7 +237,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
         #     startup path that never recorded a verdict (absent is not verified).
         if app_state.db_engine and not _schema_verified(app_state):
             _state = getattr(app_state, "schema_state", None)
-            return JSONResponse(
+            return _JSONResponse(
                 status_code=503,
                 content={
                     "ready": False,
@@ -261,17 +251,27 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
         try:
             import redis as _redis_sync
 
-            redis_module = cast(_RedisModule, _redis_sync)
-            _r = redis_module.from_url(
-                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
-                socket_connect_timeout=1,
-                socket_timeout=1,
-            )
-            lockdown = _r.get("lockdown:active")
-            _r.close()
+            from cache.redis_client import redis_url_for_clients
+
+            _lockdown_url = redis_url_for_clients()
+            if not _lockdown_url:
+                # F-33: with no Redis configured there is no latch to read. That is not a
+                # lockdown verdict, and it is not a reason to dial a server the deployment
+                # never chose: readiness proceeds exactly as it does when Redis is
+                # unreachable (the branch below), and the log says which it was.
+                logger.debug("Readiness: REDIS_URL is not configured — lockdown state not consulted")
+                lockdown = None
+            else:
+                _r = _redis_sync.from_url(
+                    _lockdown_url,
+                    socket_connect_timeout=1,
+                    socket_timeout=1,
+                )
+                lockdown = _r.get("lockdown:active")
+                _r.close()
             if lockdown and lockdown.decode() == "true":
                 logger.warning("Readiness: lockdown active — pod not ready")
-                return JSONResponse(
+                return _JSONResponse(
                     status_code=503,
                     content={"ready": False, "reason": "lockdown_active"},
                 )

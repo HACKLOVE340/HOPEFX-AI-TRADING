@@ -80,7 +80,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
             onClick={() => navigate('/pricing')}
             style={{
               background: neededColor, border: 'none', borderRadius: 8,
-              color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
+              color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
               padding: '10px 24px',
             }}
           >

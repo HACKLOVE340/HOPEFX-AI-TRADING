@@ -60,6 +60,8 @@ from ml.feature_set import FeatureSetMismatchError
 _NOT_REPORTED = object()
 from ml.model_paths import model_dir as _model_dir
 from ml.model_paths import packaged_model_dir as _packaged_model_dir
+from ml.artifact_provenance import recorded_digest_fields as _recorded_digest_fields
+from ml.artifact_provenance import sidecar_digest as _sidecar_digest
 
 # This used to be the packaged path computed from __file__, which ignored
 # ML_MODEL_DIR — so retrained artifacts were never the ones served.
@@ -403,9 +405,24 @@ def _model_training_time(model_path: Path) -> tuple[float | None, str]:
             metadata = json.loads(sidecar.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             return None, f"authoritative model metadata is unreadable ({exc})"
-        sidecar_digest = metadata.get("artifact_sha256")
-        if sidecar_digest is not None and sidecar_digest != digest:
+        recorded_digest, digest_why = _sidecar_digest(metadata)
+        if recorded_digest is not None and recorded_digest != digest:
             return None, "authoritative model metadata sha256 does not match the artifact"
+        if recorded_digest is None and _recorded_digest_fields(metadata):
+            # Two known fields that disagree are not an absence. A sidecar that
+            # contradicts itself about which artifact these metrics belong to cannot
+            # be used to date that artifact.
+            return None, f"authoritative model metadata contradicts itself about the artifact's digest: {digest_why}"
+        if recorded_digest is None:
+            # The check is skipped, because the freshness evidence in play is the
+            # *registry* entry, and that is already bound to the artifact's digest
+            # above (`entry["sha256"] != digest` refuses). The sidecar digest only
+            # guards against a sidecar contradicting that entry, so its absence does
+            # not grant unbound freshness. What changes here is that the absence is
+            # reported: before 2026-10-13 this reader asked only for
+            # `artifact_sha256`, so a sidecar carrying the canonical `model_sha256`
+            # was skipped silently — even when it contradicted the artifact.
+            logger.warning("Model sidecar records no artifact digest: %s", digest_why)
         for field_name in ("oos_accuracy", "oos_auc", "oos_p_value", "n_trades", "feature_count", "horizon"):
             registry_field = "target_horizon_bars" if field_name == "horizon" else field_name
             if (

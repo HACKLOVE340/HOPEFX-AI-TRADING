@@ -425,6 +425,23 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
     #   Main app:   cd frontend && npm run build   → outputs to ../static/
     #   GodMode:    cd dashboard && npm run build  → outputs to dashboard/dist/
     _root = root if root is not None else Path(__file__).parent.parent
+
+    # The audit's own review surfaces, served before anything else claims a path.
+    # They are the one part of this repository whose whole point is to be looked
+    # at, and until this mount existed the honest answer to "show me the progress"
+    # was a filesystem path — every prototype, frame and evidence file lived in
+    # docs/ and audit-2026-10/ with nothing linking to them from the platform.
+    # Registered here, ahead of the SPA catch-all, because the catch-all claims
+    # every unmatched path and returning 404 from a route that has *matched* does
+    # not hand the request onward (the same ordering defect this file documents
+    # for the /godmode mount).
+    try:
+        from core.review_surfaces import mount as _mount_review_surfaces
+
+        _mount_review_surfaces(app, _root)
+    except Exception:  # pragma: no cover — a review page must not stop the app booting
+        logger.exception("the audit review surfaces could not be mounted; the application continues")
+
     _frontend_dist = _root / "static"  # frontend Vite build output
     _dashboard_dist = _root / "dashboard" / "dist"  # legacy dashboard build
 
