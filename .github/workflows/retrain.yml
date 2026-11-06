@@ -192,7 +192,8 @@ jobs:
             --years 6 \
             --oos-years 2 \
             --stacking \
-            --cached-csv data/XAUUSD_40Y.csv \
+            --symbol XAUUSD \
+            --cached-csv data/approved_sources/ohlcv/XAUUSD_D1_training.csv \
             --require-fresh-data \
             --output-dir "$RETRAIN_FULL_DIR"
         env:

@@ -168,7 +168,9 @@ def test_full_retrain_trains_and_verifies_one_isolated_candidate(
     train_run = train.get("run") or ""
     check_run = check.get("run") or ""
     assert "retrain_horizon5.py" in train_run and "retrain_model.py" not in train_run
-    assert "--cached-csv" in train_run and "data/XAUUSD_40Y.csv" in train_run
+    assert "--cached-csv" in train_run
+    assert "data/approved_sources/ohlcv/XAUUSD_D1_training.csv" in train_run
+    assert "--symbol XAUUSD" in train_run
     assert _output_dir_arg(train_run) == _output_dir_arg(check_run)
     assert train["env"]["RETRAIN_FULL_DIR"] == "${{ runner.temp }}/retrain-full"
     assert check["env"]["RETRAIN_FULL_DIR"] == "${{ runner.temp }}/retrain-full"
