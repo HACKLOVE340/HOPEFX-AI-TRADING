@@ -421,6 +421,59 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
         raise HTTPException(status_code=503, detail="Data unavailable — check server logs") from None
 
 
+@router.get("/history-coverage")
+async def get_history_coverage(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Which bundled OHLCV history exists, per symbol and timeframe.
+
+    The chart's menu should be the data's menu. Without this a deployment offers
+    every symbol in the feed config and every timeframe in the picker, and the
+    honest answer for half of them is a 503 — which reads as "the platform is
+    broken" rather than "this deployment has no export for that pair".
+
+    Reads the directory only: no file is decompressed, so this is cheap enough to
+    call on page load. Bar counts and `as_of` come from the bars themselves when a
+    chart asks for them.
+    """
+    try:
+        from ml.approved_exports import APPROVED_DIR
+
+        base = APPROVED_DIR
+        coverage: dict[str, list[str]] = {}
+        if base.is_dir():
+            for path in sorted(base.glob("*_*.csv.gz")):
+                stem = path.name[: -len(".csv.gz")]
+                symbol, _, timeframe = stem.rpartition("_")
+                if symbol and timeframe:
+                    coverage.setdefault(symbol, []).append(timeframe)
+        for symbol in coverage:
+            coverage[symbol] = sorted(coverage[symbol])
+        # Chart vocabulary, so a caller does not have to know that H1 means 1h.
+        servable = {
+            "1h": "H1",
+            "4h": "H4",
+            "1d": "D1",
+            "1w": "W1",
+            "1M": "MN1",
+        }
+        chart_timeframes = sorted(
+            tf for tf, export in servable.items() if any(export in tfs for tfs in coverage.values())
+        )
+        return {
+            "directory": str(base),
+            "symbols": coverage,
+            "symbol_count": len(coverage),
+            "chart_timeframes": chart_timeframes,
+            "minutes_available": False,
+            "note": (
+                "These are the bundled exports: history up to the export date, not live bars. "
+                "Anything finer than hourly has no export in this deployment."
+            ),
+        }
+    except Exception as exc:
+        logger.error("Data layer endpoint error: %s", exc)
+        raise HTTPException(status_code=503, detail="History coverage unavailable — check server logs") from None
+
+
 @router.get("/provider-configuration")
 async def get_provider_configuration(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """Read-only diagnostics under existing authentication; no credential values."""

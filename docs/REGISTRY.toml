@@ -2841,6 +2841,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/architecture/DATA_PATH.md"
+tier = "T2"
+subject = "data-path"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/architecture/capability-adapters.md"
 tier = "T2"
 subject = "capability-adapter-architecture"
@@ -4400,6 +4407,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0042-the-price-path-starts-first-and-the-exports-in-the-tree-are-the-chart-s-history.md"
+tier = "T2"
+subject = "0042-the-price-path-starts-first-and-the-exports-in-the-tree-are-the-chart-s-history"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -4690,6 +4704,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0041.md"
 tier = "T2"
 subject = "0041"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0042.md"
+tier = "T2"
+subject = "0042"
 owner = "hacklove340"
 state = "draft"
 

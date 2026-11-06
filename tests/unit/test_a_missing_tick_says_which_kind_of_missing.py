@@ -175,3 +175,39 @@ def test_a_tick_in_the_feed_reaches_the_quote_surface_and_the_socket(monkeypatch
     monkeypatch.setattr(app_state, "price_engine", None, raising=False)
     monkeypatch.setattr(app_state, "broker", None, raising=False)
     assert _get_live_price("EUR/USD") == pytest.approx(1.0912)
+
+
+# ── the history menu is the data's menu ────────────────────────────────────
+
+
+def test_history_coverage_lists_what_the_deployment_can_actually_draw():
+    """The chart's menu should be the files' menu, not the feed config's wishes."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from api.auth import TokenPayload, get_current_user
+    from api.data_layer import router
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="op", role="superadmin")
+
+    body = TestClient(app).get("/api/data-layer/history-coverage").json()
+    assert body["symbol_count"] >= 8
+    for symbol in ("XAUUSD", "EURUSD", "BTCUSD", "USDJPY"):
+        assert "H1" in body["symbols"][symbol], f"{symbol} lost its hourly export"
+    assert {"1h", "1d", "1w", "1M"} <= set(body["chart_timeframes"])
+    assert body["minutes_available"] is False, "the exports contain no minutes and must not claim to"
+    assert "not live bars" in body["note"]
+
+
+def test_a_chart_symbol_with_no_history_is_told_which_ones_have_it(monkeypatch):
+    from api import trading
+    from api.auth import ALLOWED_SYMBOLS
+
+    monkeypatch.setattr(trading, "ALLOWED_SYMBOLS", ALLOWED_SYMBOLS | {"XAGUSD"}, raising=False)
+    monkeypatch.setattr(trading, "_yf_ticker_map", lambda: {"XAGUSD": ""}, raising=False)
+    detail = trading._ohlcv_unavailable_detail("XAGUSD", "1h")
+    assert detail["available_timeframes"] == []
+    assert "XAUUSD" in detail["symbols_with_history"]
+    assert "no bundled history for XAGUSD" in detail["message"]

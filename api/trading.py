@@ -2978,6 +2978,28 @@ def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
     )
     if available:
         message += " Bundled history can still serve " + ", ".join(available) + " for this symbol without any feed."
+    else:
+        # A symbol with no export at all is a different problem from a timeframe
+        # with no export, and the second is fixable from this response.
+        try:
+            from ml.approved_exports import approved_symbols
+
+            elsewhere = approved_symbols("H1")
+        except Exception:
+            elsewhere = []
+        if elsewhere:
+            message += (
+                f" This deployment has no bundled history for {symbol}; it does have it "
+                f"for {', '.join(elsewhere)}."
+            )
+            return {
+                "error": "ohlcv_unavailable",
+                "message": message,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "available_timeframes": [],
+                "symbols_with_history": elsewhere,
+            }
     return {
         "error": "ohlcv_unavailable",
         "message": message,
