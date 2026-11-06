@@ -215,3 +215,20 @@ def test_retrain_workflow_uses_only_hash_locked_ml_dependencies(workflow_file):
 
     assert "pip install --require-hashes -r requirements-ci.lock.txt" in run
     assert ">=" not in run
+
+
+@pytest.mark.parametrize("workflow_file", ["retrain.yml", "quarterly_retrain.yml"])
+def test_full_retrain_reports_candidate_readiness_separately_from_refused_promotion(workflow_file):
+    doc = yaml.safe_load((_WORKFLOWS / workflow_file).read_text(encoding="utf-8"))
+    job = doc["jobs"]["full-retrain"]
+    handoff = _step(job, "Promotion handoff")
+    outputs = job["outputs"]
+    run = handoff.get("run") or ""
+
+    assert handoff.get("id") == "promotion_handoff"
+    assert outputs["candidate_state"] == "${{ steps.promotion_handoff.outputs.candidate_state }}"
+    assert outputs["promotion_state"] == "${{ steps.promotion_handoff.outputs.state }}"
+    assert 'candidate_state=candidate_ready' in run
+    assert 'state=promotion_refused' in run
+    assert "genuine artifact-bound realized-trade evidence" in run
+    assert "no registry state was changed" in run

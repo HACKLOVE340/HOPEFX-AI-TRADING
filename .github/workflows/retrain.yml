@@ -118,6 +118,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     needs: smoke-validate
+    outputs:
+      candidate_state: ${{ steps.promotion_handoff.outputs.candidate_state }}
+      promotion_state: ${{ steps.promotion_handoff.outputs.state }}
 
     # Only run on schedule or manual full trigger
     if: >
@@ -213,9 +216,13 @@ jobs:
           RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
       - name: Promotion handoff
+        id: promotion_handoff
         run: |
+          echo "candidate_state=candidate_ready" >> "$GITHUB_OUTPUT"
+          echo "state=promotion_refused" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Promotion refused::Candidates passed readiness, but genuine artifact-bound realized-trade evidence, fresh P&L reconciliation, authenticated VPS activation, and serving reload verification are unavailable."
           echo "Every symbol candidate passed readiness checks; no registry state was changed."
-          echo "Automatic activation remains blocked until authenticated trade evidence and reconciliation are available."
+          echo "Promotion state: promotion_refused. Candidate files are review artifacts only."
 
   # ────────────────────────────────────────────────────────────────────────────
   # Notify on failure
