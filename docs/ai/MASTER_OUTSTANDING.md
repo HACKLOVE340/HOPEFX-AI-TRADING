@@ -419,6 +419,19 @@ reason code and the variable to set. Sub-hourly timeframes are marked rather tha
 removed, because a deployment with an intraday provider does serve them. The
 health grid now lists the multi-symbol feed too, per symbol, which is where
 "nothing moves" was invisible.
+
+**The trade strip was a fifth list, and it was the trader's.** ADR 0043 made the
+chart menus ask the deployment; the terminal's symbol cards kept a hand-copied
+twelve "mirroring" the feed config while the catalogue held seventeen and the
+feed config fifteen — all three, under the rule the page's own comment stated,
+agreeing only by coincidence of the day. The strip is now derived from
+`GET /api/trading/symbols` (the list the order path accepts), the slash rule is
+code instead of prose, and the offline default is pinned to the catalogue,
+order included, because digits 1–9 select by index (ADR 0044). Moving the list
+also unmasked the F1 matrix's Trade row: it had been passing only because the
+page crashed before rendering in full-suite runs, and the identical-render
+finding — Trade looked the same with the backend up or down — was real at HEAD.
+The strip now marks an unreachable catalogue beside the cards it affects.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

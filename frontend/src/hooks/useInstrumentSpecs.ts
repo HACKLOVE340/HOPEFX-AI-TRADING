@@ -66,6 +66,98 @@ export function toSlashPair(symbol: string): string {
   return `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
 }
 
+/**
+ * Does this ticker *genuinely* name a BASE/QUOTE pair — six letters, not merely
+ * six characters? `NAS100` is six characters and slicing it yields the nonsense
+ * pair `NAS/100`; `USOIL`, `US30` and `US500` are not even six. This is the
+ * rule the trade strip's old comment stated in prose ("mirrors the 6-char
+ * pairs … until their slash-mapping is handled") as code, so the store's
+ * `normaliseSymbol` can never be handed a ticker it cannot split.
+ */
+export function isBaseQuoteTicker(symbol: string): boolean {
+  return /^[a-z]{6}$/i.test(symbol);
+}
+
+/**
+ * The trade strip's universe, derived from the catalogue rather than
+ * hand-maintained (ADR 0044): every symbol the server will accept an order
+ * for, whose ticker maps cleanly to BASE/QUOTE, in the catalogue's own order.
+ * An empty result means the input was unusable, never "nothing is tradeable" —
+ * callers fall back rather than render an empty strip.
+ */
+export function tradeableSymbolsFromCatalogue(rows: unknown): string[] {
+  if (!Array.isArray(rows)) return [];
+  const out: string[] = [];
+  for (const row of rows) {
+    const sym = (row as { symbol?: unknown } | null)?.symbol;
+    if (typeof sym !== 'string') continue;
+    const upper = sym.toUpperCase();
+    if (!isBaseQuoteTicker(upper)) continue;
+    const pair = toSlashPair(upper);
+    if (!out.includes(pair)) out.push(pair);
+  }
+  return out;
+}
+
+/**
+ * Offline default for the trade strip when `GET /api/trading/symbols` cannot be
+ * read. The same pattern as `BUILTIN_SPECS` above: a fallback nobody verifies
+ * is just a second opinion, so
+ * `tests/unit/test_instrument_specs_match_the_frontend.py` fails if this list
+ * ever disagrees with the catalogue's slash-mappable members — including their
+ * order, because digits 1–9 select by index and the strip must not renumber a
+ * trader's keys depending on whether one fetch succeeded.
+ */
+export const FALLBACK_TRADEABLE_SYMBOLS: readonly string[] = [
+  'XAU/USD', 'XAG/USD',
+  'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'NZD/USD', 'USD/CAD',
+  'BTC/USD', 'ETH/USD', 'XPT/USD',
+];
+
+export interface TradeableSymbols {
+  symbols: string[];
+  /** Which list is in use — `fallback` is the verified offline default. */
+  source: 'server' | 'fallback';
+  /**
+   * True when the catalogue could not be read at all. A successful-but-empty
+   * answer falls back too (an empty catalogue is unusable), but it is not a
+   * failure: the strip is marked only when the server never answered, because
+   * "we could not reach the backend" must not render like an ordinary page
+   * (F1-01, and the F1 matrix asserts exactly this for Trade).
+   */
+  failed: boolean;
+}
+
+/**
+ * The strip's universe from the server's point of view. Shares
+ * `useInstrumentSpecs`' query key, so a page mounting both makes one request.
+ */
+export function useTradeableSymbols(): TradeableSymbols {
+  const query = useQuery({
+    queryKey: ['trading', 'symbols'],
+    queryFn: async () => (await tradingApi.symbols()).data,
+    // Same reasoning as `useInstrumentSpecs`: the catalogue is a constant in
+    // practice; an hour is long enough to be free and short enough that a real
+    // change lands the same session. The options are identical on purpose —
+    // same query key, so whichever hook mounts first sets them.
+    staleTime: 60 * 60_000,
+    retry: 1,
+    retryDelay: 0,
+  });
+
+  return useMemo(() => {
+    const derived = tradeableSymbolsFromCatalogue(query.data);
+    if (derived.length > 0) {
+      return { symbols: derived, source: 'server' as const, failed: false };
+    }
+    return {
+      symbols: [...FALLBACK_TRADEABLE_SYMBOLS],
+      source: 'fallback' as const,
+      failed: Boolean(query.isError),
+    };
+  }, [query.data, query.isError]);
+}
+
 /** True when the pair's quote currency is USD, so a pip is already dollars. */
 export function quoteIsUsd(slashPair: string): boolean {
   return slashPair.split('/')[1] === 'USD';
@@ -88,7 +180,12 @@ export function useInstrumentSpecs(): InstrumentSpecs {
     // few seconds would be noise. An hour is long enough to be free and short
     // enough that a real change lands the same session.
     staleTime: 60 * 60_000,
+    // One retry, immediately: a failed catalogue read must become an error in
+    // single-digit milliseconds, not after the default 1 s backoff. Surfaces
+    // that fall back on failure have to *know* they fell back by the time they
+    // render — the F1 matrix gives a page 60 ms to say so.
     retry: 1,
+    retryDelay: 0,
   });
 
   return useMemo(() => {
