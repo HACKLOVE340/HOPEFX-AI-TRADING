@@ -9640,3 +9640,16 @@ are main's, as are every theme/ink/palette failure). Repairing those is
 main-side doctrine work; this branch introduced zero of the 79. The
 backend referee suites run 159/159 on the merged tree; tsc 0; eslint
 clean; correction register agrees (105 findings, OPEN 0).
+
+**Update — phase 1 of the inherited-red repair is on this branch (3921125c7):**
+the token layer now satisfies main's own doctrine — 79 inherited failures are
+57. Cleared: design_tokens (14), alpha_tokens (5), var_references (1),
+page_titles' ramp check (1), status_palette's caps-table (1). Remaining 57
+split into (a) ~14 component colour-doctrine sites (theme sweeps, chip veils,
+ConfirmDialog inks, MetricCard/PageHeader/Leaderboard class pairs) and
+(b) ~43 that read as main's TDD specs for features main never received:
+replay "Engine transport" + practice-order ticket (11), the reviewed
+batch-close flow on the positions blotter (13), the operative-surface job
+runner form (4), the Landing "Closed trades" stat block (5), and singles.
+(b) is a build, not a repair — flagged for the owner before parallel
+implementations diverge.
