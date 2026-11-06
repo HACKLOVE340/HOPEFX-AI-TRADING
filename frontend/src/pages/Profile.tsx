@@ -385,13 +385,7 @@ const Profile: React.FC = () => {
 
       {/* Stats grid — measured values only; the colour claim follows the value */}
       <div style={s.statsGrid}>
-        {[
-          {label:'Total Trades', value:String(st.total_trades)},
-          {label:'Win Rate',     value:`${st.win_rate?.toFixed(1) ?? '—'}%`, positive: (st.win_rate ?? 0) >= 50},
-          {label:'Avg P&L',      value:`$${st.avg_pnl?.toFixed(2) ?? '—'}`, positive: (st.avg_pnl ?? 0) >= 0},
-          {label:'Sharpe Ratio', value:st.sharpe_ratio?.toFixed(2) ?? '—', positive: (st.sharpe_ratio ?? 0) >= 1},
-          {label:'Total P&L',    value:fmtPctRaw(st.total_return_pct, 1), positive: (st.total_return_pct ?? 0) >= 0},
-        ].map(({label,value,positive})=>(
+        {statRows.map(({ label, value, positive }) => (
           <div key={label} style={s.statCard}>
             <div style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)',marginBottom: 'var(--space-4)'}}>{label}</div>
             <div style={{fontSize: 'var(--fs-head)',fontWeight:700,color:positive===undefined?'var(--text-strong)':positive?'var(--gain)':'var(--loss)'}}>{value}</div>
@@ -408,9 +402,9 @@ const Profile: React.FC = () => {
           called, so the card below could not render for anyone. */}
       {(strategies.length > 0 || strategiesErr) && (
         <div style={s.card}>
-          <h3 style={s.cardTitle}>Strategies ({profile.strategies?.length ?? 0})</h3>
+          <h3 style={s.cardTitle}>Strategies ({strategies.length})</h3>
           <div style={{display:'flex',flexDirection:'column',gap: 'var(--space-8)'}}>
-            {profile.strategies?.map(str=>(
+            {strategies.map(str=>(
               <div key={str.strategy_id} style={s.stratRow}>
                 <span style={{fontWeight:600,color:'var(--text-strong)'}}>{str.name}</span>
                 <span style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)'}}>{str.subscribers ?? 0} subscribers</span>

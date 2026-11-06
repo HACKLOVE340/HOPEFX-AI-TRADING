@@ -44,7 +44,7 @@ import sys
 from pathlib import Path
 from statistics import mean, stdev
 
-from ml.artifact_provenance import digest_matches, sidecar_digest
+from ml.artifact_provenance import SIDECAR_DIGEST_FIELDS, digest_matches, sidecar_digest
 
 _SAVED = Path(__file__).parent / "saved_models"
 _REGISTRY = _SAVED / "registry.json"
@@ -247,7 +247,8 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         # paper CI but cannot certify live trade outcomes. Legacy `sha256` is
         # not an artifact-bound trade receipt: require the explicit new field.
         sidecar_sha, sidecar_why = sidecar_digest(meta)
-        if (not ci_quarantine or sidecar_sha is not None) and sidecar_sha != reg_sha:
+        sidecar_fields_present = any(field in meta for field in SIDECAR_DIGEST_FIELDS)
+        if (not ci_quarantine or sidecar_fields_present) and sidecar_sha != reg_sha:
             detail = sidecar_why or f"the sidecar records {str(sidecar_sha)[:12]}…"
             failures.append(f"advanced_oos_meta.json digest does not match the active artifact ({detail})")
 

@@ -672,13 +672,6 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         measurements.push({ id, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } });
       }
       sceneRef.current = sceneFrom(measurements);
-      const target = measurements.find((item) => item.id === attentionId)?.rect ?? null;
-      setAttentionTarget((previous) => {
-        if (!target) return previous === null ? previous : null;
-        if (previous && previous.x === target.x && previous.y === target.y &&
-            previous.width === target.width && previous.height === target.height) return previous;
-        return { x: target.x, y: target.y, width: target.width, height: target.height };
-      });
       onPositions?.(found);
       // No containment is declared: these are grid siblings. `sceneFrom`
       // refuses to infer it, and this is the caller that would have been

@@ -175,7 +175,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   // holds a stale closure; the gate itself closes the microphone when the tab
   // hides or the window loses focus.
   const micFns = useRef({ start: () => {}, stop: () => {} });
-  micFns.current = { start: () => voice.startListening(), stop: () => voice.stopListening() };
   const gate = useListeningGate({ start: () => micFns.current.start(), stop: () => micFns.current.stop() });
 
   const turnRef = useRef<ConversationTurn | null>(null);
@@ -771,6 +770,12 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     [turn, workspace, syncWorkspace, onHistory, answerQuestion, surfaces, layers, focusedId, positions,
      presence.state, viewportWidth],
   );
+  micFns.current = {
+    start: () => voice.startListening((phrase) => {
+      if (turn.state === 'listening') onCommand(phrase);
+    }),
+    stop: () => voice.stopListening(),
+  };
 
   /**
    * §9/§10: what the AI is talking about lights up while it says it.
@@ -785,8 +790,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     () => spokenFocus({ utterance: voice.spokenText, surfaces, progress: voice.speechProgress }),
     [voice.spokenText, voice.speechProgress, surfaces],
   );
-
-  commandRef.current = onCommand;
 
   return (
     <PresenceStage

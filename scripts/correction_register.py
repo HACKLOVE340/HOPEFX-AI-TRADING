@@ -3082,43 +3082,32 @@ def _ml_runtime() -> tuple[object | None, str]:
     except Exception as exc:  # pragma: no cover - exercised by the fallback test
         return None, f"the ML runtime could not be imported ({type(exc).__name__}: {exc})"
 
-def _model_training_time(path: Path) -> tuple[float | None, str]:
-    """When the selected model was trained, and why if that is unknown.
-
-    Mirrors ``ml.inference_engine._model_training_time``, which the engine uses
-    for its own staleness check. Only the registry's selected active or
-    authoritative entry is eligible. Matching historical entries are not:
-    taking the earliest of them measured an 86-day disagreement that the
-    engine never sees, and nothing else in the platform reads it.
-    """
-    registry_path = _model_path("registry.json")
-    if not registry_path.exists():
-        return None, f"no provenance registry at {registry_path}"
-    try:
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
-        versions = registry["versions"]
-        if not isinstance(versions, dict):
-            raise TypeError("versions is not an object")
-    except Exception as exc:
-        return None, f"provenance registry is unreadable ({exc})"
-
 def _active_artifact(ie: object) -> tuple[Path | None, str]:
     """The active artifact path, resolved by the runtime's own seam.
 
     `_saved` is the function `InferenceEngine` itself uses to find
     `advanced_oos.pkl`, so a probe that resolves the path any other way can
-    measure bytes the platform never loads. Existence goes through `_exists`,
-    which the probe's tests isolate.
+    measure bytes the platform never loads. The same resolver locates both the
+    active artifact and the registry used to validate its identity.
     """
     try:
+        saved = ie._saved  # type: ignore[attr-defined]
+        path = saved(_SHIPPED_ARTIFACT)
+        registry_path = saved("registry.json")
+        if not path.is_file():
+            return None, f"the active model artifact is not on disk here ({path})"
         path.stat()
         digest = hashlib.sha256()
         with path.open("rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 digest.update(chunk)
         artifact_sha = digest.hexdigest()
-    except OSError as exc:
-        return None, f"the model artifact could not be read ({exc})"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        versions = registry["versions"]
+        if not isinstance(versions, dict):
+            raise TypeError("versions is not an object")
+    except Exception as exc:
+        return None, f"the active model artifact or provenance registry could not be read ({type(exc).__name__})"
 
     selected = registry.get("authoritative_version") or registry.get("active_version")
     entry = versions.get(selected) if isinstance(selected, str) else None
@@ -3126,18 +3115,7 @@ def _active_artifact(ie: object) -> tuple[Path | None, str]:
         return None, "the provenance registry selects no active or authoritative version"
     if entry.get("sha256") != artifact_sha:
         return None, f"the selected registry entry does not match this artifact's sha256 {artifact_sha[:12]}…"
-    for field_name in ("trained_at", "registered_at"):
-        raw = entry.get(field_name)
-        if not isinstance(raw, str) or not raw.strip():
-            continue
-        try:
-            parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
-        except (TypeError, ValueError):
-            continue
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed.timestamp(), ""
-    return None, "the selected registry entry records no usable trained_at/registered_at"
+    return path, ""
 
 
 def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
@@ -3147,10 +3125,10 @@ def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
     try:
         metadata = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
-        return None, f"the active artifact path could not be resolved ({type(exc).__name__}: {exc})"
-    if not _exists(str(path)):
-        return None, f"the active artifact is not on disk here ({path})"
-    return path, ""
+        return None, f"the active model metadata could not be read ({type(exc).__name__})"
+    if not isinstance(metadata, dict):
+        return None, "the active model metadata is not an object"
+    return metadata, ""
 
 
 def _p_meta_registry_agree() -> tuple[str, str]:
@@ -3172,7 +3150,7 @@ def _p_meta_registry_agree() -> tuple[str, str]:
         provenance, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
-        meta, why = _model_metadata(_model_path("advanced_oos_meta.json"))
+        meta, why = _model_metadata(ie._saved("advanced_oos_meta.json"))  # type: ignore[attr-defined]
         if meta is None:
             return UNVERIFIED, f"could not compare the two records ({why})"
         # trained_at only. validated_at is when the model was checked, not when it

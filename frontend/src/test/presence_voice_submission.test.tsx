@@ -34,4 +34,18 @@ describe('spoken Presence input reaches the existing command path', () => {
     act(() => submit('What is my account balance?'));
     expect(stream).not.toHaveBeenCalled();
   });
+
+  it('submits the final phrase when Talk stops listening and allows another turn', () => {
+    render(<PresencePanel ready providersReachable={1} />);
+    const talk = screen.getByRole('button', { name: 'Talk' });
+
+    fireEvent.click(talk);
+    const submit = voice.startListening.mock.calls[0]?.[0];
+    expect(submit).toBeTypeOf('function');
+    act(() => submit('Show my open positions'));
+    expect(screen.getByText('Show my open positions')).toBeInTheDocument();
+
+    fireEvent.click(talk);
+    expect(voice.startListening).toHaveBeenCalledTimes(2);
+  });
 });

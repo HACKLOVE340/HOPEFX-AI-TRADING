@@ -56,7 +56,6 @@ def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path, mon
         command.upgrade(config, "head")
         assert "approval_records" in _tables(engine)
         assert "approval_revocations" in _tables(engine)
-        head = _single_head(ScriptDirectory.from_config(config))
         with engine.connect() as connection:
             version: str = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
             assert version == ScriptDirectory.from_config(config).get_heads()[0]

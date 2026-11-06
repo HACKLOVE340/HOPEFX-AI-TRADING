@@ -545,13 +545,15 @@ const TradeJournal: React.FC = () => {
                   <div key={entry.trade_id} style={{ ...s.tradeCard, border: '1px solid var(--loss)' }}>
                     <div style={s.tradeHeader}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
-                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{entry.side.toUpperCase()}</span>
-                        <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
+                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{entry.side ? entry.side.toUpperCase() : '—'}</span>
+                        <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? '—'}</span>
                         <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> {entry.rule_deviation ?? 'Rule deviation'}</span>
                         {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
-                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{new Date(entry.opened_at).toLocaleDateString()}</span>
+                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
+                          {entry.opened_at ? new Date(entry.opened_at).toLocaleDateString() : 'Opened: —'}
+                        </span>
                         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                           {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                         </span>

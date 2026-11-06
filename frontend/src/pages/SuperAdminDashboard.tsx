@@ -43,6 +43,7 @@ const SystemHealthSection    = lazy(() => import('./superadmin/SystemHealthSecti
 const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSection'));
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
 const ImproveSection         = lazy(() => import('./superadmin/ImproveSection'));
+const DevicesSection         = lazy(() => import('./superadmin/DevicesSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
