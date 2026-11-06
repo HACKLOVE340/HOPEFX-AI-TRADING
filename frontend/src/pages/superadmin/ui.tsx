@@ -1,5 +1,5 @@
 // superadmin/ui.tsx — shared UI primitives for all superadmin sections
-import React, { useId } from 'react';
+import React from 'react';
 import { AlertTriangle, Inbox } from 'lucide-react';
 // ── KPI Tile ──────────────────────────────────────────────────────────────────
 
