@@ -100,8 +100,16 @@ export interface PresencePanelProps {
   ready?: boolean;
   /** Leave the immersive stage and go back to the page's tabs. */
   onExit?: () => void;
-  /** Open a workspace path from the picture's panels and nodes. */
+  /** Open a workspace path from the picture's panels. */
   onOpenPath?: (path: string) => void;
+  /**
+   * Which idle composition the plane wears. Default `stage` — the approved
+   * artwork, the owner's face of the presence (ADR 0045). `command_center`,
+   * the ambient panel field, is kept reachable for callers and tests that
+   * consume the field, but it is not the default face: it held that seat for
+   * three days and was reversed.
+   */
+  composition?: 'stage' | 'command_center';
   /** The operator's monthly AI spend ceiling, from the server. Null when not loaded. */
   aiBudget?: AiBudgetReading | null;
 }
@@ -131,6 +139,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   feedFreshness = null,
   onOpenPath,
   aiBudget,
+  composition = 'stage',
 }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
@@ -880,7 +889,11 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   return (
     <PresenceStage
       presence={presence}
-      composition="command_center"
+      // ADR 0045 (2026-11-06): the presence's face is the approved artwork.
+      // `command_center` — the panel-stack chamber — held this seat for three
+      // days and was reversed by the owner; the drawn head must not stand in
+      // for the picture. Callers may still ask for the field explicitly.
+      composition={composition}
       planeFacts={planeFacts}
       surfaces={surfaces}
       focusedId={focusedId}

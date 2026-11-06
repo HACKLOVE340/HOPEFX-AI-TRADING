@@ -432,6 +432,18 @@ also unmasked the F1 matrix's Trade row: it had been passing only because the
 page crashed before rendering in full-suite runs, and the identical-render
 finding — Trade looked the same with the backend up or down — was real at HEAD.
 The strip now marks an unreachable catalogue beside the cards it affects.
+
+**The presence was wearing a different interface than the one the owner
+approved.** For three days `/ai-core`'s idle plane was a procedural panel-stack
+with a canvas-drawn head — a composition switched in on 2026-11-03 — while the
+approved artwork sat in the tree unused, and the artwork itself was one print
+behind the owner's current version. ADR 0045 puts the picture back as the
+presence's face, swaps the artwork file for the 2026-11-06 print, re-measures
+every overlay onto it, retires the five pedestal buttons the new print removed
+(a control over an element that is not in the picture is a dead control), and
+makes the print's own "SUMMON ANY WORKSPACE" band a real summon control. The
+chamber survives as a caller-selectable composition; the drawn head no longer
+renders in the picture composition at all.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

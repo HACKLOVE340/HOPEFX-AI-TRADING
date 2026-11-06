@@ -33,7 +33,9 @@ async function renderStale(lastDataAt: number | null, feedFreshness: string | nu
   const { useStore } = await import('../store');
   useStore.setState({ wsStatus: 'connected', feedStale: true, lastDataAt, aiJobs: {} } as never);
   const { PresencePanel } = await import('../components/ai/PresencePanel');
-  return render(<PresencePanel ready providersReachable={1} riskHeadroom={0.7} feedFreshness={feedFreshness} />);
+  // The ambient field is the command_center composition (ADR 0045); the
+  // default face is the artwork.
+  return render(<PresencePanel ready composition="command_center" providersReachable={1} riskHeadroom={0.7} feedFreshness={feedFreshness} />);
 }
 
 describe('an age with a timestamp behind it', () => {
@@ -68,7 +70,7 @@ describe('an age with a timestamp behind it', () => {
     const { useStore } = await import('../store');
     useStore.setState({ wsStatus: 'connected', feedStale: false, lastDataAt: null, aiJobs: {} } as never);
     const { PresencePanel } = await import('../components/ai/PresencePanel');
-    render(<PresencePanel ready providersReachable={1} riskHeadroom={0.7} feedFreshness="outage" />);
+    render(<PresencePanel ready composition="command_center" providersReachable={1} riskHeadroom={0.7} feedFreshness="outage" />);
     expect(screen.getAllByText(/The data layer reports the feed as outage\./).length).toBeGreaterThan(0);
   });
 

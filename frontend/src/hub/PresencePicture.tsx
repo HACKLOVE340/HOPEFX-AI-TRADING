@@ -4,18 +4,22 @@
  *
  * The picture is the scene: every label, panel, node and figure in it is
  * rendered from the image itself, so nothing in the design is re-drawn or
- * dropped. On top of it sit three layers:
+ * dropped. The artwork is the owner's 2026-11-06 revision — the five glass
+ * pedestal nodes of the previous print are gone, replaced by the
+ * "AI HUB · SUMMON ANY WORKSPACE" band, which is now a real control. On top of
+ * the picture sit three layers:
  *
  *  1. Animated light in SVG, in the picture's own pixel space (1536 x 864),
  *     so each path lands on the element it belongs to at any window size.
  *  2. Live state. The presence figure's core, the presence dot, the word
  *     that is active, and the risk level lamp follow `presence`, which is
  *     derived from real inputs in presence.ts. Nothing here decides mood.
- *  3. Transparent hotspots over each panel and base node. Each one is a real
- *     button with a name, and opens the existing workspace it stands for.
+ *  3. Transparent hotspots over each panel and the summon band. Each one is a
+ *     real button with a name, and opens the workspace it stands for.
  *
  * Unmeasured values stay unmeasured. When risk headroom was never measured the
- * risk lamps stay dark and say so; they do not show a level.
+ * risk lamps stay dark and say so; they do not show a level for a number nobody
+ * measured.
  *
  * Reduced motion stops every animation. The picture and its controls remain.
  */
@@ -44,7 +48,8 @@ function riskLevel(headroom: number | null): number | null {
   return 3; // CRITICAL
 }
 const RISK_WORDS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
-const RISK_Y = [446, 463, 476, 493];
+/** Lamp rows, measured on the 2026-11-06 print (px in 1536 x 864). */
+const RISK_Y = [448, 462, 476, 490];
 
 function liveStatusLabel(state: PresenceState): string {
   switch (state) {
@@ -77,23 +82,26 @@ interface Hotspot {
   box: [number, number, number, number];
 }
 
-/** Panels, in picture percentages (x/1536, y/864). */
+/**
+ * Panels, in picture percentages — measured on the 2026-11-06 print with a
+ * 5% grid overlay and pixel scans (full 2560x1440, scaled to the 1536 space).
+ */
 const PANELS: Hotspot[] = [
-  { id: 'presence', label: 'Presence: open the AI Assistant', path: '/ai-workspace?tab=assistant', box: [16.0, 14.8, 19.3, 17.8] },
-  { id: 'model-route', label: 'Model Route: open AI Core routing', path: '/ai-core', box: [64.2, 13.1, 19.3, 19.2] },
-  { id: 'agents', label: 'Agents: open AI Core controls', path: '/ai-core', box: [15.6, 41.2, 18.4, 25.0] },
-  { id: 'risk', label: 'Risk: open the Risk Calculator', path: '/risk-calculator', box: [65.3, 42.4, 20.6, 22.6] },
-  { id: 'market', label: 'Market: open Research', path: '/research', box: [34.5, 63.2, 30.3, 16.9] },
+  { id: 'presence', label: 'Presence: open the AI Assistant', path: '/ai-workspace?tab=assistant', box: [13.4, 16.0, 23.8, 23.2] },
+  { id: 'model-route', label: 'Model Route: open AI Core routing', path: '/ai-core', box: [61.0, 11.0, 25.6, 24.4] },
+  { id: 'agents', label: 'Agents: open AI Core controls', path: '/ai-core', box: [13.4, 40.4, 24.0, 21.0] },
+  { id: 'risk', label: 'Risk: open the Risk Calculator', path: '/risk-calculator', box: [62.4, 40.4, 27.2, 24.8] },
+  { id: 'market', label: 'Market: open Research', path: '/research', box: [32.4, 62.2, 35.2, 19.2] },
 ];
 
-/** Base nodes, centre in picture percentages. */
-const NODES: { id: string; label: string; path: string; at: [number, number] }[] = [
-  { id: 'simulation', label: 'Simulation', path: '/walk-forward', at: [19.3, 80.7] },
-  { id: 'model-governance', label: 'Model Governance', path: '/ai-core', at: [33.4, 84.4] },
-  { id: 'transparency', label: 'Transparency', path: '/transparency', at: [51.0, 86.0] },
-  { id: 'operations', label: 'Operations', path: '/operations', at: [68.6, 84.4] },
-  { id: 'audit', label: 'Audit', path: '/audit', at: [82.7, 80.7] },
-];
+/**
+ * The 2026-11-06 print retired the five glass pedestal nodes the previous
+ * version carried (Simulation, Model Governance, Transparency, Operations,
+ * Audit). Their hotspots are retired with them: a button over an element that
+ * is no longer in the picture is a dead control wearing artwork. The bottom
+ * band now reads "AI HUB · SUMMON ANY WORKSPACE" — rendered below as one real
+ * summon control, which is the invitation the print makes.
+ */
 
 export interface PresencePictureProps {
   presence: Presence;
@@ -101,9 +109,16 @@ export interface PresencePictureProps {
   aiBudget?: { headroomUsd: number; ceilingUsd: number } | null;
   /** Opens a workspace path. The caller owns routing; the picture does not. */
   onOpen: (path: string) => void;
+  /**
+   * Summons the workspace input — the promise the print's own bottom band
+   * makes. Optional only because standalone callers may have nothing to
+   * summon into; when absent the band renders as static art, never as a
+   * button that does nothing.
+   */
+  onSummon?: () => void;
 }
 
-export function PresencePicture({ presence, onOpen, aiBudget = null }: PresencePictureProps) {
+export function PresencePicture({ presence, onOpen, aiBudget = null, onSummon }: PresencePictureProps) {
   const level = useMemo(() => riskLevel(presence.riskHeadroom), [presence.riskHeadroom]);
   const activeWord = WORD_FOR_STATE[presence.state] ?? null;
   const tone = TONE_COLOR[presence.tone];
@@ -134,31 +149,31 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
               <stop offset="1" style={{ stopColor: "var(--scene-glow)" }} stopOpacity="0" />
             </linearGradient>
           </defs>
-          {/* halo ring around the head */}
-          <ellipse className="ppic-trace ppic-trace--slow" cx="768" cy="98" rx="104" ry="62" pathLength="100" />
+          {/* halo ring around the head (head centre ~y80 on the new print) */}
+          <ellipse className="ppic-trace ppic-trace--slow" cx="768" cy="80" rx="100" ry="58" pathLength="100" />
           {/* orbit ring around the figure */}
-          <ellipse className="ppic-trace" cx="770" cy="350" rx="455" ry="60" pathLength="100" />
+          <ellipse className="ppic-trace" cx="768" cy="356" rx="430" ry="50" pathLength="100" />
           {/* base platform ring */}
-          <ellipse className="ppic-trace ppic-trace--slow" cx="770" cy="688" rx="660" ry="78" pathLength="100" />
+          <ellipse className="ppic-trace ppic-trace--slow" cx="770" cy="700" rx="640" ry="66" pathLength="100" />
           {/* agents orbit */}
           <ellipse className="ppic-trace" cx="345" cy="486" rx="82" ry="34" pathLength="100" transform="rotate(-18 345 486)" />
           {/* model route curve */}
           <path className="ppic-trace ppic-trace--fast" d="M1010 252 C1080 262 1150 212 1232 168" pathLength="100" />
-          {/* presence sparkline */}
-          <path className="ppic-trace ppic-trace--fast" d="M372 216 L390 204 L404 222 L420 200 L436 214 L452 196 L470 216" pathLength="100" />
+          {/* presence sparkline (measured x 403-494, y 198-239) */}
+          <path className="ppic-trace ppic-trace--fast" d="M403 224 L418 210 L430 230 L444 202 L458 222 L472 198 L486 216 L494 208" pathLength="100" />
           {/* market terrain sheen */}
-          <rect className="ppic-sheen" x="590" y="585" width="320" height="70" fill="url(#ppic-sweep)" />
-          {/* risk globe ring */}
-          <circle className="ppic-globe" cx="1196" cy="428" r="17" />
-          {/* presence state dot */}
-          <circle className="ppic-state" cx="272" cy="216" r="5" style={{ fill: tone }} />
-          {/* active word in the presence list */}
+          <rect className="ppic-sheen" x="570" y="575" width="360" height="85" fill="url(#ppic-sweep)" />
+          {/* risk globe ring (the on-globe target sits at ~1201,419) */}
+          <circle className="ppic-globe" cx="1201" cy="419" r="17" />
+          {/* presence state dot (the printed ONLINE dot sits at 271,213) */}
+          <circle className="ppic-state" cx="271" cy="213" r="5" style={{ fill: tone }} />
+          {/* active word in the presence list (rows ~12.7px apart from y187) */}
           {activeWord !== null && (
-            <rect className="ppic-word" x="488" y={190 + activeWord * 13.2} width="34" height="11" rx="3" />
+            <rect className="ppic-word" x="476" y={187 + activeWord * 12.7} width="44" height="9" rx="3" />
           )}
-          {/* lit risk level */}
+          {/* lit risk level (the printed LOW dot column, x~1256) */}
           {level !== null && (
-            <circle className="ppic-lamp" cx="1252" cy={RISK_Y[level]} r="4.5" />
+            <circle className="ppic-lamp" cx="1256" cy={RISK_Y[level]} r="4.5" />
           )}
         </svg>
 
@@ -198,21 +213,21 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
           />
         ))}
 
-        {/* 3. base node hotspots, 44px minimum target */}
-        {NODES.map((n) => (
+        {/* the print's own invitation, made real: the bottom band summons the
+            workspace input. Static art when the caller has nothing to summon
+            into — never a button that does nothing. */}
+        {onSummon && (
           <button
-            key={n.id}
             type="button"
-            className={`ppic-hit ppic-hit--node ${HIT_AREA} ${FOCUS_RING}`}
-            aria-label={n.label}
-            title={n.label}
-            style={{ left: `${n.at[0]}%`, top: `${n.at[1]}%` }}
-            onClick={() => onOpen(n.path)}
+            className={`ppic-summon ${HIT_AREA} ${FOCUS_RING}`}
+            aria-label="AI Hub: summon any workspace"
+            title="Summon any workspace"
+            onClick={onSummon}
           />
-        ))}
+        )}
       </div>
       <nav className="ppic-mobile-nav" aria-label="AI Core destinations on mobile">
-        {[...PANELS, ...NODES].map((destination) => (
+        {PANELS.map((destination) => (
           <button
             key={`mobile-${destination.id}`}
             type="button"
@@ -222,6 +237,15 @@ export function PresencePicture({ presence, onOpen, aiBudget = null }: PresenceP
             {destination.label.split(':')[0]}
           </button>
         ))}
+        {onSummon && (
+          <button
+            type="button"
+            aria-label="Mobile destination: Summon any workspace"
+            onClick={onSummon}
+          >
+            Summon
+          </button>
+        )}
       </nav>
       <figcaption className="ppic-sr">
         {`Presence: ${presence.state}. ${presence.reason}`}

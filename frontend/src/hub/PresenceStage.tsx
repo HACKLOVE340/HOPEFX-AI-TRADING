@@ -103,12 +103,14 @@ export interface PresenceStageProps {
   /**
    * Which composition the plane wears while nothing is open.
    *
-   * `stage` is the long-standing behaviour: the reference artwork when the
-   * caller can navigate, otherwise the core and its suggestion cards.
-   * `command_center` is the approved composition — the figure in the chamber,
-   * ringed by whatever surfaces the engine issued, or by the ambient field when
-   * it issued none. It is a choice rather than a replacement so that callers
-   * embedding the stage in a panel (and the existing tests) keep their layout.
+   * `stage` is the owner's face of the presence (ADR 0045, 2026-11-06): the
+   * approved artwork when the caller can navigate, otherwise the core and its
+   * suggestion cards. The drawn head exists only outside this composition —
+   * the artwork *is* the figure, so the core draws nothing over it.
+   * `command_center` — the figure in the chamber ringed by the ambient panel
+   * field — held this seat from 2026-11-03 to 2026-11-06 and was reversed by
+   * the owner: the panel stack was not the approved picture, and it is not to
+   * be the default face again without a new owner decision.
    */
   composition?: 'stage' | 'command_center';
   /** What the hosting page measured, for the ambient field's statuses. */
@@ -200,6 +202,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onOpenPath, aiBudget, onExit,
 }) => {
   const [typed, setTyped] = useState('');
+  // The artwork composition has no permanent Ask bar — the print's bottom band
+  // is the invitation ("SUMMON ANY WORKSPACE"), and summoning it opens this
+  // overlay. Escape or sending closes it again.
+  const [summonOpen, setSummonOpen] = useState(false);
   // Where the figure looks while a reference card is open. Null when none is.
   const [cardGaze, setCardGaze] = useState<{ x: number; y: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -934,6 +940,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 presence={presence}
                 aiBudget={aiBudget}
                 onOpen={(path) => onOpenPath?.(path)}
+                onSummon={() => setSummonOpen(true)}
               />
             </div>
           </div>
@@ -1174,10 +1181,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
-      {!referenceArtwork && <form
-        onSubmit={submit}
+      {(!referenceArtwork || summonOpen) && <form
+        onSubmit={(e) => { submit(e); if (referenceArtwork) setSummonOpen(false); }}
+        onKeyDown={(e) => { if (referenceArtwork && e.key === 'Escape') setSummonOpen(false); }}
         style={{
-          position: 'relative',
+          position: referenceArtwork ? 'absolute' : 'relative',
+          ...(referenceArtwork ? { left: 0, right: 0, bottom: 0, zIndex: 3 } : {}),
           display: 'flex',
           gap: 'var(--space-9)',
           flexWrap: 'wrap',
@@ -1193,6 +1202,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         <input aria-labelledby="hub-ask-label"
           id="hub-ask"
           ref={inputRef}
+          autoFocus={referenceArtwork && summonOpen}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           placeholder="Show me everything affecting gold · focus on risk · simplify this"

@@ -78,7 +78,10 @@ describe('the panel carries the page’s presence snapshot into the field', () =
     const { useStore } = await import('../store');
     useStore.setState({ wsStatus: 'connected', aiJobs: {} } as never);
     const { PresencePanel } = await import('../components/ai/PresencePanel');
-    return render(<PresencePanel ready providersReachable={1} riskHeadroom={0.7} {...props} />);
+    // The ambient field is the command_center composition (ADR 0045): the
+    // default face is the artwork, and these measurements reach the plane
+    // through the field.
+    return render(<PresencePanel ready composition="command_center" providersReachable={1} riskHeadroom={0.7} {...props} />);
   }
 
   it('shows the running count and the quoted symbol', async () => {
@@ -102,12 +105,12 @@ describe('the panel carries the page’s presence snapshot into the field', () =
     const { useStore } = await import('../store');
     const { PresencePanel } = await import('../components/ai/PresencePanel');
     useStore.setState({ wsStatus: 'connected', aiJobs: { 'job-1': { id: 'job-1', state: 'running' } } } as never);
-    const { unmount } = render(<PresencePanel ready providersReachable={1} riskHeadroom={0.7} activeAgents={null} />);
+    const { unmount } = render(<PresencePanel ready composition="command_center" providersReachable={1} riskHeadroom={0.7} activeAgents={null} />);
     expect(screen.getAllByText('1 running').length).toBeGreaterThan(0);
     unmount();
 
     useStore.setState({ wsStatus: 'connected', aiJobs: {} } as never);
-    render(<PresencePanel ready providersReachable={1} riskHeadroom={0.7} activeAgents={null} />);
+    render(<PresencePanel ready composition="command_center" providersReachable={1} riskHeadroom={0.7} activeAgents={null} />);
     expect(screen.queryByText('0 running')).toBeNull();
     expect(screen.getAllByText(/not reported agent state/).length).toBeGreaterThan(0);
   });

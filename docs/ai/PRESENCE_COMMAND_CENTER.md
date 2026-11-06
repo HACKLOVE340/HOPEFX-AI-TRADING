@@ -1,6 +1,13 @@
 # AI Presence command center
 
-**Status:** built, wired into `/ai-core`, not yet committed.
+**Status (2026-11-06, ADR 0045):** built and reachable, but **no longer the
+default face of `/ai-core`**. The owner reversed the composition the same week:
+the presence's face is the approved artwork (`composition="stage"`), and the
+chamber is a caller-selectable composition whose ambient-field measurements are
+still pinned by tests that select it explicitly. This document stands as the
+record of the 2026-11-03 build; everything below about `PresencePanel` passing
+`composition="command_center"` describes those three days, not the present.
+
 **Owner decision:** approved 2026-11-03, with two amendments — the wordmark is
 `SUMMON INTO WORKSPACE`, and the panels are **not** a fixed five. That second
 amendment is the reason this document leads with the engine contract rather

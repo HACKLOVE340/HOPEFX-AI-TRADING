@@ -106,9 +106,9 @@
   pointer-events: none;
 }
 .ppic-live-status {
-  left: 17.4%;
-  top: 24.1%;
-  width: 15.8%;
+  left: 17.2%;
+  top: 23.6%;
+  width: 8.6%;
   min-height: 4.2%;
   padding: .35em .55em;
   color: var(--ppic-tone);
@@ -123,10 +123,10 @@
   box-shadow: 0 0 7px currentColor;
 }
 .ppic-live-risk {
-  left: 78.8%;
-  top: 48.4%;
-  width: 8.2%;
-  min-height: 10.4%;
+  left: 80.7%;
+  top: 50.8%;
+  width: 5.6%;
+  min-height: 6.9%;
   display: grid;
   place-items: center;
   padding: .35em;
@@ -163,7 +163,7 @@
 .ppic-core {
   position: absolute;
   left: 50%;
-  top: 22.6%;
+  top: 24.5%;
   width: 8%;
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
@@ -183,7 +183,7 @@
 .ppic-reason {
   position: absolute;
   left: 17.4%;
-  top: 25.6%;
+  top: 27.6%;
   width: 17%;
   margin: 0;
   font-size: clamp(9px, 0.85vw, 12px);
@@ -196,7 +196,7 @@
 .ppic-budget {
   position: absolute;
   left: 17.4%;
-  top: 30.4%;
+  top: 32.4%;
   width: 17%;
   margin: 0;
   font-size: clamp(9px, 0.85vw, 12px);
@@ -207,8 +207,8 @@
 
 .ppic-unmeasured {
   position: absolute;
-  left: 67%;
-  top: 56%;
+  left: 76%;
+  top: 58.8%;
   width: 17%;
   margin: 0;
   font-size: clamp(9px, 0.85vw, 12px);
@@ -228,12 +228,24 @@
   border-radius: 12px;
   transform: none;
 }
-.ppic-hit--node {
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
+.ppic-summon {
+  position: absolute;
+  left: 25%;
+  top: 88.5%;
+  width: 50%;
+  height: 10.5%;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
 }
+.ppic-summon:hover,
+.ppic-summon:focus-visible {
+  outline: 1px solid var(--scene-glow);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--scene-glow) 6%, transparent);
+}
+
 .ppic-hit:hover,
 .ppic-hit:focus-visible {
   outline: 1px solid var(--scene-glow);
