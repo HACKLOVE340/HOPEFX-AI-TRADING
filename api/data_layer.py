@@ -95,8 +95,8 @@ def _tick_diagnosis(symbol: str) -> dict[str, Any]:
                     if stamp.tzinfo is None:
                         stamp = stamp.replace(tzinfo=UTC)
                     diagnosis["last_tick_age_s"] = round((datetime.now(UTC) - stamp).total_seconds(), 1)
-                except (TypeError, ValueError):
-                    pass
+                except (TypeError, ValueError) as exc:
+                    logger.debug("tick diagnosis: unparseable last_update %r: %s", entry.get("last_update"), exc)
         if not status.get("running"):
             diagnosis["reason"] = (
                 "the multi-symbol feed is not running — it starts with the orchestrator "
