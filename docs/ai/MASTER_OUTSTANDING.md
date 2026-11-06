@@ -9503,3 +9503,14 @@ by the suite (3684/3684, 273 files). One tradeoff recorded, not hidden:
 on a phone the transient conversation hull can sit partially behind the
 lifted floaters — its newest line duplicates the explainer band below,
 which stays fully visible, and nothing interactive is covered.
+
+**Occluded, the expander moves into the strip that survives.** The last
+consumer move of the dock's contract landed the same day as ADR 0057:
+measured at 1440x800 with the support chat open, the collapsed presence
+panel's only expander sat underneath the chat — dismissible but not
+expandable. Now, when every corner is taken, the expander renders in the
+header above the coverer's edge and the covered button is not rendered;
+the dock still computes against the full collapsed box, so the panel
+cannot oscillate clear/occluded by shrinking out of the overlap. Proven
+live (elements-from-point at the expander's centre, real click expands)
+and held by the suite (3689/3689, 273 files).
