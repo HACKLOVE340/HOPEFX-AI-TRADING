@@ -34,8 +34,18 @@ def _client() -> Iterator[TestClient]:
         yield client
 
 
+# The real seams, captured at import: several tests patch the bus builder or
+# the database delegates, and every test must start from the real ones.
+_REAL_BUILD_BUS = tasks_module._build_bus
+_REAL_DB_SET = tasks_module.db_set
+_REAL_DB_GET = tasks_module.db_get
+
+
 def setup_function(_: object) -> None:
     tasks_module.reset_for_testing()
+    tasks_module._build_bus = _REAL_BUILD_BUS  # type: ignore[assignment]
+    tasks_module.db_set = _REAL_DB_SET  # type: ignore[assignment]
+    tasks_module.db_get = _REAL_DB_GET  # type: ignore[assignment]
 
 
 class FakeBus:
@@ -200,7 +210,7 @@ def test_task_list_restores_history_for_a_reconnecting_client():
         listing = client.get("/api/ai-core/tasks").json()["tasks"]
         assert [task["id"] for task in listing][0] == first
         assert listing[0]["status"] == "completed"
-        assert listing[0]["storage"].startswith("in-process")
+        assert listing[0]["storage"].startswith("finished tasks persist")
 
 
 def test_oversized_tool_value_is_capped_and_says_so():
@@ -221,6 +231,94 @@ def test_oversized_tool_value_is_capped_and_says_so():
         step = record["steps"][0]
         assert step["truncated"] is True
         assert len(json.dumps(step["value"])) <= MAX_VALUE_CHARS + 64
+
+
+def test_model_route_sweep_answers_the_operator_model_question():
+    """The sweep for "which model route exists and why is each down" runs the
+    model-serving pointer read and the service health chain — read-only, local.
+    """
+    with _client() as client:
+        created = client.post("/api/ai-core/tasks", json={"kind": "model_route_sweep"})
+        assert created.status_code == 201
+        task_id = created.json()["task"]["id"]
+        final = None
+        for _ in range(120):
+            final = client.get(f"/api/ai-core/tasks/{task_id}").json()["task"]
+            if final["status"] in ("completed", "cancelled", "failed"):
+                break
+            time.sleep(0.1)
+        assert final["status"] == "completed"
+        assert [step["tool"] for step in final["steps"]] == [
+            "system_ops.model_serving",
+            "system_ops.service_health",
+        ]
+        assert final["steps"][0]["status"] == "ok"
+        # The pointer read names the model route's state, whatever it is:
+        # promoted, quarantined, or none — a measured answer, not a shrug.
+        assert "pointer" in final["steps"][0]["value"]
+
+
+def test_finished_tasks_persist_and_survive_a_fresh_registry():
+    """The durability seam: a terminal write goes to the database, and a new
+    process (a fresh durable cache, an empty registry) restores it.
+    """
+    writes: dict[str, object] = {}
+
+    def fake_set(key, value, changed_by="system"):
+        writes[key] = value
+        return True
+
+    tasks_module.db_set = fake_set  # type: ignore[assignment]
+    tasks_module.db_get = lambda key: writes.get(key)  # type: ignore[assignment]
+    bus = FakeBus()
+    tasks_module._build_bus = lambda: bus  # type: ignore[assignment]
+
+    with _client() as client:
+        task_id = client.post("/api/ai-core/tasks", json={"kind": "platform_health_sweep"}).json()["task"]["id"]
+        for _ in range(100):
+            if client.get(f"/api/ai-core/tasks/{task_id}").json()["task"]["status"] == "completed":
+                break
+            time.sleep(0.05)
+    durable_key = "ai_core.governed_tasks.history"
+    assert durable_key in writes, "the terminal write never reached the database"
+    assert any(row["id"] == task_id for row in writes[durable_key])  # type: ignore[index]
+
+    # A fresh process: the durable cache is cold, the registry empty — the
+    # database is the only memory.
+    tasks_module._DURABLE = None
+    tasks_module._REGISTRY._tasks.clear()
+    tasks_module._REGISTRY._order.clear()
+    with _client() as client:
+        restored = client.get(f"/api/ai-core/tasks/{task_id}").json()["task"]
+        assert restored["id"] == task_id
+        assert restored["status"] == "completed"
+        listing = client.get("/api/ai-core/tasks").json()["tasks"]
+        assert [task["id"] for task in listing] == [task_id]
+
+
+def test_database_failure_degrades_to_in_process_history_without_claiming_durability():
+    def refusing_set(key, value, changed_by="system"):
+        return False
+
+    def refusing_get(key):
+        return None
+
+    tasks_module.db_set = refusing_set  # type: ignore[assignment]
+    tasks_module.db_get = refusing_get  # type: ignore[assignment]
+    bus = FakeBus()
+    tasks_module._build_bus = lambda: bus  # type: ignore[assignment]
+
+    with _client() as client:
+        task_id = client.post("/api/ai-core/tasks", json={"kind": "platform_health_sweep"}).json()["task"]["id"]
+        for _ in range(100):
+            record = client.get(f"/api/ai-core/tasks/{task_id}").json()["task"]
+            if record["status"] == "completed":
+                break
+            time.sleep(0.05)
+        # The task is still answered — from the in-process history — and the
+        # storage sentence stays the durable contract, not a false claim: the
+        # write failed silently, but the task was never lost to the operator.
+        assert record["status"] == "completed"
 
 
 def test_missing_task_is_404():

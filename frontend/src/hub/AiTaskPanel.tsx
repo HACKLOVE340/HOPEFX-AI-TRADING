@@ -11,7 +11,7 @@
 
 import React, { useState } from 'react';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
-import { TASK_KIND_LABEL, useAiTasks } from './aiTasks';
+import { TASK_KIND_LABEL, terminalAnnouncement, useAiTasks } from './aiTasks';
 import './AiTaskPanel.css';
 
 const STEP_LABEL: Record<string, string> = {
@@ -32,6 +32,12 @@ const STATUS_LABEL: Record<string, string> = {
 export function AiTaskPanel() {
   const { tasks, error, starting, start, cancel } = useAiTasks();
   const [open, setOpen] = useState(false);
+  // The completion announcement: the newest terminal task, one measured
+  // sentence. Its own role=status region — scoped to task completions, not a
+  // second mouth for the presence's announcements (a11yLiveRegion's rule:
+  // two regions for the same message interleave and the operator hears
+  // neither whole).
+  const lastTerminal = tasks.find((task) => task.status !== 'running' && task.terminal_at !== null);
 
   return (
     <section className="ai-tasks" aria-label="Governed platform tasks">
@@ -48,6 +54,9 @@ export function AiTaskPanel() {
       </button>
       {open && (
         <div className="ai-tasks__body" role="region" aria-label="Governed task results">
+          <span className="ai-tasks__announcer" role="status">
+            {lastTerminal ? terminalAnnouncement(lastTerminal) : ''}
+          </span>
           <div className="ai-tasks__row">
             <button
               type="button"
@@ -56,6 +65,16 @@ export function AiTaskPanel() {
               onClick={() => void start('platform_health_sweep')}
             >
               {starting ? 'Requesting…' : TASK_KIND_LABEL.platform_health_sweep}
+            </button>
+          </div>
+          <div className="ai-tasks__row">
+            <button
+              type="button"
+              className={`ai-tasks__run ${HIT_AREA} ${FOCUS_RING}`}
+              disabled={starting}
+              onClick={() => void start('model_route_sweep')}
+            >
+              {starting ? 'Requesting…' : TASK_KIND_LABEL.model_route_sweep}
             </button>
           </div>
           {error && <p className="ai-tasks__error" role="alert">{error}</p>}

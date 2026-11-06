@@ -4496,6 +4496,13 @@ tier = "T2"
 subject = "0054-the-operator-asks-the-platform-answers"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/decisions/0055-the-sweep-answers-and-it-survives-the-restart.md"
+tier = "T2"
+subject = "0055-the-sweep-answers-and-it-survives-the-restart"
+owner = "hacklove340"
+state = "draft"
 [[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
@@ -4878,6 +4885,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0054.md"
 tier = "T2"
 subject = "0054"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0055.md"
+tier = "T2"
+subject = "0055"
 owner = "hacklove340"
 state = "draft"
 

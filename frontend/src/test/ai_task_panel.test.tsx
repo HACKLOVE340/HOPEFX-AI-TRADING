@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AiTaskPanel } from '../hub/AiTaskPanel';
+import { terminalAnnouncement, type AiTask } from '../hub/aiTasks';
 import { api } from '../hooks/useApi';
 
 vi.mock('../hooks/useApi', () => ({
@@ -33,6 +34,30 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe('terminalAnnouncement', () => {
+  const base = {
+    id: 't', kind: 'platform_health_sweep', operator: 'op', created_at: 'x',
+    cancel_requested: false, error: null, storage: 's',
+  } as unknown as AiTask;
+
+  it('counts answered, refused and failed steps, never a bare done', () => {
+    const task = { ...base, status: 'completed', terminal_at: 't1', steps: [
+      { tool: 'a', status: 'ok' }, { tool: 'b', status: 'ok' }, { tool: 'c', status: 'error', error: 'E' },
+    ] } as unknown as AiTask;
+    const line = terminalAnnouncement(task);
+    expect(line).toContain('2 of 3 steps answered');
+    expect(line).toContain('1 failed');
+    expect(line.endsWith('.')).toBe(true);
+  });
+
+  it('a cancellation says what had answered when the stop landed', () => {
+    const task = { ...base, status: 'cancelled', terminal_at: 't1', steps: [
+      { tool: 'a', status: 'ok' }, { tool: 'b', status: 'pending' },
+    ] } as unknown as AiTask;
+    expect(terminalAnnouncement(task)).toContain('cancelled; 1 of 2 steps had answered');
+  });
+});
 
 describe('the governed-task panel', () => {
   it('restores finished tasks from the server instead of re-running them', async () => {
@@ -108,6 +133,24 @@ describe('the governed-task panel', () => {
     await user.click(cancel);
     expect(mockedApi.post).toHaveBeenCalledWith('/ai-core/tasks/task-3/cancel');
     expect(await screen.findByText('cancelling…')).toBeDefined();
+  });
+
+  it('announces a finished task as one measured sentence, and offers the model-route sweep', async () => {
+    mockedApi.get.mockResolvedValue({ data: { tasks: [completedTask] } });
+    const user = userEvent.setup();
+    render(<AiTaskPanel />);
+    await screen.findByText('Platform tasks');
+    await user.click(screen.getByText('Platform tasks'));
+    // 1 answered, 1 refused, 1 failed — the counts, not a bare "done".
+    const announcer = screen.getByRole('status');
+    expect(announcer.textContent).toContain('1 of 3 steps answered');
+    expect(announcer.textContent).toContain('1 refused');
+    expect(announcer.textContent).toContain('1 failed');
+    // The operator's model question has its own sweep on the panel.
+    const sweep = screen.getByRole('button', { name: /Model route sweep/ });
+    mockedApi.post.mockResolvedValue({ data: { task: { ...completedTask, id: 'task-9', status: 'running', terminal_at: null } } });
+    await user.click(sweep);
+    expect(mockedApi.post).toHaveBeenCalledWith('/ai-core/tasks', { kind: 'model_route_sweep' });
   });
 
   it('when the surface is unreachable it says so instead of claiming state', async () => {

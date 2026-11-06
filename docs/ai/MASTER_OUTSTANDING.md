@@ -9458,3 +9458,12 @@ presence overlay that restores from the server instead of re-running. The
 live walk — login, refusal, sweep, snapshot/progress/terminal, mid-flight
 cancel, restore — is recorded in the outcome, along with the early-client
 stream bug the walk caught and the regression test that now holds it.
+
+**The sweep answers, and it survives the restart.** ADR 0055 deepens the
+governed-task layer: a second read-only sweep (model-serving pointer +
+service health) answers the operator's actual question when no model
+answered; finished tasks persist in the platform database under a bounded
+key, so restore now survives a backend restart — proven live — while a
+task in flight when the process ends stays honestly gone; and a finished
+task is announced as one measured sentence (answered/refused/failed
+counts) in the panel's own scope-scoped status region.

@@ -20,9 +20,11 @@ This module is that gate, and nothing more:
   than re-runs;
 * cancel is cooperative and checked at step boundaries — a tool already
   running is allowed to finish honestly and its result is kept;
-* history lives with this process (bounded, oldest terminal task evicted).
-  Cross-restart durability is deliberately NOT claimed; the task list says
-  so on its face rather than pretending.
+* FINISHED tasks persist in the platform database (bounded, oldest evicted),
+  so restore survives a restart; a task still in flight when the process
+  ends is gone, and the record says exactly that rather than pretending.
+  A database failure degrades to the in-process history with no claim of
+  durability.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, require_role
+from api.db_store import db_get, db_set
 
 router = APIRouter(prefix="/api/ai-core", tags=["AI Core governed tasks"])
 
@@ -51,12 +54,26 @@ TASK_STEPS: dict[str, tuple[str, ...]] = {
         "system_ops.service_health",
         "data_ops.feed_health",
         "assistant.recent_incidents",
-    )
+    ),
+    # The operator's question when no model answered: which model route
+    # exists, what state its pointer is in, and why. model_serving reports
+    # the promoted pointer and the promotion-gate arithmetic; service_health
+    # carries the neural engine's provider chain. Both read-only, both local.
+    "model_route_sweep": (
+        "system_ops.model_serving",
+        "system_ops.service_health",
+    ),
 }
 
 #: Terminal-task history bound. Beyond this the oldest finished task is
 #: evicted; running tasks are never evicted.
 MAX_TASKS = 32
+
+#: The durable face of the same history: finished tasks under one bounded
+#: key in the platform database, following the review-store pattern.
+_DURABLE_KEY = "ai_core.governed_tasks.history"
+_DURABLE_MAX = 64
+_DURABLE: list[dict[str, Any]] | None = None
 
 #: A step's stored value is capped, with the truncation stated rather than
 #: silent — a panel that quietly drops fields would be lying by omission.
@@ -97,7 +114,10 @@ class TaskRecord:
             "terminal_at": self.terminal_at,
             "error": self.error,
             "steps": [dict(step) for step in self.steps],
-            "storage": "in-process history; ends with the API process",
+            "storage": (
+                "finished tasks persist in the platform database; "
+                "a task in flight when the process ends is gone"
+            ),
         }
 
 
@@ -162,6 +182,15 @@ class _TaskRegistry:
     def list(self) -> list[TaskRecord]:
         return [self._tasks[task_id] for task_id in reversed(self._order)]
 
+    def durable_get(self, task_id: str) -> dict[str, Any] | None:
+        for row in _durable_rows():
+            if row.get("id") == task_id:
+                return row
+        return None
+
+    def durable_list(self) -> list[dict[str, Any]]:
+        return list(reversed(_durable_rows()))
+
     def track(self, task_id: str, runner: asyncio.Task[None]) -> None:
         self._runners[task_id] = runner
 
@@ -181,6 +210,31 @@ def reset_for_testing() -> None:
     _REGISTRY._order.clear()
     _REGISTRY._runners.clear()
     _REGISTRY._wake.clear()
+    global _DURABLE
+    _DURABLE = None
+
+
+def _durable_rows() -> list[dict[str, Any]]:
+    """The durable history, read once per process, refreshed on each write."""
+    global _DURABLE
+    if _DURABLE is None:
+        stored = db_get(_DURABLE_KEY)
+        _DURABLE = [row for row in stored if isinstance(row, dict)] if isinstance(stored, list) else []
+    return _DURABLE
+
+
+def _persist_terminal(snapshot: dict[str, Any]) -> bool:
+    """Append a finished task to the durable history. False: the database
+    refused — the in-process history still holds the task, unclaimed."""
+    global _DURABLE
+    rows = _durable_rows()
+    rows.append(snapshot)
+    if len(rows) > _DURABLE_MAX:
+        del rows[: len(rows) - _DURABLE_MAX]
+    if db_set(_DURABLE_KEY, rows, changed_by="ai-core-tasks"):
+        return True
+    _DURABLE = None  # re-read next time; the write failure must not masquerade as saved
+    return False
 
 
 def _cap_value(value: Any) -> dict[str, Any]:
@@ -198,6 +252,7 @@ async def _run_task(record: TaskRecord) -> None:
             if record.cancel_requested:
                 record.status = "cancelled"
                 record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")
+                _persist_terminal(record.snapshot())
                 _REGISTRY.notify(record.id)
                 return
             step["status"] = "running"
@@ -227,14 +282,17 @@ async def _run_task(record: TaskRecord) -> None:
             _REGISTRY.notify(record.id)
         record.status = "cancelled" if record.cancel_requested else "completed"
         record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")
+        _persist_terminal(record.snapshot())
     except asyncio.CancelledError:
         record.status = "cancelled"
         record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")
+        _persist_terminal(record.snapshot())
         raise
     except Exception as exc:  # noqa: BLE001 — the task names its failure
         record.status = "failed"
         record.error = type(exc).__name__
         record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")
+        _persist_terminal(record.snapshot())
     finally:
         _REGISTRY.notify(record.id)
         _REGISTRY.reap(record.id)
@@ -266,15 +324,26 @@ async def create_task(
 
 @router.get("/tasks")
 async def list_tasks(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    return {"tasks": [record.snapshot() for record in _REGISTRY.list()]}
+    # Durable history first (oldest→newest of the persisted tail), then the
+    # live registry newest-first, deduped by id with the live record winning —
+    # it is always the fresher face of the same task.
+    merged: dict[str, dict[str, Any]] = {}
+    for row in _REGISTRY.durable_list():
+        merged[row["id"]] = row
+    for record in _REGISTRY.list():
+        merged[record.id] = record.snapshot()
+    return {"tasks": list(merged.values())}
 
 
 @router.get("/tasks/{task_id}")
 async def get_task(task_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     record = _REGISTRY.get(task_id)
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such task.")
-    return {"task": record.snapshot()}
+    if record is not None:
+        return {"task": record.snapshot()}
+    durable = _REGISTRY.durable_get(task_id)
+    if durable is not None:
+        return {"task": durable}
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such task.")
 
 
 @router.post("/tasks/{task_id}/cancel")

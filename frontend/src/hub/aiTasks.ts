@@ -43,7 +43,26 @@ const POLL_MS = 800;
 
 export const TASK_KIND_LABEL: Record<string, string> = {
   platform_health_sweep: 'Platform health sweep (read-only)',
+  model_route_sweep: 'Model route sweep (read-only)',
 };
+
+/** The one sentence a finished task deserves spoken back. Measured counts
+ *  off the task's own steps — answered, refused, failed — never a bare
+ *  "done". */
+export function terminalAnnouncement(task: AiTask): string {
+  const label = TASK_KIND_LABEL[task.kind] ?? task.kind;
+  const answered = task.steps.filter((step) => step.status === 'ok').length;
+  const refused = task.steps.filter((step) => step.status === 'refused').length;
+  const failed = task.steps.filter((step) => step.status === 'error').length;
+  const total = task.steps.length;
+  if (task.status === 'cancelled') {
+    return `${label} cancelled; ${answered} of ${total} steps had answered.`;
+  }
+  const parts: string[] = [`${answered} of ${total} steps answered`];
+  if (refused > 0) parts.push(`${refused} refused`);
+  if (failed > 0) parts.push(`${failed} failed`);
+  return `${label} finished: ${parts.join(', ')}.`;
+}
 
 export function useAiTasks() {
   const [tasks, setTasks] = useState<AiTask[]>([]);
