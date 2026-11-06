@@ -234,7 +234,7 @@ The practical consequence is worth stating plainly, because 68 red checks read a
 #### MODEL-PROVENANCE-DISAGREES · A validation timestamp could be mistaken for the model's training timestamp
 
 - **Priority** OWNER · **Area** ML
-- **Measured now** the meta file and the registry agree to within 0.0 day(s)
+- **Measured now** the meta file's trained_at and the sha-bound registry agree to within 0.0 day(s)
 - **Fix** The probe previously selected `validated_at` before `trained_at`, so validation time could be mistaken for when the artifact was trained. It now compares only the sidecar's `trained_at` with sha-bound active-registry provenance; absent or malformed training timestamps return UNVERIFIED, never FIXED. Regression tests prove a validation-only sidecar cannot close the finding and a disagreeing `validated_at` cannot override a matching `trained_at`. The current trained-at evidence agrees; the model's separate freshness decision remains measured by MODEL-166-DAYS-OLD. Historical non-authoritative registry rows do not determine the active model's age.
 - **Write this test first** tests/unit/test_correction_register_gate.py — validation-only metadata is UNVERIFIED, matching trained_at is FIXED regardless of validated_at, and malformed trained_at is UNVERIFIED.
 - **Verify** `python scripts/correction_register.py --id MODEL-PROVENANCE-DISAGREES`

@@ -1129,7 +1129,6 @@ def _p_a8() -> tuple[str, str]:
     ``model_checksums`` and concluded FIXED from 21 hits — almost all of them
     prose describing the problem. Counting mentions is not measuring integrity.
     """
-    import hashlib
     import json
 
     d = ROOT / "ml" / "saved_models"
@@ -3053,41 +3052,62 @@ def _p_suite_does_not_rewrite_models() -> tuple[str, str]:
     return OPEN, "; ".join(missing)
 
 
-def _model_path(name: str) -> Path:
-    """Resolve a model artifact like ``ml.model_paths.model_dir`` does."""
-    configured = os.getenv("ML_MODEL_DIR", "").strip()
-    return (Path(configured) if configured else ROOT / "ml" / "saved_models") / name
+_SHIPPED_ARTIFACT = "advanced_oos.pkl"
 
 
-def _model_training_time(path: Path) -> tuple[float | None, str]:
-    """When the selected model was trained, and why if that is unknown.
+def _ml_runtime() -> tuple[object | None, str]:
+    """The ML runtime, or the reason it could not be imported.
 
-    Mirrors ``ml.inference_engine._model_training_time``, which the engine uses
-    for its own staleness check. Only the registry's selected active or
-    authoritative entry is eligible. Matching historical entries are not:
-    taking the earliest of them measured an 86-day disagreement that the
-    engine never sees, and nothing else in the platform reads it.
+    Both model probes below read their evidence THROUGH this import rather than
+    through a local copy of the same logic, and that is a repair rather than a
+    preference. Until 2026-10-13 they kept their own `_model_path` /
+    `_model_training_time` / `_model_metadata` helpers — a second implementation
+    of "when was this model trained", reading `registry.json` directly and
+    preferring `validated_at` over `trained_at`. "Validated" is not "trained",
+    and the two differ by 87 days on the shipped artifact, so this file was
+    reporting a disagreement that the platform's own code (`ml.inference_engine.
+    _model_training_time`, which prefers `trained_at` and is bound to the active
+    registry entry) did not have. The register's prose had already been corrected
+    to describe the `trained_at` comparison while the code it describes went on
+    doing the old thing: a document claiming a fix the tree did not contain, in
+    the one file whose whole value is that its status column is measured. There
+    is now one implementation, and it is the one the platform trades on. When it
+    cannot be imported the probes report UNVERIFIED and say so, rather than
+    falling back to a second opinion nobody reviewed.
     """
-    registry_path = _model_path("registry.json")
-    if not registry_path.exists():
-        return None, f"no provenance registry at {registry_path}"
     try:
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
-        versions = registry["versions"]
-        if not isinstance(versions, dict):
-            raise TypeError("versions is not an object")
-    except Exception as exc:
-        return None, f"provenance registry is unreadable ({exc})"
+        import ml.inference_engine as ie
 
+        return ie, ""
+    except Exception as exc:  # pragma: no cover - exercised by the fallback test
+        return None, f"the ML runtime could not be imported ({type(exc).__name__}: {exc})"
+
+def _active_artifact(ie: object) -> tuple[Path | None, str]:
+    """The active artifact path, resolved by the runtime's own seam.
+
+    `_saved` is the function `InferenceEngine` itself uses to find
+    `advanced_oos.pkl`, so a probe that resolves the path any other way can
+    measure bytes the platform never loads. The same resolver locates both the
+    active artifact and the registry used to validate its identity.
+    """
     try:
+        saved = ie._saved  # type: ignore[attr-defined]
+        path = saved(_SHIPPED_ARTIFACT)
+        registry_path = saved("registry.json")
+        if not path.is_file():
+            return None, f"the active model artifact is not on disk here ({path})"
         path.stat()
         digest = hashlib.sha256()
         with path.open("rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 digest.update(chunk)
         artifact_sha = digest.hexdigest()
-    except OSError as exc:
-        return None, f"the model artifact could not be read ({exc})"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        versions = registry["versions"]
+        if not isinstance(versions, dict):
+            raise TypeError("versions is not an object")
+    except Exception as exc:
+        return None, f"the active model artifact or provenance registry could not be read ({type(exc).__name__})"
 
     selected = registry.get("authoritative_version") or registry.get("active_version")
     entry = versions.get(selected) if isinstance(selected, str) else None
@@ -3095,18 +3115,7 @@ def _model_training_time(path: Path) -> tuple[float | None, str]:
         return None, "the provenance registry selects no active or authoritative version"
     if entry.get("sha256") != artifact_sha:
         return None, f"the selected registry entry does not match this artifact's sha256 {artifact_sha[:12]}…"
-    for field_name in ("trained_at", "registered_at"):
-        raw = entry.get(field_name)
-        if not isinstance(raw, str) or not raw.strip():
-            continue
-        try:
-            parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
-        except (TypeError, ValueError):
-            continue
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed.timestamp(), ""
-    return None, "the selected registry entry records no usable trained_at/registered_at"
+    return path, ""
 
 
 def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
@@ -3116,44 +3125,56 @@ def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
     try:
         metadata = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
-        return None, f"metadata is unreadable ({exc})"
+        return None, f"the active model metadata could not be read ({type(exc).__name__})"
     if not isinstance(metadata, dict):
-        return None, "metadata is not an object"
+        return None, "the active model metadata is not an object"
     return metadata, ""
 
 
 def _p_meta_registry_agree() -> tuple[str, str]:
-    """Do the meta file and the registry agree on when the model was trained?
+    """Do the meta file and the registry agree on when the model was TRAINED?
 
-    Measured from both records, not stated: they are the two places this repo
-    keeps a training date, and nothing had ever compared them.
+    Only `trained_at` is evidence of training. `validated_at` is a different
+    fact and is deliberately not consulted — preferring it is what produced the
+    phantom 87-day disagreement, and a validation date cannot close a question
+    about when the bytes were trained. A missing or malformed `trained_at` is
+    UNVERIFIED, never agreement.
     """
+    ie, why_import = _ml_runtime()
+    if ie is None:
+        return UNVERIFIED, why_import
     try:
-        path = _model_path("advanced_oos.pkl")
-        if not path.exists():
-            return UNVERIFIED, "the active artifact is not on disk here"
-        provenance, why = _model_training_time(path)
+        path, why = _active_artifact(ie)
+        if path is None:
+            return UNVERIFIED, why
+        provenance, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
-        meta, why = _model_metadata(_model_path("advanced_oos_meta.json"))
+        meta, why = _model_metadata(ie._saved("advanced_oos_meta.json"))  # type: ignore[attr-defined]
         if meta is None:
             return UNVERIFIED, f"could not compare the two records ({why})"
         # trained_at only. validated_at is when the model was checked, not when it
         # was trained, and reading it first is the defect this probe exists to catch.
         raw = meta.get("trained_at")
         if not raw:
-            return UNVERIFIED, "the meta file states no trained_at timestamp — validation time is not training evidence"
+            return UNVERIFIED, (
+                "the meta file states no trained_at timestamp — validation time is not training evidence"
+            )
         try:
             meta_dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
         except (TypeError, ValueError) as exc:
             return UNVERIFIED, f"the meta trained_at timestamp is malformed ({type(exc).__name__})"
         if meta_dt.tzinfo is None:
             meta_dt = meta_dt.replace(tzinfo=timezone.utc)
-        meta_at = meta_dt.timestamp()
-        gap_days = abs(meta_at - provenance) / 86_400.0
+        gap_days = abs(meta_dt.timestamp() - provenance) / 86_400.0
         if gap_days <= 1.0:
-            return FIXED, f"the meta file and the registry agree to within {gap_days:.1f} day(s)"
-        return OWNER, (f"the meta file and the registry disagree by {gap_days:.0f} days about the same bytes")
+            return FIXED, (
+                f"the meta file's trained_at and the sha-bound registry agree to within {gap_days:.1f} day(s)"
+            )
+        return OWNER, (
+            f"the meta file's trained_at and the sha-bound registry disagree by {gap_days:.0f} days "
+            "about the same bytes"
+        )
     except Exception as exc:
         return UNVERIFIED, f"could not compare the two records ({type(exc).__name__}: {exc})"
 
@@ -3164,15 +3185,20 @@ def _p_shipped_model_age() -> tuple[str, str]:
     This probe reports OWNER work while the shipped artifact is past
     MODEL_MAX_AGE_DAYS. It is deliberately not satisfiable by editing a document
     — only by retraining and registering a model, or by the owner deciding the
-    limit should be different.
+    limit should be different. The age comes from the runtime's own sha-bound
+    `_model_training_time`, the same call the platform's staleness gate makes —
+    see `_ml_runtime` for why a second reader of the same registry was removed.
     """
+    ie, why_import = _ml_runtime()
+    if ie is None:
+        return UNVERIFIED, why_import
     try:
         import time as _time
 
-        path = _model_path("advanced_oos.pkl")
-        if not path.exists():
-            return UNVERIFIED, "the active artifact is not on disk here"
-        trained_at, why = _model_training_time(path)
+        path, why = _active_artifact(ie)
+        if path is None:
+            return UNVERIFIED, why
+        trained_at, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if trained_at is None:
             return OPEN, f"the shipped model has no usable provenance: {why}"
         age = (_time.time() - trained_at) / 86_400.0

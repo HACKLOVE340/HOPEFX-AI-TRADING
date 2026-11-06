@@ -199,6 +199,7 @@ describe('Profile page reads the contract it is sent', () => {
 
     await waitFor(() => expect(screen.getByText(/Not measured yet/)).toBeInTheDocument());
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(7);
+    expect(screen.queryByText('Total Trades')).toBeInTheDocument();
     for (const ghost of ['$0.00', '+$0.00', '0.0%', '0.00']) {
       expect(screen.queryByText(ghost)).toBeNull();
     }
@@ -272,6 +273,9 @@ describe('Profile page sub-collections', () => {
     });
     await renderProfile();
 
+    // The strategy card is driven by the separate strategies endpoint, not a
+    // field absent from the profile response.
+    await waitFor(() => expect(screen.getByText('Strategies (1)')).toBeInTheDocument());
     // Confidence is a percentage in the feed (70.0) and P&L is money; the old
     // cells formatted the first as a fraction (7000%) and the second as a
     // percentage ("+125.00%").

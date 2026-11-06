@@ -121,4 +121,15 @@ describe('F-49 — the journal renders absence as absence', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText(/rule deviation/i)).toBeInTheDocument());
   });
+
+  it('renders nullable trade details in the Mistakes view without crashing', async () => {
+    mistakes.mockImplementation(() => ok([{ ...NOTE_ROW, followed_rules: false }]));
+    renderPage();
+    await screen.findByText('watching the open');
+    await screen.findByRole('button', { name: /mistakes/i }).then((button) => button.click());
+
+    expect(screen.getByText('Rule deviation')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText(/1970/)).toBeNull();
+  });
 });

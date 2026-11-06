@@ -67,6 +67,13 @@ const TradingTerminal  = React.lazy(() => import('./pages/Trading'));
 const Trade            = React.lazy(() => import('./pages/Trade'));
 const Portfolio        = React.lazy(() => import('./pages/Portfolio'));
 const PositionDetail   = React.lazy(() => import('./pages/PositionDetail'));
+const OrderDetail      = React.lazy(() => import('./pages/OrderDetail'));
+const TradeDetail      = React.lazy(() => import('./pages/TradeDetail'));
+const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
+// The superadmin alerting pilot (WP-12), approved 2026-10-13. Both are record
+// pages: durable, linkable, and guarded to the surfaces that may read them.
+const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
+const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
 const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
@@ -590,6 +597,10 @@ const AppShell: React.FC = () => {
             <Route path="/trade"        element={wrap(gated('trade',        <Trade />))} />
             <Route path="/portfolio"    element={wrap(gated('portfolio',    <Portfolio />))} />
             <Route path="/orders"       element={wrap(gated('trade',        <Orders />))} />
+            {/* The blotter's rows had no destination: an order could be cancelled
+                and amended through /orders/{order_id} but not read. Gated as trade,
+                exactly like the list it comes from. */}
+            <Route path="/orders/:id"  element={wrap(gated('trade',        <OrderDetail />))} />
             {/* The first drill-down in the app. 87 routes and, until this one,
                 exactly one took a parameter — which is why a large product read
                 as a shallow one. Gated as portfolio: a position detail is
@@ -608,6 +619,14 @@ const AppShell: React.FC = () => {
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
+            {/* Reads /api/alerts/{id} — the ownership-checked family the list uses,
+                not the unscoped /api/signals/alerts store (see F-48). */}
+            <Route path="/alerts/:id"   element={wrap(gated('alerts',       <AlertDetail />))} />
+            {/* Superadmin alerting: one fired incident, and every incident from a
+                rule. Guarded like the surface they belong to, not like /alerts
+                (which is a trader's price alerts — a different record entirely). */}
+            <Route path="/alerting/fired/:eventId"            element={wrap(superAdminOnly(<AlertIncident />))} />
+            <Route path="/alerting/rules/:ruleId/incidents"   element={wrap(superAdminOnly(<AlertRuleIncidents />))} />
             {/* /system-status is the canonical route; /status kept as backward-compat alias */}
             <Route path="/system-status" element={wrap(<StatusPage />)} />
             <Route path="/status"        element={<Navigate to="/system-status" replace />} />
@@ -636,6 +655,10 @@ const AppShell: React.FC = () => {
 
             {/* Tools */}
             <Route path="/journal"           element={wrap(gated('journal',         <TradeJournal />))} />
+            {/* A journal row can carry a symbol, a side and a P&L — and not the two
+                prices the P&L came from, nor the note written about it. Gated as
+                journal: it is the journal's own record. */}
+            <Route path="/journal/:id"       element={wrap(gated('journal',         <TradeDetail />))} />
             <Route path="/prop-firm"         element={wrap(gated('prop-firm',       <PropFirmTracker />))} />
             <Route path="/copy-trading"      element={wrap(gated('copy-trading',    <CopyTrading />))} />
             {/* /risk-calculator = canonical; /risk-calc kept as alias */}

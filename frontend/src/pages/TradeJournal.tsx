@@ -25,20 +25,26 @@ import { PageShell } from '../components/system/PageShell';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+// Every trade field is nullable because the API answers with the same model for
+// a note as for a trade: the columns were added to a table that had been storing
+// notes (F-49), and a value that was never recorded comes back as null rather
+// than as a zero or a default. The render path below therefore shows absence as
+// absence — and `followed_rules === false` is the only value that means the
+// trader recorded a rule deviation.
 interface JournalEntry {
-  trade_id: string;
-  symbol: string;
-  side: string;
-  entry_price: number;
+  trade_id: string | null;
+  symbol: string | null;
+  side: string | null;
+  entry_price: number | null;
   exit_price: number | null;
-  size: number;
+  size: number | null;
   pnl: number | null;
-  opened_at: string;
+  opened_at: string | null;
   closed_at: string | null;
   notes: string;
   tags: string[];
   emotion: string | null;
-  followed_rules: boolean;
+  followed_rules: boolean | null;
   rule_deviation: string | null;
 }
 
@@ -349,17 +355,20 @@ const TradeJournal: React.FC = () => {
               <div style={s.tradeHeader}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
                   <span style={{ ...s.sideBadge, background: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)', color: entry.side === 'long' ? 'var(--gain)' : 'var(--loss)' }}>
-                    {entry.side.toUpperCase()}
+                    {(entry.side ?? '').toUpperCase() || '—'}
                   </span>
-                  <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
+                  <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? 'No trade'}</span>
                   {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
-                  {!entry.followed_rules && <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> Rule deviation</span>}
+                  {/* Only `false` is a recorded deviation. `null` means the trader never
+                      recorded a self-assessment, which is a different fact and must not be
+                      rendered as one. */}
+                  {entry.followed_rules === false && <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> Rule deviation</span>}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                   <span style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                     {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                   </span>
-                  {entry.closed_at && (
+                  {entry.closed_at && entry.symbol && (
                     <button
                       onClick={() => navigate('/trade', { state: { signal: { symbol: entry.symbol, direction: entry.side === 'long' ? 'BUY' : 'SELL' } } })}
                       style={{ background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.35)', borderRadius: 5, color: 'var(--link)', fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 9px', cursor: 'pointer' }}
@@ -367,6 +376,15 @@ const TradeJournal: React.FC = () => {
                     >
                       <Repeat size="1em" aria-hidden /> Re-trade
                     </button>
+                  )}
+                  {entry.trade_id && (
+                  <a
+                    href={`/journal/${encodeURIComponent(entry.trade_id)}`}
+                    aria-label={`Inspect journal entry ${entry.trade_id ?? ''}${entry.symbol ? ` for ${entry.symbol}` : ''}`}
+                    className="inline-flex min-h-touch items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-label)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 mr-1.5"
+                  >
+                    Inspect
+                  </a>
                   )}
                   <button onClick={() => editing === entry.trade_id ? setEditing(null) : startEdit(entry)} style={s.editBtn}>
                     {editing === entry.trade_id ? 'Cancel' : 'Edit'}
@@ -378,8 +396,8 @@ const TradeJournal: React.FC = () => {
               <div style={s.priceRow}>
                 <span style={s.priceItem}>Entry: <strong>{fmt(entry.entry_price)}</strong></span>
                 {entry.exit_price && <span style={s.priceItem}>Exit: <strong>{fmt(entry.exit_price)}</strong></span>}
-                <span style={s.priceItem}>Size: <strong>{entry.size}</strong></span>
-                <span style={s.priceItem}>{new Date(entry.opened_at).toLocaleDateString()}</span>
+                <span style={s.priceItem}>Size: <strong>{entry.size === null ? '—' : entry.size}</strong></span>
+                <span style={s.priceItem}>{entry.opened_at ? new Date(entry.opened_at).toLocaleDateString() : 'Opened: —'}</span>
               </div>
 
               {/* Tags */}
@@ -527,13 +545,15 @@ const TradeJournal: React.FC = () => {
                   <div key={entry.trade_id} style={{ ...s.tradeCard, border: '1px solid var(--loss)' }}>
                     <div style={s.tradeHeader}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
-                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{entry.side.toUpperCase()}</span>
-                        <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol}</span>
+                        <span style={{ ...s.sideBadge, background: 'var(--loss)', color: 'var(--loss)' }}>{entry.side ? entry.side.toUpperCase() : '—'}</span>
+                        <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>{entry.symbol ?? '—'}</span>
                         <span style={s.deviationBadge}><AlertTriangle size="1em" aria-hidden /> {entry.rule_deviation ?? 'Rule deviation'}</span>
                         {entry.emotion && <span style={{ ...s.emotionBadge, color: EMOTION_TONE[entry.emotion] ?? 'var(--text-muted)' }}>{entry.emotion}</span>}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
-                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{new Date(entry.opened_at).toLocaleDateString()}</span>
+                        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
+                          {entry.opened_at ? new Date(entry.opened_at).toLocaleDateString() : 'Opened: —'}
+                        </span>
                         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: pnlColor(entry.pnl) }}>
                           {entry.pnl !== null ? `${entry.pnl >= 0 ? '+' : ''}$${fmt(entry.pnl)}` : 'Open'}
                         </span>

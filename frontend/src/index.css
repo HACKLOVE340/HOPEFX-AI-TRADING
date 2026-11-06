@@ -4,6 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
+
 /* ─────────────────────────────────────────────────────────────────────────────
    BASE LAYER
 ───────────────────────────────────────────────────────────────────────────── */
@@ -41,6 +42,7 @@
    */
   :root,
   [data-theme="dark"] {
+    --ai-head-reference-glow: #c9a96a30;
     /* App layer contract; chart internals use their own local stacking context. */
     --z-mobile-backdrop: 30;
     --z-chrome:          40;
@@ -336,6 +338,7 @@
      meaning and gains contrast: #00e676 on white fails WCAG AA outright.
      ═══════════════════════════════════════════════════════════════════════ */
   :root[data-theme="light"] {
+    --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
     --surface:       #ffffff;
     --card-edge:       rgba(168, 127, 47, .22);

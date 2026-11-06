@@ -459,6 +459,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
     };
     rec.onend = () => {
       if (recRef.current !== rec) return;
+      releaseMicrophone();
       setListening(false);
       if (filteredInput) {
         releaseMicrophone();
@@ -724,6 +725,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
     cancelSpeak,
     spokenText,
     speechProgress,
+    microphoneStatus,
   };
 }
 

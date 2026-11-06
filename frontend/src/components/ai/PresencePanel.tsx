@@ -175,7 +175,6 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   // holds a stale closure; the gate itself closes the microphone when the tab
   // hides or the window loses focus.
   const micFns = useRef({ start: () => {}, stop: () => {} });
-  micFns.current = { start: () => voice.startListening(), stop: () => voice.stopListening() };
   const gate = useListeningGate({ start: () => micFns.current.start(), stop: () => micFns.current.stop() });
 
   const turnRef = useRef<ConversationTurn | null>(null);
@@ -214,10 +213,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   }, [presence.reason, turn, ready]);
 
   const onTalk = useCallback(() => {
-    if (voice.listening) turn.userStoppedSpeaking(voice.transcript ?? '');
+    if (voice.listening) voice.stopListening();
     else turn.userStartedSpeaking();
     setTranscript([...turn.transcript]);
-  }, [turn, voice.listening, voice.transcript]);
+  }, [turn, voice]);
 
   const onStop = useCallback(() => {
     chatAbortRef.current?.abort();
@@ -688,6 +687,12 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
 
       const intent = readIntent(phrase);
 
+      if (intent.refusal) {
+        turn.say(intent.refusal);
+        setTranscript([...turn.transcript]);
+        return;
+      }
+
       if (intent.clear) {
         workspace.clear();
         // "Simplify this" resets the arrangement too. Leaving a war room
@@ -765,6 +770,12 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     [turn, workspace, syncWorkspace, onHistory, answerQuestion, surfaces, layers, focusedId, positions,
      presence.state, viewportWidth],
   );
+  micFns.current = {
+    start: () => voice.startListening((phrase) => {
+      if (turn.state === 'listening') onCommand(phrase);
+    }),
+    stop: () => voice.stopListening(),
+  };
 
   /**
    * §9/§10: what the AI is talking about lights up while it says it.
@@ -788,6 +799,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
       listening={voice.listening}
       muted={muted}
       sttSupported={voice.sttSupported}
+      microphoneStatus={voice.microphoneStatus}
       transcript={transcript}
       layout={layout}
       spokenAbout={focus.ids}

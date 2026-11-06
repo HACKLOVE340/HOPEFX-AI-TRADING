@@ -731,14 +731,21 @@ def _provenance_dir(tmp_path, monkeypatch, meta: dict, *, selected_trained: str 
         "authoritative_version": "v3",
         "versions": {
             # The selected entry: the one the engine checks.
-            "v3": {"sha256": sha, "trained_at": selected_trained, "registered_at": selected_trained},
+            "v3": {
+                "sha256": sha,
+                "trained_at": selected_trained,
+                "registered_at": selected_trained,
+                "authoritative": True,
+            },
             # A historical entry with the same bytes and an older date. It must not decide.
             "v1": {"sha256": sha, "trained_at": _PROV_OLD, "registered_at": _PROV_OLD},
         },
     }
     (tmp_path / "registry.json").write_text(json.dumps(registry))
     (tmp_path / "advanced_oos_meta.json").write_text(json.dumps(meta))
-    monkeypatch.setenv("ML_MODEL_DIR", str(tmp_path))
+    ie, why = cr._ml_runtime()
+    assert ie is not None, why
+    monkeypatch.setattr(ie, "_SAVED", tmp_path)
     return cr
 
 
