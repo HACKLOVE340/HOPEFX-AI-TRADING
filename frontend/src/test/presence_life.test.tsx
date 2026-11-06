@@ -302,7 +302,9 @@ describe('PresenceLife — the body is the interface', () => {
     });
     engine.tick(0.1);
     engine.render(mockCtx() as never);
-    expect(engine.lastFrameParts).toEqual(['spine', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg']);
+    // Paint order: spine, then the risk yoke, then limbs (arms keep their
+    // precedence at the shoulder junction).
+    expect(engine.lastFrameParts).toEqual(['spine', 'guard', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg']);
   });
 
   it('a dark channel visibly dims its part of the body', () => {
@@ -353,5 +355,70 @@ describe('PresenceLife — the body is the interface', () => {
     // in the spine's width, not in which parts exist.
     expect(loud.length).toBe(quiet.length);
     expect(Math.max(...loud)).toBeGreaterThan(Math.max(...quiet));
+  });
+  it('risk rides the shoulders, and only there', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({
+      state: 'idle', tone: 'ok', intensity: 0.4, speaking: false,
+      channels: { presence: 0, modelRoute: 0, agents: 0, risk: 1, market: 0 },
+    });
+    engine.tick(0.1);
+    engine.render(mockCtx() as never);
+    expect(engine.lastFrameParts).toEqual(['guard']);
+  });
+
+  it('a barge-in flares the body, then it settles', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({
+      state: 'speaking', tone: 'ok', intensity: 0.5, speaking: true,
+      channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+    });
+    engine.tick(0.1);
+    // The cut, exactly as presence.ts documents it: speech sounding one
+    // frame, the microphone owning the next.
+    engine.setScene({
+      state: 'listening', tone: 'ok', intensity: 0.5, speaking: false,
+      channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+    });
+    engine.tick(0.05);
+    const atCut = engine.interruptGlow;
+    expect(atCut).toBeGreaterThan(0.5);
+    engine.tick(1.2);
+    expect(engine.interruptGlow).toBeLessThan(atCut / 3);
+    // Listening that was never speaking is attention, not interruption.
+    const calm = new PresenceLife();
+    calm.setPalette(PALETTE);
+    calm.setScene({
+      state: 'listening', tone: 'ok', intensity: 0.5, speaking: false,
+      channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+    });
+    calm.tick(0.05);
+    expect(calm.interruptGlow).toBe(0);
+  });
+
+  it('thinking sends a visible crest up the spine', () => {
+    const widthsAt = (elapsed: number) => {
+      const engine = new PresenceLife();
+      engine.setPalette(PALETTE);
+      engine.setScene({
+        state: 'thinking', tone: 'ok', intensity: 0.5, speaking: false,
+        channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+      });
+      engine.tick(elapsed);
+      const ctx = mockCtx();
+      const widths: number[] = [];
+      (ctx as unknown as { stroke: () => void }).stroke = vi.fn(() => widths.push((ctx as unknown as { lineWidth: number }).lineWidth));
+      engine.render(ctx as never);
+      return widths;
+    };
+    const early = widthsAt(0.01);
+    const later = widthsAt(1.6);
+    // Same strokes drawn, different crest position: the wave climbs.
+    expect(early.length).toBe(later.length);
+    expect(early.length).toBeGreaterThan(0);
+    const crestIndex = (ws: number[]) => ws.indexOf(Math.max(...ws));
+    expect(crestIndex(later)).not.toBe(crestIndex(early));
   });
 });

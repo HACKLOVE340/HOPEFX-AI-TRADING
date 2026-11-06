@@ -9431,3 +9431,13 @@ four now have a runbook and a decision, and close on an operator action),
 `runner-network` (the external runner has no source, image or auth contract in this
 repository to review), and the remaining BOPS parity rows (2, 3, 5, 7, 8, 9, 10, 11,
 12, 15).
+
+**The figure shows its state.** ADR 0052 completes the handoff's named
+reactions on the whole figure: listening stills the breath and attunes the
+arms, thinking sends a visible crest climbing the spine toward the mind,
+and a barge-in — measured by the engine straight off the documented
+listening-beats-speaking precedence, never a synthetic event — flares the
+whole body once and settles (public `interruptGlow`, tau 0.4 s). Risk, the
+one channel with no region, now rides the shoulders as the guard yoke.
+What remains of the handoff is exactly what it reserves for the owner: the
+reviewed gold rig, device canaries, and the transformation system.

@@ -59,9 +59,12 @@ const HALO: [number, number] = [768, 80];
  *   arms  (hands→heart)   ← agents      — the hands are the work
  *   legs  (feet→hips)     ← market      — grounded in the feed
  *   halo (drawn above)    ← model route — the mind, already lit by state
+  *   guard (shoulder yoke) ← risk        — the figure carries risk on
+ *                                          its shoulders (ADR 0052)
  */
 const BODY_PARTS: Record<string, { points: [number, number][]; channel: string }> = {
   spine: { points: [[768, 640], [768, 545], [768, 430], [768, 352], [768, 250], [768, 140]], channel: 'presence' },
+  guard: { points: [[700, 208], [768, 186], [836, 208]], channel: 'risk' },
   leftArm: { points: [[585, 368], [628, 290], [700, 208]], channel: 'agents' },
   rightArm: { points: [[951, 368], [908, 290], [836, 208]], channel: 'agents' },
   leftLeg: { points: [[736, 688], [742, 622], [752, 552]], channel: 'market' },
@@ -240,12 +243,32 @@ export class PresenceLife {
   /** The body regions the last frame drew — visible to tests. A region whose
    *  channel is dark is absent: the body visibly loses the limb. */
   lastFrameParts: string[] = [];
+  /** The frame the barge-in was measured at (-Infinity = never). */
+  private interruptAt = -Infinity;
+  private wasSpeaking = false;
+
+  /** 0..1 - the interruption envelope this frame: 1 the moment the operator
+   *  cuts the presence off, decaying with a 0.4 s time constant. */
+  get interruptGlow(): number {
+    const age = this.time - this.interruptAt;
+    if (!(age >= 0) || age > 1.6) return 0;
+    return Math.exp(-age / 0.4);
+  }
 
   setPalette(palette: PresenceLifePalette): void {
     this.palette = palette;
   }
 
   setScene(scene: PresenceLifeScene): void {
+    // Barge-in, read off the documented precedence (presence.ts): listening
+    // beats speaking "because if both are true the user has interrupted and
+    // the presence follows the user". The engine measures the cut itself -
+    // speech sounding one frame, the microphone owning the next - so the
+    // body answers the operator, not a synthetic event.
+    if (this.wasSpeaking && !scene.speaking && scene.state === 'listening' && this.scene.state !== 'listening') {
+      this.interruptAt = this.time;
+    }
+    this.wasSpeaking = scene.speaking;
     this.scene = scene;
     // A channel that changed level sends a pulse to the core: bright on a
     // recovery, tone-coloured on a loss. The first scene is arrival, not
@@ -375,21 +398,61 @@ export class PresenceLife {
     if (spineColor) {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      // State reactions (ADR 0052) - each read off a measured input, never
+      // invented: the presence store owns the words, the engine measures the
+      // transitions.
+      //   listening - the body stills and leans in: steadier breath, the
+      //               arms attune to the operator;
+      //   thinking  - a crest climbs the spine, pelvis to crown: data
+      //               rising into the mind, visible segment by segment;
+      //   barge-in  - the operator cut the presence off mid-word: the whole
+      //               body flares once and settles.
+      const listening = this.scene.state === 'listening' && !this.scene.speaking;
+      const thinking = this.scene.state === 'thinking';
+      const glow = this.interruptGlow;
+      const breathGain = listening ? 0.7 + 0.3 * breath : 0.55 + 0.45 * breath;
+      const crest = thinking ? (this.time * 0.45) % 1.2 : -1;
+      const bump = (s: number) =>
+        thinking ? Math.exp(-((s - crest) * (s - crest)) / 0.0162) : 0;
       for (const [part, spec] of Object.entries(BODY_PARTS)) {
         const level = channels[spec.channel] ?? 0;
         if (level <= 0) continue;
         this.lastFrameParts.push(part);
         const voiceGain = part === 'spine' ? this.voice : 0;
+        const attune = listening && part !== 'spine' ? 0.05 : 0;
         const alpha =
-          (0.05 + 0.16 * level) * (0.55 + 0.45 * breath) + 0.28 * voiceGain;
-        const width = 1.4 + 1.2 * level + 2.2 * voiceGain;
+          ((0.05 + 0.16 * level) * breathGain + 0.28 * voiceGain + attune) *
+          (1 + 0.55 * glow);
+        const width = (1.4 + 1.2 * level + 2.2 * voiceGain) * (1 + 0.2 * glow);
+        const dash = level >= 1 ? DASH_FLOW : DASH_STILL;
+        const offset = this.time * (part === 'spine' ? 34 : 22);
         ctx.strokeStyle = spineColor;
-        ctx.globalAlpha = alpha * 0.4; // soft sheath
-        ctx.lineWidth = width * 3.2;
-        this.strokePolyline(ctx, spec.points, level >= 1 ? DASH_FLOW : DASH_STILL, this.time * (part === 'spine' ? 34 : 22));
-        ctx.globalAlpha = alpha; // bright core line
-        ctx.lineWidth = width;
-        this.strokePolyline(ctx, spec.points, level >= 1 ? DASH_FLOW : DASH_STILL, this.time * (part === 'spine' ? 34 : 22));
+        if (thinking && part === 'spine') {
+          // Per-segment stroke so the crest is visible travelling the
+          // meridian: brightness the operator can point at.
+          const segments = spec.points.length - 1;
+          for (let i = 0; i < segments; i++) {
+            const s = (i + 0.5) / segments;
+            const w = width * (1 + 0.5 * bump(s));
+            const a = spec.points[i];
+            const b = spec.points[i + 1];
+            if (!a || !b) continue;
+            const seg: [number, number][] = [a, b];
+            ctx.globalAlpha = Math.min(1, alpha * (1 + 0.9 * bump(s))) * 0.4;
+            ctx.lineWidth = w * 3.2;
+            this.strokePolyline(ctx, seg, dash, offset);
+            ctx.globalAlpha = Math.min(1, alpha * (1 + 0.9 * bump(s)));
+            ctx.lineWidth = w;
+            this.strokePolyline(ctx, seg, dash, offset);
+          }
+        } else {
+          ctx.globalAlpha = Math.min(1, alpha) * 0.4; // soft sheath
+          ctx.lineWidth = width * 3.2;
+          this.strokePolyline(ctx, spec.points, dash, offset);
+          ctx.globalAlpha = Math.min(1, alpha); // bright core line
+          ctx.lineWidth = width;
+          this.strokePolyline(ctx, spec.points, dash, offset);
+        }
       }
     }
 
