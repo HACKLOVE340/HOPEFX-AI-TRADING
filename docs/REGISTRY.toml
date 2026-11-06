@@ -4498,6 +4498,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0056-the-bottom-edge-is-claimed.md"
+tier = "T2"
+subject = "0056-the-bottom-edge-is-claimed"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/decisions/0055-the-sweep-answers-and-it-survives-the-restart.md"
 tier = "T2"
 subject = "0055-the-sweep-answers-and-it-survives-the-restart"
@@ -4885,6 +4892,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0054.md"
 tier = "T2"
 subject = "0054"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0056.md"
+tier = "T2"
+subject = "0056"
 owner = "hacklove340"
 state = "draft"
 

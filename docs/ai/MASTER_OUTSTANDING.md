@@ -9467,3 +9467,19 @@ key, so restore now survives a backend restart — proven live — while a
 task in flight when the process ends stays honestly gone; and a finished
 task is announced as one measured sentence (answered/refused/failed
 counts) in the panel's own scope-scoped status region.
+
+**The bottom edge is claimed.** ADR 0056 takes the screenshots-as-work-
+orders rule into the viewport's most contested strip: the ask dock, the
+support launcher, the ⌘K hint, and the Platform tasks pill all wanted the
+bottom edge, and only the presence panel ever read the lane registry built
+for exactly this. The strip that cannot dodge now claims
+(`ASK_DOCK_LANE`); launcher, hint, and pill yield the smallest distance
+that clears it — the operator's saved launcher placement is never
+overwritten — and the pill claims its own lifted corner so the hint stacks
+above it instead of through it. The first cut of the hint's rule climbed a
+full-height sidebar rail and left the screen; the two-thirds rule (bottom
+edge only, rails are chrome) replaced it, and both behaviours are held by
+tests. Proven live in Chromium at 1440x781 in both dock states and read
+back in magnified screenshots: zero overlaps, full placeholder text, the
+whole Screen button, and a corner stack — dock, pill, hint — that any
+future floater joins by claiming, not by re-fighting.
