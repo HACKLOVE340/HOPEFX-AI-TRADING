@@ -4498,6 +4498,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0057-lanes-have-shapes-and-touch-passes-through.md"
+tier = "T2"
+subject = "0057-lanes-have-shapes-and-touch-passes-through"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/decisions/0056-the-bottom-edge-is-claimed.md"
 tier = "T2"
 subject = "0056-the-bottom-edge-is-claimed"
@@ -4892,6 +4899,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0054.md"
 tier = "T2"
 subject = "0054"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0057.md"
+tier = "T2"
+subject = "0057"
 owner = "hacklove340"
 state = "draft"
 

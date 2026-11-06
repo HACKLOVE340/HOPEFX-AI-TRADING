@@ -9483,3 +9483,23 @@ tests. Proven live in Chromium at 1440x781 in both dock states and read
 back in magnified screenshots: zero overlaps, full placeholder text, the
 whole Screen button, and a corner stack — dock, pill, hint — that any
 future floater joins by claiming, not by re-fighting.
+
+**Lanes have shapes, and touch passes through.** ADR 0057 closes the gap
+0056's own proof opened: the Platform tasks panel open grew its claim into
+a tall bottom-anchored box that the two-thirds cut mistook for a rail, and
+the ⌘K chip rendered on the task list. Lanes are now classified by
+measured shape — rails (≥90% of the viewport) are chrome nobody yields to,
+short lanes lift floaters the smallest distance that clears them, and a
+tall lane in the climb path is stepped aside from (the hint hides at its
+rest and returns on release; the climb check sits inside the loop, so a
+lifted tall claim ends it too). The same session's phone pass found the
+artwork's overlay column swallowing every summon tap at 390x844 — hull,
+explainer, and the transparent column itself, caught by elements-from-
+point after two child-level fixes — so below 768px the display-only column
+passes the pointer through; and with taps flowing, the unclaimed mobile
+nav surfaced and now claims its box, releasing on every resize so a fold
+or rotation re-decides the stack. Proven live at both viewports and held
+by the suite (3684/3684, 273 files). One tradeoff recorded, not hidden:
+on a phone the transient conversation hull can sit partially behind the
+lifted floaters — its newest line duplicates the explainer band below,
+which stays fully visible, and nothing interactive is covered.
