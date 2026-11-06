@@ -797,6 +797,9 @@ def _get_live_price(symbol: str) -> float | None:
 
     Level 1 — price_engine.get_last_price()
         Real ticks from the connected data feed (NuclearStreamer / ProductionDataEngine).
+    Level 1.5 — data_layer.orchestrator.get_market_quote()
+        The multi-source feed's own validated quote for this symbol. Without it
+        the feed's ticks had no route to this socket at all.
     Level 2 — broker.market_prices, but only where a feed has written them
         The paper broker seeds this dict with a hardcoded table so orders can
         fill offline. Those seeds are not quotes. Being "always available when
@@ -840,6 +843,22 @@ def _get_live_price(symbol: str) -> float | None:
                     return float(mid)
     except Exception as exc:
         logger.debug("_get_live_price L1 (%s): %s", symbol, exc)
+
+    # ── Level 1.5: the data layer's own quote surface ────────────────────────
+    # The multi-source feed (Twelve Data / Alpha Vantage / Yahoo) is what prices
+    # every symbol the gold manager does not, and it had no route into this
+    # chain: it writes Redis (absent in most deployments) and calls its own
+    # subscribers (nobody subscribed). Its validated ticks reached
+    # /api/data-layer/tick and the presence plane and never the socket the UI
+    # draws its price from — "the feed is running and the screen does not move".
+    try:
+        from data_layer.orchestrator import get_market_quote
+
+        quote = get_market_quote(broker_key)
+        if quote is not None and quote.mid > 0:
+            return float(quote.mid)
+    except Exception as exc:
+        logger.debug("_get_live_price L1.5 (%s): %s", symbol, exc)
 
     # ── Level 2: broker market prices ───────────────────────────────────────
     fed = _fed_broker_price(broker_key)

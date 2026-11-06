@@ -220,3 +220,74 @@ def test_health_reports_the_multi_symbol_feed_and_which_symbols_are_fresh():
     body = inspect.getsource(MarketDataOrchestrator.health)
     assert "multi_source_feed" in body
     assert "fresh_symbols" in body
+
+
+# ── 5. startup reaches the price path before the slow feeds ─────────────────
+
+
+def test_startup_does_not_wait_for_feeds_that_cannot_produce_a_price(monkeypatch):
+    """Six fifteen-second timeouts exceeded the app's sixty-second startup budget.
+
+    Started inline, the auxiliary feeds pushed `start()` past
+    `ORCHESTRATOR_STARTUP_TIMEOUT_S`, the app cancelled the attempt, and the data
+    layer never finished starting — no gold ticks, no multi-symbol ticks, on a box
+    whose providers were configured correctly.
+    """
+    import inspect
+
+    from data_layer.orchestrator import MarketDataOrchestrator
+
+    body = inspect.getsource(MarketDataOrchestrator.start)
+    assert "_start_auxiliary_feeds" in body
+    assert "create_task" in body.split("_start_auxiliary_feeds")[1], (
+        "the auxiliary feeds are awaited inline again"
+    )
+    # The price path must still be started synchronously, before them.
+    assert body.index("_start_multi_feed") < body.index("_start_auxiliary_feeds")
+
+
+def test_the_auxiliary_task_is_cancelled_on_stop():
+    import inspect
+
+    from data_layer.orchestrator import MarketDataOrchestrator
+
+    assert "_aux_feeds_task" in inspect.getsource(MarketDataOrchestrator.stop)
+
+
+def test_an_offline_start_finishes_well_inside_the_startup_budget(monkeypatch):
+    """Measured, not assumed: with every remote feed unreachable, < 20 s."""
+    import time
+
+    from data_layer.orchestrator import MarketDataOrchestrator
+    import data_feed.multi_source_feed as msf
+
+    class FakeFeed:
+        async def start(self):
+            return None
+
+        async def stop(self):
+            return None
+
+        def status(self):
+            return {"running": True, "healthy": True, "symbols": {}}
+
+    monkeypatch.setattr(msf, "get_multi_source_feed", lambda *a, **k: FakeFeed())
+
+    async def scenario():
+        orch = MarketDataOrchestrator()
+        # Every auxiliary feed hangs for ever, as an unreachable host would.
+        async def hang(*_a, **_k):
+            await asyncio.sleep(3600)
+
+        for name in ("_sentiment", "_calendar", "_macro_bridge", "_cot_feed", "_imf_feed", "_yahoo_macro"):
+            monkeypatch.setattr(getattr(orch, name), "start", hang, raising=False)
+        t0 = time.monotonic()
+        await asyncio.wait_for(orch.start(), timeout=30)
+        elapsed = time.monotonic() - t0
+        started_flag = orch._started  # stop() clears it, so read it before stopping
+        await asyncio.wait_for(orch.stop(), timeout=15)
+        return elapsed, started_flag
+
+    elapsed, started = asyncio.run(scenario())
+    assert started is True
+    assert elapsed < 20, f"start() took {elapsed:.1f}s — the auxiliary feeds are inline again"

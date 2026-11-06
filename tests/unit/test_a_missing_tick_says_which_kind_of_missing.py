@@ -1,0 +1,177 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""`available: false` is four different situations, and they need four answers.
+
+An operator who has just set an API key and still sees no price cannot act on
+"Live feed not started": that body was returned when no provider was configured,
+when one was configured but had not polled yet, when a tick arrived and was
+rejected as stale, and when the feed was not running at all. Three of those mean
+"wait or fix the key", one means "the feed never started", and the response did
+not say which.
+
+The tick endpoint now carries a diagnosis: a reason code, the sources that could
+price the symbol, the age of the last tick, and — when the fix is a credential —
+the name of the variable to set. And the live socket reads the same quote surface
+the feed writes to, because the feed was running and the UI still could not see it.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from api.data_layer import _tick_diagnosis
+
+pytestmark = pytest.mark.unit
+
+UTC = timezone.utc
+
+
+def _patch_status(monkeypatch, status: dict):
+    import data_feed.multi_source_feed as msf
+
+    monkeypatch.setattr(msf, "get_feed_status", lambda *a, **k: status)
+
+
+def test_no_provider_configured_names_the_variables_to_set(monkeypatch):
+    _patch_status(
+        monkeypatch,
+        {
+            "running": True,
+            "symbols": {"EURUSD": {"serviceable_sources": [], "last_update": None, "fresh": False}},
+            "max_stale_seconds": 30,
+        },
+    )
+    d = _tick_diagnosis("EUR/USD")
+    assert d["reason_code"] == "no_source_configured"
+    assert "TWELVE_API_KEY" in d["reason"]
+    assert d["hint"] == "TWELVE_API_KEY / ALPHA_VANTAGE_KEY"
+
+
+def test_configured_but_silent_is_not_the_same_as_unconfigured(monkeypatch):
+    _patch_status(
+        monkeypatch,
+        {
+            "running": True,
+            "symbols": {"BTCUSD": {"serviceable_sources": ["twelve_data"], "last_update": None, "fresh": False}},
+            "max_stale_seconds": 30,
+        },
+    )
+    d = _tick_diagnosis("BTCUSD")
+    assert d["reason_code"] == "configured_but_silent"
+    assert "twelve_data" in d["reason"]
+    assert d["sources"] == ["twelve_data"]
+
+
+def test_a_stale_tick_reports_its_age(monkeypatch):
+    stamp = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
+    _patch_status(
+        monkeypatch,
+        {
+            "running": True,
+            "symbols": {"XAUUSD": {"serviceable_sources": ["twelve_data"], "last_update": stamp, "fresh": False}},
+            "max_stale_seconds": 30,
+        },
+    )
+    d = _tick_diagnosis("XAUUSD")
+    assert d["reason_code"] == "stale"
+    assert d["last_tick_age_s"] >= 290
+    assert "30s staleness threshold" in d["reason"]
+
+
+def test_a_feed_that_is_not_running_says_so_before_anything_else(monkeypatch):
+    _patch_status(monkeypatch, {"running": False, "symbols": {}, "max_stale_seconds": 30})
+    d = _tick_diagnosis("EURUSD")
+    assert d["reason_code"] == "feed_not_started"
+    assert "not running" in d["reason"]
+
+
+def test_an_unreadable_status_does_not_take_the_endpoint_down(monkeypatch):
+    import data_feed.multi_source_feed as msf
+
+    def boom(*_a, **_k):
+        raise RuntimeError("status exploded")
+
+    monkeypatch.setattr(msf, "get_feed_status", boom)
+    d = _tick_diagnosis("EURUSD")
+    assert d["reason_code"] == "feed_not_started"
+    assert "feed status unavailable" in d["reason"]
+
+
+def test_the_live_socket_reads_the_feed_quote_surface(monkeypatch):
+    """The feed can be healthy and the UI frozen if no chain level reads it."""
+    import sys
+
+    import api.ws_live as ws
+    from data_layer.quotes import Quote
+
+    orch_mod = sys.modules["data_layer.orchestrator"]
+
+    monkeypatch.setattr(ws, "_fed_broker_price", lambda *_a, **_k: None, raising=False)
+    monkeypatch.setattr(
+        orch_mod,
+        "get_market_quote",
+        lambda symbol: Quote(symbol, datetime.now(UTC).timestamp(), 1.09, 1.0902, 1.0901, "twelve_data"),
+        raising=True,
+    )
+
+    # No price engine, no broker price, no Redis: level 1.5 is the only source.
+    from core.app_state import app_state
+
+    monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+    monkeypatch.setattr(app_state, "broker", None, raising=False)
+
+    price = ws._get_live_price("EUR/USD")
+    assert price == pytest.approx(1.0901)
+
+
+def test_the_socket_still_says_nothing_rather_than_inventing_a_price(monkeypatch):
+    """Level 1.5 must not become a fabrication path."""
+    import sys
+
+    import api.ws_live as ws
+    from core.app_state import app_state
+
+    orch_mod = sys.modules["data_layer.orchestrator"]
+
+    monkeypatch.setattr(orch_mod, "get_market_quote", lambda symbol: None, raising=True)
+    monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+    monkeypatch.setattr(app_state, "broker", None, raising=False)
+    monkeypatch.setattr(ws, "_fed_broker_price", lambda *_a, **_k: None, raising=False)
+
+    assert ws._get_live_price("EUR/USD") is None
+
+
+# ── the whole chain: a feed tick reaches the surfaces the UI reads ──────────
+
+
+def test_a_tick_in_the_feed_reaches_the_quote_surface_and_the_socket(monkeypatch):
+    """Configured provider → tick in the feed → quote → live socket price.
+
+    Each link existed before and two of them were disconnected: the feed was never
+    started, and the socket's price chain never asked the feed anything. This walks
+    the chain in one test so a future break in any link fails here rather than in
+    an operator's screenshot.
+    """
+    from data_feed import multi_source_feed as msf
+    from data_layer.orchestrator import get_market_quote
+    from api.ws_live import _get_live_price
+    from core.app_state import app_state
+
+    feed = msf.get_multi_source_feed()
+    state = feed._states["EURUSD"]
+    monkeypatch.setattr(state, "current_price", 1.0912, raising=False)
+    monkeypatch.setattr(state, "last_update", datetime.now(UTC), raising=False)
+    monkeypatch.setattr(state, "active_source", "twelve_data", raising=False)
+
+    quote = get_market_quote("EURUSD")
+    assert quote is not None, "the feed holds a fresh price and the quote surface did not see it"
+    assert quote.mid == pytest.approx(1.0912)
+    assert quote.market_live is True
+    assert quote.source == "twelve_data"
+
+    monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+    monkeypatch.setattr(app_state, "broker", None, raising=False)
+    assert _get_live_price("EUR/USD") == pytest.approx(1.0912)

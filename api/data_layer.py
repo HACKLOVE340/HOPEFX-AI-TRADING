@@ -60,6 +60,76 @@ async def data_layer_health(user: TokenPayload = Depends(get_current_user)) -> d
     return orch.health()
 
 
+def _tick_diagnosis(symbol: str) -> dict[str, Any]:
+    """Why this symbol has no tick — a reason, not a shrug.
+
+    "available: false" with "Live feed not started" is the same body for four
+    different situations: no provider configured, a provider configured but not
+    yet polled, a provider answering and the tick being rejected as stale, and a
+    feed that is not running at all. An operator who has just added an API key
+    needs to tell those apart from the response, because three of the four mean
+    "wait or fix the key" and one means "the feed never started".
+    """
+    compact = symbol.replace("/", "").replace("_", "").upper()
+    diagnosis: dict[str, Any] = {
+        "symbol": compact,
+        "reason_code": "feed_not_started",
+        "reason": "the tick feed is not running for this symbol",
+        "sources": [],
+        "last_tick_age_s": None,
+        "hint": None,
+    }
+    try:
+        from data_feed.multi_source_feed import get_feed_status
+
+        status = get_feed_status()
+        entry = (status.get("symbols") or {}).get(compact) or {}
+        sources = entry.get("serviceable_sources") or []
+        diagnosis["sources"] = sources
+        diagnosis["feed_running"] = bool(status.get("running"))
+        if entry.get("last_update"):
+            diagnosis["last_tick_age_s"] = entry.get("age_s")
+            if diagnosis["last_tick_age_s"] is None:
+                try:
+                    stamp = datetime.fromisoformat(str(entry["last_update"]))
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=UTC)
+                    diagnosis["last_tick_age_s"] = round((datetime.now(UTC) - stamp).total_seconds(), 1)
+                except (TypeError, ValueError):
+                    pass
+        if not status.get("running"):
+            diagnosis["reason"] = (
+                "the multi-symbol feed is not running — it starts with the orchestrator "
+                "(POST /api/data-layer/health will show multi_source_feed.running)"
+            )
+        elif not sources:
+            diagnosis["reason_code"] = "no_source_configured"
+            diagnosis["reason"] = (
+                "no provider can price this symbol: set TWELVE_API_KEY or ALPHA_VANTAGE_KEY, "
+                "or give the symbol a ticker in config/multi_source_feed.yaml"
+            )
+            diagnosis["hint"] = "TWELVE_API_KEY / ALPHA_VANTAGE_KEY"
+        elif entry.get("last_update") is None:
+            diagnosis["reason_code"] = "configured_but_silent"
+            diagnosis["reason"] = (
+                f"{', '.join(sources)} can price this symbol but has not returned a tick yet — "
+                "the first poll is in flight, or the provider is rejecting the request"
+            )
+        elif entry.get("fresh") is False:
+            diagnosis["reason_code"] = "stale"
+            diagnosis["reason"] = (
+                f"the last tick is {diagnosis['last_tick_age_s'] or 0:.0f}s old, past the "
+                f"{status.get('max_stale_seconds')}s staleness threshold — the provider "
+                "answered earlier and is not answering now"
+            )
+        else:
+            diagnosis["reason_code"] = "available_but_unreadable"
+            diagnosis["reason"] = "the feed holds a fresh tick that this endpoint could not read"
+    except Exception as exc:  # the diagnosis must never be the failure
+        diagnosis["reason"] = f"feed status unavailable: {type(exc).__name__}"
+    return diagnosis
+
+
 @router.get("/tick")
 async def get_latest_tick(
     symbol: str = Query("XAU_USD"), user: TokenPayload = Depends(get_current_user)
@@ -130,6 +200,7 @@ async def get_latest_tick(
             "available": False,
             "market_live": False,
             "note": note,
+            "diagnosis": _tick_diagnosis(symbol),
             "timestamp": datetime.now(UTC).isoformat(),
             "paper_quote": quote.to_dict() if quote else None,
         }
@@ -338,6 +409,7 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
 
         return {
             "gold_feed": health.get("gold_feed", {}),
+            "multi_source_feed": health.get("multi_source_feed", {}),
             "provider_configuration": provider_configuration()["providers"],
             "news_feeds": health.get("sentiment", {}).get("feed_health", {}),
             "macro_bridge": health.get("macro", {}),
