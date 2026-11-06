@@ -1062,6 +1062,14 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 borderRadius: 10,
                 backdropFilter: 'blur(8px)',
                 WebkitBackdropFilter: 'blur(8px)',
+                // On a touch viewport the transcript is display-only — the
+                // hover title it offers on desktop does not exist there — and
+                // it sits exactly over the artwork's summon band: measured at
+                // 390x844, its hull intercepted every tap on the summon
+                // hotspot, so a phone operator could not open the workspace
+                // from the artwork at all. Display-only means the pointer
+                // passes through; desktop hover keeps working untouched.
+                pointerEvents: width < 768 ? 'none' : undefined,
               }}
             >
               {lastFew.map((line, i) => (
