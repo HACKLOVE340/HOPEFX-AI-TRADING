@@ -1,6 +1,6 @@
 # Multi-symbol model promotion design
 
-**Status:** Proposed for owner review  
+**Status:** Approved by owner, 2026-11-06
 **Date:** 2026-11-06  
 **Scope:** Scheduled retraining, candidate evidence, registry promotion, and model
 serving selection. This design does not enable live trading.
@@ -68,6 +68,30 @@ substitute futures or Yahoo Finance data for spot instruments.
    live broker configuration, live-trading opt-ins, risk gates, and kill
    switches remain unchanged.
 
+## Persistent VPS activation
+
+The retrain runner is ephemeral; a registry mutation on that runner is not a
+production promotion. After the candidate bundle passes local readiness gates,
+the scheduled workflow may transfer it to the persistent VPS through a
+dedicated model-promotion credential boundary and invoke one fixed,
+repository-owned activation command. This is separate from the immutable
+code-deployment workflow and may not fetch or reset the VPS code checkout.
+
+The VPS activation command must verify the bundle's exact symbol set, artifact
+hashes, source provenance, evidence binding, freshness, registry gates, and
+replay identity before changing serving state. It writes immutable staged
+artifacts outside Git, atomically updates the bundle registry only after all
+candidate checks pass, and retains the prior active bundle on any failure.
+Transport must use host identity verification and least-privilege credentials;
+the remote command accepts only a validated bundle identifier and fixed
+staging path, never arbitrary shell text or a caller-selected command.
+
+The scheduled workflow must refuse activation if promotion credentials,
+server-side compatible activation code, genuine trade-evidence, or fresh P&L
+reconciliation are unavailable. It must not synthesize evidence, bypass the
+protected code-deployment process, or mark deployment/trading as enabled.
+Production activation is not run from this repository-editing session.
+
 ## Failure and retry behavior
 
 - Missing data, stale data, a bad source hash, missing metrics or trade evidence,
@@ -115,10 +139,9 @@ substitute futures or Yahoo Finance data for spot instruments.
   unknown or invalid mappings.
 - No live-trading configuration or risk control is changed.
 
-## Owner review needed
+## Approval record
 
-Approve or revise this design before implementation. In particular, confirm
-that the initial promotion bundle should include all eight currently manifested
-daily exports and that promotion is all-or-nothing across that bundle. Real
-trade-evidence and reconciliation inputs remain external prerequisites; their
-absence must block activation rather than be simulated.
+The owner approved the initial eight-symbol bundle, all-or-nothing promotion,
+and addition of a persistent VPS activation path. Real trade-evidence and
+reconciliation inputs remain external prerequisites; their absence must block
+activation rather than be simulated.
