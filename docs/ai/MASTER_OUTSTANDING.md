@@ -444,6 +444,19 @@ every overlay onto it, retires the five pedestal buttons the new print removed
 makes the print's own "SUMMON ANY WORKSPACE" band a real summon control. The
 chamber survives as a caller-selectable composition; the drawn head no longer
 renders in the picture composition at all.
+
+**The order gate had frozen at eight instruments while the terminal grew around
+it.** Found by re-running the full unit suite: one backend test still parsed a
+frontend array that ADR 0043 had deleted, which aborted collection outright —
+and repairing that parser honestly exposed the real defect underneath. The
+shipped gate permitted the old eight; the strip and the order ticket offer the
+twelve the price channel broadcasts; a default deployment therefore refused
+XAG/USD, XPT/USD, NZD/USD and USD/CAD at commit — the recorded ETHUSD failure
+with four more names, pre-existing and invisible because the old test looked
+at the chart picker's list, which happened to equal the gate. ADR 0046 anchors
+the gate to the broadcast set (equality enforced both directions), grows the
+default to twelve, and pins the three configured-but-unbroadcast indices by
+name instead of leaving them hidden in a regex that could not spell them.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

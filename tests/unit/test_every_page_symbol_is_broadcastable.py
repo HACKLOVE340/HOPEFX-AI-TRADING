@@ -16,6 +16,16 @@ ten symbols.
 
 Nothing in the type system or the wiring connected the two lists, so they
 drifted silently. This test is that connection.
+
+**2026-11-06 (ADR 0044/0046) — re-anchored.** The trade strip is no longer a
+literal in Trade.tsx: it derives from the server's catalogue (every six-letter
+ticker, slash-joined), so this file reads that authority instead of parsing a
+frontend const that no longer exists. The feed-config reader also stopped
+using a ``[A-Z]{6,8}`` regex, which had been silently blind to ``USOIL`` (5
+chars) and ``US30`` (4) — three configured symbols the broadcaster does not
+send, hidden from this very test by its own parser. Those exclusions are now
+pinned by name: a new configured-but-unbroadcast symbol fails until someone
+consciously adds it to the list or broadcasts it.
 """
 
 from __future__ import annotations
@@ -24,24 +34,51 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
 REPO = Path(__file__).resolve().parents[2]
 FEED_CONFIG = REPO / "config" / "multi_source_feed.yaml"
-TRADE_PAGE = REPO / "frontend" / "src" / "pages" / "Trade.tsx"
 WATCHLIST_PAGE = REPO / "frontend" / "src" / "pages" / "Watchlist.tsx"
+
+#: Configured feed symbols with no client mapping yet (not six letters, so
+#: the store cannot split them into BASE/QUOTE — the trade strip's rule).
+#: Broadcast one of these, or configure a new unmapped one, and this list must
+#: change with you: that is the point of pinning it.
+KNOWN_UNBROADCAST = {"USOIL", "NAS100", "US30"}
 
 
 def _slash(compact: str) -> str:
-    """XAUUSD -> XAU/USD (6-char pairs only, which is all the feed configures)."""
-    return f"{compact[:3]}/{compact[3:]}" if len(compact) == 6 else compact
+    """XAUUSD -> XAU/USD; US30 and NAS100 stay as they are.
+
+    Six letters, not six characters: slicing NAS100 yields the nonsense pair
+    NAS/100, which is the exact mistake the strip's derivation rule (ADR 0044)
+    exists to prevent. The char-count version of this helper is how NAS100
+    once vanished from the unmapped set and masqueraded as a mappable pair.
+    """
+    if re.fullmatch(r"[A-Za-z]{6}", compact):
+        return f"{compact[:3]}/{compact[3:]}"
+    return compact
 
 
 def _feed_symbols() -> set[str]:
-    """Symbols declared in the multi-source feed config, in slash form."""
-    text = FEED_CONFIG.read_text()
-    return {_slash(m) for m in re.findall(r"^    ([A-Z]{6,8}):", text, re.M)}
+    """Symbols declared in the multi-source feed config, in slash form where
+    they map to a pair and compact where they do not (US30 stays US30)."""
+    cfg = yaml.safe_load(FEED_CONFIG.read_text(encoding="utf-8"))
+    keys = set((cfg.get("multi_source_feed") or {}).get("symbols") or {})
+    assert keys, "parsed no symbols out of the feed config"
+    return {_slash(m) for m in keys}
+
+
+def _strip_symbols() -> set[str]:
+    """The trade strip's universe, derived as the frontend derives it
+    (ADR 0044): every catalogue ticker that is six letters, slash-joined."""
+    from api.trading import _SYMBOL_CATALOGUE
+
+    strip = {f"{s[:3]}/{s[3:]}" for s in _SYMBOL_CATALOGUE if re.fullmatch(r"[A-Za-z]{6}", s)}
+    assert strip, "catalogue has no slash-mappable members — the derivation has gone stale"
+    return strip
 
 
 def _ts_string_list(path: Path, const: str) -> set[str]:
@@ -52,12 +89,29 @@ def _ts_string_list(path: Path, const: str) -> set[str]:
     return set(re.findall(r"'([^']+)'", m.group(1)))
 
 
-def test_broadcaster_covers_every_configured_feed_symbol():
-    """A symbol the feed fetches must be one the browser can receive."""
+def test_broadcaster_covers_every_mapped_feed_symbol():
+    """A symbol the feed fetches and the client can map must be one the browser
+    can receive. Unmapped symbols (no BASE/QUOTE split) are pinned by name in
+    KNOWN_UNBROADCAST rather than hidden by a parser that could not spell them."""
     from api.ws_live import _SYMBOLS
 
-    missing = _feed_symbols() - set(_SYMBOLS)
+    configured = _feed_symbols()
+    mapped = {s for s in configured if "/" in s}
+    unmapped = configured - mapped
 
+    unexpected_unmapped = unmapped - KNOWN_UNBROADCAST
+    assert not unexpected_unmapped, (
+        f"the feed config now configures {sorted(unexpected_unmapped)}, which "
+        "the client cannot map to a pair. Broadcast them or pin them in "
+        "KNOWN_UNBROADCAST with a reason — do not let a parser decide."
+    )
+    retired = KNOWN_UNBROADCAST - unmapped
+    assert not retired, (
+        f"{sorted(retired)} are pinned in KNOWN_UNBROADCAST but the feed no "
+        "longer configures them — strike them from the list."
+    )
+
+    missing = mapped - set(_SYMBOLS)
     assert not missing, (
         "config/multi_source_feed.yaml configures these symbols but the price "
         f"broadcaster will never send them: {sorted(missing)}. They are fetched "
@@ -66,14 +120,16 @@ def test_broadcaster_covers_every_configured_feed_symbol():
 
 
 def test_trade_page_symbols_are_all_broadcastable():
-    """Every symbol Trade.tsx offers must be broadcastable."""
+    """Every symbol the trade strip offers must be broadcastable. The strip
+    derives from the server catalogue (ADR 0044), so the offer set is derived
+    the same way here rather than parsed out of the page."""
     from api.ws_live import _SYMBOLS
 
-    missing = _ts_string_list(TRADE_PAGE, "SYMBOLS") - set(_SYMBOLS)
+    missing = _strip_symbols() - set(_SYMBOLS)
 
     assert not missing, (
-        f"Trade.tsx lets the user select {sorted(missing)}, which the price "
-        "channel never broadcasts — the tile shows 'No feed' for ever."
+        f"the trade strip lets the user select {sorted(missing)}, which the "
+        "price channel never broadcasts — the tile shows 'No feed' for ever."
     )
 
 
