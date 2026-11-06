@@ -14,6 +14,27 @@ import pytest
 from brain.hopefx_brain import BrainDecision, HOPEFXBrain, Regime, get_brain
 
 
+def test_brain_resolves_distinct_predictors_for_each_symbol(monkeypatch):
+    import ml.advanced_predictor as advanced_predictor
+
+    calls = []
+
+    def get_for_symbol(symbol=None):
+        calls.append(symbol)
+        return object()
+
+    monkeypatch.setattr(advanced_predictor, "get_predictor", get_for_symbol)
+    brain = HOPEFXBrain()
+
+    eurusd = brain._get_predictor("EURUSD")
+    gbpusd = brain._get_predictor("GBPUSD")
+    eurusd_again = brain._get_predictor("EURUSD")
+
+    assert calls == ["EURUSD", "GBPUSD"]
+    assert eurusd is eurusd_again
+    assert gbpusd is not eurusd
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
@@ -630,6 +651,19 @@ class TestBoostsNeedSkill:
         monkeypatch.setattr(cs, "component_weight", lambda name, component=None: _unskilled(name))
         d = _skilled_long_brain().process_bar(_make_ohlcv(120), symbol="XAUUSD")
         assert d.ml_probability == pytest.approx(0.9), d.to_dict()
+
+    def test_xau_hybrid_model_is_not_blended_into_other_symbols(self, monkeypatch):
+        import ml.advanced_predictor as ap
+        import ml.component_skill as cs
+
+        hybrid = MagicMock()
+        hybrid.predict_proba.return_value = 0.1
+        monkeypatch.setattr(ap, "get_hybrid_predictor", lambda: hybrid)
+        monkeypatch.setattr(cs, "component_weight", lambda name, component=None: _skilled(name))
+
+        _skilled_long_brain().process_bar(_make_ohlcv(120), symbol="EURUSD")
+
+        hybrid.predict_proba.assert_not_called()
 
 
 class TestEdgeIndicators:

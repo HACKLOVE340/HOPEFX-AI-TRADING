@@ -15,11 +15,18 @@
 Implemented so far: approved-source and digest validation, isolated six-year /
 two-year-OOS candidates for the eight approved symbols, candidate artifact
 integrity checks, bundle completeness gating, and workflow artifact upload.
-This stops at candidate readiness. Symbol-aware atomic registry promotion,
-candidate-bound trade evidence and fresh P&L reconciliation, persistent VPS
-storage/activation, authenticated artifact provenance at activation, deploy
-locking, and serving reload verification are not implemented. Do not treat the
-remaining unchecked tasks as completed or infer successful promotion.
+The registry now supports per-symbol lookup and all-candidate preflight before
+atomic bundle activation, with candidate-bound trade-evidence references. The
+live inference loops, inference engine, legacy advanced predictor, and
+`HOPEFXBrain` resolve mapped artifacts per symbol; missing mappings refuse
+instead of falling back to XAUUSD. Thirteen focused registry tests passed in an
+isolated standard-library run, and modified Python files compile. The normal
+pytest and lint commands remain unverified in this environment because pytest
+and ruff are unavailable. Retraining still produces candidates only: genuine
+realized-trade evidence, fresh P&L reconciliation, persistent VPS storage,
+authenticated artifact provenance, deployment-shared locking, and serving
+reload verification remain prerequisites. Do not infer successful production
+promotion or live-trading activation.
 
 ## Global Constraints
 
@@ -157,7 +164,7 @@ Expected: PASS.
 - Registry schema adds `active_models: dict[str, str]`; the existing `active_version` remains the XAUUSD compatibility entry when XAUUSD is in the bundle.
 - Existing `promote(name)` and `active_version()` retain their public behavior.
 
-- [ ] **Step 1: Write failing tests for symbol lookup and unknown symbol refusal**
+- [x] **Step 1: Write failing tests for symbol lookup and unknown symbol refusal**
 
 ```python
 def test_active_version_for_symbol_returns_only_that_symbols_active_entry(registry_with_active_bundle):
@@ -166,17 +173,17 @@ def test_active_version_for_symbol_returns_only_that_symbols_active_entry(regist
     assert registry_with_active_bundle.active_version_for_symbol("GBPUSD") is None
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `pytest tests/unit/test_model_registry_symbol_bundle.py::test_active_version_for_symbol_returns_only_that_symbols_active_entry -q`
 
 Expected: FAIL because the symbol-specific registry API does not exist.
 
-- [ ] **Step 3: Implement read-only symbol lookup and legacy migration view**
+- [x] **Step 3: Implement read-only symbol lookup and legacy migration view**
 
 Read `active_models` when present. For a legacy manifest without it, expose the existing active entry only for its declared symbol(s); do not infer missing symbol coverage. Require explicit active state and symbol agreement.
 
-- [ ] **Step 4: Write failing atomicity tests for candidate and activation failures**
+- [x] **Step 4: Write failing atomicity tests for candidate and activation failures**
 
 ```python
 def test_one_failed_candidate_leaves_entire_active_bundle_unchanged(registry_with_active_bundle):
@@ -196,13 +203,13 @@ def test_bundle_refuses_incomplete_symbol_set_without_mutation(registry_with_act
     assert registry_with_active_bundle._load() == before
 ```
 
-- [ ] **Step 5: Run tests to confirm they fail for the expected missing behavior**
+- [x] **Step 5: Run tests to confirm they fail for the expected missing behavior**
 
 Run: `pytest tests/unit/test_model_registry_symbol_bundle.py -q`
 
 Expected: FAIL because `promote_bundle` is absent.
 
-- [ ] **Step 6: Implement preflight-all-then-single-manifest-commit bundle promotion**
+- [x] **Step 6: Implement preflight-all-then-single-manifest-commit bundle promotion**
 
 Refactor the existing promotion gate evaluation into a side-effect-free per-entry preflight shared by `promote()` and `promote_bundle()`. Preflight every candidate's recency, symbol/timeframe/horizon, statistical and skill checks, P&L reconciliation, artifact digest, and candidate-bound trade evidence before changing any states. Require exact symbol-set equality and one candidate per canonical symbol. Only after every preflight passes, update all entry states plus `active_models` and legacy `active_version` in a single atomic manifest save. Make a serving-pointer update failure observable and restore the old manifest/pointer before returning failure. Do not mark candidates promoted when activation failed.
 
@@ -229,7 +236,7 @@ Expected: PASS, including unchanged historical single-model promotion tests.
 - `active_model_eligibility(symbol, ...)` retrieves `registry.active_version_for_symbol(symbol)` when the registry supports symbol maps and applies the same digest, leakage, timeframe, horizon, and recency checks to that exact entry.
 - Existing single-model manifests remain supported only for symbols explicitly listed in the active entry.
 
-- [ ] **Step 1: Write failing eligibility tests for per-symbol model identity**
+- [x] **Step 1: Write failing eligibility tests for per-symbol model identity**
 
 ```python
 def test_eligibility_uses_model_mapped_to_requested_symbol(registry_with_active_bundle):
@@ -244,17 +251,17 @@ def test_eligibility_refuses_symbol_absent_from_active_bundle(registry_with_acti
     assert result.code == "NO_ACTIVE_MODEL"
 ```
 
-- [ ] **Step 2: Run the tests and confirm they fail against global active lookup**
+- [x] **Step 2: Run the tests and confirm they fail against global active lookup**
 
 Run: `pytest tests/unit/test_model_eligibility_symbol_routing.py -q`
 
 Expected: FAIL because eligibility uses only `registry.active_version()`.
 
-- [ ] **Step 3: Implement symbol-scoped eligibility**
+- [x] **Step 3: Implement symbol-scoped eligibility**
 
 Use the exact requested symbol's registry entry and call integrity verification for that version. Do not fall back to another symbol's candidate or the legacy XAUUSD pointer when lookup is missing.
 
-- [ ] **Step 4: Update inference consumers to load the eligible entry's artifact**
+- [x] **Step 4: Update inference consumers to load the eligible entry's artifact**
 
 At each mapped call site, pass the requested symbol through to registry lookup and ensure the loaded model path/name matches the eligible entry. Preserve explicit refusal on mismatch; do not silently load a global current model for a different symbol.
 
