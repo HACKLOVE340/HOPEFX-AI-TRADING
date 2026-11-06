@@ -100,7 +100,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any, SupportsInt, cast
+from typing import Any, Sequence, SupportsInt, cast
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +214,22 @@ def _positive_whole_number(raw: object) -> int | None:
     except (TypeError, ValueError, OverflowError):
         return None
     return parsed if parsed > 0 else None
+
+
+def _canonical_symbol(value: object) -> str:
+    """Normalize documented symbol punctuation without accepting Unicode lookalikes."""
+    return "".join(char for char in str(value or "").upper() if char.isascii() and char.isalnum())
+
+
+def _entry_symbols(entry: dict[str, Any]) -> set[str]:
+    """Return canonical instrument identities explicitly declared by an entry."""
+    values: list[object] = []
+    if entry.get("symbol"):
+        values.append(entry["symbol"])
+    symbols = entry.get("symbols")
+    if isinstance(symbols, (list, tuple, set)):
+        values.extend(symbols)
+    return {canonical for value in values if (canonical := _canonical_symbol(value))}
 
 
 # ── SHA-256 helper ────────────────────────────────────────────────────────────
@@ -1083,6 +1099,54 @@ class ModelRegistry:
     def active_path(self) -> Path | None:
         """Return the resolved active artifact path, independent of process cwd."""
         entry = self.active_version()
+        if not entry:
+            return None
+        return self._resolve_artifact(entry)
+
+    def active_version_for_symbol(self, symbol: str) -> dict[str, Any] | None:
+        """Return the active model explicitly mapped to *symbol*, or refuse.
+
+        New manifests use ``active_models`` with canonical symbol keys. Legacy
+        manifests remain readable, but their single active entry is eligible
+        only for symbols that entry explicitly declares.
+        """
+        requested = _canonical_symbol(symbol)
+        if not requested:
+            return None
+
+        manifest = self._load()
+        versions = manifest.get("versions")
+        if not isinstance(versions, dict):
+            return None
+
+        active_models = manifest.get("active_models")
+        if active_models is None:
+            name = manifest.get("active_version")
+            entry = versions.get(name) if isinstance(name, str) else None
+            if not isinstance(entry, dict) or not is_active_state(entry.get("state")):
+                return None
+            return entry if requested in _entry_symbols(entry) else None
+
+        if not isinstance(active_models, dict):
+            return None
+        matches = [
+            name
+            for key, name in active_models.items()
+            if isinstance(key, str) and _canonical_symbol(key) == requested
+        ]
+        if len(matches) != 1 or not isinstance(matches[0], str):
+            return None
+
+        entry = versions.get(matches[0])
+        if not isinstance(entry, dict) or not is_active_state(entry.get("state")):
+            return None
+        if requested not in _entry_symbols(entry):
+            return None
+        return entry
+
+    def active_path_for_symbol(self, symbol: str) -> Path | None:
+        """Return the artifact path mapped to *symbol* without cross-symbol fallback."""
+        entry = self.active_version_for_symbol(symbol)
         if not entry:
             return None
         return self._resolve_artifact(entry)
