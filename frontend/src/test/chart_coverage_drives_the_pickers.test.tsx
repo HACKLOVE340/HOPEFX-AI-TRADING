@@ -261,7 +261,7 @@ afterEach(cleanup);
 describe('the trading terminal picker', () => {
   it('lists every tradable symbol, not six of eight', async () => {
     renderTerminal();
-    const select = (await screen.findByRole('combobox')) as HTMLSelectElement;
+    const select = (await screen.findByRole('combobox', { name: 'Chart symbol' })) as HTMLSelectElement;
     const options = within(select).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
     expect(options).toEqual(expect.arrayContaining(['AUD/USD', 'USD/CHF']));
     expect(options).toHaveLength(8);
@@ -341,7 +341,7 @@ describe('the trading terminal picker', () => {
   it('still renders the pickers when the coverage endpoint is unreachable', async () => {
     historyCoverageMock.mockRejectedValue(new Error('404'));
     renderTerminal();
-    const select = (await screen.findByRole('combobox')) as HTMLSelectElement;
+    const select = (await screen.findByRole('combobox', { name: 'Chart symbol' })) as HTMLSelectElement;
     expect(within(select).getAllByRole('option')).toHaveLength(8);
     expect(await screen.findByRole('button', { name: '1M' })).toBeTruthy();
   });

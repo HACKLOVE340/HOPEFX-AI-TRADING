@@ -106,7 +106,7 @@ export function CommandCenter({
         padding: 'clamp(10px, 1.6vw, 26px)',
         isolation: 'isolate',
         overflow: 'hidden',
-        borderRadius: 'var(--radius-24, 24px)',
+        borderRadius: 'var(--r-xl)',
         background:
           'radial-gradient(120% 90% at 50% 38%, var(--plane-chamber-edge) 0%, var(--plane-chamber-mid) 58%, var(--plane-chamber) 100%)',
         color: 'var(--plane-ink)',
@@ -197,7 +197,7 @@ function Panel({
         gap: 6,
         minHeight: 0,
         padding: '10px 12px',
-        borderRadius: 'var(--radius-14, 14px)',
+        borderRadius: 'var(--r-lg)',
         border: `1px solid ${dim ? 'rgba(255,138,128,0.28)' : 'rgba(150,190,255,0.18)'}`,
         background: 'linear-gradient(160deg, rgba(19,27,46,0.86), rgba(9,13,24,0.9))',
         boxShadow: '0 18px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05)',

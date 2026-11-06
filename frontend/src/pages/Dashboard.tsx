@@ -20,7 +20,7 @@ import { tokenColor } from '../lib/tokenColor';
 import { Link, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { AlertTriangle, ArrowRight, BarChart3, BookOpen, Brain, Briefcase, Calculator, Calendar, CheckCircle2, ChevronRight, DollarSign, Eye, Globe, Inbox, LineChart, Link2, Radar, Radiation, Radio, Repeat, Rewind, Shield, TrendingUp, Trophy, Zap } from 'lucide-react';
-import { createChart, AreaSeries, type IChartApi, type ISeriesApi, ColorType } from 'lightweight-charts';
+import { createChart, AreaSeries, type IChartApi, type ISeriesApi, type UTCTimestamp, ColorType } from 'lightweight-charts';
 import { EmptyState, CrossLinkBar, Spinner } from '../components';
 import { RiskHeadroomPanel } from '../components/system/RiskHeadroomPanel';
 import { PanelSkeleton } from '../components/ui/Skeleton';
@@ -209,26 +209,27 @@ export const PriceTicker: React.FC = () => (
 // ─── Equity chart (lightweight-charts) ───────────────────────────────────────
 
 // lightweight-charts v5 requires { time: UTCTimestamp | string, value: number }
-interface ChartPoint { time: string; value: number }
+interface ChartPoint { time: UTCTimestamp; value: number }
 
-function toChartPoints(curve: EquityPoint[]): ChartPoint[] {
-  return curve
-    .filter((pt) => pt.timestamp && isFinite(pt.equity))
-    .map((pt) => ({
-      // lightweight-charts accepts ISO date strings (YYYY-MM-DD) or unix seconds
-      time:  pt.timestamp.slice(0, 10),
-      value: pt.equity,
-    }))
-    // Deduplicate by time key (keep last) — duplicate timestamps crash the chart
-    .reduce<ChartPoint[]>((acc, pt) => {
-      const prev = acc[acc.length - 1];
-      if (prev && prev.time === pt.time) {
-        acc[acc.length - 1] = pt;
-      } else {
-        acc.push(pt);
-      }
-      return acc;
-    }, []);
+// One point per SAMPLE, not per calendar day: the equity curve API answers many
+// samples a second apart (2026-10-14: two samples one second apart collapsed
+// onto one date key and the panel drew nothing). Zone-less timestamps are UTC —
+// the loader indexes UTC CSVs, so a naive Date.parse would shift them by the
+// reader's own offset. Axis resolution is one second: the last sample inside a
+// second wins. Samples that cannot be placed on a time axis are dropped rather
+// than invented. (Contract: src/test/equity_curve_points.test.tsx.)
+export function toChartPoints(curve: EquityPoint[] | null | undefined): ChartPoint[] {
+  const lastValuePerSecond = new Map<number, number>();
+  for (const pt of curve ?? []) {
+    if (!pt?.timestamp || !Number.isFinite(pt.equity)) continue;
+    const zoned = /[Zz]$|[+-]\d{2}:?\d{2}$/.test(pt.timestamp) ? pt.timestamp : pt.timestamp + 'Z';
+    const ms = Date.parse(zoned);
+    if (!Number.isFinite(ms)) continue;
+    lastValuePerSecond.set(Math.floor(ms / 1000), pt.equity);
+  }
+  return [...lastValuePerSecond.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([time, value]) => ({ time: time as UTCTimestamp, value }));
 }
 
 export const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {

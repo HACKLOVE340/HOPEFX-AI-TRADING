@@ -732,7 +732,6 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
     cancelSpeak,
     spokenText,
     speechProgress,
-    microphoneStatus,
   };
 }
 

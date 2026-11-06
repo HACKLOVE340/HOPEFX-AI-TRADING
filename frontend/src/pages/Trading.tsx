@@ -159,8 +159,11 @@ function TopBar({
 
       <div className="w-px h-4 bg-[var(--border)]" />
 
-      {/* Symbol selector */}
+      {/* Symbol selector. Labelled because the positions blotter's filter
+          selects are also comboboxes on this page — a role query must be able
+          to name this one (chart_coverage_drives_the_pickers). */}
       <select
+        aria-label="Chart symbol"
         value={symbol}
         onChange={(e) => setSymbol(e.target.value)}
         className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer"
