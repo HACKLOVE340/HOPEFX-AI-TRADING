@@ -21,6 +21,19 @@
   border-radius: 14px;
   background: var(--bg);
   isolation: isolate;
+  /* the parallax layer (ADR 0049) — the whole frame moves as one so no
+     hotspot ever drifts off its panel */
+  will-change: transform;
+}
+
+/* the life layer (ADR 0049): evidence-driven light over the artwork. Sits
+   between the picture and the SVG traces by DOM order; never interactive. */
+.ppic-life {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .ppic-img {
@@ -239,6 +252,25 @@
   background: transparent;
   cursor: pointer;
 }
+
+/* The print's invitation breathes while there is something to summon into.
+   A still band under reduced motion, or when nothing can be summoned — an
+   invitation that pulses and then does nothing is a taunt, not a beacon. */
+.ppic-summon::after {
+  content: '';
+  position: absolute;
+  inset: 10% 3%;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--scene-glow) 40%, transparent);
+  opacity: 0.25;
+  pointer-events: none;
+  animation: ppic-beacon 3.4s ease-in-out infinite;
+}
+
+@keyframes ppic-beacon {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.85; }
+}
 .ppic-summon:hover,
 .ppic-summon:focus-visible {
   outline: 1px solid var(--scene-glow);
@@ -308,5 +340,15 @@
   .ppic *,
   .ppic-core {
     animation: none !important;
+  }
+
+  /* the life layer is motion by definition — the hook never starts it under
+     reduced motion, and this is the belt to its braces */
+  .ppic-life {
+    display: none;
+  }
+
+  .ppic-summon::after {
+    animation: none;
   }
 }

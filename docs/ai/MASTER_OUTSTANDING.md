@@ -496,6 +496,21 @@ under a test asserting exactly that, "six chars — documented limit". The slash
 rule now lives once, in `toSlashSymbol`: six letters split, everything else
 passes through. Venue-side tradability of CFD indices at a live broker remains
 a venue question, recorded in the decision.
+
+**The presence picture came to life — by contract, not by decoration.** The
+owner put the live screenshot beside the intent and named the gap: truth
+without behaviour. ADR 0049 specifies the life before drawing it — five rules,
+the first of which is the whole design: the presence is alive exactly as much
+as the evidence is alive. Five evidence channels (presence, model route,
+agents, risk, market) now flow as light filaments from panel to core, derived
+from the same inputs the presence state derives from; a channel that changes
+sends a visible pulse and the core flares; the figure breathes with the
+derived intensity; the speech core runs only on a measured speaking flag; a
+dead system empties the canvas instead of animating an outage; reduced motion
+is absolute and the parallax moves the whole frame so no control drifts. The
+one decorative number in the engine — the speech envelope — is written down,
+bounded, and gated, because the line between presentation and fabrication
+should be a documented line, not a vibe.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

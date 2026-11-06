@@ -1,0 +1,420 @@
+/**
+ * hub/presenceLife.ts — the animation engine that makes the presence picture
+ * behave like a live interface instead of a poster (ADR 0049).
+ *
+ * ## The one rule
+ *
+ * The presence is alive exactly as much as the evidence is alive. Every
+ * moving thing this engine draws is driven by a measured input:
+ *
+ *  - Each panel has an evidence channel (`PresenceChannels`, derived in
+ *    `presence.ts` from the same inputs the presence state derives from).
+ *    A light filament flows from panel to core only while that channel is
+ *    flowing; a still channel draws still; a dead channel draws nothing.
+ *  - When a channel's level CHANGES, a pulse travels the filament into the
+ *    core and the core flares — the interface visibly *receives* the news.
+ *    A recovery arrives bright; a loss arrives in the warn tone. Either way
+ *    the picture reacts because the system changed, not on a timer.
+ *  - The figure breathes (aura, core, motes) with the presence intensity the
+ *    derivation computed — never with a mood the canvas invented.
+ *  - While speech synthesis is actually producing sound (`speaking === true`,
+ *    measured in useVoice) the core tracks an organic envelope. The envelope
+ *    itself is presentation, not measurement — no fake waveform is claimed —
+ *    and it stops the instant speaking stops.
+ *  - Degraded or alerting washes the frame edge in the tone the derivation
+ *    chose. Offline empties the canvas entirely: a dead system is drawn as a
+ *    still picture, because a poster that keeps moving is lying.
+ *
+ * ## Mechanics
+ *
+ *  - Picture space is the artwork's own 1536 x 864; the hook scales the
+ *    context, so every coordinate here is a coordinate on the print.
+ *  - Colours come from the theme's CSS variables (resolved by the hook), so
+ *    no literal colour lives in this file and the scene follows the theme.
+ *  - One fixed pool of motes, no per-frame allocations beyond the pulse list,
+ *    a clamped dt, and the hook stops the loop entirely under
+ *    `prefers-reduced-motion` and when the tab is hidden.
+ */
+
+/** Panel anchors in picture pixels — the centres of the measured hotspots. */
+const PANEL_ANCHORS: Record<string, [number, number]> = {
+  presence: [389, 238],
+  modelRoute: [1134, 200],
+  agents: [390, 440],
+  risk: [1167, 456],
+  market: [768, 620],
+};
+
+/** The figure's chest core and halo, measured on the print. */
+const CORE: [number, number] = [768, 352];
+const HALO: [number, number] = [768, 80];
+
+/** Picture space — the artwork's own pixel size, as one unit: this is the
+ *  print's coordinate system, not a viewport breakpoint, and it is declared
+ *  so the §27 guard can tell those apart. */
+export const PICTURE_SPACE = { w: 1536, h: 864 } as const;
+
+const MOTE_POOL = 96;
+const BREATH_PERIOD = 5.2;
+const PULSE_TRAVEL = 0.9; // seconds, anchor to core
+
+export interface PresenceLifePalette {
+  glow: string;
+  glowBright: string;
+  ok: string;
+  info: string;
+  warn: string;
+  bad: string;
+  faint: string;
+}
+
+export type PresenceLifeTone = 'ok' | 'info' | 'warn' | 'bad' | 'dead';
+
+export interface PresenceLifeScene {
+  state: string;
+  tone: PresenceLifeTone;
+  intensity: number;
+  speaking: boolean;
+  channels: Record<string, number>;
+}
+
+/** Tone → palette key, so a tone change re-colours the light, not the data. */
+const TONE_KEY: Record<PresenceLifeTone, keyof PresenceLifePalette> = {
+  ok: 'ok',
+  info: 'info',
+  warn: 'warn',
+  bad: 'bad',
+  dead: 'faint',
+};
+
+interface Mote {
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
+  size: number;
+  seed: number;
+}
+
+interface Pulse {
+  channel: string;
+  t: number;
+  color: string;
+}
+
+/** Resolve the palette from computed CSS variables; empty entries are skipped
+ *  by the renderer, so an unreadable theme degrades to less light, never to a
+ *  wrong colour. */
+export function resolvePalette(style: CSSStyleDeclaration): PresenceLifePalette {
+  const read = (name: string): string => style.getPropertyValue(name).trim();
+  return {
+    glow: read('--scene-glow'),
+    glowBright: read('--scene-glow-bright'),
+    ok: read('--ok'),
+    info: read('--info'),
+    warn: read('--warn'),
+    bad: read('--failed'),
+    faint: read('--text-faint'),
+  };
+}
+
+/** Organic speech envelope — sums of incommensurate sines, bounded 0.05..1.
+ *  This is the one decorative number in the engine, and it only ever runs
+ *  while `speaking` is a measured true. */
+export function speechEnvelope(t: number): number {
+  const e =
+    0.5 +
+    0.28 * Math.sin(2 * Math.PI * 2.1 * t) +
+    0.14 * Math.sin(2 * Math.PI * 3.7 * t + 1.3) +
+    0.08 * Math.sin(2 * Math.PI * 6.3 * t + 0.4);
+  return Math.min(1, Math.max(0.05, e));
+}
+
+/** Quadratic anchor→core midpoint control, bowed outward from the centre. */
+function controlPoint(anchor: [number, number]): [number, number] {
+  const mx = (anchor[0] + CORE[0]) / 2;
+  const my = (anchor[1] + CORE[1]) / 2;
+  // Bow away from the picture centre so filaments frame the figure.
+  const bow = 46;
+  const dx = mx - PICTURE_SPACE.w / 2;
+  const dy = my - PICTURE_SPACE.h / 2;
+  const len = Math.hypot(dx, dy) || 1;
+  return [mx + (dx / len) * bow, my + (dy / len) * bow];
+}
+
+function bezierAt(ax: number, ay: number, cx: number, cy: number, t: number): [number, number] {
+  const u = 1 - t;
+  return [
+    u * u * ax + 2 * u * t * cx + t * t * CORE[0],
+    u * u * ay + 2 * u * t * cy + t * t * CORE[1],
+  ];
+}
+
+export interface PresenceLifeCtx {
+  clearRect(x: number, y: number, w: number, h: number): void;
+  save(): void;
+  restore(): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  arc(x: number, y: number, r: number, a0: number, a1: number): void;
+  ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number): void;
+  fill(): void;
+  stroke(): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  setLineDash(d: number[]): void;
+  lineDashOffset: number;
+  createRadialGradient(
+    x0: number,
+    y0: number,
+    r0: number,
+    x1: number,
+    y1: number,
+    r1: number,
+  ): { addColorStop(o: number, c: string): void };
+  globalAlpha: number;
+  strokeStyle: string | CanvasGradient;
+  fillStyle: string | CanvasGradient;
+  lineWidth: number;
+}
+
+export class PresenceLife {
+  private scene: PresenceLifeScene = {
+    state: 'idle',
+    tone: 'ok',
+    intensity: 0.2,
+    speaking: false,
+    channels: {},
+  };
+  private palette: PresenceLifePalette = {
+    glow: '', glowBright: '', ok: '', info: '', warn: '', bad: '', faint: '',
+  };
+  private motes: Mote[] = Array.from({ length: MOTE_POOL }, () => ({
+    alive: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, size: 1, seed: 0,
+  }));
+  private pulses: Pulse[] = [];
+  private previous: Record<string, number> = {};
+  private time = 0;
+  private spawnCarry = 0;
+  private flare = 0;
+  /** Frames the renderer actually drew — visible to tests and the hook. */
+  framesDrawn = 0;
+
+  setPalette(palette: PresenceLifePalette): void {
+    this.palette = palette;
+  }
+
+  setScene(scene: PresenceLifeScene): void {
+    this.scene = scene;
+    // A channel that changed level sends a pulse to the core: bright on a
+    // recovery, tone-coloured on a loss. The first scene is arrival, not
+    // change — no pulse for it.
+    for (const [channel, level] of Object.entries(scene.channels)) {
+      const before = this.previous[channel];
+      if (before !== undefined && before !== level && this.pulses.length < 12) {
+        this.pulses.push({
+          channel,
+          t: 0,
+          color: level > before ? this.palette.glowBright : this.palette[TONE_KEY[scene.tone]],
+        });
+      }
+      this.previous[channel] = level;
+    }
+  }
+
+  /** Seconds of simulated time; call once per frame with the clamped dt. */
+  tick(dt: number): void {
+    this.time += dt;
+    this.flare = Math.max(0, this.flare - dt * 1.4);
+    if (this.scene.speaking) {
+      // Speech keeps the core eager: a flare floor the envelope can lift.
+      this.flare = Math.max(this.flare, 0.15 * speechEnvelope(this.time));
+    }
+
+    // Spawn motes along the base ring. Rate follows intensity — an idle
+    // system breathes thinly, a working one sheds light.
+    const rate = this.scene.state === 'offline' ? 0 : 3 + 30 * this.scene.intensity;
+    this.spawnCarry += rate * dt;
+    while (this.spawnCarry >= 1) {
+      this.spawnCarry -= 1;
+      const mote = this.motes.find((m) => !m.alive);
+      if (!mote) break;
+      const a = Math.random() * Math.PI;
+      mote.alive = true;
+      mote.x = 770 + Math.cos(a) * 640 * (0.35 + 0.65 * Math.random());
+      mote.y = 700 + (Math.random() - 0.5) * 24;
+      mote.vy = -(20 + 55 * this.scene.intensity) * (this.scene.speaking ? 1.4 : 1);
+      mote.vx = 0;
+      mote.age = 0;
+      mote.life = 3 + Math.random() * 3;
+      mote.size = 0.8 + Math.random() * 1.1;
+      mote.seed = Math.random() * Math.PI * 2;
+    }
+
+    for (const mote of this.motes) {
+      if (!mote.alive) continue;
+      mote.age += dt;
+      if (mote.age >= mote.life || mote.y < 120) {
+        mote.alive = false;
+        continue;
+      }
+      mote.y += mote.vy * dt;
+      mote.x += Math.sin(this.time * 1.3 + mote.seed) * 6 * dt + mote.vx * dt;
+    }
+
+    for (const pulse of this.pulses) pulse.t += dt / PULSE_TRAVEL;
+    const arrived = this.pulses.filter((p) => p.t >= 1);
+    if (arrived.length > 0) {
+      this.flare = Math.min(1, this.flare + 0.45 * arrived.length);
+      this.pulses = this.pulses.filter((p) => p.t < 1);
+    }
+  }
+
+  /** Draw the current frame. A dead presence clears and draws nothing. */
+  render(ctx: PresenceLifeCtx): void {
+    ctx.clearRect(0, 0, PICTURE_SPACE.w, PICTURE_SPACE.h);
+    this.framesDrawn += 1;
+    const { state, tone, intensity, channels } = this.scene;
+    if (state === 'offline' || tone === 'dead') return;
+
+    const breath = 0.5 - 0.5 * Math.cos((2 * Math.PI * this.time) / BREATH_PERIOD);
+    const envelope = this.scene.speaking ? speechEnvelope(this.time) : 0;
+    const toneColor = this.palette[TONE_KEY[tone]];
+
+    // 1. Aura — the figure's breathing field.
+    if (toneColor) {
+      const r = 300 * (1 + 0.05 * breath) * (1 + 0.10 * envelope);
+      const g = ctx.createRadialGradient(CORE[0], CORE[1], 20, CORE[0], CORE[1], r);
+      g.addColorStop(0, toneColor);
+      g.addColorStop(1, 'transparent');
+      ctx.globalAlpha = 0.10 + 0.12 * intensity * (0.6 + 0.4 * breath) + 0.16 * envelope;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(CORE[0], CORE[1], r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Filaments — panel to core, flowing only while evidence flows.
+    for (const [channel, level] of Object.entries(channels)) {
+      const anchor = PANEL_ANCHORS[channel];
+      if (!anchor || level <= 0) continue;
+      const color = this.palette.glow;
+      if (!color) continue;
+      const [cx, cy] = controlPoint(anchor);
+      ctx.globalAlpha = level >= 1 ? 0.16 + 0.10 * breath : 0.07;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash(level >= 1 ? DASH_FLOW : DASH_STILL);
+      if (level >= 1) ctx.lineDashOffset = -this.time * 26;
+      ctx.beginPath();
+      ctx.moveTo(anchor[0], anchor[1]);
+      ctx.quadraticCurveTo(cx, cy, CORE[0], CORE[1]);
+      ctx.stroke();
+      ctx.setLineDash(EMPTY_DASH);
+    }
+
+    // 3. Pulses — news travelling the filament.
+    for (const pulse of this.pulses) {
+      const anchor = PANEL_ANCHORS[pulse.channel];
+      if (!anchor || !pulse.color) continue;
+      const [cx, cy] = controlPoint(anchor);
+      for (let k = 0; k < 3; k += 1) {
+        const tt = Math.max(0, pulse.t - k * 0.03);
+        const [x, y] = bezierAt(anchor[0], anchor[1], cx, cy, tt);
+        ctx.globalAlpha = (1 - k / 3) * 0.8;
+        ctx.fillStyle = pulse.color;
+        ctx.beginPath();
+        ctx.arc(x, y, 3.2 - k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 4. Core — the chest light the whole scene hangs from.
+    if (this.palette.glowBright) {
+      const r = 26 + 10 * intensity + 8 * envelope + 20 * this.flare;
+      const g = ctx.createRadialGradient(CORE[0], CORE[1], 2, CORE[0], CORE[1], r);
+      g.addColorStop(0, this.palette.glowBright);
+      g.addColorStop(1, 'transparent');
+      ctx.globalAlpha = 0.35 + 0.25 * breath + 0.45 * this.flare + 0.2 * envelope;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(CORE[0], CORE[1], r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. Motes — the system shedding light as it works.
+    if (this.palette.glow) {
+      ctx.fillStyle = this.palette.glow;
+      for (const mote of this.motes) {
+        if (!mote.alive) continue;
+        const phase = mote.age / mote.life;
+        ctx.globalAlpha = 0.30 * intensity * Math.sin(Math.PI * phase) + 0.03;
+        ctx.beginPath();
+        ctx.arc(mote.x, mote.y, mote.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 6. Thinking sparks — small orbiters around the halo while it works a
+    //    thought (or listens). Visible thought, still evidence-driven: the
+    //    derivation put the presence in this state.
+    if (state === 'thinking' || state === 'listening') {
+      const color = this.palette.glowBright;
+      if (color) {
+        ctx.fillStyle = color;
+        for (let k = 0; k < 3; k += 1) {
+          const a = this.time * 1.1 + (k * 2 * Math.PI) / 3;
+          const x = HALO[0] + Math.cos(a) * 100;
+          const y = HALO[1] + Math.sin(a) * 58;
+          ctx.globalAlpha = 0.4 + 0.25 * Math.sin(a * 2);
+          ctx.beginPath();
+          ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 7. Tone wash — the frame edge says the tone out loud.
+    if (tone === 'bad' || state === 'alerting') {
+      const color = this.palette.bad;
+      if (color) this.wash(ctx, color, 0.10 * (0.6 + 0.4 * Math.sin((2 * Math.PI * this.time) / 2.4)));
+    } else if (tone === 'warn' || state === 'degraded') {
+      const color = this.palette.warn;
+      if (color) this.wash(ctx, color, 0.05);
+    }
+
+    ctx.globalAlpha = 1;
+  }
+
+  private wash(ctx: PresenceLifeCtx, color: string, alpha: number): void {
+    const g = ctx.createRadialGradient(
+      PICTURE_SPACE.w / 2, PICTURE_SPACE.h / 2, PICTURE_SPACE.h * 0.35,
+      PICTURE_SPACE.w / 2, PICTURE_SPACE.h / 2, PICTURE_SPACE.w * 0.62,
+    );
+    g.addColorStop(0, 'transparent');
+    g.addColorStop(1, color);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, PICTURE_SPACE.w, PICTURE_SPACE.h);
+  }
+
+  get activeMotes(): number {
+    return this.motes.reduce((n, m) => n + (m.alive ? 1 : 0), 0);
+  }
+
+  get pendingPulses(): number {
+    return this.pulses.length;
+  }
+
+  get coreFlare(): number {
+    return this.flare;
+  }
+}
+
+const EMPTY_DASH: number[] = [];
+const DASH_FLOW = [5, 9];
+const DASH_STILL = [1.5, 7];

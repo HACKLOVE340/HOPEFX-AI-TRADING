@@ -28,7 +28,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { PresenceStage } from '../../hub/PresenceStage';
 import type { PlaneFacts } from '../../hub/presence/panelField';
-import { derivePresence, type PresenceAlert, type PresenceInputs } from '../../hub/presence';
+import { channelLevels, derivePresence, type PresenceAlert, type PresenceChannels, type PresenceInputs } from '../../hub/presence';
 import { ConversationTurn, type TranscriptLine } from '../../hub/conversation';
 import { Workspace, type Surface } from '../../hub/workspace';
 import { readIntent } from '../../hub/intent';
@@ -224,6 +224,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   };
 
   const presence = derivePresence(inputs);
+  // ADR 0049: the same inputs, read per-panel, drive the picture's light.
+  // Recomputed per render on purpose: `inputs` is rebuilt each render anyway,
+  // and this is a five-key object of comparisons.
+  const channels: PresenceChannels = channelLevels(inputs);
 
   // `useVoice.speak` reports completion through its `speaking` flag rather than
   // a callback, so the signal is bridged here. Adapting at the boundary is what
@@ -889,6 +893,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   return (
     <PresenceStage
       presence={presence}
+      channels={channels}
       // ADR 0045 (2026-11-06): the presence's face is the approved artwork.
       // `command_center` — the panel-stack chamber — held this seat for three
       // days and was reversed by the owner; the drawn head must not stand in

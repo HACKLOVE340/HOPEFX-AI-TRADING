@@ -44,7 +44,7 @@ import { appendPoint, pointingAt, recogniseGesture, type TrackPoint } from './ge
 import { useHandGestures } from './useHandGestures';
 import { useFrameBudget } from './useFrameBudget';
 import type { SceneGraph } from './sceneGraph';
-import type { Presence } from './presence';
+import type { Presence, PresenceChannels } from './presence';
 import type { Surface } from './workspace';
 import { place, type LayoutName } from './layout';
 import { positionOf, type Layer, type Position } from './spatial';
@@ -99,6 +99,8 @@ const control: React.CSSProperties = {
 
 export interface PresenceStageProps {
   presence: Presence;
+  /** Per-channel evidence levels for the picture's life layer (ADR 0049). */
+  channels?: PresenceChannels;
   surfaces: readonly Surface[];
   /**
    * Which composition the plane wears while nothing is open.
@@ -194,7 +196,7 @@ export interface PresenceStageProps {
 }
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
-  presence, surfaces, focusedId, listening, muted, sttSupported, transcript, layout, spokenAbout = [],
+  presence, channels, surfaces, focusedId, listening, muted, sttSupported, transcript, layout, spokenAbout = [],
   composition = 'stage', planeFacts,
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
@@ -938,6 +940,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             <div style={{ width: 'min(100%, calc(100vh * 1.7778))', maxWidth: 1536 }}>
               <PresencePicture
                 presence={presence}
+                channels={channels}
                 aiBudget={aiBudget}
                 onOpen={(path) => onOpenPath?.(path)}
                 onSummon={() => setSummonOpen(true)}

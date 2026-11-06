@@ -25,7 +25,8 @@
  */
 
 import { useMemo } from 'react';
-import type { Presence, PresenceState } from './presence';
+import type { Presence, PresenceChannels, PresenceState } from './presence';
+import { usePresenceLife } from './usePresenceLife';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
 import './PresencePicture.css';
 
@@ -105,6 +106,13 @@ const PANELS: Hotspot[] = [
 
 export interface PresencePictureProps {
   presence: Presence;
+  /**
+   * Per-channel evidence levels (ADR 0049) — how alive each panel's filament
+   * flows. Derived by the caller from the same inputs the presence derives
+   * from; when absent the engine falls back to the minimum honest set the
+   * presence itself implies.
+   */
+  channels?: PresenceChannels;
   /** The operator's AI budget, measured by the server. Null when not loaded. */
   aiBudget?: { headroomUsd: number; ceilingUsd: number } | null;
   /** Opens a workspace path. The caller owns routing; the picture does not. */
@@ -118,8 +126,9 @@ export interface PresencePictureProps {
   onSummon?: () => void;
 }
 
-export function PresencePicture({ presence, onOpen, aiBudget = null, onSummon }: PresencePictureProps) {
+export function PresencePicture({ presence, channels, onOpen, aiBudget = null, onSummon }: PresencePictureProps) {
   const level = useMemo(() => riskLevel(presence.riskHeadroom), [presence.riskHeadroom]);
+  const life = usePresenceLife(presence, channels, presence.state === 'speaking');
   const activeWord = WORD_FOR_STATE[presence.state] ?? null;
   const tone = TONE_COLOR[presence.tone];
   const statusLabel = liveStatusLabel(presence.state);
@@ -134,11 +143,17 @@ export function PresencePicture({ presence, onOpen, aiBudget = null, onSummon }:
       className="ppic"
       data-state={presence.state}
       data-tone={presence.tone}
+      data-life={life.active ? 'on' : 'still'}
       style={{ ['--ppic-tone' as string]: tone, ['--ppic-i' as string]: String(intensity) }}
       aria-label="AI Core presence"
     >
-      <div className="ppic-frame">
+      <div className="ppic-frame" ref={life.frameRef}>
         <img className="ppic-img" src={SRC} alt="" draggable={false} />
+
+        {/* 0. the life layer — evidence-driven light over the artwork (ADR 0049).
+            Presentation only: aria-hidden, unclickable, empty under reduced
+            motion, and it draws nothing for a dead presence. */}
+        <canvas ref={life.canvasRef} className="ppic-life" aria-hidden="true" />
 
         {/* 1. animated light, in picture pixel space */}
         <svg className="ppic-svg" viewBox="0 0 1536 864" preserveAspectRatio="none" aria-hidden="true" focusable="false">
