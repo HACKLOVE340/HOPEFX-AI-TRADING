@@ -297,11 +297,19 @@ export const CommandPalette: React.FC = () => {
       const vh = window.innerHeight;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return;
+      // The hint makes room for things that share its corner — controls
+      // parked on the bottom edge, like the ask dock's full-width strip. It
+      // does not climb rails that own a whole side: the sidebar's lane
+      // spans nearly the full viewport (measured top ≈ 32 of 781 on
+      // /ai-core), and "clearing" it by the same rule pushed the hint off
+      // the top of the screen (bottom 764.5px, rect y −17). A rail is app
+      // chrome under the hint's z-order, not a corner occupant.
+      const bottomRegionY = (2 / 3) * vh;
       let bottom = HINT_BASE;
       const probe = { x: rect.x, width: rect.width, height: rect.height };
       for (let pass = 0; pass < 5; pass++) {
         const at: Rect = { ...probe, y: vh - bottom - rect.height };
-        const hit = readLanes().find((l) => l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height);
+        const hit = readLanes().find((l) => l.y >= bottomRegionY && l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height);
         if (!hit) break;
         const next = vh - hit.y + LANE_GAP_PX;
         if (next <= bottom) break;

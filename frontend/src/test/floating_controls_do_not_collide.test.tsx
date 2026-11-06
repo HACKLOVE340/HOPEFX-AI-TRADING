@@ -308,9 +308,18 @@ describe('the ask dock claims its strip, and the corner floaters yield', () => {
     } as DOMRect);
     expect(hint.style.bottom).toBe('24px');
 
+    // A rail that owns the whole side — the sidebar's lane shape on /ai-core,
+    // top ≈ 32 of 781 — is chrome under the hint's z-order, not a corner
+    // occupant. The first cut of this rule climbed it and put the hint off
+    // the top of the screen (bottom 764.5px, rect y −17); the hint stays put.
+    act(() => reserveLane('app-sidebar', { x: 0, y: 32, width: 310, height: 748 }));
+    expect(hint.style.bottom).toBe('24px');
+
     act(() => reserveLane(ASK_DOCK_LANE, DOCK_STRIP));
     expect(hint.style.bottom).toBe(`${VIEWPORT.height - DOCK_STRIP.y + LANE_GAP_PX}px`);
 
+    // The rail alone never lifts it: with the dock gone the hint is back in
+    // its corner even while the sidebar lane is held.
     act(() => releaseLane(ASK_DOCK_LANE));
     expect(hint.style.bottom).toBe('24px');
   });
