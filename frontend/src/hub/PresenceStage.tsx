@@ -1046,7 +1046,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                   <span style={{ color: line.who === 'ai' ? C.core : C.quiet, fontWeight: 700 }}>
                     {line.who === 'ai' ? '' : 'You: '}
                   </span>
-                  {line.text}
+                  {/* The stage renders plain text: the platform reference
+                      composes markdown for the chat surfaces, and the emphasis
+                      markers read as litter here. */}
+                  {line.text.replace(/\*\*/g, '')}
                   {line.interrupted && <em style={{ color: C.quiet }}> — interrupted</em>}
                 </li>
               ))}
