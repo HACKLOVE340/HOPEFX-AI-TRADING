@@ -258,7 +258,7 @@ class TestPredict:
         pred.version = "test-v1"
         pred.predict_proba.return_value = prob
 
-        engine._get_predictor = lambda: pred
+        engine._get_predictor = lambda *args, **kwargs: pred
         engine._calibrator = None
         engine._load_train_stats = lambda: None
 
@@ -310,7 +310,7 @@ class TestPredict:
     def test_stale_model_block_raises(self, engine, monkeypatch):
         monkeypatch.setattr(ie, "_STALE_MODEL_BLOCK", True)
         self._patch_all(monkeypatch, engine, prob=0.80)
-        engine._check_model_staleness = lambda: True
+        engine._check_model_staleness = lambda *args, **kwargs: True
         engine._model_age_days = 45.0
         with pytest.raises(RuntimeError, match="[Ss]tale|STALE"):
             engine.predict(_make_ohlcv(150), symbol="XAU_USD")
@@ -318,7 +318,7 @@ class TestPredict:
     def test_stale_model_warn_only_returns_neutral(self, engine, monkeypatch):
         monkeypatch.setattr(ie, "_STALE_MODEL_BLOCK", False)
         self._patch_all(monkeypatch, engine, prob=0.80)
-        engine._check_model_staleness = lambda: True
+        engine._check_model_staleness = lambda *args, **kwargs: True
         engine._model_age_days = 45.0
         result = engine.predict(_make_ohlcv(150), symbol="XAU_USD")
         assert result["direction"] == "neutral"
@@ -327,7 +327,7 @@ class TestPredict:
         monkeypatch.setattr(ie, "_MODEL_MAX_AGE_DAYS", 0.0)  # see _patch_all
         no_pred = MagicMock()
         no_pred.is_available = False
-        engine._get_predictor = lambda: no_pred
+        engine._get_predictor = lambda *args, **kwargs: no_pred
         engine._load_train_stats = lambda: None
         mock_features = MagicMock()
         mock_features.build_extended_features_with_data_layer.return_value = (_make_feature_df(), pd.Series([1]))
@@ -383,7 +383,7 @@ class TestHealth:
         pred = MagicMock()
         pred.is_available = True
         pred.version = "v1"
-        engine._get_predictor = lambda: pred
+        engine._get_predictor = lambda *args, **kwargs: pred
         engine._first_predict_at = time.time() - 10
         result = engine.health()
         assert result["status"] == "ok"
@@ -392,7 +392,7 @@ class TestHealth:
     def test_unavailable_with_no_predictor(self, engine):
         no_pred = MagicMock()
         no_pred.is_available = False
-        engine._get_predictor = lambda: no_pred
+        engine._get_predictor = lambda *args, **kwargs: no_pred
         engine._first_predict_at = None
         engine._predict_count = 0
         result = engine.health()
@@ -402,18 +402,18 @@ class TestHealth:
         pred = MagicMock()
         pred.is_available = True
         pred.version = "v1"
-        engine._get_predictor = lambda: pred
+        engine._get_predictor = lambda *args, **kwargs: pred
         engine._first_predict_at = time.time() - 10
         engine._model_stale = True
         # Force staleness check to return True without touching the filesystem
-        engine._check_model_staleness = lambda: True
+        engine._check_model_staleness = lambda *args, **kwargs: True
         result = engine.health()
         assert result["status"] in ("degraded", "unavailable")
 
     def test_health_keys_present(self, engine):
         no_pred = MagicMock()
         no_pred.is_available = False
-        engine._get_predictor = lambda: no_pred
+        engine._get_predictor = lambda *args, **kwargs: no_pred
         result = engine.health()
         for key in ("status", "model_available", "predict_count", "fallback_rate", "threshold_long", "threshold_short"):
             assert key in result
