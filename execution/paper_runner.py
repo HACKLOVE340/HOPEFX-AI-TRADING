@@ -47,7 +47,8 @@ Environment variables
     PAPER_ORDER_UNITS       — units per order (default: 1000)
     PAPER_MAX_FILLS         — stop after N fills, 0 = run forever (default: 0)
     REDIS_URL               — Redis connection string (default: redis://localhost:6379/0)
-    OANDA_API_KEY           — OANDA token for live price polling fallback
+    OANDA_API_KEY           — OANDA token for observed price polling; without a
+                              fresh provider quote the runner idles
     OANDA_ACCOUNT_ID        — OANDA account ID
     OANDA_PRACTICE          — "true" | "false" (default: "true")
     FIX_LATENCY_WARN_MS     — latency warning threshold in ms (default: 50)
@@ -57,6 +58,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import signal
 import sys
@@ -86,6 +88,7 @@ _TICK_INTERVAL_S: float = float(os.environ.get("PAPER_TICK_INTERVAL_S", "5"))
 _SIGNAL_THRESHOLD: float = float(os.environ.get("PAPER_SIGNAL_THRESHOLD", "0.55"))
 _ORDER_UNITS: float = float(os.environ.get("PAPER_ORDER_UNITS", "1000"))
 _MAX_FILLS: int = int(os.environ.get("PAPER_MAX_FILLS", "0"))
+_PRICE_STALE_SECONDS: float = float(os.environ.get("PAPER_PRICE_STALE_SECONDS", "120"))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -101,8 +104,8 @@ class OandaPricePoll:
     running in a minimal environment (CI, dev machine without API keys for
     streaming providers).
 
-    Falls back to the paper broker's internal price table when OANDA
-    credentials are absent so the runner still produces fills in offline mode.
+    Missing, malformed, or stale provider quotes are unavailable; hardcoded
+    paper-broker seed prices are not market observations and cannot drive orders.
     """
 
     def __init__(self, symbol: str) -> None:
@@ -141,7 +144,7 @@ class OandaPricePoll:
 
     async def fetch(self) -> dict[str, float] | None:
         """
-        Return {"bid": float, "ask": float, "mid": float} or None on failure.
+        Return a timestamped bid/ask/mid quote or None when evidence is invalid.
         """
         if not self._session or not self._api_key:
             return None
@@ -162,10 +165,24 @@ class OandaPricePoll:
                 p = prices[0]
                 bid = float(p.get("bids", [{}])[0].get("price", 0))
                 ask = float(p.get("asks", [{}])[0].get("price", 0))
-                if bid <= 0 or ask <= 0:
+                raw_stamp = p.get("time")
+                if not isinstance(raw_stamp, str) or not raw_stamp.strip():
+                    return None
+                observed_at = datetime.fromisoformat(raw_stamp.strip().replace("Z", "+00:00"))
+                if observed_at.tzinfo is None:
+                    return None
+                stamp = observed_at.timestamp()
+                now = time.time()
+                age = now - stamp
+                if (
+                    not all(math.isfinite(value) and value > 0 for value in (bid, ask, stamp))
+                    or bid > ask
+                    or stamp > now + 5
+                    or (_PRICE_STALE_SECONDS > 0 and age > _PRICE_STALE_SECONDS)
+                ):
                     return None
                 mid = (bid + ask) / 2.0
-                return {"bid": bid, "ask": ask, "mid": mid}
+                return {"bid": bid, "ask": ask, "mid": mid, "timestamp": stamp}
         except Exception as exc:
             logger.debug("OandaPricePoll: fetch error: %s", exc)
             return None
@@ -690,9 +707,8 @@ class PaperRunner:
     async def _tick_loop(self) -> None:
         """
         Poll OANDA REST for ticks, run the signal engine, publish order_requests.
-
-        Falls back to the paper broker's internal price table when OANDA
-        credentials are absent so the loop still runs in offline mode.
+        Unavailable prices idle the runner; reference prices never generate
+        signals or orders.
         """
         from core.event_bus import CH_ORDER, bus
 
@@ -701,30 +717,45 @@ class PaperRunner:
                 tick = await poller.fetch()
 
                 if tick is None:
-                    # Offline fallback: use paper broker's last known price
                     tick = self._offline_tick()
 
                 if tick is None:
                     await asyncio.sleep(_TICK_INTERVAL_S)
                     continue
 
-                mid = tick["mid"]
                 now_ts = time.time()
+                try:
+                    bid, ask, mid = float(tick["bid"]), float(tick["ask"]), float(tick["mid"])
+                    quote_ts = float(tick["timestamp"])
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    await asyncio.sleep(_TICK_INTERVAL_S)
+                    continue
+                quote_age = now_ts - quote_ts
+                if (
+                    not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid, quote_ts))
+                    or not bid <= mid <= ask
+                    or quote_ts > now_ts + 5
+                    or (_PRICE_STALE_SECONDS > 0 and quote_age > _PRICE_STALE_SECONDS)
+                ):
+                    logger.warning("PaperRunner: refusing missing, malformed, or stale quote evidence")
+                    await asyncio.sleep(_TICK_INTERVAL_S)
+                    continue
+                source = str(tick.get("source") or "oanda_rest_poll")
 
                 # Publish tick to event bus so other subscribers can use it
                 await bus.publish_tick(
                     {
                         "symbol": _SYMBOL,
-                        "bid": tick.get("bid", mid),
-                        "ask": tick.get("ask", mid),
+                        "bid": bid,
+                        "ask": ask,
                         "mid": mid,
-                        "timestamp": now_ts,
-                        "source": "oanda_rest_poll",
+                        "timestamp": quote_ts,
+                        "source": source,
                     }
                 )
 
                 # Run InferenceEngine signal adapter (returns signal only on bar completion)
-                signal_dict = self._signal_engine.on_tick(mid, ts=now_ts)
+                signal_dict = self._signal_engine.on_tick(mid, ts=quote_ts)
                 if signal_dict is not None:
                     # Publish signal for observability
                     await bus.publish_signal(signal_dict)
@@ -740,6 +771,10 @@ class PaperRunner:
                             "mid": mid,
                             "confidence": signal_dict["confidence"],
                             "timestamp": signal_dict["timestamp"],
+                            "price_timestamp": quote_ts,
+                            "price_source": source,
+                            "bid": bid,
+                            "ask": ask,
                         },
                     )
 
@@ -759,21 +794,14 @@ class PaperRunner:
 
                 await asyncio.sleep(_TICK_INTERVAL_S)
 
-    def _offline_tick(self) -> dict[str, float] | None:
+    def _offline_tick(self) -> dict[str, Any] | None:
         """
-        Return a tick from the paper broker's internal price table.
+        Hardcoded broker prices are seeds, not market observations.
 
-        Used when OANDA credentials are absent so the runner still produces
-        fills in a fully offline environment.
+        Kept as a compatibility seam; this runner never promotes the broker's
+        reference-price table into fresh tick evidence.
         """
-        if self._router is None or self._router._paper_broker is None:
-            return None
-        broker = self._router._paper_broker
-        paper_symbol = _SYMBOL.replace("/", "")
-        price = broker.market_prices.get(paper_symbol, 0.0)
-        if price <= 0:
-            return None
-        return {"bid": price, "ask": price, "mid": price}
+        return None
 
     # ── shutdown ──────────────────────────────────────────────────────────────
 
