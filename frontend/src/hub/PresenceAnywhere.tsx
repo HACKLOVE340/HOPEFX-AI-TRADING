@@ -120,7 +120,14 @@ const CLOSED_WIDTH = 268;
    panel's anchor 124px off the bottom while 276px of it rendered, and 152px
    hung below the fold. The measured height replaces these on the first frame. */
 const OPEN_HEIGHT_GUESS = 420;
-const CLOSED_HEIGHT_GUESS = 200;
+/* Measured in Chromium at 1440x800 and 1440x1000: the collapsed panel renders
+   329.8px tall at its 268px width. The old guess of 200 underplayed the real
+   box by 130px, so the dock's pre-measurement frame chose corners for a panel
+   a third smaller than the one that actually rendered — measured consequence:
+   with the support chat open at 1440x800 the dock called top-right clear while
+   the rendered panel covered ~200px of the chat. The guess exists only for the
+   first frame before the ResizeObserver reports; it should not be a lie. */
+const CLOSED_HEIGHT_GUESS = 330;
 
 export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactElement | null {
   const { pathname, nav, surface, presence, viewport } = props;
@@ -267,6 +274,20 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
       }}
       className="rounded-2xl border border-white/10 bg-slate-950/90 p-3 text-[var(--text-strong)] shadow-xl backdrop-blur"
     >
+      {/* The overlap disclosure is the panel's first line, collapsed included:
+          a panel that sits on something the operator is using must say so at
+          a glance — and from the panel's top, because that is the only part
+          that survives a coverer with a higher z-order. Measured live at
+          1440x800 with the support chat open: placed lower, the sentence
+          rendered at y 297-369, underneath the very panel it discloses (the
+          chat was the top element at the sentence's own centre). This
+          sentence is also the only place the dock's report reaches the
+          operator — dock.reason is computed but never rendered. */}
+      {dock.overlapping.length > 0 && (
+        <p className="mb-2 text-amber-300/80">
+          I could not find a clear corner on this screen, so I may be covering something.
+        </p>
+      )}
       <div className="flex items-start gap-2">
         <PresenceCore
           presence={presence}
@@ -381,12 +402,6 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
               </ul>
             )}
           </div>
-
-          {dock.overlapping.length > 0 && (
-            <p className="text-amber-300/80">
-              I could not find a clear corner on this screen, so I may be covering something.
-            </p>
-          )}
 
           <button
             type="button"

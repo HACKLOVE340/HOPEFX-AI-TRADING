@@ -37,7 +37,7 @@ import {
   panelRect,
 } from '../components/ai/AISupportWidget';
 import AISupportWidget from '../components/ai/AISupportWidget';
-import { ASK_DOCK_LANE, SUPPORT_PANEL_LANE, LANE_GAP_PX, clearLanes, releaseLane, reserveLane, readLanes } from '../hub/floatingLanes';
+import { ASK_DOCK_LANE, SIDEBAR_LANE as SIDEBAR_LANE_FOR_TEST, SUPPORT_PANEL_LANE, LANE_GAP_PX, clearLanes, releaseLane, reserveLane, readLanes } from '../hub/floatingLanes';
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { PresenceStage } from '../hub/PresenceStage';
 import { CommandPalette } from '../components/CommandPalette';
@@ -647,5 +647,30 @@ describe('the open chat panel claims its own box', () => {
     // The panel lane was the only reservation, so a corner exists that is
     // clear of it — the dock must take it rather than sit on the chat.
     expect(overlaps({ x, y, width, height } as never, lane as typeof VIEWPORT)).toBe(false);
+  });
+});
+
+describe('the presence discloses when every corner is taken', () => {
+  it('says it may be covering something, collapsed or expanded', async () => {
+    // The measured 1440x1000 /dashboard set: sidebar, launcher, pill, and the
+    // open chat panel. Every corner collides, so the dock places least-bad
+    // and reports — and the report must reach the collapsed panel too.
+    reserveLane(SIDEBAR_LANE_FOR_TEST, { x: 0, y: 0, width: 224, height: VIEWPORT.height });
+    // The chat panel's box as a shorter viewport renders it (1440x800
+    // measured: y 152, 560 tall) — a collision the collapsed panel cannot
+    // squeeze past, so the test does not hinge on a 2px margin.
+    reserveLane(SUPPORT_PANEL_LANE, { x: 1040, y: 300, width: 380, height: 560 });
+    reserveLane('support-launcher', { x: 1364, y: 924, width: 56, height: 56 });
+
+    summonPresence('test: disclosure');
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('complementary', { name: /assistant/i });
+    expect(await screen.findByText(/could not find a clear corner/i)).toBeTruthy();
   });
 });
