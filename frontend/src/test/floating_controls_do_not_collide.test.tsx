@@ -26,13 +26,18 @@ import path from 'node:path';
 import {
   LAUNCHER_RIGHT_PX,
   LAUNCHER_SIZE_PX,
+  PANEL_ABOVE_LAUNCHER_PX,
+  PANEL_HEIGHT_PX,
+  PANEL_RIGHT_PX,
+  PANEL_WIDTH_PX,
   SLIVER_HEIGHT_PX,
   SLIVER_WIDTH_PX,
   liftToClearLanes,
   launcherRect,
+  panelRect,
 } from '../components/ai/AISupportWidget';
 import AISupportWidget from '../components/ai/AISupportWidget';
-import { ASK_DOCK_LANE, LANE_GAP_PX, clearLanes, releaseLane, reserveLane, readLanes } from '../hub/floatingLanes';
+import { ASK_DOCK_LANE, SUPPORT_PANEL_LANE, LANE_GAP_PX, clearLanes, releaseLane, reserveLane, readLanes } from '../hub/floatingLanes';
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { PresenceStage } from '../hub/PresenceStage';
 import { CommandPalette } from '../components/CommandPalette';
@@ -49,6 +54,13 @@ const asSuperAdmin = () => useStore.setState({
   user: { id: 'u-owner', email: 'owner@example.test', role: 'superadmin', plan: 'enterprise' } as never,
 });
 import { dockFor } from '../hub/presenceDock';
+
+// Opening the chat mounts the shared AIChat core, whose scroll effect needs a
+// layout engine jsdom does not have; the chat core is not what these tests
+// hold. Same mock support_widget_docks uses.
+vi.mock('../components/ai/AIChat', () => ({
+  default: () => <div data-testid="chat-core" />,
+}));
 
 const VIEWPORT = { x: 0, y: 0, width: 1440, height: 1000 };
 
@@ -142,6 +154,11 @@ describe('the published rect matches the stylesheet', () => {
     const sliver = rule('.support-sliver');
     expect(sliver).toContain(`width: ${SLIVER_WIDTH_PX}px`);
     expect(sliver).toContain(`height: ${SLIVER_HEIGHT_PX}px`);
+
+    const panel = rule('.support-panel');
+    expect(panel).toContain(`right: ${PANEL_RIGHT_PX}px`);
+    expect(panel).toContain(`width: min(${PANEL_WIDTH_PX}px`);
+    expect(panel).toContain(`height: min(${PANEL_HEIGHT_PX}px`);
   });
 });
 
@@ -556,5 +573,79 @@ describe('the mobile nav joins the registry', () => {
     window.dispatchEvent(new Event('resize'));
     expect(readLanes()).not.toContainEqual(NAV_BOX);
     unmount();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+   The open chat panel is part of the control.
+
+   Measured at 1440x800 on /dashboard with the chat open: the presence
+   docked top-right against a launcher-sized lane and silently covered
+   ~200px of the 380x560 panel. The dock's contract ("it reports the
+   overlap and says why") can only fire for controls someone claimed.
+   ──────────────────────────────────────────────────────────────────────────── */
+describe('the open chat panel claims its own box', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('computes the rect the stylesheet renders, before the browser lays it out', () => {
+    const rect = panelRect({ bottom: 20, docked: false }, { x: 0, y: 0, width: 1440, height: 1000 });
+    // Right edge 20px in, bottom 68px above the launcher's bottom.
+    expect(rect.x + rect.width).toBe(1440 - PANEL_RIGHT_PX);
+    expect(rect.y + rect.height).toBe(1000 - (20 + PANEL_ABOVE_LAUNCHER_PX));
+    expect(rect.width).toBe(PANEL_WIDTH_PX);
+    expect(rect.height).toBe(PANEL_HEIGHT_PX);
+    // The min() side: a small viewport shrinks the panel, like the CSS does.
+    const small = panelRect({ bottom: 20, docked: false }, { x: 0, y: 0, width: 360, height: 600 });
+    expect(small.width).toBe(360 - 2 * PANEL_RIGHT_PX);
+    expect(small.height).toBe(600 - 130);
+  });
+
+  it('claims the panel rect while open and releases it the moment it closes', () => {
+    // The chat opens on a no-movement pointerup, not a click — the launcher
+    // is a drag handle first (support_widget_docks holds this shape too).
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    const tap = (name: RegExp) => {
+      const el = screen.getByRole('button', { name });
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, clientX: 1400, clientY: 960 }));
+        el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, clientX: 1400, clientY: 960 }));
+      });
+    };
+
+    render(<AISupportWidget />);
+    expect(readLanes().find((l) => l.width === PANEL_WIDTH_PX)).toBeUndefined();
+
+    tap(/open support chat/i);
+    const lane = readLanes().find((l) => l.width === PANEL_WIDTH_PX);
+    expect(lane).toEqual(panelRect({ bottom: 20, docked: false }, { x: 0, y: 0, width: VIEWPORT.width, height: VIEWPORT.height }));
+
+    tap(/close support chat/i);
+    expect(readLanes().find((l) => l.width === PANEL_WIDTH_PX)).toBeUndefined();
+  });
+
+  it('the presence is told about the open panel, not just the launcher', async () => {
+    reserveLane(SUPPORT_PANEL_LANE, panelRect({ bottom: 20, docked: false }, VIEWPORT));
+
+    summonPresence('test: open panel');
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    const panel = await screen.findByRole('complementary', { name: /assistant/i });
+    const x = parseFloat(panel.style.left);
+    const y = parseFloat(panel.style.top);
+    const width = parseFloat(panel.style.width) || 96;
+    const height = 96;
+    const lane = readLanes().find((l) => l.width === PANEL_WIDTH_PX)!;
+    // The panel lane was the only reservation, so a corner exists that is
+    // clear of it — the dock must take it rather than sit on the chat.
+    expect(overlaps({ x, y, width, height } as never, lane as typeof VIEWPORT)).toBe(false);
   });
 });

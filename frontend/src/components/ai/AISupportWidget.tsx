@@ -33,7 +33,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Headphones, MessageSquare, X } from 'lucide-react';
 import AIChat from './AIChat';
-import { releaseLane, reserveLane, subscribeLanes, readLanes, isRailLane, LANE_GAP_PX } from '../../hub/floatingLanes';
+import { releaseLane, reserveLane, subscribeLanes, readLanes, isRailLane, SUPPORT_PANEL_LANE, LANE_GAP_PX } from '../../hub/floatingLanes';
 import type { Rect } from '../../hub/spatial';
 
 const SUPPORT_INTRO =
@@ -77,6 +77,34 @@ export const LAUNCHER_SIZE_PX = 56;
 export const LAUNCHER_RIGHT_PX = 20;
 export const SLIVER_WIDTH_PX = 6;
 export const SLIVER_HEIGHT_PX = 72;
+
+/* Geometry of the open chat panel, mirrored from `.support-panel` in
+   index.css the same way. */
+export const PANEL_WIDTH_PX = 380;
+export const PANEL_HEIGHT_PX = 560;
+export const PANEL_RIGHT_PX = 20;
+/** The panel sits this much above its launcher (inline style, component). */
+export const PANEL_ABOVE_LAUNCHER_PX = 68;
+
+/**
+ * Where the open chat panel will be, given a placement and a viewport.
+ *
+ * Pure, like `launcherRect`: the presence dock needs the panel's box before
+ * the browser has laid it out. The min() mirrors the stylesheet's
+ * `width: min(380px, calc(100vw - 40px))` and
+ * `height: min(560px, calc(100vh - 130px))`.
+ */
+export function panelRect(placement: Placement, viewport: Rect): Rect {
+  const width = Math.min(PANEL_WIDTH_PX, viewport.width - 2 * PANEL_RIGHT_PX);
+  const height = Math.min(PANEL_HEIGHT_PX, viewport.height - 130);
+  const panelBottom = placement.bottom + PANEL_ABOVE_LAUNCHER_PX;
+  return {
+    x: viewport.x + viewport.width - PANEL_RIGHT_PX - width,
+    y: viewport.y + viewport.height - panelBottom - height,
+    width,
+    height,
+  };
+}
 
 /**
  * Where the launcher will be, given a placement and a viewport.
@@ -243,6 +271,32 @@ const AISupportWidget: React.FC = () => {
       releaseLane(LANE_ID);
     };
   }, [effectivePlacement]);
+
+  // The open chat claims its own box. Measured at 1440x800 with the chat
+  // open: the presence docked top-right against a launcher-sized lane and
+  // silently covered ~200px of the panel — the dock's own contract says a
+  // control this size is "what the operator is currently using", and the
+  // honest-cover sentence it renders when no corner is clear cannot fire
+  // for a control nobody told it about. The closed chat releases instantly,
+  // so a dock recompute (drag, resize, summon) drops the lane.
+  useEffect(() => {
+    if (!open) {
+      releaseLane(SUPPORT_PANEL_LANE);
+      return;
+    }
+    const publish = () => {
+      reserveLane(
+        SUPPORT_PANEL_LANE,
+        panelRect(effectivePlacement, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }),
+      );
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    return () => {
+      window.removeEventListener('resize', publish);
+      releaseLane(SUPPORT_PANEL_LANE);
+    };
+  }, [open, effectivePlacement]);
 
   const commit = useCallback((next: Placement) => {
     setPlacement(next);

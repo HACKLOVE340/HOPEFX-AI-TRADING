@@ -76,6 +76,18 @@ export const ASK_DOCK_LANE = 'hub-ask-dock';
 export const AI_TASKS_LANE = 'ai-tasks-pill';
 
 /**
+ * The open support chat's lane.
+ *
+ * The launcher claims its 56x56 corner always; the 380x560 chat panel that
+ * opens above it claimed nothing, so the presence dock chose corners against
+ * geometry that did not include the biggest control on the right edge —
+ * measured at 1440x800 with the chat open: the presence docked top-right and
+ * silently covered ~200px of the panel. Claimed, the dock either finds a
+ * genuinely clear corner or says the honest sentence it was built to say.
+ */
+export const SUPPORT_PANEL_LANE = 'support-panel';
+
+/**
  * The mobile nav's lane.
  *
  * Under 720px the artwork's `.ppic-mobile-nav` is the phone operator's
