@@ -11,6 +11,8 @@ import { useNavigate } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { AlertTriangle, BarChart3, BookOpen, Bot, Brain, Cpu, Radar, ScanSearch, Search, Shield, TrendingDown } from 'lucide-react';
 import { tradingApi } from '../hooks/useApi';
+import { useChartCoverage } from '../hooks/useChartCoverage';
+import { symbolChoices, timeframeChoices } from '../lib/chartCoverage';
 import { extractApiError } from '../lib/utils';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -45,7 +47,11 @@ interface PatternResponse {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'BTC/USD', 'ETH/USD'] as const;
+// Symbol and timeframe lists come from `GET /api/data-layer/history-coverage`
+// (see `lib/chartCoverage.ts`). The hardcoded pair that used to live here offered
+// XAG/USD, which has no bundled export and no allowlist entry, and 1m/5m/15m,
+// which the exports cannot serve — so a fresh install opened on a detector that
+// refused, and three of six timeframe buttons were dead ends.
 /**
  * Those spellings of gold, whose daily history ships with the deployment.
  *
@@ -57,7 +63,6 @@ const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'BTC/USD', 'ETH/USD
 const GOLD_SYMBOLS = new Set(['XAU/USD', 'XAUUSD', 'XAU_USD']);
 /** The timeframe the bundled history serves when no feed is configured. */
 const BUNDLED_TIMEFRAME = '1d';
-const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 
 /** snake_case / camelCase / PascalCase → Title Case with ampersand variants */
 function formatPatternName(raw: string): string {
@@ -192,6 +197,9 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
 const PatternDetector: React.FC = () => {
   const navigate = useNavigate();
   const [symbol, setSymbol]     = useState<string>('XAU/USD');
+  const coverage  = useChartCoverage();
+  const symbols   = useMemo(() => symbolChoices(coverage), [coverage]);
+  const timeframes = useMemo(() => timeframeChoices(symbol, coverage), [symbol, coverage]);
   // Open on the timeframe a deployment with no feed can actually serve. The
   // page defaulted to 1h, which needs a live feed, so a fresh install showed
   // "insufficient price history" while daily gold — 27 patterns' worth at the
@@ -287,7 +295,7 @@ const PatternDetector: React.FC = () => {
               onChange={e => setSymbol(e.target.value)}
               style={s.select}
             >
-              {SYMBOLS.map(sym => (
+              {symbols.map(sym => (
                 <option key={sym} value={sym}>{sym}</option>
               ))}
             </select>
@@ -297,11 +305,19 @@ const PatternDetector: React.FC = () => {
           <div style={s.controlGroup}>
             <label style={s.controlLabel}>Timeframe</label>
             <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
-              {TIMEFRAMES.map(tf => (
+              {timeframes.map(({ timeframe: tf, needsFeed }) => (
                 <button
                   key={tf}
                   onClick={() => setTimeframe(tf)}
-                  style={{ ...s.tfBtn, ...(timeframe === tf ? s.tfBtnActive : {}) }}
+                  aria-pressed={timeframe === tf}
+                  title={needsFeed
+                    ? `${tf} needs a live intraday feed — the bundled history contains no minutes`
+                    : `${tf} is served from the bundled history with no feed configured`}
+                  style={{
+                    ...s.tfBtn,
+                    ...(timeframe === tf ? s.tfBtnActive : {}),
+                    ...(needsFeed && timeframe !== tf ? { opacity: 0.6, borderStyle: 'dashed' } : {}),
+                  }}
                 >
                   {tf}
                 </button>

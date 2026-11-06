@@ -36,13 +36,17 @@ import { formatPrice, formatTime } from '../utils/formatters';
 import type { OHLCVBar, MLSignal, SupportResistanceLevel, ChartPattern, ChartClickContext } from '../types';
 import { toUTCSeconds as toUTC } from '../../../lib/chartTime';
 import { assessBars } from '../../../lib/barQuality';
+import { useChartCoverage } from '../../../hooks/useChartCoverage';
+import { symbolChoices, timeframeChoices, type TimeframeChoice } from '../../../lib/chartCoverage';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
-
-// Symbols the user can switch between (slash form — the backend normalises).
-const SYMBOLS = ['XAU/USD', 'XAG/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
+//
+// The symbol and timeframe lists are fetched, not hardcoded, because both had
+// drifted from what the deployment serves. `XAG/USD` was offered here and has
+// neither an entry in the order allowlist nor a bundled export, so its panel
+// could only ever answer 503 — one of the "symbols that did not have enough
+// history". And `1M` was missing from the row entirely, while `1m`–`30m` sat in
+// it despite the exports holding no minutes. See `lib/chartCoverage.ts`.
 
 // Indicator toggles available in the toolbar.
 type IndicatorKey = 'ema20' | 'ema50' | 'bb' | 'rsi';
@@ -104,13 +108,25 @@ CrosshairBar.displayName = 'CrosshairBar';
 
 // ─── Timeframe Selector ───────────────────────────────────────────────────────
 
-const TFSelector = memo(({ value, onChange }: { value: string; onChange: (tf: string) => void }) => (
+const TFSelector = memo(({ value, onChange, choices }: {
+  value: string;
+  onChange: (tf: string) => void;
+  choices: TimeframeChoice[];
+}) => (
   <div style={styles.tfRow}>
-    {TIMEFRAMES.map((tf) => (
+    {choices.map(({ timeframe: tf, needsFeed }) => (
       <button
         key={tf}
         onClick={() => onChange(tf)}
-        style={{ ...styles.tfBtn, ...(value === tf ? styles.tfBtnActive : {}) }}
+        aria-pressed={value === tf}
+        title={needsFeed
+          ? `${tf} needs a live intraday feed — the bundled history contains no minutes`
+          : `${tf} is served from the bundled history with no feed configured`}
+        style={{
+          ...styles.tfBtn,
+          ...(value === tf ? styles.tfBtnActive : {}),
+          ...(needsFeed && value !== tf ? { opacity: 0.6, borderStyle: 'dashed' } : {}),
+        }}
       >
         {tf}
       </button>
@@ -192,6 +208,13 @@ const CoreChart: React.FC<CoreChartProps> = ({
   }, []);
 
   const { data: bars, isLoading, isError } = useOHLCV(symbol, timeframe, ohlcvLimitFor(timeframe));
+
+  // Which symbols this deployment can chart, and which timeframes it can serve
+  // for the one on screen. Coverage is per symbol: USD/CHF holds fewer exports
+  // than EUR/USD, and the picker says so rather than offering a 503.
+  const coverage  = useChartCoverage();
+  const symbols   = useMemo(() => symbolChoices(coverage), [coverage]);
+  const tfChoices = useMemo(() => timeframeChoices(symbol, coverage), [symbol, coverage]);
 
   // The click handler is registered once, inside the chart-init effect. Anything
   // it reads from the closure is frozen at mount — which is how the analysis
@@ -598,7 +621,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
             style={styles.symbolSelect}
             title="Select instrument"
           >
-            {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
+            {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           <span style={{ ...styles.priceText, color: liveTick ? (liveTick.change_pct >= 0 ? canvasColor(COLORS.profit.base) : canvasColor(COLORS.loss.base)) : canvasColor(COLORS.text.muted) }}>
             {liveTick ? formatPrice(liveTick.mid) : '—'}
@@ -611,7 +634,7 @@ const CoreChart: React.FC<CoreChartProps> = ({
         </div>
         <div style={styles.headerRight}>
           <IndicatorSelector active={indicators} onToggle={toggleIndicator} />
-          <TFSelector value={timeframe} onChange={setTF} />
+          <TFSelector value={timeframe} onChange={setTF} choices={tfChoices} />
           <button onClick={toggleFullscreen} style={styles.tfBtn} title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
             {isFullscreen ? '⤢' : '⤡'}
           </button>

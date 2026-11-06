@@ -16,7 +16,7 @@ import {
 import type { UTCTimestamp } from 'lightweight-charts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore, useHasHydrated, selectIsAuth, selectFeedLive } from '../store';
-import { tradingApi } from '../hooks/useApi';
+import { tradingApi, dataLayerApi } from '../hooks/useApi';
 import { usePositions, useAccount, useSignals } from '../hooks/useOrchestratorData';
 // Import guarded variants from the barrel — each panel has its own
 // PanelErrorBoundary so a crash in one never takes down the terminal.
@@ -35,11 +35,31 @@ import { cn, fmtPrice, fmtPnl, fmtDateTime, fmtRelative, extractApiError, sameSy
 import type { PriceTick } from '../store';
 import { assessBars } from '../lib/barQuality';
 import { toUTCSeconds as toUTC } from '../lib/chartTime';
+import { ohlcvLimitFor } from '../features/chart-bot/services/chart-api';
+import { useChartCoverage } from '../hooks/useChartCoverage';
+import {
+  provenanceOf, describeProvenance, asOfLabel, symbolChoices, timeframeChoices,
+  type BarProvenance, type TimeframeChoice,
+} from '../lib/chartCoverage';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
+//
+// The symbol and timeframe lists are NOT constants any more. Both were held here
+// and both had drifted from what the deployment can serve:
+//
+//   symbols    six, while `api/auth.py::DEFAULT_ALLOWED_SYMBOLS` allows eight —
+//              AUD/USD and USD/CHF could be traded but not charted.
+//   timeframes offered 1m/5m/15m, which the bundled exports cannot serve (they
+//              hold no minutes) and which answered 503 on every install without
+//              a live intraday feed, while omitting 1w and 1M — the two that
+//              would have shown the long history the operator asked for.
+//
+// They now come from `GET /api/data-layer/history-coverage` via
+// `useChartCoverage`, which falls back to the corrected list below when the
+// endpoint is unreachable. See `lib/chartCoverage.ts`.
 
-const SYMBOLS    = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD', 'ETH/USD'];
-const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'];
+/** `useChartCoverage()`'s fallback, kept visible so a reader can compare. */
+const DEFAULT_SYMBOL = 'XAU/USD';
 
 // ── Local types ───────────────────────────────────────────────────────────────
 
@@ -115,11 +135,15 @@ const TICK_MAX_DIVERGENCE = 0.10;
 
 interface TopBarProps {
   symbol: string; setSymbol: (s: string) => void;
+  symbols: string[];
   timeframe: string; setTimeframe: (t: string) => void;
+  timeframes: TimeframeChoice[];
   tick: PriceTick | undefined; wsStatus: string; feedLive: boolean;
 }
 
-function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, feedLive }: TopBarProps) {
+function TopBar({
+  symbol, setSymbol, symbols, timeframe, setTimeframe, timeframes, tick, wsStatus, feedLive,
+}: TopBarProps) {
   const navigate = useNavigate();
   const account = useStore((s) => s.account);
 
@@ -141,7 +165,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
         onChange={(e) => setSymbol(e.target.value)}
         className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer"
       >
-        {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
+        {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
 
       {/* Live price */}
@@ -173,17 +197,27 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
 
       <div className="w-px h-4 bg-[var(--border)]" />
 
-      {/* Timeframe buttons */}
+      {/* Timeframe buttons.
+          Every one stays clickable. An intraday timeframe a feed could serve is
+          marked rather than removed — hiding it would take the chart away from
+          the operator who does have an intraday provider — but the mark says the
+          bundled history holds no minutes, so choosing it without a feed is an
+          informed choice rather than a dead end. */}
       <div className="flex gap-1">
-        {TIMEFRAMES.map((tf) => (
+        {timeframes.map(({ timeframe: tf, needsFeed }) => (
           <button
             key={tf}
             onClick={() => setTimeframe(tf)}
+            aria-pressed={timeframe === tf}
+            title={needsFeed
+              ? `${tf} needs a live intraday feed — the bundled history contains no minutes`
+              : `${tf} is served from the bundled history with no feed configured`}
             className={cn(
               'px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors',
               timeframe === tf
                 ? 'bg-accent-soft border-accent text-[var(--link)]'
                 : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
+              needsFeed && timeframe !== tf && 'opacity-60 border-dashed',
             )}
           >
             {tf}
@@ -222,6 +256,71 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
       )}>
         {feedLive ? '● LIVE' : wsStatus === 'connected' ? '● STALLED' : '○ REST'}
       </span>
+    </div>
+  );
+}
+
+// ── Feed diagnosis banner ─────────────────────────────────────────────────────
+
+interface TickDiagnosis {
+  reason_code?: string;
+  reason?: string;
+  hint?: string | null;
+  sources?: string[];
+}
+
+/**
+ * Why there is no moving price, in the operator's words.
+ *
+ * The top bar already said `STALLED` — and said exactly the same thing whether
+ * no provider was configured, a provider was configured but had not answered
+ * yet, the feed was running but silent, or the feed had never started. Four
+ * different problems, three of them fixed by waiting and one by restarting the
+ * orchestrator, all rendered as one grey word.
+ *
+ * `/api/data-layer/tick` answers with `diagnosis.reason_code`, `reason` and, when
+ * there is one, the variable to set. Nothing consumed it. This does, and it only
+ * asks while the feed is down: a working feed has nothing to explain.
+ */
+function FeedDiagnosisBanner({ symbol, feedLive }: { symbol: string; feedLive: boolean }) {
+  const isAuth   = useStore(selectIsAuth);
+  const hydrated = useHasHydrated();
+
+  const { data } = useQuery<TickDiagnosis | null>({
+    queryKey: ['tick-diagnosis', symbol],
+    queryFn: async () => {
+      try {
+        const res = await dataLayerApi.tick(apiSym(symbol));
+        const body = res?.data as { available?: boolean; diagnosis?: TickDiagnosis } | undefined;
+        if (!body || body.available) return null;
+        return body.diagnosis ?? null;
+      } catch {
+        // A 401/503 here is not worth a second error banner: the top bar already
+        // says the feed is not live. The diagnosis is an explanation, not a
+        // prerequisite for showing the page.
+        return null;
+      }
+    },
+    enabled: hydrated && isAuth && !feedLive,
+    retry: false,
+    staleTime: 15_000,
+    refetchInterval: feedLive ? false : 30_000,
+  });
+
+  if (feedLive || !data?.reason) return null;
+
+  return (
+    <div
+      role="status"
+      className="flex items-baseline gap-2 px-3 py-1 text-[10px] bg-warn/10 border-b border-warn/30 text-warn shrink-0"
+    >
+      <span className="font-bold uppercase tracking-wider shrink-0">
+        {symbol} — no live tick
+      </span>
+      <span className="text-[var(--text-muted)]">
+        {data.reason_code ? `(${data.reason_code}) ` : ''}{data.reason}
+      </span>
+      {data.hint && <span className="font-semibold shrink-0">Set {data.hint}</span>}
     </div>
   );
 }
@@ -272,6 +371,16 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
    * still. See `lib/barQuality.ts`.
    */
   const [barNotice, setBarNotice] = useState<string | null>(null);
+  /*
+   * What the bars ARE, not just how good they are.
+   *
+   * `/api/trading/ohlcv` marks every bundled bar `historical_only: true` with the
+   * `as_of` of the export it came from — "so nothing downstream mistakes the last
+   * exported bar for the current one". Nothing downstream read it, so this
+   * terminal drew the export ending 2026-10-30 directly under a live-looking bid
+   * with no indication the two were a week apart. See `lib/chartCoverage.ts`.
+   */
+  const [provenance, setProvenance] = useState<BarProvenance | null>(null);
   const [loading, setLoading]       = useState(true);
   const [showVolume, setShowVolume] = useState(true);
   const [showMA, setShowMA]         = useState(true);
@@ -386,7 +495,11 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
     if (!candleRef.current || !hydrated || !isAuth) return;
     const controller = new AbortController();
     setLoading(true); setChartError(null); setAvailableTimeframes([]);
-    tradingApi.ohlcv(symbol, timeframe, 300)
+    // The limit is per timeframe, not a flat 300. At 1h a 300-bar request is
+    // about a fortnight of a series holding ~5,000 bars; the chart-bot's
+    // `ohlcvLimitFor()` had already been widened for this and the terminal
+    // never called it, which is why the candles here had no long history.
+    tradingApi.ohlcv(symbol, timeframe, ohlcvLimitFor(timeframe))
       .then((r) => {
         if (controller.signal.aborted) return;
         const raw = r.data as OHLCVCandle[] | { data?: OHLCVCandle[] };
@@ -399,6 +512,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           volRef.current?.setData([]);
           maRef.current?.setData([]);
           setBarNotice(null);
+          setProvenance(null);
           setCandles([]);
           setChartError('No OHLCV data for this symbol/timeframe');
           return;
@@ -411,6 +525,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           .filter((c) => Number.isFinite(toUTC(c.timestamp)))
           .sort((a, b) => toUTC(a.timestamp) - toUTC(b.timestamp));
         setCandles(sorted);
+        setProvenance(provenanceOf(sorted));
 
         const newest = sorted.length > 0 ? sorted[sorted.length - 1] : undefined;
         lastBarTimeRef.current = newest ? toUTC(newest.timestamp) : null;
@@ -457,6 +572,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
         maRef.current?.setData([]);
         setCandles([]);
         setBarNotice(null);
+        setProvenance(null);
         setChartError(extractApiError(err, 'Failed to load chart data'));
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -520,6 +636,12 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
     return { last, chg, high20: high, low20: low };
   }, [candles]);
 
+  const provenanceSentence = describeProvenance(provenance);
+  const provenanceEnd = asOfLabel(provenance?.asOf ?? null);
+  const provenanceLabel = provenanceSentence
+    ? (provenanceEnd ? `HISTORICAL · ends ${provenanceEnd}` : 'HISTORICAL')
+    : null;
+
   return (
     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden shrink-0">
       <div className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border)]">
@@ -537,6 +659,17 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           </div>
         )}
         <div className="flex-1" />
+        {/* The bars, labelled. A chip rather than an overlay: the history is
+            still the thing to look at, and covering it would hide it. */}
+        {provenanceLabel && (
+          <span
+            role="status"
+            title={provenanceSentence ?? provenanceLabel}
+            className="text-[9px] px-chip-x py-chip-y rounded font-bold border bg-warn border-warn text-warn tracking-wider"
+          >
+            {provenanceLabel}
+          </span>
+        )}
         <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
           <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-volume-label">Vol</span>
         </label>
@@ -1045,8 +1178,13 @@ function RightSidebar({ rightTab, setRightTab }: RightSidebarProps) {
 // ── TradingPage (main layout) ─────────────────────────────────────────────────
 
 function TradingPage() {
-  const [symbol,    setSymbol]    = useState('XAU/USD');
+  const [symbol,    setSymbol]    = useState(DEFAULT_SYMBOL);
   const [timeframe, setTimeframe] = useState('1h');
+  // What this deployment can chart — see `lib/chartCoverage.ts` for what was
+  // wrong with the two lists this replaces.
+  const coverage = useChartCoverage();
+  const symbols = useMemo(() => symbolChoices(coverage), [coverage]);
+  const timeframes = useMemo(() => timeframeChoices(symbol, coverage), [symbol, coverage]);
   const [activeTab, setActiveTab] = useState<'positions' | 'history' | 'signals'>('positions');
   const [rightTab,  setRightTab]  = useState<RightTab>('signals');
 
@@ -1063,9 +1201,13 @@ function TradingPage() {
     <div className="flex flex-col bg-[var(--surface)] text-[var(--text-strong)] overflow-x-hidden overflow-y-auto" style={{ flex: 1, minHeight: 0, height: 0 }}>
       <TopBar
         symbol={symbol} setSymbol={setSymbol}
+        symbols={symbols}
         timeframe={timeframe} setTimeframe={setTimeframe}
+        timeframes={timeframes}
         tick={tick} wsStatus={wsStatus} feedLive={feedLive}
       />
+
+      <FeedDiagnosisBanner symbol={symbol} feedLive={feedLive} />
 
       {/* Responsive terminal row.
           This was `flex flex-1 min-h-0 gap-2 p-2 overflow-hidden` — a fixed

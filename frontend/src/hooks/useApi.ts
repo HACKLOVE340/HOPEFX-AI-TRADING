@@ -852,6 +852,13 @@ export const dataLayerApi = {
   health:         ()                   => api.get('/data-layer/health'),
   feedStatus:     ()                   => api.get('/data-layer/feed-status'),
   providerConfiguration: ()           => api.get('/data-layer/provider-configuration'),
+  /**
+   * Which symbols and timeframes the bundled exports can serve, read from
+   * `data/approved_sources/ohlcv`. The chart pickers used to hardcode both
+   * lists and disagreed with reality in both directions; this is the list the
+   * server actually serves.
+   */
+  historyCoverage: ()                 => api.get('/data-layer/history-coverage'),
   tick:           (symbol = 'XAU_USD') => api.get('/data-layer/tick', { params: { symbol } }),
   sentiment:      ()                   => api.get('/data-layer/sentiment'),
   macro:          ()                   => api.get('/data-layer/macro'),
