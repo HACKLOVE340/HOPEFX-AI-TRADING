@@ -159,6 +159,14 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # passes every invocation through ToolBus; it is not arbitrary execution.
     "execute_safe_tool": _PROPOSE,
     "presence_capabilities": _VIEW,
+    # Governed read-only tasks (ADR 0054): the sweep runs only read-only,
+    # allowlisted tools through the same two gates; a cancel is an operator
+    # action on an operator-requested task, so it sits at the approve tier.
+    "create_task": _PROPOSE,
+    "list_tasks": _VIEW,
+    "get_task": _VIEW,
+    "stream_task": _VIEW,
+    "cancel_task": Capability(APPROVE, "admin"),
     "catalog": _VIEW,
     "submit": _PROPOSE,
     "get_job": _VIEW,

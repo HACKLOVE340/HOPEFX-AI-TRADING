@@ -43,6 +43,7 @@ import type { Rect } from './spatial';
 import { useStore } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import { loadAiCorePresenceEvidence, loadPresenceSources, type PresenceSourceData } from './presenceSources';
+import { AiTaskPanel } from './AiTaskPanel';
 import { usePresenceRiskHeadroom } from './usePresenceRisk';
 
 const SURFACE_URL = '/api/ai-core/capabilities/app';
@@ -198,16 +199,21 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   void summoned; // re-render trigger; visibility is read from the bus above.
 
   return (
-    <PresenceAnywhere
-      pathname={location.pathname}
-      nav={NAV_ITEMS}
-      surface={surface}
-      surfaceState={surfaceState}
-      surfaceReason={surfaceReason}
-      presence={presence}
-      viewport={viewport}
-      avoid={avoid}
-      reducedMotion={reducedMotion}
-    />
+    <>
+      <PresenceAnywhere
+        pathname={location.pathname}
+        nav={NAV_ITEMS}
+        surface={surface}
+        surfaceState={surfaceState}
+        surfaceReason={surfaceReason}
+        presence={presence}
+        viewport={viewport}
+        avoid={avoid}
+        reducedMotion={reducedMotion}
+      />
+      {/* The governed-task panel (ADR 0054): request, progress, cancel,
+          restore — read-only end to end, same gate pass as every tool call. */}
+      <AiTaskPanel />
+    </>
   );
 }

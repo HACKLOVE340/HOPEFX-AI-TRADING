@@ -9449,3 +9449,12 @@ than appearing dead), and the artwork leans — bounded to 12x9 picture
 pixels, eased — toward the panel whose evidence last changed. A labelled
 `?presenceDemo=1` harness lets a backend-less sandbox show the anatomy
 respond, badged on its face as demo evidence, never reaching authority.
+
+**The first agent-integration gate is walked.** ADR 0054 adds governed
+read-only tasks to the AI Core: one fixed sweep through three allowlisted
+tools, every step through both gates, progress streamed as server-sent
+events, cooperative cancel at step boundaries, and a result panel beside the
+presence overlay that restores from the server instead of re-running. The
+live walk — login, refusal, sweep, snapshot/progress/terminal, mid-flight
+cancel, restore — is recorded in the outcome, along with the early-client
+stream bug the walk caught and the regression test that now holds it.
