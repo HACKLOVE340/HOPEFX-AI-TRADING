@@ -25,8 +25,9 @@ substitute futures or Yahoo Finance data for spot instruments.
 - Both scheduled full-retrain workflows now validate the approved eight-symbol
   daily source manifest, train isolated six-year candidates with two-year OOS
   windows, and run source/artifact integrity and bundle-readiness checks.
-  Candidates are uploaded as artifacts; this implementation does not register
-  or promote them.
+  Candidates and a deterministic review-only bundle are uploaded as artifacts.
+  The bundle manifest explicitly marks it unauthenticated and not activation
+  eligible; this implementation does not register or promote candidates.
 - `ModelRegistry` currently serves one `active_version` through `current.pkl`.
   Merely storing multiple symbols in candidate metadata does not provide
   per-symbol model selection.
@@ -38,6 +39,8 @@ substitute futures or Yahoo Finance data for spot instruments.
   be supplied separately. Multi-symbol training must use exports whose hashes
   and source records are verified against the approved-source manifest, or fail
   closed.
+- `docs/runbooks/model-bundle-promotion.md` records the review package contract
+  and the external prerequisites still blocking VPS activation.
 
 ## Proposed flow
 

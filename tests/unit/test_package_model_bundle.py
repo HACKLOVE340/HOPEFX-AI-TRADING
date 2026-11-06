@@ -1,7 +1,15 @@
+#!/usr/bin/env python3
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+# All modifications must be shared under the same license.
+# No commercial use without explicit permission.
+
 from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 import unittest
 import zipfile
 from datetime import date, timedelta
@@ -75,7 +83,7 @@ class TestPackageModelBundle(unittest.TestCase):
         return bundle_dir, source_manifest
 
     def test_archive_is_deterministic_and_marks_bundle_candidate_only(self) -> None:
-        with __import__("tempfile").TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bundle_dir, source_manifest = self._create_bundle(root)
             first = root / "first.zip"
@@ -106,7 +114,7 @@ class TestPackageModelBundle(unittest.TestCase):
                 self.assertTrue(any(name.endswith("/advanced_oos.pkl") for name in archive.namelist()))
 
     def test_archive_refuses_tampered_model_artifact(self) -> None:
-        with __import__("tempfile").TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bundle_dir, source_manifest = self._create_bundle(root)
             (bundle_dir / "XAUUSD" / "advanced_oos.pkl").write_bytes(b"tampered")
@@ -121,7 +129,7 @@ class TestPackageModelBundle(unittest.TestCase):
                 )
 
     def test_archive_refuses_symlinked_candidate_artifacts(self) -> None:
-        with __import__("tempfile").TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bundle_dir, source_manifest = self._create_bundle(root)
             artifact = bundle_dir / "XAUUSD" / "advanced_oos.pkl"
@@ -141,7 +149,7 @@ class TestPackageModelBundle(unittest.TestCase):
                 )
 
     def test_archive_refuses_noncanonical_run_and_commit_identity(self) -> None:
-        with __import__("tempfile").TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bundle_dir, source_manifest = self._create_bundle(root)
 
@@ -159,6 +167,21 @@ class TestPackageModelBundle(unittest.TestCase):
                     root / "bundle.zip",
                     run_id="123456789",
                     source_commit="not-a-commit",
+                    source_manifest=source_manifest,
+                )
+
+    def test_archive_refuses_unexpected_candidate_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle_dir, source_manifest = self._create_bundle(root)
+            (bundle_dir / "XAUUSD" / "credentials.json").write_text("{}")
+
+            with self.assertRaisesRegex(ValueError, "unexpected files"):
+                build_bundle_archive(
+                    bundle_dir,
+                    root / "bundle.zip",
+                    run_id="123456789",
+                    source_commit="a" * 40,
                     source_manifest=source_manifest,
                 )
 

@@ -29,6 +29,7 @@ python scripts/gate_evidence.py      # which safety gates are proven able to fai
 | What rules bind every change? | `docs/ai/specs/GROUP4_CONSTITUTION.md` — **T0**, twelve Articles, INV-01…21 |
 | How is the specification organised? | `docs/ai/BACKLOG_GROUPS.md` — four groups, one-group rule |
 | How do I recover the database? | `docs/runbooks/database-restore.md` |
+| How are multi-symbol retrain candidates packaged, and why are they not active? | `scripts/ci/package_model_bundle.py` · `docs/runbooks/model-bundle-promotion.md` · MASTER_OUTSTANDING §A0 |
 | Which skills apply, and when? | `CLAUDE.md` — all 55, with trigger conditions |
 
 **A document's numbers are a snapshot; a script's numbers are today's.** Where

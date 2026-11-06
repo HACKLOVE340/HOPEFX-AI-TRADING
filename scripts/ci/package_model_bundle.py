@@ -36,7 +36,6 @@ _OPTIONAL_CANDIDATE_FILES = (
     "advanced_training_report.json",
     "feature_stats.json",
     "feature_importances.json",
-    "trade_evidence.json",
 )
 _HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _RUN_ID = re.compile(r"^[0-9]+$")

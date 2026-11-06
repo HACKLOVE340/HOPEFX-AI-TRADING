@@ -15,18 +15,20 @@
 Implemented so far: approved-source and digest validation, isolated six-year /
 two-year-OOS candidates for the eight approved symbols, candidate artifact
 integrity checks, bundle completeness gating, and workflow artifact upload.
-The registry now supports per-symbol lookup and all-candidate preflight before
-atomic bundle activation, with candidate-bound trade-evidence references. The
-live inference loops, inference engine, legacy advanced predictor, and
-`HOPEFXBrain` resolve mapped artifacts per symbol; missing mappings refuse
-instead of falling back to XAUUSD. Thirteen focused registry tests passed in an
-isolated standard-library run, and modified Python files compile. The normal
-pytest and lint commands remain unverified in this environment because pytest
-and ruff are unavailable. Retraining still produces candidates only: genuine
-realized-trade evidence, fresh P&L reconciliation, persistent VPS storage,
-authenticated artifact provenance, deployment-shared locking, and serving
-reload verification remain prerequisites. Do not infer successful production
-promotion or live-trading activation.
+Both full-retrain workflows now also publish a deterministic review-only
+candidate archive; its manifest explicitly records unauthenticated provenance
+and `activation_eligible: false`. The registry supports per-symbol lookup and
+all-candidate preflight before atomic bundle activation, with candidate-bound
+trade-evidence references. The live inference loops, inference engine, legacy
+advanced predictor, and `HOPEFXBrain` resolve mapped artifacts per symbol;
+missing mappings refuse instead of falling back to XAUUSD. Five standard-library
+packaging tests pass and modified Python files compile. The pytest suite and lint
+remain unverified in this environment because pytest, FastAPI, and ruff are
+unavailable. The VPS activation command and authenticated transport are not
+implemented: genuine realized-trade evidence, fresh P&L reconciliation,
+persistent VPS storage, workflow provenance, a deploy-shared lock, and bounded
+serving reload verification remain prerequisites. No production promotion or
+live-trading activation is claimed.
 
 ## Global Constraints
 
@@ -322,7 +324,7 @@ Load the bundle candidate manifest and registry, require candidate-bound realize
 
 - [ ] **Step 5: Configure both Actions workflows**
 
-Keep the existing isolated candidate directory. Refresh approved histories using the existing export utility with the exact eight daily symbols, verify the generated manifest, then train one candidate per symbol with the same six-year training / two-year OOS window. Upload diagnostics regardless of promotion readiness. Run bundle readiness and promotion only after all candidates are verified. Preserve read-only repository permissions unless the implementation proves a repository write is required and safe; do not add GitHub credentials or push commits from the workflow. A failed real-evidence gate must surface as promotion refused, not promotion complete.
+Keep the existing isolated candidate directory. Refresh approved histories using the existing export utility with the exact eight daily symbols, verify the generated manifest, then train one candidate per symbol with the same six-year training / two-year OOS window. Upload diagnostics regardless of promotion readiness. After readiness passes, build and upload a deterministic review-only package; do not call registry promotion until real-evidence, authenticated provenance, and VPS activation support are implemented. Preserve read-only repository permissions unless the implementation proves a repository write is required and safe; do not add GitHub credentials or push commits from the workflow. A failed real-evidence gate must surface as promotion refused, not promotion complete.
 
 - [ ] **Step 6: Update workflow assertions and run focused suite**
 
@@ -331,6 +333,12 @@ Run: `pytest tests/unit/test_retrain_workflow_checks_its_own_output.py tests/uni
 Expected: PASS for both workflows; workflows remain unable to claim active promotion without valid external evidence.
 
 ## Task 5: VPS-Side Fixed-Command Activation
+
+**Status:** Not implemented. The repository has no production VPS staging root,
+authenticated candidate-artifact verifier, activation identity, deploy-shared
+lock accessible to that identity, or local-only reload verifier. The review
+archive added in this change is deliberately not activation-eligible. Do not
+mark Task 5 complete until those external contracts are provisioned and tested.
 
 **Files:**
 - Create: `scripts/activate_model_bundle.py`
