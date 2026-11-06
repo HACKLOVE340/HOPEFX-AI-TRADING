@@ -1,0 +1,1817 @@
+{
+  "role": "trader",
+  "base": "http://127.0.0.1:8000",
+  "startedAt": "2026-10-12T15:42:18.869Z",
+  "route": [],
+  "measure": [
+    {
+      "route": "/ai-core",
+      "inApp": {
+        "mode": "in-app",
+        "via": "pushState",
+        "finalPath": "/ai-core",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 36
+          },
+          {
+            "t": 1,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 36
+          },
+          {
+            "t": 2,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 56
+          },
+          {
+            "t": 3,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 57
+          },
+          {
+            "t": 5,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 57
+          },
+          {
+            "t": 8,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 58
+          },
+          {
+            "t": 12,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 61
+          },
+          {
+            "t": 20,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 66
+          },
+          {
+            "t": 30,
+            "chars": 889,
+            "nodes": 355,
+            "loading": false,
+            "reqs": 72
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Dashboard-BR_YcxDt.js",
+          "GET /assets/Surface-BMYlsR56.js",
+          "GET /assets/useFlashHighlight-TCux_YxC.js",
+          "GET /api/risk/prop-firm-status",
+          "GET /api/trading/regime",
+          "GET /api/ml/accuracy",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/ai-core",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 30
+          },
+          {
+            "t": 1,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 30
+          },
+          {
+            "t": 2,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 30
+          },
+          {
+            "t": 3,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 30
+          },
+          {
+            "t": 5,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 51
+          },
+          {
+            "t": 8,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 52
+          },
+          {
+            "t": 12,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 54
+          },
+          {
+            "t": 20,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 59
+          },
+          {
+            "t": 30,
+            "chars": 830,
+            "nodes": 349,
+            "loading": false,
+            "reqs": 63
+          }
+        ],
+        "reqs": [
+          "GET /ai-core",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve",
+          "GET /api/trading/performance/summary",
+          "GET /api/performance/account/weekly",
+          "GET /api/signals/summary",
+          "GET /api/signals/analytics",
+          "GET /api/ml/health",
+          "GET /api/calendar/high-impact"
+        ]
+      }
+    },
+    {
+      "route": "/home",
+      "inApp": {
+        "mode": "in-app",
+        "via": "pushState",
+        "finalPath": "/dashboard",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 76
+          },
+          {
+            "t": 1,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 76
+          },
+          {
+            "t": 2,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 76
+          },
+          {
+            "t": 3,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 77
+          },
+          {
+            "t": 5,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 79
+          },
+          {
+            "t": 8,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 80
+          },
+          {
+            "t": 12,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 81
+          },
+          {
+            "t": 20,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 95
+          },
+          {
+            "t": 30,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 100
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/dashboard",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 1912,
+            "nodes": 704,
+            "loading": false,
+            "reqs": 37
+          },
+          {
+            "t": 1,
+            "chars": 2190,
+            "nodes": 736,
+            "loading": false,
+            "reqs": 37
+          },
+          {
+            "t": 2,
+            "chars": 2190,
+            "nodes": 736,
+            "loading": false,
+            "reqs": 37
+          },
+          {
+            "t": 3,
+            "chars": 2190,
+            "nodes": 736,
+            "loading": false,
+            "reqs": 37
+          },
+          {
+            "t": 5,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 58
+          },
+          {
+            "t": 8,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 59
+          },
+          {
+            "t": 12,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 61
+          },
+          {
+            "t": 20,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 66
+          },
+          {
+            "t": 30,
+            "chars": 2093,
+            "nodes": 755,
+            "loading": false,
+            "reqs": 70
+          }
+        ],
+        "reqs": [
+          "GET /home",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Dashboard-BR_YcxDt.js",
+          "GET /assets/Surface-BMYlsR56.js",
+          "GET /assets/useFlashHighlight-TCux_YxC.js",
+          "GET /api/risk/prop-firm-status",
+          "GET /api/trading/regime",
+          "GET /api/ml/accuracy",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality"
+        ]
+      }
+    },
+    {
+      "route": "/journal",
+      "inApp": {
+        "mode": "in-app",
+        "via": "click",
+        "finalPath": "/journal",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 52
+          },
+          {
+            "t": 1,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 52
+          },
+          {
+            "t": 2,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 72
+          },
+          {
+            "t": 3,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 73
+          },
+          {
+            "t": 5,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 73
+          },
+          {
+            "t": 8,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 74
+          },
+          {
+            "t": 12,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 77
+          },
+          {
+            "t": 20,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 82
+          },
+          {
+            "t": 30,
+            "chars": 1206,
+            "nodes": 478,
+            "loading": false,
+            "reqs": 88
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/journal",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 39
+          },
+          {
+            "t": 1,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 39
+          },
+          {
+            "t": 2,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 39
+          },
+          {
+            "t": 3,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 39
+          },
+          {
+            "t": 5,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 60
+          },
+          {
+            "t": 8,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 61
+          },
+          {
+            "t": 12,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 63
+          },
+          {
+            "t": 20,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 68
+          },
+          {
+            "t": 30,
+            "chars": 1206,
+            "nodes": 475,
+            "loading": false,
+            "reqs": 72
+          }
+        ],
+        "reqs": [
+          "GET /journal",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/TradeJournal-CskR0ZWy.js",
+          "GET /assets/useDataFreshness-D71a1s_M.js",
+          "GET /assets/app-ui-8PMfKLj7.js",
+          "GET /api/journal/trades",
+          "GET /api/journal/stats",
+          "GET /api/journal/mistakes",
+          "GET /api/data-layer/sentiment"
+        ]
+      }
+    },
+    {
+      "route": "/orders",
+      "inApp": {
+        "mode": "in-app",
+        "via": "click",
+        "finalPath": "/orders",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 47
+          },
+          {
+            "t": 1,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 47
+          },
+          {
+            "t": 2,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 68
+          },
+          {
+            "t": 3,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 68
+          },
+          {
+            "t": 5,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 68
+          },
+          {
+            "t": 8,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 69
+          },
+          {
+            "t": 12,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 72
+          },
+          {
+            "t": 20,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 77
+          },
+          {
+            "t": 30,
+            "chars": 969,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 82
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Dashboard-BR_YcxDt.js"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/orders",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 1,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 2,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 3,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 5,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 54
+          },
+          {
+            "t": 8,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 55
+          },
+          {
+            "t": 12,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 57
+          },
+          {
+            "t": 20,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 62
+          },
+          {
+            "t": 30,
+            "chars": 969,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 66
+          }
+        ],
+        "reqs": [
+          "GET /orders",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Orders-Bu9JTwgZ.js",
+          "GET /api/trading/orders",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve",
+          "GET /api/trading/performance/summary",
+          "GET /api/performance/account/weekly",
+          "GET /api/signals/summary"
+        ]
+      }
+    },
+    {
+      "route": "/reliability",
+      "inApp": {
+        "mode": "in-app",
+        "via": "pushState",
+        "finalPath": "/reliability",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 46
+          },
+          {
+            "t": 1,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 46
+          },
+          {
+            "t": 2,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 66
+          },
+          {
+            "t": 3,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 67
+          },
+          {
+            "t": 5,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 67
+          },
+          {
+            "t": 8,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 68
+          },
+          {
+            "t": 12,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 71
+          },
+          {
+            "t": 20,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 76
+          },
+          {
+            "t": 30,
+            "chars": 670,
+            "nodes": 354,
+            "loading": false,
+            "reqs": 82
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/reliability",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 1,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 2,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 3,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 5,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 53
+          },
+          {
+            "t": 8,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 54
+          },
+          {
+            "t": 12,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 56
+          },
+          {
+            "t": 20,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 61
+          },
+          {
+            "t": 30,
+            "chars": 670,
+            "nodes": 351,
+            "loading": false,
+            "reqs": 65
+          }
+        ],
+        "reqs": [
+          "GET /reliability",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve",
+          "GET /api/trading/performance/summary",
+          "GET /api/performance/account/weekly",
+          "GET /api/signals/summary",
+          "GET /api/signals/analytics"
+        ]
+      }
+    },
+    {
+      "route": "/correlation",
+      "inApp": {
+        "mode": "in-app",
+        "via": "click",
+        "finalPath": "/correlation",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 44
+          },
+          {
+            "t": 1,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 44
+          },
+          {
+            "t": 2,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 64
+          },
+          {
+            "t": 3,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 65
+          },
+          {
+            "t": 5,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 65
+          },
+          {
+            "t": 8,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 66
+          },
+          {
+            "t": 12,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 69
+          },
+          {
+            "t": 20,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 74
+          },
+          {
+            "t": 30,
+            "chars": 823,
+            "nodes": 372,
+            "loading": false,
+            "reqs": 80
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Dashboard-BR_YcxDt.js",
+          "GET /assets/Surface-BMYlsR56.js"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/correlation",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 692,
+            "nodes": 360,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 1,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 2,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 3,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 32
+          },
+          {
+            "t": 5,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 53
+          },
+          {
+            "t": 8,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 54
+          },
+          {
+            "t": 12,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 56
+          },
+          {
+            "t": 20,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 60
+          },
+          {
+            "t": 30,
+            "chars": 823,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 65
+          }
+        ],
+        "reqs": [
+          "GET /correlation",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve",
+          "GET /api/trading/performance/summary",
+          "GET /api/performance/account/weekly",
+          "GET /api/signals/summary",
+          "GET /api/signals/analytics"
+        ]
+      }
+    },
+    {
+      "route": "/social-feed",
+      "inApp": {
+        "mode": "in-app",
+        "via": "pushState",
+        "finalPath": "/signals",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 72
+          },
+          {
+            "t": 1,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 72
+          },
+          {
+            "t": 2,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 72
+          },
+          {
+            "t": 3,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 74
+          },
+          {
+            "t": 5,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 75
+          },
+          {
+            "t": 8,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 76
+          },
+          {
+            "t": 12,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 78
+          },
+          {
+            "t": 20,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 91
+          },
+          {
+            "t": 30,
+            "chars": 705,
+            "nodes": 381,
+            "loading": false,
+            "reqs": 97
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Dashboard-BR_YcxDt.js",
+          "GET /assets/Surface-BMYlsR56.js"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/signals",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 1,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 2,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 3,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 33
+          },
+          {
+            "t": 5,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 54
+          },
+          {
+            "t": 8,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 55
+          },
+          {
+            "t": 12,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 57
+          },
+          {
+            "t": 20,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 62
+          },
+          {
+            "t": 30,
+            "chars": 705,
+            "nodes": 378,
+            "loading": false,
+            "reqs": 66
+          }
+        ],
+        "reqs": [
+          "GET /social-feed",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve",
+          "GET /api/trading/performance/summary",
+          "GET /api/performance/account/weekly",
+          "GET /api/signals/summary"
+        ]
+      }
+    },
+    {
+      "route": "/dashboard",
+      "inApp": {
+        "mode": "in-app",
+        "via": "click",
+        "finalPath": "/dashboard",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 2268,
+            "nodes": 782,
+            "loading": false,
+            "reqs": 46
+          },
+          {
+            "t": 1,
+            "chars": 2268,
+            "nodes": 782,
+            "loading": false,
+            "reqs": 46
+          },
+          {
+            "t": 2,
+            "chars": 2257,
+            "nodes": 782,
+            "loading": false,
+            "reqs": 66
+          },
+          {
+            "t": 3,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 67
+          },
+          {
+            "t": 5,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 67
+          },
+          {
+            "t": 8,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 68
+          },
+          {
+            "t": 12,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 71
+          },
+          {
+            "t": 20,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 76
+          },
+          {
+            "t": 30,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 82
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me"
+        ]
+      },
+      "fresh": {
+        "mode": "fresh",
+        "finalPath": "/dashboard",
+        "curve": [
+          {
+            "t": 0.5,
+            "chars": 747,
+            "nodes": 369,
+            "loading": false,
+            "reqs": 30
+          },
+          {
+            "t": 1,
+            "chars": 2172,
+            "nodes": 771,
+            "loading": false,
+            "reqs": 36
+          },
+          {
+            "t": 2,
+            "chars": 2257,
+            "nodes": 782,
+            "loading": false,
+            "reqs": 36
+          },
+          {
+            "t": 3,
+            "chars": 2257,
+            "nodes": 782,
+            "loading": false,
+            "reqs": 36
+          },
+          {
+            "t": 5,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 57
+          },
+          {
+            "t": 8,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 58
+          },
+          {
+            "t": 12,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 60
+          },
+          {
+            "t": 20,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 65
+          },
+          {
+            "t": 30,
+            "chars": 2171,
+            "nodes": 801,
+            "loading": false,
+            "reqs": 69
+          }
+        ],
+        "reqs": [
+          "GET /dashboard",
+          "GET /css2",
+          "GET /assets/index-edZR9LGK.js",
+          "GET /assets/rolldown-runtime-CNC7AqOf.js",
+          "GET /assets/app-account-gkm9AIKQ.js",
+          "GET /assets/vendor-react-N37lTmJn.js",
+          "GET /assets/app-analytics-GZdZ6T3V.js",
+          "GET /assets/app-admin-CVWQTYFn.js",
+          "GET /assets/app-platform-config-Cl1FwFS7.js",
+          "GET /assets/app-social-Bs28FWeo.js",
+          "GET /assets/app-settings-CWfPgmWu.js",
+          "GET /assets/app-superadmin-DzQ9rkGK.js",
+          "GET /assets/index-CXUCRGDf.css",
+          "GET /registerSW.js",
+          "GET /css2",
+          "GET /api/health/live",
+          "POST /api/auth/refresh",
+          "GET /api/data-layer/feed-status",
+          "GET /api/trading/risk",
+          "GET /api/ai-core/capabilities/app",
+          "GET /api/notifications",
+          "GET /api/billing/subscription",
+          "GET /api/data-layer/health",
+          "GET /api/data-layer/microstructure",
+          "GET /api/trading/account",
+          "GET /api/trading/positions",
+          "GET /api/signals/active",
+          "GET /api/trading/risk",
+          "GET /api/auth/me",
+          "GET /api/auth/me",
+          "GET /assets/Dashboard-BR_YcxDt.js",
+          "GET /assets/Surface-BMYlsR56.js",
+          "GET /assets/useFlashHighlight-TCux_YxC.js",
+          "GET /api/risk/prop-firm-status",
+          "GET /api/trading/regime",
+          "GET /api/ml/accuracy",
+          "GET /api/data-layer/sentiment",
+          "GET /api/data-layer/macro",
+          "GET /api/data-layer/quality",
+          "GET /api/performance/account/equity-curve"
+        ]
+      }
+    }
+  ],
+  "loginOk": true
+}

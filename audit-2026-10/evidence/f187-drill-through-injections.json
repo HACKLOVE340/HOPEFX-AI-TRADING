@@ -1,0 +1,56 @@
+{
+  "finding": "F187 \u2014 Dashboard metrics do not drill through",
+  "date": "2026-10-15",
+  "probe": "scripts/correction_register.py::_p_f187",
+  "baseline": {
+    "status": "FIXED",
+    "measured": "11 headline figures are links to the page that explains them (5 tiles + 6/6 command-strip figures across 5 distinct routes from 6 destinations), each with a 44px minimum target and an accessible name naming the figure, its value and its destination"
+  },
+  "note": "The probe's first form counted links in Dashboard.tsx alone and kept reporting FIXED while six command-strip figures had no destination. Every trial below is a way the drill-through can regress, and each must move the measured line off FIXED.",
+  "trials": [
+    {
+      "defect": "none (baseline)",
+      "status": "FIXED",
+      "measured": "11 headline figures are links to the page that explains them (5 tiles + 6/6 command-strip figures across 5 distinct routes from 6 destinations), each with a 44px minimum target and an accessible name naming the figure, its value and its destination",
+      "caught": true
+    },
+    {
+      "defect": "a command-strip figure loses its destination key (renders as text again)",
+      "status": "OPEN",
+      "measured": "linked_figures=10 (tiles=5, strip=5/6) destinations=6 distinct_routes=5 every_cell_linked=False accessible_name=True target_44px=True dom_test=True",
+      "caught": true
+    },
+    {
+      "defect": "a destination is deleted from the model",
+      "status": "OPEN",
+      "measured": "linked_figures=11 (tiles=5, strip=6/6) destinations=5 distinct_routes=5 every_cell_linked=True accessible_name=True target_44px=True dom_test=True",
+      "caught": true
+    },
+    {
+      "defect": "destinations collapse onto one route (fewer distinct doors)",
+      "status": "OPEN",
+      "measured": "linked_figures=11 (tiles=5, strip=6/6) destinations=6 distinct_routes=2 every_cell_linked=True accessible_name=True target_44px=True dom_test=True",
+      "caught": true
+    },
+    {
+      "defect": "the strip's 44px target class is removed",
+      "status": "OPEN",
+      "measured": "linked_figures=11 (tiles=5, strip=6/6) destinations=6 distinct_routes=5 every_cell_linked=True accessible_name=True target_44px=False dom_test=True",
+      "caught": true
+    },
+    {
+      "defect": "the accessible name stops naming the destination",
+      "status": "OPEN",
+      "measured": "linked_figures=11 (tiles=5, strip=6/6) destinations=6 distinct_routes=5 every_cell_linked=True accessible_name=False target_44px=True dom_test=True",
+      "caught": true
+    },
+    {
+      "defect": "the destination phrase moves out of the accessible name into the tooltip",
+      "status": "OPEN",
+      "measured": "linked_figures=11 (tiles=5, strip=6/6) destinations=6 distinct_routes=5 every_cell_linked=True accessible_name=False target_44px=True dom_test=True",
+      "caught": true
+    }
+  ],
+  "caught": 6,
+  "trials_total": 6
+}

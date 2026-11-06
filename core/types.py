@@ -25,7 +25,7 @@ else:
 
 from typing import Literal, NewType
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 # Domain types
 Symbol = NewType("Symbol", str)
@@ -92,11 +92,13 @@ class Tick(BaseModel):
 
     @field_validator("mid", mode="before")
     @classmethod
-    def compute_mid(cls, v: Decimal | None, info) -> Decimal:
+    def compute_mid(cls, v: object, info: ValidationInfo) -> Decimal:
         if v is not None:
-            return v
+            return Decimal(str(v))
         data = info.data
-        return (data.get("bid", Decimal(0)) + data.get("ask", Decimal(0))) / 2
+        bid = Decimal(str(data.get("bid", Decimal(0))))
+        ask = Decimal(str(data.get("ask", Decimal(0))))
+        return (bid + ask) / 2
 
 
 class OHLCV(BaseModel):
@@ -133,7 +135,7 @@ class Order(BaseModel):
 
     model_config = {"use_enum_values": False}
 
-    id: OrderId = Field(default_factory=lambda: str(uuid.uuid4()))
+    id: OrderId = Field(default_factory=lambda: OrderId(str(uuid.uuid4())))
     symbol: Symbol
     side: Side
     order_type: OrderType

@@ -2056,12 +2056,12 @@ async def cancel_training_job(job_id: str, _user: TokenPayload = Depends(require
 
 async def get_ml_status(user=None):
     """Return ML engine status summary (superadmin alias)."""
-    return await ml_engine_health(user=user)  # type: ignore[call-arg]
+    return await ml_engine_health(user=user)
 
 
 async def get_rl_status(user=None):
     """Return RL model status (superadmin alias)."""
-    return await rl_status(user=user)  # type: ignore[call-arg]
+    return await rl_status(user=user)
 
 
 async def control_rl_agent(action: str) -> dict:

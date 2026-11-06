@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 22 of them. Nothing below them
+* **§A — Decisions only the owner can make.** 19 of them, after the 2026-10-24 decisions on A6, A16 and A17. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -25,6 +25,17 @@ they are not equally trustworthy, so they are separated:
 > This document holds the *shape* of the backlog; the report holds the numbers.
 
 ---
+
+**Fixed 2026-10-28: all-unmeasured ensemble prediction is absent.**
+`ml/models/ensemble.py::_combine_predictions` previously returned numeric `0.0`
+when model members existed but every member had no measured history. That value
+could be mistaken for a real prediction and violated the repository rule that
+unmeasured evidence is absent, not zero. The method now returns
+`EnsemblePrediction.prediction = None` for this state, while preserving the
+existing empty-input sentinel and all measured/mixed-member behavior. The public
+array conversion preserves `None` with object dtype. Pinned by
+`tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
+ML model suites: **219 passed, 1 skipped**.
 
 ## Verification pass — 2026-10-21
 
@@ -49,13 +60,13 @@ fails on the unseeded code and passes on the fix.
 
 **Still open from PR #370 (not fixed):** kill-switch clear writes its audit line through the logger after the state change, not into a durable store. Choosing the durable store and ordering is a design decision, so it is recorded here, not changed.
 
-**Refusal contract — closed 2026-10-21 (AGENTS.md rule 2: unmeasured is absent, never zero).** A refused model prediction is `None`, never a neutral 0.5, at every producer that can refuse: `core/signal_engine.py` (`_predict_advanced`, `_predict_basic`, `_compute_ml_probability`, the LSTM blend), `ml/advanced_predictor.py` (`_neutral`), `ml/lstm_signal_layer.py` (`_neutral`), `ml/inference_engine.py` (the fallback result; a predictor exception or absence now abstains with `predictor_failed` / `predictor_unavailable`, instead of blending a 0.5), `ml/live_inference.py` (`AdvancedModelPredictor.predict_proba`, all refusal returns; `predict_signal` returns neutral with `probability: None`), `ml/robust_predictor.py`, `ml/regime_conditional.py`, `ml/signal_features.py`, `analysis/chart_analysis.py`, and `brain/hopefx_brain.py` (an absent XGBoost or LSTM probability is never blended; `BrainDecision.ml_probability` is nullable). Consumers: `_run_signal_filter` refuses an absent probability before any gate (runtime guard, `docs/GATE_EVIDENCE.toml` row `refused_probability_never_trades`); sizing returns zero; `SignalEvent.probability`, GraphQL `Signal.probability` and the order intent are nullable; the decision engine treats a refused ML view as an explicit fail-closed veto, as before, not as a confidence of 0.0. Evidence: `tests/unit/test_refusal_is_none_not_neutral.py` (11), `tests/unit/test_typed_events.py` (14), and 350 related unit files green (8,888 passed). **Coverage slice (2026-10-22), same contract.** The per-module coverage gate blocked the producer slice on three touched modules. Tests were written to lift them above 80% (gate run, `scripts/pre_commit_coverage.py`: `ml/robust_predictor.py` 90%, `ml/regime_conditional.py` 89%, `execution/paper_runner.py` 95%). Tests: `tests/unit/test_robust_predictor_branches.py` (34), `tests/unit/test_regime_conditional_live_paths.py` (24), `tests/unit/test_paper_runner_signal_paths.py` and `tests/unit/test_paper_runner_loop_paths.py` (21 and 21 new). Writing them surfaced real defects, fixed in the same slice: (a) `RobustPredictor.fit` could never train: feature engineering drops warm-up rows but labels, weights and regimes were not cut to match, so every fit raised an inconsistent-length error; (b) `RobustPredictor` walk-forward trained fold 0 on zero rows; (c) `RobustPredictor._estimate_return` gave a bearish call a positive expected return (the sign was counted twice); (d) sample weights were not trimmed with the embargo; (e) `RegimeConditionalModel.predict_live` fell back to probability 0.5 and proceeded when `predict_proba` raised, which is a neutral signal; it now refuses; (f) `predict_live` and `predict_with_orchestrator` refusals returned 0.5 probabilities and class-0 predictions; they now return `None`. The coverage hook is now `require_serial: true` in `.pre-commit-config.yaml`: pre-commit ran its batches in parallel on the 2-core runner and a module at the end of a batch blew its fixed 60 s budget (19 s alone). The threshold is unchanged. Neither `RobustPredictor` nor `RegimeConditionalModel.predict_live` / `predict_with_orchestrator` has a production caller in the signal path (`RobustPredictor` is re-exported and used by `scripts/measure_component_skill.py`; `RegimeConditionalModel` is imported by `ml/signal_filter.py`), so the defects were latent, not live. **Still open:** `ml/advanced_predictor.py` RL action map defaults an unknown action to 0.5 (`action_map.get(..., 0.5)`); `core/decision/HOPEFXDecisionEngine.py` sets `ml_probability = 0.0` on a veto (a zero standing in for "not measured"); `ml/models/ensemble.py` returns a 0.5 confidence prior with no performance history (a prior, not a probability — to be classified); `ml/regime_conditional.py` `predict_live` and `predict_with_orchestrator` treat a missing tick as `data_quality = 1.0`, so the quality gate passes when no quality was measured (AGENTS rule 2 says absent, not full quality; needs an owner decision because it changes the gate's behaviour when the orchestrator is down); `RegimeConditionalModel.predict_proba` starts from a 0.5 default that is unreachable today because `detect_regime_labels` emits only the four known labels. Freshness gate (A0) is unchanged.
+**Refusal contract — closed 2026-10-21 (AGENTS.md rule 2: unmeasured is absent, never zero).** A refused model prediction is `None`, never a neutral 0.5, at every producer that can refuse: `core/signal_engine.py` (`_predict_advanced`, `_predict_basic`, `_compute_ml_probability`, the LSTM blend), `ml/advanced_predictor.py` (`_neutral`), `ml/lstm_signal_layer.py` (`_neutral`), `ml/inference_engine.py` (the fallback result; a predictor exception or absence now abstains with `predictor_failed` / `predictor_unavailable`, instead of blending a 0.5), `ml/live_inference.py` (`AdvancedModelPredictor.predict_proba`, all refusal returns; `predict_signal` returns neutral with `probability: None`), `ml/robust_predictor.py`, `ml/regime_conditional.py`, `ml/signal_features.py`, `analysis/chart_analysis.py`, and `brain/hopefx_brain.py` (an absent XGBoost or LSTM probability is never blended; `BrainDecision.ml_probability` is nullable). Consumers: `_run_signal_filter` refuses an absent probability before any gate (runtime guard, `docs/GATE_EVIDENCE.toml` row `refused_probability_never_trades`); sizing returns zero; `SignalEvent.probability`, GraphQL `Signal.probability` and the order intent are nullable; the decision engine treats a refused ML view as an explicit fail-closed veto, as before, not as a confidence of 0.0. Evidence: `tests/unit/test_refusal_is_none_not_neutral.py` (11), `tests/unit/test_typed_events.py` (14), and 350 related unit files green (8,888 passed). **Coverage slice (2026-10-22), same contract.** The per-module coverage gate blocked the producer slice on three touched modules. Tests were written to lift them above 80% (gate run, `scripts/pre_commit_coverage.py`: `ml/robust_predictor.py` 90%, `ml/regime_conditional.py` 89%, `execution/paper_runner.py` 95%). Tests: `tests/unit/test_robust_predictor_branches.py` (34), `tests/unit/test_regime_conditional_live_paths.py` (24), `tests/unit/test_paper_runner_signal_paths.py` and `tests/unit/test_paper_runner_loop_paths.py` (21 and 21 new). Writing them surfaced real defects, fixed in the same slice: (a) `RobustPredictor.fit` could never train: feature engineering drops warm-up rows but labels, weights and regimes were not cut to match, so every fit raised an inconsistent-length error; (b) `RobustPredictor` walk-forward trained fold 0 on zero rows; (c) `RobustPredictor._estimate_return` gave a bearish call a positive expected return (the sign was counted twice); (d) sample weights were not trimmed with the embargo; (e) `RegimeConditionalModel.predict_live` fell back to probability 0.5 and proceeded when `predict_proba` raised, which is a neutral signal; it now refuses; (f) `predict_live` and `predict_with_orchestrator` refusals returned 0.5 probabilities and class-0 predictions; they now return `None`. The coverage hook is now `require_serial: true` in `.pre-commit-config.yaml`: pre-commit ran its batches in parallel on the 2-core runner and a module at the end of a batch blew its fixed 60 s budget (19 s alone). The threshold is unchanged. Neither `RobustPredictor` nor `RegimeConditionalModel.predict_live` / `predict_with_orchestrator` has a production caller in the signal path (`RobustPredictor` is re-exported and used by `scripts/measure_component_skill.py`; `RegimeConditionalModel` is imported by `ml/signal_filter.py`), so the defects were latent, not live. **Closed 2026-10-22 (same branch, same contract).** (1) `ml/advanced_predictor.py` `_rl_predict`: HOLD and any action outside the 3-action contract now abstain (`None`) instead of voting 0.5; the ensemble already drops an absent leg. Guard: `tests/unit/test_rl_leg_abstains_not_neutral.py`, injected defect 4 red, `docs/GATE_EVIDENCE.toml` row `rl_leg_abstains_not_neutral`. (2) `ml/regime_conditional.py`: a missing tick is `data_quality = None`, which refuses (`quality_gate_passed: False`, `probability: None`); it no longer passes as 1.0. Injected defect 2 red; row `regime_unmeasured_quality_refuses`. (3) `RegimeConditionalModel.predict_proba` starts from NaN and raises if any row has no model, so no neutral 0.5 can leave the function; `tests/unit/test_regime_predict_proba_refuses_unscored_rows.py`. (4) `core/decision/HOPEFXDecisionEngine.py`: a veto with no measured probability records `ml_probability = None`, not 0.0. **Closed 2026-10-22 by owner decision (fall back to base confidence).** The field's default is now `None`. Sizing and the executor use `base_confidence` when no measured probability exists (`HOPEFXDecisionEngine._sizing_probability`; gate row `unmeasured_ml_sizes_on_base_confidence`; injected defect 1 red). Previously an unmeasured view sized to the 0.01 floor through the risk clamp. Explicit ML refusals and disagreement vetoes still stop the trade. (5) `ml/shared_serving.py` (shared RL, from `6758522eb`): the default artifact loaders used bare `PPO.load(path)` / `joblib.load(path)`, which the provenance gate correctly reported as an ungated deserialisation. Each loader now reads the artifact once, checks its bytes against the manifest digest, and deserialises those same bytes (`_verify_integrity`). Row `shared_rl_artifact_digest_at_load`; injected defect 2 red. (6) `alembic/versions/7e3a9c2f6b41_shared_rl_serving_pointers.py` lacked the `create_all()` guard, which reopened `MIGRATE-OVER-CREATEALL`; the guard is added and the register agrees again. (7) `ml/shared_serving.py` imported `ai.learning` (forbidden `ml -> ai` edge); `ServingPointerConflict` now lives in `ml` and `ai` imports it. (8) `ml/shared_serving.py` `_policy_confidence` returns `None` when the policy cannot be read or scores non-finite, not 1/3; `SharedRLDecision.confidence` is nullable. (9) Veto (4) is guarded by `docs/GATE_EVIDENCE.toml` row `decision_veto_ml_probability_absent`; injected defect (`None` back to `0.0`) 1 red. **Coverage, same branch.** On the gate's own test selection, `ml/shared_serving.py` measures 82% and `ai/learning/experience_store.py` 87% (gate threshold 80%). Tests added: `tests/unit/test_shared_rl_serving_refusals.py` (50: manifest, path, artifact, timeframe, review, market-state and signal-feature refusals) and `tests/unit/test_experience_store_refusal_paths.py` (4). `test_shared_rl_serving.py` now imports the store directly, so the gate selects it for that module. **Closed 2026-10-22 by owner decision (absent, not 0.5).** `ml/models/ensemble.py` `_calculate_model_confidence` returns `None` for a model with no performance history. Such a model takes no weight in the combination or in `_update_weights`, and the ensemble confidence is `None` when no member is measured. Tests: `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py`, `tests/unit/test_ml_extended.py`, `tests/unit/test_ml_models.py`. **Still open:** `_combine_predictions` still returns a 0.0 prediction when every member is unmeasured (the combined-prediction value remains a float); that is a separate, unclassified item. The 0.5 that remains in `HybridEnsemblePredictor` is a shrink of measured legs toward neutral when they disagree, not an absent value, and is recorded as a calibration choice. `ml/regime_conditional.py` still reads `sentiment_score` and `macro_impact` as 0.0 when the orchestrator omits them; that is a neutral feature value, not a probability, and is not yet classified. Freshness gate (A0) is unchanged.
 
 **Verified 2026-10-21 — three audit findings, measured rather than repeated.** (1) `ml/live_inference.py` class labels: the audit said column 1 is always read; the code resolves `labels.index(1)` and refuses any label set other than {0, 1}. Pinned by `tests/unit/test_live_inference_resolves_the_positive_class.py`; reverting to column 1 makes the reversed-order test fail. (2) `ai/gateway/audit.py` in-memory ring: high-impact calls are refused without a durable sink (measured: `AuditPersistenceUnavailable`). The ring is the low-impact path only and is labelled `in_memory_ring_buffer`; low-impact records do not survive a restart. Accepted by design, unchanged. (3) `strategies/dynamic_registry.py` `exec`: gated by `_DYNAMIC_STRATEGY_EXECUTION_ENABLED = False` (module constant), and behind the dry run. Unchanged. **Recorded, not changed:** `ml/live_inference.py` returns `0.5` on refusal. `0.5` is a neutral value that looks like a measurement, which conflicts with 'unmeasured is absent, not zero'. Changing it changes the return contract for every caller, so it needs a decision.
 
 **Fixed 2026-10-21: online learner zero-filled leading price gaps.** `ml/online_learner.py::_extract_features` filled a gap in the first bar of the 24-bar window with 0.0, inventing a price of zero. It now refuses the sample (returns None), as width mismatch already does. Interior gaps are still forward-filled (causal). Pinned by `TestLeadingGapsAreRefusedNotZeroFilled` in `tests/unit/test_ml_online_learner.py`; red before the change, green after. 177 related tests pass. Measured stale in the same audit section, unchanged: feature padding and truncation (refused, see `test_width_mismatch_is_refused_instead_of_padded_or_truncated`) and the whole-window label (the target is now the next bar, with timestamp de-duplication).
 
-**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 41 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
+**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 43 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
 
 **For the owner (not changed):** (1) Testimonials were removed from the landing page on 2026-10-20 in `97a5b3744` as unverifiable. They are not restored; restore only with sourced, dated testimonials. (2) `ml/live_inference.py` returns 0.5 on refusal (see above). (3) The register's `DENSITY-CANNOT-REACH` (1,244 sizes) needs the codemod with `--anchor ultra`, which changes the two non-default tiers. (4) `BALANCE-SOURCE-SPLIT` (P1, money) needs deposits to credit the wallet ledger before `get_balance` can read it. (5) Dependabot alerts need token scope.
 
@@ -131,6 +142,19 @@ and `frontend/src/test/ai_hub_is_superadmin_only.test.tsx`.
   own operator (`ai/jobs/progress.py:publish`), and `ai_jobs` is a private channel
   that needs an explicit subscribe (`api/ws_live.py`). No cross-user leak found.
   Whether a trader should see their own AI Assistant job updates is not decided.
+
+## Shared-state scale package — 2026-10-13
+
+The first institutional-scale package is described in
+[`docs/runbooks/shared-state-scale.md`](../runbooks/shared-state-scale.md):
+atomic support claims and holder-only transitions, shared AI owner leases and
+cancellation, redacted retryable job-state outages, and Helm prerequisites before
+multiple API replicas. Focused tests cover SQLite, actual runners, synthetic
+Redis and a real local Redis service, plus rendered chart refusals. PostgreSQL
+cases are provided for an isolated service and remain unverified in the local
+sandbox. This is a reviewable implementation package, not a completed platform
+or a production capacity certificate. Remaining six-area gates are listed in
+that runbook; the existing backlog and owner decisions remain authoritative.
 
 ## Cross-repository integration gates — 2026-10-10
 
@@ -409,11 +433,27 @@ lower bound at or below 0.5, or a failed trade-level Sharpe gate. Gate M remains
 a separate regression test of the general ML pipeline and is no longer treated
 as proof that a newly trained candidate itself has edge.
 
+The gate now inserts the repository root on `sys.path` itself, so running it bare — the way a developer runs every gate in `scripts/ci/` — reports the candidate it could not find instead of `ModuleNotFoundError: No module named 'ml'` (2026-10-13; F-61 in `audit-2026-10/FINDINGS.md`).
+
 Evidence: `tests/unit/test_candidate_model_gate.py`. GitHub-hosted retrain jobs
 observed on 2026-10-04 still show zero executed steps before the training jobs
 are reached; that runner/account execution condition remains external runtime
 evidence, not a model-training failure, and must not be reported as a completed
 retrain.
+
+**Multi-instrument candidate pipeline — 2026-11-06.** Both full-retrain
+workflows now refresh and verify the eight approved D1 histories in
+`data/approved_sources/manifest.json`, train isolated six-year candidates with
+two-year OOS windows, and bind candidate metadata to the approved-source and
+artifact SHA-256 values. The workflow also uploads a deterministic review-only
+bundle (`scripts/ci/package_model_bundle.py`) after readiness passes; its
+manifest explicitly says provenance is unauthenticated and activation is not
+eligible. It does not register or activate models. This is training coverage,
+not a measured edge or promotion result. Per-symbol atomic registry activation,
+authenticated trade evidence and P&L reconciliation, persistent VPS storage
+outside the deployment checkout, deploy serialization, and verified serving
+reload remain open. See `docs/runbooks/model-bundle-promotion.md`. No live-trading
+setting or active model was changed.
 
 ## Order-control exception repair — 2026-10-05
 
@@ -475,6 +515,13 @@ Evidence: `tests/unit/test_api_process_declares_its_trading_role.py`,
 These are not blocked on engineering. They are blocked on someone deciding.
 
 ### A0. The model the platform ships exceeds its 30-day freshness limit, and the gate blocks it *(new, 2026-09-14; evidence refreshed 2026-10-11)*
+
+> **Owner answers 2026-10-24 — partly answered, still blocked.**
+> * **Provider:** "Any key should be able to do that with proper route and guidance." No provider is named, so none is chosen here. The live config enables Twelve Data (commit `237e5c7`), and its key variable is `TWELVE_DATA_API_KEY`. Open: a named provider, plus the route and guidance the owner mentioned.
+> * **Credential location:** the host `.env` on the VPS. `.env` is git-ignored (`.gitignore`), so the key is never committed.
+> * **Still blocked:** the fresh XAUUSD feed, and therefore the A13 retrain.
+> * **Training universe (owner, 2026-10-24):** widen training to a multi-symbol universe, keep trading unchanged until the models pass the gate. Done: one list in `ml/symbol_universe.py` (14 symbols, data-layer form), read by `ml/run_training.py`, `ml/hourly_trainer.py`, `scripts/retrain_model.py` and `core/startup_factories.py`. `.env.example` lists the same set. `SIGNAL_ENGINE_SYMBOLS` is unchanged. Tests: `tests/unit/test_training_universe.py`.
+> * **Not yet true:** the committed `HISTORICAL_CSVS` in `ml/run_training.py` names EUR, GBP, BTC, ETH and futures files that are not in git (`data/` holds only XAU files). Those symbols need a provider fetch on the VPS before they can train. Retrain not run.
 
 > **Owner chose retrain, 2026-09-24. The plan is
 > `docs/audit/plans/2026-09-24-a0-model-retrain.md`.** The key finding:
@@ -828,6 +875,13 @@ integration suite. `celery_app.database_backup` now verifies what it wrote.
 | **RPO** — how much data may be lost? | Today it is **24 hours by schedule, not by decision**. That number came from a cron entry, not from anyone weighing it |
 | **RTO** — how long may a restore take? | Decides whether snapshots are enough, or whether this needs WAL archiving and point-in-time recovery |
 
+**DECIDED 2026-10-24 — RPO 24 hours, RTO 4 hours. Snapshots stay; point-in-time recovery is not built.**
+The owner's answer was `rpo24-rto4`. The 24-hour RPO matches the existing nightly
+schedule, which is now a decision and no longer only a cron entry. Whether a
+verified snapshot restore finishes inside 4 hours has not been measured on a
+production-sized database. That measurement is open, and it is what would decide
+whether WAL archiving is needed. The schedule and runbook are not changed here.
+
 Those two answers decide whether PITR gets built. Everything else in this item is
 done and tested.
 
@@ -854,6 +908,15 @@ refactor can wait; the rule cannot.
 
 > Nightly, not per-PR. Measured: **209 tests** carry those markers and have
 > never gated anything. The reasoning below is kept as the record.
+>
+> **Status 2026-10-26: built.** `.github/workflows/slow-tests.yml` runs the
+> `slow` job and the backend `e2e` job (`tests/e2e`, 161 tests) on a nightly
+> cron at 03:17 UTC, and on demand. The reference at the end of this section
+> that says no nightly exists is out of date. The Playwright job in `ci.yml`
+> (`e2e`) is a different suite, and it stays on every push and pull request. It
+> is a required input to deployment evidence (`scripts/ci/verify_deploy_evidence.py`
+> requires every CI job to succeed). Moving it to nightly would weaken the deploy
+> gate, so it was not moved.
 
 **The measurement.** Both markers are skipped in CI, always. Process isolation
 (`ai/jobs/isolation.py`) is specified in detail and **exercised by nothing that
@@ -897,7 +960,10 @@ participate in a cascade. Until they are tokens:
 `GATE_EVIDENCE.toml`). The number can no longer grow, so the codemod is worth
 doing whenever it is done, and stays done afterwards. Full evidence in §E26.
 
-### A6. Two paper-trading engines, and an import decides which one runs
+### ~~A6. Two paper-trading engines, and an import decides which one runs~~ · **DECIDED 2026-10-24 — delete the fallback, fail loudly**
+
+> **Done 2026-10-24.** The 623-line in-package `PaperTradingBroker` and its simulation constants are removed from `brokers/__init__.py`. The `paper_trading` import is unconditional, so a broken standalone engine stops the import instead of substituting a second engine. `tests/unit/test_which_paper_broker_runs.py` now asserts the loud failure; its fallback injection was verified on a copied tree (the test fails when the fallback is restored). 275 focused broker tests pass.
+
 
 `brokers/__init__.py` defines a 623-line `PaperTradingBroker` at lines 280–902,
 then at line 1274 rebinds the name:
@@ -905,6 +971,7 @@ then at line 1274 rebinds the name:
 ```python
 try:
     from brokers.paper_trading import PaperTradingBroker as _PTB
+
     PaperTradingBroker = _PTB
 except Exception as _exc:
     logger.warning("PaperTradingBroker import failed: %s", _exc)
@@ -1049,6 +1116,8 @@ repository, which is worth fixing whatever is decided above.
 ---
 
 ### A8. The advanced risk engine reports zero risk, and its kill switch cannot fire
+
+**Closed 2026-10-22 (owner: fix now).** `add_asset` now refits the copula on the recorded return history after each asset. Guard: `tests/unit/test_montecarlo_copula_fitted_on_add_asset.py` (4 tests, including a kill-switch test that trips on a real VaR breach). Injected defect (refit removed): 2 red. Gate row `risk_copula_fitted_on_add_asset`.
 
 `MonteCarloRiskEngine.add_asset` is the only public way to put an asset into the
 engine. It fits a GARCH model and records the returns column. **It never fits
@@ -1422,7 +1491,7 @@ that adds it to an existing table —
 — adds it without:
 
 ```python
-sa.Column("idempotency_key", sa.String(128), nullable=True),
+(sa.Column("idempotency_key", sa.String(128), nullable=True),)
 ```
 
 So `outbox_events` has one shape if the database was built by
@@ -1433,10 +1502,15 @@ It decides whether live code runs. `OutboxRelay._relay_batch` skips a duplicate
 by looking for *another* row with the same key that is already published:
 
 ```python
-already = (session.query(OutboxEvent)
-           .filter(OutboxEvent.idempotency_key == row.idempotency_key,
-                   OutboxEvent.published_at.isnot(None),
-                   OutboxEvent.id != row.id).first())
+already = (
+    session.query(OutboxEvent)
+    .filter(
+        OutboxEvent.idempotency_key == row.idempotency_key,
+        OutboxEvent.published_at.isnot(None),
+        OutboxEvent.id != row.id,
+    )
+    .first()
+)
 ```
 
 Under a UNIQUE column two such rows cannot exist, so `already` is always `None`
@@ -1583,6 +1657,29 @@ back here if the behaviour changes.
 
 ---
 
+**DECIDED 2026-10-24 — drop the non-causal groups from training, then retrain.** Done in part:
+
+* `ml/advanced_predictor.py::_build_features` takes `include_data_layer` (default `True`).
+  `AdvancedPredictor.update`, the only training path that reached the micro, tick and
+  FRED groups, passes `False`. If the model lists those columns in its stored feature
+  names, `_align_features` fills them from the training means. If it does not, they are
+  absent. Inference (`predict`) is unchanged.
+* Offline training (`ml/continuous_learning.py`, `ml/shared_learning.py`) calls
+  `build_extended_features`, which has no data layer. It never took these groups, so
+  nothing changes there.
+* Gate row `training_excludes_non_causal_features`. Tests:
+  `tests/unit/test_training_path_excludes_non_causal_features.py`.
+
+**Not done, and why:**
+
+* **Retrain.** It needs the fresh XAUUSD data from A0, which has no provider yet.
+* **The replay engine** (`data_layer/replay/engine.py`) still injects the constant
+  groups into backtests. Its causal claim is not yet withdrawn. A backtest is not a
+  training path, so this needs its own owner call.
+* **Live inference still injects the groups** into the current deployed model. That
+  is what the owner asked for ("must not change live inference"). The model switches
+  only when it is retrained.
+
 ### A14. Three gaps in the pre-trade gates, found while covering `execution/engine.py`
 
 > **Decided and resolved 2026-09-24. Owner chose fail-closed.**
@@ -1627,9 +1724,9 @@ well hold; it was not demonstrated.
 compute `notional = price * quantity` and return early when it is not positive:
 
 ```python
-if notional <= 0:   # _check_margin
+if notional <= 0:  # _check_margin
     return None
-if price <= 0:      # _check_leverage
+if price <= 0:  # _check_leverage
     return None
 ```
 
@@ -1667,6 +1764,8 @@ rather than endorses it.
 
 ### A15. The attack feed on the security dashboard can only ever read zero
 
+**Closed 2026-10-22 (owner: wire it).** Recorder: the default rate limiter (`core/middleware.py`, `_record_rate_limit_attack`) records each 429 as `event_type: "rate_limited"` with ip, method and path. Successful requests pay nothing; a recorder failure never changes the response. `api/security_dashboard.py` now forwards `record_attack_event` into the same store and reports `feed_status: "active"` (`"unknown"` only when the monitor is down). **Scope:** the feed records rate-limit rejections only. Failed logins, invalid JWTs and SQLi probes are not recorded; widening the event set is a separate owner decision. Guard: `tests/unit/test_security_monitor_feed.py::TestRateLimitRejectionIsRecorded` (3). Injected defect (call removed): 1 red. Gate row `rate_limit_rejection_feeds_attack_monitor`.
+
 `GET /api/security/attacks` backs the KPI strip on `SecurityDashboard.tsx`. Both
 stores behind it — `security.monitor._event_buffer` and
 `api.security_dashboard._attack_log` — are written by exactly one function each,
@@ -1701,7 +1800,12 @@ behaviour is already specified. The feed remains unwired; the API and
 dashboard now state that explicitly. A real attack count still requires the
 owner's event policy and a production recorder, followed by runtime proof.
 
-### A16. Which router owns the lockdown path, and should clearing it reach Redis?
+### ~~A16. Which router owns the lockdown path, and should clearing it reach Redis?~~ · **DECIDED 2026-10-24 — the dashboard owns `/api/security/lockdown`**
+
+> **Done 2026-10-24.** `api/security_dashboard.py` serves `GET /lockdown`, `POST /lockdown` and `POST /lockdown/clear`. `security/global_fortress.py` no longer registers them (F274). Lift clears `lockdown:active` in Redis (Part 1, 2026-10-22). `tests/unit/test_lockdown_actually_locks_down.py` passes (23 tests).
+
+
+**Part 1 closed 2026-10-22 (owner: lift clears Redis).** `LockdownManager.lift` deletes `lockdown:active` (`security/lockdown.py::_clear_redis_lockdown`). A Redis failure is logged at error level and does not undo the in-process lift. The dashboard's clear endpoint calls `lift`, so it now clears Redis too. Guard: `tests/unit/test_lockdown_actually_locks_down.py::TestLiftClearsTheRedisKey` (3). Injected defect: 3 red. Gate row `lockdown_lift_clears_redis_key`. **Part 2 closed 2026-10-22 (owner: the dashboard owns it).** `security/global_fortress.py` no longer registers `GET /lockdown` or `POST /lockdown/clear`; `api/security_dashboard.py` serves `/api/security/lockdown` and `/lockdown/clear`, and both clear Redis through `LockdownManager.lift`. The brain's `/blocked-ips` route stays. A second registration can no longer win by import order (F274).
 
 Fixing F272 — the admin lockdown switch that reported success and moved nothing
 — surfaced two things that are ownership questions rather than defects.
@@ -1732,7 +1836,10 @@ Recorded as F274. The asymmetry is asserted rather than left implicit —
 `test_lifting_does_not_reach_the_brain` fails with *"unexpected — update F274,
 the asymmetry is gone"* if someone closes it without updating the record.
 
-### A17. The Breakout strategy has never emitted a signal, and now can
+### ~~A17. The Breakout strategy has never emitted a signal, and now can~~ · **DECIDED 2026-10-24 — off until backtested on committed history**
+
+> **Done 2026-10-24 (guard only).** `FEATURE_STRATEGY_BREAKOUT` now defaults to off, and its status is EXPERIMENTAL. Breakout is still registered at startup, because the regime mapping names it, but it is disabled unless the flag is on. A disabled strategy emits no signals (`StrategyManager` skips it), and the strategy list shows it as disabled. `strategies/` cannot import `config/`, so `strategies.manager.breakout_enabled()` mirrors the flag's env rule, and a parametrised test pins the two to agree for every spelling. **Still open:** the backtest of the fixed logic over committed history has not been run, so the strategy is not yet cleared to enable. Old Breakout backtests remain non-evidence. Guard test `tests/unit/test_breakout_is_off_by_default.py`; gate row `breakout_off_by_default` (injection verified on a copied tree).
+
 
 `strategies/breakout.py` and the unrelated `BreakoutStrategy` at
 `strategies/manager.py:377` both measured their range over a window that
@@ -1862,6 +1969,9 @@ remain unverified in the partial workspace.
 
 ### A20. Fiat wallet ledger — decision accepted, rollout pending
 
+> **Owner answer 2026-10-24 — opening entry per account (the recommended option).** One reconciled opening entry per account, taken from the last balance users were shown. A report of every change is produced before anything is posted.
+> **Not implemented in this pass.** Remaining steps, in order: (1) a read-only reconciliation report; (2) the posting step, run by the operator against production; (3) only then, the switch of the displayed balance to the ledger. Until step 2 has run, the displayed balance stays as it is. Flipping it first would show $0 to users with pre-ledger funds.
+
 **Decision:** ADR 0021 (2026-09-18) chose `WalletManager` as the money ledger.
 Before that decision, no production path called its credit or debit methods;
 `wallet_transactions` was empty, so AML's daily withdrawal count and volume
@@ -1889,44 +1999,25 @@ a missing secret outside explicit development, even with
 `CRYPTO_WEBHOOK_VERIFY=false`. These controls do not establish a completed
 production withdrawal or a signed-off money path.
 
-### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01)*
+### A21. Deployment: seven dead artifacts, two generators, and what SIGTERM should mean *(new, 2026-10-01; all five items decided and done 2026-10-22)*
 
 The deployment consolidation (§E60) made one guide per target and fixed what it
 could prove. Five things need an owner, because each has more than one honest
 answer.
 
-1. **Remove seven artifacts that belong to no supported path?** Listed with the
-   measurement against each in `DEPLOYMENT.md` → *Not part of any supported
+1. **Remove seven artifacts that belong to no supported path?** **Decided 2026-10-22 by owner: make them work on a supported path, not remove them.** Each is fixed or delegates to the supported path, as listed in `DEPLOYMENT.md` → *Supporting artifacts (fixed 2026-10-22)*. Checked statically (`tests/unit/test_deployment_alternates_fit.py`, 25 tests); the image build, `docker compose config` and `start.bat` on Windows are not executed here. The original question follows. Listed with the
+   measurement against each in `DEPLOYMENT.md` → *Supporting artifacts (fixed 2026-10-22)*. Earlier wording: *Not part of any supported
    path*: root `deploy.sh`, `deploy.py`, `deployment_guide.py`,
    `docker/docker-compose.yml`, `deployment/docker-compose.yml` +
    `deployment/Dockerfile`, `quickstart.py`, `scripts/start_dev.bat`. Nothing
    was deleted. `quickstart.py` and `deploy.py` are named in
    `tests/unit/test_dead_file_detection.py`'s allow-list, which would change
    with them.
-2. **One production `.env` generator or two?** `scripts/bootstrap_env.py`
-   (from `.env.example`, 943 keys) and `deployments/gen_env.sh` (from
-   `.env.production.example`, 126 keys; also inlined in `vps_bootstrap.sh`) both
-   pass production startup validation, and `test_vps_env_generators_agree.py`
-   now keeps the two shell copies in step. Two templates is how
-   `BOOTSTRAP_SUPERADMIN_EMAIL` and `DB_ENCRYPTION_KEY` each went missing from
-   one side.
-3. **`DB_ENCRYPTION_KEY` on an existing deployment.** New `gen_env.sh` /
-   `vps_bootstrap.sh` deployments now get it. A running one that adds it by hand
-   locks out every 2FA-enrolled user (measured: the stored Fernet token fails
-   AES-GCM, reads back `None`, verification fails closed). Turning it on there
-   needs a re-encryption step, or re-enrolment.
-4. **What should SIGTERM do?** Measured on the production-mode app:
-   `risk.manager` halts trading and fires the kill switch, writes
-   `kill_switch.flag` into the working directory, and the process keeps serving.
-   Docker therefore SIGKILLs it after 10 s on every `stop`/redeploy, and the flag
-   lives in `/app`, which survives `docker compose restart` — so a restart can
-   come back halted. Halting on SIGTERM may be exactly right; exiting afterwards,
-   and whether the halt should outlive a restart, is the decision. Not changed:
-   it is a risk gate.
-5. **`deployments/docker-compose.hostinger.yml` says "GENERATED from
-   docker-compose.yml"**, and no generator exists in the repository. One drift
-   was measured (`ALERTMANAGER_PAGERDUTY_KEY` not passed to alertmanager).
-   Write the generator, or drop the claim and own it by hand.
+2. **One production `.env` generator or two?** **Decided 2026-10-22 by owner: `scripts/bootstrap_env.py` is the single generator.** `deployments/gen_env.sh` and `deployments/vps_bootstrap.sh` now delegate to it; neither generates a secret itself (`test_vps_env_generators_agree.py`, 15 tests). Done with it: the generator now fills `HOPEFX_MASTER_KEY`, `HOPEFX_ENCRYPTION_KEY` and `CONFIG_SALT` (empty in the template; the shell copies filled them, so the single generator would have shipped a `.env` that does not boot), and double-quotes template values that contain spaces (`APP_NAME=HOPEFX AI Trading` made `set -a; source .env` in `scripts/preflight.sh` run `AI` as a command). The shell wrappers keep the verification pass and derive `.env.paste.txt` and `.env.paste.min.txt` from the generated `.env`. `vps_bootstrap.sh` keeps `COMPOSE_PROFILES=standalone-proxy`, its one difference. `.env.production.example` is still read by tests and is not deleted. Gate row `production_env_generator_fills_required_keys` (injected defect: 9 errors; restored).
+3. **`DB_ENCRYPTION_KEY` on an existing deployment.** **Decided 2026-10-22 by owner: ship a re-encryption step.** Done: `scripts/rotate_db_encryption_key.py --enable --new-key NEW` encrypts every value stored in the clear, dry run by default, one transaction, verified before commit. It refuses (exit 1) on any ciphertext-shaped value no key opens. Measured while building it: the lockout depends on length. A stored value longer than the minimum ciphertext length is read back as ciphertext and returns `None` with a key set; a shorter value reads back unchanged. `--enable` therefore encrypts regardless of length, and a base32 secret is recognised as plaintext by its alphabet. `DEPLOYMENT.md` and `docs/ONBOARDING.md` now give the procedure in place of "do not add it by hand". Tests: 27 in `test_rotate_db_encryption_key.py`, including the lockout reproduced before enabling. Gate row `db_encryption_enable_encrypts_plaintext` (injected defect: 3 red; restored).
+4. **What should SIGTERM do?** **Decided 2026-10-22 by owner: halt, then exit cleanly; a restart stays halted until an operator resumes.** Done in `risk/manager.py::_on_shutdown_signal`. It halts first (which persists the halt file and fires the kill switch), then passes the signal to the shutdown handler that was installed before it. With none installed, it restores the OS default and re-delivers the signal. It no longer calls `sys.exit` inside the handler, which a server loop could swallow (the cause of the "keeps serving" measurement). `_restore_halt_state` re-applies the halt on startup. Tests: `test_risk_sigterm_halts_then_exits.py` (5). Gate row `risk_sigterm_halts_then_exits` (injected defect: 2 red; restored).
+5. **`deployments/docker-compose.hostinger.yml` says "GENERATED from docker-compose.yml".** **Decided 2026-10-22 by owner: drop the claim and maintain the file by hand.** Done: the header says HAND-MAINTAINED; `ALERTMANAGER_PAGERDUTY_KEY` is now passed to alertmanager there, as in the root file. `tests/unit/test_hostinger_compose_drift.py` (4) fails if the `ALERTMANAGER_*` variables of the two files differ, or if the PagerDuty key is missing from either.
+
 
 ### ~~A22. Hosted AI models are blocked until a superadmin saves the egress policy~~ · **DECIDED AND DONE 2026-10-02 — seed for local dev only**
 
@@ -2058,6 +2149,17 @@ decision, and loosening the generation gate was never on the table.
    lost on restart); the superadmin plan control writes `User.plan`. A comped or
    manually upgraded customer is refused by every plan gate. Make `User.plan`
    authoritative, or add a subscriptions table.
+
+   **DECIDED 2026-10-24 — `User.plan` is authoritative.** Done: `require_plan`
+   reads `User.plan` through `monetization/subscription.py::_plan_of_record`. It
+   fails closed to `free` on a missing user, an empty plan or an unreadable
+   database. The in-memory store no longer grants a plan. Both paid write paths
+   already set `User.plan`: `monetization/stripe_live.py::_update_user_plan` and
+   `monetization/activation.py` (which logs "PAID BUT NOT ACTIVATED" when the user
+   row is missing). Tests: `tests/unit/test_plan_gate_reads_user_plan.py`. Gate
+   row: `plan_gate_reads_user_plan` in `docs/GATE_EVIDENCE.toml`. The subscriptions
+   table is not built, because a trial still has no expiry (see
+   `api/billing.py`, near line 717). That is a separate gap, recorded there.
 2. **The generator is told to write code deployment cannot load.** Its system
    prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
    namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,
@@ -2141,16 +2243,16 @@ remain open, with upstream/license review and isolated-worker constraints.
 The full repository matrix remains tracked on draft PR #355.
 ### B0. Where each number comes from
 
-| Source | What it measures | Reading on 2026-09-08 |
+| Source | What it measures | Reading on 2026-10-30 |
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 263 registered · **196 unowned** · 3 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 671 registered · **0 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 41 gates · **41 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 43 gates · **43 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -2251,7 +2353,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 212 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 205 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -2298,8 +2400,9 @@ written and the evidence locator resolves, but the row is not claimed live.
 ## §E — Constitutional invariants not yet AVAILABLE
 
 Eleven of twenty-one. INV-03 (*every subsystem has an owner or governance
-authority*) is the only **NEW** one, and it is the same fact as the 196 unowned
-documents in §C — one gap, two views. The other ten are PARTIAL: they exist and
+authority*) is the only **NEW** one. The 75 formerly unowned T2 documents now
+have the repository account recorded as owner; domain-specific maintainer mapping
+remains open, so registry ownership does not yet prove subsystem ownership. The other ten are PARTIAL: they exist and
 under-reach, with the shortfall named per row in `GROUP4_CONSTITUTION.md`.
 
 ---
@@ -3190,8 +3293,8 @@ Every abstention path did three things:
 
 ```python
 _PROM.fallback_total.labels(symbol=sym_label, reason="insufficient_daily_bars").inc()
-logger.debug(...)          # DEBUG is off in production
-return base_result         # carries no reason
+logger.debug(...)  # DEBUG is off in production
+return base_result  # carries no reason
 ```
 
 The cause lived in a Prometheus label. `HOPEFXDecisionEngine`,
@@ -3363,7 +3466,7 @@ tick. Then:
 
 ```python
 if getattr(self, "_orch", None) is None:
-    return 1.0          # the one unmeasured state that does not block
+    return 1.0  # the one unmeasured state that does not block
 ```
 
 An absent orchestrator is the *least* measured state there is, and it was the
@@ -4045,7 +4148,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      41 gates · 41 proven able to fail · 0 unproven
+    gate_evidence.py      43 gates · 43 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -4247,7 +4350,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              41 gates · 41 proven · 0 unproven
+    gate_evidence.py                              43 gates · 43 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -4314,7 +4417,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            41 gates · 41 proven able to fail · 0 unproven
+    gate evidence            43 gates · 43 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -4369,8 +4472,9 @@ INV-01 (purpose), INV-02 (inputs and outputs), INV-03 (owner — the only NEW
 one), INV-04 (KPIs), INV-07 (versioning and lifecycle) and INV-14 (retirement
 dependencies) are all per-subsystem declarations, which is what Group 2 Chapter
 1's **package ownership register** is. It also retires ADR 0011's compromise,
-gives the 196 unowned documents an owner to follow, turns the caller screen's
-"inspect this" into "ask this person", and is the input Group 2 item 18 (debt
+records `hacklove340` as the accountable owner for the 75 formerly unowned T2
+documents; subject-specific maintainers remain a separate open assignment. This
+turns the caller screen's "inspect this" into "ask this person", and is the input Group 2 item 18 (debt
 budget) and item 22 (`data/` ÷ `data_layer/`) both need.
 
 Nothing else outstanding has that shape, which is why it is Phase 1 and why the
@@ -4445,7 +4549,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (41 gates, 41 proven). The count may now only fall.
+`GATE_EVIDENCE.toml` (43 gates, 43 proven; the unproven baseline is 0). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -6596,11 +6700,24 @@ process, so "sign out everywhere" leaves the token live on every other worker.
 
 Both logged `"Suppressed exception: %s"` at DEBUG.
 
-Both now log at ERROR naming the consequence. **Neither behaviour is changed** —
-failing closed would sign every user out during a Redis blip, and which side to
-fail on is an owner decision, filed rather than taken. Both are pinned as
-*observed* by `tests/unit/test_token_revocation_survives_redis.py`, so a future
-change of posture is deliberate and visible.
+Both now log at ERROR naming the consequence. **The posture has since changed, and
+this section was left describing the old one.** `revoke` and `is_revoked` no longer
+report a state they cannot know: they raise `TokenRevocationUnavailable`, and both
+`api/auth.py` and `auth/router.py` map it to **503 "Authentication service
+temporarily unavailable"** — the request is refused rather than the token accepted.
+`is_revoked` still consults process-local memory first, so a worker that really did
+revoke a JTI keeps that answer.
+
+That reverses the trade recorded above — sign a user out during a Redis blip rather
+than accept a token whose revocation state is unknown — and it is the right way
+round for this platform: the old behaviour failed **open** on a security check.
+
+Two artifacts were still asserting the old behaviour when this was checked on
+2026-10-13: this section, and
+`tests/unit/test_token_revocation_survives_redis.py`, where **5 of 6 tests were
+red at HEAD** — the only test of this control said the opposite of what the control
+does. The tests now assert the fail-closed contract, and fail (7 of 9) when the
+implementation is reverted to fail-open in a disposable copy.
 
 ### 3. TOTP secrets stored in plaintext
 
@@ -6695,11 +6812,11 @@ run, not a recollection.
 |---|---|
 | Specification capabilities | 233 rows · **233 live** · 0 staged · 0 planned · 0 discrepancies |
 | Live capabilities with no production caller | 157 screened · **38 flagged** → **37** after this change |
-| Documentation debt | 227 registered · 197 with no owner · 3 duplicate subjects · 36 stale refs |
+| Documentation debt | 551 registered · 75 with no owner (T0–T2 rule) · 0 duplicate subjects · freshness check passes |
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 41 gates · 41 proven able to fail · **0 unproven** |
+| Safety gates | 43 gates · 43 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -8032,6 +8149,10 @@ returns but does not attest to the active serving model. Claimed metrics or a
 report's `model_sha256` field alone cannot prove that the model generated the
 trades or that market data was authentic.
 
+The field that carries that digest is declared once as of 2026-10-13 — the sidecar on disk records
+`artifact_sha256` and every reader now reads both that name and the trainer's `model_sha256`; see the dated
+entry at the end of this file.
+
 The shipped model lacks real artifact-associated trade evidence. CI's explicit
 paper-only quarantine is a negative proof that live authorization stays refused,
 not proof of a working trading edge. A current licensed XAUUSD data source,
@@ -8443,3 +8564,63 @@ Source: `docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md`. Status of ev
 ### 2026-10-20 — repository-wide dependency alert (separate from the AI Hub change)
 
 GitHub's response to the Arena push reported **37 vulnerability alerts on the repository's default branch (4 critical, 17 high, 16 moderate)**. The notice is about the default branch and does not state that the AI Hub feature branch introduced these findings. No dependency remediation was included in this UI change. Triage the alerts separately at [GitHub Dependabot](https://github.com/HACKLOVE340/HOPEFX-AI-TRADING/security/dependabot).
+## 2026-10-13 — One declaration for the sidecar's artifact digest (Gate D's checks can be satisfied again)
+
+`scripts/ci/gate_d_model_accuracy.py` was the only red gate left in a sweep of all nineteen
+`scripts/ci/gate_*.py` that was not already explained, and its own report said
+`advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact`. Nothing was missing and
+nothing disagreed. The shipped `ml/saved_models/advanced_oos_meta.json` records the digest under
+`artifact_sha256`, the value equals the recomputed digest of `advanced_oos.pkl` and the registry's `sha256` for
+`xgb_horizon5_v3` — but four readers asked for it by name and had picked two different names: the verifier's two
+checks and the trade-ledger check asked for `model_sha256` (the name `ml/train_advanced.py` writes), the
+freshness path asked for `artifact_sha256` and **skipped the check when neither name was present**, and the
+allocator asked for `model_sha256` and so logged *"Production pod not seeded: active model artifact mismatch"* on
+every start-up for a digest that matched.
+
+`ml/artifact_provenance.py` now holds the field set and the read: canonical `model_sha256` (what the writer
+produces), alias `artifact_sha256` (what the shipped sidecar and the freshness path use), both read, and two
+known fields that disagree yield no digest rather than a winner. A sidecar with no digest keeps the freshness
+path working — the binding there is the registry entry, which is checked against the recomputed digest first —
+but the absence is reported instead of skipped, and a self-contradicting sidecar refuses instead of being
+downgraded to an absence.
+
+Measured, same tree and same files: `python -m ml.verify_model` bare went from two `model_sha256` refusals to
+one refusal that names the true remaining reason (`trade evidence unavailable … No such file or directory` —
+this repository ships no live ledger), and the CI form
+`ENVIRONMENT=testing ML_CI_MODE=true python -m ml.verify_model --ci-quarantine` prints
+`PAPER QUARANTINE (no live evidence)` and exits 0, as it did before. The allocator's spurious warning is gone.
+
+The gate's *bare* red state is by design and stays: this repository ships no `trade_evidence.json`, so a strict
+run refuses for the absence of a live ledger. What changed is that it no longer refuses for the digest.
+
+`tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py` (34 tests) covers the four readers and the
+declaration on real files; five injected defects in a disposable copy each failed exactly the tests that name
+them. `tests/unit/test_gate_d_model_accuracy_injections.py` also mirrors `ml/artifact_provenance.py` now — a
+mirror of a module that imports something is not a mirror without it — and its one assertion about the real tree
+was updated: it had recorded `model_sha256` as the expected bare failure, which was the defect's own error
+message.
+
+
+
+## 2026-10-15 verified security/data checkpoint
+
+**Owning group: Group 2** (build security, measurement and DB resource ownership).
+The adjacent display-only chat-context fix is Group 0 and referenced here, not respecified.
+
+- F-144: known npm chains remediated in frontend and dashboard; registry reports zero, with
+  mandatory source/exploit/corpus controls for the explicitly private local braces patch.
+- F-45: public counts use the actual DB pool owner loop and uncapped closed/finite/winner SQL
+  aggregates; outage is null and a confirmed empty store is zero. Live cold/warm reads agree.
+- F-146: missing/error audit evidence is refused, not called clean. **43 discovered gates / 43
+  proven / 0 unproven**. Six upstream-unfixed Python advisory pairs remain explicit work.
+- F-147: three approved Python security pins refreshed without unrelated numerical downgrades
+  or loss of OS markers. The complete constrained metadata resolution and mechanical delta
+  controls are recorded; this is not evidence that a new model was trained or promoted.
+- F-148: staged secret blobs remain inspected when the worktree copy is absent; values are
+  redacted and source-module coverage stays with the verified entropy hook.
+- Group 0 reference, F-145: chat sends the current Hub context, still display-only rather than
+  an authorization channel. Full frontend 271 files / 4,410 tests passed.
+
+Evidence and scope limits: `audit-2026-10/FINDINGS.md` F-45 / F-144…148 and the linked JSON files.
+The live and generated audit list agree at **92 records / 83 fixed / 9 not closed**. This does
+not replace the wider build/owner backlog above or retire any DEV/GEO/EXT/120-proposal row.

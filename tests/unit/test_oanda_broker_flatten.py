@@ -22,6 +22,8 @@ possible defect on this path.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 
 from brokers.oanda_broker import OandaBroker
@@ -89,7 +91,7 @@ def _broker(session: _Session | None = None) -> OandaBroker:
     assertions below mean anything.
     """
     broker = OandaBroker({"api_key": "k", "account_id": "001-001-1", "environment": "practice"})
-    broker._session = session
+    broker._session = cast(Any, session)
     broker._account_id = "001-001-1"
     broker._token = "k"
     broker._base_url = "https://api-fxpractice.oanda.com"
@@ -234,7 +236,7 @@ class TestCancelAllOrders:
                 raise RuntimeError("connection reset")
             return original_put(url, json=json, **kwargs)
 
-        session.put = _fail_first
+        object.__setattr__(session, "put", _fail_first)
 
         assert await _broker(session).cancel_all_orders() == ["EUR_USD"]
 

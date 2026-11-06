@@ -92,7 +92,7 @@ class TestOANDARegistration:
             mock_ar.side_effect = lambda self: None  # skip real auto-register
             from brokers.manager import BrokerManager
 
-            mgr = BrokerManager.from_env.__func__(BrokerManager)  # type: ignore[attr-defined]
+            mgr = BrokerManager.from_env.__func__(BrokerManager)
             # Since _auto_register is stubbed, just verify the attribute
             assert isinstance(mgr._failover_chain, list)
 

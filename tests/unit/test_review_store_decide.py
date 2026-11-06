@@ -20,7 +20,12 @@ def test_decide_task_returns_the_decided_record_and_writes_it(monkeypatch: pytes
     written: list[list[dict]] = []
 
     monkeypatch.setattr(review_store, "_read", lambda operator: (rows, None))
-    monkeypatch.setattr(review_store, "_write", lambda operator, updated: written.append(updated) or True)
+
+    def _write(operator: str, updated: list[dict]) -> bool:
+        written.append(updated)
+        return True
+
+    monkeypatch.setattr(review_store, "_write", _write)
     monkeypatch.setattr(review_store, "scan_output", lambda text: None)
 
     result = review_store.decide_task("op-1", "t1", decision="accepted", note="  ok  ")

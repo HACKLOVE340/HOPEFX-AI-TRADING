@@ -17,10 +17,13 @@ import pandas as pd
 
 
 def test_oos_bar_count_cannot_pass_trade_sharpe_gate(tmp_path, monkeypatch):
+    import importlib
+
     import ml.calibration_metrics as calibration
     import ml.train_advanced as training
-    import sklearn.calibration as sklearn_calibration
-    import sklearn.pipeline as sklearn_pipeline
+
+    sklearn_calibration = importlib.import_module("sklearn.calibration")
+    sklearn_pipeline = importlib.import_module("sklearn.pipeline")
 
     class PredictionOnlyModel:
         def __init__(self, steps):

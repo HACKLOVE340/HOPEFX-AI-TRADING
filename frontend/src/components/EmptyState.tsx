@@ -56,7 +56,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       color: 'var(--text-muted)',
       display: 'flex',
       flexDirection: 'column',
-      gap: 10,
+      gap: 'var(--space-10)',
       padding: compact ? '28px 24px' : '56px 24px',
       textAlign: 'center',
       ...style,
@@ -64,11 +64,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   >
     <div style={{
       width: 64, height: 64, borderRadius: 16,
-      background: 'rgba(30,41,59,0.8)',
+      background: 'var(--surface-hover)',
       border: '1px solid var(--border)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontSize: 'var(--fs-hero)', lineHeight: 1,
-      marginBottom: 4,
+      marginBottom: 'var(--space-4)',
       color: 'var(--text-faint)',
     }}>
       {typeof icon === 'string'
@@ -83,7 +83,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     )}
     {serverNote && (
       <p style={{
-        fontSize: 12.5, margin: 0, maxWidth: 520, lineHeight: 1.6,
+        fontSize: 'var(--fs-body)', margin: 0, maxWidth: 520, lineHeight: 1.6,
         color: 'var(--text-dim)', textAlign: 'left',
         background: 'var(--surface)', border: '1px solid var(--border)',
         borderRadius: 8, padding: '8px 12px',
@@ -91,10 +91,10 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         {serverNote}
       </p>
     )}
-    {action && <div style={{ marginTop: 8 }}>{action}</div>}
+    {action && <div style={{ marginTop: 'var(--space-8)' }}>{action}</div>}
     {links && links.length > 0 && (
       <div style={{
-        display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center',
+        display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap', justifyContent: 'center',
         marginTop: action ? 4 : 8,
       }}>
         {links.map((l) => (
@@ -111,23 +111,23 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500
                        focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
             style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5,
+              display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)',
               minHeight: 44, fontSize: 'var(--fs-body)', color: 'var(--text-faint)',
               padding: '0 14px', borderRadius: 8,
               border: '1px solid var(--border)',
-              background: 'rgba(30,41,59,0.5)',
+              background: 'var(--surface-hover)',
               textDecoration: 'none', cursor: 'pointer',
               transition: 'color 0.15s, border-color 0.15s',
             }}
             onMouseEnter={(e) => {
               const el = e.currentTarget as HTMLAnchorElement;
-              el.style.color = '#94a3b8';
-              el.style.borderColor = '#334155';
+              el.style.color = 'var(--text-faint)';
+              el.style.borderColor = 'var(--border-strong)';
             }}
             onMouseLeave={(e) => {
               const el = e.currentTarget as HTMLAnchorElement;
-              el.style.color = '#475569';
-              el.style.borderColor = '#1e293b';
+              el.style.color = 'var(--text-faint)';
+              el.style.borderColor = 'var(--border)';
             }}
           >
             {l.icon && <span>{l.icon}</span>}

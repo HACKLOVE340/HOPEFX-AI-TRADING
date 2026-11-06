@@ -205,15 +205,88 @@ def test_training_refuses_the_corrupt_fifty_year_file():
     assert "%" in message, "the error must quantify how bad it is"
 
 
-def test_training_accepts_the_clean_forty_year_file():
+def _forty_year_frame():
     import pathlib
-
-    from ml.train_advanced import _assert_price_history_is_plausible
 
     path = pathlib.Path(__file__).resolve().parents[2] / "data/XAUUSD_40Y.csv"
     df = pd.read_csv(path, index_col=0, parse_dates=True)
     df.columns = [c.lower() for c in df.columns]
-    _assert_price_history_is_plausible(df, path)  # must not raise
+    return df, path
+
+
+def test_training_refuses_the_whole_forty_year_file_on_bar_integrity():
+    """Measured, not assumed: 441 bars from 2001-2011 have high<low or an OHLC
+    ordering violation (high<open/close, low>open/close). The file is clean from
+    2012 onward. Refusing the whole span is the intended default: a training run
+    must not silently train across impossible bars."""
+    from ml.train_advanced import CorruptTrainingDataError, _assert_price_history_is_plausible
+
+    df, path = _forty_year_frame()
+    with pytest.raises(CorruptTrainingDataError, match="bar-integrity|OHLC|inverted|high < open"):
+        _assert_price_history_is_plausible(df, path)
+
+
+def test_training_accepts_the_forty_year_file_from_2012_onward():
+    from ml.train_advanced import _assert_price_history_is_plausible
+
+    df, path = _forty_year_frame()
+    window = df[df.index >= "2012-10-27"]
+    assert len(window) > 3000
+    _assert_price_history_is_plausible(window, path)  # must not raise
+
+
+def _ohlc_frame(n=600, base=1800.0):
+    idx = pd.date_range("2013-01-01", periods=n, freq="D")
+    close = pd.Series([base + (i % 7) for i in range(n)], index=idx)
+    return pd.DataFrame(
+        {"open": close - 1.0, "high": close + 2.0, "low": close - 2.0, "close": close, "volume": 1.0},
+        index=idx,
+    )
+
+
+def test_training_refuses_an_inverted_bar_without_dropping_it():
+    from ml.train_advanced import CorruptTrainingDataError, _assert_price_history_is_plausible
+
+    df = _ohlc_frame()
+    df.iloc[300, df.columns.get_loc("high")] = df.iloc[300]["low"] - 5.0
+    with pytest.raises(CorruptTrainingDataError, match="inverted"):
+        _assert_price_history_is_plausible(df, "synthetic")
+
+
+def test_training_refuses_nan_ohlc_rather_than_warning():
+    from ml.train_advanced import CorruptTrainingDataError, _assert_price_history_is_plausible
+
+    df = _ohlc_frame()
+    df.iloc[10, df.columns.get_loc("close")] = float("nan")
+    with pytest.raises(CorruptTrainingDataError, match="NaN"):
+        _assert_price_history_is_plausible(df, "synthetic")
+
+
+def test_training_refuses_out_of_order_timestamps():
+    from ml.train_advanced import CorruptTrainingDataError, _assert_price_history_is_plausible
+
+    df = _ohlc_frame()
+    df = pd.concat([df.iloc[:200], df.iloc[100:101], df.iloc[201:]])
+    with pytest.raises(CorruptTrainingDataError, match="monoton|look-ahead|Refusing"):
+        _assert_price_history_is_plausible(df, "synthetic")
+
+
+def test_integrity_check_does_not_apply_the_xau_absolute_band():
+    """A genuine 2001 gold print (~$270) must not be refused by the XAU band
+    ($500-$10,000) that validate_ohlcv applies to live XAUUSD data."""
+    from ml.train_advanced import _assert_price_history_is_plausible
+
+    df = _ohlc_frame(base=270.0)
+    _assert_price_history_is_plausible(df, "synthetic")  # must not raise
+
+
+def test_integrity_gate_respects_the_deliberate_override(monkeypatch):
+    from ml.train_advanced import _assert_price_history_is_plausible
+
+    df = _ohlc_frame()
+    df.iloc[300, df.columns.get_loc("high")] = df.iloc[300]["low"] - 5.0
+    monkeypatch.setenv("TRAIN_ALLOW_CORRUPT_HISTORY", "true")
+    _assert_price_history_is_plausible(df, "synthetic")  # must not raise
 
 
 def test_an_isolated_bad_print_only_warns():
@@ -222,7 +295,11 @@ def test_an_isolated_bad_print_only_warns():
 
     prices = [1800.0 + i for i in range(2000)]
     prices[900] = 43.0
-    _assert_price_history_is_plausible(_frame(prices), "synthetic")  # must not raise
+    frame = _frame(prices)
+    frame["open"] = frame["close"]
+    frame["high"] = frame["close"] + 1.0  # a real intrabar range: not flat
+    frame["low"] = frame["close"] - 1.0
+    _assert_price_history_is_plausible(frame, "synthetic")  # must not raise
 
 
 def test_the_gate_can_be_overridden_deliberately(monkeypatch):
@@ -286,13 +363,25 @@ def test_retrain_defaults_to_a_window_the_gate_accepts():
     assert years <= 25, f"default of {years}y reaches back into the corrupt region"
 
 
-def test_the_default_window_really_passes_the_gate():
-    """Measured through the real loader, not inferred from the boundary date."""
+def test_the_default_window_is_refused_on_bar_integrity():
+    """Measured through the real loader. The 25-year default window reaches
+    2001-2011, where the 40Y file has 441 structurally impossible bars. Training
+    refuses by default and does not drop them, so this must raise, and the
+    message must name a window that works."""
+    from ml.train_advanced import CorruptTrainingDataError, fetch_gold_ohlcv
+
+    with pytest.raises(CorruptTrainingDataError, match="XAUUSD_40Y.csv"):
+        fetch_gold_ohlcv("GC=F", years=25, use_cached=True)
+
+
+def test_the_clean_window_loads_through_the_real_loader():
+    """The hinted window (--years 7, from 2019-10-29) loads through the real
+    loader. CLEAN_SINCE is 2020-01-01, so this is about two months wider."""
     from ml.train_advanced import fetch_gold_ohlcv
 
-    df = fetch_gold_ohlcv("GC=F", years=25, use_cached=True)
-    assert len(df) > 5000, f"only {len(df)} bars — too few to train on"
-    assert str(df.index[0].date()) >= "2001-01-01", f"window starts {df.index[0].date()}, inside the corrupt region"
+    df = fetch_gold_ohlcv("GC=F", years=7, use_cached=True)
+    assert len(df) > 1500, f"only {len(df)} bars — too few to train on"
+    assert str(df.index[0].date()) >= "2019-10-01", f"window starts {df.index[0].date()}"
 
 
 def test_a_large_years_request_no_longer_falls_through_to_the_fifty_year_file():
@@ -303,8 +392,12 @@ def test_a_large_years_request_no_longer_falls_through_to_the_fifty_year_file():
     truncated, but never contaminated."""
     from ml.train_advanced import fetch_gold_ohlcv
 
-    df = fetch_gold_ohlcv("GC=F", years=50, use_cached=True)
-    assert str(df.index[0].date()) >= "2000-01-01", "fell through to the pre-2000 corrupt region"
+    from ml.train_advanced import CorruptTrainingDataError
+
+    with pytest.raises(CorruptTrainingDataError) as excinfo:
+        fetch_gold_ohlcv("GC=F", years=50, use_cached=True)
+    assert "XAUUSD_50Y" not in str(excinfo.value), "fell through to the 50Y file"
+    assert "XAUUSD_40Y.csv" in str(excinfo.value)
 
 
 def test_an_explicit_fifty_year_request_is_still_refused():

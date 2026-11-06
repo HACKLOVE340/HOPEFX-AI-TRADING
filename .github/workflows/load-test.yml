@@ -66,7 +66,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-ci.txt
+          pip install --require-hashes -r requirements-ci.lock.txt
 
       - name: Generate a dev environment
         # Never invent secrets: this writes local-only placeholders and seeds a

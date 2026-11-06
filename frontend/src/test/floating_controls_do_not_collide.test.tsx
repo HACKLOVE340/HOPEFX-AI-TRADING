@@ -17,6 +17,7 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import fs from 'node:fs';
@@ -99,7 +100,9 @@ describe('the presence is told about it', () => {
     summonPresence('test: placement');
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
-        <PresenceAnywhereMount />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
 
@@ -197,7 +200,9 @@ describe('the closed presence panel is wide enough to read', () => {
     summonPresence('test: placement');
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
-        <PresenceAnywhereMount />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     const panel = await screen.findByRole('complementary', { name: /assistant/i });
@@ -217,7 +222,9 @@ describe('the panel is placed by what it measures, not what it guessed', () => {
     summonPresence('test: placement');
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
-        <PresenceAnywhereMount />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
     const panel = await screen.findByRole('complementary', { name: /assistant/i });

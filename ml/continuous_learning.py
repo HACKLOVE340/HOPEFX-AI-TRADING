@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import importlib
 import logging
 import os
 import time
@@ -936,10 +937,12 @@ class RetrainingOrchestrator:
     async def _train_model(self, training_data: pd.DataFrame) -> tuple[Path | None, dict[str, Any]]:
         """Train a chronological challenger on the same extended feature family used live."""
         try:
-            import joblib
-            from sklearn.ensemble import RandomForestClassifier
-            from sklearn.pipeline import Pipeline
-            from sklearn.preprocessing import StandardScaler
+            joblib = importlib.import_module("joblib")
+            RandomForestClassifier = importlib.import_module(
+                "sklearn.ensemble"
+            ).RandomForestClassifier
+            Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
+            StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
             from ml.feature_set import FEATURE_SET_VERSION, stamp_feature_set_version
             from ml.features_extended import build_extended_features

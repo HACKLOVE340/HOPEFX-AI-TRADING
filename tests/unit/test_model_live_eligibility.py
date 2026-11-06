@@ -31,7 +31,7 @@ def _entry(**overrides):
 
 
 def _registry(entry):
-    reg = MagicMock()
+    reg = MagicMock(spec=["active_version", "verify_active"])
     reg.active_version.return_value = entry
     reg.verify_active.return_value = (True, "ok")
     return reg

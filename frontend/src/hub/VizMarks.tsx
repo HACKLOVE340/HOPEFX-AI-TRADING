@@ -21,7 +21,9 @@
  * this file would be a colour nobody measured.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+
+import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 
 import { CATEGORY, GRID, INK, OTHER, categoryColour, intensityStep } from './vizPalette';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
@@ -89,7 +91,7 @@ export const Heatmap: React.FC<{
           display: 'grid',
           gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`,
           // A 2px surface gap between fills, never a border drawn round them.
-          gap: 2,
+          gap: 'var(--space-2)',
         }}
       >
         {rows.flatMap((row) =>
@@ -139,7 +141,7 @@ export const Heatmap: React.FC<{
         )}
       </div>
       {/* Selective, not a number on every cell: the two ends of the scale. */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-6)' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: INK.muted }}>quiet</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: INK.muted }}>
           {hovered ? cells.find((c) => `${c.row}/${c.column}` === hovered)?.label : 'busiest'}
@@ -151,7 +153,7 @@ export const Heatmap: React.FC<{
 
 export const HeatmapTable: React.FC<{ cells: Cell[] }> = ({ cells }) => (
   <table style={{ width: '100%', fontSize: 'var(--fs-label)', borderCollapse: 'collapse' }}>
-    <caption style={{ textAlign: 'left', color: INK.muted, fontSize: 'var(--fs-micro)', paddingBottom: 4 }}>
+    <caption style={{ textAlign: 'left', color: INK.muted, fontSize: 'var(--fs-micro)', paddingBottom: 'var(--space-4)' }}>
       The same values, as text
     </caption>
     <tbody>
@@ -242,9 +244,9 @@ export const NetworkGraph: React.FC<{ nodes: Node[]; edges: Edge[]; onDrill?: (l
       {/* A legend is always present for two or more categories, and identity is
           never colour alone — the names are here in text. */}
       {categories.length >= 2 && (
-        <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 10, listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+        <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)', listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
           {categories.map((category, i) => (
-            <li key={category} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--fs-micro)', color: INK.secondary }}>
+            <li key={category} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-5)', fontSize: 'var(--fs-micro)', color: INK.secondary }}>
               <span
                 aria-hidden
                 style={{ width: 8, height: 8, borderRadius: 2, background: categoryColour(i), flex: '0 0 auto' }}
@@ -266,7 +268,7 @@ export const NetworkGraph: React.FC<{ nodes: Node[]; edges: Edge[]; onDrill?: (l
 
 export const NetworkTable: React.FC<{ nodes: Node[]; edges: Edge[] }> = ({ nodes, edges }) => (
   <div style={{ fontSize: 'var(--fs-label)', color: INK.secondary }}>
-    <ul style={{ margin: 0, paddingLeft: 15 }}>
+    <ul style={{ margin: 0, paddingLeft: 'var(--space-15)' }}>
       {nodes.map((n) => (
         <li key={n.id}>
           {n.label} <span style={{ color: INK.muted }}>({n.category})</span>
@@ -274,7 +276,7 @@ export const NetworkTable: React.FC<{ nodes: Node[]; edges: Edge[] }> = ({ nodes
       ))}
     </ul>
     {edges.length > 0 && (
-      <ul style={{ margin: '6px 0 0', paddingLeft: 15 }}>
+      <ul style={{ margin: '6px 0 0', paddingLeft: 'var(--space-15)' }}>
         {edges.map((e, i) => (
           <li key={`${e.from}-${e.to}-${i}`}>
             {nodes.find((n) => n.id === e.from)?.label} → {nodes.find((n) => n.id === e.to)?.label}:{' '}
@@ -357,7 +359,7 @@ export const Timeline: React.FC<{ events: Event[]; onDrill?: (label: string) => 
 };
 
 export const TimelineTable: React.FC<{ events: Event[] }> = ({ events }) => (
-  <ol style={{ margin: 0, paddingLeft: 15, fontSize: 'var(--fs-label)', color: INK.secondary, display: 'grid', gap: 3 }}>
+  <ol style={{ margin: 0, paddingLeft: 'var(--space-15)', fontSize: 'var(--fs-label)', color: INK.secondary, display: 'grid', gap: 'var(--space-3)' }}>
     {events.map((e, i) => (
       <li key={`${e.at}-${i}`}>
         <time dateTime={new Date(e.at).toISOString()} style={{ color: INK.muted }}>
@@ -371,25 +373,355 @@ export const TimelineTable: React.FC<{ events: Event[] }> = ({ events }) => (
 
 // ── media ─────────────────────────────────────────────────────────────────────
 
+/** Named MEDIA_ERR_* codes. One generic sentence is not a diagnosis. */
 /**
- * An image or a video panel.
+ * What a refused `play()` means, by the name the browser gives it.
+ *
+ * These are transport refusals, not media errors: a source can be perfectly
+ * valid and playback still refused. Keeping them in their own table, separate
+ * from MEDIA_FAILURE, is the whole point — the previous code merged them into
+ * silence, and an autoplay refusal fires no media error at all.
+ */
+const PLAY_REFUSAL_REMEDY: Record<string, string> = {
+  NotAllowedError:
+    'the browser blocks playback until the viewer interacts with the page; press play again after any click, or unmute the tab.',
+  NotSupportedError: 'the browser will not play this source at all, whatever the panel reports about its format.',
+  AbortError: 'playback was aborted mid-start, usually because a second play or pause arrived while the first was starting.',
+  SecurityError: 'the source was blocked for security reasons: nothing was played and nothing was fetched.',
+};
+
+const MEDIA_FAILURE: Record<number, { code: string; means: string }> = {
+  1: { code: 'MEDIA_ERR_ABORTED', means: 'playback stopped before the data finished loading' },
+  2: { code: 'MEDIA_ERR_NETWORK', means: 'the source stopped answering after loading began' },
+  3: { code: 'MEDIA_ERR_DECODE', means: 'the data arrived but could not be decoded' },
+  4: { code: 'MEDIA_ERR_SRC_NOT_SUPPORTED', means: 'the source is unreachable here, or its format is not playable in this browser' },
+};
+
+/** Absent, never zero: an unmeasured fact renders as text, not as a number. */
+const NOT_MEASURED = 'not measured';
+
+const fmtMs = (ms: number | null): string =>
+  ms === null ? NOT_MEASURED : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
+
+const fmtClock = (seconds: number | null): string => {
+  if (seconds === null || !Number.isFinite(seconds)) return NOT_MEASURED;
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Where a source points, for the provenance strip.
+ *
+ * The origin and the file name — never the query string. A signed URL carries
+ * credentials in its query, and this strip exists to be read, screenshotted and
+ * quoted in a bug report; echoing the signed part into it would leak exactly what
+ * the media-source rules refuse to accept as a username and password. That the
+ * query exists at all is still shown, because a reader deciding how much to trust
+ * a source needs to know there is one.
+ */
+function describeSource(src: string): { origin: string; file: string; hasQuery: boolean } {
+  const hasQuery = /[?#]/.test(src);
+  const path = src.split(/[?#]/)[0] ?? '';
+  const file = path.split('/').filter(Boolean).pop() ?? path;
+  // A `blob:` URL is a recording living in this tab's memory, and calling it an
+  // "app asset" would misstate where the media came from — the one thing this
+  // strip exists to state. Caught by looking at the browser render, not by the
+  // unit tests: they asserted the categories I had thought of, and this was one
+  // I had not.
+  if (/^blob:/i.test(src)) return { origin: 'in-memory object URL (this session)', file: file || 'unnamed blob', hasQuery };
+  if (!/^https?:\/\//i.test(src) && !src.startsWith('/')) return { origin: 'unrecognised source', file, hasQuery };
+  if (!/^https?:\/\//i.test(src)) return { origin: 'app asset', file, hasQuery };
+  try {
+    const url = new URL(src);
+    return { origin: url.origin, file, hasQuery };
+  } catch {
+    return { origin: 'unparsed source', file, hasQuery };
+  }
+}
+
+/**
+ * An image or a video panel, with what the browser measured about it.
  *
  * `alt` is a required field on the data rather than an optional prop, so a
  * media surface with no description cannot be constructed. A decorative image
  * is not a thing this workspace has: every panel exists because something asked
  * for it, and a panel nobody can describe is one nobody can read aloud.
+ *
+ * The panel shows three things beyond the frame itself, because an operator
+ * deciding what to do with a feed needs all three:
+ *
+ *  * **What was measured** — natural dimensions, duration, and how long the
+ *    source took to produce metadata. Every one of them is read off the element
+ *    that actually loaded; a value the browser did not report renders as
+ *    `not measured` rather than as a plausible zero. A stream has no finite
+ *    duration, and saying `0:00` about it would be a fabrication.
+ *  * **A named failure** — the `MediaError` code, not one sentence covering
+ *    "wrong URL", "server hung up" and "codec not supported", which are three
+ *    different operator actions.
+ *  * **Where it came from** — origin and file, with the query string's presence
+ *    declared and its contents withheld.
+ *
+ * Transport is real: the buttons call the element's own methods, and the readout
+ * is the element's own clock. Nothing here is simulated, and nothing here claims
+ * a supplied URL is a live feed.
  */
-export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' | 'video' } }> = ({ media }) =>
-  media.kind === 'video' ? (
-    <video
-      src={media.src}
-      controls
-      aria-label={media.alt}
-      style={{ width: '100%', borderRadius: 6, background: '#000', maxHeight: 180 }}
-    />
-  ) : (
-    <img src={media.src} alt={media.alt} style={{ width: '100%', borderRadius: 6, maxHeight: 180, objectFit: 'contain' }} />
+export const Media: React.FC<{ media: { src: string; alt: string; kind: 'image' | 'video' } }> = ({ media }) => {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const startedAt = useRef<number>(typeof performance !== 'undefined' ? performance.now() : 0);
+  const [failure, setFailure] = useState<{ code: number | null } | null>(null);
+  const [facts, setFacts] = useState<{ w: number | null; h: number | null; duration: number | null; loadedMs: number | null }>(
+    { w: null, h: null, duration: null, loadedMs: null },
   );
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [clock, setClock] = useState(0);
+  // A refused play() is its own fact. It is *not* covered by the element's error
+  // path: the browser refusing autoplay fires no error event at all, so the
+  // rejected promise is the only signal that anything went wrong.
+  const [playRefusal, setPlayRefusal] = useState<{ name: string } | null>(null);
+
+  // A new source is a new measurement: nothing about the old one carries over,
+  // including its failure and any refusal to play it.
+  useEffect(() => {
+    setFailure(null);
+    setPlayRefusal(null);
+    setFacts({ w: null, h: null, duration: null, loadedMs: null });
+    setPlaying(false);
+    setMuted(false);
+    setRate(1);
+    setClock(0);
+    startedAt.current = typeof performance !== 'undefined' ? performance.now() : 0;
+  }, [media.src, media.kind]);
+
+  const elapsed = () => {
+    if (typeof performance === 'undefined') return null;
+    const ms = performance.now() - startedAt.current;
+    return Number.isFinite(ms) && ms >= 0 ? ms : null;
+  };
+
+  const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const el = e.currentTarget;
+    setFacts({ w: el.naturalWidth || null, h: el.naturalHeight || null, duration: null, loadedMs: elapsed() });
+  };
+
+  const onVideoMetadata = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    const el = e.currentTarget;
+    // `duration` is NaN until metadata arrives and stays Infinity for a live
+    // stream: both are "not measured", and neither is zero.
+    const duration = Number.isFinite(el.duration) ? el.duration : null;
+    setFacts({ w: el.videoWidth || null, h: el.videoHeight || null, duration, loadedMs: elapsed() });
+  };
+
+  const onMediaError = (e: React.SyntheticEvent<HTMLVideoElement | HTMLImageElement>) => {
+    const code = (e.currentTarget as HTMLVideoElement).error?.code ?? null;
+    setFailure({ code });
+  };
+
+  const play = () => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.paused) {
+      // The only signal here is the returned promise. A refusal (autoplay policy,
+      // an unsupported source, an aborted load) fires no `error` event on the
+      // element, so swallowing it would leave the operator with a paused player
+      // and no explanation. The rejection is therefore displayed by name.
+      const attempt = el.play();
+      if (attempt && typeof attempt.then === 'function') {
+        attempt.then(
+          () => setPlayRefusal(null),
+          (err: unknown) => setPlayRefusal({ name: (err as { name?: string })?.name ?? 'Error' }),
+        );
+      }
+    } else {
+      el.pause();
+    }
+  };
+
+  const seekBy = (seconds: number) => {
+    const el = ref.current;
+    if (!el || !Number.isFinite(el.currentTime)) return;
+    const upper = Number.isFinite(el.duration) ? el.duration : el.currentTime + Math.abs(seconds);
+    el.currentTime = Math.min(Math.max(el.currentTime + seconds, 0), upper);
+    setClock(el.currentTime);
+  };
+
+  const toggleMute = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = !el.muted;
+    setMuted(el.muted);
+  };
+
+  const cycleRate = () => {
+    const el = ref.current;
+    if (!el) return;
+    const next = rate === 0.5 ? 1 : rate === 1 ? 1.5 : rate === 1.5 ? 2 : 0.5;
+    el.playbackRate = next;
+    setRate(next);
+  };
+
+  const described = media.kind === 'video'
+    ? 'This video source could not be played'
+    : 'This image source could not be loaded';
+  const failureName = failure ? (failure.code !== null ? MEDIA_FAILURE[failure.code] : undefined) : undefined;
+
+  const source = describeSource(media.src);
+
+  /**
+   * One fact: label immediately left of its value.
+   *
+   * The first version used `justify-content: space-between` inside each cell, so
+   * on a wide panel a value sat at the far right edge of its cell while its label
+   * sat at the far left — the eye paired `Source` with the *next* row's value, and
+   * a screenshot of the real render made that obvious in a way the unit tests
+   * could not (they query by `data-fact`, which is immune to the mistake). A
+   * fixed label column and a left-aligned value keep the pair together and the
+   * column straight at every width.
+   */
+  const factRow = (label: string, value: string, title?: string) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(60px, max-content) 1fr', gap: 10,
+      alignItems: 'baseline', minWidth: 0 }}>
+      <dt style={{ color: INK.secondary, fontSize: 'var(--fs-label)', whiteSpace: 'nowrap' }}>{label}</dt>
+      <dd
+        title={title}
+        data-fact={label.replace(/\s+/g, '-').toLowerCase()}
+        style={{ margin: 0, fontFamily: 'ui-monospace, monospace', fontVariantNumeric: 'tabular-nums',
+          fontSize: 'var(--fs-label)', color: value === NOT_MEASURED ? INK.secondary : INK.primary,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+
+  /**
+   * A transport control. `content` is a node rather than a string because the
+   * glyphs used to be Unicode characters (a play triangle, a pause pair, two
+   * speaker faces). A character cannot inherit currentColor, so it ignored hover,
+   * disabled and the theme, and a screen reader announced it literally. The
+   * accessible name was always the aria-label; these are now SVGs, which is the
+   * same fix the enterprise pages already carry a test for. Note for editors: the
+   * emoji ratchet scans comments too, so do not paste the old characters back in
+   * here — name them, as this sentence does.
+   */
+  const transportButton = (label: string, onClick: () => void, content: React.ReactNode) => (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      style={{
+        minHeight: 28, padding: '0 8px', borderRadius: 4, border: `1px solid ${GRID}`,
+        background: 'transparent', color: INK.primary, cursor: 'pointer',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
+      {content}
+    </button>
+  );
+
+  return (
+    <div data-media-kind={media.kind} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+      {playRefusal && !failure && (
+        <p
+          role="status"
+          data-play-refusal={playRefusal.name}
+          style={{ color: INK.secondary, fontSize: 'var(--fs-body)', lineHeight: 1.6, marginTop: 4 }}
+        >
+          The browser refused to start playback ({playRefusal.name}).{' '}
+          {PLAY_REFUSAL_REMEDY[playRefusal.name] ??
+            'The media may be sound and the browser may still decline to play it without a direct interaction.'}
+        </p>
+      )}
+      {failure ? (
+        <p role="alert" style={{ color: INK.secondary, fontSize: 'var(--fs-body)', lineHeight: 1.6 }}>
+          {described}
+          {failureName ? (
+            <>. The browser reported <span style={{ fontFamily: 'ui-monospace, monospace' }}>{failureName.code}</span>{' '}
+              — {failureName.means}.</>
+          ) : (
+            '. The browser did not report a media error code, so the cause is not measured.'
+          )}
+        </p>
+      ) : media.kind === 'video' ? (
+        <video
+          ref={ref}
+          src={media.src}
+          controls
+          playsInline
+          preload="metadata"
+          onError={onMediaError}
+          onLoadedMetadata={onVideoMetadata}
+          onTimeUpdate={(e) => setClock(e.currentTarget.currentTime)}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          aria-label={media.alt}
+          style={{ width: '100%', borderRadius: 6, background: 'rgba(0, 0, 0, .55)', maxHeight: 180 }}
+        />
+      ) : (
+        <img
+          src={media.src}
+          alt={media.alt}
+          onLoad={onImageLoad}
+          onError={onMediaError}
+          style={{ width: '100%', borderRadius: 6, maxHeight: 180, objectFit: 'contain' }}
+        />
+      )}
+
+      {media.kind === 'video' && !failure && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }} role="group" aria-label="Playback controls">
+          {transportButton(
+            playing ? 'Pause' : 'Play',
+            play,
+            playing ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />,
+          )}
+          {transportButton('Back 5 seconds', () => seekBy(-5), <span style={{ fontSize: 'var(--fs-label)' }}>−5s</span>)}
+          {transportButton('Forward 5 seconds', () => seekBy(5), <span style={{ fontSize: 'var(--fs-label)' }}>+5s</span>)}
+          {transportButton(
+            muted ? 'Unmute' : 'Mute',
+            toggleMute,
+            muted ? <VolumeX size={14} aria-hidden /> : <Volume2 size={14} aria-hidden />,
+          )}
+          {transportButton(
+            `Playback speed ${rate}x, click to change`,
+            cycleRate,
+            <span style={{ fontSize: 'var(--fs-label)' }}>{rate}×</span>,
+          )}
+          <span style={{ marginLeft: 'auto', fontFamily: 'ui-monospace, monospace', fontSize: 'var(--fs-label)',
+            fontVariantNumeric: 'tabular-nums', color: INK.secondary }} data-media-clock>
+            {fmtClock(clock)} / {fmtClock(facts.duration)}
+          </span>
+        </div>
+      )}
+
+      <dl
+        role="group"
+        aria-label="Measured media facts"
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '3px 20px', margin: 0 }}
+      >
+        {/* Titles carry the displayed value, never the raw source: a signed URL's
+            query is withheld from this panel, and a tooltip is part of the panel. */}
+        {factRow('Source', source.origin, source.origin)}
+        {/* The file name gets the row to itself: it is the value an operator copies
+            into a ticket, and it was the one truncating to `library-gold-he…`. */}
+        {factRow('File', source.file, source.file)}
+        {factRow('Kind', media.kind, 'the panel kind this surface was opened as')}
+        {factRow(media.kind === 'video' ? 'Frame' : 'Pixels', facts.w && facts.h ? `${facts.w} × ${facts.h}` : NOT_MEASURED,
+          'natural dimensions reported by the loaded media')}
+        {factRow('Duration', media.kind === 'video' ? fmtClock(facts.duration) : 'still image',
+          'a stream reports no finite duration, which is not the same as zero')}
+        {factRow('Metadata in', fmtMs(facts.loadedMs), 'measured from mount to the load/metadata event')}
+        {source.hasQuery && factRow('Query string', 'present, not displayed', 'signed URLs carry credentials; the value is withheld')}
+      </dl>
+
+      <p style={{ margin: 0, fontSize: 'var(--fs-label)', lineHeight: 1.5, color: INK.secondary }}>
+        Operator-supplied browser media. A supplied URL is not evidence that a stream is live, and this
+        panel does not claim to be a CCTV, RTSP or NVR integration.
+      </p>
+    </div>
+  );
+};
 
 export const OTHER_CATEGORY_COLOUR = OTHER;
 
@@ -453,7 +785,7 @@ export const Surface3D: React.FC<{ grid: SurfaceGrid; width?: number; height?: n
           />
         ))}
       </svg>
-      <figcaption style={{ fontSize: 'var(--fs-label)', lineHeight: 1.5, color: INK.secondary, marginTop: 4 }}>
+      <figcaption style={{ fontSize: 'var(--fs-label)', lineHeight: 1.5, color: INK.secondary, marginTop: 'var(--space-4)' }}>
         {describeSurface(grid, faces)}
       </figcaption>
     </figure>
@@ -514,7 +846,7 @@ export function surfaceInkHex(t: number): string {
  */
 export const SurfaceTable: React.FC<{ grid: SurfaceGrid }> = ({ grid }) => (
   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-label)'}}>
-    <caption style={{ captionSide: 'top', textAlign: 'left', color: INK.secondary, paddingBottom: 4 }}>
+    <caption style={{ captionSide: 'top', textAlign: 'left', color: INK.secondary, paddingBottom: 'var(--space-4)' }}>
       {grid.zLabel ?? 'value'} by {grid.xLabel ?? 'x'} and {grid.yLabel ?? 'y'}
     </caption>
     <thead>

@@ -1,0 +1,109 @@
+{
+  "harness": "audit-2026-10/inject_reachability_defects.py",
+  "suite": "tests/unit/test_write_route_reachability_is_measured.py",
+  "at": "2026-10-13T22:31:44.255950+00:00",
+  "worktree": "/tmp/reachability-injection-worktree",
+  "injected": 8,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "a comment is counted as a call site",
+      "expected": [
+        "test_it_can_find_a_call_site_and_can_say_no",
+        "test_a_comment_is_not_a_call_site",
+        "test_the_live_scan_reports_mentions_at_all"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_comment_is_not_a_call_site",
+        "test_the_live_scan_reports_mentions_at_all",
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "the matcher matches every path it is given",
+      "expected": [
+        "test_it_can_find_a_call_site_and_can_say_no"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_it_can_find_a_call_site_and_can_say_no",
+        "test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix",
+        "test_the_live_scan_reports_mentions_at_all",
+        "test_the_rules_do_not_swallow_the_two_factor_enrolment_gap",
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "a call to a longer path counts as a call to its prefix",
+      "expected": [
+        "test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_call_to_a_longer_path_is_not_a_call_to_its_prefix",
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "a broad auth rule swallows the 2FA enrolment gap again",
+      "expected": [
+        "test_the_rules_do_not_swallow_the_two_factor_enrolment_gap"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_rules_do_not_swallow_the_two_factor_enrolment_gap",
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "an unreferenced route is dropped from every bucket",
+      "expected": [
+        "test_the_buckets_account_for_every_route"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_buckets_account_for_every_route",
+        "test_the_rules_do_not_swallow_the_two_factor_enrolment_gap",
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "a route is classified headless with no stated reason",
+      "expected": [
+        "test_headless_routes_are_named_with_their_reason"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_headless_routes_are_named_with_their_reason"
+      ]
+    },
+    {
+      "label": "the committed artifact disagrees with a live run",
+      "expected": [
+        "test_the_committed_artifact_matches_a_live_run"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_committed_artifact_matches_a_live_run"
+      ]
+    },
+    {
+      "label": "the scan stops reading the front-end tree",
+      "expected": [
+        "test_the_measurement_reads_the_app_and_the_front_end_tree",
+        "test_it_can_find_a_call_site_and_can_say_no"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_measurement_reads_the_app_and_the_front_end_tree",
+        "test_it_can_find_a_call_site_and_can_say_no",
+        "test_the_live_scan_reports_mentions_at_all",
+        "test_the_committed_artifact_matches_a_live_run",
+        "test_the_self_test_passes_and_notices_a_broken_scan"
+      ]
+    }
+  ]
+}

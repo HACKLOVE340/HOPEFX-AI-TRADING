@@ -1,6 +1,7 @@
 """Canonical price regression: no futures swap, stale refresh or healthy missing key."""
 
 import importlib
+from types import SimpleNamespace
 
 # The package attribute ``data_layer.orchestrator`` is the MarketDataOrchestrator
 # instance, so a dotted monkeypatch string or ``import ... as`` would patch the
@@ -116,6 +117,72 @@ def test_multi_source_rejects_stale_price_accessor():
     state.current_price = 4201.5
     state.last_update = datetime.now(timezone.utc) - timedelta(minutes=10)
     assert feed.get_price("XAUUSD") is None
+
+
+@pytest.mark.asyncio
+async def test_streamer_bridge_uses_the_last_accepted_quote(monkeypatch):
+    from api import trading
+    from core.app_state import app_state
+
+    accepted_at = time.time() - 3
+
+    class Streamer:
+        @staticmethod
+        def status():
+            return {
+                "last_price": 2025.0,
+                "last_accepted_quote": {
+                    "price": 2000.0,
+                    "source": "polygon",
+                    "timestamp": accepted_at - 1,
+                    "received_at": accepted_at,
+                },
+                "consensus": {
+                    "active_sources": {"finnhub": {"price": 2025.0, "age_s": 0.1}},
+                },
+            }
+
+    monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+    monkeypatch.setattr(app_state, "broker", None, raising=False)
+    monkeypatch.setattr(app_state, "nuclear_streamer", Streamer(), raising=False)
+    monkeypatch.setattr(trading, "_yf_ticker_map", lambda: {})
+    monkeypatch.setattr(_ORCH, "get_display_quote", lambda *args, **kwargs: None)
+
+    prices = await trading.get_prices(user=SimpleNamespace(sub="test-user"))
+    quote = prices["XAUUSD"]
+
+    assert quote["last"] == 2000.0
+    assert quote["source"] == "NuclearStreamer:polygon"
+    assert quote["timestamp"] == accepted_at
+    assert quote["age_s"] == pytest.approx(time.time() - accepted_at, abs=0.1)
+    assert quote["market_live"] is True
+    assert quote["stale"] is False
+
+
+@pytest.mark.asyncio
+async def test_streamer_rejected_price_is_not_bridged_as_live(monkeypatch):
+    from api import trading
+    from core.app_state import app_state
+
+    class Streamer:
+        @staticmethod
+        def status():
+            return {
+                "last_price": 2025.0,
+                "consensus": {
+                    "active_sources": {"finnhub": {"price": 2025.0, "age_s": 0.1}},
+                },
+            }
+
+    monkeypatch.setattr(app_state, "price_engine", None, raising=False)
+    monkeypatch.setattr(app_state, "broker", None, raising=False)
+    monkeypatch.setattr(app_state, "nuclear_streamer", Streamer(), raising=False)
+    monkeypatch.setattr(trading, "_yf_ticker_map", lambda: {})
+    monkeypatch.setattr(_ORCH, "get_display_quote", lambda *args, **kwargs: None)
+
+    prices = await trading.get_prices(user=SimpleNamespace(sub="test-user"))
+
+    assert "XAUUSD" not in prices
 
 
 @pytest.mark.asyncio

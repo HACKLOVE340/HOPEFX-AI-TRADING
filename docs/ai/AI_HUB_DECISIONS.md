@@ -68,7 +68,8 @@ and defeats it in practice.
 
 **Decided: the presence is the AI Core page's first tab.** Not a new route.
 
-* `AICore` opens on `Presence` when `VITE_HUB_ENABLED=true`.
+* `AICore` opens on `Presence` for the Super Admin. The `VITE_HUB_ENABLED` flag does not
+  change this, because no page reads it (owner decision 6, `docs/ai/OWNER_DECISIONS_2026-10-25.md`).
 * Its six existing tabs — Workbench, Overview, Model chain, Spend, Calls,
   Governance — are untouched and one click away.
 * With the flag off it opens on Overview, exactly as it always did.
@@ -578,7 +579,7 @@ tests were confirmed to fail.
 
 **Approved by the user on 2026-10-19; implementation requested on 2026-10-20.**
 
-The user approved the supplied HOPEFX AI Hub art direction and requested an immersive, detailed, interactive experience integrated into the real application. Redesign the existing `/ai` Super Admin Hub in place; do not add `/ai-hub`, replace `/ai-core`, or change the audience/security policy. The implementation is scoped to `frontend/src/pages/AIHubScene.tsx` and its page-local Three.js renderer, with route-backed accessible controls and the supplied/generated concept artwork. The shared PresenceCore/head remains unchanged; the WebGL layer is lazy-loaded only on `/ai`.
+The user approved the supplied HOPEFX AI Hub art direction and requested an immersive, detailed, interactive experience integrated into the real application. Redesign the existing `/ai` Super Admin Hub in place; do not add `/ai-hub`, replace `/ai-core`, or change the audience/security policy. The implementation is scoped to AIHubScene.tsx (removed 2026-10-23, see `docs/ai/OWNER_DIRECTIVES.md`) and its page-local Three.js renderer, with route-backed accessible controls and the supplied/generated concept artwork. The shared PresenceCore/head remains unchanged; the WebGL layer is lazy-loaded only on `/ai`.
 
 **Preserved boundaries.** D5 still governs: `/ai` and the two Hub GET endpoints require the exact Super Admin role; the Hub GET endpoints are deliberately not TOTP-gated. `/ai-core` remains its separate Admin/Super Admin operations surface. The latest Arena base `9975187` enforces TOTP on the existing `api/superadmin/*` family and carries `two_factor_verified` through refresh; this UI change does not modify authentication, session, API, trading, account, broker or deployment code.
 

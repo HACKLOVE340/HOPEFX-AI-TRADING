@@ -371,7 +371,7 @@ async def approve_fix(
             await redis.rpush("fixes:queue", json.dumps(fix_record))
         logger.error("fixes router: approval quorum met but PR was not created for %s", endpoint)
         return {
-            "status": "approval_complete_pr_failed",
+            "status": "approval_failed",
             "endpoint": endpoint,
             "reason": "Approval quorum is complete, but no pull request was created; the fix remains pending",
             "pr_status": "error",

@@ -99,6 +99,15 @@ def test_an_unrecognised_value_fails_closed(stored, caplog):
         )
 
 
+def test_an_unset_config_store_fails_closed(monkeypatch, caplog):
+    import core.config_store as config_store_module
+
+    monkeypatch.setattr(config_store_module, "config_store", None)
+    with caplog.at_level("ERROR"):
+        assert resolve_refund_policy() is DEFAULT_REFUND_POLICY
+    assert any("config store is unset" in record.message.lower() for record in caplog.records)
+
+
 def test_a_broken_config_store_fails_closed(caplog):
     """Redis down and no DB session must not raise into a refund, and must not
     leave the policy undecided."""

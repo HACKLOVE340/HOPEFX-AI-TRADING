@@ -30,7 +30,7 @@ async function fetchFixes(): Promise<FixRecord[]> {
 }
 
 interface ApprovalResult {
-  status: 'awaiting_approval' | 'approved' | 'approval_complete_pr_failed';
+  status: 'awaiting_approval' | 'approved' | 'approval_failed';
   reason?: string;
   pr_error?: string;
 }
@@ -82,7 +82,7 @@ export const FixApprovalQueue: React.FC = () => {
       // distinct people and at least one superadmin. Likewise, a complete
       // quorum whose PR failed stays pending. Reload the queue rather than
       // inventing a local status that disagrees with the server.
-      if (result.status === 'approval_complete_pr_failed') {
+      if (result.status === 'approval_failed') {
         setError(result.pr_error || result.reason || `Pull request was not created for ${endpoint}`);
       } else {
         setError(null);
@@ -172,9 +172,9 @@ const FixRow: React.FC<FixRowProps> = ({
 }) => {
   const time = fix.ts ? new Date(fix.ts).toLocaleString() : '—';
   const statusColour =
-    fix.status === 'approved' ? '#4ade80'
-    : fix.status === 'declined' ? '#f87171'
-    : '#facc15';
+    fix.status === 'approved' ? 'var(--gain)'
+    : fix.status === 'declined' ? 'var(--loss)'
+    : 'var(--warn)';
 
   return (
     <div style={rowStyle}>
@@ -188,12 +188,12 @@ const FixRow: React.FC<FixRowProps> = ({
           // focused div is to scroll the page away from the thing they pressed.
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); }
         }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flex: 1, minWidth: 0 }}>
           <span style={{ color: statusColour, fontSize: 'var(--fs-micro)'}}>⬤</span>
           <span style={endpointStyle}>{fix.endpoint}</span>
           <span style={timeStyle}>{time}</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
           <span style={{ ...statusPillStyle, background: statusColour + '22', color: statusColour }}>
             {fix.status}
           </span>
@@ -241,7 +241,7 @@ const FixRow: React.FC<FixRowProps> = ({
 
 const wrapperStyle: React.CSSProperties = {
   background: 'var(--surface, var(--raised))',
-  border: '1px solid var(--border, var(--border-strong))',
+  border: '1px solid var(--border)',
   borderRadius: 10,
   display: 'flex',
   flexDirection: 'column',
@@ -253,7 +253,7 @@ const headerStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   padding: '12px 16px',
-  borderBottom: '1px solid var(--border, var(--border-strong))',
+  borderBottom: '1px solid var(--border)',
 };
 
 const titleStyle: React.CSSProperties = {
@@ -263,17 +263,17 @@ const titleStyle: React.CSSProperties = {
 };
 
 const badgeStyle = (hasPending: boolean): React.CSSProperties => ({
-  background: hasPending ? '#facc1522' : 'var(--raised)',
-  color: hasPending ? '#facc15' : 'var(--text-muted)',
-  border: `1px solid ${hasPending ? '#facc15' : '#334155'}`,
+  background: hasPending ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'var(--raised)',
+  color: hasPending ? 'var(--warn)' : 'var(--text-muted)',
+  border: `1px solid ${hasPending ? 'var(--warn)' : 'var(--border-strong)'}`,
   borderRadius: 12,
-  fontSize: 11,
+  fontSize: 'var(--fs-label)',
   fontWeight: 600,
   padding: '2px 8px',
 });
 
 const errorStyle: React.CSSProperties = {
-  background: '#ef444422',
+  background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 6,
   color: 'var(--loss)',
@@ -298,14 +298,14 @@ const listStyle: React.CSSProperties = {
 };
 
 const rowStyle: React.CSSProperties = {
-  borderBottom: '1px solid var(--border, var(--border-strong))',
+  borderBottom: '1px solid var(--border)',
 };
 
 const rowHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
   cursor: 'pointer',
   display: 'flex',
-  gap: 8,
+  gap: 'var(--space-8)',
   justifyContent: 'space-between',
   padding: '10px 16px',
   userSelect: 'none',
@@ -336,17 +336,17 @@ const statusPillStyle: React.CSSProperties = {
 };
 
 const expandedStyle: React.CSSProperties = {
-  borderTop: '1px solid var(--border, var(--border-strong))',
+  borderTop: '1px solid var(--border)',
   display: 'flex',
   flexDirection: 'column',
-  gap: 12,
+  gap: 'var(--space-12)',
   padding: '12px 16px',
 };
 
 const diffSectionStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 4,
+  gap: 'var(--space-4)',
 };
 
 const diffLabelStyle: React.CSSProperties = {
@@ -373,9 +373,9 @@ const codeStyle: React.CSSProperties = {
 
 const actionsStyle: React.CSSProperties = {
   display: 'flex',
-  gap: 8,
+  gap: 'var(--space-8)',
   justifyContent: 'flex-end',
-  paddingTop: 4,
+  paddingTop: 'var(--space-4)',
 };
 
 const btnStyle = (colour: string): React.CSSProperties => ({
@@ -384,7 +384,7 @@ const btnStyle = (colour: string): React.CSSProperties => ({
   borderRadius: 6,
   color: colour,
   cursor: 'pointer',
-  fontSize: 12,
+  fontSize: 'var(--fs-label)',
   fontWeight: 700,
   padding: '6px 14px',
   transition: 'background 0.15s',

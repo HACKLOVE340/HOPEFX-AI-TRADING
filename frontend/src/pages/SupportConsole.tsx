@@ -139,7 +139,14 @@ export default function SupportConsole(): React.ReactElement {
 
   const queue = useQuery({
     queryKey: ['support', 'queue', unassignedOnly],
-    queryFn: async () => (await supportApi.queue(unassignedOnly)).data as { tickets: Ticket[]; count: number },
+    // Same guard as the customer page: the queue payload can arrive without
+    // its `tickets` envelope, and the render reads `.length` and `.map`.
+    queryFn: async () => {
+      const d = (await supportApi.queue(unassignedOnly)).data as unknown;
+      const tickets = Array.isArray((d as { tickets?: unknown })?.tickets)
+        ? ((d as { tickets: Ticket[] }).tickets) : [];
+      return { tickets, count: tickets.length };
+    },
     // Polling is not a fallback bolted on after a failure — it is what keeps
     // the page correct when the socket is quiet, and the pill says which is
     // feeding it.
@@ -188,12 +195,12 @@ export default function SupportConsole(): React.ReactElement {
 
   return (
     <PageShell title="Support console" width="standard">
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', flexWrap: 'wrap', marginBottom: 'var(--space-14)' }}>
 
         <span
           data-testid="live-source"
           style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)',
+            display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', fontSize: 'var(--fs-body)',
             color: L.colour, border: `1px solid ${C.border}`, borderRadius: 99, padding: '3px 10px',
           }}
         >
@@ -205,14 +212,14 @@ export default function SupportConsole(): React.ReactElement {
           onClick={() => void qc.invalidateQueries({ queryKey: ['support'] })}
           style={{ marginLeft: 'auto', ...panel, color: C.muted, fontSize: 'var(--fs-body)', padding: '5px 11px', cursor: 'pointer' }}
         >
-          <RefreshCw size={12} aria-hidden="true" style={{ marginRight: 5 }} />Refresh
+          <RefreshCw size={12} aria-hidden="true" style={{ marginRight: 'var(--space-5)' }} />Refresh
         </button>
       </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 340px) 1fr', gap: 14, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 340px) 1fr', gap: 'var(--space-14)', alignItems: 'start' }}>
         {/* ── queue ─────────────────────────────────────────────────────── */}
         <section style={{ ...panel, overflow: 'hidden' }} aria-label="Operator queue">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: `1px solid ${C.border}` }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', padding: '10px 12px', borderBottom: `1px solid ${C.border}` }}>
             <h2 style={{ margin: 0, fontSize: 'var(--fs-label)', letterSpacing: '.08em', textTransform: 'uppercase', color: C.dim }}>
               Waiting on a person
             </h2>
@@ -236,10 +243,10 @@ export default function SupportConsole(): React.ReactElement {
           </div>
 
           {queue.isLoading ? (
-            <p data-testid="queue-loading" style={{ padding: 24, color: C.dim, margin: 0 }}>Loading the queue…</p>
+            <p data-testid="queue-loading" style={{ padding: 'var(--space-24)', color: C.dim, margin: 0 }}>Loading the queue…</p>
           ) : queue.isError ? (
-            <p data-testid="queue-error" style={{ padding: 20, margin: 0, color: C.urgent, fontSize: 'var(--fs-body)'}}>
-              <AlertTriangle size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 6 }} />
+            <p data-testid="queue-error" style={{ padding: 'var(--space-20)', margin: 0, color: C.urgent, fontSize: 'var(--fs-body)'}}>
+              <AlertTriangle size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 'var(--space-6)' }} />
               The queue could not be loaded, so this is not an empty queue — it is an unknown one.
               {' '}{refusalText(queue.error)}
             </p>
@@ -268,11 +275,11 @@ export default function SupportConsole(): React.ReactElement {
                         color: C.text, opacity: own === 'done' ? 0.55 : 1,
                       }}
                     >
-                      <span style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                      <span style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'baseline' }}>
                         <span style={{ flex: 1, minWidth: 0, fontWeight: 500, overflowWrap: 'anywhere' }}>{t.subject}</span>
                         <span style={{ fontSize: 'var(--fs-label)', color: C.dim }}>{age(t.created_at)}</span>
                       </span>
-                      <span style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap', fontSize: 'var(--fs-micro)', color: C.muted }}>
+                      <span style={{ display: 'flex', gap: 'var(--space-6)', marginTop: 'var(--space-5)', flexWrap: 'wrap', fontSize: 'var(--fs-micro)', color: C.muted }}>
                         <span style={{ border: `1px solid ${C.border}`, borderRadius: 3, padding: '0 6px' }}>{t.id}</span>
                         {t.department ? (
                           <span style={{ border: `1px solid ${C.accentEdge}`, color: C.accent, borderRadius: 3, padding: '0 6px' }}>
@@ -284,7 +291,7 @@ export default function SupportConsole(): React.ReactElement {
                             border: `1px solid ${C.border}`, borderRadius: 3, padding: '0 6px',
                             color: own === 'mine' ? C.accent : C.theirs,
                           }}>
-                            <UserCheck size={9} aria-hidden="true" style={{ verticalAlign: -1, marginRight: 3 }} />
+                            <UserCheck size={9} aria-hidden="true" style={{ verticalAlign: -1, marginRight: 'var(--space-3)' }} />
                             {own === 'mine' ? 'you' : t.assigned_operator_id}
                           </span>
                         ) : null}
@@ -292,7 +299,7 @@ export default function SupportConsole(): React.ReactElement {
                       {/* The signature element: why the floor sent it, in its own words. */}
                       {t.escalation_reason ? (
                         <span style={{
-                          display: 'block', marginTop: 6, fontSize: 'var(--fs-label)', lineHeight: 1.4,
+                          display: 'block', marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', lineHeight: 1.4,
                           color: C.urgentText, background: C.urgentBg, borderLeft: `2px solid ${C.urgent}`,
                           padding: '4px 8px', borderRadius: '0 3px 3px 0', overflowWrap: 'anywhere',
                         }}>
@@ -310,20 +317,20 @@ export default function SupportConsole(): React.ReactElement {
         {/* ── thread ────────────────────────────────────────────────────── */}
         <section style={{ ...panel, display: 'flex', flexDirection: 'column', minWidth: 0 }} aria-label="Ticket thread">
           {!selected ? (
-            <p style={{ padding: 40, textAlign: 'center', color: C.dim, margin: 0 }}>
+            <p style={{ padding: 'var(--space-40)', textAlign: 'center', color: C.dim, margin: 0 }}>
               Pick a ticket to read it. Opening one does not claim it.
             </p>
           ) : thread.isLoading ? (
-            <p style={{ padding: 24, color: C.dim, margin: 0 }}>Loading the thread…</p>
+            <p style={{ padding: 'var(--space-24)', color: C.dim, margin: 0 }}>Loading the thread…</p>
           ) : thread.isError ? (
-            <p data-testid="thread-error" style={{ padding: 20, color: C.urgent, margin: 0 }}>
+            <p data-testid="thread-error" style={{ padding: 'var(--space-20)', color: C.urgent, margin: 0 }}>
               {refusalText(thread.error)}
             </p>
           ) : current ? (
             <>
               <div style={{ padding: '12px 14px', borderBottom: `1px solid ${C.border}` }}>
                 <h2 data-testid="thread-subject" style={{ margin: '0 0 6px', fontSize: 'var(--fs-value)'}}>{current.subject}</h2>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 'var(--fs-micro)', color: C.muted }}>
+                <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap', fontSize: 'var(--fs-micro)', color: C.muted }}>
                   <span style={{ border: `1px solid ${C.border}`, borderRadius: 3, padding: '0 6px' }}>{current.id}</span>
                   {current.category ? <span style={{ border: `1px solid ${C.border}`, borderRadius: 3, padding: '0 6px' }}>{current.category}</span> : null}
                   <span style={{ border: `1px solid ${C.border}`, borderRadius: 3, padding: '0 6px' }}>
@@ -344,7 +351,7 @@ export default function SupportConsole(): React.ReactElement {
                 </p>
               ) : null}
 
-              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', padding: '10px 14px', borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ display: 'flex', gap: 'var(--space-7)', flexWrap: 'wrap', padding: '10px 14px', borderBottom: `1px solid ${C.border}` }}>
                 {mine ? (
                   <button
                     type="button" data-testid="act-release" onClick={() => release.mutate(current.id)}
@@ -403,7 +410,7 @@ export default function SupportConsole(): React.ReactElement {
                 )}
               </div>
 
-              <ul style={{ listStyle: 'none', margin: 0, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto', maxHeight: 380 }}>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 'var(--space-14)', display: 'flex', flexDirection: 'column', gap: 'var(--space-10)', overflowY: 'auto', maxHeight: 380 }}>
                 {(thread.data?.messages ?? []).map((m, i) => (
                   <li
                     key={`${m.created_at ?? i}-${i}`}
@@ -413,7 +420,7 @@ export default function SupportConsole(): React.ReactElement {
                       borderLeft: `2px solid ${m.author_kind === 'ai' ? C.accent : m.author_kind === 'operator' ? C.ok : m.author_kind === 'system' ? C.waiting : C.muted}`,
                     }}
                   >
-                    <span style={{ display: 'block', fontSize: 'var(--fs-micro)', letterSpacing: '.05em', textTransform: 'uppercase', color: C.dim, marginBottom: 4 }}>
+                    <span style={{ display: 'block', fontSize: 'var(--fs-micro)', letterSpacing: '.05em', textTransform: 'uppercase', color: C.dim, marginBottom: 'var(--space-4)' }}>
                       {m.author_id ?? m.author_kind}
                       {m.author_kind === 'ai' ? ' · AI' : ''}
                     </span>
@@ -422,7 +429,7 @@ export default function SupportConsole(): React.ReactElement {
                 ))}
               </ul>
 
-              <div style={{ marginTop: 'auto', borderTop: `1px solid ${C.border}`, padding: 14 }}>
+              <div style={{ marginTop: 'auto', borderTop: `1px solid ${C.border}`, padding: 'var(--space-14)' }}>
                 <label id="support-reply-label" htmlFor="support-reply" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
                   Reply to the customer
                 </label>
@@ -436,7 +443,7 @@ export default function SupportConsole(): React.ReactElement {
                     border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', resize: 'vertical',
                   }}
                 />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginTop: 'var(--space-8)' }}>
                   <span style={{ flex: 1, fontSize: 'var(--fs-label)', color: C.dim }}>
                     {mine ? 'Sends as you, on the record.' : 'Two operators cannot hold one ticket.'}
                   </span>
@@ -462,7 +469,7 @@ export default function SupportConsole(): React.ReactElement {
         </section>
       </div>
 
-      <p style={{ marginTop: 14, fontSize: 'var(--fs-label)', color: C.dim, display: 'flex', gap: 6, alignItems: 'center' }}>
+      <p style={{ marginTop: 'var(--space-14)', fontSize: 'var(--fs-label)', color: C.dim, display: 'flex', gap: 'var(--space-6)', alignItems: 'center' }}>
         <CheckCircle2 size={12} aria-hidden="true" />
         Escalations reach this queue from the triage floor. The AI cannot resolve what the floor escalated.
       </p>

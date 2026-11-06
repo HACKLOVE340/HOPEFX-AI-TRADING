@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.parse
 from dataclasses import asdict, dataclass
+from importlib import import_module
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
@@ -27,16 +28,19 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-try:
-    import redis
-    from redis import Redis
-    from redis.exceptions import TimeoutError as RedisTimeoutError
+redis: Any
+Redis: Any
+RedisTimeoutError: Any
 
+try:
+    redis = import_module("redis")
+    Redis = redis.Redis
+    RedisTimeoutError = import_module("redis.exceptions").TimeoutError
     REDIS_AVAILABLE = True
-except ImportError:
+except (ImportError, AttributeError):
     REDIS_AVAILABLE = False
-    Redis = None  # type: ignore[assignment,misc]
-    RedisTimeoutError = Exception  # type: ignore[assignment,misc]
+    Redis = None
+    RedisTimeoutError = Exception
     # Log at DEBUG — the in-memory fallback handles this transparently.
     logger.debug("redis package not installed — MarketDataCache will use in-memory fallback")
 

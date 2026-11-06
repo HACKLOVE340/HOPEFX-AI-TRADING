@@ -333,18 +333,17 @@ def get_framework_version() -> str:
 
 def get_all_component_statuses(app=None) -> dict[str, Any]:
     """Get status of all components"""
-    statuses = {
+    components: dict[str, Any] = {}
+    if app:
+        components["brain"] = app.brain.get_health() if app.brain else None
+        components["broker"] = {"connected": app.broker.connected if app.broker else False}
+        components["price_engine"] = app.price_engine.get_status() if app.price_engine else None
+
+    return {
         "framework_version": get_framework_version(),
         "timestamp": datetime.now(UTC).isoformat(),
-        "components": {},
+        "components": components,
     }
-
-    if app:
-        statuses["components"]["brain"] = app.brain.get_health() if app.brain else None
-        statuses["components"]["broker"] = {"connected": app.broker.connected if app.broker else False}
-        statuses["components"]["price_engine"] = app.price_engine.get_status() if app.price_engine else None
-
-    return statuses
 
 
 # Export all utilities

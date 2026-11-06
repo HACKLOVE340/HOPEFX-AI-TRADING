@@ -42,6 +42,8 @@ What it conserves against is the *charged* amount, not the listed price — see
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 # Prices chosen to sit on and around the sub-cent boundary. The cent-precision
@@ -50,7 +52,7 @@ import pytest
 PRICES = [9.99, 19.99, 0.05, 33.33, 100.0, 10.025, 12.575, 4.995, 0.015, 7.335]
 
 
-def _approx(value: float) -> pytest.approx:
+def _approx(value: float) -> Any:
     return pytest.approx(value, abs=1e-9)
 
 

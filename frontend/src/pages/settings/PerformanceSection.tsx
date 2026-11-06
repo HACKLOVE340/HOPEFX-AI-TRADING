@@ -117,7 +117,7 @@ function pctColor(pct: number, warn = 70, danger = 90): string {
 const GaugeBar: React.FC<{ pct: number; warn?: number; danger?: number }> = ({
   pct, warn = 70, danger = 90,
 }) => (
-  <div style={{ height: 6, background: 'var(--surface)', borderRadius: 3, overflow: 'hidden', marginTop: 6 }}>
+  <div style={{ height: 6, background: 'var(--surface)', borderRadius: 3, overflow: 'hidden', marginTop: 'var(--space-6)' }}>
     <div style={{
       height: '100%',
       width: `${Math.min(pct, 100)}%`,
@@ -135,14 +135,14 @@ const MetricRow: React.FC<{ label: string; value: string; sub?: string; color?: 
     <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{label}</span>
     <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: color ?? 'var(--text)', fontFamily: 'JetBrains Mono, monospace' }}>
       {value}
-      {sub && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginLeft: 6 }}>{sub}</span>}
+      {sub && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginLeft: 'var(--space-6)' }}>{sub}</span>}
     </span>
   </div>
 );
 
 const StatTile: React.FC<{ label: string; value: string; color?: string }> = ({ label, value, color }) => (
   <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-4)' }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: color ?? 'var(--text)', fontFamily: 'JetBrains Mono, monospace' }}>{value}</div>
   </div>
 );
@@ -186,14 +186,14 @@ const PerformanceSection: React.FC = () => {
   }, [autoRefresh, fetchMetrics]);
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading performance metrics…
     </div>
   );
 
   if (error && !data) return (
-    <div style={{ padding: 20, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8 }}>
+    <div style={{ padding: 'var(--space-20)', color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8 }}>
       {error}
     </div>
   );
@@ -216,7 +216,7 @@ const PerformanceSection: React.FC = () => {
       />
 
       {/* Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginBottom: 'var(--space-16)' }}>
         <Button
           variant={autoRefresh ? 'primary' : 'secondary'}
           size="sm"
@@ -239,7 +239,7 @@ const PerformanceSection: React.FC = () => {
 
       {/* Top stat tiles */}
       {cpu && mem && proc && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 'var(--space-10)', marginBottom: 'var(--space-16)' }}>
           <StatTile label="CPU" value={`${cpu.percent}%`} color={pctColor(cpu.percent)} />
           <StatTile label="Memory" value={`${mem.percent}%`} color={pctColor(mem.percent)} />
           <StatTile label="Process RSS" value={`${proc.rss_mb} MB`} />
@@ -250,15 +250,15 @@ const PerformanceSection: React.FC = () => {
       {/* CPU */}
       {cpu && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>CPU</h3>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>CPU</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Utilisation</span>
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: pctColor(cpu.percent), fontFamily: 'monospace' }}>
               {cpu.percent}%
             </span>
           </div>
           <GaugeBar pct={cpu.percent} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 'var(--space-12)' }}>
             <MetricRow label="Logical cores" value={String(cpu.count_logical)} />
             <MetricRow label="Physical cores" value={String(cpu.count_physical)} />
             {cpu.freq_mhz != null && (
@@ -274,15 +274,15 @@ const PerformanceSection: React.FC = () => {
       {/* Memory */}
       {mem && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>Memory</h3>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>Memory</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>System RAM</span>
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: pctColor(mem.percent), fontFamily: 'monospace' }}>
               {mem.used_mb.toLocaleString()} / {mem.total_mb.toLocaleString()} MB ({mem.percent}%)
             </span>
           </div>
           <GaugeBar pct={mem.percent} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 'var(--space-12)' }}>
             <MetricRow label="Available" value={`${mem.available_mb.toLocaleString()} MB`} color="var(--gain)" />
             <MetricRow label="Used" value={`${mem.used_mb.toLocaleString()} MB`} />
           </div>
@@ -292,7 +292,7 @@ const PerformanceSection: React.FC = () => {
       {/* Process */}
       {proc && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>
             Process (PID {proc.pid})
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
@@ -309,15 +309,15 @@ const PerformanceSection: React.FC = () => {
       {/* Disk */}
       {disk && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>Disk</h3>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>Disk</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Usage</span>
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: pctColor(disk.percent, 75, 90), fontFamily: 'monospace' }}>
               {disk.used_gb} / {disk.total_gb} GB ({disk.percent}%)
             </span>
           </div>
           <GaugeBar pct={disk.percent} warn={75} danger={90} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0, marginTop: 'var(--space-12)' }}>
             <MetricRow label="Free" value={`${disk.free_gb} GB`} color="var(--gain)" />
             {disk.read_mb != null && <MetricRow label="Total reads" value={`${disk.read_mb.toLocaleString()} MB`} />}
             {disk.write_mb != null && <MetricRow label="Total writes" value={`${disk.write_mb.toLocaleString()} MB`} />}
@@ -328,7 +328,7 @@ const PerformanceSection: React.FC = () => {
       {/* Network */}
       {net && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>Network I/O</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>Network I/O</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
             <MetricRow label="Sent" value={`${net.bytes_sent_mb.toLocaleString()} MB`} />
             <MetricRow label="Received" value={`${net.bytes_recv_mb.toLocaleString()} MB`} />
@@ -351,7 +351,7 @@ const PerformanceSection: React.FC = () => {
       {/* Redis */}
       {redis && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>Redis</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>Redis</h3>
           {redis.connected ? (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
               <MetricRow
@@ -376,7 +376,7 @@ const PerformanceSection: React.FC = () => {
       {/* DB pool */}
       {db && Object.keys(db).length > 0 && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>Database Pool</h3>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>Database Pool</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
             {db.pool_size != null && <MetricRow label="Pool size" value={String(db.pool_size)} />}
             {db.checked_out != null && <MetricRow label="Checked out" value={String(db.checked_out)} />}
@@ -395,7 +395,7 @@ const PerformanceSection: React.FC = () => {
       {/* Component latencies */}
       {components.length > 0 && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 12 }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-12)' }}>
             Component Latencies
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
@@ -410,7 +410,7 @@ const PerformanceSection: React.FC = () => {
                   borderBottom: '1px solid var(--border)',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                   <StatusBadge
                     status={c.status === 'healthy' ? 'ok' : c.status === 'degraded' ? 'warning' : 'error'}
                     label={c.status}

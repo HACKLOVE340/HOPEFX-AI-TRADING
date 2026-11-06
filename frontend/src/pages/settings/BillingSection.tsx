@@ -123,7 +123,7 @@ const BillingSection: React.FC = () => {
         ) : billingErr ? (
           <div>
             <ErrorBanner message={`${billingErr}. If you have an active plan it is unaffected — this is a display problem.`} />
-            <div style={{ marginTop: 12 }}>
+            <div style={{ marginTop: 'var(--space-12)' }}>
               <Button variant="secondary" onClick={loadBilling}>Retry</Button>
             </div>
           </div>
@@ -131,7 +131,7 @@ const BillingSection: React.FC = () => {
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-6)' }}>
                   <span style={{
                     fontSize: 'var(--fs-head)', fontWeight: 800, color: planColor,
                     textTransform: 'uppercase', letterSpacing: '0.05em',
@@ -150,7 +150,7 @@ const BillingSection: React.FC = () => {
                 )}
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>Wallet balance</div>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>Wallet balance</div>
                 <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--gain)', fontFamily: 'JetBrains Mono, monospace' }}>
                   {billing.currency} {billing.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 }) ?? '0.00'}
                 </div>
@@ -160,9 +160,9 @@ const BillingSection: React.FC = () => {
             {billing.features?.length > 0 && (
               <>
                 <Divider />
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-8)' }}>
                   {billing.features.map((f) => (
-                    <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+                    <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
                       <Check size="1em" aria-hidden style={{ color: 'var(--gain)', verticalAlign: '-2px' }} /> {f}
                     </div>
                   ))}
@@ -171,7 +171,7 @@ const BillingSection: React.FC = () => {
             )}
 
             <Divider />
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-10)' }}>
               <Button onClick={() => navigate('/checkout')} variant="primary">
                 {billing.plan?.toLowerCase() === 'free' ? 'Upgrade plan' : 'Change plan'}
               </Button>
@@ -195,30 +195,30 @@ const BillingSection: React.FC = () => {
 
       {/* Plan comparison */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>Available plans</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 10 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>Available plans</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 'var(--space-10)' }}>
           {plans.map(({ id, name, price, features, highlight }) => (
             <div key={id} style={{
               padding: '14px', borderRadius: 10,
               border: `1px solid ${highlight ? 'var(--link)' : 'var(--border-strong)'}`,
-              background: highlight ? '#0c1a2e' : 'var(--surface)',
+              background: highlight ? 'var(--raised)' : 'var(--surface)',
               position: 'relative',
             }}>
               {highlight && (
                 <div style={{
                   position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)',
-                  background: 'var(--link)', color: '#fff', fontSize: 'var(--fs-micro)', fontWeight: 700,
+                  background: 'var(--link)', color: 'var(--accent-ink)', fontSize: 'var(--fs-micro)', fontWeight: 700,
                   padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap',
                 }}>
                   MOST POPULAR
                 </div>
               )}
-              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 4 }}>{name}</div>
-              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: PLAN_COLORS[id] ?? 'var(--text-dim)', marginBottom: 10 }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-4)' }}>{name}</div>
+              <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: PLAN_COLORS[id] ?? 'var(--text-dim)', marginBottom: 'var(--space-10)' }}>
                 {price}<span style={{ fontSize: 'var(--fs-label)', fontWeight: 400, color: 'var(--text-muted)' }}>/mo</span>
               </div>
               {features.map((f) => (
-                <div key={f} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginBottom: 3, display: 'flex', gap: 5 }}>
+                <div key={f} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginBottom: 'var(--space-3)', display: 'flex', gap: 'var(--space-5)' }}>
                   <Check size="1em" aria-hidden style={{ color: 'var(--gain)', verticalAlign: '-2px' }} /> {f}
                 </div>
               ))}
@@ -226,7 +226,7 @@ const BillingSection: React.FC = () => {
                 variant={highlight ? 'primary' : 'secondary'}
                 size="sm"
                 onClick={() => navigate('/checkout')}
-                style={{ marginTop: 10, width: '100%', justifyContent: 'center' }}
+                style={{ marginTop: 'var(--space-10)', width: '100%', justifyContent: 'center' }}
               >
                 {billing?.plan?.toLowerCase() === id ? 'Current plan' : 'Select'}
               </Button>
@@ -237,7 +237,7 @@ const BillingSection: React.FC = () => {
 
       {/* Transaction history */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>
           Transaction history
         </h3>
         {txLoading ? (
@@ -245,7 +245,7 @@ const BillingSection: React.FC = () => {
         ) : txErr ? (
           <div>
             <ErrorBanner message={txErr} />
-            <div style={{ marginTop: 12 }}>
+            <div style={{ marginTop: 'var(--space-12)' }}>
               <Button variant="secondary" onClick={loadTransactions}>Retry</Button>
             </div>
           </div>
@@ -259,7 +259,7 @@ const BillingSection: React.FC = () => {
             }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{tx.description}</div>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
                   {new Date(tx.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
                 </div>
               </div>

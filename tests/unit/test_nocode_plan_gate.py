@@ -25,11 +25,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.auth import TokenPayload, get_current_user
-from monetization.subscription import (
-    SubscriptionStatus,
-    SubscriptionTier,
-    subscription_manager,
-)
 
 pytestmark = pytest.mark.unit
 
@@ -60,16 +55,10 @@ def client(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _subscriptions():
-    """Give PRO_USER an active professional subscription; FREE_USER none."""
-    sub = subscription_manager.create_subscription(PRO_USER, SubscriptionTier.PROFESSIONAL, duration_days=30)
-    # create_subscription opens a *paid* tier as PENDING — only activation marks
-    # it ACTIVE, and require_plan reads `sub.is_active()`. Mirror what
-    # monetization.activation.activate_paid_plan does on a successful payment.
-    sub.status = SubscriptionStatus.ACTIVE
+def _subscriptions(plan_of_record):
+    """Give PRO_USER User.plan == professional; FREE_USER has no plan on record."""
+    plan_of_record[PRO_USER] = "professional"
     yield
-    subscription_manager._user_subscriptions.pop(PRO_USER, None)
-    subscription_manager._subscriptions.pop(sub.subscription_id, None)
 
 
 @pytest.mark.parametrize(

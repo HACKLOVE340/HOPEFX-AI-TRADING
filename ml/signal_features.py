@@ -366,8 +366,8 @@ class SignalEnsemble:
         Generate ensemble prediction
         """
         predictions = {}
-        total_weight = 0
-        weighted_sum = 0
+        total_weight = 0.0
+        weighted_sum = 0.0
 
         for name, model in self.models.items():
             try:

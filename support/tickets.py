@@ -50,7 +50,7 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -59,13 +59,13 @@ from support.triage import check_floor, triage
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "Actor",
-    "MessageView",
-    "Outcome",
     "STATUS_AWAITING_OPERATOR",
     "STATUS_OPEN",
     "STATUS_RESOLVED",
     "STATUS_WITH_OPERATOR",
+    "Actor",
+    "MessageView",
+    "Outcome",
     "TicketStore",
     "TicketView",
 ]
@@ -205,6 +205,36 @@ def _view(row: Any) -> TicketView:
     )
 
 
+def _write_ticket(session: Any, ticket_id: str) -> Any:
+    """Serialize a transition before reading its authorization state.
+
+    SELECT FOR UPDATE is ignored by SQLite. A no-op UPDATE takes the database's
+    write lock on both supported engines; the lock lasts through the message
+    insert and commit. Refusals close the session without committing anything.
+    """
+    from database.models import SupportTicket
+
+    query = session.query(SupportTicket).filter(SupportTicket.ticket_id == ticket_id)
+    changed = query.update({SupportTicket.updated_at: SupportTicket.updated_at}, synchronize_session=False)
+    return query.one_or_none() if changed else None
+
+
+def _holder_refusal(row: Any, operator_id: str | None) -> Outcome | None:
+    if not operator_id or not operator_id.strip():
+        return Outcome(False, "An operator identity is required.")
+    if row.assigned_operator_id != operator_id:
+        return Outcome(
+            False,
+            f"Ticket {row.ticket_id!r} is held by {row.assigned_operator_id!r}, not {operator_id!r}.",
+        )
+    if row.status == STATUS_RESOLVED:
+        return Outcome(
+            False,
+            f"Ticket {row.ticket_id!r} is resolved; reopen it before changing it.",
+        )
+    return None
+
+
 class TicketStore:
     """Persistence and the state machine, over an injected session factory."""
 
@@ -301,13 +331,24 @@ class TicketStore:
                 matched_on=decision.matched_on,
             )
             session.add(row)
-            session.add(SupportMessage(ticket_id=ticket_id, author_kind="customer", author_id=user_id, body=body))
+            session.add(
+                SupportMessage(
+                    ticket_id=ticket_id,
+                    author_kind="customer",
+                    author_id=user_id,
+                    body=body,
+                )
+            )
             session.commit()
             session.refresh(row)
             view = _view(row)
 
         if decision.needs_human:
-            logger.info("support: ticket %s opened and escalated (%s)", ticket_id, decision.category)
+            logger.info(
+                "support: ticket %s opened and escalated (%s)",
+                ticket_id,
+                decision.category,
+            )
         return view
 
     def add_message(
@@ -319,19 +360,31 @@ class TicketStore:
         author_id: str | None = None,
     ) -> Outcome:
         """Append a turn, and re-evaluate the floor when the customer speaks."""
-        from database.models import SupportMessage, SupportTicket
+        from database.models import SupportMessage
 
         with self._session_factory() as session:
-            row = session.query(SupportTicket).filter(SupportTicket.ticket_id == ticket_id).one_or_none()
+            row = _write_ticket(session, ticket_id)
             if row is None:
                 return Outcome(False, f"Ticket {ticket_id!r} not found.")
 
-            session.add(SupportMessage(ticket_id=ticket_id, author_kind=author_kind, author_id=author_id, body=body))
+            if author_kind == "operator":
+                refusal = _holder_refusal(row, author_id)
+                if refusal is not None:
+                    return refusal
+
+            session.add(
+                SupportMessage(
+                    ticket_id=ticket_id,
+                    author_kind=author_kind,
+                    author_id=author_id,
+                    body=body,
+                )
+            )
 
             if author_kind in _RESPONDERS and row.first_response_at is None:
                 # The FIRST response. Later replies must not overwrite it, or
                 # the measurement becomes "time to most recent reply".
-                row.first_response_at = datetime.utcnow()
+                row.first_response_at = datetime.now(UTC)
 
             if author_kind == "customer":
                 if row.status == STATUS_RESOLVED:
@@ -355,7 +408,11 @@ class TicketStore:
                     row.category = decision.category or row.category
                     if row.status != STATUS_WITH_OPERATOR:
                         row.status = STATUS_AWAITING_OPERATOR
-                    logger.info("support: ticket %s escalated mid-thread (%s)", ticket_id, decision.category)
+                    logger.info(
+                        "support: ticket %s escalated mid-thread (%s)",
+                        ticket_id,
+                        decision.category,
+                    )
                 elif row.status == STATUS_OPEN and row.needs_human:
                     row.status = STATUS_AWAITING_OPERATOR
 
@@ -373,10 +430,9 @@ class TicketStore:
 
         Sticky like the floor: it sets `needs_human` and never clears it.
         """
-        from database.models import SupportTicket
 
         with self._session_factory() as session:
-            row = session.query(SupportTicket).filter(SupportTicket.ticket_id == ticket_id).one_or_none()
+            row = _write_ticket(session, ticket_id)
             if row is None:
                 return Outcome(False, f"Ticket {ticket_id!r} not found.")
             if not row.needs_human:
@@ -389,15 +445,44 @@ class TicketStore:
         return Outcome(True)
 
     def claim(self, ticket_id: str, *, operator_id: str) -> Outcome:
-        """Take a ticket. Refused if someone else already holds it."""
+        """Claim with one conditional write, including under concurrent requests."""
+        from sqlalchemy import or_
+
         from database.models import SupportTicket
 
+        if not operator_id or not operator_id.strip():
+            return Outcome(False, "An operator identity is required.")
+
         with self._session_factory() as session:
+            changed = (
+                session.query(SupportTicket)
+                .filter(
+                    SupportTicket.ticket_id == ticket_id,
+                    SupportTicket.status != STATUS_RESOLVED,
+                    or_(
+                        SupportTicket.assigned_operator_id.is_(None),
+                        SupportTicket.assigned_operator_id == operator_id,
+                    ),
+                )
+                .update(
+                    {
+                        SupportTicket.assigned_operator_id: operator_id,
+                        SupportTicket.status: STATUS_WITH_OPERATOR,
+                    },
+                    synchronize_session=False,
+                )
+            )
+            if changed:
+                session.commit()
+                return Outcome(True)
             row = session.query(SupportTicket).filter(SupportTicket.ticket_id == ticket_id).one_or_none()
             if row is None:
                 return Outcome(False, f"Ticket {ticket_id!r} not found.")
             if row.status == STATUS_RESOLVED:
-                return Outcome(False, f"Ticket {ticket_id!r} is resolved; reopen it before claiming.")
+                return Outcome(
+                    False,
+                    f"Ticket {ticket_id!r} is resolved; reopen it before claiming.",
+                )
 
             held_by = row.assigned_operator_id
             if held_by and held_by != operator_id:
@@ -405,25 +490,18 @@ class TicketStore:
                 # something the second operator can act on.
                 return Outcome(False, f"Ticket {ticket_id!r} is already held by {held_by!r}.")
 
-            row.assigned_operator_id = operator_id
-            row.status = STATUS_WITH_OPERATOR
-            session.commit()
-        return Outcome(True)
+            return Outcome(False, f"Ticket {ticket_id!r} changed before it could be claimed.")
 
     def release(self, ticket_id: str, *, operator_id: str) -> Outcome:
         """Put a ticket back in the queue. Only its holder may."""
-        from database.models import SupportTicket
 
         with self._session_factory() as session:
-            row = session.query(SupportTicket).filter(SupportTicket.ticket_id == ticket_id).one_or_none()
+            row = _write_ticket(session, ticket_id)
             if row is None:
                 return Outcome(False, f"Ticket {ticket_id!r} not found.")
-            held_by = row.assigned_operator_id
-            if held_by != operator_id:
-                return Outcome(
-                    False,
-                    f"Ticket {ticket_id!r} is held by {held_by!r}, not {operator_id!r}.",
-                )
+            refusal = _holder_refusal(row, operator_id)
+            if refusal is not None:
+                return refusal
             row.assigned_operator_id = None
             row.status = STATUS_AWAITING_OPERATOR if row.needs_human else STATUS_OPEN
             session.commit()
@@ -431,12 +509,16 @@ class TicketStore:
 
     def resolve(self, ticket_id: str, *, actor: Actor, actor_id: str | None = None) -> Outcome:
         """Close a ticket. **The AI may not close what the floor escalated.**"""
-        from database.models import SupportTicket
 
         with self._session_factory() as session:
-            row = session.query(SupportTicket).filter(SupportTicket.ticket_id == ticket_id).one_or_none()
+            row = _write_ticket(session, ticket_id)
             if row is None:
                 return Outcome(False, f"Ticket {ticket_id!r} not found.")
+
+            if actor is Actor.OPERATOR:
+                refusal = _holder_refusal(row, actor_id)
+                if refusal is not None:
+                    return refusal
 
             if actor is Actor.AI and row.needs_human:
                 # The whole point of the floor. Refused, not logged-and-applied.
@@ -450,7 +532,7 @@ class TicketStore:
                 return Outcome(False, "A customer cannot resolve their own ticket from here.")
 
             row.status = STATUS_RESOLVED
-            row.resolved_at = datetime.utcnow()
+            row.resolved_at = datetime.now(UTC)
             if actor is Actor.OPERATOR and actor_id:
                 row.assigned_operator_id = actor_id
             session.commit()

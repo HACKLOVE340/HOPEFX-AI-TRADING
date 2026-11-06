@@ -5,6 +5,7 @@ import math
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -122,7 +123,7 @@ def test_candidate_trains_from_durable_oof_and_evaluates_final_oos_once(monkeypa
     rl = _environment(monkeypatch)
     candles = _candles()
     engine, store, bundle = _bundle_and_store(tmp_path, candles)
-    calls = {}
+    calls: dict[str, Any] = {}
     _fake_training(monkeypatch, rl, calls)
     try:
         trainer = rl.RLAgentTrainer()
@@ -179,7 +180,7 @@ def test_candidate_refuses_changed_candles_even_when_timestamps_match(monkeypatc
     rl = _environment(monkeypatch)
     candles = _candles()
     engine, store, bundle = _bundle_and_store(tmp_path, candles)
-    calls = {}
+    calls: dict[str, Any] = {}
     _fake_training(monkeypatch, rl, calls)
     altered = [dict(row) for row in candles]
     altered[100]["close"] += 0.01

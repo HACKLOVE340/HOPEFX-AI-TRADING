@@ -37,11 +37,22 @@ from __future__ import annotations
 import contextlib
 import math
 from dataclasses import dataclass, field
+from typing import Protocol
 
 import numpy as np
 import pandas as pd
 
 from backtesting.transaction_costs import OvernightSwapModel, TransactionCostModel, get_swap_model, get_tc_model
+
+
+class _SwapCostModel(Protocol):
+    def cost_usd_per_night(
+        self,
+        ticker: str,
+        lots: float,
+        side: str,
+        weekday: int | None = None,
+    ) -> float: ...
 
 
 @dataclass
@@ -109,7 +120,7 @@ class BacktestEngine:
 
         # Swap model: prefer explicit swap_model; fall back to legacy annual rate
         if swap_model is not None:
-            self._swap = swap_model
+            self._swap: _SwapCostModel = swap_model
         elif overnight_rate_annual is not None:
             # Legacy path: wrap the annual rate in a thin adapter so the rest
             # of the engine uses a uniform interface.

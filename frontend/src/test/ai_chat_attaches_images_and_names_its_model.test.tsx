@@ -115,17 +115,29 @@ describe('<AIChat> attachments', () => {
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Explain that result' } });
     fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' });
     await screen.findByText('A follow-up answer.');
-    expect(send).toHaveBeenCalledWith('Explain that result', 'workbench-first', undefined, 'first', undefined);
+    // The API contract places hub context fifth and the cancellation signal sixth.
+    expect(send).toHaveBeenCalledWith('Explain that result', 'workbench-first', undefined, 'first', undefined, expect.any(AbortSignal));
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'And next?' } });
     fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    expect(send).toHaveBeenLastCalledWith('And next?', 'workbench-first', undefined, 'first', undefined);
+    expect(send).toHaveBeenLastCalledWith('And next?', 'workbench-first', undefined, 'first', undefined, expect.any(AbortSignal));
   });
   beforeEach(() => {
     send.mockReset();
     send.mockResolvedValue({
       data: { response: 'It is a gold chart.', provider: 'ollama', model: 'llava', mode: 'model', images_seen: true },
     });
+  });
+
+  it('uses the latest Hub context after a mounted conversation changes page or focus', async () => {
+    const first = { page: { label: 'Trade', area: 'Trading', known: true, inspected: true, reason: '' } };
+    const second = { page: { label: 'Portfolio', area: 'Account', known: true, inspected: true, reason: '' } };
+    const view = render(<AIChat sessionId="same-session" hubContext={first} />);
+    view.rerender(<AIChat sessionId="same-session" hubContext={second} />);
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Explain this page' } });
+    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send).toHaveBeenLastCalledWith('Explain this page', 'same-session', undefined, undefined, second, expect.any(AbortSignal));
   });
 
   it('has an accessible attach control', () => {

@@ -28,7 +28,6 @@ import {
   Briefcase,
   Calculator,
   Calendar,
-  Cpu,
   CreditCard,
   DollarSign,
   Eye,
@@ -165,6 +164,17 @@ export const HUBS: HubMeta[] = [
   },
 ];
 
+/**
+ * The hubs the sidebar column shows. The AI Core hub is the AI Hub's entry
+ * point, and it is shown only when the presence flag (`VITE_HUB_ENABLED`) is
+ * on. The flag hides the column entry only: `/ai-core` still opens on Presence
+ * for the Super Admin, as owner decision D2 says, and the Operations hub still
+ * lists AI Core for admins.
+ */
+export function visibleHubs(flagOn: boolean): HubMeta[] {
+  return HUBS.filter((h) => h.id !== 'ai' || flagOn);
+}
+
 /** Items the sidebar shows directly — the daily ones. */
 export function topLevelItems(): NavItem[] {
   return NAV_ITEMS.filter((i) => !i.hub);
@@ -199,14 +209,12 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/watchlist',    label: 'Watchlist',      icon: Eye, group: 'core',      plan: 'free',    featureKey: 'watchlist'    },
   { path: '/orders',       label: 'Orders',         icon: ClipboardList, group: 'core', plan: 'free', featureKey: 'trade'     },
   { path: '/calendar',     label: 'Economic Calendar', icon: Calendar, group: 'core',      plan: 'free',    featureKey: 'calendar', hub: 'analytics' },
-  { path: '/ai-assistant', label: 'AI Assistant',   icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard' },
+  { path: '/ai-workspace', label: 'AI Workspace', icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard' },
   { path: '/alerts',       label: 'Price Alerts',   icon: Bell, group: 'core',      plan: 'starter', featureKey: 'alerts'       },
   { path: '/system-status', label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status', hub: 'operations' },
   { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
 
   // ── Trading ───────────────────────────────────────────────────────────────
-  { path: '/ai-chart',           label: 'AI Chart Bot',      icon: Brain, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'analytics' },
-  { path: '/ai-chart-dashboard', label: 'AI Chart Dashboard',icon: BarChart3, group: 'trading', plan: 'professional', featureKey: 'ai-chart', hub: 'analytics' },
   { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'starter',      featureKey: 'terminal'          },
   { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'analytics' },
   { path: '/bot',                label: 'Bot Operations',    icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
@@ -224,7 +232,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'starter',      featureKey: 'performance', hub: 'analytics' },
   { path: '/transparency', label: 'Transparency',   icon: ScanSearch, group: 'analytics', plan: 'free', hub: 'analytics' },
   { path: '/news',         label: 'News & Sentiment', icon: Newspaper, group: 'analytics', plan: 'free', hub: 'analytics' },
-  { path: '/ai-strategy',  label: 'AI Strategy',    icon: Cpu, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'analytics' },
+  { path: '/backtest',     label: 'Backtest',       icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'backtest', hub: 'analytics' },
   { path: '/correlation',  label: 'Correlation',    icon: Link2, group: 'analytics', plan: 'professional', featureKey: 'correlation', hub: 'analytics' },
   { path: '/indicators',   label: 'Indicators',     icon: Ruler, group: 'analytics', plan: 'professional', featureKey: 'indicators', hub: 'analytics' },
   { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'analytics', plan: 'professional', featureKey: 'pattern-detector', hub: 'analytics' },
@@ -250,7 +258,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/support',        label: 'Support',          icon: LifeBuoy, group: 'account', plan: 'free', hub: 'account' },
   { path: '/kyc',            label: 'KYC Verification', icon: IdCard, group: 'account', plan: 'free',     featureKey: 'kyc', hub: 'account' },
   { path: '/academy',        label: 'Academy',          icon: GraduationCap, group: 'account', plan: 'free',     featureKey: 'academy', hub: 'account' },
-  { path: '/mobile',         label: 'Mobile App',       icon: Smartphone, group: 'account', plan: 'free',     featureKey: 'mobile', hub: 'account' },
+  { path: '/mobile-app',     label: 'Mobile App',       icon: Smartphone, group: 'account', plan: 'free',     featureKey: 'mobile', hub: 'account' },
   { path: '/sub-accounts',   label: 'Sub-Accounts',     icon: UsersRound, group: 'account', plan: 'elite',    featureKey: 'sub-accounts', hub: 'account' },
   { path: '/elite',          label: 'Elite Hub',        icon: Star, group: 'account', plan: 'elite',    featureKey: 'elite', hub: 'account' },
   { path: '/upgrade',        label: 'Upgrade Plan',     icon: CreditCard, group: 'account', plan: 'free',     featureKey: 'settings', hub: 'account' },

@@ -13,6 +13,7 @@ import math
 import os
 import time
 from dataclasses import asdict, dataclass
+from typing import Any
 
 
 def canonical_symbol(symbol: str) -> str:
@@ -34,7 +35,7 @@ class Quote:
     def spread(self) -> float:
         return self.ask - self.bid
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             **asdict(self),
             "last": self.mid,
@@ -45,7 +46,7 @@ class Quote:
         }
 
 
-def fresh_quote(tick, symbol: str) -> Quote | None:
+def fresh_quote(tick: Any, symbol: str) -> Quote | None:
     """Do not re-stamp stale caches, future ticks or instrument swaps."""
     if tick is None:
         return None
@@ -102,7 +103,9 @@ def get_multisource_quote(symbol: str) -> Quote | None:
     return None
 
 
-def get_display_quote(symbol: str, *, price_engine=None, broker=None) -> Quote | None:
+def get_display_quote(
+    symbol: str, *, price_engine: Any | None = None, broker: Any | None = None
+) -> Quote | None:
     """Same observed quote as execution; else a non-live paper reference."""
     symbol = canonical_symbol(symbol)
     tick = price_engine.get_last_price(symbol) if price_engine else get_market_quote(symbol)

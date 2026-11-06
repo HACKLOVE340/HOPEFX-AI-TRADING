@@ -28,17 +28,20 @@ import os
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from ml.macro_store import MacroStore
 
 logger = logging.getLogger(__name__)
 
 
 # ── MacroStore (populated at startup by init_macro_store) ─────────────────────
 # Imported lazily so the signal engine can start even if ml is unavailable.
-def _get_macro_store() -> Any | None:
+def _get_macro_store() -> Optional["MacroStore"]:
     """Return the module-level MacroStore singleton, or None if unavailable."""
     try:
         from ml.macro_store import macro_store
@@ -116,7 +119,7 @@ _anomaly_store: Any | None = None
 _online_learner_store: Any | None = None
 
 # ── Deep ensemble store (Phase 4 — LSTM/Transformer/TCN stacking) ────────────
-_deep_ensemble_store: Any | None = None
+_deep_ensemble_store: Any | bool | None = None
 
 # ── LSTM signal layer (Phase 4b — standalone LSTM blend) ─────────────────────
 # Separate from DeepEnsembleStore: a lightweight single-model LSTM that blends
@@ -273,10 +276,10 @@ def _get_deep_ensemble_store() -> Any | None:
             )
         else:
             # Sentinel: don't retry on every tick
-            _deep_ensemble_store = False  # type: ignore[assignment]
+            _deep_ensemble_store = False
     except Exception as exc:
         logger.debug("DeepEnsembleStore init failed: %s", exc)
-        _deep_ensemble_store = False  # type: ignore[assignment]
+        _deep_ensemble_store = False
 
     # Return None for the sentinel (False) so callers get a clean None
     return _deep_ensemble_store or None
@@ -391,13 +394,13 @@ def _get_anomaly_store() -> Any | None:
 
 if not _ML_AVAILABLE:
     # Provide no-op stubs so the rest of the module can reference these names
-    def get_active_model() -> Any | None:  # type: ignore[misc]  # pylint: disable=function-redefined
+    def get_active_model() -> Any | None:  # pylint: disable=function-redefined
         return None
 
-    def get_model_version() -> str:  # type: ignore[misc]  # pylint: disable=function-redefined
+    def get_model_version() -> str:  # pylint: disable=function-redefined
         return "none"
 
-    def get_advanced_predictor() -> Any | None:  # type: ignore[misc]  # pylint: disable=function-redefined
+    def get_advanced_predictor() -> Any | None:  # type: ignore[misc]  # optional-ML fallback differs from implementation
         return None
 
 
@@ -676,9 +679,13 @@ def _fetch_macro_df(
                         # macro_df columns may be "dxy", "us10y", etc. — strip prefix.
                         bare = col_key.replace("macro_", "")
                         if bare in macro_df.columns:
-                            macro_df.iloc[-1, macro_df.columns.get_loc(bare)] = val
+                            positions = macro_df.columns.get_indexer_for(pd.Index([bare]))
                         elif col_key in macro_df.columns:
-                            macro_df.iloc[-1, macro_df.columns.get_loc(col_key)] = val
+                            positions = macro_df.columns.get_indexer_for(pd.Index([col_key]))
+                        else:
+                            continue
+                        for column_position in positions:
+                            macro_df.iat[-1, int(column_position)] = val
                     logger.debug(
                         "FRED real-time overlay applied to last row for %s (%d features)",
                         symbol,
@@ -756,7 +763,7 @@ def _apply_anomaly_weighting(prob: float, ohlcv_df: Any, symbol: str) -> float:
         if weight < 1.0:
             adjusted = 0.5 + (prob - 0.5) * weight
             logger.debug("Phase2 anomaly: weight=%.2f %s %.4f→%.4f", weight, symbol, prob, adjusted)
-            return adjusted
+            return float(adjusted)
     except Exception as exc:
         logger.debug("Anomaly weighting failed (non-fatal): %s", exc)
     return prob
@@ -801,7 +808,7 @@ def _apply_online_blend(prob: float, ohlcv_df: Any, symbol: str) -> float:
         if not _store_has_skill("OnlineLearnerStore", blended, prob, symbol):
             return prob
         logger.debug("Phase3 online blend: %s → %.4f", symbol, blended)
-        return blended
+        return float(blended)
     except Exception as exc:
         logger.debug("Online learner blend failed (non-fatal): %s", exc)
     return prob
@@ -817,7 +824,7 @@ def _apply_deep_ensemble_blend(prob: float, ohlcv_df: Any, symbol: str) -> float
         if not _store_has_skill("DeepEnsembleStore", blended, prob, symbol):
             return prob
         logger.debug("Phase4 deep blend: %s → %.4f", symbol, blended)
-        return blended
+        return float(blended)
     except Exception as exc:
         logger.debug("Deep ensemble blend failed (non-fatal): %s", exc)
     return prob
@@ -873,7 +880,7 @@ def _apply_lstm_signal_blend(
             w,
             blended,
         )
-        return blended
+        return float(blended)
     except Exception as exc:
         logger.debug("Phase4b LSTM blend failed (non-fatal): %s", exc)
     return prob
@@ -918,7 +925,7 @@ def _predict_advanced(
     data: dict[str, Any],
     symbol: str,
     app_state: Any,
-) -> tuple:
+) -> tuple[float | None, str]:
     """
     Run the full advanced ML chain (Phases 1–4) and return (prob, version).
 
@@ -988,6 +995,7 @@ def _predict_advanced(
         )
         return None, "none"
 
+    prob = float(prob)
     prob = _apply_anomaly_weighting(prob, model_df, symbol)
     prob = _apply_online_blend(prob, model_df, symbol)
     prob = _apply_deep_ensemble_blend(prob, model_df, symbol)
@@ -1025,7 +1033,7 @@ def _predict_basic(
     data: dict[str, Any],
     symbol: str,
     base_confidence: float,
-) -> tuple:
+) -> tuple[float, str]:
     """
     Run the basic fallback model (~50% OOS, stationary OHLCV features).
 
@@ -1104,7 +1112,7 @@ def _compute_ml_probability(
     symbol: str,
     base_confidence: float,
     app_state: Any | None = None,
-) -> tuple:
+) -> tuple[float | None, str]:
     """
     Compute a probability through the authoritative, quality-gated inference engine.
 
@@ -1646,7 +1654,7 @@ def _estimate_annualised_volatility(data: dict[str, Any] | None, entry: float) -
             return _GOLD_VOL_BASELINE
         if std == 0.0:
             return 0.0  # constant prices → zero volatility
-        return std * (252**0.5)
+        return float(std * (252**0.5))
     except Exception as _exc:
         logger.debug("_estimate_current_vol: numpy calculation failed: %s", _exc)
         return _GOLD_VOL_BASELINE
@@ -1724,9 +1732,9 @@ async def _assess_risk_and_size(
             sizing.recommended_size,
             scaled_size,
         )
-        return scaled_size
+        return float(scaled_size)
 
-    return sizing.recommended_size
+    return float(sizing.recommended_size)
 
 
 async def _place_order_and_notify(
@@ -1899,20 +1907,18 @@ async def _broadcast_fill(
             or (order.get("order_id") if isinstance(order, dict) else None)
             or "unknown"
         )
-        trade_msg = {
-            "type": "trade_fill",
-            "data": {
-                "symbol": symbol,
-                "price": fill_price,
-                "quantity": quantity,
-                "side": direction.lower(),
-                "trade_id": trade_id,
-            },
+        trade_data: dict[str, Any] = {
+            "symbol": symbol,
+            "price": fill_price,
+            "quantity": quantity,
+            "side": direction.lower(),
+            "trade_id": trade_id,
         }
+        trade_msg = {"type": "trade_fill", "data": trade_data}
         # Primary: app_state.ws_manager (injected in tests and production startup)
         ws = getattr(app_state, "ws_manager", None)
         if ws is not None:
-            await ws.broadcast_trade(**trade_msg["data"])
+            await ws.broadcast_trade(**trade_data)
             return
 
         # Fallback: LiveConnectionManager (FastAPI /ws/live)
@@ -2034,7 +2040,10 @@ async def _execute_if_approved(
     # FAIR and WEAK signals are published for human review but never auto-executed.
     _grade = signal_payload.get("signal_grade", "UNKNOWN")
     try:
-        _score = float(signal_payload.get("signal_strength_score"))
+        _score_value = signal_payload.get("signal_strength_score")
+        if _score_value is None:
+            raise ValueError("signal strength score is missing")
+        _score = float(_score_value)
         _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
     except (TypeError, ValueError):
         logger.warning("Auto-trade blocked for %s: invalid signal score or threshold", symbol)
@@ -2086,7 +2095,12 @@ _TP_FALLBACK_FRAC = 0.030  # 3.0% fixed fallback take-profit distance
 _ATR_MIN_BARS = 14  # minimum bars required for ATR calculation
 
 
-def _compute_atr(highs: list, lows: list, closes: list, entry_price: float) -> float:
+def _compute_atr(
+    highs: list[float],
+    lows: list[float],
+    closes: list[float],
+    entry_price: float,
+) -> float:
     """
     Compute 14-period ATR from bar lists.
 
@@ -2113,7 +2127,7 @@ def _resolve_sl_tp(
     data: dict[str, Any],
     direction: str,
     entry_price: float,
-) -> tuple:
+) -> tuple[float, float]:
     """
     Return (stop_loss, take_profit) for a signal.
 
@@ -2199,17 +2213,15 @@ def _push_mtf_bar(
         if store is None or not getattr(store, "is_ready", False):
             return
 
-        bar = pd.DataFrame(
-            [
-                {
-                    "open": data.get("open", data.get("close", 0.0)),
-                    "high": data.get("high", data.get("close", 0.0)),
-                    "low": data.get("low", data.get("close", 0.0)),
-                    "close": data.get("close", 0.0),
-                    "volume": data.get("volume", 0.0),
-                }
-            ],
-            index=[datetime.now(UTC)],
+        bar = pd.Series(
+            {
+                "open": data.get("open", data.get("close", 0.0)),
+                "high": data.get("high", data.get("close", 0.0)),
+                "low": data.get("low", data.get("close", 0.0)),
+                "close": data.get("close", 0.0),
+                "volume": data.get("volume", 0.0),
+            },
+            name=datetime.now(UTC),
         )
         timeframe = data.get("interval", "1h")
         store.push_bar(bar, timeframe=timeframe)
@@ -2343,8 +2355,106 @@ async def _tick(app_state: Any) -> None:
         except Exception as _fac_exc:
             logger.debug("Factor enrichment skipped (non-fatal): %s", _fac_exc)
 
+        await _attach_shared_rl_advisory(app_state, symbol, data)
         await _publish_and_broadcast(app_state, symbol, signal_payload)
         await _execute_if_approved(app_state, symbol, signal_payload, data=data)
+
+
+async def _attach_shared_rl_advisory(
+    app_state: Any,
+    symbol: str,
+    data: dict[str, Any],
+) -> None:
+    """Dispatch an optional candidate-backed advisory to its tenant-private sink.
+
+    The global market signal may be broadcast to every connected tenant. This
+    function therefore never mutates that payload with a tenant's model, position,
+    or recommendation. A deployment must inject a tenant resolver/state provider,
+    a tenant-keyed adapter registry, and a private advisory sink. Missing any of
+    those leaves the baseline signal and execution path unchanged.
+    """
+    if os.getenv("SHARED_RL_ADVISORY_ENABLED", "false").strip().lower() not in ("1", "true", "yes"):
+        return
+    context_provider = getattr(app_state, "shared_rl_context_provider", None)
+    advisory_sink = getattr(app_state, "shared_rl_advisory_sink", None)
+    adapters = getattr(app_state, "shared_rl_serving_adapters", None)
+    if not callable(context_provider) or not callable(advisory_sink) or not isinstance(adapters, dict):
+        return
+    bars = data.get("bars")
+    if not isinstance(bars, list) or not bars:
+        return
+    try:
+        import inspect
+
+        context = context_provider(symbol, data)
+        if inspect.isawaitable(context):
+            context = await context
+        if not isinstance(context, dict):
+            raise ValueError("shared RL context provider must return a mapping")
+        tenant_id = str(context.get("tenant_id") or "").strip()
+        required = ("decision_at", "position", "unrealized_return", "steps_held")
+        if not tenant_id:
+            raise ValueError("shared RL context provider must resolve an explicit tenant")
+        if any(name not in context for name in required):
+            raise ValueError("shared RL context provider omitted verified position/timing state")
+        model_symbol = str(context.get("model_symbol") or symbol).upper()
+        timeframe = str(context.get("timeframe") or "H1").upper()
+        symbol_key = model_symbol.replace("_", "").replace("/", "")
+        adapter = None
+        for key, candidate in adapters.items():
+            if not isinstance(key, tuple) or len(key) != 2:
+                continue
+            tenant_key, candidate_symbol = key
+            if str(tenant_key) == tenant_id and str(candidate_symbol).upper().replace("_", "").replace("/", "") == symbol_key:
+                adapter = candidate
+                break
+        if adapter is None:
+            session_factory = getattr(app_state, "db_session_factory", None)
+            if session_factory is None:
+                return
+            from ai.learning.experience_store import DurableExperienceStore
+            from ml.shared_serving import SharedRLServingAdapter
+
+            scoped_store = DurableExperienceStore(session_factory, tenant_id=tenant_id)
+            adapter = SharedRLServingAdapter(scoped_store, symbol=model_symbol, timeframe=timeframe)
+            adapters[(tenant_id, model_symbol)] = adapter
+        if getattr(getattr(adapter, "store", None), "tenant_id", None) != tenant_id:
+            raise ValueError("tenant adapter registry key does not match its experience store")
+        if (
+            str(getattr(adapter, "symbol", "")).upper().replace("_", "").replace("/", "") != symbol_key
+            or str(getattr(adapter, "timeframe", "")).upper() != timeframe
+        ):
+            raise ValueError("tenant adapter symbol/timeframe scope does not match the resolved context")
+        decision = await asyncio.to_thread(
+            adapter.predict,
+            bars,
+            decision_at=context["decision_at"],
+            position=context["position"],
+            unrealized_return=context["unrealized_return"],
+            steps_held=context["steps_held"],
+        )
+        advisory = {
+            "tenant_id": tenant_id,
+            "symbol": symbol.upper(),
+            "action": decision.action_name,
+            "confidence": decision.confidence,
+            "probability_up": decision.probability_up,
+            "uncertainty": decision.uncertainty,
+            "candidate_manifest_id": decision.candidate_manifest_id,
+            "source_manifest_id": decision.source_manifest_id,
+            "activation_revision": decision.activation_revision,
+            "source_timestamp": decision.source_timestamp.isoformat(),
+            "source_available_at": decision.source_available_at.isoformat(),
+            "decision_timestamp": decision.decision_timestamp.isoformat(),
+            "observation_dimensions": int(decision.observation.shape[0]),
+            "recommendation_only": True,
+            "decision_event_id": decision.decision_event_id,
+        }
+        delivered = advisory_sink(tenant_id, symbol.upper(), advisory)
+        if inspect.isawaitable(delivered):
+            await delivered
+    except Exception as exc:
+        logger.warning("Shared PPO advisory unavailable for %s; baseline signal is unchanged: %s", symbol, exc)
 
 
 # ── Public accessor ───────────────────────────────────────────────────────────

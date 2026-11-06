@@ -10,7 +10,7 @@
 #   - Known placeholder words: changeme, placeholder, example, etc.
 #   - Template/example files: *.example.yaml, k8s-secrets.yaml, secrets.example.*
 #   - Comment lines
-#   - Source files: .py .js .jsx .ts .tsx .sh
+#   - Source files: .py .js .mjs .cjs .jsx .ts .tsx .sh (detect-secrets covers these)
 #
 # On that last exclusion, because it looks like a hole and is not one. This gate
 # matches CREDENTIAL KEY NAMES — PASSWORD, API_KEY, SECRET_KEY — which is the
@@ -21,8 +21,8 @@
 #
 # `.py`, `.js`, `.ts` and `.sh` were excluded for exactly that reason and
 # `.jsx`/`.tsx` were missed — `\.ts$` is anchored and does not match `.tsx`. The
-# gap went unnoticed because the hook is `types: [yaml], pass_filenames: false`,
-# so it only runs when a YAML file is staged, and nobody had staged a YAML
+# gap went unnoticed while the hook used `types: [yaml], pass_filenames: false`,
+# so it only ran when a YAML file was staged, and nobody had staged a YAML
 # change alongside a hundred TSX files until 2026-09-15.
 #
 # The compensating control is real and stronger: the `detect-secrets` hook runs
@@ -55,6 +55,8 @@ EXCLUDE_PATH_PATTERNS=(
     '\.txt$'
     '\.py$'
     '\.js$'
+    '\.mjs$'
+    '\.cjs$'
     '\.jsx$'
     '\.ts$'
     '\.tsx$'
@@ -92,9 +94,17 @@ scan_content() {
 
     is_excluded "$file" && return 0
 
-    local line_num=0
-    while IFS= read -r line; do
-        line_num=$((line_num + 1))
+    # Filter once per file instead of spawning grep/sed pipelines for every
+    # non-candidate line. Keep the index blob's actual line numbers.
+    local candidates status=0
+    candidates=$(printf '%s\n' "$content" | grep -niE "${CRED_KEYS}[[:space:]]*[=:][[:space:]]*.+") || status=$?
+    [[ "$status" -eq 1 ]] && return 0
+    if [[ "$status" -gt 1 ]]; then
+        echo "check_secrets: could not inspect $file" >&2
+        exit 2
+    fi
+    local line_num line
+    while IFS=: read -r line_num line; do
 
         # Skip blank lines
         [[ -z "$line" ]] && continue
@@ -137,10 +147,10 @@ scan_content() {
         echo "$line" | grep -qiE '(placeholder|example|changeme|change_me|replace_me|your[-_]|ci-placeholder|ci-test)' && continue
         echo "$value" | grep -qiE '^(x+|n/?a|none|null|nil|tbd|todo|secret|password|token|key|dummy|fake|test|redacted|\*+|\.\.\.)$' && continue
 
-        echo -e "${RED}[BLOCKED]${NC} ${YELLOW}${file}:${line_num}${NC}: $line"
+        echo -e "${RED}[BLOCKED]${NC} ${YELLOW}${file}:${line_num}${NC}: credential-shaped value [redacted]"
         found=1
 
-    done <<< "$content"
+    done <<< "$candidates"
 }
 
 if $SCAN_ALL; then
@@ -154,11 +164,15 @@ if $SCAN_ALL; then
         -name "*.ini" -o -name "*.conf" \
     \) -not -path "./.git/*" -print0)
 else
-    while IFS= read -r file; do
-        [[ -f "$file" ]] || continue
-        content=$(git show ":$file" 2>/dev/null || true)
+    while IFS= read -r -d '' file; do
+        # The committed bytes are in the index, not the current worktree. A
+        # staged credential must stay blocked if its worktree copy is removed.
+        if ! content=$(git show ":$file" 2>/dev/null); then
+            echo "check_secrets: cannot read staged blob: $file" >&2
+            exit 2
+        fi
         scan_content "$file" "$content"
-    done < <(git diff --cached --name-only --diff-filter=ACM)
+    done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 fi
 
 if [[ $found -ne 0 ]]; then

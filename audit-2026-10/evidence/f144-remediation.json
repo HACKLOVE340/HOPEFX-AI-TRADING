@@ -1,0 +1,403 @@
+{
+  "measured_at": "2026-10-15T03:59:53.561408+00:00",
+  "source_base": "b98d95b",
+  "frontend": {
+    "files": 271,
+    "tests": 4410,
+    "exit": 0,
+    "command": "npx vitest run --maxWorkers=2"
+  },
+  "backend": {
+    "tests": 109,
+    "exit": 0
+  },
+  "frontend_registry_before": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {
+      "braces": {
+        "name": "braces",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          {
+            "source": 1240992,
+            "name": "braces",
+            "dependency": "braces",
+            "title": "braces vulnerable to stack-exhaustion denial of service through deeply nested patterns",
+            "url": "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
+            "severity": "high",
+            "cwe": [
+              "CWE-674"
+            ],
+            "cvss": {
+              "score": 7.5,
+              "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+            },
+            "range": "<=3.0.3"
+          }
+        ],
+        "effects": [
+          "chokidar",
+          "micromatch"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/braces"
+        ],
+        "fixAvailable": {
+          "name": "tailwindcss",
+          "version": "4.3.3",
+          "isSemVerMajor": true
+        }
+      },
+      "chokidar": {
+        "name": "chokidar",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "braces"
+        ],
+        "effects": [
+          "tailwindcss"
+        ],
+        "range": "2.0.0 - 3.6.0",
+        "nodes": [
+          "node_modules/chokidar"
+        ],
+        "fixAvailable": {
+          "name": "tailwindcss",
+          "version": "4.3.3",
+          "isSemVerMajor": true
+        }
+      },
+      "fast-glob": {
+        "name": "fast-glob",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "micromatch"
+        ],
+        "effects": [],
+        "range": "*",
+        "nodes": [
+          "node_modules/fast-glob"
+        ],
+        "fixAvailable": true
+      },
+      "micromatch": {
+        "name": "micromatch",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "braces"
+        ],
+        "effects": [
+          "fast-glob",
+          "tailwindcss"
+        ],
+        "range": ">=0.2.0",
+        "nodes": [
+          "node_modules/micromatch"
+        ],
+        "fixAvailable": {
+          "name": "tailwindcss",
+          "version": "4.3.3",
+          "isSemVerMajor": true
+        }
+      },
+      "postcss-nested": {
+        "name": "postcss-nested",
+        "severity": "moderate",
+        "isDirect": false,
+        "via": [
+          "postcss-selector-parser"
+        ],
+        "effects": [],
+        "range": "2.0.3 - 6.2.0",
+        "nodes": [
+          "node_modules/postcss-nested"
+        ],
+        "fixAvailable": true
+      },
+      "postcss-selector-parser": {
+        "name": "postcss-selector-parser",
+        "severity": "moderate",
+        "isDirect": false,
+        "via": [
+          {
+            "source": 1241232,
+            "name": "postcss-selector-parser",
+            "dependency": "postcss-selector-parser",
+            "title": "PostCSS: Quadratic complexity in flat selector parsing allows CPU exhaustion",
+            "url": "https://github.com/advisories/GHSA-rj75-hqrm-r3gf",
+            "severity": "moderate",
+            "cwe": [
+              "CWE-400",
+              "CWE-407"
+            ],
+            "cvss": {
+              "score": 5.9,
+              "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H"
+            },
+            "range": "<7.1.6"
+          }
+        ],
+        "effects": [
+          "postcss-nested",
+          "tailwindcss"
+        ],
+        "range": "<7.1.6",
+        "nodes": [
+          "node_modules/postcss-selector-parser"
+        ],
+        "fixAvailable": {
+          "name": "tailwindcss",
+          "version": "4.3.3",
+          "isSemVerMajor": true
+        }
+      },
+      "tailwindcss": {
+        "name": "tailwindcss",
+        "severity": "high",
+        "isDirect": true,
+        "via": [
+          "chokidar",
+          "fast-glob",
+          "micromatch",
+          "postcss-nested",
+          "postcss-selector-parser"
+        ],
+        "effects": [],
+        "range": "<=0.0.0-oxide-insiders.ff2c25f || 0.5.0 - 3.4.19",
+        "nodes": [
+          "node_modules/tailwindcss"
+        ],
+        "fixAvailable": {
+          "name": "tailwindcss",
+          "version": "4.3.3",
+          "isSemVerMajor": true
+        }
+      }
+    },
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 2,
+        "high": 5,
+        "critical": 0,
+        "total": 7
+      },
+      "dependencies": {
+        "prod": 147,
+        "dev": 638,
+        "optional": 58,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 784
+      }
+    }
+  },
+  "frontend_registry_after": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {},
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 147,
+        "dev": 639,
+        "optional": 58,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 785
+      }
+    }
+  },
+  "dashboard_before": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {
+      "brace-expansion": {
+        "name": "brace-expansion",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          {
+            "source": 1240103,
+            "name": "brace-expansion",
+            "dependency": "brace-expansion",
+            "title": "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service",
+            "url": "https://github.com/advisories/GHSA-q2hr-2g5m-vwhr",
+            "severity": "moderate",
+            "cwe": [
+              "CWE-400",
+              "CWE-407"
+            ],
+            "cvss": {
+              "score": 5.3,
+              "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+            },
+            "range": ">=4.0.0 <5.0.12"
+          },
+          {
+            "source": 1240107,
+            "name": "brace-expansion",
+            "dependency": "brace-expansion",
+            "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion",
+            "url": "https://github.com/advisories/GHSA-qhr7-859c-m2p7",
+            "severity": "high",
+            "cwe": [
+              "CWE-400",
+              "CWE-674"
+            ],
+            "cvss": {
+              "score": 7.5,
+              "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+            },
+            "range": ">=4.0.0 <5.0.11"
+          },
+          {
+            "source": 1240111,
+            "name": "brace-expansion",
+            "dependency": "brace-expansion",
+            "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion",
+            "url": "https://github.com/advisories/GHSA-6j4f-fj2g-mc7p",
+            "severity": "high",
+            "cwe": [
+              "CWE-400",
+              "CWE-674"
+            ],
+            "cvss": {
+              "score": 7.5,
+              "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+            },
+            "range": ">=4.0.0 <5.0.10"
+          }
+        ],
+        "effects": [],
+        "range": "4.0.0 - 5.0.11",
+        "nodes": [
+          "node_modules/brace-expansion"
+        ],
+        "fixAvailable": true
+      }
+    },
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 1,
+        "critical": 0,
+        "total": 1
+      },
+      "dependencies": {
+        "prod": 116,
+        "dev": 409,
+        "optional": 76,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 524
+      }
+    }
+  },
+  "dashboard_after": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {},
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 116,
+        "dev": 409,
+        "optional": 76,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 524
+      }
+    }
+  },
+  "css": {
+    "before_sha256": "4ed8bc633ad31806398d830398a463046eac272833669e2a52d898b643587f9c",
+    "after_sha256": "4ed8bc633ad31806398d830398a463046eac272833669e2a52d898b643587f9c",
+    "identical": true
+  },
+  "private_patch": {
+    "version": "3.0.3-hopefx.1",
+    "coverage_warning": "npm does not assess local file contents. Source integrity, 16 exploit/consumer cases, 765 upstream compatibility cases and five source-copy mutations are separate mandatory controls.",
+    "provenance": {
+      "package": "braces",
+      "version": "3.0.3",
+      "repository": "https://github.com/micromatch/braces",
+      "tag_commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+      "tarball": "https://registry.npmjs.org/braces/-/braces-3.0.3.tgz",
+      "original_sha256": {
+        "index.js": "332ea07c7b006361aad12aa994ca75dc1db8e8382b884909e2f38f10b85c88a4",
+        "LICENSE": "35bdd8a44339719441900fb50fbefc5e2dca1ca662cbaed7a687de842c8b70f2",
+        "lib/compile.js": "dc98f22eee3d511785d92a00758d5f0d48efed5f5813bdecc2de430c529b5c9f",
+        "lib/constants.js": "c18ac5adb57308f1ce42a28552da3a31f5d83709743ebd9a636336813a744d4b",
+        "lib/parse.js": "e572166565f15fa6ad9865ae49d678218e32aabfd1b3720f6d0d43d39800d310",
+        "lib/expand.js": "41ccc196ebfa7b7781a634e721eb744e4e7bcb54cba427a7e3d6806a1b9e58f7",
+        "lib/stringify.js": "379f22d77bfa1478341ccd49c5e4267464aabcbba03558bab332aac23fc6f23a",
+        "lib/utils.js": "b5a7596aa67730412b3c029ef09e84e6b67b8e445cffd35d1d295549c89066c7"
+      },
+      "test_sha256": {
+        "bash-compiled-ranges.js": "7e8a10ed467f19dd3723ebcb02c33ff13c973115ea101c8504b2fd32f9b3e9e3",
+        "bash-compiled-sets.js": "ff2dda0bdd8d1db4994f814d75117494e53b2a83cafd957048ddc9bca619d669",
+        "bash-expanded-ranges.js": "69c55956b57fe27160ce9dfab92a0a552001ee7aa992dc8d077410a282b92097",
+        "bash-expanded-sets.js": "b0759bb53728d98a71e4b06f566301f5aa3ccf28e8f99eaa2634fda8d877f96c",
+        "bash-spec.js": "c5208d38999e0fd0ac12e4bde7240b8e93890dff160ddb78ac62883f7ef632f4",
+        "braces.compile.js": "c47a9565c0be7287958667f31f64a060a38f91fbe98d27953b770ee2736ff077",
+        "braces.expand.js": "a6d70d8bec87025c58a6e14fffa9dcb3c0ae890fc2232e8b0af0966190fa733b",
+        "braces.parse.js": "4688e08098264b7851f03ea894d30bd992fea307f8a334bf833a4e2bdae30a87",
+        "minimatch.js": "6b65901c2a0a2b680dbe1178311578037ee6601eab1631929ac2d10b2e37dd08",
+        "multiples.js": "d0b779166faf40693b5898a3766ae6c91aec600a714cf1b36a8b85067e90b7ac",
+        "readme.js": "91202e5e3e926d47b11ebe5f2b04db560c1048aac97e67f61d521ce0cb220b15",
+        "regression.js": "1595ae9cea47947b1ea258673151c2428a780859fc1efd5d9d92b035f1887470"
+      },
+      "patched_sha256": {
+        "package.json": "4447d455e0bcf0b9d8699fca545933391df329089d758f7edda1cfaab8927384",
+        "lib/parse.js": "11ac190c5b04c6421189008fec674468e44334b2e8f59c11e14b4c2d105d4c49",
+        "lib/compile.js": "8f05cec7d14f085e63b4ffa2cb4693ef004828ffbce05bd879130332a364e5eb",
+        "lib/expand.js": "e8ed4c74c8e8ce46c151606a7b13446770653dca0e3cb83f24e6708c6448893f",
+        "lib/stringify.js": "f87ddcbf95485e657298f484effa2b9dfbb01e507a45d2e498bcc61872685081",
+        "lib/depth-guard.js": "9fb7a03cca62ecb6c4d5c4608160d4b1f23bb3694aee950005789d0c1744532b"
+      }
+    },
+    "cold_install": "npm ci --ignore-scripts: 787 focused cases passed in an isolated fresh tree"
+  },
+  "rejected_major_upgrade": {
+    "trial": "Tailwind 4.3.3 in a copied frontend",
+    "compiled": true,
+    "adopted": false,
+    "rendered_trade_elements_changed": 516,
+    "rendered_trade_elements_compared": 516,
+    "reason": "spacing and theme colours changed; no such visual change was adopted"
+  },
+  "source_hashes": {
+    "frontend/package-lock.json": "f10962e04c5ecf0cc3f436db6651e7fd26471a163beb91a1c9169f4c094b5d07",
+    "frontend/package.json": "5bf2e30e99ffcabe7c4535755d05d1bb2a632d68db9e2f6edeaa22cadeebfbab",
+    "api/performance.py": "3124d0b15a1d1ec7cf79262c197b19ebbeae9320e270eb4a902fb83bb691d31b",
+    "database/async_connection.py": "491851275a9c021f7d587561fec41b4b7e9ec6cefc4aad48fdc13789fb3beff1",
+    "database/repositories/trade_repository.py": "737a054e42fb34ff311467d0206652ceeff75839d9db69ff2d2f951c6fffc7d9"
+  },
+  "final_comment_only_source_sha256": {
+    "frontend/package-lock.json": "f10962e04c5ecf0cc3f436db6651e7fd26471a163beb91a1c9169f4c094b5d07",
+    "frontend/package.json": "5bf2e30e99ffcabe7c4535755d05d1bb2a632d68db9e2f6edeaa22cadeebfbab",
+    "api/performance.py": "3d728e721eeba5ba26ba90c22c7636a74c21e6b939cd510a30ad4672a2dcaa0a",
+    "database/async_connection.py": "491851275a9c021f7d587561fec41b4b7e9ec6cefc4aad48fdc13789fb3beff1",
+    "database/repositories/trade_repository.py": "737a054e42fb34ff311467d0206652ceeff75839d9db69ff2d2f951c6fffc7d9"
+  }
+}

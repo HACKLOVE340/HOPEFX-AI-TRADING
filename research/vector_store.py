@@ -32,6 +32,7 @@ Usage
 from __future__ import annotations
 
 import hashlib
+import importlib
 import contextlib
 import logging
 from dataclasses import dataclass
@@ -51,7 +52,7 @@ from ai.memory.provenance import (
 # Ensure `ta` is importable even when the pure-Python wheel cannot be built.
 # ta_compat injects a talib-backed shim into sys.modules["ta"] on import.
 try:
-    import ta as _ta_check  # noqa: F401
+    _ta_check = importlib.import_module("ta")
 except ImportError:
     import contextlib
 
@@ -73,7 +74,7 @@ def _compute_features(df) -> np.ndarray | None:
     Returns None if there are fewer than _WINDOW rows.
     """
     try:
-        import ta
+        ta = importlib.import_module("ta")
 
         if len(df) < _WINDOW:
             return None
@@ -181,7 +182,7 @@ def _compute_features(df) -> np.ndarray | None:
 def _regime_label(df) -> str:
     """Classify the last window into a human-readable regime."""
     try:
-        import ta
+        ta = importlib.import_module("ta")
 
         c = df["close"].astype(float)
         h = df["high"].astype(float)
@@ -239,8 +240,8 @@ class MarketVectorStore:
     ):
         self.persist_dir = persist_dir
         self.collection_name = collection
-        self._client = None
-        self._collection = None
+        self._client: Any = None
+        self._collection: Any = None
         self._last_query_status = UNAVAILABLE
         Path(persist_dir).mkdir(parents=True, exist_ok=True)
 
@@ -248,7 +249,7 @@ class MarketVectorStore:
         if self._collection is not None:
             return
         try:
-            import chromadb
+            chromadb = importlib.import_module("chromadb")
 
             self._client = chromadb.PersistentClient(path=self.persist_dir)
             self._collection = self._client.get_or_create_collection(

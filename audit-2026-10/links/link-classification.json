@@ -1,0 +1,959 @@
+{
+ "base": "http://127.0.0.1:8000",
+ "pages": [
+  {
+   "route": "/dashboard",
+   "total": 57,
+   "counts": {
+    "known-route": 56,
+    "external": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/home",
+   "total": 57,
+   "counts": {
+    "known-route": 56,
+    "external": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/trade",
+   "total": 15,
+   "counts": {
+    "known-route": 15
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/portfolio",
+   "total": 40,
+   "counts": {
+    "known-route": 39,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/orders",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/positions/:id",
+   "total": 9,
+   "counts": {
+    "known-route": 9
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ai",
+   "total": 14,
+   "counts": {
+    "known-route": 14
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/analytics",
+   "total": 20,
+   "counts": {
+    "known-route": 20
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/community",
+   "total": 11,
+   "counts": {
+    "known-route": 11
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/account",
+   "total": 16,
+   "counts": {
+    "known-route": 16
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/operations",
+   "total": 17,
+   "counts": {
+    "known-route": 16,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/watchlist",
+   "total": 11,
+   "counts": {
+    "known-route": 11
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/calendar",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/alerts",
+   "total": 4,
+   "counts": {
+    "known-route": 3,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/system-status",
+   "total": 5,
+   "counts": {
+    "unknown-route": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": [
+    {
+     "href": "/api/status/json",
+     "label": "JSON API"
+    }
+   ]
+  },
+  {
+   "route": "/status",
+   "total": 5,
+   "counts": {
+    "unknown-route": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": [
+    {
+     "href": "/api/status/json",
+     "label": "JSON API"
+    }
+   ]
+  },
+  {
+   "route": "/ai-chart",
+   "total": 5,
+   "counts": {
+    "external": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ai-charts",
+   "total": 5,
+   "counts": {
+    "external": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ai-chart-dashboard",
+   "total": 15,
+   "counts": {
+    "external": 6,
+    "known-route": 9
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/terminal",
+   "total": 5,
+   "counts": {
+    "known-route": 5
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/trading",
+   "total": 5,
+   "counts": {
+    "external": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/bot",
+   "total": 10,
+   "counts": {
+    "known-route": 10
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/nuclear",
+   "total": 19,
+   "counts": {
+    "known-route": 17,
+    "external": 2
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/geopolitical",
+   "total": 25,
+   "counts": {
+    "known-route": 21,
+    "external": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/journal",
+   "total": 9,
+   "counts": {
+    "known-route": 9
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/prop-firm",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/copy-trading",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/risk-calculator",
+   "total": 10,
+   "counts": {
+    "known-route": 10
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/risk-calc",
+   "total": 10,
+   "counts": {
+    "known-route": 10
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/intelligence",
+   "total": 5,
+   "counts": {
+    "known-route": 5
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/performance",
+   "total": 24,
+   "counts": {
+    "known-route": 23,
+    "unknown-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": [
+    {
+     "href": "/api/performance/public",
+     "label": "/api/performance/public"
+    }
+   ]
+  },
+  {
+   "route": "/pnl",
+   "total": 20,
+   "counts": {
+    "known-route": 20
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ai-strategy",
+   "total": 9,
+   "counts": {
+    "alias-route": 1,
+    "known-route": 8
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/correlation",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/indicators",
+   "total": 17,
+   "counts": {
+    "known-route": 16,
+    "external": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/pattern-detector",
+   "total": 8,
+   "counts": {
+    "known-route": 8
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/walk-forward",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ab-testing",
+   "total": 8,
+   "counts": {
+    "known-route": 7,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/tca",
+   "total": 8,
+   "counts": {
+    "known-route": 8
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/leaderboard",
+   "total": 23,
+   "counts": {
+    "known-route": 23
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/signals",
+   "total": 11,
+   "counts": {
+    "known-route": 11
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/feed",
+   "total": 11,
+   "counts": {
+    "known-route": 11
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/social",
+   "total": 11,
+   "counts": {
+    "known-route": 11
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/social-feed",
+   "total": 11,
+   "counts": {
+    "known-route": 11
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/marketplace",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/affiliate",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/research",
+   "total": 8,
+   "counts": {
+    "known-route": 7,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/teams",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/replay",
+   "total": 14,
+   "counts": {
+    "known-route": 14
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/profile",
+   "total": 5,
+   "counts": {
+    "unknown-route": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": [
+    {
+     "href": "/profile/undefined",
+     "label": "View Public Profile"
+    }
+   ]
+  },
+  {
+   "route": "/profile/:id",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/wallet",
+   "total": 23,
+   "counts": {
+    "known-route": 23
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/sub-accounts",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/elite",
+   "total": 5,
+   "counts": {
+    "external": 1,
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/checkout",
+   "total": 12,
+   "counts": {
+    "known-route": 12
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/upgrade",
+   "total": 11,
+   "counts": {
+    "known-route": 9,
+    "alias-route": 1,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/docs",
+   "total": 52,
+   "counts": {
+    "alias-route": 5,
+    "external": 31,
+    "known-route": 16
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/settings",
+   "total": 5,
+   "counts": {
+    "known-route": 5
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/2fa-setup",
+   "total": 11,
+   "counts": {
+    "known-route": 8,
+    "external": 3
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/notifications",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/support",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/kyc",
+   "total": 11,
+   "counts": {
+    "known-route": 10,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/chat",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ai-assistant",
+   "total": 9,
+   "counts": {
+    "known-route": 9
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/mobile",
+   "total": 14,
+   "counts": {
+    "known-route": 11,
+    "alias-route": 1,
+    "in-page-anchor": 2
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/academy",
+   "total": 6,
+   "counts": {
+    "known-route": 6
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/admin",
+   "total": 2,
+   "counts": {
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/audit",
+   "total": 2,
+   "counts": {
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/audit-log",
+   "total": 2,
+   "counts": {
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/backtest",
+   "total": 9,
+   "counts": {
+    "alias-route": 1,
+    "known-route": 8
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/security",
+   "total": 6,
+   "counts": {
+    "in-page-anchor": 2,
+    "external": 2,
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/auto-heal",
+   "total": 2,
+   "counts": {
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/observability",
+   "total": 70,
+   "counts": {
+    "alias-route": 8,
+    "known-route": 62
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ml-ops",
+   "total": 6,
+   "counts": {
+    "known-route": 5,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/ai-core",
+   "total": 8,
+   "counts": {
+    "known-route": 8
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/support-console",
+   "total": 2,
+   "counts": {
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/strategy-builder",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/transparency",
+   "total": 7,
+   "counts": {
+    "known-route": 6,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/news",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/whitelabel",
+   "total": 2,
+   "counts": {
+    "known-route": 1,
+    "alias-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/master-control",
+   "total": 13,
+   "counts": {
+    "known-route": 9,
+    "alias-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/superadmin",
+   "total": 13,
+   "counts": {
+    "known-route": 9,
+    "alias-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/reliability",
+   "total": 14,
+   "counts": {
+    "known-route": 7,
+    "alias-route": 7
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/system-reliability",
+   "total": 14,
+   "counts": {
+    "known-route": 7,
+    "alias-route": 7
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "*",
+   "error": "no all_links field (older capture)"
+  },
+  {
+   "route": "/",
+   "total": 41,
+   "counts": {
+    "known-route": 30,
+    "in-page-anchor": 6,
+    "alias-route": 4,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/landing",
+   "total": 41,
+   "counts": {
+    "known-route": 30,
+    "in-page-anchor": 6,
+    "alias-route": 4,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/login",
+   "total": 6,
+   "counts": {
+    "known-route": 4,
+    "alias-route": 1,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/register",
+   "total": 4,
+   "counts": {
+    "known-route": 4
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/forgot-password",
+   "total": 2,
+   "counts": {
+    "known-route": 2
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/reset-password",
+   "total": 2,
+   "counts": {
+    "known-route": 2
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/onboarding",
+   "total": 0,
+   "counts": {},
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/pricing",
+   "total": 11,
+   "counts": {
+    "known-route": 9,
+    "alias-route": 1,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/terms",
+   "total": 2,
+   "counts": {
+    "other-scheme": 1,
+    "known-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/risk-disclosure",
+   "total": 2,
+   "counts": {
+    "other-scheme": 1,
+    "known-route": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/privacy",
+   "total": 5,
+   "counts": {
+    "known-route": 4,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  },
+  {
+   "route": "/*",
+   "total": 6,
+   "counts": {
+    "known-route": 4,
+    "alias-route": 1,
+    "other-scheme": 1
+   },
+   "detail_routes": [],
+   "unknown_routes": []
+  }
+ ],
+ "totals": {
+  "known-route": 960,
+  "external": 55,
+  "alias-route": 65,
+  "unknown-route": 4,
+  "other-scheme": 9,
+  "in-page-anchor": 16
+ }
+}

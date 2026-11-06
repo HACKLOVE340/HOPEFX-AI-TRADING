@@ -21,14 +21,14 @@ const Pill: React.FC<{
   title?: string;
 }> = ({ label, value, tone, title }) => {
   const colors = {
-    ok:    { fg: '#22c55e', bg: 'rgba(34,197,94,0.10)',  bd: 'rgba(34,197,94,0.30)'  },
-    warn:  { fg: '#fbbf24', bg: 'rgba(251,191,36,0.10)', bd: 'rgba(251,191,36,0.30)' },
-    bad:   { fg: '#f87171', bg: 'rgba(248,113,113,0.10)',bd: 'rgba(248,113,113,0.30)'},
-    muted: { fg: '#94a3b8', bg: 'rgba(148,163,184,0.08)',bd: '#1e293b'               },
+    ok:    { fg: 'var(--gain)', bg: 'var(--raised)',  bd: 'color-mix(in srgb, var(--gain) 14%, var(--surface))'  },
+    warn:  { fg: 'var(--warn)', bg: 'var(--raised)', bd: 'color-mix(in srgb, var(--warn) 14%, var(--surface))' },
+    bad:   { fg: 'var(--loss)', bg: 'var(--raised)',bd: 'color-mix(in srgb, var(--loss) 11%, var(--surface))'},
+    muted: { fg: 'var(--text-muted)', bg: 'var(--raised)',bd: 'var(--border-strong)'               },
   }[tone];
   return (
     <div title={title} style={{
-      display: 'flex', flexDirection: 'column', gap: 2,
+      display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
       padding: '8px 12px', borderRadius: 8,
       background: colors.bg, border: `1px solid ${colors.bd}`,
       minWidth: 110,
@@ -43,6 +43,12 @@ const Pill: React.FC<{
 
 const pct = (v: number | null | undefined) =>
   (v == null || !Number.isFinite(v)) ? '—' : `${(v * 100).toFixed(0)}%`;
+
+// Every figure on this strip comes from a health payload that can be partial
+// (an older server, a cold engine). One absent number used to blank the page,
+// so all of them render through here.
+const num = (v: number | null | undefined, d = 0, unit = '') =>
+  (v == null || !Number.isFinite(v)) ? '—' : `${v.toFixed(d)}${unit}`;
 
 export const MlSafetyStrip: React.FC = () => {
   const { data, isLoading, isError } = useQuery({
@@ -82,16 +88,16 @@ export const MlSafetyStrip: React.FC = () => {
   return (
     <div style={{
       background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
-      padding: 16,
+      padding: 'var(--space-16)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Brain size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 6 }} />Model Health &amp; Safety Gates</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-12)' }}>
+        <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Brain size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 'var(--space-6)' }} />Model Health &amp; Safety Gates</span>
         <span style={{
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
           textTransform: 'uppercase', letterSpacing: '0.06em',
           color: statusTone === 'ok' ? 'var(--gain)' : statusTone === 'warn' ? 'var(--warn)' : 'var(--loss)',
-          background: statusTone === 'ok' ? 'rgba(34,197,94,0.12)' : statusTone === 'warn' ? 'rgba(251,191,36,0.12)' : 'rgba(248,113,113,0.12)',
-          border: `1px solid ${statusTone === 'ok' ? 'rgba(34,197,94,0.3)' : statusTone === 'warn' ? 'rgba(251,191,36,0.3)' : 'rgba(248,113,113,0.3)'}`,
+          background: 'var(--raised)',
+          border: `1px solid ${statusTone === 'ok' ? 'var(--gain)' : statusTone === 'warn' ? 'var(--warn)' : 'var(--loss)'}`,
         }}>
           {data.status}
         </span>
@@ -101,11 +107,11 @@ export const MlSafetyStrip: React.FC = () => {
           </span>
         )}
         <span style={{ marginLeft: 'auto', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
-          {data.predict_count.toLocaleString()} inferences
+          {Number.isFinite(data.predict_count) ? data.predict_count.toLocaleString() : '—'} inferences
         </span>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-8)' }}>
         <Pill
           label="Model loaded" value={data.model_loaded ? 'Yes' : 'No'}
           tone={data.model_loaded ? 'ok' : 'bad'}
@@ -132,7 +138,7 @@ export const MlSafetyStrip: React.FC = () => {
           title="Whether the isotonic probability calibrator is active. Off = confidence values are raw model output."
         />
         <Pill
-          label="Latency" value={`${data.last_latency_ms.toFixed(0)} ms`}
+          label="Latency" value={num(data.last_latency_ms, 0, ' ms')}
           tone={latencyTone}
           title="Wall-clock latency of the most recent inference."
         />
@@ -148,9 +154,9 @@ export const MlSafetyStrip: React.FC = () => {
         />
       </div>
 
-      <div style={{ marginTop: 10, fontSize: 'var(--fs-label)', color: 'var(--text-faint)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-        <span>Long threshold: <strong style={{ color: 'var(--text-muted)' }}>{data.threshold_long.toFixed(3)}</strong></span>
-        <span>Short threshold: <strong style={{ color: 'var(--text-muted)' }}>{data.threshold_short.toFixed(3)}</strong></span>
+      <div style={{ marginTop: 'var(--space-10)', fontSize: 'var(--fs-label)', color: 'var(--text-faint)', display: 'flex', gap: 'var(--space-16)', flexWrap: 'wrap' }}>
+        <span>Long threshold: <strong style={{ color: 'var(--text-muted)' }}>{num(data.threshold_long, 3)}</strong></span>
+        <span>Short threshold: <strong style={{ color: 'var(--text-muted)' }}>{num(data.threshold_short, 3)}</strong></span>
         {/* The date the freshness gate ACTED on, preferred over the meta file's.
             They disagree: `model_provenance_at` is the sha256-bound timestamp in
             registry.json (2026-04-01 for the committed artifact), while

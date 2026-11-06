@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from strategies.base import BaseStrategy
+from strategies.base import BaseStrategy, StrategyConfig
 
 
 class BreakoutStrategy(BaseStrategy):
@@ -31,7 +31,7 @@ class BreakoutStrategy(BaseStrategy):
         self,
         name: str,
         symbol: str,
-        config,
+        config: StrategyConfig,
         lookback_period: int = 20,
         breakout_threshold: float = 0.02,
     ):
@@ -52,7 +52,7 @@ class BreakoutStrategy(BaseStrategy):
             "Breakout Strategy initialized: lookback=%s, threshold=%s", lookback_period, breakout_threshold
         )
 
-    def identify_support_resistance(self, market_data: pd.DataFrame) -> tuple:
+    def identify_support_resistance(self, market_data: pd.DataFrame) -> tuple[float, float]:
         """
         Identify support and resistance levels.
 
@@ -77,7 +77,7 @@ class BreakoutStrategy(BaseStrategy):
         recent_high = high.tail(self.lookback_period).max()
         recent_low = low.tail(self.lookback_period).min()
 
-        return recent_low, recent_high
+        return float(recent_low), float(recent_high)
 
     def calculate_atr(self, market_data: pd.DataFrame, period: int = 14) -> float:
         """

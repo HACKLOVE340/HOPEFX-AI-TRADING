@@ -1,0 +1,4 @@
+/dashboard
+/portfolio
+/orders
+/positions

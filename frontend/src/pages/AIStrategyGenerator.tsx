@@ -248,12 +248,12 @@ const AIStrategyGenerator: React.FC = () => {
     >
       {/* LLM health banner — shown while checking and when unavailable */}
       {llmStatus === 'checking' && (
-        <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '10px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '10px 16px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
           Checking AI backend availability…
         </div>
       )}
       {llmStatus === 'unavailable' && (
-        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
+        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>
           <strong>AI backend not configured.</strong>{' '}
           {llmDetail
             ? <span>{llmDetail}</span>
@@ -262,14 +262,14 @@ const AIStrategyGenerator: React.FC = () => {
         </div>
       )}
       {llmStatus === 'ok' && llmBackend && (
-        <div style={{ background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 16, fontSize: 'var(--fs-body)', color: '#86efac' }}>
+        <div style={{ background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '8px 16px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: '#86efac' }}>
           AI backend: <strong>{llmBackend}</strong>{llmModel ? ` · ${llmModel}` : ''} — ready
         </div>
       )}
       {/* ── History tab ── */}
       {activeTab === 'history' && (
         <div style={s.card}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
             <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>Strategy History</h3>
             <button onClick={loadHistory} disabled={histLoading} style={{ ...s.btn, width: 'auto', padding: '6px 14px', fontSize: 'var(--fs-body)'}}>
               {histLoading ? '⟳' : '↻'} Refresh
@@ -277,7 +277,7 @@ const AIStrategyGenerator: React.FC = () => {
           </div>
           {histLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>Loading…</div>}
           {!histLoading && history.length === 0 && (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' }}>
               No strategies generated yet. Use the Generate tab to create your first strategy.
             </div>
           )}
@@ -285,11 +285,11 @@ const AIStrategyGenerator: React.FC = () => {
             <div key={str.strategy_id} style={{ ...s.histRow }}>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-body)'}}>{str.strategy_name}</div>
-                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
                   {str.symbol} · {str.timeframe} · {new Date(str.created_at).toLocaleDateString()}
                 </div>
                 {str.backtest && (
-                  <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-12)', marginTop: 'var(--space-6)' }}>
                     <span style={{ fontSize: 'var(--fs-label)', color: (str.backtest.total_return_pct ?? 0) >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
                       {pct(str.backtest.total_return_pct)} return
                     </span>
@@ -298,7 +298,7 @@ const AIStrategyGenerator: React.FC = () => {
                   </div>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
                 <span style={{
                   fontSize: 'var(--fs-label)', padding: '2px 8px', borderRadius: 4,
                   background: str.status === 'active' ? 'var(--gain)' : 'var(--raised)',
@@ -406,8 +406,8 @@ const AIStrategyGenerator: React.FC = () => {
               )}
 
               {/* Generated code — collapsible with copy button */}
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <div style={{ marginBottom: 'var(--space-16)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
                   <button
                     onClick={() => setCodeExpanded(v => !v)}
                     style={{ background: 'transparent', border: 'none', color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: 0, fontFamily: 'inherit', fontWeight: 600 }}
@@ -482,7 +482,7 @@ const AIStrategyGenerator: React.FC = () => {
 
 const MetricCard: React.FC<{ label: string; value: string; positive: boolean }> = ({ label, value, positive }) => (
   <div style={s.metricCard}>
-    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
+    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{label}</div>
     <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
 
   </div>
@@ -492,32 +492,32 @@ const MetricCard: React.FC<{ label: string; value: string; positive: boolean }> 
 
 const s: Record<string, React.CSSProperties> = {
   page:          { padding: '24px', maxWidth: 900, margin: '0 auto' },
-  header:        { marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
+  header:        { marginBottom: 'var(--space-24)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-16)' },
   title:         { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 8px' },
   subtitle:      { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
-  card:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 24, marginBottom: 20 },
-  row:           { display: 'flex', gap: 16, marginBottom: 16 },
-  label:         { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 6, fontWeight: 500 },
+  card:          { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12, padding: 'var(--space-24)', marginBottom: 'var(--space-20)' },
+  row:           { display: 'flex', gap: 'var(--space-16)', marginBottom: 'var(--space-16)' },
+  label:         { display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-6)', fontWeight: 500 },
   select:        { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '8px 12px', fontSize: 'var(--fs-body)'},
   textarea:      { width: '100%', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-strong)', padding: '10px 12px', fontSize: 'var(--fs-body)', resize: 'vertical', boxSizing: 'border-box', fontFamily: 'inherit' },
-  examples:      { display: 'flex', flexDirection: 'column', gap: 6, margin: '12px 0 16px' },
-  examplesLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 4 },
+  examples:      { display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', margin: '12px 0 16px' },
+  examplesLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 'var(--space-4)' },
   exampleBtn:    { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 10px', textAlign: 'left' },
   btn:           { background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer', padding: '12px 24px', width: '100%' },
-  resultHeader:  { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 },
+  resultHeader:  { display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' },
   strategyName:  { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' },
   badge:         { background: '#166534', color: 'var(--gain)', fontSize: 'var(--fs-body)', padding: '3px 10px', borderRadius: 20 },
-  metricsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12, marginBottom: 20 },
+  metricsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' },
   metricCard:    { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' },
-  codeDetails:   { marginBottom: 20 },
+  codeDetails:   { marginBottom: 'var(--space-20)' },
   codeSummary:   { cursor: 'pointer', color: 'var(--link)', fontSize: 'var(--fs-body)', padding: '8px 0' },
-  code:          { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: 16, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 8 },
-  deployRow:     { display: 'flex', alignItems: 'center', gap: 16 },
+  code:          { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', overflowX: 'auto', marginTop: 'var(--space-8)' },
+  deployRow:     { display: 'flex', alignItems: 'center', gap: 'var(--space-16)' },
   deployBtn:     { background: 'var(--gain)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', padding: '10px 20px' },
-  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: 16, color: 'var(--loss)' },
+  errorBox:      { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: 'var(--space-16)', color: 'var(--loss)' },
   tabBtn:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px' },
   tabBtnActive:  { background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
-  histRow:       { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--border)' },
+  histRow:       { display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)', padding: '12px 0', borderBottom: '1px solid var(--border)' },
   delBtn:        { background: 'transparent', border: '1px solid var(--loss)', borderRadius: 6, color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
 };
 

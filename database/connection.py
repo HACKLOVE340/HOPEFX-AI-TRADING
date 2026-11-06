@@ -137,7 +137,7 @@ class DatabaseManager:
         self.query_timeout = query_timeout
 
         self._engine: Engine | None = None
-        self._session_factory = None
+        self._session_factory: Any | None = None
         self._metrics = DatabaseMetrics()
         self._metrics_lock = threading.Lock()
         self._circuit_open = False
@@ -366,12 +366,15 @@ class DatabaseManager:
             raise ConnectionError("Database circuit breaker is open")
 
         session: Session | None = None
-        last_error = None
+        session_factory = self._session_factory
+        if session_factory is None:
+            raise RuntimeError("Database session factory is unavailable")
+        last_error: Exception | None = None
         t0 = time.perf_counter()
 
         for attempt in range(self.max_retries):
             try:
-                session = self._session_factory()
+                session = session_factory()
 
                 # Set query timeout — value is int-coerced, no user input
                 if "postgresql" in self.connection_string:
@@ -465,9 +468,12 @@ class DatabaseManager:
         """Check database connectivity"""
         if self._circuit_open:
             return False
+        engine = self._engine
+        if engine is None:
+            return False
 
         try:
-            with self._engine.connect() as conn:
+            with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return True
         except Exception as e:
@@ -477,15 +483,25 @@ class DatabaseManager:
     def get_metrics(self) -> dict[str, Any]:
         """Get current database metrics including p50/p99 latency."""
         with self._metrics_lock:
-            # Refresh live pool stats
-            if self._engine and hasattr(self._engine.pool, "size"):
+            # Refresh live pool stats where this pool implementation exposes them.
+            engine = self._engine
+            pool = getattr(engine, "pool", None) if engine is not None else None
+            if pool is not None:
                 try:
-                    self._metrics.pool_size = self._engine.pool.size()
-                    self._metrics.active_connections = self._engine.pool.checkedout()
-                    self._metrics.idle_connections = self._engine.pool.checkedin()
-                    self._metrics.pool_overflow = self._engine.pool.overflow()
-                except Exception:  # nosec B110  # noqa: S110
-                    pass
+                    size = getattr(pool, "size", None)
+                    checked_out = getattr(pool, "checkedout", None)
+                    checked_in = getattr(pool, "checkedin", None)
+                    overflow = getattr(pool, "overflow", None)
+                    if callable(size):
+                        self._metrics.pool_size = size()
+                    if callable(checked_out):
+                        self._metrics.active_connections = checked_out()
+                    if callable(checked_in):
+                        self._metrics.idle_connections = checked_in()
+                    if callable(overflow):
+                        self._metrics.pool_overflow = overflow()
+                except Exception as exc:
+                    logger.debug("Unable to refresh database pool metrics: %s", exc)
             return self._metrics.to_dict()
 
     def close(self):
@@ -524,12 +540,15 @@ class DatabaseMigrationManager:
 
     def get_table_stats(self) -> dict[str, int]:
         """Get row counts for all tables"""
-        stats = {}
+        stats: dict[str, int] = {}
+        engine = self.db_manager._engine
+        if engine is None:
+            raise RuntimeError("Database engine is unavailable")
 
         with self.db_manager.session() as session:
             from sqlalchemy import inspect
 
-            inspector = inspect(self.db_manager._engine)
+            inspector = inspect(engine)
 
             for table_name in inspector.get_table_names():
                 try:
@@ -541,7 +560,7 @@ class DatabaseMigrationManager:
                     result = session.execute(
                         text(f"SELECT COUNT(*) FROM {safe_name}")  # nosec B608 - table name wrapped in quoted_name() by SQLAlchemy
                     )
-                    count = result.scalar()
+                    count = int(result.scalar_one())
                     stats[table_name] = count
                 except Exception as e:
                     logger.error("Error getting count for %s: %s", table_name, e)
@@ -566,7 +585,7 @@ try:
 except ImportError:
     ASYNC_SQLALCHEMY_AVAILABLE = False
     AsyncSession = None  # type: ignore[assignment,misc]
-    async_sessionmaker = None  # type: ignore[assignment]
+    async_sessionmaker = None  # type: ignore[assignment,misc]  # Optional SQLAlchemy import fallback.
     create_async_engine = None  # type: ignore[assignment]
     NullPool = None  # type: ignore[assignment,misc]
     StaticPool = None  # type: ignore[assignment,misc]
@@ -615,8 +634,8 @@ class AsyncDatabaseManager:
         self.max_retries = max_retries
         self.query_timeout = query_timeout
 
-        self._engine = None
-        self._session_factory = None
+        self._engine: Any | None = None
+        self._session_factory: Any | None = None
         self._metrics = DatabaseMetrics()
         self._metrics_lock = threading.Lock()
         self._circuit_open = False
@@ -654,19 +673,21 @@ class AsyncDatabaseManager:
         # the sync engine (alembic, DatabaseManager) also opens the same DB
         # file concurrently during startup.  pool_size and max_overflow are
         # QueuePool-only kwargs and must be omitted for NullPool.
+        engine: Any
         if "aiosqlite" in async_url:
-            self._engine = create_async_engine(
+            engine = create_async_engine(
                 async_url,
                 poolclass=NullPool,
                 echo=self.echo,
                 connect_args=connect_args,
             )
+            self._engine = engine
             # Match the sync engine's SQLite hardening on every async connection
             # (WAL persists in the file; busy_timeout is per-connection) so
             # background async writers don't reintroduce full-DB lock stalls.
             from sqlalchemy import event as _sa_event
 
-            @_sa_event.listens_for(self._engine.sync_engine, "connect")
+            @_sa_event.listens_for(engine.sync_engine, "connect")
             def _set_sqlite_pragma(dbapi_conn, _rec):
                 try:
                     cur = dbapi_conn.cursor()
@@ -678,7 +699,7 @@ class AsyncDatabaseManager:
                 except Exception as exc:  # pragma: no cover
                     logger.warning("Async SQLite PRAGMA setup failed (continuing): %s", exc)
         else:
-            self._engine = create_async_engine(
+            engine = create_async_engine(
                 async_url,
                 pool_size=self.pool_size,
                 max_overflow=self.max_overflow,
@@ -687,8 +708,9 @@ class AsyncDatabaseManager:
                 echo=self.echo,
                 connect_args=connect_args,
             )
+            self._engine = engine
         self._session_factory = async_sessionmaker(
-            bind=self._engine,
+            bind=engine,
             class_=AsyncSession,
             expire_on_commit=False,
             autoflush=False,
@@ -756,9 +778,13 @@ class AsyncDatabaseManager:
         if not self._check_circuit():
             raise ConnectionError("AsyncDatabaseManager circuit breaker is OPEN — service temporarily unavailable.")
 
+        session_factory = self._session_factory
+        if session_factory is None:
+            raise RuntimeError("Async database session factory is unavailable")
+
         last_exc: Exception | None = None
         for attempt in range(self.max_retries):
-            session: AsyncSession = self._session_factory()
+            session: AsyncSession = session_factory()
             t0 = time.perf_counter()
             try:
                 yield session
@@ -799,8 +825,11 @@ class AsyncDatabaseManager:
         """Ping the database asynchronously."""
         if self._circuit_open:
             return False
+        engine = self._engine
+        if engine is None:
+            return False
         try:
-            async with self._engine.connect() as conn:
+            async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
             return True
         except Exception as exc:
@@ -1071,7 +1100,7 @@ else:
     engine = None  # type: ignore[assignment]
     SessionLocal = None  # type: ignore[assignment]
 
-    def get_db():  # type: ignore[misc]
+    def get_db():
         raise RuntimeError("SQLAlchemy is not installed — database features unavailable.")
 
     async def get_async_db():  # type: ignore[misc]

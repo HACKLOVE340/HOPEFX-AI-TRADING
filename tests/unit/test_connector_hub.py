@@ -80,6 +80,7 @@ class TestEventBus:
         bus = EventBus()
         # Force degraded mode (no Redis)
         bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
         received: list = []
 
@@ -121,7 +122,8 @@ class TestEventBus:
         from core.event_bus import EventBus
 
         bus = EventBus()
-        bus._degraded = True  # use local path
+        bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
         await bus.publish_order({"type": "order_request"})
         # errors count because local path is used after retries

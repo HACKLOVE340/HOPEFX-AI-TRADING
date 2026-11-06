@@ -26,6 +26,7 @@ os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-key-minimum-32-cha
 _spec = importlib.util.spec_from_file_location(
     "auth_jwt", pathlib.Path(__file__).resolve().parents[2] / "auth" / "jwt.py"
 )
+assert _spec is not None and _spec.loader is not None
 _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 

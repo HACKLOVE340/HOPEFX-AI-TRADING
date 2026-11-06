@@ -50,7 +50,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
   return (
     <div style={{
       minHeight: '60vh', flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: 'var(--surface)', padding: 40,
+      background: 'var(--surface)', padding: 'var(--space-40)',
     }}>
       <div style={{
         maxWidth: 440, textAlign: 'center',
@@ -75,12 +75,12 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
           Upgrade to unlock it.
         </p>
 
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', justifyContent: 'center' }}>
           <button
             onClick={() => navigate('/pricing')}
             style={{
               background: neededColor, border: 'none', borderRadius: 8,
-              color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
+              color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
               padding: '10px 24px',
             }}
           >

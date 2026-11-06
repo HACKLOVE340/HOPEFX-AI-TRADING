@@ -624,6 +624,11 @@ class MobileAPIServer:
                         }
                     try:
                         entry_t = datetime.fromisoformat(str(td.get("entry_time", datetime.now(UTC).isoformat())))
+                        current_price = td.get("current_price")
+                        if current_price is None:
+                            current_price = td.get("entry_price", 0)
+                        if current_price is None:
+                            continue
                         result.append(
                             TradeData(
                                 trade_id=str(td.get("trade_id", "")),
@@ -631,7 +636,7 @@ class MobileAPIServer:
                                 side=str(td.get("side", "buy")),
                                 entry_price=float(td.get("entry_price", 0)),
                                 quantity=float(td.get("quantity", 0)),
-                                current_price=float(td.get("current_price", td.get("entry_price", 0))),
+                                current_price=float(current_price),
                                 pnl=float(td.get("pnl", 0)),
                                 pnl_percentage=float(td.get("pnl_percentage", 0)),
                                 entry_time=entry_t,

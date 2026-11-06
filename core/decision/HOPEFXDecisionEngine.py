@@ -65,7 +65,10 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
 
 from core.ai_contracts import _canonical_hash
 
@@ -166,7 +169,11 @@ class DecisionResult:
 
     direction: str | None = None
     base_confidence: float = 0.0
-    ml_probability: float = 0.0
+    # None = no measured ML probability. Sizing and the executor then use
+    # base_confidence (owner decision 2026-10-22). Explicit ML refusals and
+    # disagreement vetoes still stop the trade; they set this field themselves.
+    ml_probability: float | None = None
+    # A veto with no measured probability records None (never a fabricated 0.0).
     #: The model's measured-skill weight (ml.component_skill); None = not consulted.
     ml_skill_weight: float | None = None
     signal_strength: float = 0.0
@@ -459,10 +466,14 @@ class HOPEFXDecisionEngine:
                         result.abstention_reason = (
                             f"ml_disagrees: model {raw.get('direction')} vs signal {signal_info.get('direction')}"
                         )
-                        result.ml_probability = 0.0
+                        # The model gave a direction, not a measured probability for
+                        # this veto. Record it as absent, never as a 0.0 probability.
+                        result.ml_probability = None
                         logger.info("Phase2 ML disagrees with the %s signal for %s — filtered", sig_side, ctx.symbol)
                         return None
-                    ml_prob = float(raw.get("confidence", raw.get("probability", prob)))
+                    confidence_value = raw.get("confidence", raw.get("probability", prob))
+                    if isinstance(confidence_value, str | int | float):
+                        ml_prob = float(confidence_value)
             elif isinstance(raw, int | float):
                 ml_prob = float(raw)
             elif raw is not None and hasattr(raw, "__len__") and len(raw) > 0:
@@ -533,6 +544,18 @@ class HOPEFXDecisionEngine:
 
     # ── Phase 3: Risk gate ────────────────────────────────────────────────────
 
+    @staticmethod
+    def _sizing_probability(result: DecisionResult) -> float:
+        """The probability sizing and the executor use.
+
+        A measured ML probability when one exists; otherwise the strategy's
+        base confidence. An unmeasured model is absent, never a fabricated
+        0.0 that sizes the trade to the floor.
+        """
+        if result.ml_probability is not None:
+            return float(result.ml_probability)
+        return float(result.base_confidence)
+
     async def _phase3_risk(
         self,
         ctx: DecisionContext,
@@ -586,7 +609,7 @@ class HOPEFXDecisionEngine:
                 return None
 
             raw_positions = await broker.get_positions()
-            positions: list[dict] = [
+            positions: list[dict[str, Any]] = [
                 {
                     "symbol": p.symbol,
                     "quantity": p.quantity,
@@ -639,7 +662,7 @@ class HOPEFXDecisionEngine:
             sizing = self._risk.calculate_position_size(
                 symbol=ctx.symbol,
                 signal_strength=result.signal_strength,
-                probability=result.ml_probability,
+                probability=self._sizing_probability(result),
                 direction="long" if self._is_long(direction) else "short",
                 entry_price=entry,
                 stop_loss_price=sl_price,
@@ -706,7 +729,7 @@ class HOPEFXDecisionEngine:
             "entry_price": result.entry_price,
             "stop_loss": result.stop_loss,
             "take_profit": result.take_profit,
-            "confidence": result.ml_probability,
+            "confidence": self._sizing_probability(result),
             "decision_id": ctx.decision_id,
             # Proof this order passed the risk gate — stamped by size_order()
             # and verified by TradeExecutor / the OMS (S1-05).
@@ -926,7 +949,7 @@ class HOPEFXDecisionEngine:
 # ---------------------------------------------------------------------------
 
 
-def create_decision_router(engine: HOPEFXDecisionEngine):
+def create_decision_router(engine: HOPEFXDecisionEngine) -> APIRouter:
     """
     FastAPI router exposing decision engine status and manual tick injection.
 
@@ -950,11 +973,11 @@ def create_decision_router(engine: HOPEFXDecisionEngine):
         volume: float = 0.0
 
     @router.get("/status", summary="Decision engine health and metrics")
-    async def get_status():
+    async def get_status() -> dict[str, Any]:
         return engine.status()
 
     @router.post("/tick", summary="Inject a single tick through the decision pipeline")
-    async def inject_tick(req: TickRequest):
+    async def inject_tick(req: TickRequest) -> dict[str, Any]:
         data = {
             "close": req.close,
             "open": req.open,
@@ -970,7 +993,7 @@ def create_decision_router(engine: HOPEFXDecisionEngine):
         return result.to_dict()
 
     @router.post("/reset", summary="Reset engine cycle metrics")
-    async def reset_metrics():
+    async def reset_metrics() -> dict[str, bool]:
         engine.reset_metrics()
         return {"reset": True}
 

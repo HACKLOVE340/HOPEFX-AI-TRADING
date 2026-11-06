@@ -13,6 +13,7 @@ import React, {
   useEffect, useRef, useMemo, memo,
 } from 'react'
 import { tokenColor } from '../../../lib/tokenColor';
+import { canvasPx } from '../utils/design-tokens';
 import {
   createChart,
   IChartApi,
@@ -131,7 +132,7 @@ const NuclearCandleChart = memo(() => {
         background: { color: tokenColor('--sunken') },
         textColor: tokenColor('--text-muted'),
         fontFamily: 'monospace, system-ui',
-        fontSize: 11,
+        fontSize: canvasPx('var(--fs-label)', 11.5),
       },
       grid: {
         vertLines: { color: tokenColor('--bg') },
@@ -368,30 +369,30 @@ const s: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   priceHeader: {
-    display: 'flex', alignItems: 'center', gap: 12,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
   },
   symbolLabel: {
-    fontSize: 13, fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
+    fontSize: 'var(--fs-body)', fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
   },
   midPrice: {
-    fontSize: 20, fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
+    fontSize: 'var(--fs-head)', fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
   },
   changePct: {
-    fontSize: 12, fontWeight: 700, fontFamily: 'monospace',
+    fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
   },
   spread: {
-    fontSize: 10, color: tokenColor('--text-muted'), fontFamily: 'monospace',
+    fontSize: 'var(--fs-micro)', color: tokenColor('--text-muted'), fontFamily: 'monospace',
   },
   severityTag: {
-    fontSize: 10, fontWeight: 800, padding: '2px 8px',
+    fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px',
     borderRadius: 4, fontFamily: 'monospace',
   },
   tfRow: {
-    display: 'flex', gap: 4,
+    display: 'flex', gap: 'var(--space-4)',
   },
   tfBtn: {
     padding: '4px 10px', border: '1px solid',
-    borderRadius: 4, fontSize: 11, fontWeight: 700,
+    borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 700,
     cursor: 'pointer', fontFamily: 'monospace',
     transition: 'all 0.15s ease',
   },
@@ -406,12 +407,12 @@ const s: Record<string, React.CSSProperties> = {
   },
   legend: {
     position: 'absolute', bottom: 8, left: 12,
-    display: 'flex', gap: 12, alignItems: 'center',
+    display: 'flex', gap: 'var(--space-12)', alignItems: 'center',
     pointerEvents: 'none',
   },
   legendItem: {
-    display: 'flex', alignItems: 'center', gap: 4,
-    fontSize: 10, color: tokenColor('--text-muted'),
+    display: 'flex', alignItems: 'center', gap: 'var(--space-4)',
+    fontSize: 'var(--fs-micro)', color: tokenColor('--text-muted'),
   },
   legendDot: {
     width: 8, height: 8, borderRadius: '50%',

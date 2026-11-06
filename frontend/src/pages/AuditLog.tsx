@@ -234,7 +234,7 @@ const AuditLog: React.FC = () => {
         title="Audit Log"
         subtitle={`${total.toLocaleString()} events total${liveCount > 0 ? ` · ${liveCount} live` : ''}`}
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             <button onClick={() => navigate('/security')}
               style={{ padding: '6px 13px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
@@ -291,7 +291,7 @@ const AuditLog: React.FC = () => {
         <ErrorBanner
           message={error}
           onDismiss={() => setError(null)}
-          style={{ marginBottom: 16 }}
+          style={{ marginBottom: 'var(--space-16)' }}
         />
       )}
 
@@ -318,7 +318,7 @@ const AuditLog: React.FC = () => {
           <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
             Page {page} of {pages}
           </span>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
             <button
               disabled={page <= 1}
               onClick={() => void fetchAudit(page - 1, filterUser, filterType)}
@@ -349,8 +349,8 @@ const s: Record<string, React.CSSProperties> = {
   },
   filters: {
     display: 'flex',
-    gap: 8,
-    marginBottom: 16,
+    gap: 'var(--space-8)',
+    marginBottom: 'var(--space-16)',
     flexWrap: 'wrap',
   },
   input: {
@@ -391,15 +391,15 @@ const s: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     display: 'flex',
     fontSize: 'var(--fs-body)',
-    gap: 6,
+    gap: 'var(--space-6)',
     padding: '7px 14px',
   },
   pagination: {
     alignItems: 'center',
     display: 'flex',
-    gap: 12,
+    gap: 'var(--space-12)',
     justifyContent: 'flex-end',
-    marginTop: 12,
+    marginTop: 'var(--space-12)',
   },
   pageBtn: {
     background: 'transparent',

@@ -125,11 +125,25 @@ interface Props {
   className?: string;
 }
 
+type GeoAssessment = Awaited<ReturnType<typeof fetchGeopoliticalAssessment>>;
+
+const withListDefaults = (a: NonNullable<GeoAssessment>): NonNullable<GeoAssessment> => ({
+  ...a,
+  key_events: Array.isArray(a.key_events) ? a.key_events : [],
+  high_risk_regions: Array.isArray(a.high_risk_regions) ? a.high_risk_regions : [],
+  trading_recommendations: Array.isArray(a.trading_recommendations) ? a.trading_recommendations : [],
+});
+
 const GeopoliticalPanel = memo(({ className }: Props) => {
   const { data: assessment, isLoading: loadingAssessment, error: errAssessment } =
     useQuery({
       queryKey: queryKeys.geoAssessment(),
-      queryFn: fetchGeopoliticalAssessment,
+      // A partial payload is still a payload: default the list fields once here,
+      // so every read below is safe without a guard per field.
+      queryFn: async () => {
+        const a = await fetchGeopoliticalAssessment();
+        return a ? withListDefaults(a) : a;
+      },
       refetchInterval: 5 * 60 * 1000, // 5 min — matches backend cache TTL
       staleTime: 4 * 60 * 1000,
       retry: 2,
@@ -162,7 +176,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
 
   if (!assessment) return null;
 
-  const topEvents = assessment.key_events.slice(0, 5);
+  const topEvents = (assessment.key_events ?? []).slice(0, 5);
 
   return (
     <div style={s.panel} className={className}>
@@ -193,7 +207,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
       {/* High-risk regions */}
       {assessment.high_risk_regions.length > 0 && (
         <div style={s.regionsRow}>
-          {assessment.high_risk_regions.slice(0, 4).map((r) => (
+          {(assessment.high_risk_regions ?? []).slice(0, 4).map((r) => (
             <span key={r} style={s.regionPill}>{r}</span>
           ))}
         </div>
@@ -213,7 +227,7 @@ const GeopoliticalPanel = memo(({ className }: Props) => {
       {assessment.trading_recommendations.length > 0 && (
         <div style={s.recsSection}>
           <span style={s.sectionLabel}>RECOMMENDATIONS</span>
-          {assessment.trading_recommendations.slice(0, 3).map((rec, i) => (
+          {(assessment.trading_recommendations ?? []).slice(0, 3).map((rec, i) => (
             <div key={i} style={s.recItem}>› {rec}</div>
           ))}
         </div>
@@ -228,7 +242,7 @@ export default GeopoliticalPanel;
 
 const s: Record<string, React.CSSProperties> = {
   panel: {
-    display: 'flex', flexDirection: 'column', gap: 10,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-10)',
     padding: '12px 14px',
     background: 'rgba(6,13,24,0.97)',
     border: '1px solid var(--raised)',
@@ -247,11 +261,11 @@ const s: Record<string, React.CSSProperties> = {
   timestamp: {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)',
   },
-  loading: { color: 'var(--text-faint)', textAlign: 'center', padding: 16 },
-  error:   { color: '#ff6600', textAlign: 'center', padding: 16 },
+  loading: { color: 'var(--text-faint)', textAlign: 'center', padding: 'var(--space-16)' },
+  error:   { color: '#ff6600', textAlign: 'center', padding: 'var(--space-16)' },
 
   // Gauge
-  gaugeWrap: { display: 'flex', flexDirection: 'column', gap: 4 },
+  gaugeWrap: { display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   gaugeHeader: { display: 'flex', justifyContent: 'space-between' },
   gaugeLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700 },
   gaugeScore: { fontSize: 'var(--fs-body)', fontWeight: 700 },
@@ -268,25 +282,25 @@ const s: Record<string, React.CSSProperties> = {
   },
 
   // Outlook + signal
-  outlookRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  outlookRow: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' },
   outlookBadge: {
     padding: '3px 10px', border: '1px solid', borderRadius: 4,
     fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 1,
   },
-  signalRow: { display: 'flex', alignItems: 'center', gap: 6 },
+  signalRow: { display: 'flex', alignItems: 'center', gap: 'var(--space-6)' },
   dirBadge: {
     padding: '2px 8px', borderRadius: 4, fontSize: 'var(--fs-label)', fontWeight: 800,
   },
   signalMeta: { fontSize: 'var(--fs-micro)', color: 'var(--text-muted)' },
 
   // Counts
-  countsGrid: { display: 'flex', gap: 12 },
-  countRow: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 },
+  countsGrid: { display: 'flex', gap: 'var(--space-12)' },
+  countRow: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-2)' },
   countLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1.5, fontWeight: 700 },
   countValue: { fontSize: 'var(--fs-title)', fontWeight: 900 },
 
   // Regions
-  regionsRow: { display: 'flex', flexWrap: 'wrap', gap: 4 },
+  regionsRow: { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)' },
   regionPill: {
     padding: '2px 8px', borderRadius: 10,
     background: 'rgba(255,255,255,0.04)', border: '1px solid #1e3a5f',
@@ -294,15 +308,15 @@ const s: Record<string, React.CSSProperties> = {
   },
 
   // Events
-  eventsSection: { display: 'flex', flexDirection: 'column', gap: 6 },
+  eventsSection: { display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' },
   sectionLabel: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700 },
-  eventItem: { display: 'flex', alignItems: 'flex-start', gap: 8 },
-  severityDot: { width: 8, height: 8, borderRadius: '50%', flexShrink: 0, marginTop: 3 },
-  eventContent: { display: 'flex', flexDirection: 'column', gap: 1 },
+  eventItem: { display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)' },
+  severityDot: { width: 8, height: 8, borderRadius: '50%', flexShrink: 0, marginTop: 'var(--space-3)' },
+  eventContent: { display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' },
   eventTitle: { fontSize: 'var(--fs-label)', color: 'var(--text-dim)', lineHeight: 1.3 },
   eventMeta: { fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' },
 
   // Recommendations
-  recsSection: { display: 'flex', flexDirection: 'column', gap: 4 },
+  recsSection: { display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   recItem: { fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', lineHeight: 1.4 },
 };

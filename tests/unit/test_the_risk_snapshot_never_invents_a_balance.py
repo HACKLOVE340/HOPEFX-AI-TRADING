@@ -61,8 +61,19 @@ def _broker(balance, equity=None, positions=()):
 
 
 def _use(monkeypatch, broker):
-    """`api.trading` holds its own app_state, injected at startup."""
+    """Route the account read through the registry resolver the route now uses.
+
+    `get_account_risk_snapshot` resolves via `_resolve_account` (AccountRegistry)
+    and no longer reads `app_state.broker` directly, so the fake broker is
+    injected at that boundary. A None broker is an unavailable account.
+    """
     monkeypatch.setattr("api.trading.app_state", SimpleNamespace(broker=broker))
+
+    async def _resolve(user_id):
+        reason = None if broker is not None else "no broker configured for this account"
+        return SimpleNamespace(broker=broker, isolated=False, reason=reason)
+
+    monkeypatch.setattr("api.trading._resolve_account", _resolve)
 
 
 def test_a_zero_balance_is_reported_as_zero(client, monkeypatch):

@@ -55,7 +55,7 @@ try:
 
     _IB_AVAILABLE = True
 except ImportError:
-    IB = None  # type: ignore
+    IB = None
     _IB_AVAILABLE = False
     # Optional broker — expected absent unless IBKR is in use. Debug, not warning.
     logger.debug("ib_insync not installed — IBKRBroker unavailable (optional). Install with: pip install ib_insync")

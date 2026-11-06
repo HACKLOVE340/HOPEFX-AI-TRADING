@@ -14,6 +14,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ai.bus.agent_bus import AgentBus, Subscription
 from ai.bus.triggers import Trigger, TriggerRegistry
 from ai.hub.contracts import AgentMessage
 from ai.jobs.priority import AgeingPriorityQueue
@@ -24,10 +25,10 @@ _DEPARTMENT = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 @dataclass
 class HealthFailureNotice:
-    bus: object
+    bus: AgentBus
     registry: TriggerRegistry
     queue: AgeingPriorityQueue
-    subscription: object
+    subscription: Subscription
     activity: Callable[[str], None]
     _closed: bool = False
 
@@ -65,7 +66,7 @@ class HealthFailureNotice:
 
 
 def create_health_failure_notice(
-    bus: object, activity: Callable[[str], None], *, max_queued: int = 32
+    bus: AgentBus, activity: Callable[[str], None], *, max_queued: int = 32
 ) -> HealthFailureNotice:
     """Attach one system-scoped trigger; no other operator can feed it."""
     queue = AgeingPriorityQueue(max_queued=max_queued)

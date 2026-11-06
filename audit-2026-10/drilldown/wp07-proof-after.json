@@ -1,0 +1,123 @@
+{
+  "role": "trader",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 7000,
+  "at": "2026-10-13T02:00:11.006Z",
+  "fixture_symbols": [
+    "EURUSD",
+    "XAUUSD"
+  ],
+  "pages": [
+    {
+      "route": "/dashboard",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [
+        "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+        "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489"
+      ],
+      "anchor_labels": [
+        "Inspect"
+      ],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "EURUSD SELL 0.20 1.0816 1.0820 -$0.00 Oct 13, 01:49 Inspect",
+          "detail_anchors": [
+            {
+              "href": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "pointer",
+          "has_click_listener_hint": true
+        },
+        {
+          "tag": "tr",
+          "text": "XAUUSD BUY 0.10 3,300.5684 3,300.0000 -$0.06 Oct 13, 01:49 Inspect",
+          "detail_anchors": [
+            {
+              "href": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "pointer",
+          "has_click_listener_hint": true
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-after-shots/_dashboard-trader.png"
+    },
+    {
+      "route": "/portfolio",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [
+        "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+        "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489"
+      ],
+      "anchor_labels": [
+        "Inspect"
+      ],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "EURUSD ▼ SHORT 0.2 1.08 1.08 — — -$0.00 -0.04% Oct 13, 01:49 Inspect Close 50% Close",
+          "detail_anchors": [
+            {
+              "href": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        },
+        {
+          "tag": "tr",
+          "text": "XAUUSD ▲ LONG 0.1 3,300.57 3,300.00 — — -$0.06 -0.02% Oct 13, 01:49 Inspect Close 50% Close",
+          "detail_anchors": [
+            {
+              "href": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+              "label": "Inspect"
+            }
+          ],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-after-shots/_portfolio-trader.png"
+    },
+    {
+      "route": "/orders",
+      "rows_rendered": 2,
+      "rows_clickable_without_anchor": 0,
+      "position_anchors": [],
+      "anchor_labels": [],
+      "row_detail": [
+        {
+          "tag": "tr",
+          "text": "10/13/2026, 1:49:32 AM EURUSD SELL — 0.2 1.0815799005599247 — FILLED",
+          "detail_anchors": [],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        },
+        {
+          "tag": "tr",
+          "text": "10/13/2026, 1:49:32 AM XAUUSD BUY — 0.1 3300.5683748321826 — FILLED",
+          "detail_anchors": [],
+          "cursor": "auto",
+          "has_click_listener_hint": false
+        }
+      ],
+      "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-after-shots/_orders-trader.png"
+    }
+  ],
+  "clickthrough": {
+    "from": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+    "path": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+    "heading": "EURUSD",
+    "empty_state": false,
+    "text_sample": "Dashboard Portfolio EURUSD EURUSD SHORT SHORT · opened 11m ago All positions Open ticket FAE7C60D-4C7F-4143-A811-48656D007199 · SIZE 0.20 · ENTRY 1.08 Unrealised on the open position -$0.00 Risk to stop is not derivable until the price moves off the entry No stop is set on this position, so there is no bracket to show and the downside is unbounded. MARK 1.08 ENTRY 1.08 TO STOP — — TO TARGET — — REWARD / RISK — needs both levels POSITION Instrument EURUSD Side SHORT Size 0.20 Entry price 1.08 Stop loss — Take profit — Opened Oct 13, 01:49 RISK AND RESULT Unrealised -$0.00 Realised +$0.00 Risked",
+    "cards": 26,
+    "screenshot": "/home/user/HOPEFX-AI-TRADING/audit-2026-10/drilldown/wp07-after-shots/detail_positions_fae7c60d-4c7f-4143-a811-48656d007199-trader.png"
+  }
+}

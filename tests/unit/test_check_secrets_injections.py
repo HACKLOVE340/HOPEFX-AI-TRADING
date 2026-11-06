@@ -173,6 +173,8 @@ class TestScopeIsRecordedRatherThanAssumed:
             ("settings.py", f'API_KEY = "{SECRET}"'),
             ("app.ts", f'const API_KEY = "{SECRET}";'),
             ("deploy.sh", f'ACCESS_TOKEN="{SECRET}"'),
+            ("app.mjs", f'const API_KEY = "{SECRET}";'),
+            ("app.cjs", f'const API_KEY = "{SECRET}";'),
         ):
             assert not _blocks(sandbox, filename, line), (
                 f"{filename} is now blocked by check_secrets.sh — the exclusion list changed. "
@@ -187,3 +189,25 @@ class TestScopeIsRecordedRatherThanAssumed:
             "detect-secrets is gone, and check_secrets.sh excludes .py/.ts/.js/.sh — "
             "source-code credentials would now be scanned by nothing."
         )
+
+
+def test_the_staged_blob_is_scanned_even_when_the_worktree_file_is_removed(sandbox: Path) -> None:
+    path = sandbox / "removed.yaml"
+    path.write_text(f'API_KEY: "{SECRET}"\n')
+    _git(sandbox, "add", path.name)
+    path.unlink()
+    result = subprocess.run(["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True)
+    assert result.returncode == 1, "a missing worktree file concealed the committed index blob"
+    assert SECRET not in result.stdout, "a secret guard must not print the blocked value into logs"
+
+
+def test_candidate_filter_preserves_the_original_line_number(sandbox: Path) -> None:
+    path = sandbox / "late.yaml"
+    path.write_text("timeout: 1\n" * 2000 + f'API_KEY: "{SECRET}"\n')
+    _git(sandbox, "add", path.name)
+    result = subprocess.run(
+        ["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, timeout=10
+    )
+    assert result.returncode == 1
+    assert "late.yaml:2001" in result.stdout
+    assert SECRET not in result.stdout

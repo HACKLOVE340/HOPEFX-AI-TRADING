@@ -32,6 +32,18 @@ from risk.manager import RiskConfig, RiskManager
 
 
 @pytest.fixture(autouse=True)
+def _static_price_offline_demo(monkeypatch):
+    """
+    Fills below run against the broker's seeded `market_prices` table with no
+    feed attached — the offline/static-price mode `PAPER_RAISE_ON_STALE` gates.
+    That flag is fail-closed by default (F-132), so a static-price fill is
+    declared here rather than inherited from a default: the same explicit
+    statement `test_paper_trading_lifecycle.py` and `test_per_user_accounts.py`
+    have always made. Nothing here is performance evidence.
+    """
+    monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
+
+@pytest.fixture(autouse=True)
 def _data_layer_reports_safe(monkeypatch):
     """Give every test in this file a data layer that says it is safe to trade.
 

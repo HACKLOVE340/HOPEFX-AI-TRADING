@@ -117,12 +117,12 @@ def test_a_restricted_builtins_namespace_is_escapable_in_principle():
 def _route_decorated_function(rel: str, func_name: str) -> ast.AsyncFunctionDef:
     tree = ast.parse((_REPO / rel).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef) and node.name == func_name:
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == func_name:
             return node
     raise AssertionError(f"{func_name} not found in {rel}")
 
 
-def _dependency_calls(func: ast.AST) -> set[str]:
+def _dependency_calls(func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
     """Names of functions called inside `Depends(...)` in the signature."""
     names: set[str] = set()
     for default in [*func.args.defaults, *func.args.kw_defaults]:

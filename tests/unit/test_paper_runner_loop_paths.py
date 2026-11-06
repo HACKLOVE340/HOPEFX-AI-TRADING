@@ -14,7 +14,9 @@ stubbed; nothing here reaches a broker.
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
 
@@ -54,8 +56,14 @@ class _Session:
         self.closed = True
 
 
-def _price(bid: str, ask: str) -> dict:
-    return {"prices": [{"bids": [{"price": bid}], "asks": [{"price": ask}]}]}
+def _price(bid: str, ask: str, stamp: str | None = None) -> dict:
+    return {
+        "prices": [{
+            "bids": [{"price": bid}],
+            "asks": [{"price": ask}],
+            "time": stamp or datetime.now(timezone.utc).isoformat(),
+        }]
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +94,18 @@ class TestOandaPricePoll:
         assert out["bid"] == pytest.approx(2000.0)
         assert out["ask"] == pytest.approx(2000.4)
         assert out["mid"] == pytest.approx(2000.2)
+        assert abs(out["timestamp"] - time.time()) < 5
+
+    def test_missing_or_stale_provider_timestamp_is_unavailable(self):
+        pr = _mod()
+        poll = pr.OandaPricePoll("XAU/USD")
+        poll._api_key = "k"
+        poll._session = _Session(_Resp(200, {"prices": [{"bids": [{"price": "2000"}], "asks": [{"price": "2001"}]}]}))
+        assert asyncio.run(poll.fetch()) is None
+
+        old = (datetime.now(timezone.utc) - timedelta(seconds=300)).isoformat()
+        poll._session = _Session(_Resp(200, _price("2000", "2001", old)))
+        assert asyncio.run(poll.fetch()) is None
 
     def test_http_error_is_none(self):
         poll = _mod().OandaPricePoll("XAU/USD")
@@ -257,12 +277,13 @@ class TestTickLoop:
         bus = SimpleNamespace(publish_tick=publish_tick, publish_signal=publish_signal, publish=publish)
 
         calls = {"n": 0}
+        quote_ts = time.time() - 5
 
         async def _fetch(self_):
             calls["n"] += 1
             if calls["n"] >= 2:
                 runner._stop_event.set()
-            return {"bid": 2000.0, "ask": 2000.2, "mid": 2000.1}
+            return {"bid": 2000.0, "ask": 2000.2, "mid": 2000.1, "timestamp": quote_ts}
 
         with (
             mock.patch.object(pr.OandaPricePoll, "fetch", _fetch),
@@ -272,10 +293,35 @@ class TestTickLoop:
             asyncio.run(runner._tick_loop())
 
         assert publish_tick.await_count >= 1
+        assert publish_tick.await_args_list[0].args[0]["timestamp"] == quote_ts
+        assert publish_tick.await_args_list[0].args[0]["source"] == "oanda_rest_poll"
         publish_signal.assert_awaited()
         order_call = publish.await_args_list[0]
         assert order_call.args[1]["type"] == "order_request"
         assert order_call.args[1]["direction"] == "BUY"
+        assert order_call.args[1]["price_timestamp"] == quote_ts
+
+    def test_loop_does_not_signal_from_a_stale_quote(self, monkeypatch):
+        pr = _mod()
+        runner = self._runner(pr)
+        runner._signal_engine = mock.Mock()
+        calls = {"n": 0}
+        stale_ts = time.time() - 300
+
+        async def _fetch(self_):
+            calls["n"] += 1
+            if calls["n"] >= 2:
+                runner._stop_event.set()
+            return {"bid": 2000.0, "ask": 2000.2, "mid": 2000.1, "timestamp": stale_ts}
+
+        monkeypatch.setattr(pr, "_PRICE_STALE_SECONDS", 120)
+        with (
+            mock.patch.object(pr.OandaPricePoll, "fetch", _fetch),
+            mock.patch.object(pr, "_TICK_INTERVAL_S", 0),
+        ):
+            asyncio.run(runner._tick_loop())
+
+        runner._signal_engine.on_tick.assert_not_called()
 
     def test_loop_idles_when_no_quote_and_no_offline_price(self):
         pr = _mod()
@@ -303,7 +349,7 @@ class TestTickLoop:
         bus = SimpleNamespace(publish_tick=mock.AsyncMock(), publish_signal=mock.AsyncMock(), publish=mock.AsyncMock())
 
         async def _fetch(self_):
-            return {"bid": 1.0, "ask": 1.0, "mid": 1.0}
+            return {"bid": 1.0, "ask": 1.0, "mid": 1.0, "timestamp": time.time()}
 
         with (
             mock.patch.object(pr.OandaPricePoll, "fetch", _fetch),

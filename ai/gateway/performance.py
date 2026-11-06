@@ -60,7 +60,8 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
 
     for record in records:
         role = str(record.get("role") or "unknown")
-        attempts = record.get("attempts") if isinstance(record.get("attempts"), list) else []
+        raw_attempts = record.get("attempts")
+        attempts: list[Any] = raw_attempts if isinstance(raw_attempts, list) else []
         for attempt in attempts:
             if not isinstance(attempt, dict):
                 continue
@@ -91,7 +92,8 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         if gateway_ms is not None:
             stats["gateway_ms"].append(gateway_ms)
 
-        timing = record.get("timings") if isinstance(record.get("timings"), dict) else {}
+        raw_timing = record.get("timings")
+        timing: dict[str, Any] = raw_timing if isinstance(raw_timing, dict) else {}
         provider_ms = _number(timing.get("provider_call_ms"))
         if provider_ms is not None:
             stats["provider_call_ms"].append(provider_ms)

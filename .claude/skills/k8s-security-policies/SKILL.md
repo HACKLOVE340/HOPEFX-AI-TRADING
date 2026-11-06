@@ -124,7 +124,7 @@ spec:
           port: 53
 ```
 
-**Reference:** See `assets/network-policy-template.yaml`
+**Reference:** See assets/network-policy-template.yaml (not shipped in this repo)
 
 ## RBAC Configuration
 

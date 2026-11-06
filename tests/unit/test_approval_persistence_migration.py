@@ -25,7 +25,7 @@ CHILD = "e2f3a4b5c6d7"  # pragma: allowlist secret
 def _config(url: str) -> Config:
     config = Config(str(REPO / "alembic.ini"))
     config.set_main_option("script_location", str(REPO / "alembic"))
-    config.set_main_option("sqlalchemy.url", url)
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return config
 
 
@@ -57,7 +57,7 @@ def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path, mon
         assert "approval_records" in _tables(engine)
         assert "approval_revocations" in _tables(engine)
         with engine.connect() as connection:
-            version = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
+            version: str = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
             assert version == ScriptDirectory.from_config(config).get_heads()[0]
             columns = {column["name"] for column in sa.inspect(connection).get_columns("approval_records")}
             assert {"approval_id", "checks_json", "state", "expires_at"} <= columns
@@ -70,6 +70,19 @@ def test_empty_database_upgrade_and_downgrade_are_reversible(tmp_path: Path, mon
         command.downgrade(config, PARENT)
         assert "approval_records" not in _tables(engine)
         assert "approval_revocations" not in _tables(engine)
+        with engine.connect() as connection:
+            rolled_back = connection.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
+            journal_columns = {column["name"] for column in sa.inspect(connection).get_columns("trade_journal")}
+        assert rolled_back == PARENT
+        # This is the only test in the suite that downgrades through the revisions
+        # above PARENT, so it is the only place a later migration's `downgrade()` can be
+        # exercised at all. F-49's snapshot columns are one of them: if its downgrade
+        # silently stopped dropping them, the schema on the way back would keep columns
+        # the model no longer declares.
+        assert "symbol" not in journal_columns, (
+            "downgrading to PARENT must unwind every later revision, including the "
+            "journal snapshot columns added by a9b8c7d6e5f4"
+        )
     finally:
         engine.dispose()
 

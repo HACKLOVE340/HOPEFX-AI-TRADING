@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[2])
+)  # repo root; tests/ must never be on sys.path (it shadows the top-level support package)
 
 from validation import (  # pylint: disable=no-name-in-module
     Order,

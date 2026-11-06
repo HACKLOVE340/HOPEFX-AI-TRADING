@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import importlib
 import logging
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,8 @@ def run_checks(interactive: bool = True) -> int:
 
     # ── Check 1: ib_insync importable ────────────────────────────────────────
     try:
-        from ib_insync import IB, ContFuture
+        ib_insync = importlib.import_module("ib_insync")
+        IB, ContFuture = ib_insync.IB, ib_insync.ContFuture
 
         _check("ib_insync importable", True, "ib_insync available")
     except ImportError as exc:
@@ -111,8 +113,6 @@ def run_checks(interactive: bool = True) -> int:
         )
 
     # ── Check 3: Connect ─────────────────────────────────────────────────────
-    from ib_insync import IB
-
     ib = IB()
     try:
         ib.connect(HOST, PORT, clientId=CLIENT_ID, readonly=True, timeout=TIMEOUT)
@@ -151,8 +151,6 @@ def run_checks(interactive: bool = True) -> int:
 
         # ── Check 6: Market data snapshot (XAUUSD via GC continuous future) ──
         try:
-            from ib_insync import ContFuture
-
             contract = ContFuture("GC", "COMEX")
             ib.qualifyContracts(contract)
             ticker = ib.reqMktData(contract, "", True, False)
@@ -174,7 +172,7 @@ def run_checks(interactive: bool = True) -> int:
         # ── Check 7: Order placement dry-run (paper only) ────────────────────
         if PORT in PAPER_PORTS and interactive:
             try:
-                from ib_insync import ContFuture, MarketOrder
+                MarketOrder = ib_insync.MarketOrder
 
                 contract = ContFuture("GC", "COMEX")
                 ib.qualifyContracts(contract)

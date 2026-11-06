@@ -59,7 +59,7 @@ def run_scan(
     actor: str,
     checks: list[str] | None = None,
     budget: Budget | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Execute one authorised scan. Refuses rather than degrades.
 
     Raises :class:`ScanRefused` for anything that makes the scan unauthorised,
@@ -73,6 +73,8 @@ def run_scan(
 
     # 2. Approval — still approved, unexpired, and unused?
     record = approvals.get_approval(store, approval_id)
+    if record is None:
+        raise ScanRefused("Approval not found.")
     usable, reason = approvals.usability(record)
     if not usable:
         raise ScanRefused(reason)
@@ -146,7 +148,7 @@ def run_scan(
     # 5. Fold findings into the tracker.
     existing = store.findings()
     now = _now()
-    recorded: list[dict] = []
+    recorded: list[dict[str, Any]] = []
     # Keyed off ``result.check`` rather than zipping against ``runnable``: a
     # stopped run appends placeholder results for checks that never ran, so the
     # two lists are not the same length and a zip would silently mispair them.

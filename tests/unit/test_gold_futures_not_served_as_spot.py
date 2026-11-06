@@ -623,8 +623,9 @@ class TestMTFFusionStoreYfinanceFallback:
         the fix (`yf.download("GC=F", ...)`). If this ever failed, every
         'GC=F not requested' assertion above would be passing vacuously
         because the mock was never wired in the first place."""
-        import yfinance as yf  # the fake module installed by fake_mtf_yfinance
+        import importlib
 
+        yf = importlib.import_module("yfinance")  # the fake module installed by fake_mtf_yfinance
         yf.download("GC=F", period="2y", interval="1h", progress=False, auto_adjust=True)
         assert "GC=F" in fake_mtf_yfinance, "the harness did not observe a call it should have — the mock is not live"
 

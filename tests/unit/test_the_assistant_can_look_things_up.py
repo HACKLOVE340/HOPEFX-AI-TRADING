@@ -97,6 +97,12 @@ def broker(monkeypatch):
         get_equity_history=lambda: [],
     )
     monkeypatch.setattr("api.trading.app_state", SimpleNamespace(broker=fake, price_engine=None))
+
+    async def _resolve(user_id):
+        return SimpleNamespace(broker=fake, isolated=False, reason=None)
+
+    # The risk route resolves the account through the registry (api.trading._resolve_account).
+    monkeypatch.setattr("api.trading._resolve_account", _resolve)
     return account
 
 
@@ -185,6 +191,47 @@ def test_the_chart_is_real_history_labelled_with_its_age(app, broker, monkeypatc
     assert data["summary"]["stale"] is True, "committed history is months old and must say so"
     # The model gets the summary, not 30 raw bars.
     assert '"bars"' not in "\n".join(m["content"] for m in script.prompts[1])
+
+
+def test_chart_marks_future_dated_source_timestamp_stale(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from ai.departments import assistant_ops
+
+    future = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+    monkeypatch.setattr(
+        assistant_ops,
+        "_fetch",
+        lambda *_args, **_kwargs: {
+            "available": True,
+            "endpoint": "/api/trading/ohlcv/XAUUSD",
+            "result": [{"timestamp": future, "open": 1, "high": 2, "low": 1, "close": 2}],
+        },
+    )
+
+    result = assistant_ops.market_chart(operator="u-chart")
+
+    assert result["summary"]["as_of"] == future
+    assert result["summary"]["stale"] is True
+
+
+def test_chart_refuses_an_endpoint_response_with_no_usable_bars(monkeypatch):
+    from ai.departments import assistant_ops
+
+    monkeypatch.setattr(
+        assistant_ops,
+        "_fetch",
+        lambda *_args, **_kwargs: {
+            "available": True,
+            "endpoint": "/api/trading/ohlcv/XAUUSD",
+            "result": [None, "invalid"],
+        },
+    )
+
+    result = assistant_ops.market_chart(operator="u-chart")
+
+    assert result["available"] is False
+    assert result["reason"] == "the endpoint returned no usable bars"
 
 
 @pytest.mark.parametrize("tool", ["markets_execution.place_order", "assistant.recall_memory", "drop_tables"])

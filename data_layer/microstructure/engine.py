@@ -54,6 +54,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
+from typing import Protocol
 
 UTC = timezone.utc
 
@@ -76,6 +77,10 @@ _AMIHUD_WINDOW = int(os.getenv("MICRO_AMIHUD_WINDOW", "100"))
 _HASBROUCK_WINDOW = int(os.getenv("MICRO_HASBROUCK_WINDOW", "200"))
 # PIN model window (ticks)
 _PIN_WINDOW = int(os.getenv("MICRO_PIN_WINDOW", "200"))
+
+
+class _GaugeMetric(Protocol):
+    def set(self, value: float) -> None: ...
 
 
 class _TickRecord:
@@ -125,7 +130,7 @@ class MicrostructureEngine:
     """
 
     def __init__(self) -> None:
-        self._ticks: deque = deque(maxlen=_WINDOW_TICKS)
+        self._ticks: deque[_TickRecord] = deque(maxlen=_WINDOW_TICKS)
         self._lock = threading.Lock()
 
         # Running accumulators
@@ -135,15 +140,15 @@ class MicrostructureEngine:
         self._vwap_den: float = 0.0  # Σ(volume)
         self._session_open: float = 0.0
         self._last_mid: float = 0.0
-        self._last_session_day: tuple | int = -1
+        self._last_session_day: tuple[int, int, int] | int = -1
 
         # Kyle's lambda accumulators — rolling window (last _KYLE_WINDOW ticks)
         self._kyles_num: float = 0.0  # Σ|Δprice|
         self._kyles_den: float = 0.0  # Σvolume
         # Rolling window for Kyle's lambda to prevent unbounded accumulation
         _KYLE_WINDOW = int(os.getenv("MICRO_KYLE_WINDOW", "200"))
-        self._kyle_price_changes: deque = deque(maxlen=_KYLE_WINDOW)
-        self._kyle_volumes: deque = deque(maxlen=_KYLE_WINDOW)
+        self._kyle_price_changes: deque[float] = deque(maxlen=_KYLE_WINDOW)
+        self._kyle_volumes: deque[float] = deque(maxlen=_KYLE_WINDOW)
 
         # Spread EMA state
         self._spread_ema_fast: float = 0.0
@@ -162,9 +167,9 @@ class MicrostructureEngine:
         self._tick_count: int = 0
 
         # Prometheus
-        self._prom_spread = None
-        self._prom_ofi = None
-        self._prom_cum_delta = None
+        self._prom_spread: _GaugeMetric | None = None
+        self._prom_ofi: _GaugeMetric | None = None
+        self._prom_cum_delta: _GaugeMetric | None = None
         self._init_prometheus()
 
     def _init_prometheus(self) -> None:
@@ -553,7 +558,7 @@ class MicrostructureEngine:
 
     # ── Lock-free internal variants (called while self._lock is held) ─────────
 
-    def _amihud_unlocked(self, ticks: list) -> float:
+    def _amihud_unlocked(self, ticks: list[_TickRecord]) -> float:
         if len(ticks) < 2:
             return 0.0
         recent = ticks[-_AMIHUD_WINDOW:]
@@ -564,7 +569,7 @@ class MicrostructureEngine:
             ratios.append(price_change / vol)
         return float(np.mean(ratios)) if ratios else 0.0
 
-    def _hasbrouck_unlocked(self, ticks: list) -> float:
+    def _hasbrouck_unlocked(self, ticks: list[_TickRecord]) -> float:
         w = _HASBROUCK_WINDOW
         if len(ticks) < max(w, 20):
             return 0.5
@@ -584,7 +589,7 @@ class MicrostructureEngine:
         long_run_var = max(long_run_var, 1e-12)
         return float(np.clip(long_run_var / (long_run_var + var_short), 0.0, 1.0))
 
-    def _pin_unlocked(self, ticks: list) -> dict[str, float]:
+    def _pin_unlocked(self, ticks: list[_TickRecord]) -> dict[str, float]:
         w = _PIN_WINDOW
         if len(ticks) < 20:
             return {"pin": 0.0, "alpha": 0.0, "mu": 0.0, "epsilon": 0.0, "buy_ticks": 0, "sell_ticks": 0}

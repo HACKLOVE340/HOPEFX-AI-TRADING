@@ -158,11 +158,11 @@ class TestTheHelperDrivesTheRealFlow:
 class TestTheEndpoint:
     def _call(self, user_id: str):
         import asyncio
-        from types import SimpleNamespace
 
         from api.admin import reset_user_password
+        from api.auth import TokenPayload
 
-        return asyncio.run(reset_user_password(user_id, user=SimpleNamespace(sub="admin-1", email="admin@hopefx.io")))
+        return asyncio.run(reset_user_password(user_id, user=TokenPayload(sub="admin-1")))
 
     def test_an_unknown_user_is_not_reported_as_queued(self):
         """The blanket ok:true was the whole defect."""

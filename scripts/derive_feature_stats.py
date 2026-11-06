@@ -49,6 +49,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -114,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: no scaler at {args.scaler}", file=sys.stderr)
         return 2
 
-    import joblib
+    joblib = importlib.import_module("joblib")
 
     scaler = joblib.load(args.scaler)
     try:

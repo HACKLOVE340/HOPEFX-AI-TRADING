@@ -55,6 +55,7 @@ is preserved server-side (stateless design).
 from __future__ import annotations
 
 import asyncio
+import importlib
 import itertools
 import json
 import logging
@@ -955,7 +956,7 @@ def _make_tick(symbol: str) -> dict | None:
 
 # ─── Background broadcaster ───────────────────────────────────────────────────
 
-_broadcast_task: asyncio.Task | None = None  # type: ignore[type-arg]
+_broadcast_task: asyncio.Task | None = None
 
 
 #: How long the event-bus tick subscription waits without a message before it
@@ -1402,7 +1403,7 @@ async def _yfinance_price_once() -> None:
     if _manager.connection_count == 0:
         return
     try:
-        import yfinance as _yf
+        _yf = importlib.import_module("yfinance")
 
         tickers = list(_YF_SYMBOL_MAP.values())
         data = await asyncio.wait_for(
@@ -1726,7 +1727,7 @@ async def _build_account_message(broker: Any) -> dict | None:
         return None
 
     # acct_raw may be an AccountInfo dataclass or a dict — handle both.
-    def _acct_get(key: str, default=0.0):
+    def _acct_get(key: str, default: float = 0.0) -> Any:
         if hasattr(acct_raw, key):
             return getattr(acct_raw, key) or default
         if isinstance(acct_raw, dict):
@@ -1832,10 +1833,10 @@ async def _account_update_broadcaster() -> None:
 _BROADCASTER_SPECS: list[tuple[str, Any]] = []
 
 # Strong references to broadcaster tasks so they are not garbage-collected.
-_broadcaster_tasks: list[asyncio.Task] = []  # type: ignore[type-arg]
+_broadcaster_tasks: list[asyncio.Task] = []
 
 
-def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type-arg]
+def _broadcaster_done_callback(task: asyncio.Task) -> None:
     """Restart any broadcaster that exits unexpectedly."""
     name = task.get_name()
     if task.cancelled():

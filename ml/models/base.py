@@ -43,7 +43,7 @@ class BaseMLModel(ABC):
         """
         self.name = name
         self.config = config or {}
-        self.model = None
+        self.model: Any | None = None
         self.is_trained = False
         self.training_history = []
         self.metadata = {

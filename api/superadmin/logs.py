@@ -134,7 +134,7 @@ async def get_log_levels(user: TokenPayload = Depends(_require_superadmin)) -> d
         for name, lgr in list(_logging.Logger.manager.loggerDict.items()):
             try:
                 if isinstance(lgr, _logging.Logger):
-                    level_name = _logging.getLevelName(lgr.effective_level)
+                    level_name = _logging.getLevelName(lgr.getEffectiveLevel())
                     loggers[str(name)] = str(level_name)
             except Exception:  # nosec B110  # noqa: S110
                 pass

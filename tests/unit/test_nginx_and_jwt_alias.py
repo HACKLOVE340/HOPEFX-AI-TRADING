@@ -59,8 +59,9 @@ def _generated(domain: str = "t.example.com") -> dict[str, str]:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_be", _ROOT / "scripts/bootstrap_env.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     text, _ = module.generate(_ENV_EXAMPLE, domain, keep_comments=False)
     out: dict[str, str] = {}
     for line in text.splitlines():
@@ -172,8 +173,9 @@ def _generated_text(**kwargs) -> str:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("_be2", _ROOT / "scripts/bootstrap_env.py")
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     text, _ = module.generate(_ENV_EXAMPLE, "t.example.com", **kwargs)
     return text
 
@@ -232,7 +234,7 @@ def test_the_documented_command_writes_a_comment_free_file(tmp_path):
 
     spec = importlib.util.spec_from_file_location("_be3", _ROOT / "scripts/bootstrap_env.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
 
     out = tmp_path / ".env"
     assert module.main(["--domain", "t.example.com", "--output", str(out)]) == 0
@@ -248,7 +250,7 @@ def test_with_comments_is_opt_in_from_the_command_line(tmp_path):
 
     spec = importlib.util.spec_from_file_location("_be4", _ROOT / "scripts/bootstrap_env.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
 
     out = tmp_path / ".env"
     assert module.main(["--domain", "t.example.com", "--output", str(out), "--with-comments"]) == 0

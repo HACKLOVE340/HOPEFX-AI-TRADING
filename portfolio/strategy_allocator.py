@@ -56,9 +56,11 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
+
+FloatVector = np.ndarray[tuple[int], np.dtype[np.float64]]
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
@@ -366,7 +368,7 @@ class CorrelationMatrix:
 
         # Pearson correlation
         with np.errstate(invalid="ignore", divide="ignore"):
-            corr = np.corrcoef(matrix.T)
+            corr = np.atleast_2d(np.corrcoef(matrix.T)).astype(float, copy=False)
         corr = np.nan_to_num(corr, nan=0.0)
         np.fill_diagonal(corr, 1.0)
         return corr
@@ -396,9 +398,9 @@ class MeanVarianceOptimiser:
             return np.array([1.0])
 
         try:
-            from scipy.optimize import minimize
+            from scipy.optimize import LinearConstraint, minimize
 
-            def neg_objective(w: np.ndarray) -> float:
+            def neg_objective(w: FloatVector) -> float:
                 # Sharpe-weighted return
                 ret = float(np.dot(w, sharpes))
                 # Correlation penalty: penalise high pairwise correlations
@@ -409,9 +411,11 @@ class MeanVarianceOptimiser:
                             corr_penalty += w[i] * w[j] * abs(corr[i, j])
                 return -(ret - 2.0 * corr_penalty)
 
-            constraints = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}]
-            bounds = [(0.0, max_weight)] * n
-            w0 = np.ones(n) / n
+            constraints = [
+                LinearConstraint(np.ones((1, n), dtype=np.float64), lb=1.0, ub=1.0)
+            ]
+            bounds: list[tuple[float, float]] = [(0.0, max_weight)] * n
+            w0 = cast(FloatVector, np.ones(n, dtype=np.float64) / n)
 
             result = minimize(
                 neg_objective,
@@ -536,16 +540,24 @@ class StrategyAllocator:
                 active = manifest["versions"][manifest["active_version"]]
                 artifact = saved / "current.pkl"
                 digest = active["sha256"]
+                from ml.artifact_provenance import digest_matches
                 from ml.model_registry import sha256_file
 
+                recorded_ok, recorded_why = digest_matches(meta, digest)
                 if (
                     not artifact.is_symlink()
                     or not artifact.is_file()
                     or artifact.resolve() != (saved / Path(active["file"]).name).resolve()
                     or sha256_file(artifact) != digest
-                    or meta.get("model_sha256") != digest
+                    or not recorded_ok
                 ):
-                    logger.warning("Production pod not seeded: active model artifact mismatch")
+                    # The digest is recomputed above; this is the sidecar's own
+                    # record of it, read through the one declaration that knows both
+                    # field names. Before 2026-10-13 it asked only for
+                    # `model_sha256`, so the shipped sidecar's `artifact_sha256`
+                    # made this log "active model artifact mismatch" — and refuse to
+                    # seed the production pod — for a digest that matched exactly.
+                    logger.warning("Production pod not seeded: %s", recorded_why or "active model artifact mismatch")
                     return
                 pod = StrategyPod(
                     name="xgb_horizon5",

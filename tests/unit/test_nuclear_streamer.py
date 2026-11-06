@@ -194,6 +194,18 @@ class TestProcessTick:
         assert collector.prices == [2000.0, 2001.0, 2002.0]
 
     @pytest.mark.asyncio
+    async def test_rejected_consensus_does_not_replace_the_last_accepted_quote(self):
+        streamer = _make_streamer()
+
+        await streamer.process_tick(2000.0, time.time(), "finnhub")
+        await streamer.process_tick(2020.0, time.time(), "twelvedata")
+
+        status = streamer.status()
+        assert status["last_price"] == 2000.0
+        assert status["last_accepted_quote"]["price"] == 2000.0
+        assert status["last_accepted_quote"]["source"] == "finnhub"
+
+    @pytest.mark.asyncio
     async def test_redis_publish_called_when_available(self):
         streamer = _make_streamer()
         mock_redis = AsyncMock()

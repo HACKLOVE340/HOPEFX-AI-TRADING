@@ -2,10 +2,10 @@
 #
 # Runs weekly (Sunday 02:00 UTC) and on manual dispatch.
 #
-# Smoke validation trains an isolated short-run candidate. Full mode trains an
-# isolated horizon-5 candidate from the committed XAUUSD cache only when that
-# cache passes the same freshness policy used by model promotion. No workflow
-# step promotes a model or rewrites the active model registry automatically.
+# Smoke validation trains an isolated short-run candidate. Full mode refreshes
+# approved daily sources and trains an isolated horizon-5 candidate for every
+# configured instrument. No step changes active registry state unless the
+# separate persistent activation path verifies all promotion evidence.
 #
 # Full candidate outputs live under runner.temp and are uploaded for review.
 # If the source data is stale, the job fails before expensive training rather
@@ -83,21 +83,7 @@ jobs:
       - name: Install ML dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-ci.txt
-          # Extra ML packages needed for retrain (not in CI requirements)
-          pip install \
-            "xgboost>=2.0" \
-            "lightgbm>=4.0" \
-            "scikit-learn>=1.3" \
-            "yfinance>=0.2" \
-            "pandas>=2.0" \
-            "numpy>=1.26" \
-            "joblib>=1.3" \
-            "statsmodels>=0.14" \
-            "scipy>=1.11" \
-            "matplotlib>=3.7" \
-            "hmmlearn>=0.3" \
-            "textblob>=0.17"
+          pip install --require-hashes -r requirements-ci.lock.txt
 
       - name: Smoke — validate retrain pipeline (no data download)
         run: python scripts/retrain_horizon5.py --smoke --output-dir "$RETRAIN_SMOKE_DIR"
@@ -130,8 +116,11 @@ jobs:
   full-retrain:
     name: Full clean-window retrain candidate (6Y, 2Y OOS)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     needs: smoke-validate
+    outputs:
+      candidate_state: ${{ steps.promotion_handoff.outputs.candidate_state }}
+      promotion_state: ${{ steps.promotion_handoff.outputs.state }}
 
     # Only run on schedule or manual full trigger
     if: >
@@ -171,36 +160,24 @@ jobs:
       - name: Install ML dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-ci.txt
-          pip install \
-            "xgboost>=2.0" \
-            "lightgbm>=4.0" \
-            "scikit-learn>=1.3" \
-            "yfinance>=0.2" \
-            "pandas>=2.0" \
-            "numpy>=1.26" \
-            "joblib>=1.3" \
-            "statsmodels>=0.14" \
-            "scipy>=1.11" \
-            "matplotlib>=3.7" \
-            "hmmlearn>=0.3" \
-            "textblob>=0.17"
-
-      - name: Run clean-window horizon-5 retrain candidate
+          pip install --require-hashes -r requirements-ci.lock.txt
+      - name: Refresh approved daily market history
         run: |
-          python scripts/retrain_horizon5.py \
+          python scripts/fetch_approved_market_exports.py \
+            --out data/approved_sources \
+            --symbols "XAUUSD,EURUSD,GBPUSD,USDJPY,AUDUSD,USDCHF,BTC/USD,ETH/USD"
+        env:
+          PYTHONPATH: .
+
+      - name: Train isolated six-year candidates for all approved instruments
+        run: |
+          python scripts/retrain_model_bundle.py \
+            --manifest data/approved_sources/manifest.json \
+            --symbols "XAUUSD,EURUSD,GBPUSD,USDJPY,AUDUSD,USDCHF,BTC/USD,ETH/USD" \
             --years 6 \
             --oos-years 2 \
             --stacking \
-            --cached-csv data/XAUUSD_40Y.csv \
-            --require-fresh-data \
             --output-dir "$RETRAIN_FULL_DIR"
-        env:
-          PYTHONPATH: .
-          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
-
-      - name: Validate training artefacts (this run's own output)
-        run: python scripts/retrain_horizon5.py --verify-only --output-dir "$RETRAIN_FULL_DIR"
         env:
           PYTHONPATH: .
           RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
@@ -222,52 +199,50 @@ jobs:
         with:
           name: retrain-full-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/retrain-full/advanced_oos.pkl
-            ${{ runner.temp }}/retrain-full/advanced_oos_meta.json
-            ${{ runner.temp }}/retrain-full/advanced_training_report.json
-            ${{ runner.temp }}/retrain-full/horizon5_meta.json
-            ${{ runner.temp }}/retrain-full/horizon5_training_report.json
-            ${{ runner.temp }}/retrain-full/feature_stats.json
-            ${{ runner.temp }}/retrain-full/feature_importances.json
+            ${{ runner.temp }}/retrain-full/*/advanced_oos.pkl
+            ${{ runner.temp }}/retrain-full/*/advanced_oos_meta.json
+            ${{ runner.temp }}/retrain-full/*/advanced_training_report.json
+            ${{ runner.temp }}/retrain-full/*/horizon5_meta.json
+            ${{ runner.temp }}/retrain-full/*/horizon5_training_report.json
+            ${{ runner.temp }}/retrain-full/*/feature_stats.json
+            ${{ runner.temp }}/retrain-full/*/feature_importances.json
+            data/approved_sources/manifest.json
           retention-days: 90
 
-      # `git add <path> || true` reported success for feature_stats.json every
-      # run for the life of this workflow, because nothing wrote the file. The
-      # drift guard's only input was silently absent and
-      # InferenceEngine.drift_guard_active() was False in every deployment.
-      # Assert the artifacts exist before adding them, so a trainer that stops
-      # producing one fails the run instead of committing nothing.
-      - name: Verify training artifacts were produced
-        env:
-          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
-        run: |
-          missing=0
-          for f in \
-            "$RETRAIN_FULL_DIR/advanced_oos.pkl" \
-            "$RETRAIN_FULL_DIR/advanced_oos_meta.json" \
-            "$RETRAIN_FULL_DIR/advanced_training_report.json" \
-            "$RETRAIN_FULL_DIR/horizon5_meta.json" \
-            "$RETRAIN_FULL_DIR/horizon5_training_report.json" \
-            "$RETRAIN_FULL_DIR/feature_stats.json" \
-            "$RETRAIN_FULL_DIR/feature_importances.json"
-          do
-            if [ ! -s "$f" ]; then
-              echo "::error::expected training artifact is missing or empty: $f"
-              missing=1
-            fi
-          done
-          exit $missing
-
       - name: Candidate promotion-readiness gate
-        run: python scripts/ci/gate_candidate_model.py --candidate-dir "$RETRAIN_FULL_DIR"
+        run: python scripts/ci/gate_candidate_model.py --bundle-dir "$RETRAIN_FULL_DIR"
         env:
           PYTHONPATH: .
           RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
 
-      - name: Promotion handoff
+      - name: Package review-only candidate bundle
         run: |
-          echo "Candidate passed promotion-readiness checks and is available for reviewed promotion."
-          echo "No model or registry changes are committed automatically."
+          python scripts/ci/package_model_bundle.py \
+            --bundle-dir "$RETRAIN_FULL_DIR" \
+            --output "$RETRAIN_BUNDLE_ARCHIVE" \
+            --run-id "$GITHUB_RUN_ID" \
+            --source-commit "$GITHUB_SHA" \
+            --source-manifest data/approved_sources/manifest.json
+        env:
+          PYTHONPATH: .
+          RETRAIN_FULL_DIR: ${{ runner.temp }}/retrain-full
+          RETRAIN_BUNDLE_ARCHIVE: ${{ runner.temp }}/retrain-model-bundle.zip
+
+      - name: Upload review-only candidate bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: retrain-bundle-${{ github.run_id }}
+          path: ${{ runner.temp }}/retrain-model-bundle.zip
+          retention-days: 90
+
+      - name: Promotion handoff
+        id: promotion_handoff
+        run: |
+          echo "candidate_state=candidate_ready" >> "$GITHUB_OUTPUT"
+          echo "state=promotion_refused" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Promotion refused::Candidates passed readiness, but genuine artifact-bound realized-trade evidence, fresh P&L reconciliation, authenticated VPS activation, and serving reload verification are unavailable."
+          echo "Every symbol candidate passed readiness checks; no registry state was changed."
+          echo "Promotion state: promotion_refused. Candidate files are review artifacts only."
 
   # ────────────────────────────────────────────────────────────────────────────
   # Notify on failure

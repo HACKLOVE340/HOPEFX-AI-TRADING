@@ -493,7 +493,7 @@ class TestTheSignalGates:
 
     async def test_a_last_bar_with_no_close_attribute_is_refused(self, manager):
         bars = _flat(100)
-        bars[-1] = object()  # type: ignore[assignment]
+        bars[-1] = object()
         assert await manager.generate_signals({"XAUUSD": "trending_up"}, _Engine(bars), "elite") == []
 
     async def test_a_disabled_strategy_is_not_asked(self, manager):
@@ -717,18 +717,18 @@ class TestReporting:
         class _Bare:
             name = "Bare"
 
-        manager.register_strategy(_Bare())  # type: ignore[arg-type]
+        manager.register_strategy(_Bare())
         summary = manager.performance_summary
         assert "Bare" in summary["strategies"]
         assert summary["strategies"]["Bare"]["status"] == StrategyStatus.IDLE.value
         assert summary["strategies"]["Bare"]["enabled"] is True
 
     def test_a_legacy_string_status_is_coerced(self, manager):
-        manager.strategies["TrendFollowing"].status = "RUNNING"  # type: ignore[assignment]
+        manager.strategies["TrendFollowing"].status = "RUNNING"
         assert manager.performance_summary["active_strategies"] == 1
 
     def test_an_unrecognisable_status_falls_back_to_idle(self, manager):
-        manager.strategies["TrendFollowing"].status = "NOT_A_STATUS"  # type: ignore[assignment]
+        manager.strategies["TrendFollowing"].status = "NOT_A_STATUS"
         assert manager.performance_summary["strategies"]["TrendFollowing"]["status"] == StrategyStatus.IDLE.value
 
 
@@ -760,7 +760,7 @@ class TestListStrategies:
         class _Custom:
             name = "CustomThing"
 
-        manager.register_strategy(_Custom())  # type: ignore[arg-type]
+        manager.register_strategy(_Custom())
         row = next(r for r in manager.list_strategies("starter") if r["name"] == "CustomThing")
         assert row["required_plan"] == "starter"
         assert row["accessible"] is True

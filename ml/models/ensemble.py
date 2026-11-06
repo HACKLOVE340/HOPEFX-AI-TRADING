@@ -39,7 +39,9 @@ class ModelPrediction:
 
     model_name: str
     prediction: float
-    confidence: float
+    # None = no measured performance yet (AGENTS.md Rule 2). Such a model takes
+    # no weight in the combination until it has history.
+    confidence: float | None
     weight: float
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
@@ -48,8 +50,11 @@ class ModelPrediction:
 class EnsemblePrediction:
     """Ensemble prediction result."""
 
-    prediction: float
-    confidence: float
+    # None means that model members existed but none had measured history. An
+    # unmeasured ensemble must not manufacture a numeric zero that downstream
+    # code could mistake for a real price prediction.
+    prediction: float | None
+    confidence: float | None  # None when no contributing model has measured history
     predictions_by_model: dict[str, ModelPrediction]
     consensus: str  # 'strong', 'moderate', 'weak', 'divergent'
     direction: str  # 'bullish', 'bearish', 'neutral'
@@ -436,7 +441,10 @@ class EnsemblePredictor(BaseMLModel):
             raise ValueError("Model not trained. Call train() first.")
 
         ensemble_predictions = self.predict_with_confidence(X)
-        return np.array([p.prediction for p in ensemble_predictions])
+        # Preserve an absent prediction as None rather than coercing it into a
+        # numeric zero or NaN. Measured ensembles still produce a numeric array.
+        values = [p.prediction for p in ensemble_predictions]
+        return np.asarray(values, dtype=object if any(v is None for v in values) else float)
 
     def predict_with_confidence(self, X: np.ndarray) -> list[EnsemblePrediction]:
         """
@@ -557,13 +565,19 @@ class EnsemblePredictor(BaseMLModel):
         all_predictions = []
 
         for mp in model_predictions.values():
+            if mp.confidence is None:
+                # Unmeasured: no history, so no weight in the combination.
+                continue
             combined_weight = mp.weight * mp.confidence
             weighted_sum += mp.prediction * combined_weight
             weight_total += combined_weight
             all_predictions.append(mp.prediction)
 
         # Ensemble prediction
-        final_prediction = weighted_sum / weight_total if weight_total > 0 else 0.0
+        # A non-empty ensemble with no measured member has no prediction. Zero
+        # is a valid measured value in some model spaces, so it cannot stand in
+        # for missing evidence (AGENTS.md Rule 2: unmeasured is absent).
+        final_prediction = weighted_sum / weight_total if weight_total > 0 else None
 
         # Calculate consensus
         if len(all_predictions) > 1:
@@ -583,7 +597,7 @@ class EnsemblePredictor(BaseMLModel):
             consensus = "single_model"
 
         # Calculate overall confidence
-        avg_confidence = np.mean([mp.confidence for mp in model_predictions.values()])
+        measured = [mp.confidence for mp in model_predictions.values() if mp.confidence is not None]
         consensus_factor = {
             "strong": 1.2,
             "moderate": 1.0,
@@ -591,7 +605,10 @@ class EnsemblePredictor(BaseMLModel):
             "divergent": 0.6,
             "single_model": 0.9,
         }
-        final_confidence = min(avg_confidence * consensus_factor[consensus], 1.0)
+        # No model has measured history: the ensemble's confidence is absent too.
+        final_confidence: float | None = (
+            min(float(np.mean(measured)) * consensus_factor[consensus], 1.0) if measured else None
+        )
 
         # Determine direction (relative to recent values)
         direction = "neutral"
@@ -609,12 +626,17 @@ class EnsemblePredictor(BaseMLModel):
             volatility_factor=volatility_factor,
         )
 
-    def _calculate_model_confidence(self, model_name: str) -> float:
-        """Calculate confidence for a specific model based on recent performance."""
+    def _calculate_model_confidence(self, model_name: str) -> float | None:
+        """Confidence from recent performance; None when the model has no history.
+
+        A cold-start 0.5 used to enter both the model's weight and the ensemble's
+        reported confidence. An unmeasured model is absent instead (owner decision
+        2026-10-22).
+        """
         perf = self.model_performance[model_name]
 
         if perf["total"] == 0:
-            return 0.5  # Default confidence
+            return None
 
         # Calculate accuracy
         accuracy = perf["correct"] / perf["total"]
@@ -656,16 +678,18 @@ class EnsemblePredictor(BaseMLModel):
     def _update_weights(self):
         """Dynamically update model weights based on performance."""
         total_confidence = 0.0
-        confidences = {}
+        confidences: dict[str, float] = {}
 
         for model_name in self.models:
             conf = self._calculate_model_confidence(model_name)
+            if conf is None:
+                continue  # unmeasured: excluded from the weighting
             confidences[model_name] = conf
             total_confidence += conf
 
         if total_confidence > 0:
             for model_name in self.models:
-                self.model_weights[model_name] = confidences[model_name] / total_confidence
+                self.model_weights[model_name] = confidences.get(model_name, 0.0) / total_confidence
 
     def get_model_summary(self) -> dict[str, Any]:
         """Get summary of all models in ensemble."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 
 import pytest
 
@@ -28,7 +29,13 @@ def test_invalid_recursion_depth_never_enqueues(depth: object) -> None:
 @pytest.mark.parametrize("ceiling", [True, 0, -1, 1.5])
 def test_invalid_depth_ceiling_is_rejected(ceiling: object) -> None:
     with pytest.raises(ValueError, match="max_depth"):
-        Trigger(name="review", topic="risk", when=lambda _message: True, task="review", max_depth=ceiling)
+        Trigger(
+            name="review",
+            topic="risk",
+            when=lambda _message: True,
+            task="review",
+            max_depth=cast(int, ceiling),
+        )
 
 
 def test_concurrent_replay_enqueues_at_most_once_per_operator() -> None:
@@ -44,7 +51,10 @@ def test_concurrent_replay_enqueues_at_most_once_per_operator() -> None:
     bus.publish(message, operator="two")
 
     assert registry.fired() == 2
-    assert {queue.pop().operator, queue.pop().operator} == {"one", "two"}
+    first = queue.pop()
+    second = queue.pop()
+    assert first is not None and second is not None
+    assert {first.operator, second.operator} == {"one", "two"}
     assert queue.pop() is None
 
 
@@ -57,7 +67,11 @@ def test_refused_enqueue_can_be_retried_after_capacity_returns() -> None:
 
     bus.publish(message, operator="one")
     assert registry.fired() == 0
-    assert queue.pop().id == "other"
+    rejected = queue.pop()
+    assert rejected is not None
+    assert rejected.id == "other"
     bus.publish(message, operator="one")
     assert registry.fired() == 1
-    assert queue.pop().payload["message_id"] == message.message_id
+    retried = queue.pop()
+    assert retried is not None
+    assert retried.payload["message_id"] == message.message_id

@@ -21,6 +21,7 @@ charting module can be imported in any environment.
 import abc
 import logging
 import math
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -721,7 +722,7 @@ class IndicatorLibrary:
             "ICHIMOKU": Ichimoku,
         }
 
-    def get_indicator(self, name: str, **params) -> Indicator:
+    def get_indicator(self, name: str, **params: Any) -> Indicator:
         cls = self.indicators.get(name.upper())
         if cls is None:
             raise ValueError(f"Unknown indicator: {name!r}. Available: {', '.join(sorted(self.indicators))}")
@@ -742,7 +743,7 @@ class IndicatorLibrary:
         self,
         name: str,
         data: list[float],
-        **params,
+        **params: Any,
     ) -> list[float]:
         """Convenience: get indicator by name and calculate in one call."""
         return self.get_indicator(name, **params).calculate(data)

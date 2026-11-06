@@ -150,13 +150,28 @@ class TestFeatureCache:
         k2 = _FeatureCache_make_key("XAUUSD", "ts1")
         assert k1 == k2
 
-    def test_try_connect_handles_redis_unavailable(self):
+    def test_try_connect_handles_redis_unavailable(self, monkeypatch):
         from ml.live_inference import _FeatureCache
 
+        # F-33: "Redis is unavailable" has to mean a URL was configured and did not
+        # answer. Before this, an unset REDIS_URL reached here as a loopback default and
+        # the test could not tell the two apart.
+        monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
         cache = _FeatureCache()
         with patch.dict("sys.modules", {"redis": None}):
             cache._try_connect()
-        assert cache._connected is True  # connected flag set even on failure
+        assert cache._connected is True  # attempted: the hot path must not retry
+        assert cache._redis is None  # and there is no client
+
+    def test_no_url_configured_does_not_dial_at_all(self, monkeypatch):
+        """The negative control: unconfigured is not "unavailable", and it is not a call."""
+        from ml.live_inference import _FeatureCache
+
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        cache = _FeatureCache()
+        with patch("redis.from_url", side_effect=AssertionError("dialled an unconfigured Redis")):
+            cache._try_connect()
+        assert cache._redis is None
 
 
 def _FeatureCache_make_key(symbol, ts):
@@ -691,3 +706,37 @@ class TestSingleton:
         b = get_advanced_predictor()
         assert a is b
         assert isinstance(a, AdvancedModelPredictor)
+
+    def test_symbol_predictors_use_only_their_registered_artifacts(self, tmp_path, monkeypatch):
+        import ml.live_inference as li
+
+        monkeypatch.setattr(li, "_predictor", None)
+        monkeypatch.setattr(li, "_symbol_predictors", {})
+        xau_path = tmp_path / "xauusd.pkl"
+        eurusd_path = tmp_path / "eurusd.pkl"
+        gbpusd_path = tmp_path / "gbpusd.pkl"
+        identities = {
+            "XAUUSD": (xau_path, "xauusd-v1", 1),
+            "EURUSD": (eurusd_path, "eurusd-v2", 1),
+            "GBPUSD": (gbpusd_path, "gbpusd-v3", 1),
+        }
+        with patch.object(
+            li,
+            "_active_registry_identity",
+            side_effect=lambda symbol=None: identities.get(symbol or "XAUUSD"),
+        ):
+            xau = li.get_advanced_predictor()
+            eurusd = li.get_advanced_predictor("EURUSD")
+            gbpusd = li.get_advanced_predictor("GBPUSD")
+            unknown = li.get_advanced_predictor("USDJPY")
+            eurusd_again = li.get_advanced_predictor("EURUSD")
+
+        assert eurusd.model_path == eurusd_path
+        assert eurusd.version == "eurusd-v2"
+        assert gbpusd.model_path == gbpusd_path
+        assert gbpusd.version == "gbpusd-v3"
+        assert eurusd is eurusd_again
+        assert gbpusd is not eurusd
+        assert unknown.version.startswith("unmapped-symbol:")
+        assert unknown is not xau
+        assert unknown.model_path not in {xau_path, eurusd_path, gbpusd_path}

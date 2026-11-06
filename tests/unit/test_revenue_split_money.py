@@ -120,6 +120,9 @@ def test_cents_conversion_rounds_it_does_not_truncate(amount: Decimal, expected_
 def test_payout_claims_only_unpaid_transactions(engine: RevenueSplitEngine, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each payout used to list every historical transaction for the creator,
     so summing transaction ids across payouts double-counted."""
+    # Exercise the successful-transfer path even when Stripe is not installed
+    # in the test environment; the transfer itself is replaced below.
+    monkeypatch.setattr("monetization.revenue_split._STRIPE_AVAILABLE", True)
     monkeypatch.setattr(
         "monetization.revenue_split.RevenueSplitEngine._execute_stripe_transfer",
         lambda self, payout, bal: _force_paid(payout),

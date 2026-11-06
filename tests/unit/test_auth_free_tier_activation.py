@@ -205,15 +205,11 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
     async def _old_route(body: _OldBody):
         """The pre-repair shape: no auth dependency, body-supplied account."""
         try:
-            from api.billing import activate_free_tier as _billing
-
-            class _Proxy(BaseModel):
-                user_id: str
-                ref_code: str | None = None
+            from api.billing import FreeTierBody, activate_free_tier as _billing
 
             # Always raises AttributeError — `user` is an unresolved Depends —
             # so this branch never once succeeded in production.
-            return await _billing(_Proxy(user_id=body.user_id, ref_code=body.ref_code))
+            return await _billing(FreeTierBody(ref_code=body.ref_code))
         except Exception:
             from monetization.subscription import SubscriptionManager, SubscriptionTier
 

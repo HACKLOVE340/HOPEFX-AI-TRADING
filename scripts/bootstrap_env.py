@@ -166,7 +166,17 @@ _GENERATORS: dict[str, object] = {
     "BOOTSTRAP_SUPERADMIN_PASSWORD": _login_password,
     "BOOTSTRAP_ADMIN_PASSWORD": _login_password,
     "BOOTSTRAP_TRADER_PASSWORD": _login_password,
+    # Keys the template declares empty. The shell generators this file replaced
+    # (deployments/gen_env.sh, vps_bootstrap.sh) filled them; without these a
+    # generated production .env does not boot. key_manager needs a padded base64
+    # 32-byte key (44 chars) and raises SecurityError without it in production.
+    "HOPEFX_MASTER_KEY": _aes256_key,
+    "HOPEFX_ENCRYPTION_KEY": _aes256_key,
+    "CONFIG_SALT": lambda: _hex(16),  # config/config_manager.py requires hex
 }
+
+# Variables whose template value is empty and must be filled, not passed through.
+_FILL_IF_EMPTY: frozenset[str] = frozenset({"HOPEFX_MASTER_KEY", "HOPEFX_ENCRYPTION_KEY", "CONFIG_SALT"})
 
 # Variables that must hold the identical value as another. DB_PASSWORD and
 # POSTGRES_PASSWORD are the same Postgres account credential; compose passes
@@ -279,6 +289,23 @@ def _strip_inline_comment(value: str) -> str:
     return _INLINE_COMMENT_RE.sub("", value)
 
 
+def _shell_quote_if_spaced(value: str) -> str:
+    """Double-quote a value that contains whitespace, so `set -a; source .env` reads it whole.
+
+    `.env.example` has values such as ``APP_NAME=HOPEFX AI Trading``. Unquoted, the
+    shell reads ``AI`` as a command, which `scripts/preflight.sh` does on every
+    deploy. Docker Compose and python-dotenv both strip double quotes, so the app
+    sees the same value. A value that already contains a quote, ``#``, ``$``,
+    a backtick, or a backslash is left as it is, because quoting it would change
+    what the shell reads.
+    """
+    if not re.search(r"\s", value) or value[:1] in ("'", '"'):
+        return value
+    if re.search(r"[#$`\\\"']", value):
+        return value
+    return f'"{value}"'
+
+
 # Credentials worth printing once at the end — an operator cannot log in
 # without them and the file is 0600.
 _REPORT = (
@@ -358,6 +385,9 @@ def generate(
         if not match:
             continue
         name, raw = match.group(2), match.group(4).strip()
+        if raw == "" and name in _FILL_IF_EMPTY:
+            values[name] = _GENERATORS[name]()  # type: ignore[operator]
+            continue
         if not _PLACEHOLDER_RE.fullmatch(raw):
             continue  # embedded placeholders are handled in pass 2
         if name in _LEAVE_EMPTY:
@@ -436,6 +466,7 @@ def generate(
             # every line as NAME=VALUE, so a trailing comment becomes part of
             # the value.
             value = _strip_inline_comment(value)
+        value = _shell_quote_if_spaced(value)
 
         out.append(f"{indent}{name}{sep}{value}")
 

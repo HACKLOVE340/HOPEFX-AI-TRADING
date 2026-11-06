@@ -296,13 +296,16 @@ def _write_endpoint(path_suffix: str):
     not reliable. These tests check the handler body, which is where the logic is;
     the gate has its own tests.
     """
+    from fastapi.routing import APIRoute
+
     from api.signals import create_signals_router
 
     router = create_signals_router()
+    assert router is not None
     matches = [
-        r
-        for r in router.routes
-        if getattr(r, "path", "").endswith(path_suffix) and "POST" in getattr(r, "methods", set())
+        route
+        for route in router.routes
+        if isinstance(route, APIRoute) and route.path.endswith(path_suffix) and "POST" in (route.methods or set())
     ]
     assert len(matches) == 1, f"expected one POST route ending in {path_suffix}"
     return matches[0].endpoint

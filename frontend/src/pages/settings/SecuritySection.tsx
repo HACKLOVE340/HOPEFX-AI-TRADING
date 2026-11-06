@@ -129,7 +129,7 @@ const SecuritySection: React.FC = () => {
 
       {/* Password */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 16 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-16)' }}>
           Change Password
         </h3>
         <Field label="Current password">
@@ -160,7 +160,7 @@ const SecuritySection: React.FC = () => {
           />
         </Field>
         {pwMsg && (
-          <div style={{ fontSize: 'var(--fs-body)', color: pwMsg.type === 'ok' ? 'var(--gain)' : 'var(--loss)', marginBottom: 12 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: pwMsg.type === 'ok' ? 'var(--gain)' : 'var(--loss)', marginBottom: 'var(--space-12)' }}>
             {pwMsg.type === 'ok' ? <CheckCircle2 size="1em" aria-hidden /> : <XCircle size="1em" aria-hidden />} {pwMsg.text}
           </div>
         )}
@@ -180,7 +180,7 @@ const SecuritySection: React.FC = () => {
             <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: 0 }}>
               Two-Factor Authentication
             </h3>
-            <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 4, marginBottom: 0 }}>
+            <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-4)', marginBottom: 0 }}>
               Protect your account with a TOTP authenticator app.
             </p>
           </div>
@@ -195,7 +195,7 @@ const SecuritySection: React.FC = () => {
           <div
             role="alert"
             style={{
-              marginTop: 12, padding: '10px 14px', borderRadius: 8,
+              marginTop: 'var(--space-12)', padding: '10px 14px', borderRadius: 8,
               background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
             }}
           >
@@ -220,7 +220,7 @@ const SecuritySection: React.FC = () => {
 
       {/* Sessions */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
           <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', margin: 0 }}>
             Active Sessions
           </h3>
@@ -235,7 +235,7 @@ const SecuritySection: React.FC = () => {
           <div
             role="alert"
             style={{
-              marginBottom: 12, padding: '10px 14px', borderRadius: 8,
+              marginBottom: 'var(--space-12)', padding: '10px 14px', borderRadius: 8,
               background: 'var(--loss)', border: '1px solid var(--loss)', color: '#fecaca', fontSize: 'var(--fs-body)',
             }}
           >
@@ -270,7 +270,7 @@ const SecuritySection: React.FC = () => {
               padding: '12px 0', borderBottom: '1px solid var(--border)',
             }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-2)' }}>
                   <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>
                     {session.device_info || 'Unknown device'}
                   </span>

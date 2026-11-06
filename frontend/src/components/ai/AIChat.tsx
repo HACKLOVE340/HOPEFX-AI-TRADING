@@ -368,9 +368,16 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           hubContext,
         );
       } else {
+        // The non-streaming path gets its own controller, registered in the same
+        // ref the stop button reads — the request is a 90 s+ turn on a CPU model,
+        // so "no way to stop it" was a real cost. Keep the hub context fifth and
+        // the signal sixth, matching `aiAssistantApi.send`.
+        const controller = new AbortController();
+        streamAbortRef.current = controller;
+        setCanCancel(true);
         const res = generationId
-          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext)
-          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext);
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext, controller.signal)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext, controller.signal);
         const data = (res.data ?? {}) as ChatReply;
         const reply = data.response ?? 'No response.';
         const servedBy = data.mode === 'offline'
@@ -478,7 +485,14 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
     if (voice.listening) { voice.stopListening(); return; }
     voice.startListening((finalText) => {
       const t = finalText.trim();
-      if (t) void send(t);
+      if (!t) return;
+      // Cloud transcripts can be misheard and audio leaves the device, so put
+      // the text in the composer for explicit review before submission.
+      if (voice.sttMode === 'cloud') {
+        setInput((current) => current.trim() ? `${current.trimEnd()}\n${t}` : t);
+        return;
+      }
+      void send(t);
     });
   }, [voice, send]);
 
@@ -494,7 +508,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
       onDrop={onDrop}
     >
       {/* Messages */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: compact ? '12px 14px' : '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: compact ? '12px 14px' : '16px 20px', display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
         {empty && (
           <div style={{ color: 'var(--text-dim)', fontSize: fs, lineHeight: 1.6 }}>
             <div style={{ marginBottom: suggestions?.length ? 14 : 0 }}>{renderText(intro ?? 'Hi — how can I help?')}</div>
@@ -503,7 +517,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 key={s}
                 onClick={() => void send(s)}
                 style={{
-                  display: 'block', width: '100%', textAlign: 'left', marginBottom: 8,
+                  display: 'block', width: '100%', textAlign: 'left', marginBottom: 'var(--space-8)',
                   background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
                   borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
@@ -514,7 +528,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           </div>
         )}
         {notices.map(n => (
-          <div key={`notice-${n.id}`} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <div key={`notice-${n.id}`} style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-end' }}>
             <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'var(--surface)' }}>
               <Bot size="1em" aria-hidden />
             </div>
@@ -546,7 +560,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         {turns.map(t => {
           const own = t.role === 'user';
           return (
-            <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 8, alignItems: 'flex-end' }}>
+            <div key={t.id} style={{ display: 'flex', flexDirection: own ? 'row-reverse' : 'row', gap: 'var(--space-8)', alignItems: 'flex-end' }}>
               <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: own ? 'var(--accent-soft)' : '#16233a' }}>
                 {own ? <User size="1em" aria-hidden /> : <Bot size="1em" aria-hidden />}
               </div>
@@ -582,7 +596,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                   </div>
                 )}
                 {!own && t.experienceEventId && !t.failed && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 'var(--sp-2)', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginTop: 'var(--sp-2)', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
                     {t.feedback ? (
                       <span role="status">Feedback recorded: {t.feedback === 'helpful' ? 'helpful' : 'needs correction'}</span>
                     ) : (
@@ -594,7 +608,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                           onClick={() => void submitFeedback(t.id, t.experienceEventId!, 'helpful')}
                           aria-label="This answer was helpful"
                           title="Helpful"
-                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 2 }}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 'var(--space-2)' }}
                         ><ThumbsUp size="1em" aria-hidden /></button>
                         <button
                           type="button"
@@ -602,7 +616,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                           onClick={() => void submitFeedback(t.id, t.experienceEventId!, 'needs_correction')}
                           aria-label="This answer needs correction"
                           title="Needs correction"
-                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 2 }}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-faint)', cursor: 'pointer', padding: 'var(--space-2)' }}
                         ><ThumbsDown size="1em" aria-hidden /></button>
                       </>
                     )}
@@ -614,7 +628,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           );
         })}
         {sending && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
             <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
@@ -661,7 +675,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             {clearError}
           </div>
         )}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-end' }}>
           <input
             ref={fileRef}
             type="file"
@@ -708,13 +722,19 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             <button
               type="button"
               onClick={toggleMic}
-              title={voice.listening ? 'Stop listening' : 'Speak your message'}
-              aria-label={voice.listening ? 'Stop listening' : 'Speak your message'}
+              disabled={voice.transcribing}
+              title={voice.listening
+                ? (voice.sttMode === 'cloud' ? 'Stop recording' : 'Stop listening')
+                : (voice.sttMode === 'cloud' ? 'Record a message for cloud transcription' : 'Speak your message')}
+              aria-label={voice.listening
+                ? (voice.sttMode === 'cloud' ? 'Stop recording' : 'Stop listening')
+                : (voice.sttMode === 'cloud' ? 'Record a message for cloud transcription' : 'Speak your message')}
+              aria-describedby={voice.sttMode === 'cloud' ? 'voice-cloud-disclosure' : undefined}
               aria-pressed={voice.listening}
               style={{
                 background: voice.listening ? 'var(--loss)' : 'var(--raised)',
                 border: `1px solid ${voice.listening ? 'var(--loss)' : 'var(--border-strong)'}`, borderRadius: 10,
-                color: voice.listening ? '#fff' : 'var(--text-dim)', cursor: 'pointer',
+                color: voice.listening ? '#fff' : 'var(--text-dim)', cursor: voice.transcribing ? 'wait' : 'pointer',
                 fontSize: fs + 2, padding: compact ? '8px 11px' : '10px 13px',
               }}
             >
@@ -768,8 +788,26 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
             </button>
           )}
         </div>
+        {voice.sttMode === 'cloud' && (
+          <div
+            id="voice-cloud-disclosure"
+            style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}
+          >
+            Audio is sent to the configured speech-to-text provider after recording. Review the transcript before sending.
+          </div>
+        )}
+        {voice.transcribing && (
+          <div role="status" aria-live="polite" style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+            Transcribing voice message…
+          </div>
+        )}
+        {voice.error && (
+          <div role="alert" style={{ marginTop: 'var(--space-6)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
+            {voice.error}
+          </div>
+        )}
         {!empty && (
-          <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
+          <button disabled={sending || clearing} onClick={() => void clear()} style={{ marginTop: 'var(--space-6)', background: 'none', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-label)', cursor: sending || clearing ? 'wait' : 'pointer', padding: 0 }}>
             {clearing ? 'Clearing conversation…' : 'Clear conversation'}
           </button>
         )}

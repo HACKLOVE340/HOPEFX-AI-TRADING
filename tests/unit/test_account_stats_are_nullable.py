@@ -31,7 +31,6 @@ from __future__ import annotations
 import asyncio
 import pathlib
 import sys
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -42,6 +41,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from api.auth import TokenPayload
 from api.trading import get_account
 
 #: Every field that is a statistic over closed trades.
@@ -50,11 +50,9 @@ DERIVED_STATS = ("win_rate", "sharpe_ratio", "sortino_ratio", "max_drawdown")
 
 def _fresh_account() -> dict[str, Any]:
     """The payload for a user who has never closed a trade."""
-    user = SimpleNamespace(
+    user = TokenPayload(
         sub="00000000-0000-0000-0000-000000000001",
         role="user",
-        username="fresh",
-        email="fresh@example.com",
     )
     result = asyncio.run(get_account(user=user))
     return result if isinstance(result, dict) else dict(result)

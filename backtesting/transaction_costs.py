@@ -155,12 +155,18 @@ class TransactionCostModel:
         commission_bps = _COMMISSION_BPS.get(ticker, _DEFAULT_COMMISSION_BPS)
         total_bps = 2.0 * half_spread_bps + commission_bps + self._extra_spread_bps * 2.0
         total_frac = total_bps / 10_000.0
+        spread_bps = 2.0 * half_spread_bps
         return {
             "ticker": ticker,
             "entry_price": entry_price,
             "half_spread_bps": half_spread_bps,
-            "round_trip_spread_bps": 2.0 * half_spread_bps,
+            "round_trip_spread_bps": spread_bps,
+            # USD aliases are retained for report consumers that predate the
+            # bps-based schema. They are derived from the same normalized cost
+            # model, so the report cannot fail after trades have been measured.
+            "round_trip_spread_usd": round(entry_price * spread_bps / 10_000.0, 6),
             "commission_bps": commission_bps,
+            "commission_usd": round(entry_price * commission_bps / 10_000.0, 6),
             "total_cost_bps": round(total_bps, 4),
             "total_cost_pct": round(total_frac * 100, 4),
             "approx_cost_usd_per_unit": round(entry_price * total_frac, 6),

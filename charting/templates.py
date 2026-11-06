@@ -16,18 +16,18 @@ from typing import Any
 class ChartTemplate:
     """Chart template"""
 
-    def __init__(self, name: str, description: str):
+    def __init__(self, name: str, description: str) -> None:
         self.template_id = f"TPL_{name}_{datetime.now(UTC).timestamp()}"
         self.name = name
         self.description = description
-        self.config = {}
+        self.config: dict[str, Any] = {}
         self.created_at = datetime.now(UTC)
 
 
 class TemplateManager:
     """Manages chart templates"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.templates: dict[str, ChartTemplate] = {}
 
     def save_template(self, name: str, description: str, config: dict[str, Any]) -> ChartTemplate:
@@ -38,10 +38,10 @@ class TemplateManager:
         self.templates[template.template_id] = template
         return template
 
-    def load_template(self, template_id: str) -> ChartTemplate:
+    def load_template(self, template_id: str) -> ChartTemplate | None:
         """Load a template"""
         return self.templates.get(template_id)
 
-    def list_templates(self) -> list:
+    def list_templates(self) -> list[ChartTemplate]:
         """List all templates"""
         return list(self.templates.values())

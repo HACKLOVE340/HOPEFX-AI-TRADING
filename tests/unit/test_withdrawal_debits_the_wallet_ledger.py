@@ -36,7 +36,7 @@ from sqlalchemy.orm import sessionmaker
 def _request(amount: float = 50.0):
     from api.payments import FiatWithdrawRequest
 
-    return FiatWithdrawRequest(amount=amount, destination="bank")
+    return FiatWithdrawRequest(amount=amount, destination="bank", bank_reference="")
 
 
 def _user(sub: str = "user-wd-1"):

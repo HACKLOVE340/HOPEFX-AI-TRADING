@@ -192,8 +192,20 @@ class OrderGateway:
             )
 
         if result.success:
-            order.fill(result.filled_quantity)
-            order.commission_paid = result.commission
+            try:
+                if result.filled_quantity is None:
+                    raise ValueError("successful execution result has no filled quantity")
+                order.fill(result.filled_quantity)
+            except ValueError as exc:
+                result.success = False
+                result.filled_quantity = 0.0
+                result.status = OrderStatus.ERROR
+                result.message = str(exc)
+                order.is_rejected = True
+                order.rejection_reason = result.message
+            else:
+                if result.commission is not None:
+                    order.commission_paid = result.commission
         else:
             order.is_rejected = True
             order.rejection_reason = result.message
@@ -258,8 +270,20 @@ class OrderGateway:
             )
 
         if result.success:
-            order.fill(result.filled_quantity)
-            order.commission_paid = result.commission
+            try:
+                if result.filled_quantity is None:
+                    raise ValueError("successful execution result has no filled quantity")
+                order.fill(result.filled_quantity)
+            except ValueError as exc:
+                result.success = False
+                result.filled_quantity = 0.0
+                result.status = OrderStatus.ERROR
+                result.message = str(exc)
+                order.is_rejected = True
+                order.rejection_reason = result.message
+            else:
+                if result.commission is not None:
+                    order.commission_paid = result.commission
         else:
             order.is_rejected = True
             order.rejection_reason = result.message

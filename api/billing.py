@@ -55,6 +55,7 @@ from api.auth import TokenPayload, get_current_user
 # Everything else stays open on purpose. The omissions here are decisions.
 from monetization.subscription import require_plan
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
+from payments.withdrawal_mode import withdrawals_debit_ledger
 
 logger = logging.getLogger(__name__)
 
@@ -837,7 +838,7 @@ async def flutterwave_verify(
     # Uses a lightweight DB/cache key: flw_verified:{user_id}:{tx_ref}
     _verified_cache_key = f"flw_verified:{user.sub}:{body.tx_ref}"
     try:
-        from api.db_store import db_get, db_set  # type: ignore[import]
+        from api.db_store import db_get, db_set
 
         cached = db_get(_verified_cache_key)
         if cached and cached.get("status") == "verified":
@@ -910,6 +911,67 @@ async def flutterwave_status():
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _balance_from_ledger(user_id: str) -> dict:
+    """The balance response when WITHDRAWAL_DEBITS_LEDGER is on: the ledger figure only.
+
+    `balance` is the subscription wallet, which is what `debit_wallet` checks a
+    withdrawal against. A user with no wallet is shown 0.00 with `wallet_exists`
+    false, because that is what a withdrawal would find. If the ledger is not
+    wired or cannot be read, the balance and wallet existence are reported
+    unknown rather than zero.
+    """
+    from decimal import ROUND_HALF_UP, Decimal
+
+    from core.app_state import app_state
+
+    def _cents(value) -> float:
+        return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        logger.warning("Balance: ledger mode is on but no wallet ledger is wired for user=%s", user_id)
+        return {
+            "balance": None,
+            "frozen": None,
+            "pending": None,
+            "currency": "USD",
+            "balance_known": False,
+            "source": None,
+            "ledger_balance": None,
+            "sources_agree": None,
+            "wallet_exists": None,
+        }
+    from payments.wallet import WalletLedgerReadError
+
+    try:
+        wallet_exists = wallet_manager.get_wallet(user_id) is not None
+    except WalletLedgerReadError as exc:
+        logger.warning("Balance: wallet ledger read failed for user=%s: %s", user_id, exc)
+        return {
+            "balance": None,
+            "frozen": None,
+            "pending": None,
+            "currency": "USD",
+            "balance_known": False,
+            "source": "wallet_ledger",
+            "ledger_balance": None,
+            "sources_agree": None,
+            "wallet_exists": None,
+        }
+    ledger_balance = _cents(wallet_manager.get_balance(user_id)["subscription_balance"]) if wallet_exists else 0.0
+    return {
+        "balance": ledger_balance,
+        "frozen": None,
+        "pending": None,
+        "currency": "USD",
+        "balance_known": True,
+        "source": "wallet_ledger",
+        "ledger_balance": ledger_balance,
+        "sources_agree": True,
+        "wallet_exists": wallet_exists,
+    }
+
+
 @router.get("/balance")
 async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     """
@@ -966,6 +1028,14 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     pending: float | None = None
     source: str | None = None
     failures: list[str] = []
+
+    # With WITHDRAWAL_DEBITS_LEDGER on, a withdrawal is checked against the wallet
+    # ledger's subscription balance (`debit_wallet` defaults to that wallet type).
+    # The number shown must be that same number, or the refusal and the display
+    # disagree (BALANCE-SOURCE-SPLIT). The broker and subscription manager are
+    # not consulted in this mode, so nothing can overwrite the ledger figure.
+    if withdrawals_debit_ledger():
+        return _balance_from_ledger(user.sub)
 
     # The broker account first — most accurate for paper accounts.
     try:
@@ -1024,7 +1094,9 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
 
         wallet_manager = getattr(_app_state, "wallet_manager", None)
         if wallet_manager is not None and wallet_manager.get_wallet(user.sub) is not None:
-            ledger_balance = _cents(wallet_manager.get_balance(user.sub)["total_balance"])
+            # The subscription wallet, not the total: `debit_wallet` checks a
+            # withdrawal against this figure (its default wallet type).
+            ledger_balance = _cents(wallet_manager.get_balance(user.sub)["subscription_balance"])
             if source is None:
                 balance = ledger_balance
                 source = "wallet_ledger"

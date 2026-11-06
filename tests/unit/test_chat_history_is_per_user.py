@@ -27,7 +27,7 @@ import asyncio
 import pytest
 
 from api import brain as brain_api
-from auth.schemas import TokenPayload
+from api.auth import TokenPayload
 
 
 MARKER = "my account number is 9137-SECRET-ALPHA"
@@ -52,7 +52,7 @@ class _RecordingAgent:
 
 
 def _user(sub: str) -> TokenPayload:
-    return TokenPayload(sub=sub, role="starter", email=f"{sub}@example.test")
+    return TokenPayload(sub=sub, role="starter")
 
 
 @pytest.fixture(autouse=True)

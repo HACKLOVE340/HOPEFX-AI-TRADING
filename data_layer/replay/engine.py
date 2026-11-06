@@ -184,7 +184,7 @@ class MarketReplayEngine:
         start: datetime,
         end: datetime,
         symbol: str = _DEFAULT_SYMBOL,
-        timeframe_minutes=_DEFAULT_TF_MIN,
+        timeframe_minutes: int | str = _DEFAULT_TF_MIN,
         timeframe: str | None = None,
         normalize: bool = True,
     ) -> pd.DataFrame:
@@ -313,17 +313,18 @@ class MarketReplayEngine:
         prev_ts: datetime | None = None
         prev_mid: float = 0.0
 
-        for ts, row in self._replay_ticks.iterrows():
-            if ts < ts_start:
+        replay_index = pd.DatetimeIndex(self._replay_ticks.index)
+        for (_, row), ts in zip(self._replay_ticks.iterrows(), replay_index, strict=True):
+            current_ts = ts.to_pydatetime()
+            if current_ts < ts_start.to_pydatetime():
                 continue
-            if ts >= ts_end:
+            if current_ts >= ts_end.to_pydatetime():
                 break
 
             # Handle pause
             while self._paused:
                 await asyncio.sleep(0.1)
 
-            current_ts = ts.to_pydatetime()
             self._replay_cursor = current_ts
 
             # ── Gap detection and fill ────────────────────────────────────
@@ -349,7 +350,6 @@ class MarketReplayEngine:
                                 mid=round(prev_mid, 4),
                                 source=FeedSource.REPLAY,
                                 spread=round(prev_mid * 0.0002, 4),
-                                volume=0.0,
                             )
                             # Mark as synthetic via extra field if supported
                             object.__setattr__(synthetic, "is_synthetic", True) if hasattr(
@@ -394,7 +394,7 @@ class MarketReplayEngine:
                 spread=round(ask - bid, 4),
             )
 
-            validated = dqe.validate_tick(raw_tick, received_at=ts.timestamp())
+            validated = dqe.validate_tick(raw_tick, received_at=current_ts.timestamp())
             normalised = normalization_pipeline.normalize_tick(validated)
 
             # Variable-speed sleep
@@ -499,7 +499,7 @@ class MarketReplayEngine:
             ohlcv = normalization_pipeline.normalize_ohlcv(ohlcv)
 
             # 3. Inject extended ML features (causal)
-            featured = build_extended_features_with_data_layer(
+            featured, _target = build_extended_features_with_data_layer(
                 ohlcv=ohlcv,
                 macro_df=macro_df,
             )
@@ -555,9 +555,11 @@ class MarketReplayEngine:
             ohlcv = normalization_pipeline.normalize_ohlcv(ohlcv)
             count = 0
 
-            for ts, bar in ohlcv.iterrows():
-                self._replay_cursor = ts.to_pydatetime() if hasattr(ts, "to_pydatetime") else ts
-                features = self.get_replay_features(as_of=self._replay_cursor)
+            replay_index = pd.DatetimeIndex(ohlcv.index)
+            for (_, bar), ts in zip(ohlcv.iterrows(), replay_index, strict=True):
+                bar_time = ts.to_pydatetime()
+                self._replay_cursor = bar_time
+                features = self.get_replay_features(as_of=bar_time)
 
                 if callback is not None:
                     try:
@@ -607,7 +609,7 @@ class MarketReplayEngine:
             logger.debug("MarketReplayEngine.get_feature_snapshot error: %s", exc)
             return {}
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         return {
             "is_replaying": self._is_replaying,
             "paused": self._paused,

@@ -36,13 +36,7 @@ def _FUTURE_SKEW_TOLERANCE_S() -> float:
     return float(os.getenv("TICK_FUTURE_SKEW_TOLERANCE_S", "5.0"))
 
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 # ── Enumerations ──────────────────────────────────────────────────────────────
 
@@ -474,7 +468,7 @@ class DataLineageRecord:
     payload_size_bytes: int = 0
     tags: dict[str, str] = field(default_factory=dict)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "lineage_id": self.lineage_id,
             "timestamp": self.timestamp.isoformat(),

@@ -57,13 +57,7 @@ from typing import Any
 
 UTC = timezone.utc
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 logger = logging.getLogger(__name__)
@@ -220,9 +214,14 @@ class FeatureFlags:
     )
     STRATEGY_BREAKOUT = _FeatureDef(
         "FEATURE_STRATEGY_BREAKOUT",
-        default=True,
-        status=FeatureStatus.STABLE,
-        description="Price-breakout momentum strategy.",
+        default=False,
+        status=FeatureStatus.EXPERIMENTAL,
+        description=(
+            "Price-breakout momentum strategy. Off by default: it never emitted a "
+            "signal until F275 fixed its range test, so it is new and has no "
+            "backtest of the fixed logic yet. Registered but disabled when off "
+            "(MASTER_OUTSTANDING §A17, 2026-10-24)."
+        ),
     )
     STRATEGY_MACD = _FeatureDef(
         "FEATURE_STRATEGY_MACD",
@@ -733,11 +732,11 @@ class FeatureFlags:
 # broker-neutral env vars are preferred; the legacy OANDA_* names remain as
 # backward-compatible fallbacks so existing deployments keep working.
 def _paper_run_start_utc() -> str:
-    return os.getenv("PAPER_RUN_START_UTC") or os.getenv("OANDA_PAPER_RUN_START_UTC", "")
+    return os.getenv("PAPER_RUN_START_UTC") or os.getenv("OANDA_PAPER_RUN_START_UTC") or ""
 
 
 def _paper_fill_count() -> str:
-    return os.getenv("PAPER_FILL_COUNT") or os.getenv("OANDA_PAPER_FILL_COUNT", "0")
+    return os.getenv("PAPER_FILL_COUNT") or os.getenv("OANDA_PAPER_FILL_COUNT") or "0"
 
 
 def check_phase2_gate() -> tuple[bool, str]:

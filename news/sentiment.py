@@ -14,11 +14,13 @@ Analyzes news articles to determine market sentiment using multiple approaches:
 Author: HOPEFX Development Team
 """
 
+import importlib
 import logging
 import os
 import re
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 from news.keyword_match import contains_keyword
 
@@ -26,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # Try importing sentiment libraries
 try:
-    from textblob import TextBlob
+    TextBlob = importlib.import_module("textblob").TextBlob
 
     TEXTBLOB_AVAILABLE = True
 except ImportError:
@@ -34,7 +36,7 @@ except ImportError:
     logger.debug("TextBlob not available — VADER is the primary analyzer")
 
 try:
-    from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+    SentimentIntensityAnalyzer = importlib.import_module("vaderSentiment.vaderSentiment").SentimentIntensityAnalyzer
 
     VADER_AVAILABLE = True
 except ImportError:
@@ -235,7 +237,7 @@ class FinancialSentimentAnalyzer:
         # safe — behaviour is unchanged unless the deps are actually installed.
         if use_finbert is None:
             use_finbert = os.getenv("NEWS_FINBERT_SENTIMENT", "true").lower() in ("1", "true", "yes")
-        self._finbert = None
+        self._finbert: Any | None = None
         if use_finbert:
             try:
                 from data_layer.orchestrator import FinBERTScorer
@@ -351,7 +353,7 @@ class FinancialSentimentAnalyzer:
         # Simple regex-based entity extraction
         # In production, use spaCy or similar NLP library
 
-        entities = {"companies": [], "currencies": [], "instruments": []}
+        entities: dict[str, list[str]] = {"companies": [], "currencies": [], "instruments": []}
 
         # Common currency pairs
         currency_pattern = r"\b([A-Z]{3}/[A-Z]{3}|[A-Z]{6})\b"

@@ -22,13 +22,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 UTC = timezone.utc
@@ -164,7 +158,7 @@ class LogSanitizer:
             # For patterns with groups, replace the captured group
             if pattern.groups:
                 sanitized = pattern.sub(
-                    lambda m: m.group(0).replace(m.group(m.lastindex), self.redaction_text),
+                    lambda m: m.group(0).replace(m.group(m.lastindex or 0), self.redaction_text),
                     sanitized,
                 )
             else:
@@ -254,7 +248,7 @@ class SecurityAuditor:
 
     def _setup_audit_logger(self, log_path: str) -> None:
         """Setup dedicated audit logger"""
-        Path(Path(log_path).parent.mkdir(parents=True, exist_ok=True) or ".", exist_ok=True)
+        Path(log_path).parent.mkdir(parents=True, exist_ok=True)
 
         self.audit_logger = logging.getLogger("security_audit")
         self.audit_logger.setLevel(logging.INFO)
@@ -273,7 +267,7 @@ class SecurityAuditor:
         user_id: str | None = None,
         ip_address: str | None = None,
         details: dict[str, Any] | None = None,
-    ) -> AuditEvent:
+    ) -> AuditEvent | None:
         """
         Log a security audit event.
 
@@ -339,7 +333,7 @@ class SecurityAuditor:
         limit: int = 100,
     ) -> list[AuditEvent]:
         """Get filtered audit events"""
-        events = self._events
+        events: list[AuditEvent] = list(self._events)
 
         if event_type:
             events = [e for e in events if e.event_type == event_type]

@@ -31,6 +31,8 @@ future `ml/pipeline.py` retrain from silently unservable into servable.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -92,7 +94,7 @@ def _allow_the_active_model(monkeypatch):
 
 
 def _predictor(model: _Model) -> AdvancedModelPredictor:
-    p = AdvancedModelPredictor(cache=_NoCache())
+    p = AdvancedModelPredictor(cache=cast(Any, _NoCache()))
     p._model = model
     p._load = lambda: True  # type: ignore[method-assign]
     p.min_bars = 50

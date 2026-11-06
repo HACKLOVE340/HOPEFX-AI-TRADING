@@ -1,0 +1,32 @@
+{
+ "base": "http://127.0.0.1:8000",
+ "pages": [
+  {
+   "route": "/trade",
+   "total": 18,
+   "counts": {
+    "known-route": 15,
+    "detail-route": 3
+   },
+   "detail_routes": [
+    {
+     "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+     "text": "Inspect"
+    },
+    {
+     "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e",
+     "text": "Inspect"
+    },
+    {
+     "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+     "text": "Inspect"
+    }
+   ],
+   "unknown_routes": []
+  }
+ ],
+ "totals": {
+  "known-route": 15,
+  "detail-route": 3
+ }
+}

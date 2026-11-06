@@ -99,15 +99,15 @@ from pathlib import Path
 # They encode the one hazard that makes this not a sed one-liner, and two
 # implementations of it would drift — the second one silently, because the file
 # that broke would be a chart nobody opened.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from frontend_token_codemod import (
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from scripts.frontend_token_codemod import (
     _balanced_spans,
     _reads_canvas,
     _STYLE_ATTR,
     _STYLE_DECL,
 )
 
-REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "frontend" / "src"
 
 # ── The table. Every entry is byte-identical to the token's base value. ───────

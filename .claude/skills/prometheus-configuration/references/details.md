@@ -136,7 +136,7 @@ scrape_configs:
       key_file: /etc/prometheus/client.key
 ```
 
-**Reference:** See `assets/prometheus.yml.template`
+**Reference:** See assets/prometheus.yml.template (not shipped in this repo)
 
 ## Scrape Configurations
 
@@ -332,4 +332,4 @@ promtool check rules /etc/prometheus/rules/*.yml
 promtool query instant http://localhost:9090 'up'
 ```
 
-**Reference:** See `scripts/validate-prometheus.sh`
+**Reference:** See scripts/validate-prometheus.sh (not shipped in this repo)

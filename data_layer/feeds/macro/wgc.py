@@ -64,10 +64,11 @@ Environment variables
 from __future__ import annotations
 
 import asyncio
+import importlib
 import io
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
@@ -385,7 +386,7 @@ async def _etf_proxy_yfinance(loop: Any | None = None) -> dict[str, pd.Series]:
     Returns ``{"wgc_etf_flow_proxy": pd.Series}`` or ``{}`` on failure.
     """
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
     except ImportError:
         logger.debug("yfinance not installed — ETF proxy unavailable")
         return {}
@@ -417,11 +418,9 @@ async def _etf_proxy_yfinance(loop: Any | None = None) -> dict[str, pd.Series]:
             return {}
 
         aum_proxy = (close * volume).rename("aum_proxy")
-        aum_proxy.index = (
-            pd.DatetimeIndex(aum_proxy.index).tz_localize("UTC")
-            if aum_proxy.index.tz is None
-            else pd.DatetimeIndex(aum_proxy.index).tz_convert("UTC")
-        )
+        index = pd.DatetimeIndex(aum_proxy.index)
+        index = index.tz_localize("UTC") if index.tz is None else index.tz_convert("UTC")
+        aum_proxy.index = index
 
         # Resample to monthly, compute MoM change as flow proxy
         monthly = aum_proxy.resample("MS").sum()
@@ -471,8 +470,12 @@ async def _cb_proxy_world_bank(loop: Any | None = None) -> dict[str, pd.Series]:
 
                 r = requests.get(url, timeout=_HTTP_TIMEOUT)
                 if r.status_code == 200:
-                    return r.text
-                logger.debug("World Bank API returned HTTP %d for %s", r.status_code, _WB_CB_INDICATOR)
+                    response_text = r.text
+                    if isinstance(response_text, str):
+                        return response_text
+                    logger.debug("World Bank API returned non-text response for %s", _WB_CB_INDICATOR)
+                else:
+                    logger.debug("World Bank API returned HTTP %d for %s", r.status_code, _WB_CB_INDICATOR)
             except Exception as exc:
                 logger.debug("World Bank API request failed: %s", exc)
             return None
@@ -619,7 +622,11 @@ class WGCFeed:
                     allow_redirects=True,
                 )
                 if r.status_code == 200:
-                    return r.text
+                    response_text = r.text
+                    if isinstance(response_text, str):
+                        return response_text
+                    logger.debug("WGC requests fetch %s returned a non-text response", url)
+                    return None
                 logger.debug("WGC requests fetch %s returned HTTP %d", url, r.status_code)
                 return None
 
@@ -807,10 +814,13 @@ class WGCFeed:
         Series that could not be fetched are omitted — callers must handle
         missing keys gracefully.
         """
-        demand_task = asyncio.create_task(self._fetch_demand())
-        etf_task = asyncio.create_task(self._fetch_etf_flow())
-        wb_task = asyncio.create_task(_cb_proxy_world_bank())
+        demand_task: asyncio.Task[dict[str, pd.Series]] = asyncio.create_task(self._fetch_demand())
+        etf_task: asyncio.Task[dict[str, pd.Series]] = asyncio.create_task(self._fetch_etf_flow())
+        wb_task: asyncio.Task[dict[str, pd.Series]] = asyncio.create_task(_cb_proxy_world_bank())
 
+        demand_series: dict[str, pd.Series] | BaseException
+        etf_series: dict[str, pd.Series] | BaseException
+        wb_series: dict[str, pd.Series] | BaseException
         demand_series, etf_series, wb_series = await asyncio.gather(
             demand_task, etf_task, wb_task, return_exceptions=True
         )
@@ -900,6 +910,8 @@ class WGCFeed:
                 continue
             try:
                 for ts, val in s.items():
+                    if not isinstance(ts, (str, date)):
+                        raise TypeError(f"WGC series {name} has a non-date index value: {ts!r}")
                     macro_store.update(name, ts, float(val))
                 injected += 1
                 logger.info(

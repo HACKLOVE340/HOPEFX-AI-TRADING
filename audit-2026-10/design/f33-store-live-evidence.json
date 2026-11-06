@@ -1,0 +1,48 @@
+{
+  "finding": "F-33 (storage half) \u2014 the revocation store must be the deployment's Redis, and a broken URL must not become a second store",
+  "captured_at": "2026-10-13T17:31:37+00:00",
+  "why": "The two-instance HTTP pair (audit-2026-10/design/f33-readiness-live.json) is the request-path evidence. This file adds the *instance's own* log line for each half, because a log tail collected from the runner can interleave sibling processes and would otherwise be ambiguous about which instance spoke.",
+  "instances": {
+    "url-live": {
+      "env": "REDIS_URL=redis://127.0.0.1:6379/0 (reachable stand-in); REDIS_HOST=127.0.0.1 REDIS_PORT=6399 (nothing listens)",
+      "readiness": {
+        "http": 200,
+        "ready": true,
+        "token_revocation": "healthy",
+        "redis": "healthy"
+      },
+      "own_log": "auth.service - Token blacklist: Redis connected at redis://127.0.0.1:6379/0 (REDIS_URL)",
+      "reading": "the blacklist opened the URL. Under the pre-repair code this instance read only the host and port, so it would have been unable to reach its store at all \u2014 its /auth/me would have been 503."
+    },
+    "url-dead": {
+      "env": "REDIS_URL=redis://127.0.0.1:6399/0 (nothing listens); REDIS_HOST=127.0.0.1 REDIS_PORT=6379 (reachable stand-in)",
+      "readiness": {
+        "http": 503,
+        "ready": false,
+        "failed_critical": [
+          "token_revocation"
+        ],
+        "token_revocation": "down (critical)",
+        "redis": "down"
+      },
+      "own_log": [
+        "auth.service - Token blacklist: Redis connect failed at redis://127.0.0.1:6399/0: Error 111 connecting to 127.0.0.1:6399. Connection refused.",
+        "auth.service - Token blacklist: Redis unavailable \u2014 using in-memory fallback (not suitable for multi-process). Will retry in 30s."
+      ],
+      "reading": "it tried the configured address, failed, and refused. It did NOT open 127.0.0.1:6379, which was reachable and listening on the same machine: a fallback there would have made this instance *work* while its revocations lived in a different store from every other component's."
+    }
+  },
+  "how_logs_were_attributed": "each instance was started with its stdout piped through `grep | tee` to its own file (`/tmp/url-live-only.log`, `/tmp/url-dead-only.log`); the lines above are quoted from those files, not from a shared runner tail",
+  "limits": [
+    "emulated Redis stand-in (audit-2026-10/redis_protocol_standin.py) \u2014 labelled, nothing in the app imports it",
+    "single process each, SQLite; STARTUP_GATE=false, RATE_LIMIT_DEFAULT_ENABLED=false on both",
+    "the stand-in answers the Redis protocol but has no INFO command"
+  ],
+  "unit_controls": {
+    "suite": "tests/unit/test_the_revocation_store_uses_the_deployments_redis.py",
+    "result": "8 passed",
+    "injector": "audit-2026-10/inject_f33_defects.py -> 12 injected, 12 caught, 0 survived (bad 0)",
+    "injector_evidence": "audit-2026-10/design/f33-injected-defects.json"
+  },
+  "not_claimed": "The remaining REDIS_URL readers are untouched by this change: the blacklist was the auth path, and the rest of the config sweep (53 call sites in 41 files) is still open on the register."
+}

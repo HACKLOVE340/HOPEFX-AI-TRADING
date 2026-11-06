@@ -36,10 +36,10 @@ class StrategyConfig:
     min_bars: int = 20
 
     # New fields (optional for existing strategies)
-    regime_preference: list[str] = None  # ["trending", "ranging"]
+    regime_preference: list[str] | None = None  # ["trending", "ranging"]
     correlation_group: str = "default"  # For diversification
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.regime_preference is None:
             self.regime_preference = ["any"]
 
@@ -55,7 +55,7 @@ class StrategySignal:
         target_price: Decimal | None = None,
         stop_loss: Decimal | None = None,
         take_profit: Decimal | None = None,
-        metadata: dict | None = None,
+        metadata: dict[str, Any] | None = None,
     ):
         self.action = action
         self.strength = max(0.0, min(1.0, strength))
@@ -79,23 +79,23 @@ class EnhancedStrategy(ABC):
     def __init__(self, config: StrategyConfig):
         self.config = config
         self.is_active = False
-        self.performance = {
+        self.performance: dict[str, Any] = {
             "trades": 0,
             "wins": 0,
             "losses": 0,
             "total_pnl": Decimal(0),
             "current_drawdown": Decimal(0),
         }
-        self.price_history: list[tuple] = []  # (timestamp, price)
+        self.price_history: list[tuple[datetime, Decimal]] = []  # (timestamp, price)
         self.max_history = 1000
 
         # MCC integration hooks
         self.mcc_callback: Any | None = None
 
-    def activate(self):
+    def activate(self) -> None:
         self.is_active = True
 
-    def deactivate(self):
+    def deactivate(self) -> None:
         self.is_active = False
 
     def on_price(
@@ -104,7 +104,7 @@ class EnhancedStrategy(ABC):
         price: Decimal,
         bid: Decimal | None = None,
         ask: Decimal | None = None,
-    ):
+    ) -> StrategySignal | None:
         """
         Called by MCC on every price update.
         Your existing on_tick() can call this.
@@ -138,7 +138,7 @@ class EnhancedStrategy(ABC):
         Return StrategySignal instead of raw dict.
         """
 
-    def on_trade_completed(self, pnl: Decimal):
+    def on_trade_completed(self, pnl: Decimal) -> None:
         """Called by MCC when trade closes"""
         self.performance["trades"] += 1
         self.performance["total_pnl"] += pnl
@@ -148,7 +148,7 @@ class EnhancedStrategy(ABC):
         else:
             self.performance["losses"] += 1
 
-    def get_metrics(self) -> dict:
+    def get_metrics(self) -> dict[str, Any]:
         """Performance metrics for MCC"""
         trades = self.performance["trades"]
         return {
@@ -187,7 +187,7 @@ class StrategyAdapter(EnhancedStrategy):
     holds the price history, gates on ``is_active`` and fires the callback.
     """
 
-    def __init__(self, legacy_strategy):
+    def __init__(self, legacy_strategy: object) -> None:
         # Prefer config.name (set explicitly) over the bare .name attribute so
         # tests and callers that set strategy.config = StrategyConfig(name=...)
         # get the right name even when .name is a Mock.
@@ -196,12 +196,12 @@ class StrategyAdapter(EnhancedStrategy):
         # Only use a plain-string name; discard MagicMock / non-string values.
         if not isinstance(name, str):
             name = "unknown"
+        raw_symbol = getattr(cfg, "symbol", None) or getattr(legacy_strategy, "symbol", "XAUUSD")
+        raw_timeframe = getattr(cfg, "timeframe", None) or getattr(legacy_strategy, "timeframe", "5m")
+        symbol = raw_symbol if isinstance(raw_symbol, str) else "XAUUSD"
+        timeframe = raw_timeframe if isinstance(raw_timeframe, str) else "5m"
         super().__init__(
-            StrategyConfig(
-                name=name,
-                symbol=getattr(cfg, "symbol", None) or getattr(legacy_strategy, "symbol", "XAUUSD"),
-                timeframe=getattr(cfg, "timeframe", None) or getattr(legacy_strategy, "timeframe", "5m"),
-            )
+            StrategyConfig(name=name, symbol=symbol, timeframe=timeframe)
         )
         self.legacy = legacy_strategy
 

@@ -202,7 +202,7 @@ def detect_price_spikes(
     # rather than only reporting that the file is bad.
     first_clean_index = None
     if spike_count:
-        last_spike_pos = int(np.argmax(spikes.values[::-1]))
+        last_spike_pos = int(np.argmax(spikes.to_numpy(dtype=np.bool_)[::-1]))
         pos = len(spikes) - last_spike_pos
         if pos < len(df):
             first_clean_index = str(df.index[pos])
@@ -580,12 +580,17 @@ class DataValidator:
         df: pd.DataFrame,
         stage: str = "unknown",
         symbol: str = "",
-        drop_bad_rows: bool = True,
+        drop_bad_rows: bool = False,
     ) -> pd.DataFrame:
         """
         Validate OHLCV data at a pipeline stage.
 
         Records the result and publishes alerts for failures.
+
+        ``drop_bad_rows`` defaults to False: bad bars REFUSE (raise) rather than
+        being silently removed, because a dropped bar is a gap a model would
+        train across. Callers that intentionally drop bad rows (for example the
+        backtest loaders) must pass ``drop_bad_rows=True`` explicitly.
         """
         result = ValidationResult(passed=False, stage=stage, symbol=symbol, rows_checked=len(df))
         try:
@@ -603,9 +608,11 @@ class DataValidator:
             result.passed = False
             result.errors.append(str(exc))
             self._total_failed += 1
-            self._record(result)
             raise
         finally:
+            # Single recording point: success and failure both land here
+            # exactly once. Recording in the except branch as well doubled
+            # every failure in the history and republished its alert.
             self._record(result)
 
     def validate_features(
@@ -633,9 +640,11 @@ class DataValidator:
             result.passed = False
             result.errors.append(str(exc))
             self._total_failed += 1
-            self._record(result)
             raise
         finally:
+            # Single recording point: success and failure both land here
+            # exactly once. Recording in the except branch as well doubled
+            # every failure in the history and republished its alert.
             self._record(result)
 
     def _record(self, result: ValidationResult) -> None:
@@ -653,9 +662,9 @@ class DataValidator:
     def _publish_alert(self, result: ValidationResult) -> None:
         """Push validation failure to Redis alerts:critical (non-fatal)."""
         try:
-            from cache.redis_client import get_redis_client
+            from cache.redis_client import get_sync_redis
 
-            rc = get_redis_client()
+            rc = get_sync_redis()
             if rc:
                 import json
 

@@ -16,13 +16,18 @@ GET  /superadmin/health-engine/history         — last N reports from Redis
 POST /superadmin/health-engine/register        — register a custom probe URL
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import time
 from datetime import timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+
+if TYPE_CHECKING:
+    from infrastructure.health_engine import HealthEngine
 
 from api.superadmin._shared import TokenPayload, _require_superadmin
 from api.error_details import safe_error
@@ -35,13 +40,13 @@ _HISTORY_KEY = "superadmin:health_engine:history"
 _HISTORY_MAX = 50
 
 
-def _get_engine():
+def _get_engine() -> HealthEngine:
     from infrastructure.health_engine import get_health_engine
 
     return get_health_engine()
 
 
-def _redis():
+def _redis() -> Any | None:
     try:
         from cache.redis_client import get_sync_redis_client
 

@@ -49,6 +49,15 @@ LIVE_PORT = 7496
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture
+def _ib_sdk_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI's situation: ib_insync is not installed. Pin the availability flag so a
+    locally installed SDK cannot change what these tests describe."""
+    import brokers.ibkr_broker as real
+
+    monkeypatch.setattr(real, "_IB_AVAILABLE", False)
+
+
 class _Order:
     """An ib_insync order: whatever was set on it, plus the ids TWS assigns."""
 
@@ -327,6 +336,7 @@ class TestResolvingConfigPlaceholders:
 
 
 class TestConnecting:
+    @pytest.mark.usefixtures("_ib_sdk_absent")
     def test_no_sdk_means_no_connection_and_no_exception(self, caplog) -> None:
         """CI's situation. An adapter that raised here would take down startup
         for an optional broker nobody configured."""
@@ -339,6 +349,7 @@ class TestConnecting:
         assert "ib_insync not installed" in caplog.text
         assert broker.connected is False
 
+    @pytest.mark.usefixtures("_ib_sdk_absent")
     def test_no_sdk_means_no_client_object_at_all(self) -> None:
         import brokers.ibkr_broker as real
 
@@ -905,6 +916,7 @@ class TestTheHealthSnapshot:
         assert snapshot["client_id"] == 3
         assert snapshot["host"] == "127.0.0.1"
 
+    @pytest.mark.usefixtures("_ib_sdk_absent")
     def test_it_admits_when_the_sdk_is_missing(self) -> None:
         """The difference between "not connected" and "cannot connect" is the
         first thing an operator needs."""

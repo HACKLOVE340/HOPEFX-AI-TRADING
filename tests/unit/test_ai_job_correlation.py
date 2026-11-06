@@ -81,15 +81,65 @@ def test_redis_store_keeps_correlation_private_and_skips_bad_records():
         def __init__(self):
             self.rows = {}
             self.ttls = {}
+            self.values = {}
+
+        def pipeline(self):
+            return FakePipeline(self)
 
         def hset(self, key, name, value):
             self.rows.setdefault(key, {})[name] = value
 
+        def hget(self, key, name):
+            return self.rows.get(key, {}).get(name)
+
         def hgetall(self, key):
             return self.rows.get(key, {})
 
+        def exists(self, key):
+            return key in self.values
+
+        def set(self, key, value, **_kwargs):
+            self.values[key] = value
+            return True
+
         def expire(self, key, seconds):
             self.ttls[key] = seconds
+
+    class FakePipeline:
+        """Small synchronous pipeline fake for the store's WATCH/MULTI path."""
+
+        def __init__(self, client):
+            self.client = client
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def watch(self, *_keys):
+            pass
+
+        def exists(self, key):
+            return self.client.exists(key)
+
+        def hget(self, key, name):
+            return self.client.hget(key, name)
+
+        def multi(self):
+            pass
+
+        def hset(self, key, name, value):
+            return self.client.hset(key, name, value)
+
+        def expire(self, key, seconds):
+            return self.client.expire(key, seconds)
+
+        def set(self, key, value, **kwargs):
+            return self.client.set(key, value, **kwargs)
+
+        def execute(self):
+            return []
 
     client = FakeRedis()
     store = RedisJobStore(client)

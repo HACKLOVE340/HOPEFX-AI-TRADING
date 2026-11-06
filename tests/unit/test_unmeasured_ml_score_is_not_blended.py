@@ -283,7 +283,7 @@ def test_a_model_that_raises_is_not_reported_as_measured(_eligible):
     """
     p = AdvancedModelPredictor(cache=_NoCache())
     p._model = _RaisingModel()
-    p._load = lambda: True  # type: ignore[method-assign]
+    p._load = lambda: True
     p.min_bars = 10
 
     prob = p.predict_proba(_market_frame(), symbol="TEST")

@@ -44,7 +44,10 @@ Mutating endpoints: require "admin" role
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from nuclear.nuclear_agent import NuclearStrategyAgent
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -80,7 +83,7 @@ class AgentStartRequest(BaseModel):
 # ── Lazy agent accessor ───────────────────────────────────────────────────────
 
 
-def _get_agent():
+def _get_agent() -> NuclearStrategyAgent:
     """Lazy-load the NuclearStrategyAgent singleton."""
     try:
         from nuclear.nuclear_agent import get_nuclear_agent

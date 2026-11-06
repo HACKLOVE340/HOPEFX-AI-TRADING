@@ -320,7 +320,7 @@ const s: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     letterSpacing: -0.5,
   },
-  nav: { display: 'flex', alignItems: 'center', gap: 12 },
+  nav: { display: 'flex', alignItems: 'center', gap: 'var(--space-12)' },
   navLink: {
     background: 'none',
     border: 'none',
@@ -334,7 +334,7 @@ const s: Record<string, React.CSSProperties> = {
   navBtn: {
     background: 'var(--link)',
     border: 'none',
-    color: '#fff',
+    color: 'var(--accent-ink)',
     fontSize: 'var(--fs-body)',
     fontWeight: 600,
     cursor: 'pointer',
@@ -345,11 +345,11 @@ const s: Record<string, React.CSSProperties> = {
   container: { maxWidth: 900, margin: '0 auto' },
   tabs: {
     display: 'flex',
-    gap: 4,
+    gap: 'var(--space-4)',
     background: 'var(--raised)',
     borderRadius: 10,
-    padding: 4,
-    marginBottom: 40,
+    padding: 'var(--space-4)',
+    marginBottom: 'var(--space-40)',
     width: 'fit-content',
   },
   tab: {
@@ -369,7 +369,7 @@ const s: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
   },
-  titleBlock: { marginBottom: 40 },
+  titleBlock: { marginBottom: 'var(--space-40)' },
   title: {
     fontSize: 'var(--fs-display-sm)',
     fontWeight: 800,
@@ -378,7 +378,7 @@ const s: Record<string, React.CSSProperties> = {
     letterSpacing: -0.5,
   },
   subtitle: { fontSize: 'var(--fs-value)', color: 'var(--text-muted)', margin: 0 },
-  sections: { display: 'flex', flexDirection: 'column', gap: 24 },
+  sections: { display: 'flex', flexDirection: 'column', gap: 'var(--space-24)' },
   section: {
     background: 'var(--raised)',
     border: '1px solid var(--border-strong)',
@@ -386,8 +386,8 @@ const s: Record<string, React.CSSProperties> = {
     padding: '28px 32px',
   },
   sectionHighlight: {
-    background: 'rgba(239,68,68,0.08)',
-    border: '1px solid rgba(239,68,68,0.3)',
+    background: 'rgb(var(--loss-rgb) / 0.08)',
+    border: '1px solid rgb(var(--loss-rgb) / 0.3)',
   },
   sectionTitle: {
     fontSize: 'var(--fs-title)',
@@ -395,7 +395,7 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-strong)',
     margin: '0 0 16px',
   },
-  sectionBody: { display: 'flex', flexDirection: 'column', gap: 12 },
+  sectionBody: { display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' },
   para: {
     fontSize: 'var(--fs-body)',
     lineHeight: 1.7,
@@ -404,17 +404,17 @@ const s: Record<string, React.CSSProperties> = {
     whiteSpace: 'pre-line',
   },
   footerNote: {
-    marginTop: 48,
-    paddingTop: 24,
+    marginTop: 'var(--space-48)',
+    paddingTop: 'var(--space-24)',
     borderTop: '1px solid var(--border)',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: 12,
+    gap: 'var(--space-12)',
   },
   footerText: { fontSize: 'var(--fs-body)', color: 'var(--text-faint)', margin: 0 },
   footerLink: { color: 'var(--link)', textDecoration: 'none' },
-  footerLinks: { display: 'flex', gap: 12, alignItems: 'center' },
+  footerLinks: { display: 'flex', gap: 'var(--space-12)', alignItems: 'center' },
   footerNavLink: {
     background: 'none',
     border: 'none',

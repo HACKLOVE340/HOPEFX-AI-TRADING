@@ -200,7 +200,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark style={{ background: 'rgba(59,130,246,0.35)', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
+      <mark style={{ background: 'color-mix(in srgb, var(--info) 17%, var(--surface))', color: 'var(--focus)', borderRadius: 2, padding: '0 1px' }}>
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}
@@ -300,13 +300,13 @@ export const CommandPalette: React.FC = () => {
             position: 'fixed', bottom: 24, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
             background: 'var(--surface)', border: '1px solid var(--border)',
             borderRadius: 8, padding: '6px 10px',
-            display: 'flex', alignItems: 'center', gap: 6,
+            display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
             cursor: 'pointer', fontSize: 'var(--fs-label)', color: 'var(--text-faint)',
             boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
             transition: 'border-color 0.15s, color 0.15s',
           }}
-          onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = '#334155'; (e.currentTarget as HTMLDivElement).style.color = '#94a3b8'; }}
-          onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = '#1e293b'; (e.currentTarget as HTMLDivElement).style.color = '#475569'; }}
+          onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
+          onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
         >
           <span style={{ fontSize: 'var(--fs-body)'}}>⌘</span>
           <kbd style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4, padding: '1px 5px', fontSize: 'var(--fs-micro)', fontFamily: 'monospace' }}>K</kbd>
@@ -345,7 +345,7 @@ export const CommandPalette: React.FC = () => {
         <style>{`@keyframes cmdSlideIn { from { transform: translateX(-50%) translateY(-12px) scale(0.97); opacity: 0 } to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1 } }`}</style>
 
         {/* Search input */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
           <SearchIcon size={16} strokeWidth={2} color="var(--text-muted)" style={{ flexShrink: 0 }} aria-hidden="true" />
           <input aria-label="Search pages, actions, settings"
             ref={inputRef}
@@ -389,7 +389,7 @@ export const CommandPalette: React.FC = () => {
                         onClick={() => { item.action(); closePalette(); }}
                         onMouseEnter={() => setSelected(idx)}
                         style={{
-                          display: 'flex', alignItems: 'center', gap: 12,
+                          display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
                           padding: '9px 16px', cursor: 'pointer',
                           background: isSelected ? 'var(--raised)' : 'transparent',
                           // On the row, not the label: the Lucide icon inherits
@@ -404,7 +404,7 @@ export const CommandPalette: React.FC = () => {
                             <HighlightMatch text={item.label} query={query} />
                           </div>
                           {item.desc && (
-                            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {item.desc}
                             </div>
                           )}
@@ -425,7 +425,7 @@ export const CommandPalette: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div style={{ borderTop: '1px solid var(--border)', padding: '8px 16px', display: 'flex', gap: 16, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
+        <div style={{ borderTop: '1px solid var(--border)', padding: '8px 16px', display: 'flex', gap: 'var(--space-16)', fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
           <span><kbd style={{ background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 3, padding: '1px 4px', fontFamily: 'monospace' }}>↑↓</kbd> navigate</span>
           <span><kbd style={{ background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 3, padding: '1px 4px', fontFamily: 'monospace' }}>↵</kbd> open</span>
           <span><kbd style={{ background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 3, padding: '1px 4px', fontFamily: 'monospace' }}>Esc</kbd> close</span>

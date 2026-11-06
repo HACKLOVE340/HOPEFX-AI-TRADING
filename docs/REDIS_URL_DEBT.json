@@ -1,0 +1,5 @@
+{
+ "note": "Sites reading REDIS_URL with a hardcoded loopback default, per file. May only decrease: see scripts/redis_url_ratchet.py and FINDINGS F-33. Empty means the debt reached zero on 2026-10-14; the file is kept so that a new site blocks on arrival (zero-tolerance), not so that it can be adopted back in.",
+ "count": 0,
+ "files": {}
+}

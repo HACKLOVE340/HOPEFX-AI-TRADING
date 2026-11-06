@@ -84,6 +84,9 @@ def resolve_refund_policy(store: Any | None = None) -> RefundPolicy:
         except Exception:
             logger.exception("Refund policy: config store unavailable — falling back to %s", DEFAULT_REFUND_POLICY)
             return DEFAULT_REFUND_POLICY
+        if store is None:
+            logger.error("Refund policy: config store is unset — falling back to %s", DEFAULT_REFUND_POLICY)
+            return DEFAULT_REFUND_POLICY
 
     try:
         raw = store.get(REFUND_POLICY_KEY, None)

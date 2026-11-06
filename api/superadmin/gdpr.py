@@ -161,7 +161,7 @@ async def export_user_data(
 
         db = SessionLocal()
         try:
-            u = db.query(User).filter(User.user_id == user_id).first()
+            u = db.query(User).filter(User.id == user_id).first()
             if u:
                 export_data["profile"] = {
                     "username": u.username,
@@ -209,16 +209,16 @@ async def erase_user_data(
     erased: list[str] = []
     try:
         from database.connection import SessionLocal
-        from database.user_models import User
+        from database.user_models import User, UserStatus
 
         db = SessionLocal()
         try:
-            u = db.query(User).filter(User.user_id == user_id).first()
+            u = db.query(User).filter(User.id == user_id).first()
             if u:
                 # Anonymise PII — do not hard-delete to preserve audit integrity
-                u.email = f"erased_{user_id[:8]}@deleted.invalid"  # type: ignore[assignment]
-                u.username = f"deleted_{user_id[:8]}"  # type: ignore[assignment]
-                u.is_active = False  # type: ignore[assignment]
+                u.email = f"erased_{user_id[:8]}@deleted.invalid"
+                u.username = f"deleted_{user_id[:8]}"
+                u.status = UserStatus.DELETED.value
                 db.commit()
                 erased.append("profile_pii")
         finally:

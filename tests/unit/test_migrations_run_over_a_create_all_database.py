@@ -85,7 +85,7 @@ def test_upgrade_head_reaches_head_over_a_create_all_database(tmp_path):
     url = _create_all_database(db)
 
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         # alembic/env.py OVERRIDES sqlalchemy.url with DATABASE_URL, so setting
         # only the ini option lets any other test that exports it redirect this
@@ -113,7 +113,7 @@ def test_upgrade_head_is_idempotent_over_a_create_all_database(tmp_path):
     url = _create_all_database(db)
 
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
         command.upgrade(cfg, "head")
@@ -131,7 +131,7 @@ def test_upgrade_head_still_works_on_an_empty_database(tmp_path):
     url = f"sqlite:///{db}"
 
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
         command.upgrade(cfg, "head")

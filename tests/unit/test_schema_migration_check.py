@@ -74,7 +74,7 @@ def test_every_orm_table_has_a_migration():
 def test_the_scan_finds_both_model_modules():
     """`database/user_models.py` holds three tables the first probe never saw."""
     sys.path.insert(0, str(REPO / "scripts"))
-    import schema_migration_check as smc
+    import scripts.schema_migration_check as smc
 
     declared = smc.declared_tables()
     assert len(declared) >= 45, f"only {len(declared)} tables found — the scan is wrong"
@@ -86,7 +86,7 @@ def test_the_scan_finds_both_model_modules():
 def test_the_idempotency_wrapper_is_followed():
     """35 of 43 tables are created through `_tbl`, not `create_table` directly."""
     sys.path.insert(0, str(REPO / "scripts"))
-    import schema_migration_check as smc
+    import scripts.schema_migration_check as smc
 
     created = smc.migrated_tables()
     assert len(created) >= 40, f"only {len(created)} creations found — the wrapper is not being followed"

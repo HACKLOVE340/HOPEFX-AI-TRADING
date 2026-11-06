@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 MAX_FAILURES: Final = 500
 
-_FAILURES: deque[Failure] = deque(maxlen=MAX_FAILURES)  # type: ignore[name-defined]
+_FAILURES: deque[Failure] = deque(maxlen=MAX_FAILURES)
 
 #: The five questions, and the reason each is required. Kept as data so the
 #: refusal can quote the reason rather than name a field, which is the

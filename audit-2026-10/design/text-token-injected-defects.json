@@ -1,0 +1,136 @@
+{
+  "harness": "audit-2026-10/inject_text_token_defects.py",
+  "suite": [
+    "audit-2026-10/contrast-audit.py",
+    "frontend/src/test/design_tokens.test.ts"
+  ],
+  "rule": "F-101: every token that carries words clears 4.5:1 on every ground it can land on, in all three palettes \u2014 and the gate that says so goes red, naming the token, when one of them does not.",
+  "target": [
+    "frontend/src/index.css"
+  ],
+  "at": "2026-10-14T06:14:01.172291+00:00",
+  "pairs_measured": 240,
+  "tokens_measured": 16,
+  "injected": 7,
+  "caught": 6,
+  "expected_green": 1,
+  "survived": [],
+  "bad": 0,
+  "instruments_agreed_on_every_injection": true,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "light --ok goes back under the floor",
+      "token_under_test": "--ok",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "design_tokens_gate": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "agreed": true
+    },
+    {
+      "label": "light --bull goes back under the floor",
+      "token_under_test": "--bull",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "design_tokens_gate": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "agreed": true
+    },
+    {
+      "label": "light --degraded goes back under the floor",
+      "token_under_test": "--degraded",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "design_tokens_gate": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "agreed": true
+    },
+    {
+      "label": "dark --bear goes back under the floor",
+      "token_under_test": "--bear",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "design_tokens_gate": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "agreed": true
+    },
+    {
+      "label": "the AI surface's --failed goes back under the floor",
+      "token_under_test": "--failed",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "design_tokens_gate": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "agreed": true
+    },
+    {
+      "label": "the light theme stops declaring --ok, so it inherits the dark palette's green",
+      "token_under_test": "--ok",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "design_tokens_gate": {
+        "exit": 1,
+        "named_the_token": true
+      },
+      "agreed": true
+    },
+    {
+      "label": "a legitimate palette move that still clears the floor (must NOT be reported)",
+      "token_under_test": "--ok",
+      "expected": "GREEN",
+      "result": "GREEN",
+      "verdict": "ok",
+      "contrast_audit": {
+        "exit": 0,
+        "named_the_token": false
+      },
+      "design_tokens_gate": {
+        "exit": 0,
+        "named_the_token": false
+      },
+      "agreed": true
+    }
+  ],
+  "note": "Five injections put a token back to the value that failed before F-101 (light --ok 3.58:1, light --bull 3.43:1, light --degraded 4.24:1, dark --bear 4.40:1, AI --failed 4.42:1). One removes the light theme's --ok declaration so it is inherited from the base palette \u2014 the cascade path a per-block resolver reports as clean. One is a legitimate move that still clears the floor and must stay green. Both instruments are run for each injection and both must name the token, so a divergence between them is a failure of this control rather than a footnote."
+}

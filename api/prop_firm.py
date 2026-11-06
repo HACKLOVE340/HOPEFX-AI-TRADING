@@ -83,7 +83,7 @@ class PropFirmStatus(BaseModel):
     response_model=PropFirmStatus,
     summary="Prop firm challenge status",
 )
-async def prop_firm_status(user: TokenPayload = Depends(require_plan("professional"))):
+async def prop_firm_status(user: TokenPayload = Depends(require_plan("professional"))) -> PropFirmStatus:
     """
     Return the current prop firm challenge metrics.
 

@@ -25,7 +25,10 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from enum import Enum
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +52,9 @@ SIGNAL_DISCLAIMER: str = (
     "afford to lose. Model out-of-sample accuracy is approximately 56.5% — signals "
     "may be incorrect. Always apply independent judgement before acting on any signal."
 )
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _with_disclaimer(response: dict) -> dict:
@@ -136,11 +142,20 @@ class TradingSignal:
 
 @dataclass
 class SignalAlert:
-    """Alert configuration for signals."""
+    """Alert configuration for signals.
+
+    ``user_id`` is the account that created the alert. It is ``None`` only for
+    alerts the platform itself created (legacy or engine-owned); ``None`` is
+    **not** an owner, so a caller-scoped read never returns those — the same
+    rule ``api/alerts.py::_get_owned_alert`` applies to its own family. Before
+    F-48 this record had no owner at all, and one account could list and delete
+    another account's alerts.
+    """
 
     id: str
     symbol: str
     direction: SignalDirection | None = None
+    user_id: str | None = None
     min_confidence: float = 0.5
     min_strength: SignalStrength = SignalStrength.MODERATE
     notify_channels: list[str] = field(default_factory=lambda: ["web"])
@@ -404,7 +419,8 @@ class RealTimeSignalService:
             try:
                 loop = _asyncio.get_running_loop()
                 _t = loop.create_task(_persist_signal())
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
             except RuntimeError:  # nosec B110
                 pass  # No running loop — skip async persist in sync context
         except Exception as _pe:
@@ -581,8 +597,14 @@ class RealTimeSignalService:
         min_confidence: float = 0.5,
         min_strength: SignalStrength = SignalStrength.MODERATE,
         notify_channels: list[str] | None = None,
+        user_id: str | None = None,
     ) -> SignalAlert:
-        """Create a signal alert."""
+        """Create a signal alert owned by ``user_id``.
+
+        ``user_id=None`` creates an engine-owned alert: it triggers like any
+        other, and it is visible to unscoped internal reads, but it is not
+        returned to a caller-scoped read (see the dataclass).
+        """
         alert = SignalAlert(
             id=str(uuid.uuid4()),
             symbol=symbol,
@@ -590,6 +612,7 @@ class RealTimeSignalService:
             min_confidence=min_confidence,
             min_strength=min_strength,
             notify_channels=notify_channels or ["web"],
+            user_id=user_id,
         )
 
         with self._lock:
@@ -632,17 +655,34 @@ class RealTimeSignalService:
 
             logger.info("Alert triggered: %s by signal %s", alert.id, signal.id)
 
+    def get_alert(self, alert_id: str) -> SignalAlert | None:
+        """Return one alert by id, or ``None`` — without answering "whose"."""
+        with self._lock:
+            return self.alerts.get(alert_id)
+
     def delete_alert(self, alert_id: str):
-        """Delete an alert."""
+        """Delete an alert.
+
+        Unscoped on purpose: every caller that answers a request must resolve
+        ownership first (``get_alert`` + ``user_id``) and refuse with 404, the
+        way ``api/alerts.py`` does. This is the engine's own primitive.
+        """
         with self._lock:
             if alert_id in self.alerts:
                 del self.alerts[alert_id]
 
-    def get_alerts(self, symbol: str | None = None) -> list[SignalAlert]:
-        """Get all alerts, optionally filtered by symbol."""
+    def get_alerts(self, symbol: str | None = None, user_id: str | None = None) -> list[SignalAlert]:
+        """Get alerts, optionally filtered by symbol and owner.
+
+        With ``user_id`` set, only that account's alerts come back. Alerts with
+        no owner are excluded rather than shared: a caller-scoped read must not
+        be the place where "unowned" turns into "everyone's" (F-48).
+        """
         alerts = list(self.alerts.values())
         if symbol:
             alerts = [a for a in alerts if a.symbol == symbol]
+        if user_id is not None:
+            alerts = [a for a in alerts if a.user_id == user_id]
         return alerts
 
     # ============================================================
@@ -1071,6 +1111,7 @@ def _register_signal_write_routes(router: Any) -> None:
                 direction=req.direction,
                 min_confidence=req.min_confidence,
                 notify_channels=notify_channels,
+                user_id=user.sub,
             )
             return {"alert_id": alert.id, "status": "created"}
         except Exception as e:
@@ -1082,7 +1123,8 @@ def _register_signal_write_routes(router: Any) -> None:
         symbol: str | None = None,
         user: _TokenPayload = _Depends(_get_current_user),
     ):
-        alerts = _get_signal_service().get_alerts(symbol=symbol)
+        # Scoped to the caller: before F-48 this listed every account's alerts.
+        alerts = _get_signal_service().get_alerts(symbol=symbol, user_id=user.sub)
         return _with_disclaimer(
             {
                 "alerts": [
@@ -1105,7 +1147,14 @@ def _register_signal_write_routes(router: Any) -> None:
         alert_id: str,
         user: _TokenPayload = _Depends(_get_current_user),
     ):
-        _get_signal_service().delete_alert(alert_id)
+        svc = _get_signal_service()
+        alert = svc.get_alert(alert_id)
+        # 404, not 403: another account's alert id must not be confirmed to
+        # exist (api/alerts.py::_get_owned_alert answers the same way). An
+        # alert with no owner is not a public object either.
+        if alert is None or alert.user_id != user.sub:
+            raise _HTTPException(status_code=404, detail="Alert not found")
+        svc.delete_alert(alert_id)
         return {"status": "deleted", "alert_id": alert_id}
 
 
@@ -1292,7 +1341,7 @@ def _register_signal_alias_routes(router) -> None:
         return {"items": [], "count": 0}
 
 
-def create_signals_router():
+def create_signals_router() -> "APIRouter | None":
     """Build and return a FastAPI APIRouter with all signal endpoints."""
     try:
         from fastapi import APIRouter

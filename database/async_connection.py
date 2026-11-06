@@ -74,7 +74,7 @@ try:
         async_sessionmaker,
         create_async_engine,
     )
-    from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
+    from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool, Pool, QueuePool
 
     _SA_AVAILABLE = True
 except ImportError:
@@ -256,10 +256,11 @@ class AsyncConnectionPool:
         self._session_factory: async_sessionmaker | None = None
         self.metrics = AsyncPoolMetrics()
         self._connected: bool = False
+        self._owner_loop: asyncio.AbstractEventLoop | None = None
 
     async def connect(self) -> None:
         """Create the async engine and session factory."""
-        pool_class = NullPool if self.config.use_null_pool else AsyncAdaptedQueuePool
+        pool_class: type[Pool] = NullPool if self.config.use_null_pool else AsyncAdaptedQueuePool
 
         _is_sqlite = self.config.database_url.startswith("sqlite")
         # SQLite does not support connection pool parameters; use StaticPool or
@@ -302,6 +303,7 @@ class AsyncConnectionPool:
             autoflush=False,
             autocommit=False,
         )
+        self._owner_loop = asyncio.get_running_loop()
         self._connected = True
         logger.info(
             "AsyncConnectionPool connected: url=%s pool_size=%d max_overflow=%d",
@@ -315,7 +317,13 @@ class AsyncConnectionPool:
         if self._engine:
             await self._engine.dispose()
             self._connected = False
+            self._owner_loop = None
             logger.info("AsyncConnectionPool closed")
+
+    @property
+    def owner_loop(self) -> asyncio.AbstractEventLoop | None:
+        """The loop that created this engine; a worker must not rebind it."""
+        return self._owner_loop
 
     async def __aenter__(self) -> AsyncConnectionPool:
         await self.connect()
@@ -403,10 +411,10 @@ class AsyncConnectionPool:
             return
         try:
             pool = self._engine.sync_engine.pool
-            self.metrics.pool_size = pool.size()
-            self.metrics.checked_out = pool.checkedout()
-            self.metrics.overflow = pool.overflow()
-            self.metrics.invalid = pool.invalidated()
+            if isinstance(pool, QueuePool):
+                self.metrics.pool_size = pool.size()
+                self.metrics.checked_out = pool.checkedout()
+                self.metrics.overflow = pool.overflow()
         except Exception:  # nosec B110  # noqa: S110
             pass  # Pool stats are best-effort
 
@@ -423,6 +431,10 @@ class AsyncConnectionPool:
         @event.listens_for(sync_engine, "close")
         def on_close(dbapi_conn, connection_record):
             self.metrics.disconnect_count += 1
+
+        @event.listens_for(sync_engine, "invalidate")
+        def on_invalidate(dbapi_conn, connection_record, exception):
+            self.metrics.invalid += 1
 
         # There is no "overflow" or "timeout" pool event, on QueuePool or on any
         # other pool. SQLAlchemy 2.x PoolEvents are exactly: connect,

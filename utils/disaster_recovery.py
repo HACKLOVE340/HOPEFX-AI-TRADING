@@ -9,8 +9,11 @@ HOPEFX Disaster Recovery System
 Automated backup, failover, and state restoration
 """
 
+from __future__ import annotations
+
 import asyncio
 import gzip
+import importlib
 import hashlib
 import json
 from dataclasses import asdict, dataclass
@@ -18,16 +21,17 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import logging
 
+_aiofiles: Any = None
 try:
-    import aiofiles as _aiofiles
+    import aiofiles as _aiofiles_module
 
+    _aiofiles = _aiofiles_module
     _AIOFILES_OK = True
 except ImportError:
-    _aiofiles = None  # type: ignore[assignment]
     _AIOFILES_OK = False
 
 logger = logging.getLogger(__name__)
@@ -43,10 +47,10 @@ class SystemState:
 
     timestamp: str
     event_store_position: int
-    strategy_states: dict[str, dict]
-    open_positions: list[dict]
-    risk_metrics: dict
-    performance_cache: dict
+    strategy_states: dict[str, dict[str, Any]]
+    open_positions: list[dict[str, Any]]
+    risk_metrics: dict[str, Any]
+    performance_cache: dict[str, Any]
     checksum: str
 
 
@@ -55,7 +59,7 @@ class ContinuousBackup:
     Continuous incremental backup with point-in-time recovery.
     """
 
-    def __init__(self, backup_path: str = "backups/", snapshot_interval_minutes: int = 5):
+    def __init__(self, backup_path: str = "backups/", snapshot_interval_minutes: int = 5) -> None:
         self.backup_path = Path(backup_path)
         self.snapshot_interval = snapshot_interval_minutes
         self.backup_path.mkdir(parents=True, exist_ok=True)
@@ -64,9 +68,9 @@ class ContinuousBackup:
         self.destinations: list[Path] = [self.backup_path]
         self.cloud_enabled = False
 
-    async def enable_s3_backup(self, bucket: str, region: str):
+    async def enable_s3_backup(self, bucket: str, region: str) -> None:
         """Enable AWS S3 backup"""
-        import aiobotocore
+        aiobotocore = importlib.import_module("aiobotocore")
 
         self.s3_bucket = bucket
         self.s3_region = region
@@ -79,7 +83,7 @@ class ContinuousBackup:
 
         logger.info("☁️ S3 backup enabled: %s", bucket)
 
-    async def create_snapshot(self, event_store, orchestra, risk_engine) -> SystemState:
+    async def create_snapshot(self, event_store: Any, orchestra: Any, risk_engine: Any) -> SystemState:
         """Create consistent point-in-time snapshot"""
         # Pause event processing briefly
         # (In production, use copy-on-write)
@@ -126,9 +130,9 @@ class ContinuousBackup:
         logger.info("💾 Snapshot created: %s", filename)
         return state
 
-    async def _upload_to_cloud(self, local_path: Path, filename: str):
+    async def _upload_to_cloud(self, local_path: Path, filename: str) -> None:
         """Upload to S3 with encryption"""
-        import aiobotocore
+        aiobotocore = importlib.import_module("aiobotocore")
 
         session = aiobotocore.get_session()
         async with session.create_client("s3", region_name=self.s3_region) as client:
@@ -140,7 +144,7 @@ class ContinuousBackup:
                     ServerSideEncryption="AES256",
                 )
 
-    async def _cleanup_old_snapshots(self):
+    async def _cleanup_old_snapshots(self) -> None:
         """Keep only last 100 local snapshots"""
         snapshots = sorted(self.backup_path.glob("snapshot_*.json.gz"))
         if len(snapshots) > 100:
@@ -180,7 +184,7 @@ class FailoverManager:
     # Default port used when a peer string contains no port component.
     HEARTBEAT_PORT: int = 8765
 
-    def __init__(self, node_id: str, peers: list[str]):
+    def __init__(self, node_id: str, peers: list[str]) -> None:
         self.node_id = node_id
         self.peers = peers  # Other HOPEFX nodes
         self.is_primary = False
@@ -188,9 +192,9 @@ class FailoverManager:
         self.last_peer_heartbeat: dict[str, datetime] = {}
         self.failover_timeout = 15  # seconds
         # Shared aiohttp session — created lazily on first use
-        self._session: aiohttp.ClientSession | None = None  # type: ignore[name-defined]
+        self._session: aiohttp.ClientSession | None = None
 
-    async def start_election(self):
+    async def start_election(self) -> None:
         """
         Raft/Paxos-style leader election.
         """
@@ -208,7 +212,7 @@ class FailoverManager:
         else:
             logger.info("⏸️ Running as SECONDARY node")
 
-    async def heartbeat_loop(self):
+    async def heartbeat_loop(self) -> None:
         """Send heartbeats to peers and monitor their health"""
         while True:
             # Send heartbeat to all peers
@@ -263,7 +267,7 @@ class FailoverManager:
             # Network errors are expected when a peer is down — log and continue
             logger.error("⚠️ Heartbeat to %s failed: %s", peer, exc)
 
-    async def _trigger_failover(self):
+    async def _trigger_failover(self) -> None:
         """Promote self to primary"""
         logger.error("🚨 FAILOVER: Promoting to primary")
         self.is_primary = True
@@ -271,7 +275,7 @@ class FailoverManager:
         # Load latest state from backup
         # Resume trading
 
-    async def graceful_handover(self, new_primary: str):
+    async def graceful_handover(self, new_primary: str) -> None:
         """Gracefully hand over primary role"""
         if self.is_primary:
             logger.info("🤝 Handing over primary to %s", new_primary)

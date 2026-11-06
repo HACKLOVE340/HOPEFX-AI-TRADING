@@ -51,6 +51,7 @@ def _auth(monkeypatch, role: str, active_sub: bool):
 
     class _Payload:
         sub = "user-123"
+        role: str
 
     _Payload.role = role
 

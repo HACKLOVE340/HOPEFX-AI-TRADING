@@ -48,6 +48,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 from contextlib import contextmanager, suppress
@@ -114,8 +115,9 @@ async def init_telemetry() -> bool:
         from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
         from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
         from opentelemetry.sdk.trace.sampling import (
-            TraceIdRatioBased,
             ParentBasedTraceIdRatio,
+            Sampler,
+            TraceIdRatioBased,
         )
 
         # Build resource with service metadata
@@ -129,6 +131,7 @@ async def init_telemetry() -> bool:
         )
 
         # Configure sampler
+        sampler: Sampler
         if _SAMPLER == "parentbased_traceidratio":
             sampler = ParentBasedTraceIdRatio(_SAMPLER_ARG)
         elif _SAMPLER == "traceidratio":
@@ -201,13 +204,13 @@ def _instrument_libraries() -> None:
 
     # HTTPX (for broker API calls)
     with suppress(Exception):
-        from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+        HTTPXClientInstrumentor = importlib.import_module("opentelemetry.instrumentation.httpx").HTTPXClientInstrumentor
 
         HTTPXClientInstrumentor.instrument()
 
     # Requests
     with suppress(Exception):
-        from opentelemetry.instrumentation.requests import RequestsInstrumentor
+        RequestsInstrumentor = importlib.import_module("opentelemetry.instrumentation.requests").RequestsInstrumentor
 
         RequestsInstrumentor().instrument()
 

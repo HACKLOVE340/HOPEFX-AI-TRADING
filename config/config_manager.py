@@ -44,7 +44,7 @@ if sys.platform == "win32":
 
     fcntl = _FileLock()
 else:
-    import fcntl  # type: ignore[no-redef]
+    import fcntl
 
 try:
     from cryptography.fernet import Fernet
@@ -93,6 +93,7 @@ class EncryptionManager:
             logger.warning("CONFIG_SALT not set; deriving salt from master key")
             self._salt = hashlib.sha256(key.encode()).digest()[:16]
 
+        self._fernet: Fernet | None = None
         if CRYPTO_AVAILABLE:
             kdf = PBKDF2HMAC(
                 algorithm=hashes.SHA256(),
@@ -102,8 +103,6 @@ class EncryptionManager:
             )
             derived = base64.urlsafe_b64encode(kdf.derive(key.encode()))
             self._fernet = Fernet(derived)
-        else:
-            self._fernet = None
 
     def encrypt(self, data: str) -> str:
         if self._fernet:

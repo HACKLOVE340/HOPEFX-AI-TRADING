@@ -27,12 +27,13 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+import importlib
 import importlib.util as _importlib_util
 
 JSON_LOGGER_AVAILABLE = _importlib_util.find_spec("pythonjsonlogger") is not None
 
 try:
-    import graypy  # For Graylog integration
+    graypy = importlib.import_module("graypy")  # For Graylog integration
 
     GRAYLOG_AVAILABLE = True
 except ImportError:
@@ -56,7 +57,7 @@ class LogContext:
     user_id: str | None = None
     session_id: str | None = None
     trace_id: str | None = None
-    extra: dict[str, Any] = None
+    extra: dict[str, Any] | None = None
 
     def to_dict(self) -> dict:
         return {

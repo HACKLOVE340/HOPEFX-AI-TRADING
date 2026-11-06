@@ -34,11 +34,13 @@ All decisions are logged with structured fields and written to the lineage store
 from __future__ import annotations
 
 import contextlib
+import importlib
 import logging
 import os
 import threading
 import time
 from collections import deque
+from typing import Protocol, cast
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -48,6 +50,31 @@ import numpy as np
 from data_layer.types import FeedSource, GoldTick, QualityReport, TickQuality
 
 logger = logging.getLogger(__name__)
+
+
+class _CounterChild(Protocol):
+    def inc(self, amount: float = 1.0) -> None: ...
+
+
+class _CounterMetric(Protocol):
+    def labels(self, **labels: str) -> _CounterChild: ...
+
+
+class _HistogramChild(Protocol):
+    def observe(self, amount: float) -> None: ...
+
+
+class _HistogramMetric(Protocol):
+    def labels(self, **labels: str) -> _HistogramChild: ...
+
+
+class _GaugeChild(Protocol):
+    def set(self, value: float) -> None: ...
+
+
+class _GaugeMetric(Protocol):
+    def labels(self, **labels: str) -> _GaugeChild: ...
+    def set(self, value: float) -> None: ...
 
 MAX_JUMP_PCT = float(os.getenv("DQE_MAX_JUMP_PCT", "0.005"))  # 0.5%
 STALE_THRESHOLD_S = float(os.getenv("DQE_STALE_THRESHOLD_S", "30.0"))
@@ -151,15 +178,15 @@ class _SourceState:
         self.stale_count = 0
         self.jump_count = 0
         self.anomaly_count = 0
-        self.latencies_ms: deque = deque(maxlen=WINDOW_SIZE)
-        self.mids: deque = deque(maxlen=WINDOW_SIZE)
-        self.spreads: deque = deque(maxlen=WINDOW_SIZE)
+        self.latencies_ms: deque[float] = deque(maxlen=WINDOW_SIZE)
+        self.mids: deque[float] = deque(maxlen=WINDOW_SIZE)
+        self.spreads: deque[float] = deque(maxlen=WINDOW_SIZE)
         # Kalman filter for price smoothing
         self.kalman = _KalmanFilter1D()
         self.kalman_smoothed: float = 0.0
         self.kalman_innovation: float = 0.0
         # ML anomaly feature buffer: (price_return, spread, latency_ms)
-        self.ml_features: deque = deque(maxlen=WINDOW_SIZE)
+        self.ml_features: deque[tuple[float, float, float]] = deque(maxlen=WINDOW_SIZE)
         self._lock = threading.Lock()
 
     def record_latency(self, ms: float) -> None:
@@ -210,41 +237,54 @@ class DataQualityEngine:
         self._sources: dict[FeedSource, _SourceState] = {src: _SourceState(src) for src in FeedSource}
         self._global_seq = 0
         self._seq_lock = threading.Lock()
-        self._report_window: deque = deque(maxlen=1000)
+        self._report_window: deque[tuple[str, FeedSource, float]] = deque(maxlen=1000)
 
         # Prometheus metrics
-        self._prom_accepted = None
-        self._prom_rejected = None
-        self._prom_latency = None
-        self._prom_confidence = None
-        self._prom_consensus = None
-        self._prom_arbitrage = None
+        self._prom_accepted: _CounterMetric | None = None
+        self._prom_rejected: _CounterMetric | None = None
+        self._prom_latency: _HistogramMetric | None = None
+        self._prom_confidence: _GaugeMetric | None = None
+        self._prom_consensus: _GaugeMetric | None = None
+        self._prom_arbitrage: _CounterMetric | None = None
         self._init_prometheus()
 
     def _init_prometheus(self) -> None:
         try:
             from prometheus_client import REGISTRY, Counter, Gauge, Histogram
 
-            def _counter(name: str, doc: str, labels=None):
+            def _counter(name: str, doc: str, labels: list[str] | None = None) -> _CounterMetric:
                 try:
                     return Counter(name, doc, labels or [])
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    existing = REGISTRY._names_to_collectors.get(name)
+                    if existing is None:
+                        raise
+                    return cast(_CounterMetric, existing)
 
-            def _histogram(name: str, doc: str, labels=None, buckets=None):
-                kwargs = {"labelnames": labels or []}
-                if buckets:
-                    kwargs["buckets"] = buckets
+            def _histogram(
+                name: str,
+                doc: str,
+                labels: list[str] | None = None,
+                buckets: list[float] | None = None,
+            ) -> _HistogramMetric:
                 try:
-                    return Histogram(name, doc, **kwargs)
+                    if buckets is None:
+                        return Histogram(name, doc, labels or [])
+                    return Histogram(name, doc, labels or [], buckets=buckets)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    existing = REGISTRY._names_to_collectors.get(name)
+                    if existing is None:
+                        raise
+                    return cast(_HistogramMetric, existing)
 
-            def _gauge(name: str, doc: str, labels=None):
+            def _gauge(name: str, doc: str, labels: list[str] | None = None) -> _GaugeMetric:
                 try:
                     return Gauge(name, doc, labels or [])
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    existing = REGISTRY._names_to_collectors.get(name)
+                    if existing is None:
+                        raise
+                    return cast(_GaugeMetric, existing)
 
             self._prom_accepted = _counter(
                 "hopefx_dqe_ticks_accepted_total",
@@ -573,7 +613,7 @@ class DataQualityEngine:
 
         return consensus, conf, norm_w2
 
-    def get_source_health(self) -> dict[str, dict]:
+    def get_source_health(self) -> dict[str, dict[str, bool | float | int]]:
         out = {}
         for src, state in self._sources.items():
             out[src.value] = {
@@ -719,7 +759,7 @@ class DataQualityEngine:
     def detect_arbitrage(
         self,
         ticks: dict[FeedSource, GoldTick],
-    ) -> list[dict]:
+    ) -> list[dict[str, float | str]]:
         """
         Detect cross-source arbitrage opportunities.
 
@@ -792,7 +832,7 @@ class DataQualityEngine:
         if state is None or len(state.ml_features) < IF_MIN_SAMPLES:
             return 0.0
         try:
-            from sklearn.ensemble import IsolationForest  # type: ignore[import]
+            IsolationForest = importlib.import_module("sklearn.ensemble").IsolationForest
 
             X = np.array(list(state.ml_features), dtype=np.float64)
             X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)

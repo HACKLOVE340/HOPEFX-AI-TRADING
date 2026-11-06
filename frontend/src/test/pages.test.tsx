@@ -588,7 +588,7 @@ describe('Trading page', () => {
 
   it('renders symbol selector with XAU/USD default', async () => {
     await renderTrading();
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Trading instrument' }) as HTMLSelectElement;
     expect(select.value).toBe('XAU/USD');
   });
 
@@ -697,7 +697,15 @@ describe('Trading page', () => {
     // `lastDataAt` too (F1-02): connected-with-nothing-received-yet is not
     // "live", it is "we have not heard anything", and rendering that as a
     // confident empty list is the same defect one step earlier.
-    useStore.setState({ wsStatus: 'connected', feedStale: false, lastDataAt: Date.now() });
+    useStore.setState({
+      wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(),
+      prices: {
+        'XAU/USD': {
+          symbol: 'XAU/USD', bid: 2300, ask: 2300.2, mid: 2300.1,
+          spread: 0.2, timestamp: Date.now(), change_pct: 0,
+        },
+      },
+    });
     await renderTrading();
     expect(screen.getByText(/no open positions/i)).toBeInTheDocument();
   });
@@ -755,7 +763,7 @@ describe('Trading page', () => {
 
   it('switching symbol updates selector value', async () => {
     await renderTrading();
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Trading instrument' }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'EUR/USD' } });
     expect(select.value).toBe('EUR/USD');
   });

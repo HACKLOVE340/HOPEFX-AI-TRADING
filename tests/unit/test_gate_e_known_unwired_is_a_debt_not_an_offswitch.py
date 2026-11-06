@@ -81,7 +81,7 @@ class TestTheListDescribesReality:
         """
         wanted = {rel.removesuffix(".py").replace("/", "."): rel for rel in gate.KNOWN_UNWIRED}
         wired = []
-        found = set()
+        found: set[str] = set()
         # `iter_tracked_files`, not `REPO.rglob()`: a filesystem walk also
         # descends into `.claude/worktrees/agent-*/`, an untracked copy of
         # this repository another agent's worktree may have checked out.

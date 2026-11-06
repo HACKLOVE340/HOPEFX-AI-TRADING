@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from api.auth import TokenPayload, require_role
 
@@ -13,7 +15,7 @@ def _admin(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
 
 
 @router.get("/catalog")
-async def catalog(_: TokenPayload = Depends(_admin)):
+async def catalog(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     try:
         return await RunnerClient().catalog()
     except RuntimeError as exc:
@@ -25,7 +27,7 @@ async def catalog(_: TokenPayload = Depends(_admin)):
 
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
-async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)):
+async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     if body.requested_by != user.sub:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="requested_by must match the signed-in operator"
@@ -41,7 +43,7 @@ async def submit(body: RunnerJobRequest, user: TokenPayload = Depends(_admin)):
 
 
 @router.get("/{job_id}")
-async def get_job(job_id: str, _: TokenPayload = Depends(_admin)):
+async def get_job(job_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     try:
         return await RunnerClient().get(job_id)
     except RuntimeError as exc:
@@ -53,7 +55,7 @@ async def get_job(job_id: str, _: TokenPayload = Depends(_admin)):
 
 
 @router.post("/{job_id}/cancel")
-async def cancel(job_id: str, _: TokenPayload = Depends(_admin)):
+async def cancel(job_id: str, _: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     try:
         return await RunnerClient().cancel(job_id)
     except RuntimeError as exc:

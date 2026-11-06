@@ -203,9 +203,9 @@ class CopyTradingEngine:
         self._broadcast_signal(signal)
         return True
 
-    def _broadcast_signal(self, signal: SignalMessage) -> dict[str, dict]:
+    def _broadcast_signal(self, signal: SignalMessage) -> dict[str, dict[str, object]]:
         """Broadcast signal to all followers"""
-        results = {}
+        results: dict[str, dict[str, object]] = {}
 
         followers_of_trader = [f for f in self.followers.values() if f.trader_id == signal.trader_id and f.enabled]
 

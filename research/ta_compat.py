@@ -22,15 +22,16 @@ ta.volatility.AverageTrueRange(high, low, close, window)
 
 from __future__ import annotations
 
+import importlib
 import sys
 import types
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 try:
-    import talib as _talib
-
+    _talib: Any = importlib.import_module("talib")
     _TALIB_OK = True
 except ImportError:
     _TALIB_OK = False
@@ -305,19 +306,19 @@ def _rsi_numpy(close: pd.Series, period: int) -> np.ndarray:
         com=period - 1, min_periods=period
     ).mean()  # healer: ignore — NaN for warmup bars is expected TA behaviour
     rs = avg_gain / (avg_loss + 1e-12)
-    return (100.0 - 100.0 / (1.0 + rs)).values
+    return np.asarray((100.0 - 100.0 / (1.0 + rs)).values, dtype=np.float64)
 
 
 def _stoch_numpy(high, low, close, k_period=14, d_period=3) -> np.ndarray:
     lo = low.rolling(k_period).min()
     hi = high.rolling(k_period).max()
     k = 100.0 * (close - lo) / (hi - lo + 1e-12)
-    return k.rolling(d_period).mean().values  # healer: ignore — NaN for warmup bars is expected TA behaviour
+    return np.asarray(k.rolling(d_period).mean().values, dtype=np.float64)  # healer: ignore — NaN for warmup bars is expected TA behaviour
 
 
 def _stoch_signal_numpy(high, low, close, k_period=14, d_period=3) -> np.ndarray:
     k = pd.Series(_stoch_numpy(high, low, close, k_period, d_period), index=close.index)
-    return k.rolling(d_period).mean().values  # healer: ignore — NaN for warmup bars is expected TA behaviour
+    return np.asarray(k.rolling(d_period).mean().values, dtype=np.float64)  # healer: ignore — NaN for warmup bars is expected TA behaviour
 
 
 def _macd_numpy(close, fast=12, slow=26, signal=9):
@@ -400,19 +401,19 @@ def _adx_numpy(high, low, close, period=14) -> np.ndarray:
 
 def _build_fake_ta_module() -> types.ModuleType:
     """Assemble a fake ``ta`` module tree and inject into sys.modules."""
-    ta_mod = types.ModuleType("ta")
+    ta_mod: Any = types.ModuleType("ta")
     ta_mod.__package__ = "ta"
 
-    momentum = types.ModuleType("ta.momentum")
+    momentum: Any = types.ModuleType("ta.momentum")
     momentum.RSIIndicator = RSIIndicator
     momentum.StochasticOscillator = StochasticOscillator
 
-    trend = types.ModuleType("ta.trend")
+    trend: Any = types.ModuleType("ta.trend")
     trend.MACD = MACD
     trend.EMAIndicator = EMAIndicator
     trend.ADXIndicator = ADXIndicator
 
-    volatility = types.ModuleType("ta.volatility")
+    volatility: Any = types.ModuleType("ta.volatility")
     volatility.BollingerBands = BollingerBands
     volatility.AverageTrueRange = AverageTrueRange
 
@@ -433,7 +434,7 @@ def ensure_ta_available() -> None:
     if "ta" in sys.modules:
         return
     try:
-        import ta  # noqa: F401 — check if real package is importable
+        importlib.import_module("ta")  # Check whether the real package is importable.
     except ImportError:
         _build_fake_ta_module()
 

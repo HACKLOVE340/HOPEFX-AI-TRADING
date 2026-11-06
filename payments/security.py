@@ -10,7 +10,7 @@ Handles 2FA, KYC verification, transaction limits, and fraud detection.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
@@ -38,11 +38,7 @@ class KYCInfo:
     user_id: str
     level: KYCLevel
     verified_at: datetime | None = None
-    documents: dict[str, str] = None
-
-    def __post_init__(self):
-        if self.documents is None:
-            self.documents = {}
+    documents: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -240,13 +236,18 @@ class SecurityManager:
             return
 
         now = datetime.now(UTC)
+        last_reset = limits.last_reset
+        if last_reset is None:
+            # Unknown reset history cannot authorize clearing usage counters.
+            limits.last_reset = now
+            return
 
         # Reset daily if day changed
-        if limits.last_reset.date() != now.date():
+        if last_reset.date() != now.date():
             limits.daily_used = Decimal(0)
 
         # Reset monthly if month changed
-        if limits.last_reset.month != now.month:
+        if last_reset.month != now.month:
             limits.monthly_used = Decimal(0)
 
         limits.last_reset = now

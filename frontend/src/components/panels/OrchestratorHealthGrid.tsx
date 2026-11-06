@@ -46,8 +46,8 @@ function statusColor(s: StatusLevel | string): string {
     case 'ok':       return 'var(--gain)';
     case 'degraded': return 'var(--warn)';
     case 'error':    return 'var(--loss)';
-    case 'offline':  return '#475569';
-    default:         return '#334155';
+    case 'offline':  return 'var(--text-dim)';
+    default:         return 'var(--border-strong)';
   }
 }
 
@@ -56,8 +56,8 @@ function statusBg(s: StatusLevel | string): string {
     case 'ok':       return 'bg-[var(--bull)]/10';
     case 'degraded': return 'bg-warn';
     case 'error':    return 'bg-[var(--bear)]/10';
-    case 'offline':  return 'bg-[var(--text-muted)]/10';
-    default:         return 'bg-[var(--border-strong)]/10';
+    case 'offline':  return 'bg-[var(--raised)]';
+    default:         return 'bg-[var(--raised)]';
   }
 }
 
