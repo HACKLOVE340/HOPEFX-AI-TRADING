@@ -4482,6 +4482,13 @@ tier = "T2"
 subject = "0052-the-figure-shows-its-state"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/decisions/0053-the-picture-knows-who-is-looking.md"
+tier = "T2"
+subject = "0053-the-picture-knows-who-is-looking"
+owner = "hacklove340"
+state = "draft"
 [[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
@@ -4850,6 +4857,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0052.md"
 tier = "T2"
 subject = "0052"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0053.md"
+tier = "T2"
+subject = "0053"
 owner = "hacklove340"
 state = "draft"
 

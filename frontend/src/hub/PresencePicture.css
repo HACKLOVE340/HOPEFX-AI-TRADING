@@ -362,3 +362,25 @@
     animation: none;
   }
 }
+
+/* The demo harness badge — same self-dark glass as the live chips, but it
+   says exactly what it is: this evidence is not live. */
+.ppic-demo-chip {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text, white) 92%, white);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 72%, black);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid color-mix(in srgb, var(--ppic-tone) 55%, transparent);
+  text-shadow: 0 1px 2px color-mix(in srgb, black 60%, transparent);
+  pointer-events: none;
+}

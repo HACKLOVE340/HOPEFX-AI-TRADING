@@ -16,7 +16,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
-import { PresenceLife, speechEnvelope, resolvePalette } from '../hub/presenceLife';
+import { PresenceLife, speechEnvelope, resolvePalette, attentionTransform } from '../hub/presenceLife';
 import { channelLevels, type PresenceInputs } from '../hub/presence';
 import { PresencePicture } from '../hub/PresencePicture';
 import type { Presence } from '../hub/presence';
@@ -99,6 +99,14 @@ describe('channelLevels — the same inputs, read per panel', () => {
     expect(channelLevels(inputs({ jobsQueued: 3 })).agents).toBe(0.5);
   });
 });
+
+
+function engineScene(channels: Record<string, number>) {
+  return {
+    state: 'idle' as const, tone: 'ok' as const, intensity: 0.4, speaking: false,
+    channels,
+  };
+}
 
 describe('PresenceLife — the engine', () => {
   it('clears the frame and draws nothing for a dead presence', () => {
@@ -420,5 +428,56 @@ describe('PresenceLife — the body is the interface', () => {
     expect(early.length).toBeGreaterThan(0);
     const crestIndex = (ws: number[]) => ws.indexOf(Math.max(...ws));
     expect(crestIndex(later)).not.toBe(crestIndex(early));
+  });
+  it('the artwork leans toward the panel that last made news', () => {
+    const leanAfter = (channels: Record<string, number>, pulses: string[], steps = 40) => {
+      const engine = new PresenceLife();
+      engine.setPalette(PALETTE);
+      // The scene carries the levels; the pulse log is fed by changes.
+      engine.setScene({
+        state: 'idle', tone: 'ok', intensity: 0.4, speaking: false,
+        channels: Object.fromEntries(Object.keys(channels).map((k) => [k, 0])),
+      });
+      engine.tick(0.1);
+      engine.setScene({ ...engineScene(channels), channels });
+      void pulses;
+      engine.tick(0.1);
+      for (let i = 0; i < steps; i++) engine.tick(0.1);
+      return engine.attentionLean;
+    };
+    // Presence alone: the panel sits left of the core, so the lean is left.
+    const left = leanAfter({ presence: 1, modelRoute: 0, agents: 0, risk: 0, market: 0 }, ['presence']);
+    expect(left.x).toBeLessThan(0);
+    // Market alone: the panel sits below the core, so the lean is down.
+    const down = leanAfter({ presence: 0, modelRoute: 0, agents: 0, risk: 0, market: 1 }, ['market']);
+    expect(down.y).toBeGreaterThan(0);
+    // No channels: the artwork rests at centre.
+    const still = leanAfter({ presence: 0, modelRoute: 0, agents: 0, risk: 0, market: 0 }, []);
+    expect(still.x).toBe(0);
+    expect(still.y).toBe(0);
+    // Bounded by construction.
+    expect(Math.abs(left.x)).toBeLessThanOrEqual(12.01);
+    expect(Math.abs(down.y)).toBeLessThanOrEqual(9.01);
+  });
+
+  it('away rests the artwork; the transform is a bounded translate3d', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({
+      state: 'idle', tone: 'ok', intensity: 0.4, speaking: false, operatorAttention: 'away',
+      channels: { presence: 1, modelRoute: 0, agents: 0, risk: 0, market: 0 },
+    });
+    for (let i = 0; i < 40; i++) engine.tick(0.1);
+    // Away: the artwork rests — animating to an empty room is wasted frames.
+    expect(engine.attentionLean.x).toBe(0);
+    expect(engine.attentionLean.y).toBe(0);
+    engine.setScene({
+      state: 'idle', tone: 'ok', intensity: 0.4, speaking: false,
+      channels: { presence: 1, modelRoute: 0, agents: 0, risk: 0, market: 0 },
+    });
+    for (let i = 0; i < 40; i++) engine.tick(0.1);
+    expect(engine.attentionLean.x).toBeLessThan(0); // presence panel is left
+    // And the transform string reads the same arithmetic.
+    expect(attentionTransform({ x: -3.005, y: 2 })).toBe('translate3d(-3.00px, 2.00px, 0)');
   });
 });

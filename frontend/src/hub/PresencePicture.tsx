@@ -27,6 +27,7 @@
 import { useMemo } from 'react';
 import type { Presence, PresenceChannels, PresenceState } from './presence';
 import { usePresenceLife } from './usePresenceLife';
+import { usePresenceDemo } from './presenceDemo';
 import { FOCUS_RING, HIT_AREA } from './a11yFocus';
 import './PresencePicture.css';
 
@@ -127,12 +128,18 @@ export interface PresencePictureProps {
 }
 
 export function PresencePicture({ presence, channels, onOpen, aiBudget = null, onSummon }: PresencePictureProps) {
-  const level = useMemo(() => riskLevel(presence.riskHeadroom), [presence.riskHeadroom]);
-  const life = usePresenceLife(presence, channels, presence.state === 'speaking');
-  const activeWord = WORD_FOR_STATE[presence.state] ?? null;
-  const tone = TONE_COLOR[presence.tone];
-  const statusLabel = liveStatusLabel(presence.state);
-  const intensity = Math.min(1, Math.max(0, presence.intensity));
+  // The labelled demo harness (?presenceDemo=1): when active it seeds the
+  // picture with bounded demo evidence, badged on the picture's face;
+  // otherwise every value below is the real measured one (hub/presenceDemo.ts).
+  const demo = usePresenceDemo();
+  const shown = demo ? demo.presence : presence;
+  const shownChannels = demo ? demo.channels : channels;
+  const level = useMemo(() => riskLevel(shown.riskHeadroom), [shown.riskHeadroom]);
+  const life = usePresenceLife(shown, shownChannels, demo ? demo.speaking : shown.state === 'speaking');
+  const activeWord = WORD_FOR_STATE[shown.state] ?? null;
+  const tone = TONE_COLOR[shown.tone];
+  const statusLabel = liveStatusLabel(shown.state);
+  const intensity = Math.min(1, Math.max(0, shown.intensity));
   // The AI budget line is live only when the server measured a positive ceiling.
   const budgetLine = aiBudget && Number.isFinite(aiBudget.headroomUsd) && Number.isFinite(aiBudget.ceilingUsd) && aiBudget.ceilingUsd > 0
     ? `AI budget: $${aiBudget.headroomUsd.toFixed(2)} left of $${aiBudget.ceilingUsd.toFixed(2)} this month`
@@ -141,14 +148,15 @@ export function PresencePicture({ presence, channels, onOpen, aiBudget = null, o
   return (
     <figure
       className="ppic"
-      data-state={presence.state}
-      data-tone={presence.tone}
+      data-state={shown.state}
+      data-tone={shown.tone}
+      data-demo={demo ? 'demo' : undefined}
       data-life={life.active ? 'on' : 'still'}
       style={{ ['--ppic-tone' as string]: tone, ['--ppic-i' as string]: String(intensity) }}
       aria-label="AI Core presence"
     >
       <div className="ppic-frame" ref={life.frameRef}>
-        <img className="ppic-img" src={SRC} alt="" draggable={false} />
+        <img className="ppic-img" src={SRC} alt="" draggable={false} ref={life.artRef} />
 
         {/* 0. the life layer — evidence-driven light over the artwork (ADR 0049).
             Presentation only: aria-hidden, unclickable, empty under reduced
@@ -194,6 +202,9 @@ export function PresencePicture({ presence, channels, onOpen, aiBudget = null, o
 
         {/* The concept art prints ONLINE and a complete risk scale. These masks
             keep those claims from surviving a live failure or unknown reading. */}
+        {demo && (
+          <span className="ppic-demo-chip" role="status">demo evidence — not live</span>
+        )}
         <div className="ppic-live-status" aria-label={`Presence status: ${statusLabel}`}>
           <span className="ppic-live-status__dot" aria-hidden="true" /> {statusLabel}
         </div>

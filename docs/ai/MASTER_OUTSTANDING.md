@@ -9441,3 +9441,11 @@ whole body once and settles (public `interruptGlow`, tau 0.4 s). Risk, the
 one channel with no region, now rides the shoulders as the guard yoke.
 What remains of the handoff is exactly what it reserves for the owner: the
 reviewed gold rig, device canaries, and the transformation system.
+
+**The picture knows who is looking.** ADR 0053 ports the owner's own
+camera-free attention module from the hub line: the idle breath obeys the
+measured amplitude (away stills the body; unknown keeps breathing rather
+than appearing dead), and the artwork leans — bounded to 12x9 picture
+pixels, eased — toward the panel whose evidence last changed. A labelled
+`?presenceDemo=1` harness lets a backend-less sandbox show the anatomy
+respond, badged on its face as demo evidence, never reaching authority.

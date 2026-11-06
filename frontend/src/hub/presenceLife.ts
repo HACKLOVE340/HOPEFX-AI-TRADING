@@ -76,9 +76,27 @@ const BODY_PARTS: Record<string, { points: [number, number][]; channel: string }
  *  so the §27 guard can tell those apart. */
 export const PICTURE_SPACE = { w: 1536, h: 864 } as const;
 
+import type { AttentionState } from './attention';
+import { idleMotion } from './attention';
+
 const MOTE_POOL = 96;
 const BREATH_PERIOD = 5.2;
 const PULSE_TRAVEL = 0.9; // seconds, anchor to core
+
+/** Attention lean bounds, in picture pixels (ADR 0053): a measured panel
+ *  attention draws the artwork a few pixels toward the news — a glance, not
+ *  a lunge. Bounded by construction: the direction vector is normalised. */
+export const ATTENTION_LEAN = { x: 12, y: 9 } as const;
+/** Recent evidence dominates the attention: a pulse is news for ~3 s. */
+const PULSE_ATTENTION_S = 3;
+/** Lean easing rate (1/s): dignified, never snappy. */
+const LEAN_EASE = 2.2;
+
+/** The transform string for an attention lean — pure, so tests and the
+ *  frame loop read the same arithmetic. */
+export function attentionTransform(lean: { x: number; y: number }): string {
+  return `translate3d(${lean.x.toFixed(2)}px, ${lean.y.toFixed(2)}px, 0)`;
+}
 
 export interface PresenceLifePalette {
   glow: string;
@@ -105,6 +123,12 @@ export interface PresenceLifeScene {
    */
   speechLevel?: number | null;
   channels: Record<string, number>;
+  /**
+   * The operator's measured attention (hub/attention.ts — no camera):
+   * `away` stills the idle breath and rests the lean; `unknown` keeps
+   * breathing rather than appearing dead.
+   */
+  operatorAttention?: AttentionState;
 }
 
 /** Tone → palette key, so a tone change re-colours the light, not the data. */
@@ -246,6 +270,10 @@ export class PresenceLife {
   /** The frame the barge-in was measured at (-Infinity = never). */
   private interruptAt = -Infinity;
   private wasSpeaking = false;
+  /** When each channel last made news (engine time) — the attention input. */
+  private lastPulse: Record<string, number> = {};
+  /** The eased artwork lean, in picture pixels. */
+  private lean = { x: 0, y: 0 };
 
   /** 0..1 - the interruption envelope this frame: 1 the moment the operator
    *  cuts the presence off, decaying with a 0.4 s time constant. */
@@ -253,6 +281,13 @@ export class PresenceLife {
     const age = this.time - this.interruptAt;
     if (!(age >= 0) || age > 1.6) return 0;
     return Math.exp(-age / 0.4);
+  }
+
+  /** The artwork's current attention lean, in picture pixels (ADR 0053):
+   *  eased toward the most recently newsworthy panel, zero when the
+   *  operator is away or nothing is newsworthy. */
+  get attentionLean(): { x: number; y: number } {
+    return { x: this.lean.x, y: this.lean.y };
   }
 
   setPalette(palette: PresenceLifePalette): void {
@@ -276,6 +311,7 @@ export class PresenceLife {
     for (const [channel, level] of Object.entries(scene.channels)) {
       const before = this.previous[channel];
       if (before !== undefined && before !== level && this.pulses.length < 12) {
+        this.lastPulse[channel] = this.time;
         this.pulses.push({
           channel,
           t: 0,
@@ -289,6 +325,34 @@ export class PresenceLife {
   /** Seconds of simulated time; call once per frame with the clamped dt. */
   tick(dt: number): void {
     this.time += dt;
+    // Attention lean (ADR 0053): the artwork drifts a few pixels toward the
+    // panel whose evidence last changed — measured inputs only (channel
+    // levels + the engine's own pulse log). Away rests the artwork; nothing
+    // newsworthy returns it to centre.
+    let tx = 0;
+    let ty = 0;
+    if (this.scene.operatorAttention !== 'away') {
+      let best = 0;
+      for (const [channel, level] of Object.entries(this.scene.channels)) {
+        if (level <= 0) continue;
+        const anchor = PANEL_ANCHORS[channel];
+        if (!anchor) continue;
+        const since = this.time - (this.lastPulse[channel] ?? -Infinity);
+        const news = since <= PULSE_ATTENTION_S ? 1 - since / PULSE_ATTENTION_S : 0;
+        const weight = 0.5 * level + news;
+        if (weight > best) {
+          best = weight;
+          const dx = anchor[0] - CORE[0];
+          const dy = anchor[1] - CORE[1];
+          const len = Math.hypot(dx, dy) || 1;
+          tx = (dx / len) * ATTENTION_LEAN.x;
+          ty = (dy / len) * ATTENTION_LEAN.y;
+        }
+      }
+    }
+    const ease = Math.min(1, dt * LEAN_EASE);
+    this.lean.x += (tx - this.lean.x) * ease;
+    this.lean.y += (ty - this.lean.y) * ease;
     this.flare = Math.max(0, this.flare - dt * 1.4);
     // The honesty hierarchy for the voice the core displays:
     //   measured level  >  documented envelope  >  silence.
@@ -354,7 +418,8 @@ export class PresenceLife {
     const { state, tone, intensity, channels } = this.scene;
     if (state === 'offline' || tone === 'dead') return;
 
-    const breath = 0.5 - 0.5 * Math.cos((2 * Math.PI * this.time) / BREATH_PERIOD);
+    const idleAmplitude = idleMotion({ state: this.scene.operatorAttention ?? 'unknown', reason: '', usedCamera: false }).amplitude;
+    const breath = (0.5 - 0.5 * Math.cos((2 * Math.PI * this.time) / BREATH_PERIOD)) * idleAmplitude;
     const envelope = this.voice;
     const toneColor = this.palette[TONE_KEY[tone]];
 

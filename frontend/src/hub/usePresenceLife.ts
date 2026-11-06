@@ -28,12 +28,17 @@ import {
   resolvePalette,
 } from './presenceLife';
 import { currentVoiceLevel } from './voiceLevel';
+import { attentionFrom } from './attention';
+import { attentionTransform } from './presenceLife';
 import type { Presence } from './presence';
 import type { PresenceChannels } from './presence';
 
 export interface PresenceLifeBinding {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   frameRef: RefObject<HTMLDivElement | null>;
+  /** The artwork image — the attention lean is applied to it, not to the
+   *  frame, so pointer parallax and attention compose. */
+  artRef: RefObject<HTMLImageElement | null>;
   /** True only while the engine is actually animating. */
   active: boolean;
 }
@@ -62,6 +67,10 @@ export function usePresenceLife(
 ): PresenceLifeBinding {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const artRef = useRef<HTMLImageElement | null>(null);
+  /** Milliseconds of the last pointer/key input, for the measured attention
+   *  (hub/attention.ts). Null until something is touched — never guessed. */
+  const lastInputAt = useRef<number | null>(null);
   const engineRef = useRef<PresenceLife | null>(null);
   const pointerRef = useRef({ x: 0, y: 0, tx: 0, ty: 0 });
   const [active, setActive] = useState(false);
@@ -120,6 +129,15 @@ export function usePresenceLife(
     };
     if (fine) window.addEventListener('pointermove', onPointer, { passive: true });
 
+    // Measured attention (ADR 0053): three things the browser already knows.
+    // No camera, nothing leaves the machine.
+    const markInput = () => {
+      lastInputAt.current = performance.now();
+    };
+    window.addEventListener('pointermove', markInput, { passive: true });
+    window.addEventListener('pointerdown', markInput, { passive: true });
+    window.addEventListener('keydown', markInput, { passive: true });
+
     const frameEl = frameRef.current;
     let raf = 0;
     let last = performance.now();
@@ -130,6 +148,11 @@ export function usePresenceLife(
       if (document.hidden) return;
 
       const { presence: p, channels: c, speaking: s } = sceneRef.current;
+      const attention = attentionFrom({
+        visible: document.visibilityState === 'visible',
+        focused: document.hasFocus(),
+        msSinceInput: lastInputAt.current === null ? undefined : now - lastInputAt.current,
+      });
       engine.setScene({
         state: p.state,
         tone: p.tone,
@@ -139,8 +162,14 @@ export function usePresenceLife(
         // only pixels consume it.
         speechLevel: currentVoiceLevel(),
         channels: (c ?? fallbackChannels(p)) as unknown as Record<string, number>,
+        operatorAttention: attention.state,
       });
       engine.tick(dt);
+      // The artwork leans toward the newsworthy panel — applied to the image,
+      // not the frame, so pointer parallax and attention compose.
+      if (artRef.current) {
+        artRef.current.style.transform = attentionTransform(engine.attentionLean);
+      }
       engine.render(ctx as unknown as Parameters<PresenceLife['render']>[0]);
 
       if (fine && frameEl) {
@@ -158,6 +187,9 @@ export function usePresenceLife(
       themeObserver.disconnect();
       resizeObserver.disconnect();
       if (fine) window.removeEventListener('pointermove', onPointer);
+      window.removeEventListener('pointermove', markInput);
+      window.removeEventListener('pointerdown', markInput);
+      window.removeEventListener('keydown', markInput);
       if (frameEl) frameEl.style.transform = '';
       engineRef.current = null;
       setActive(false);
@@ -165,5 +197,6 @@ export function usePresenceLife(
     // The loop binds once; scene updates flow through sceneRef every render.
   }, []);
 
-  return { canvasRef, frameRef, active };
+  return { canvasRef,
+    artRef, frameRef, active };
 }
