@@ -58,16 +58,19 @@ def _user(sub: str = "operator-1", role: str = "admin") -> Any:
     return types.SimpleNamespace(sub=sub, role=role)
 
 
-def _make_proposal(**overrides: Any) -> dict[str, Any]:
-    body = {
-        "title": "a proposal",
-        "kind": "repair",
-        "scope": "core",
-        "reason": "testing",
-        "changes": {"note": "nothing sensitive"},
-    }
-    body.update(overrides)
-    created = asyncio.run(sp.create_proposal(sp.ProposalRequest(**body), _user()))
+def _make_proposal(
+    *, rollback_plan: str = "Restore the last known-good checkpoint and re-run health gates.",
+    changes: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    request = sp.ProposalRequest(
+        title="a proposal",
+        kind="repair",
+        scope="core",
+        reason="testing",
+        changes=changes if changes is not None else {"note": "nothing sensitive"},
+        rollback_plan=rollback_plan,
+    )
+    created = asyncio.run(sp.create_proposal(request, _user()))
     return created["proposal"]
 
 

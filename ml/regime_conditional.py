@@ -615,7 +615,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             raise RuntimeError("Call fit() before predict_proba()")
 
         labels = detect_regime_labels(X, self.hurst_col, self.adx_col)
-        proba = np.full((len(X), 2), 0.5, dtype=float)  # default neutral
+        # NaN, never a neutral 0.5: a row no regime model scored must not look measured.
+        proba = np.full((len(X), 2), np.nan, dtype=float)
 
         for regime in [REGIME_MEAN_REVERTING, REGIME_TRENDING, REGIME_MIXED, REGIME_HIGH_VOL_PARABOLIC]:
             mask = (labels == regime).values
@@ -625,6 +626,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             model = self._regime_models.get(regime, self._global_model)
             proba[mask] = model.predict_proba(X.iloc[mask])
 
+        if np.isnan(proba).any():
+            raise RuntimeError("predict_proba: a regime label had no model; refusing to return unmeasured rows")
         return proba
 
     # ── Evaluation ────────────────────────────────────────────────────────────
@@ -790,7 +793,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             X = add_regime_features(X)
 
         # ── Step 2: Orchestrator feature injection ────────────────────────────
-        data_quality = 1.0
+        # Unmeasured until a tick reports confidence. None refuses; it never passes as 1.0.
+        data_quality: float | None = None
         sentiment_score = 0.0
         macro_impact = 0.0
 
@@ -813,10 +817,10 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             logger.debug("predict_live: orchestrator unavailable: %s", exc)
 
         # ── Step 3: Data quality gate ─────────────────────────────────────────
-        if data_quality < min_data_quality:
+        if data_quality is None or data_quality < min_data_quality:
             _PROM.quality_gate_blocked.labels(symbol=symbol).inc()
             logger.warning(
-                "RegimeConditionalModel.predict_live: data quality %.3f < %.3f — neutral",
+                "RegimeConditionalModel.predict_live: data quality %s < %.3f — neutral",
                 data_quality,
                 min_data_quality,
             )
@@ -1025,7 +1029,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
           sentiment_scale  : float — multiplier applied to confidence
         """
         # ── Pull orchestrator context ─────────────────────────────────────────
-        data_quality = 1.0
+        # Unmeasured until a tick reports confidence. None refuses; it never passes as 1.0.
+        data_quality: float | None = None
         sentiment_score = 0.0
         macro_impact = 0.0
 
@@ -1042,9 +1047,9 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             logger.debug("predict_with_orchestrator: orchestrator unavailable: %s", exc)
 
         # ── Data quality gate ─────────────────────────────────────────────────
-        if data_quality < min_data_quality:
+        if data_quality is None or data_quality < min_data_quality:
             logger.warning(
-                "predict_with_orchestrator: data quality %.3f < %.3f — returning neutral",
+                "predict_with_orchestrator: data quality %s < %.3f — returning neutral",
                 data_quality,
                 min_data_quality,
             )

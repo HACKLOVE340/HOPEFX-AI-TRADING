@@ -184,7 +184,9 @@ class TestAnUnmeasuredTimestampIsAbsent:
     @pytest.mark.parametrize("who", ["ai", "operator"])
     def test_an_answer_records_when_it_arrived(self, store, who: str):
         ticket = _open(store)
-        store.add_message(ticket.id, author_kind=who, body="here is how")
+        if who == "operator":
+            assert store.claim(ticket.id, operator_id="ops-1").allowed
+        assert store.add_message(ticket.id, author_kind=who, author_id="ops-1", body="here is how").allowed
         assert store.get(ticket.id).first_response_at is not None
 
     def test_the_first_response_is_the_first_one(self, store):
@@ -192,7 +194,8 @@ class TestAnUnmeasuredTimestampIsAbsent:
         ticket = _open(store)
         store.add_message(ticket.id, author_kind="ai", body="one")
         first = store.get(ticket.id).first_response_at
-        store.add_message(ticket.id, author_kind="operator", body="two")
+        assert store.claim(ticket.id, operator_id="ops-1").allowed
+        assert store.add_message(ticket.id, author_kind="operator", author_id="ops-1", body="two").allowed
 
         assert store.get(ticket.id).first_response_at == first
 
@@ -326,7 +329,8 @@ class TestWhoMayResolve:
         from support.tickets import Actor
 
         ticket = store.open_ticket(user_id="c1", subject="x", body="I want a refund")
-        store.resolve(ticket.id, actor=Actor.OPERATOR, actor_id="ops-7")
+        assert store.claim(ticket.id, operator_id="ops-7").allowed
+        assert store.resolve(ticket.id, actor=Actor.OPERATOR, actor_id="ops-7").allowed
 
         assert store.get(ticket.id).assigned_operator_id == "ops-7"
         assert store.get(ticket.id).resolved_at is not None

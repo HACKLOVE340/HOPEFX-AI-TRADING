@@ -319,7 +319,7 @@ class PerformanceAnalytics:
 
         # Daily metrics
         period_returns = self._get_period_returns(start_date)
-        avg_daily = np.mean(period_returns) if period_returns else 0
+        avg_daily = float(np.mean(period_returns)) if period_returns else 0.0
         volatility = float(np.std(np.nan_to_num(period_returns, nan=0.0)) * np.sqrt(252)) if period_returns else 0.0
         best_day = max(period_returns) if period_returns else 0
         worst_day = min(period_returns) if period_returns else 0
@@ -411,7 +411,7 @@ class PerformanceAnalytics:
 
             # Durations
             durations = [t.duration_minutes for t in strategy_trades]
-            avg_duration = np.mean(durations) if durations else 0
+            avg_duration = float(np.mean(durations)) if durations else 0.0
 
             # Days trading
             unique_days = {t.exit_time.date() for t in strategy_trades}
@@ -700,23 +700,23 @@ class PerformanceAnalytics:
 
     def _group_count_by(self, trades: list[TradeRecord], field: str) -> dict[str, int]:
         """Group and count trades by field."""
-        result = {}
+        result: dict[str, int] = {}
         for trade in trades:
-            key = getattr(trade, field, "unknown")
+            key = str(getattr(trade, field, "unknown"))
             result[key] = result.get(key, 0) + 1
         return result
 
     def _group_pnl_by(self, trades: list[TradeRecord], field: str) -> dict[str, float]:
         """Group and sum PnL by field."""
-        result = {}
+        result: dict[str, float] = {}
         for trade in trades:
-            key = getattr(trade, field, "unknown")
+            key = str(getattr(trade, field, "unknown"))
             result[key] = result.get(key, 0.0) + trade.pnl
         return result
 
     def _calculate_monthly_returns(self, trades: list[TradeRecord]) -> dict[str, float]:
         """Calculate monthly returns."""
-        monthly = {}
+        monthly: dict[str, float] = {}
         for trade in trades:
             key = trade.exit_time.strftime("%Y-%m")
             monthly[key] = monthly.get(key, 0.0) + trade.pnl

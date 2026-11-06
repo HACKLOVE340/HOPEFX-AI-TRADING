@@ -76,5 +76,6 @@ def test_defensive_intelligence_is_refused_below_admin() -> None:
 
 
 def test_new_route_has_a_declared_policy_row() -> None:
-    assert policy.capability_for("ai_core_defensive_intelligence") is not None
-    assert policy.capability_for("ai_core_defensive_intelligence").tier == policy.VIEW
+    capability = policy.capability_for("ai_core_defensive_intelligence")
+    assert capability is not None
+    assert capability.tier == policy.VIEW

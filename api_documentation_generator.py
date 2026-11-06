@@ -48,12 +48,12 @@ def get_openapi_schema() -> dict:
         sys.path.insert(0, project_root)
 
     try:
-        from main import app  # type: ignore[import]
+        from app import app
 
         schema = app.openapi()
         return schema
     except Exception as exc:
-        logger.warning("Could not import main.app (%s) — building minimal schema", exc)
+        logger.warning("Could not import app.app (%s) — building minimal schema", exc)
         return _minimal_schema()
 
 
@@ -127,7 +127,7 @@ def write_json(schema: dict, path: Path) -> None:
 def write_yaml(schema: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        import yaml  # type: ignore[import]
+        import yaml
 
         path.write_text(yaml.dump(schema, allow_unicode=True, sort_keys=False), encoding="utf-8")
         logger.info("Wrote %s", path)

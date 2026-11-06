@@ -1,0 +1,1069 @@
+{
+  "role": "trader",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 6000,
+  "startedAt": "2026-10-13T01:49:55.187Z",
+  "pages": [
+    {
+      "route": "/dashboard",
+      "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
+      "counts": {
+        "self": 1,
+        "top-level-nav": 53,
+        "external": 1
+      },
+      "detail_links": [],
+      "top_level_links": [
+        {
+          "href": "/trade",
+          "label": "New trade"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "XAU/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "XAG/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "EUR/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "GBP/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "USD/JPY — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "BTC/USD — —"
+        },
+        {
+          "href": "/wallet",
+          "label": "BALANCE $100,000.00"
+        },
+        {
+          "href": "/portfolio",
+          "label": "EQUITY $99,999.94"
+        },
+        {
+          "href": "/pnl",
+          "label": "DAILY P&L -$0.06 -0.00%"
+        },
+        {
+          "href": "/pnl",
+          "label": "TOTAL P&L +$0.00"
+        },
+        {
+          "href": "/journal",
+          "label": "WIN RATE —"
+        },
+        {
+          "href": "/performance",
+          "label": "SHARPE —"
+        },
+        {
+          "href": "/performance",
+          "label": "ACCOUNT DD —"
+        },
+        {
+          "href": "/portfolio",
+          "label": "OPEN TRADES 2"
+        },
+        {
+          "href": "/performance",
+          "label": "Full report"
+        },
+        {
+          "href": "/portfolio",
+          "label": "View all"
+        },
+        {
+          "href": "/ai-strategy",
+          "label": "Strategy gen"
+        },
+        {
+          "href": "/signals",
+          "label": "Signal feed"
+        },
+        {
+          "href": "/ai-strategy",
+          "label": "Generate a strategy"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Chart"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Calculator"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/trade",
+          "label": "Trade"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Chart Bot"
+        },
+        {
+          "href": "/nuclear",
+          "label": "Nuclear AI"
+        },
+        {
+          "href": "/journal",
+          "label": "Journal"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L"
+        },
+        {
+          "href": "/geopolitical",
+          "label": "Geopolitical"
+        },
+        {
+          "href": "/signals",
+          "label": "Signal Feed"
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist"
+        },
+        {
+          "href": "/correlation",
+          "label": "Correlation"
+        },
+        {
+          "href": "/copy-trading",
+          "label": "Copy Trading"
+        },
+        {
+          "href": "/replay",
+          "label": "Replay"
+        },
+        {
+          "href": "/trade",
+          "label": "Trade"
+        },
+        {
+          "href": "/portfolio",
+          "label": "Portfolio"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Charts"
+        },
+        {
+          "href": "/signals",
+          "label": "Signals"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk Calculator"
+        }
+      ],
+      "external_links": [
+        {
+          "href": "https://www.tradingview.com/?utm_medium=lwc-link&utm_campaign=lwc-chart&utm_source=127.0.0.1/dashboard",
+          "label": "Charting by TradingView"
+        }
+      ],
+      "all_links": [
+        {
+          "href": "/dashboard",
+          "label": "Dashboard"
+        },
+        {
+          "href": "/trade",
+          "label": "New trade"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "XAU/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "XAG/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "EUR/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "GBP/USD — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "USD/JPY — —"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "BTC/USD — —"
+        },
+        {
+          "href": "/wallet",
+          "label": "BALANCE $100,000.00"
+        },
+        {
+          "href": "/portfolio",
+          "label": "EQUITY $99,999.94"
+        },
+        {
+          "href": "/pnl",
+          "label": "DAILY P&L -$0.06 -0.00%"
+        },
+        {
+          "href": "/pnl",
+          "label": "TOTAL P&L +$0.00"
+        },
+        {
+          "href": "/journal",
+          "label": "WIN RATE —"
+        },
+        {
+          "href": "/performance",
+          "label": "SHARPE —"
+        },
+        {
+          "href": "/performance",
+          "label": "ACCOUNT DD —"
+        },
+        {
+          "href": "/portfolio",
+          "label": "OPEN TRADES 2"
+        },
+        {
+          "href": "/performance",
+          "label": "Full report"
+        },
+        {
+          "href": "https://www.tradingview.com/?utm_medium=lwc-link&utm_campaign=lwc-chart&utm_source=127.0.0.1/dashboard",
+          "label": "Charting by TradingView"
+        },
+        {
+          "href": "/portfolio",
+          "label": "View all"
+        },
+        {
+          "href": "/ai-strategy",
+          "label": "Strategy gen"
+        },
+        {
+          "href": "/signals",
+          "label": "Signal feed"
+        },
+        {
+          "href": "/ai-strategy",
+          "label": "Generate a strategy"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Chart"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Calculator"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/trade",
+          "label": "Trade"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Chart Bot"
+        },
+        {
+          "href": "/nuclear",
+          "label": "Nuclear AI"
+        },
+        {
+          "href": "/journal",
+          "label": "Journal"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L"
+        },
+        {
+          "href": "/geopolitical",
+          "label": "Geopolitical"
+        },
+        {
+          "href": "/signals",
+          "label": "Signal Feed"
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist"
+        },
+        {
+          "href": "/correlation",
+          "label": "Correlation"
+        },
+        {
+          "href": "/copy-trading",
+          "label": "Copy Trading"
+        },
+        {
+          "href": "/replay",
+          "label": "Replay"
+        },
+        {
+          "href": "/trade",
+          "label": "Trade"
+        },
+        {
+          "href": "/portfolio",
+          "label": "Portfolio"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Charts"
+        },
+        {
+          "href": "/signals",
+          "label": "Signals"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk Calculator"
+        },
+        {
+          "href": "/calendar",
+          "label": "Economic Calendar"
+        },
+        {
+          "href": "/leaderboard",
+          "label": "Leaderboard"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/trade",
+          "label": "Trading ticket Place or close an order"
+        },
+        {
+          "href": "/portfolio",
+          "label": "Portfolio Every position and its allocation"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L breakdown Where the money came from"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade journal The trades behind these numbers"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk calculator Size the next trade"
+        },
+        {
+          "href": "/signals",
+          "label": "Signal feed What the model sees right now"
+        },
+        {
+          "href": "/docs",
+          "label": "Documentation Reference for every endpoint, flag and setting."
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist The instruments you are tracking, with the levels you said mattered."
+        },
+        {
+          "href": "/orders",
+          "label": "Orders Every order you have sent — working, filled, cancelled — with the cancel control still live on the working ones."
+        },
+        {
+          "href": "/calendar",
+          "label": "Economic Calendar Scheduled releases that move the market, with prior impact."
+        }
+      ],
+      "headings": [
+        "Dashboard",
+        "LIVE EQUITY CURVE",
+        "OPEN POSITIONS",
+        "ACTIVE SIGNALS",
+        "MARKET REGIME — XAU/USD",
+        "RISK SNAPSHOT",
+        "ML MODEL ACCURACY",
+        "QUICK NAVIGATION",
+        "WHERE TO NEXT"
+      ],
+      "tab_labels": [],
+      "controls": [],
+      "control_count": 0,
+      "disabled_controls": 0,
+      "panels": 0,
+      "tabs": 0,
+      "filters": 0,
+      "body_links": 73
+    },
+    {
+      "route": "/orders",
+      "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
+      "counts": {
+        "top-level-nav": 4
+      },
+      "detail_links": [],
+      "top_level_links": [
+        {
+          "href": "/docs",
+          "label": "Documentation Reference for every endpoint, flag and setting."
+        },
+        {
+          "href": "/dashboard",
+          "label": "Dashboard Where the session starts: balance, open risk, and what moved while you were away."
+        },
+        {
+          "href": "/trade",
+          "label": "Trade Place, size and close a position, with the risk it costs shown before you commit."
+        },
+        {
+          "href": "/portfolio",
+          "label": "Portfolio Everything you are holding, what it is worth now, and what it has cost you."
+        }
+      ],
+      "external_links": [],
+      "all_links": [
+        {
+          "href": "/docs",
+          "label": "Documentation Reference for every endpoint, flag and setting."
+        },
+        {
+          "href": "/dashboard",
+          "label": "Dashboard Where the session starts: balance, open risk, and what moved while you were away."
+        },
+        {
+          "href": "/trade",
+          "label": "Trade Place, size and close a position, with the risk it costs shown before you commit."
+        },
+        {
+          "href": "/portfolio",
+          "label": "Portfolio Everything you are holding, what it is worth now, and what it has cost you."
+        }
+      ],
+      "headings": [
+        "Orders",
+        "WHERE TO NEXT"
+      ],
+      "tab_labels": [
+        "All",
+        "Open",
+        "Filled",
+        "Cancelled"
+      ],
+      "controls": [
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Refresh",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "tab",
+          "label": "All",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "tab",
+          "label": "Open",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "tab",
+          "label": "Filled",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "tab",
+          "label": "Cancelled",
+          "disabled": false,
+          "aria_expanded": null
+        }
+      ],
+      "control_count": 5,
+      "disabled_controls": 0,
+      "panels": 32,
+      "tabs": 5,
+      "filters": 0,
+      "body_links": 23
+    },
+    {
+      "route": "/portfolio",
+      "title": "HOPEFX — AI-Powered Gold & Forex Trading Platform",
+      "counts": {
+        "top-level-nav": 42
+      },
+      "detail_links": [],
+      "top_level_links": [
+        {
+          "href": "/dashboard",
+          "label": "Dashboard"
+        },
+        {
+          "href": "/dashboard",
+          "label": "Dashboard"
+        },
+        {
+          "href": "/performance",
+          "label": "RETURN -0.00%"
+        },
+        {
+          "href": "/performance",
+          "label": "SHARPE —"
+        },
+        {
+          "href": "/performance",
+          "label": "SORTINO —"
+        },
+        {
+          "href": "/performance",
+          "label": "MAX DD -0.0%"
+        },
+        {
+          "href": "/journal",
+          "label": "WIN RATE —"
+        },
+        {
+          "href": "/journal",
+          "label": "PROFIT FACTOR —"
+        },
+        {
+          "href": "/journal",
+          "label": "TOTAL TRADES 0"
+        },
+        {
+          "href": "/journal",
+          "label": "AVG TRADE —"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "CVAR 95% —"
+        },
+        {
+          "href": "/performance",
+          "label": "TOTAL RETURN -0.00%"
+        },
+        {
+          "href": "/performance",
+          "label": "SHARPE RATIO —"
+        },
+        {
+          "href": "/performance",
+          "label": "SORTINO RATIO —"
+        },
+        {
+          "href": "/performance",
+          "label": "MAX DRAWDOWN +0.00%"
+        },
+        {
+          "href": "/journal",
+          "label": "WIN RATE —"
+        },
+        {
+          "href": "/journal",
+          "label": "PROFIT FACTOR —"
+        },
+        {
+          "href": "/journal",
+          "label": "TOTAL TRADES 0"
+        },
+        {
+          "href": "/pnl",
+          "label": "AVG TRADE P&L —"
+        },
+        {
+          "href": "/journal",
+          "label": "BEST TRADE —"
+        },
+        {
+          "href": "/journal",
+          "label": "WORST TRADE —"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "CVAR 95% —"
+        },
+        {
+          "href": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+          "label": "Inspect"
+        },
+        {
+          "href": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+          "label": "Inspect"
+        },
+        {
+          "href": "/trade",
+          "label": "Open the ticket"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade journal"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Charts"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L Dashboard"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk Calculator"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade Journal"
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist"
+        },
+        {
+          "href": "/trade",
+          "label": "Trading ticket Open or close a position"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance Sharpe, drawdown, equity curve"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L breakdown Where the money came from"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade journal Notes and mistakes per trade"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk calculator Size the next position"
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist Instruments you are following"
+        },
+        {
+          "href": "/alerts",
+          "label": "Price Alerts Price and condition alerts you have set, and the ones that have fired."
+        },
+        {
+          "href": "/status",
+          "label": "System Status Live component status, as customers see it."
+        }
+      ],
+      "external_links": [],
+      "all_links": [
+        {
+          "href": "/dashboard",
+          "label": "Dashboard"
+        },
+        {
+          "href": "/dashboard",
+          "label": "Dashboard"
+        },
+        {
+          "href": "/performance",
+          "label": "RETURN -0.00%"
+        },
+        {
+          "href": "/performance",
+          "label": "SHARPE —"
+        },
+        {
+          "href": "/performance",
+          "label": "SORTINO —"
+        },
+        {
+          "href": "/performance",
+          "label": "MAX DD -0.0%"
+        },
+        {
+          "href": "/journal",
+          "label": "WIN RATE —"
+        },
+        {
+          "href": "/journal",
+          "label": "PROFIT FACTOR —"
+        },
+        {
+          "href": "/journal",
+          "label": "TOTAL TRADES 0"
+        },
+        {
+          "href": "/journal",
+          "label": "AVG TRADE —"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "CVAR 95% —"
+        },
+        {
+          "href": "/performance",
+          "label": "TOTAL RETURN -0.00%"
+        },
+        {
+          "href": "/performance",
+          "label": "SHARPE RATIO —"
+        },
+        {
+          "href": "/performance",
+          "label": "SORTINO RATIO —"
+        },
+        {
+          "href": "/performance",
+          "label": "MAX DRAWDOWN +0.00%"
+        },
+        {
+          "href": "/journal",
+          "label": "WIN RATE —"
+        },
+        {
+          "href": "/journal",
+          "label": "PROFIT FACTOR —"
+        },
+        {
+          "href": "/journal",
+          "label": "TOTAL TRADES 0"
+        },
+        {
+          "href": "/pnl",
+          "label": "AVG TRADE P&L —"
+        },
+        {
+          "href": "/journal",
+          "label": "BEST TRADE —"
+        },
+        {
+          "href": "/journal",
+          "label": "WORST TRADE —"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "CVAR 95% —"
+        },
+        {
+          "href": "/positions/4e012dc3-1954-49ea-b50b-b51a7138e489",
+          "label": "Inspect"
+        },
+        {
+          "href": "/positions/fae7c60d-4c7f-4143-a811-48656d007199",
+          "label": "Inspect"
+        },
+        {
+          "href": "/trade",
+          "label": "Open the ticket"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade journal"
+        },
+        {
+          "href": "/ai-chart",
+          "label": "AI Charts"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L Dashboard"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk Calculator"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade Journal"
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist"
+        },
+        {
+          "href": "/trade",
+          "label": "Trading ticket Open or close a position"
+        },
+        {
+          "href": "/performance",
+          "label": "Performance Sharpe, drawdown, equity curve"
+        },
+        {
+          "href": "/pnl",
+          "label": "P&L breakdown Where the money came from"
+        },
+        {
+          "href": "/journal",
+          "label": "Trade journal Notes and mistakes per trade"
+        },
+        {
+          "href": "/risk-calculator",
+          "label": "Risk calculator Size the next position"
+        },
+        {
+          "href": "/watchlist",
+          "label": "Watchlist Instruments you are following"
+        },
+        {
+          "href": "/alerts",
+          "label": "Price Alerts Price and condition alerts you have set, and the ones that have fired."
+        },
+        {
+          "href": "/status",
+          "label": "System Status Live component status, as customers see it."
+        },
+        {
+          "href": "/docs",
+          "label": "Documentation Reference for every endpoint, flag and setting."
+        },
+        {
+          "href": "/dashboard",
+          "label": "Dashboard Where the session starts: balance, open risk, and what moved while you were away."
+        }
+      ],
+      "headings": [
+        "Portfolio",
+        "WHERE TO NEXT"
+      ],
+      "tab_labels": [],
+      "controls": [
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Export CSV",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "1D",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "1W",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "1M",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "3M",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "1Y",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "ALL",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Close All",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Close 50%",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Close",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Close 50%",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "Close",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "input",
+          "type": "date",
+          "label": "From date",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "input",
+          "type": "date",
+          "label": "To date",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "input",
+          "type": "text",
+          "label": "Symbol",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "ALL",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "▲ LONG",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "▼ SHORT",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "WINS",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "LOSSES",
+          "disabled": false,
+          "aria_expanded": null
+        },
+        {
+          "tag": "button",
+          "type": "",
+          "label": "⊞",
+          "disabled": false,
+          "aria_expanded": null
+        }
+      ],
+      "control_count": 27,
+      "disabled_controls": 0,
+      "panels": 0,
+      "tabs": 0,
+      "filters": 2,
+      "body_links": 62
+    }
+  ],
+  "finishedAt": "2026-10-13T01:50:18.185Z"
+}

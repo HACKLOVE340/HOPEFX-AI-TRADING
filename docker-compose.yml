@@ -101,6 +101,7 @@ services:
       # Optional private runner bridge; blank means the AI Core fails closed.
       AI_JOB_RUNNER_URL: ${AI_JOB_RUNNER_URL:-}
       AI_JOB_RUNNER_SECRET: ${AI_JOB_RUNNER_SECRET:-}
+      AI_JOB_RUNNER_EXPECTED_COMMIT: ${AI_JOB_RUNNER_EXPECTED_COMMIT:-}
       FLASHPOINT_API_KEY: ${FLASHPOINT_API_KEY:-}
       FLASHPOINT_API_URL: ${FLASHPOINT_API_URL:-https://api.flashpoint.io/v1/iocs}
       ARGOCD_ROLLBACK_WEBHOOK: ${ARGOCD_ROLLBACK_WEBHOOK:-}

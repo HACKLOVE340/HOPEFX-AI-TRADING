@@ -118,7 +118,7 @@ class TestIndexRegistration:
     def _all_index_names(self) -> set[str]:
         from database.models import Base
 
-        return {idx.name for t in Base.metadata.tables.values() for idx in t.indexes}
+        return {idx.name for table in Base.metadata.tables.values() for idx in table.indexes if idx.name is not None}
 
     def test_all_required_indexes_present(self):
         all_idx = self._all_index_names()

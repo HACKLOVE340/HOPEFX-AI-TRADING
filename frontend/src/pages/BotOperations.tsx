@@ -194,7 +194,7 @@ function Stage(props: {
 }) {
   const { icon, name, tone, headline, detail, last } = props;
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'stretch' }}>
+    <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'stretch' }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 26 }}>
         <span style={{
           width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center',
@@ -204,16 +204,16 @@ function Stage(props: {
           {icon}
         </span>
         {!last && (
-          <span style={{ flex: 1, width: 2, marginTop: 4, background: 'color-mix(in srgb, var(--border) 60%, transparent)' }} />
+          <span style={{ flex: 1, width: 2, marginTop: 'var(--space-4)', background: 'color-mix(in srgb, var(--border) 60%, transparent)' }} />
         )}
       </div>
       <div style={{ paddingBottom: last ? 0 : 16, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 650, color: 'var(--text-strong)' }}>{name}</span>
           <StatusDot status={tone === 'ok' ? 'ok' : tone === 'warn' ? 'degraded' : 'offline'} size="sm" />
         </div>
-        <div style={{ fontSize: 'var(--fs-body)', color: TONE_COLOUR[tone], marginTop: 2 }}>{headline}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.6 }}>{detail}</div>
+        <div style={{ fontSize: 'var(--fs-body)', color: TONE_COLOUR[tone], marginTop: 'var(--space-2)' }}>{headline}</div>
+        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--text-dim)', marginTop: 'var(--space-2)', lineHeight: 1.6 }}>{detail}</div>
       </div>
     </div>
   );
@@ -331,7 +331,7 @@ export default function BotOperations() {
   }, [loadStatus, loadBook]);
 
   const row: React.CSSProperties = {
-    display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', gap: 8,
+    display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', gap: 'var(--space-8)',
     padding: '8px 4px', borderBottom: '1px solid color-mix(in srgb, var(--border) 45%, transparent)',
     fontSize: 'var(--fs-body)', alignItems: 'center',
   };
@@ -343,7 +343,7 @@ export default function BotOperations() {
       title="Bot Operations"
       subtitle="The trading pipeline end to end — feed, signals, risk gate, broker, execution, book."
       actions={
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
           <Link to="/terminal" style={{ textDecoration: 'none' }}>
             <span style={{ ...dim, color: 'var(--link)' }}>Manual ticket →</span>
           </Link>
@@ -353,7 +353,7 @@ export default function BotOperations() {
           <button
             onClick={() => { void loadStatus(); void loadBook(); }}
             style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px',
+              display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', padding: '6px 10px',
               borderRadius: 8, border: '1px solid var(--border)', background: 'transparent',
               color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-caption)',
             }}
@@ -365,7 +365,7 @@ export default function BotOperations() {
     >
       {error && (
         <div style={{
-          display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16, padding: '10px 12px',
+          display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-16)', padding: '10px 12px',
           borderRadius: 10, border: '1px solid color-mix(in srgb, var(--loss) 40%, transparent)',
           color: 'var(--loss)', fontSize: 'var(--fs-body)',
         }}>
@@ -373,11 +373,11 @@ export default function BotOperations() {
         </div>
       )}
       {note && (
-        <div style={{ ...dim, marginBottom: 12 }} role="status">{note}</div>
+        <div style={{ ...dim, marginBottom: 'var(--space-12)' }} role="status">{note}</div>
       )}
 
       {/* ── Headline numbers ─────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 20 }}>
+      <div style={{ display: 'grid', gap: 'var(--space-12)', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 'var(--space-20)' }}>
         <MetricTile
           label="Engine" value={engineState} icon={<Gauge size="1em" aria-hidden />}
           valueColor={kill?.active ? 'var(--loss)' : engineState === 'Running' ? 'var(--bull)' : 'var(--warn)'}
@@ -413,7 +413,7 @@ export default function BotOperations() {
         />
       </div>
 
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(300px, 1.05fr) minmax(300px, 1fr)' }}>
+      <div style={{ display: 'grid', gap: 'var(--space-16)', gridTemplateColumns: 'minmax(300px, 1.05fr) minmax(300px, 1fr)' }}>
         {/* ── The pipeline ───────────────────────────────────────────────── */}
         <Panel title="How it operates" subtitle="Every stage with its live state">
           <Stage
@@ -473,11 +473,11 @@ export default function BotOperations() {
         </Panel>
 
         {/* ── Controls + gate checks ─────────────────────────────────────── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
           <Panel title="Controls" subtitle="What this account may change">
             {canControlEngine ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
                   <button
                     onClick={() => run('Resume trading', () => botApi.resumeTrading())}
                     disabled={busy !== null || (superStatus?.status !== 'paused')}
@@ -517,8 +517,8 @@ export default function BotOperations() {
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', color: 'var(--text-dim)', fontSize: 'var(--fs-body)' }}>
                   <CircleSlash size="1em" aria-hidden />
                   Engine pause, resume and the kill switch are superadmin operations.
                 </div>
@@ -541,8 +541,8 @@ export default function BotOperations() {
             subtitle={gate?.checked_at ? `checked ${age(Date.now() / 1000 - Date.parse(gate.checked_at) / 1000)}` : 'pre-order safety checks'}
           >
             {(gate?.checks ? Object.entries(gate.checks) : []).map(([name, check]) => (
-              <div key={name} style={{ display: 'flex', gap: 10, padding: '7px 0', alignItems: 'flex-start' }}>
-                <span style={{ color: check.passed ? 'var(--bull)' : 'var(--warn)', marginTop: 2 }}>
+              <div key={name} style={{ display: 'flex', gap: 'var(--space-10)', padding: '7px 0', alignItems: 'flex-start' }}>
+                <span style={{ color: check.passed ? 'var(--bull)' : 'var(--warn)', marginTop: 'var(--space-2)' }}>
                   {check.passed ? <CheckCircle2 size="1em" aria-hidden /> : <AlertTriangle size="1em" aria-hidden />}
                 </span>
                 <div style={{ minWidth: 0 }}>
@@ -555,14 +555,14 @@ export default function BotOperations() {
             ))}
             {!gate?.checks && <div style={dim}>Gate status unavailable — the endpoint did not answer.</div>}
             {gate && !gate.allowed && (
-              <div style={{ ...dim, marginTop: 8 }}>
+              <div style={{ ...dim, marginTop: 'var(--space-8)' }}>
                 A blocked gate stops <strong>live</strong> auto-execution. Paper trading and manual orders are unaffected.
               </div>
             )}
           </Panel>
 
           <Panel title="Account" subtitle="Paper balance as the book sees it">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 'var(--space-12)' }}>
               {[
                 ['Balance', account ? `$${money(account.balance)}` : '—'],
                 ['Equity', account ? `$${money(account.equity)}` : '—'],
@@ -582,7 +582,7 @@ export default function BotOperations() {
       </div>
 
       {/* ── Activity ──────────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'minmax(320px, 1fr) minmax(320px, 1fr)', marginTop: 16 }}>
+      <div style={{ display: 'grid', gap: 'var(--space-16)', gridTemplateColumns: 'minmax(320px, 1fr) minmax(320px, 1fr)', marginTop: 'var(--space-16)' }}>
         <Panel title="Signals" subtitle="What the model is publishing" headerRight={
           <Link to="/signals" style={{ ...dim, color: 'var(--link)', textDecoration: 'none' }}>Signal feed →</Link>
         }>
@@ -676,7 +676,7 @@ export default function BotOperations() {
 
 function controlStyle(busy: boolean, tint = 'var(--link)'): React.CSSProperties {
   return {
-    display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px',
+    display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', padding: '8px 12px',
     borderRadius: 9, border: `1px solid color-mix(in srgb, ${tint} 45%, transparent)`,
     background: `color-mix(in srgb, ${tint} 12%, transparent)`, color: tint,
     cursor: busy ? 'progress' : 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
@@ -687,10 +687,10 @@ function controlStyle(busy: boolean, tint = 'var(--link)'): React.CSSProperties 
 function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (
     <div style={{
-      display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 2px',
+      display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-start', padding: '10px 2px',
       color: 'var(--text-dim)', fontSize: 'var(--fs-body)', lineHeight: 1.65,
     }}>
-      <span style={{ marginTop: 2 }}>{icon}</span>
+      <span style={{ marginTop: 'var(--space-2)' }}>{icon}</span>
       <span>{text}</span>
     </div>
   );

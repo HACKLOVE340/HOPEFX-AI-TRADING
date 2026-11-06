@@ -154,7 +154,7 @@ SKIP_FILES = {".git", "__pycache__", ".venv", "venv", "node_modules"}
 
 def scan_file(filepath: Path) -> list[tuple[int, str, str]]:
     """Scan single file for secrets."""
-    issues = []
+    issues: list[tuple[int, str, str]] = []
 
     try:
         with Path(filepath).open(encoding="utf-8") as f:

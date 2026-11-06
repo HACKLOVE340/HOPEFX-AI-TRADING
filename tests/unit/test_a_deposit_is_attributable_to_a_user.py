@@ -54,9 +54,10 @@ def _fake_stripe(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def _deposit(monkeypatch: pytest.MonkeyPatch, *, sub: str = "user-abc-123", amount: float = 25.00):
     calls = _fake_stripe(monkeypatch)
+    from api.auth import TokenPayload
     from api.payments import FiatDepositRequest, _fiat_deposit_impl
 
-    user = SimpleNamespace(sub=sub)
+    user = TokenPayload(sub=sub)
     result = asyncio.run(_fiat_deposit_impl(FiatDepositRequest(amount=amount, method="card"), user))
     assert calls, "Stripe was never called; the test never reached the conversion"
     return calls, result

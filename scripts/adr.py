@@ -586,9 +586,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.list:
-        ledger = {o.number: o for o in outcomes(OUTCOMES)}
+        outcome_by_number = {o.number: o for o in outcomes(OUTCOMES)}
         for record in records(DECISIONS):
-            outcome = ledger.get(record.number)
+            outcome = outcome_by_number.get(record.number)
             if outcome is None:
                 mark = "no outcome" if record.status.lower().startswith(_OWES_AN_OUTCOME) else "-"
             elif outcome.status == "observed":

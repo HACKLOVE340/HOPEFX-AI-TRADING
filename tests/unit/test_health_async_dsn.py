@@ -106,3 +106,29 @@ def test_health_reuses_the_shared_resolver_rather_than_its_own_copy():
         "health.py is not using the shared resolver"
     )
     assert "db_url = _resolve_async_db_url()" in src, "the resolver is imported but never called"
+
+
+def test_sync_readiness_refuses_when_the_shared_kill_switch_is_active(monkeypatch) -> None:
+    """Readiness must consult the same singleton that gates order execution."""
+    from types import SimpleNamespace
+
+    from api import health
+    import kill_switch as kill_switch_module
+    import resilience.service_circuit_breakers as breakers
+
+    monkeypatch.setattr(breakers, "redis_breaker", SimpleNamespace(is_open=False))
+    monkeypatch.setattr(breakers, "db_breaker", SimpleNamespace(is_open=False))
+    monkeypatch.setattr(kill_switch_module, "kill_switch", SimpleNamespace(is_active=lambda: True))
+
+    assert health._check_ready_sync() is False
+
+
+async def test_health_root_returns_a_redirect_response() -> None:
+    from fastapi.responses import RedirectResponse
+
+    from api.health import health_root
+
+    response = await health_root()
+
+    assert isinstance(response, RedirectResponse)
+    assert response.headers["location"] == "/api/health/ready"

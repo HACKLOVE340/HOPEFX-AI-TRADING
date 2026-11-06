@@ -98,19 +98,19 @@ const FeatureFlagsSection: React.FC = () => {
 
 
       {/* Summary */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
         {[
           { label: 'Total Flags',  value: flags.length,   color: 'var(--link)' },
-          { label: 'Enabled',      value: enabledCount,   color: '#22c55e' },
-          { label: 'Disabled',     value: disabledCount,  color: '#64748b' },
-          { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: '#f59e0b' },
+          { label: 'Enabled',      value: enabledCount,   color: 'var(--gain)' },
+          { label: 'Disabled',     value: disabledCount,  color: 'var(--text-muted)' },
+          { label: 'With Overrides', value: flags.filter(f => f.user_overrides > 0).length, color: 'var(--warn)' },
         ].map(s => (
           <div key={s.label} style={{
             flex: 1, background: 'var(--surface)', border: '1px solid var(--border)',
             borderTop: `3px solid ${s.color}`, borderRadius: 10, padding: '14px 16px',
           }}>
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{s.label}</div>
-            <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: s.color, marginTop: 4 }}>{s.value}</div>
+            <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: s.color, marginTop: 'var(--space-4)' }}>{s.value}</div>
           </div>
         ))}
       </div>
@@ -125,12 +125,12 @@ const FeatureFlagsSection: React.FC = () => {
             padding: '12px 0', borderBottom: '1px solid var(--border)',
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{flag.name}</span>
                 {flag.user_overrides > 0 && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--warn)',
-                    background: 'var(--warn)', border: '1px solid #d97706',
+                    background: 'var(--raised)', border: '1px solid var(--warn)',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.user_overrides} override{flag.user_overrides !== 1 ? 's' : ''}
@@ -139,17 +139,17 @@ const FeatureFlagsSection: React.FC = () => {
                 {flag.rollout_pct < 100 && flag.enabled && (
                   <span style={{
                     fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--link)',
-                    background: 'var(--accent-soft)', border: '1px solid #1d4ed8',
+                    background: 'var(--accent-soft)', border: '1px solid var(--focus)',
                     borderRadius: 4, padding: '1px 6px',
                   }}>
                     {flag.rollout_pct}% rollout
                   </span>
                 )}
               </div>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{flag.description}</div>
-              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 1, fontFamily: 'monospace' }}>{flag.env_var}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>{flag.description}</div>
+              <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-1)', fontFamily: 'monospace' }}>{flag.env_var}</div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginLeft: 'var(--space-16)' }}>
               {busy === flag.name && (
                 <div style={{ width: 14, height: 14, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'sa-spin 0.7s linear infinite' }} />
               )}
@@ -162,7 +162,7 @@ const FeatureFlagsSection: React.FC = () => {
                 onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && toggleFlag(flag.name, !flag.enabled)}
                 style={{
                   width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                  background: flag.enabled ? 'var(--gain)' : '#374151',
+                  background: flag.enabled ? 'var(--gain)' : 'var(--border-strong)',
                   position: 'relative', cursor: busy ? 'not-allowed' : 'pointer',
                   transition: 'background 0.2s', opacity: busy === flag.name ? 0.5 : 1,
                 }}
@@ -178,7 +178,7 @@ const FeatureFlagsSection: React.FC = () => {
           </div>
         ))}
         {flags.length === 0 && (
-          <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No feature flags configured.</div>
+          <div style={{ textAlign: 'center', padding: 'var(--space-32)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No feature flags configured.</div>
         )}
         <ActionBanner message={msg} ok={msgOk} />
       </SectionCard>
@@ -186,7 +186,7 @@ const FeatureFlagsSection: React.FC = () => {
       {/* Per-user overrides */}
       <SectionCard title="Per-User Flag Overrides" icon={<User size={18} aria-hidden />} accent="var(--warn)"
         subtitle="Override global flags for a specific user">
-        <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', marginBottom: 'var(--space-16)' }}>
           <Input
             placeholder="User ID or username…"
             value={userIdInput}
@@ -204,7 +204,7 @@ const FeatureFlagsSection: React.FC = () => {
 
         {userOverrides.length > 0 && (
           <div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-10)' }}>
               Overrides for user: <span style={{ color: 'var(--link)', fontWeight: 600 }}>{userIdInput}</span>
             </div>
             {flags.map(flag => {
@@ -219,7 +219,7 @@ const FeatureFlagsSection: React.FC = () => {
                   <div>
                     <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-strong)', fontWeight: 500 }}>{flag.name}</span>
                     {hasOverride && (
-                      <span style={{ marginLeft: 8, fontSize: 'var(--fs-micro)', color: 'var(--warn)', fontWeight: 700 }}>OVERRIDDEN</span>
+                      <span style={{ marginLeft: 'var(--space-8)', fontSize: 'var(--fs-micro)', color: 'var(--warn)', fontWeight: 700 }}>OVERRIDDEN</span>
                     )}
                     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
                       Global: {flag.enabled ? 'on' : 'off'} → User: {effectiveValue ? 'on' : 'off'}
@@ -234,7 +234,7 @@ const FeatureFlagsSection: React.FC = () => {
                     onKeyDown={e => !busy && (e.key === 'Enter' || e.key === ' ') && setUserOverride(flag.name, !effectiveValue)}
                     style={{
                       width: 44, height: 24, borderRadius: 12, flexShrink: 0,
-                      background: effectiveValue ? 'var(--warn)' : '#374151',
+                      background: effectiveValue ? 'var(--warn)' : 'var(--border-strong)',
                       position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                       opacity: busy === `user-${flag.name}` ? 0.5 : 1,
                     }}

@@ -562,3 +562,24 @@ class TestSubscriptionsStopWhenTheCredentialDoes:
         assert "_subscription_credential_expired" in called, (
             f"{subscription} authenticates once and then streams indefinitely (S-22)."
         )
+
+
+def test_risk_status_does_not_report_healthy_when_unavailable(monkeypatch):
+    import api.graphql_schema as schema
+
+    monkeypatch.setattr(schema, "_require_auth", lambda _info: {"sub": "user-1"})
+
+    def unavailable(_user_id: str):
+        raise RuntimeError("risk/account state unavailable")
+
+    monkeypatch.setattr(schema, "_live_account", unavailable)
+    status = schema.Query().risk_status(object())
+
+    assert status.can_trade is False
+    assert status.risk_level == "unknown"
+    assert status.daily_pnl is None
+    assert status.daily_pnl_pct is None
+    assert status.current_drawdown is None
+    assert status.margin_used_pct is None
+    assert status.total_exposure_pct is None
+    assert status.messages

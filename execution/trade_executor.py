@@ -54,6 +54,7 @@ from enum import Enum
 
 from infrastructure.metrics import Counter as MetricCounter
 from infrastructure.metrics import get_metrics_registry
+from execution.stoploss_guard import StoplossGuard
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,13 @@ STREAK_HALT_LOSSES: int = int(os.getenv("STREAK_HALT_LOSSES", "3"))
 
 # Cooldown in minutes after a streak halt before new entries are allowed.
 STREAK_COOLDOWN_MINUTES: float = float(os.getenv("STREAK_COOLDOWN_MINUTES", "30"))
+
+# Time-windowed stoploss guard: STOPLOSS_GUARD_MAX_LOSSES losing closes inside
+# STOPLOSS_GUARD_WINDOW_MINUTES pause new entries for STOPLOSS_GUARD_PAUSE_MINUTES.
+# Counts losses even when wins are interleaved (see execution/stoploss_guard.py).
+STOPLOSS_GUARD_MAX_LOSSES: int = int(os.getenv("STOPLOSS_GUARD_MAX_LOSSES", "3"))
+STOPLOSS_GUARD_WINDOW_MINUTES: float = float(os.getenv("STOPLOSS_GUARD_WINDOW_MINUTES", "60"))
+STOPLOSS_GUARD_PAUSE_MINUTES: float = float(os.getenv("STOPLOSS_GUARD_PAUSE_MINUTES", "60"))
 
 
 class OrderStatus(Enum):
@@ -155,6 +163,11 @@ class TradeExecutor:
         # ── Streak tracking ───────────────────────────────────────────────────
         self._consecutive_losses: int = 0
         self._streak_halted_until: float | None = None  # monotonic time
+        self._loss_guard = StoplossGuard(
+            max_losses=STOPLOSS_GUARD_MAX_LOSSES,
+            window_seconds=STOPLOSS_GUARD_WINDOW_MINUTES * 60,
+            pause_seconds=STOPLOSS_GUARD_PAUSE_MINUTES * 60,
+        )
 
     async def execute_signal(self, signal: dict[str, Any]) -> ExecutionResult:
         """Execute a trading signal with full validation and risk controls."""
@@ -399,7 +412,10 @@ class TradeExecutor:
             TradeBlockedError,
         )
 
-        gate = PreTradeGate(self.risk_manager)
+        gate = PreTradeGate(self.risk_manager, position_source=self.position_tracker)
+        # A market order carries no price. The tracker's last mark is the reference the
+        # currency-exposure check uses. It is never written back as a fill price.
+        reference_price = self._last_mark(symbol)
         gate_order = GateOrder(
             symbol=symbol,
             side=side.upper(),
@@ -408,6 +424,7 @@ class TradeExecutor:
             stop_loss=signal.get("stop_loss"),
             take_profit=signal.get("take_profit"),
             strategy_id=signal.get("strategy_id", "unknown"),
+            metadata={"reference_price": reference_price} if reference_price is not None else {},
         )
         try:
             gate.check(gate_order)
@@ -856,6 +873,26 @@ class TradeExecutor:
                 exc,
             )
 
+    def _last_mark(self, symbol: str) -> float | None:
+        """The tracker's current mark for an open position in `symbol`, or None.
+
+        Used only as a reference price for the currency-exposure check. It is not a
+        market feed. With no open position in the symbol there is no measured mark,
+        so the caller stays fail-closed.
+        """
+        try:
+            positions = self.position_tracker.get_all_positions()
+        except Exception as exc:
+            logger.debug("reference price lookup failed for %s: %s", symbol, exc)
+            return None
+        for position in positions:
+            if getattr(position, "symbol", None) != symbol:
+                continue
+            mark = getattr(position, "current_price", None)
+            if isinstance(mark, (int, float)) and not isinstance(mark, bool) and math.isfinite(mark) and mark > 0:
+                return float(mark)
+        return None
+
     def _provisional_fill_price(self, signal: dict[str, Any], symbol: str) -> float:
         """Best available price for a fill the broker confirmed without one.
 
@@ -1106,6 +1143,13 @@ class TradeExecutor:
 
         The cooldown expires automatically after STREAK_COOLDOWN_MINUTES.
         """
+        guard_paused, guard_remaining = self._loss_guard.blocked()
+        if guard_paused:
+            return True, (
+                f"Stoploss guard: {STOPLOSS_GUARD_MAX_LOSSES} losses inside "
+                f"{STOPLOSS_GUARD_WINDOW_MINUTES:.0f} min. Pause — {guard_remaining / 60:.1f} min remaining."
+            )
+
         if self._streak_halted_until is None:
             return False, ""
 
@@ -1133,7 +1177,16 @@ class TradeExecutor:
 
         A winning trade resets the counter.  A losing trade increments it.
         When STREAK_HALT_LOSSES is reached, a cooldown timer is set.
+        The rolling-window stoploss guard is fed here too; it does not reset on wins.
         """
+        if self._loss_guard.record_close(realized_pnl):
+            logger.warning(
+                "STOPLOSS GUARD: %d losses inside %.0f min — pausing new entries for %.0f min",
+                STOPLOSS_GUARD_MAX_LOSSES,
+                STOPLOSS_GUARD_WINDOW_MINUTES,
+                STOPLOSS_GUARD_PAUSE_MINUTES,
+            )
+
         if realized_pnl > 0:
             if self._consecutive_losses > 0:
                 logger.debug(
@@ -1351,6 +1404,9 @@ class TradeExecutor:
             "streak_halt_threshold": STREAK_HALT_LOSSES,
             "streak_halted": (self._streak_halted_until is not None and time.monotonic() < self._streak_halted_until),
             "streak_cooldown_remaining_min": streak_cooldown_remaining,
+            "stoploss_guard_paused": self._loss_guard.blocked()[0],
+            "stoploss_guard_recent_losses": self._loss_guard.recent_losses(),
+            "stoploss_guard_max_losses": STOPLOSS_GUARD_MAX_LOSSES,
             "drawdown_halt_pct": DRAWDOWN_HALT_PCT,
             "max_risk_pct_per_trade": MAX_RISK_PCT_PER_TRADE,
             "trading_halted": getattr(self.risk_manager, "_trading_halted", False),

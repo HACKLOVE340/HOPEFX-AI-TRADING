@@ -218,3 +218,59 @@ class TestFixedMethod:
         size = s.calculate_size(_acct(10_000), entry_price=Decimal("1.0"))
         # min(1, 0.5) = 0.5
         assert size == Decimal("0.5")
+
+
+# ---------------------------------------------------------------------------
+# A frozen market is refused, not sized
+# ---------------------------------------------------------------------------
+
+
+class TestAFrozenMarketIsRefused:
+    """An ATR below 0.01% of price means the market is illiquid or frozen.
+
+    Sizing one lot per 1-ATR move there gives an enormous size, which the
+    lot cap then hides as a normal max-lot trade. The guard returns zero
+    instead. Without a test, removing the guard passed the whole module,
+    so this class pins it.
+    """
+
+    def test_atr_below_the_illiquid_floor_sizes_to_zero(self):
+        # 0.01% of 2000 is 0.2; an ATR of 0.1 is below it.
+        s = PositionSizer(method="atr", risk_pct=0.01, max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), atr=Decimal("0.1")) == Decimal(0)
+
+    def test_atr_just_above_the_illiquid_floor_is_sized(self):
+        # The guard refuses only below the floor, not at normal volatility.
+        s = PositionSizer(method="atr", risk_pct=0.01, max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), atr=Decimal("0.3")) > 0
+
+    def test_zero_atr_sizes_to_zero(self):
+        s = PositionSizer(method="atr", risk_pct=0.01, max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), atr=Decimal("0")) == Decimal(0)
+
+
+class TestAMeasuredZeroIsNotReplacedByADefault:
+    """`x or default` turns a real zero into the default. Each of these was a live
+    bug: a 0% win rate was sized as 50%, a zero ATR as 1, and a zero stop as 1% of
+    price. Only a missing argument may take the default."""
+
+    def test_zero_atr_is_refused_not_sized_as_one(self):
+        s = PositionSizer(method="atr", risk_pct=0.01, max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), atr=Decimal("0")) == Decimal(0)
+
+    def test_a_zero_win_rate_is_not_sized_as_half(self):
+        s = PositionSizer(method="kelly", max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), win_rate=0.0, payoff_ratio=2.0) == Decimal(0)
+
+    def test_a_zero_payoff_ratio_is_refused_not_defaulted_to_one(self):
+        s = PositionSizer(method="kelly", max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), win_rate=0.6, payoff_ratio=0.0) == Decimal(0)
+
+    def test_a_zero_stop_is_refused_not_replaced_by_one_percent(self):
+        s = PositionSizer(method="percent", risk_pct=0.01, max_lots=100)
+        assert s.calculate_size(_acct(10_000), Decimal("2000"), stop_distance=Decimal("0")) == Decimal(0)
+
+    def test_a_missing_argument_still_takes_the_default(self):
+        s = PositionSizer(method="percent", risk_pct=0.01, max_lots=100)
+        # No stop given: the default is 1% of price, so the size is 100/20 = 5 lots.
+        assert s.calculate_size(_acct(10_000), Decimal("2000")) == Decimal("5")

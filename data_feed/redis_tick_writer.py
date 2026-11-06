@@ -57,7 +57,7 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -77,6 +77,23 @@ LEGACY_QUEUE_MAX = 1000  # max entries in price_queue
 # When full, the oldest entry is evicted (ticks are ephemeral).
 # Tune via TICK_WRITER_QUEUE_MAXSIZE env var.
 _WRITE_QUEUE_MAXSIZE: int = int(os.getenv("TICK_WRITER_QUEUE_MAXSIZE", "2000"))
+
+class _CounterMetric(Protocol):
+    """Small common surface used from a Prometheus counter."""
+
+    def inc(self, amount: float = 1.0) -> None: ...
+
+
+class _GaugeMetric(Protocol):
+    """Small common surface used from a Prometheus gauge."""
+
+    def set(self, value: float) -> None: ...
+
+
+_TICK_WRITES_TOTAL: _CounterMetric
+_TICK_WRITE_ERRORS: _CounterMetric
+_TICK_QUEUE_DROPS: _CounterMetric
+_TICK_QUEUE_DEPTH: _GaugeMetric
 
 # Prometheus metrics (optional — degrades gracefully when prometheus_client is absent)
 try:
@@ -100,20 +117,20 @@ try:
     )
 except Exception:  # pragma: no cover
 
-    class _NoopMetric:  # type: ignore[no-redef]
-        def inc(self, _n: float = 1) -> None:
+    class _NoopMetric:
+        def inc(self, amount: float = 1.0) -> None:
             pass
 
         def set(self, _v: float) -> None:
             pass
 
-        def labels(self, **_kw):
+        def labels(self, **_kw: Any) -> _NoopMetric:
             return self
 
-    _TICK_WRITES_TOTAL = _NoopMetric()  # type: ignore[assignment]
-    _TICK_WRITE_ERRORS = _NoopMetric()  # type: ignore[assignment]
-    _TICK_QUEUE_DROPS = _NoopMetric()  # type: ignore[assignment]
-    _TICK_QUEUE_DEPTH = _NoopMetric()  # type: ignore[assignment]
+    _TICK_WRITES_TOTAL = _NoopMetric()
+    _TICK_WRITE_ERRORS = _NoopMetric()
+    _TICK_QUEUE_DROPS = _NoopMetric()
+    _TICK_QUEUE_DEPTH = _NoopMetric()
 
 
 def build_tick_payload(
@@ -122,7 +139,7 @@ def build_tick_payload(
     source: str,
     bid: float | None = None,
     ask: float | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Build the canonical tick payload dict."""
     now = time.time()
     payload: dict[str, Any] = {
@@ -173,7 +190,7 @@ class RedisTickWriter:
 
         # Bounded write queue — the core backpressure mechanism.
         # maxsize=0 would be unbounded; we always set an explicit limit.
-        self._write_queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=max(1, write_queue_maxsize))
+        self._write_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=max(1, write_queue_maxsize))
         self._worker_task: asyncio.Task[None] | None = None
         self._stopping: bool = False
 
@@ -342,7 +359,7 @@ class RedisTickWriter:
                 _backoff_s = min(_backoff_s * 2, _max_backoff_s)
                 await self.connect()
 
-    async def _flush_one(self, payload: dict) -> None:
+    async def _flush_one(self, payload: dict[str, Any]) -> None:
         """Write a single tick payload to Redis via pipeline."""
         if self._redis is None:
             return
@@ -371,7 +388,7 @@ class RedisTickWriter:
 
     # ── read helpers ──────────────────────────────────────────────────────────
 
-    async def read_latest(self, symbol: str) -> dict | None:
+    async def read_latest(self, symbol: str) -> dict[str, Any] | None:
         """
         Read the latest tick for *symbol* from Redis.
 
@@ -389,7 +406,9 @@ class RedisTickWriter:
             try:
                 raw = await self._redis.get(key)
                 if raw:
-                    return json.loads(raw)
+                    decoded: object = json.loads(raw)
+                    if isinstance(decoded, dict):
+                        return {str(field): value for field, value in decoded.items()}
             except Exception as exc:
                 logger.debug("RedisTickWriter.read_latest[%s]: %s", key, exc)
 
@@ -415,7 +434,7 @@ class RedisTickWriter:
 
     # ── status ────────────────────────────────────────────────────────────────
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         return {
             "redis_connected": self._redis is not None,
             "write_count": self._write_count,

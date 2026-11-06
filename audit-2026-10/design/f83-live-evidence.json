@@ -1,0 +1,30 @@
+{
+  "finding": "F-83 \u2014 every shutdown logged a 'trading engine stop error' that never happened",
+  "captured_at": "2026-10-13T17:21:05+00:00",
+  "why_live": "The defect was only visible at shutdown of the assembled application, so the fix is only proven there: the unit controls drive stop() directly, this run drives it through the lifespan the platform actually uses.",
+  "before": {
+    "source": "the previous platform run's stop log (same command, same environment, pre-fix code)",
+    "line": "app.py:1003 WARNING - Trading engine stop error: 'HOPEFXBrain' object has no attribute 'stats'",
+    "reading": "logged AFTER every real stopping step had already succeeded \u2014 the engine was down and the log said it had failed"
+  },
+  "after": {
+    "command": "uvicorn app:app --host 0.0.0.0 --port 8000 --log-level warning, then SIGTERM",
+    "lines": [
+      "hopefx_engine.py:2125 - HOPEFX Engine stopped \u2014 bars=0 signals=not measured (the injected brain exposes no signal counter)",
+      "app.py:1016 - [OK] Trading engine stopped"
+    ],
+    "negatives": {
+      "trading engine stop error": 0,
+      "'HOPEFXBrain' object has no attribute 'stats'": 0
+    },
+    "reading": "The shutdown path now reports what it measured. It does NOT print 'signals=0' \u2014 the injected brain is brain/brain.py, which has no signal counter, and a zero there would be a number nobody counted. Same run: 'WS live broadcasters stopped (5)' (F-81) and the engine stopped cleanly with no error line."
+  },
+  "unit_controls": {
+    "suite": "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py",
+    "result": "8 passed",
+    "injector": "audit-2026-10/inject_f83_defects.py -> 4 injected, 4 caught, 0 survived (bad 0)",
+    "injector_evidence": "audit-2026-10/design/f83-injected-defects.json",
+    "first_injection": "the original defect verbatim (the guard replaced by `return self._brain.stats`)"
+  },
+  "not_claimed": "The two same-named HOPEFXBrain classes are not merged; this finding is about the engine's assumption that it holds the one with `stats`. Collapsing them is on the open list."
+}

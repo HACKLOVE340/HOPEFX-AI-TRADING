@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
@@ -360,8 +360,8 @@ def init_sentry() -> bool:
             traces_sample_rate=traces_rate,
             profiles_sample_rate=profiles_rate,
             send_default_pii=False,
-            before_send=_before_send,
-            before_send_transaction=_before_send_transaction,
+            before_send=cast(Any, _before_send),
+            before_send_transaction=cast(Any, _before_send_transaction),
             integrations=_build_sentry_integrations(),
             attach_stacktrace=True,
             max_breadcrumbs=50,

@@ -132,7 +132,7 @@ def test_the_real_side_enums_in_this_repository_normalise():
     ["", "   ", "unknown", "both", "flat", "b", "s", "bid", "ask", "buyer", "longshort", None, 0, 1, -1, True, 1.0],
 )
 def test_an_unknown_spelling_raises_and_never_defaults(raw):
-    from core.side import UnknownSideError, normalise_side
+    from core.side import normalise_side
 
     with pytest.raises(UnknownSideError):
         normalise_side(raw)
@@ -140,13 +140,12 @@ def test_an_unknown_spelling_raises_and_never_defaults(raw):
 
 def test_unknown_side_error_is_a_value_error():
     """Callers that already catch ValueError keep catching it."""
-    from core.side import UnknownSideError
 
     assert issubclass(UnknownSideError, ValueError)
 
 
 def test_an_enum_with_an_unrecognised_member_raises():
-    from core.side import UnknownSideError, normalise_side
+    from core.side import normalise_side
 
     class Weird(enum.Enum):
         HOLD = "hold"
@@ -184,7 +183,7 @@ def _pg_unavailable(reason: str) -> None:
 
 def _migrate(url: str) -> None:
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     # alembic/env.py lets DATABASE_URL override the ini — pin it to this database.
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
@@ -285,101 +284,8 @@ def test_paper_trading_broker_persists_legacy_long_short_positions(migrated):
     assert _stored_sides(migrated) == ["BUY", "SELL"]
 
 
-# ── (c) the brokers/__init__ persist path ────────────────────────────────────
-
-
-def _legacy_paper_broker_class():
-    """``brokers/__init__.py``'s own PaperTradingBroker, compiled from its source.
-
-    The package rebinds the name to ``brokers.paper_trading.PaperTradingBroker``
-    at the end of the module (MASTER_OUTSTANDING §A6). Nothing else holds the
-    original class, so the cyclic GC collects it and ``_persist_trade_record``
-    cannot run in any process today — see the test below. The class body is
-    compiled here from the real source, in the real module's globals, so the
-    function that would run if it were ever revived is the one under test.
-    """
-    import ast
-    from pathlib import Path
-
-    import brokers
-
-    tree = ast.parse(Path(brokers.__file__).read_text(encoding="utf-8"))
-    node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "PaperTradingBroker")
-    namespace = dict(vars(brokers))
-    exec(compile(ast.Module(body=[node], type_ignores=[]), brokers.__file__, "exec"), namespace)  # nosec B102 — compiles this repository's own source
-    cls = namespace["PaperTradingBroker"]
-    assert cls is not brokers.PaperTradingBroker and hasattr(cls, "_persist_trade_record")
-    return cls
-
-
-def test_the_brokers_package_persist_path_is_unreachable_today():
-    """Pins the finding: no live object can call ``_persist_trade_record``.
-
-    If this fails, the legacy broker is reachable again — the persistence
-    tests below then cover a live path rather than a dormant one.
-    """
-    import gc
-
-    import brokers
-
-    gc.collect()
-    assert brokers.PaperTradingBroker.__module__ == "brokers.paper_trading"
-    assert not hasattr(brokers.PaperTradingBroker, "_persist_trade_record")
-    assert not [
-        c
-        for c in brokers.BaseBroker.__subclasses__()
-        if c.__name__ == "PaperTradingBroker" and c.__module__ == "brokers"
-    ]
-
-
-def test_brokers_package_paper_broker_persists_a_buy_and_a_sell(migrated, caplog):
-    broker = _legacy_paper_broker_class()(session_factory=sessionmaker(bind=migrated), user_id="u-1", seed=0)
-    record = {
-        "symbol": "XAUUSD",
-        "quantity": 1.0,
-        "entry_price": 2000.0,
-        "exit_price": 2010.0,
-        "realized_pnl": 10.0,
-        "commission": 0.0,
-        "opened_at": 1_750_000_000.0,
-        "closed_at": 1_750_000_600.0,
-    }
-    with caplog.at_level(logging.WARNING):
-        # The record carries `pos.side.value` — brokers.OrderSide is lowercase.
-        broker._persist_trade_record({**record, "side": "buy"})
-        broker._persist_trade_record({**record, "side": "sell"})
-
-    assert _stored_sides(migrated) == ["BUY", "SELL"], caplog.text
-
-
-def test_brokers_package_refuses_a_record_with_no_recognisable_side(migrated, caplog):
-    """It used to default a missing side to BUY — a guessed direction on a
-    money record. Now nothing is written, and the refusal is an ERROR."""
-    broker = _legacy_paper_broker_class()(session_factory=sessionmaker(bind=migrated), user_id="u-1", seed=0)
-    with caplog.at_level(logging.ERROR):
-        broker._persist_trade_record({"symbol": "XAUUSD", "quantity": 1.0, "entry_price": 1.0})
-        broker._persist_trade_record({"symbol": "XAUUSD", "quantity": 1.0, "entry_price": 1.0, "side": "hold"})
-
-    assert _stored_sides(migrated) == []
-    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
-    assert len(errors) == 2, caplog.text
-
-
-def test_paper_trading_refuses_an_unrecognisable_side_instead_of_selling(migrated, caplog):
-    """`_persist_trade` recorded anything that was not a buy as a SELL."""
-    from brokers.paper_trading import PaperTradingBroker
-
-    broker = PaperTradingBroker(session_factory=sessionmaker(bind=migrated), slippage_model="zero", seed=0)
-    pos = _base_position("BUY")
-    object.__setattr__(pos, "side", "flat")
-    # The refusal is a raise, not a log-and-continue, and that is deliberately
-    # stricter than the ERROR record this used to assert: a caller that ignores a
-    # logged error could carry on as though the trade had been written. Nothing is
-    # stored either way, which is the guarantee the name is about.
-    with caplog.at_level(logging.ERROR), pytest.raises(UnknownSideError):
-        broker._persist_trade(pos, 2010.0, 10.0)
-
-    assert _stored_sides(migrated) == []
+# (The brokers/__init__ persist path was deleted with its engine on 2026-10-24,
+#  MASTER_OUTSTANDING §A6. The live engine's refusal is tested in section (a).)
 
 
 # ── the ORM boundary itself (what seed_demo_trades.py and any writer reach) ──
@@ -415,7 +321,6 @@ def test_the_trade_model_normalises_every_writer(migrated, spelling):
 
 
 def test_the_trade_model_refuses_an_unknown_side(migrated):
-    from core.side import UnknownSideError
     from database.models import Trade
 
     session = sessionmaker(bind=migrated)()

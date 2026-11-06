@@ -27,6 +27,41 @@ Metrics defined here:
 from __future__ import annotations
 
 import time
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from starlette.middleware.base import RequestResponseEndpoint
+    from starlette.requests import Request
+    from starlette.responses import Response
+
+
+class _Stub:
+    """No-op replacement for a Prometheus metric when the client is absent."""
+
+    def labels(self, **kwargs: object) -> _Stub:
+        return self
+
+    def inc(self, *args: object, **kwargs: object) -> None:
+        pass
+
+    def set(self, *args: object, **kwargs: object) -> None:
+        pass
+
+    def observe(self, *args: object, **kwargs: object) -> None:
+        pass
+
+    def time(self) -> _NullCtx:
+        return _NullCtx()
+
+
+class _NullCtx:
+    def __enter__(self) -> _NullCtx:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        pass
+
 
 try:
     from prometheus_client import (
@@ -46,6 +81,22 @@ import logging
 logger = logging.getLogger(__name__)
 
 # ── Metric definitions ────────────────────────────────────────────────────────
+
+HTTP_REQUESTS: Counter | _Stub
+HTTP_LATENCY: Histogram | _Stub
+ORDERS_TOTAL: Counter | _Stub
+ACTIVE_POSITIONS: Gauge | _Stub
+PNL_TOTAL: Gauge | _Stub
+WS_CONNECTIONS: Gauge | _Stub
+AUTH_ATTEMPTS: Counter | _Stub
+AML_BLOCKS: Counter | _Stub
+RECONCILER_CYCLES: Counter | _Stub
+RECONCILER_MISMATCHES: Counter | _Stub
+SHARPE_N_TRADES: Gauge | _Stub
+SHARPE_RATIO: Gauge | _Stub
+SHARPE_GATE_PASSED: Gauge | _Stub
+NEWS_QUEUE_ENQUEUED: Counter | _Stub
+NEWS_QUEUE_DROPS: Counter | _Stub
 
 if _PROM_AVAILABLE:
     HTTP_REQUESTS = Counter(
@@ -129,30 +180,7 @@ else:
             "All metric calls will be no-ops. This is a production observability gap."
         )
 
-    # Stub objects so callers don't need to guard every call
-    class _Stub:
-        def labels(self, **_):
-            return self
-
-        def inc(self, *a, **k):
-            pass
-
-        def set(self, *a, **k):
-            pass
-
-        def observe(self, *a, **k):
-            pass
-
-        def time(self):
-            return _NullCtx()
-
-    class _NullCtx:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            pass
-
+    # Stub objects keep call sites safe when the optional client is unavailable.
     HTTP_REQUESTS = HTTP_LATENCY = ORDERS_TOTAL = ACTIVE_POSITIONS = _Stub()
     PNL_TOTAL = WS_CONNECTIONS = AUTH_ATTEMPTS = AML_BLOCKS = _Stub()
     RECONCILER_CYCLES = RECONCILER_MISMATCHES = _Stub()
@@ -163,13 +191,13 @@ else:
 # ── Middleware helper ─────────────────────────────────────────────────────────
 
 
-def make_metrics_middleware():
+def make_metrics_middleware() -> Callable[[Request, RequestResponseEndpoint], Awaitable[Response]]:
     """
     Returns a Starlette middleware callable that records HTTP metrics.
     Attach with: app.middleware("http")(make_metrics_middleware())
     """
 
-    async def metrics_middleware(request, call_next):
+    async def metrics_middleware(request: Request, call_next: RequestResponseEndpoint) -> Response:
         # Recorded in `finally`, so a handler that raises is still counted.
         #
         # This used to be a plain `response = await call_next(request)` followed
@@ -215,7 +243,7 @@ def _normalise_path(path: str) -> str:
 # ── Endpoint helper ───────────────────────────────────────────────────────────
 
 
-def metrics_response():
+def metrics_response() -> tuple[bytes, str]:
     """
     Generate a Prometheus text-format response body and content-type.
     Returns (body_bytes, content_type_str).

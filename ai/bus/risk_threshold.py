@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ai.bus.triggers import Trigger, TriggerRegistry
@@ -59,11 +59,8 @@ class RiskThresholdNotice:
     queue: AgeingPriorityQueue
     subscription: Any
     deliver: Callable[[dict[str, Any]], Any]
-    _pending: dict[str, dict[str, Any]] | None = None
+    _pending: dict[str, dict[str, Any]] = field(default_factory=dict)
     _closed: bool = False
-
-    def __post_init__(self) -> None:
-        self._pending = {}
 
     def publish(self, event: dict[str, Any]) -> bool:
         """Publish a threshold event on the bus. False when refused."""

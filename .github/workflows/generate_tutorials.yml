@@ -52,7 +52,7 @@ jobs:
           key: ${{ runner.os }}-pip-ci-3.11-${{ hashFiles('requirements-ci.txt') }}
 
       - name: Install dependencies
-        run: pip install --retries 5 --timeout 60 -r requirements-ci.txt
+        run: pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
 
       # Render tools for the free narrated-slides provider. ffmpeg via apt;
       # Pillow + a local TTS via pip. Avatar/premium voices are opt-in via secrets.

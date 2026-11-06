@@ -24,8 +24,8 @@ from core.config_store import ConfigStore, config_store
 def _store_no_redis_no_db() -> ConfigStore:
     """ConfigStore where both Redis and DB are unavailable."""
     cs = ConfigStore()
-    cs._redis = lambda: None
-    cs._db_session = lambda: None
+    cs.__dict__["_redis"] = lambda: None
+    cs.__dict__["_db_session"] = lambda: None
     return cs
 
 
@@ -44,8 +44,8 @@ def _store_with_redis(data: dict | None = None) -> tuple[ConfigStore, MagicMock]
     r.publish.return_value = 1
 
     cs = ConfigStore()
-    cs._redis = lambda: r
-    cs._db_session = lambda: None
+    cs.__dict__["_redis"] = lambda: r
+    cs.__dict__["_db_session"] = lambda: None
     return cs, r
 
 
@@ -189,7 +189,7 @@ def test_get_warms_redis_from_db():
     r = MagicMock()
     r.get.return_value = None  # Redis miss
     r.set = MagicMock()
-    cs._redis = lambda: r
+    cs.__dict__["_redis"] = lambda: r
 
     # Patch _db_get to return a value
     cs._db_get = lambda key: {"warmed": True}

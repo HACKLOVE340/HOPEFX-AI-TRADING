@@ -31,7 +31,7 @@ const Cell: React.FC<{
       background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 9,
     }}>
       <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
-      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: fg, marginTop: 2 }}>{value}</div>
+      <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: fg, marginTop: 'var(--space-2)' }}>{value}</div>
     </div>
   );
 };
@@ -59,9 +59,9 @@ export const RiskTransparencyStrip: React.FC = () => {
     <div style={{
       background: 'var(--surface)',
       border: `1px solid ${killSwitch ? 'rgba(248,113,113,0.4)' : 'var(--raised)'}`,
-      borderRadius: 12, padding: 16,
+      borderRadius: 12, padding: 'var(--space-16)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-12)' }}>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}><Shield size="1em" aria-hidden /> Risk State</span>
         <span style={{
           fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 5,
@@ -79,7 +79,7 @@ export const RiskTransparencyStrip: React.FC = () => {
           Risk telemetry will appear once the live feed is connected.
         </div>
       ) : (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
           <Cell
             label="Daily loss"
             value={fmtPct(dailyLoss)}

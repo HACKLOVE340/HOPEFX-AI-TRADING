@@ -61,9 +61,6 @@ START_SH = ROOT / "start.sh"
 #: a convenience exemption, and each needs an owner decision rather than a
 #: unilateral fix, because resolving it changes which page a user sees.
 #:
-#:   /mobile   - `core/router_registry.py` mounts the mobile API sub-app here
-#:               and `App.tsx` declares a page. Serving the SPA would shadow a
-#:               live API. Tracked as F198; also pinned by the sibling file.
 #:   /docs     - FastAPI's own Swagger UI. `App.tsx` declares a DocsPage, which
 #:               is therefore dead. Resolving it means moving Swagger (it is a
 #:               published API surface, so moving it is not free) or renaming
@@ -76,7 +73,7 @@ START_SH = ROOT / "start.sh"
 #:
 #: `test_a_pinned_collision_is_still_a_collision` fails if any of these starts
 #: serving the shell, so a resolved one cannot sit here unnoticed.
-_SERVER_OWNED: frozenset[str] = frozenset({"/mobile", "/docs", "/pricing", "/status"})
+_SERVER_OWNED: frozenset[str] = frozenset({"/docs", "/pricing", "/status"})
 
 
 def _declared_routes() -> list[str]:

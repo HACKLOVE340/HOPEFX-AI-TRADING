@@ -72,16 +72,18 @@ class PositionSizer:
         equity: Decimal = _equity_raw if isinstance(_equity_raw, Decimal) else Decimal(str(_equity_raw))
 
         if self.method == "atr":
-            size = self._atr_size(equity, entry_price, atr or Decimal(1))
+            # `or` would turn a real zero into the default: Decimal(0) is falsy.
+            size = self._atr_size(equity, entry_price, Decimal(1) if atr is None else atr)
         elif self.method == "kelly":
+            # A measured 0.0 win rate is a real answer; only a missing one takes the default.
             size = self._kelly_size(
                 equity,
                 entry_price,
-                win_rate or 0.5,
-                payoff_ratio or 1.0,
+                0.5 if win_rate is None else win_rate,
+                1.0 if payoff_ratio is None else payoff_ratio,
             )
         elif self.method == "percent":
-            dist = stop_distance or (entry_price * Decimal("0.01"))
+            dist = entry_price * Decimal("0.01") if stop_distance is None else stop_distance
             size = self._percent_size(equity, dist)
         else:  # fixed
             size = Decimal(1)

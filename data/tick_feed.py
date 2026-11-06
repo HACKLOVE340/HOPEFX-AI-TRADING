@@ -466,18 +466,20 @@ class TickAggregator:
         now = time.time()
         mid = tick.mid
 
-        if self._bar_start is None or (now - self._bar_start) >= self.timeframe_s:
+        bar_start = self._bar_start
+        current_bar = self._current_bar
+        if bar_start is None or current_bar is None or (now - bar_start) >= self.timeframe_s:
             # Close previous bar
-            if self._current_bar is not None:
+            if current_bar is not None and bar_start is not None:
                 bar = OHLCVBar(
                     symbol=self.symbol,
-                    timestamp=datetime.fromtimestamp(self._bar_start, tz=UTC),
-                    open=self._current_bar["open"],
-                    high=self._current_bar["high"],
-                    low=self._current_bar["low"],
-                    close=self._current_bar["close"],
-                    volume=self._current_bar["volume"],
-                    tick_count=self._current_bar["tick_count"],
+                    timestamp=datetime.fromtimestamp(bar_start, tz=UTC),
+                    open=current_bar["open"],
+                    high=current_bar["high"],
+                    low=current_bar["low"],
+                    close=current_bar["close"],
+                    volume=current_bar["volume"],
+                    tick_count=current_bar["tick_count"],
                     timeframe_s=self.timeframe_s,
                 )
                 for cb in self._bar_callbacks:
@@ -501,11 +503,11 @@ class TickAggregator:
             }
         else:
             # Update current bar
-            self._current_bar["high"] = max(self._current_bar["high"], mid)
-            self._current_bar["low"] = min(self._current_bar["low"], mid)
-            self._current_bar["close"] = mid
-            self._current_bar["volume"] += tick.volume
-            self._current_bar["tick_count"] += 1
+            current_bar["high"] = max(current_bar["high"], mid)
+            current_bar["low"] = min(current_bar["low"], mid)
+            current_bar["close"] = mid
+            current_bar["volume"] += tick.volume
+            current_bar["tick_count"] += 1
 
 
 # ── Tick Bus ──────────────────────────────────────────────────────────────────

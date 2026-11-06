@@ -27,6 +27,7 @@ The legacy shim at backtest/engine.py re-exports from here.
 """
 
 import contextlib
+import importlib
 import json
 import logging
 import os
@@ -40,14 +41,14 @@ import numpy as np
 import pandas as pd
 
 try:
-    from scipy import stats as _scipy_stats
-
+    _scipy_stats: Any = importlib.import_module("scipy.stats")
     SCIPY_AVAILABLE = True
 except ImportError:
-    _scipy_stats = None  # type: ignore[assignment]
+    _scipy_stats = None
     SCIPY_AVAILABLE = False
 
 from backtesting.strategy_adapter import StrategyAdapterError
+from backtesting.source_execution_costs import SourceExecutionCostBook, SourceCost
 from backtesting.transaction_costs import OvernightSwapModel, TransactionCostModel, get_swap_model, get_tc_model
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,11 @@ class BacktestConfig:
     # Scale every material execution cost consistently for stress testing.
     # 1.0 = baseline, 2.0/3.0 = doubled/tripled commission, slippage, and financing.
     cost_multiplier: float = 1.0
+    # Optional source-specific cost profile. When set, the simulator uses the
+    # checked-in source profile for spread, explicit fee, slippage, lot size,
+    # and financing instead of the legacy ticker defaults.
+    execution_cost_source: str | None = None
+    execution_cost_profile_path: str | None = None
 
     def __post_init__(self) -> None:
         if self.cost_multiplier <= 0 or not np.isfinite(self.cost_multiplier):
@@ -143,6 +149,7 @@ class BacktestResult:
     mc_ruin_probability: float = 0.0
     # Regime breakdown (Area 1)
     regime_breakdown: dict[str, Any] = field(default_factory=dict)
+    strategy_error_examples: list[str] = field(default_factory=list)
 
 
 class HistoricalDataLoader:
@@ -174,7 +181,7 @@ class HistoricalDataLoader:
 
                 db = get_db_manager()
 
-                if db:
+                if db is not None and db._engine is not None:
                     # Query database
                     query = """
                         SELECT timestamp, open, high, low, close, volume
@@ -185,16 +192,17 @@ class HistoricalDataLoader:
                         ORDER BY timestamp
                     """
 
+                    query_params: dict[str, Any] = {
+                        "symbol": symbol,
+                        "timeframe": timeframe,
+                        "start": start,
+                        "end": end,
+                    }
                     with db._engine.connect() as conn:
                         df = pd.read_sql(
                             query,
                             conn,
-                            params={
-                                "symbol": symbol,
-                                "timeframe": timeframe,
-                                "start": start,
-                                "end": end,
-                            },
+                            params=query_params,
                         )
 
                         if df is not None and not df.empty:
@@ -287,6 +295,9 @@ class SimulatedBroker:
         self.equity_curve: list[dict] = []
         self.current_time: datetime | None = None
         self.total_overnight_cost: float = 0.0
+        self._cost_book: SourceExecutionCostBook | None = None
+        if getattr(config, "execution_cost_source", None):
+            self._cost_book = SourceExecutionCostBook(getattr(config, "execution_cost_profile_path", None))
 
         use_unified = getattr(config, "use_unified_costs", True)
         bars_per_day = float(getattr(config, "bars_per_day", 24.0))
@@ -306,6 +317,11 @@ class SimulatedBroker:
         self._bars_per_day = bars_per_day
         self._ticker = ticker
 
+    def _source_cost(self, symbol: str) -> SourceCost | None:
+        if self._cost_book is None:
+            return None
+        return self._cost_book.get(self.config.execution_cost_source, symbol)
+
     def update_time(self, timestamp: datetime):
         """Update current simulation time and apply overnight financing."""
         self.current_time = timestamp
@@ -324,7 +340,16 @@ class SimulatedBroker:
                 side = str(pos.get("side", "long"))
                 ticker = symbol if symbol else self._ticker
 
-                if self._use_unified:
+                source_cost = self._source_cost(symbol)
+                if source_cost is not None:
+                    lots = abs(qty) / source_cost.lot_size_units
+                    cost_per_bar = source_cost.financing_charge_usd(
+                        lots=lots,
+                        side=side,
+                        weekday=weekday,
+                        cost_multiplier=self.config.cost_multiplier,
+                    ) / max(self._bars_per_day, 1.0)
+                elif self._use_unified:
                     # OvernightSwapModel: USD per standard lot per night.
                     # Distribute evenly across bars_per_day bars so the total
                     # per calendar day equals exactly one nightly charge.
@@ -379,29 +404,33 @@ class SimulatedBroker:
         if not np.isfinite(current_price) or current_price <= 0:
             return {"success": False, "error": "Price must be finite and positive"}
 
-        slippage = self._calculate_slippage(current_price, bar_high, bar_low)
+        slippage = self._calculate_slippage(current_price, bar_high, bar_low, symbol=symbol)
         fill_price = current_price * (1 + slippage) if side == "buy" else current_price * (1 - slippage)
         notional = quantity * fill_price
 
-        if self._use_unified:
+        source_cost = self._source_cost(symbol)
+        if source_cost is not None:
+            commission = notional * source_cost.fee_fraction(self.config.cost_multiplier)
+        elif self._use_unified:
             rt_frac = self._tc.round_trip_cost_frac(self._ticker)
             commission = notional * rt_frac / 2.0 * self.config.cost_multiplier
         else:
             commission = self.config.commission_per_trade * self.config.cost_multiplier
 
         pos = self.positions.get(symbol)
-        closes_long = bool(pos and pos.get("side") == "long" and side == "sell")
-        closes_short = bool(pos and pos.get("side") == "short" and side == "buy")
+        closes_long = pos is not None and pos.get("side") == "long" and side == "sell"
+        closes_short = pos is not None and pos.get("side") == "short" and side == "buy"
 
         # Reversals must be explicit. Silently using the excess quantity to open
         # the opposite side corrupts cost attribution and strategy intent.
-        if (closes_long or closes_short) and quantity > float(pos["quantity"]) + 1e-12:
+        if pos is not None and (closes_long or closes_short) and quantity > float(pos["quantity"]) + 1e-12:
             return {
                 "success": False,
                 "error": "Order quantity exceeds open position; close first, then submit a separate reversal",
             }
 
         if closes_long or closes_short:
+            assert pos is not None  # a closing side is only set for an existing position
             open_qty = float(pos["quantity"])
             close_fraction = quantity / open_qty
             entry_commission = float(pos.get("entry_commission", 0.0)) * close_fraction
@@ -493,6 +522,7 @@ class SimulatedBroker:
         adv: float = 0.0,
         quantity: float = 1.0,
         side: str = "BUY",
+        symbol: str | None = None,
     ) -> float:
         """
         Calculate execution slippage as a fraction of price.
@@ -507,6 +537,9 @@ class SimulatedBroker:
         Gold (XAU/USD) pip convention: 1 pip = $0.10 (i.e. 0.1 USD per oz).
         A 3-pip spread at $2000/oz = $0.30 = 0.015% — realistic for OANDA practice.
         """
+        source_cost = self._source_cost(symbol or self._ticker)
+        if source_cost is not None:
+            return source_cost.adverse_fill_fraction(self.config.cost_multiplier)
         if self.config.slippage_model == "none":
             return 0.0
 
@@ -698,28 +731,10 @@ class BacktestEngine:
         # included. Measured before this change, a strategy over 120 bars read a
         # not-yet-happened bar on 119 of them and nothing objected.
         #
-        # The real protection is now structural: the strategy is handed a view
-        # sliced to `timestamp`, so there is no future to read. The guard is
-        # kept as the second line — it refuses a reach past the cursor if a
-        # strategy gets hold of the raw frame some other way.
-        #
-        # `lookahead_protection` records which line was actually in force, and
-        # the failure path logs at WARNING rather than DEBUG: a backtest that
-        # ran unpoliced must not look identical to one that did not.
+        # The protection is structural: the strategy is handed a view sliced
+        # to `timestamp`, so there is no future to read. An earlier unused guard
+        # object is deliberately not advertised as an active safeguard.
         self.lookahead_protection = "point_in_time"
-        _bar_guard = None
-        try:
-            from risk.lookahead_guard import BacktestBarGuard
-
-            _all_ts = sorted({ts for df in all_data.values() for ts in df.get("timestamp", df.index)})
-            _bar_guard = BacktestBarGuard(_all_ts)
-            self.lookahead_protection = "point_in_time+guard"
-            logger.info("Look-ahead protection: point-in-time slicing + BacktestBarGuard (%d bars)", len(_all_ts))
-        except Exception as _bg_exc:
-            logger.warning(
-                "BacktestBarGuard could not be built (%s) — this run is protected by point-in-time slicing only",
-                _bg_exc,
-            )
 
         # Combine timestamps
         all_timestamps = sorted({ts for df in all_data.values() for ts in df["timestamp"]})
@@ -867,8 +882,11 @@ class BacktestEngine:
         symbol = signal.get("symbol")
         action = signal.get("action")
 
-        if symbol not in prices:
+        if not isinstance(symbol, str) or symbol not in prices:
             return
+        if not isinstance(action, str) or action.lower() not in {"buy", "sell"}:
+            return
+        action = action.lower()
 
         current_price = prices[symbol]
 
@@ -1209,8 +1227,8 @@ class BacktestEngine:
                 skewness = float(_scipy_stats.skew(bar_returns))
                 kurtosis = float(_scipy_stats.kurtosis(bar_returns))
             else:
-                skewness = float(pd.Series(bar_returns).skew())
-                kurtosis = float(pd.Series(bar_returns).kurtosis())
+                skewness = float(np.asarray(pd.Series(bar_returns).skew(), dtype=float))
+                kurtosis = float(np.asarray(pd.Series(bar_returns).kurtosis(), dtype=float))
 
         # ── MAE / MFE ─────────────────────────────────────────────────
         # Approximate: MAE = avg losing trade magnitude, MFE = avg winning trade magnitude

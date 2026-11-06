@@ -99,7 +99,11 @@ def test_get_redis_returns_client_or_none():
     assert result is None or hasattr(result, "publish")
 
 
-def test_get_redis_returns_client_when_available():
+def test_get_redis_returns_client_when_available(monkeypatch):
+    # F-33: "Redis is available" has to include "a URL is configured". Without this the
+    # test passed on a loopback default the deployment never chose, so it would have
+    # kept passing after the URL stopped being invented — which is how it failed.
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
     mock_client = MagicMock()
     mock_client.ping.return_value = True
     mock_redis_mod = MagicMock()
@@ -109,7 +113,17 @@ def test_get_redis_returns_client_when_available():
     assert result is mock_client
 
 
-def test_get_redis_returns_none_on_ping_failure():
+def test_get_redis_never_dials_when_no_url_is_configured(monkeypatch):
+    """The negative control for the branch above: unset means unset."""
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    mock_redis_mod = MagicMock()
+    with patch.dict("sys.modules", {"redis": mock_redis_mod}):
+        assert _get_redis() is None
+    mock_redis_mod.from_url.assert_not_called()
+
+
+def test_get_redis_returns_none_on_ping_failure(monkeypatch):
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
     mock_client = MagicMock()
     mock_client.ping.side_effect = ConnectionError("refused")
     mock_redis_mod = MagicMock()

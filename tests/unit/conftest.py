@@ -235,3 +235,24 @@ def _production_model_registry_is_untouched(request):
             "they were restored. Patch ml.model_registry.get_registry in this test.",
             pytrace=False,
         )
+
+
+@pytest.fixture
+def plan_of_record(monkeypatch):
+    """Seed ``User.plan`` for the plan gate (owner decision A25.1, 2026-10-24).
+
+    ``require_plan`` reads the plan of record through
+    ``monetization.subscription._plan_of_record``. This fixture replaces that
+    lookup with a dict so tests can state a user's plan directly. Users not in
+    the dict are ``free``. Tests that need the real database read must not use
+    this fixture.
+    """
+    from monetization import subscription
+
+    table: dict[str, str] = {}
+    monkeypatch.setattr(
+        subscription,
+        "_plan_of_record",
+        lambda user_id: (table.get(user_id) or "free") if user_id else "free",
+    )
+    return table

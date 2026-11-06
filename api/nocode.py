@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from api.auth import TokenPayload, get_current_user
@@ -76,7 +77,7 @@ class ValidateRequest(BaseModel):
 async def list_templates(
     category: str | None = Query(None, description="Filter by category"),
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> dict[str, Any]:
     """
     List available no-code strategy templates.
     Templates include pre-built strategies that users can deploy with parameter overrides.
@@ -145,7 +146,7 @@ async def list_templates(
 async def deploy_template(
     request: DeployRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> dict[str, Any]:
     """
     Deploy a no-code strategy template as a live strategy.
     Compiles the template with provided parameters and registers it
@@ -159,8 +160,17 @@ async def deploy_template(
 
         builder = NoCodeStrategyBuilder()
 
-        # Compile template to executable strategy
-        compiled = await builder.compile_template(
+        # Fail closed until the builder exposes a compiler. The registered
+        # NoCodeStrategyBuilder currently supports template instantiation, not
+        # executable source generation; activating an uncompiled template is
+        # unsafe, and turning that mismatch into a 500 obscures the blocked path.
+        compiler = getattr(builder, "compile_template", None)
+        if not callable(compiler):
+            raise HTTPException(
+                status_code=503,
+                detail="Strategy template compiler is unavailable; deployment is disabled.",
+            )
+        compiled = await compiler(
             template_id=request.template_id,
             parameters=request.parameters,
             symbol=request.symbol,
@@ -191,6 +201,8 @@ async def deploy_template(
             "strategy_name": compiled["name"],
             "message": f"Template '{request.template_id}' deployed and activated.",
         }
+    except HTTPException:
+        raise
     except ValueError as e:
         # Deliberate: the compiler raises ValueError to say *why* a template is
         # invalid, and that message is the response's whole purpose. It is our
@@ -204,7 +216,7 @@ async def deploy_template(
 async def validate_strategy(
     request: ValidateRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> dict[str, Any]:
     """
     Validate a no-code strategy definition (nodes + edges).
     Checks for: valid node types, proper connections, no cycles in execution flow,
@@ -226,7 +238,7 @@ async def validate_strategy(
 
 
 @router.get("/node-types")
-async def get_node_types(user: TokenPayload = Depends(get_current_user)):
+async def get_node_types(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """
     Get all available node types for the visual strategy builder.
     Includes: indicators, conditions, actions, ML nodes, risk nodes.

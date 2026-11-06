@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from frontend_size_codemod import (
+from scripts.frontend_size_codemod import (
     APPROVED_SIZE_MAP,
     EXACT,
     _declared,

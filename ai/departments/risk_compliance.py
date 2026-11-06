@@ -26,6 +26,8 @@ reasoning from fiction, and a missing key forces a caller to notice.
 from __future__ import annotations
 
 import logging
+import math
+from collections.abc import Mapping
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -95,4 +97,55 @@ def validate_position_size(
     return _report(result)
 
 
-__all__ = ["check_drawdown", "validate_position_size"]
+def currency_exposure(
+    *,
+    risk_manager: Any = None,
+    equity: float | None = None,
+    positions: Any = None,
+    limit_pct: float | None = None,
+) -> dict[str, Any]:
+    """Live gross exposure per base currency against the group limit.
+
+    Spec §4, "live exposure vs rules". Same arithmetic as the pre-trade gate:
+    notional per base currency over equity, against 40% by default. An
+    unmeasured position or unknown equity makes the answer unknown. It is never
+    reported as a pass. Metals and other non-FX symbols are listed, not limited.
+    """
+    from risk.currency_exposure import MAX_CURRENCY_EXPOSURE_PCT, gross_exposure_by_base
+    from risk.pre_trade_gate import _normalise_position
+
+    limit = MAX_CURRENCY_EXPOSURE_PCT if limit_pct is None else limit_pct
+    manager = _resolve_manager(risk_manager)
+    raw = positions if positions is not None else getattr(manager, "open_positions", None)
+    if raw is None:
+        return _unavailable("positions_unavailable")
+    items = list(raw.values()) if isinstance(raw, Mapping) else list(raw)
+    totals, unmeasured, non_fx = gross_exposure_by_base([_normalise_position(p) for p in items])
+    if unmeasured:
+        return _unavailable("positions_unmeasured", unmeasured=sorted(unmeasured))
+
+    measured_equity = equity if equity is not None else getattr(manager, "account_equity", None)
+    if (
+        isinstance(measured_equity, bool)
+        or not isinstance(measured_equity, (int, float))
+        or not math.isfinite(measured_equity)
+        or measured_equity <= 0
+    ):
+        return _unavailable("equity_unmeasured")
+
+    groups = {
+        group: {"exposure": round(value, 2), "share_of_equity": round(value / measured_equity, 4)}
+        for group, value in sorted(totals.items())
+    }
+    breaches = sorted(group for group, value in totals.items() if value > measured_equity * limit)
+    return {
+        "available": True,
+        "limit_pct": limit,
+        "equity": round(float(measured_equity), 2),
+        "groups": groups,
+        "breaches": breaches,
+        "non_fx_positions": sorted(non_fx),
+    }
+
+
+__all__ = ["check_drawdown", "currency_exposure", "validate_position_size"]

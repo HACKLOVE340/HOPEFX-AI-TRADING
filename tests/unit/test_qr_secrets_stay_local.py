@@ -57,6 +57,7 @@ def _source_without_docstring(obj) -> str:
     src = inspect.getsource(obj)
     tree = ast.parse(inspect.cleandoc(src))
     node = tree.body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     body = node.body
     if (
         body

@@ -30,7 +30,7 @@ import logging
 import os
 import time
 from datetime import timezone
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -1023,7 +1023,7 @@ async def run_self_test(
     t0 = time.perf_counter()
     tests: list[dict] = []
 
-    async def _run_test(name: str, fn) -> dict:
+    async def _run_test(name: str, fn: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
         t = time.perf_counter()
         try:
             result = await asyncio.wait_for(fn(), timeout=10.0)

@@ -41,8 +41,8 @@ def _engine(ml_predictor) -> HOPEFXDecisionEngine:
         allow_concurrent=True,
     )
     # Isolate _phase2_ml: stub the OHLCV build and the optional phase-store blend.
-    eng._build_ohlcv_df = lambda data: MagicMock()
-    eng._apply_phase_stores = lambda prob, ctx: prob
+    eng.__dict__["_build_ohlcv_df"] = lambda data: MagicMock()
+    eng.__dict__["_apply_phase_stores"] = lambda prob, ctx: prob
     return eng
 
 

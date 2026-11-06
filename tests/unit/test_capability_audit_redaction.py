@@ -46,11 +46,15 @@ def test_nested_inputs_are_redacted_without_mutating_the_request() -> None:
     from ai.capabilities.audit import redact_inputs
 
     # pragma: allowlist nextline secret -- intentionally fake regression fixture
-    arguments = {"items": [{"password": "sensitive-password"}, "sensitive-string"]}
+    arguments: dict[str, list[dict[str, str] | str]] = {
+        "items": [{"password": "sensitive-password"}, "sensitive-string"]
+    }
     redacted = redact_inputs(arguments, approved_fields=frozenset({"items"}))
     assert redacted == {"items": [{}, "[REDACTED]"]}
     # Fake password fixture for the no-mutation regression.
-    assert arguments["items"][0]["password"] == "sensitive-password"  # pragma: allowlist secret
+    first_item = arguments["items"][0]
+    assert isinstance(first_item, dict)
+    assert first_item["password"] == "sensitive-password"  # pragma: allowlist secret
 
 
 def test_invalid_input_refusal_never_echoes_the_invalid_value() -> None:

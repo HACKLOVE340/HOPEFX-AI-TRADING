@@ -479,9 +479,15 @@ class AdvancedPredictor:
         macro_df: pd.DataFrame | None = None,
         symbol: str = "XAUUSD",
         as_of: pd.Timestamp | None = None,
+        include_data_layer: bool = True,
     ) -> pd.DataFrame | None:
         """
         Build the feature row for the newest bar from a rolling OHLCV window.
+
+        ``include_data_layer=False`` skips the data-layer injection. A13
+        (owner decision 2026-10-24): the micro/tick/FRED groups are not causal
+        (``data_layer/orchestrator.py``), so training paths pass False. Inference
+        (``predict``) keeps the default, so live behaviour is unchanged.
 
         Uses the TRAINING builder, ``build_extended_features`` — this built
         ``build_advanced_features`` (the base 100) and the model's other 93
@@ -510,24 +516,25 @@ class AdvancedPredictor:
             if X is None or X.empty:
                 return None
 
-            # Inject data layer features (microstructure, sentiment, macro calendar)
-            try:
-                X = _fe.add_data_layer_features(X, as_of=as_of)
-                self._dl_failure_count = 0  # reset on success
-            except Exception as exc:
-                self._dl_failure_count += 1
-                if self._dl_failure_count % 10 == 1:
-                    logger.warning(
-                        "AdvancedPredictor: data layer unavailable for %d predictions — "
-                        "signal quality may be degraded: %s",
-                        self._dl_failure_count,
-                        exc,
-                    )
-                else:
-                    logger.debug(
-                        "AdvancedPredictor: data layer injection failed (non-fatal): %s",
-                        exc,
-                    )
+            if include_data_layer:
+                # Inject data layer features (microstructure, sentiment, macro calendar)
+                try:
+                    X = _fe.add_data_layer_features(X, as_of=as_of)
+                    self._dl_failure_count = 0  # reset on success
+                except Exception as exc:
+                    self._dl_failure_count += 1
+                    if self._dl_failure_count % 10 == 1:
+                        logger.warning(
+                            "AdvancedPredictor: data layer unavailable for %d predictions — "
+                            "signal quality may be degraded: %s",
+                            self._dl_failure_count,
+                            exc,
+                        )
+                    else:
+                        logger.debug(
+                            "AdvancedPredictor: data layer injection failed (non-fatal): %s",
+                            exc,
+                        )
 
             self._last_feature_window = X
             return X.iloc[[-1]]
@@ -817,7 +824,8 @@ class AdvancedPredictor:
         if len(ohlcv) < self._min_bars:
             return False
 
-        X = self._build_features(ohlcv, macro_df=macro_df, symbol=symbol)
+        # A13: training never sees the non-causal data-layer groups.
+        X = self._build_features(ohlcv, macro_df=macro_df, symbol=symbol, include_data_layer=False)
         if X is None or X.empty:
             return False
 
@@ -858,11 +866,49 @@ class AdvancedPredictor:
 # ── Module-level singleton ────────────────────────────────────────────────────
 _predictor: AdvancedPredictor | None = None
 _predictor_lock = threading.Lock()
+_symbol_predictors: dict[str, tuple[tuple[str, str], AdvancedPredictor]] = {}
+_MAX_SYMBOL_PREDICTORS = 32
 
 
-def get_predictor() -> AdvancedPredictor:
-    """Return the module-level AdvancedPredictor singleton (thread-safe)."""
+def get_predictor(symbol: str | None = None) -> AdvancedPredictor:
+    """Return the default predictor or the verified registry model for ``symbol``."""
     global _predictor
+    if symbol is not None:
+        normalized = str(symbol).strip().upper()
+        try:
+            from ml.model_registry import get_registry
+
+            registry = get_registry()
+            entry = registry.active_version_for_symbol(symbol)
+            path = registry.active_path_for_symbol(symbol)
+            if not entry or path is None:
+                raise LookupError("symbol has no active registry model")
+            identity = (str(entry.get("name") or ""), str(entry.get("sha256") or ""))
+            if not identity[0] or not identity[1]:
+                raise LookupError("symbol model identity is incomplete")
+            key = "".join(ch for ch in normalized if ch.isalnum())
+        except Exception as exc:
+            token = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+            logger.error("No verified model mapped to %s; refusing predictor fallback: %s", normalized, exc)
+            predictor = AdvancedPredictor(model_path=_SAVED / ".unmapped-symbol" / f"{token}.pkl")
+            predictor._version = f"unmapped-symbol:{token}"
+            return predictor
+
+        with _predictor_lock:
+            cached = _symbol_predictors.get(key)
+            if (
+                cached is None
+                or cached[0] != identity
+                or cached[1]._model_path.resolve() != Path(path).resolve()
+            ):
+                predictor = AdvancedPredictor(model_path=Path(path))
+                predictor._version = identity[0]
+                _symbol_predictors[key] = (identity, predictor)
+                if len(_symbol_predictors) > _MAX_SYMBOL_PREDICTORS:
+                    del _symbol_predictors[next(iter(_symbol_predictors))]
+                return predictor
+            return cached[1]
+
     if _predictor is None:
         with _predictor_lock:
             if _predictor is None:
@@ -1052,9 +1098,12 @@ class HybridEnsemblePredictor:
             if agent is None:
                 return None
             action, _confidence = agent.predict(obs)
-            # Action space: 0=HOLD, 1=BUY, 2=SELL → map to probability
-            action_map = {0: 0.5, 1: 0.8, 2: 0.2}
-            return float(action_map.get(int(action), 0.5))
+            # Action space: 0=HOLD, 1=BUY, 2=SELL → probability. HOLD states no
+            # directional view and an unknown action is no view at all: both
+            # abstain (None), so the ensemble drops this leg instead of voting 0.5.
+            action_map = {1: 0.8, 2: 0.2}
+            probability = action_map.get(int(action))
+            return None if probability is None else float(probability)
         except Exception as exc:
             logger.debug("HybridEnsemble RL leg did not score: %s", exc)
             return None

@@ -112,7 +112,7 @@ const Chip: React.FC<{ label: string; children: React.ReactNode; tone?: 'neutral
   return (
     <div
       style={{
-        display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0,
+        display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', minWidth: 0,
         padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 10,
         background: 'var(--surface)',
       }}
@@ -146,7 +146,7 @@ const StatusStrip: React.FC = () => {
     <div
       role="region"
       aria-label="Trading status"
-      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}
+      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-10)' }}
     >
       <Chip label="Mode" tone={mode === 'live' ? 'ok' : 'warn'}>{modeLabel}</Chip>
       <Chip label="Feed" tone={feedLive && !stale ? 'ok' : 'warn'}>
@@ -177,7 +177,7 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
 
   return (
     <section aria-label={`${symbol} chart`} className="card" style={cardStyle}>
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', flexWrap: 'wrap', marginBottom: 'var(--space-10)' }}>
         <h2 style={{ ...titleStyle, margin: 0 }}>{symbol}</h2>
         <span style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>
           {price !== undefined && Number.isFinite(price) ? fmt(price, 2) : '—'}
@@ -185,7 +185,7 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
         {!feedLive && (
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--warn)' }}>REFERENCE</span>
         )}
-        <div role="group" aria-label="Timeframe" style={{ display: 'flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' }}>
+        <div role="group" aria-label="Timeframe" style={{ display: 'flex', gap: 'var(--space-4)', marginLeft: 'auto', flexWrap: 'wrap' }}>
           {TIMEFRAMES.map((t) => (
             <button
               key={t}
@@ -242,7 +242,7 @@ const TraderTerminal: React.FC = () => {
           style={{
             background: 'var(--accent)', border: '1px solid var(--accent-edge)', borderRadius: 8,
             color: 'var(--on-accent)', fontSize: 'var(--fs-body)', fontWeight: 700,
-            minHeight: 44, padding: '0 18px', display: 'inline-flex', alignItems: 'center', gap: 6,
+            minHeight: 44, padding: '0 18px', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
             textDecoration: 'none',
           }}
         >
@@ -282,7 +282,7 @@ const TraderTerminal: React.FC = () => {
       )}
 
       {/* Symbol switcher: drives the chart, the ticket and the book together. */}
-      <div role="tablist" aria-label="Instrument" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div role="tablist" aria-label="Instrument" style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
         {SYMBOLS.map((s) => (
           <button
             key={s}
@@ -303,10 +303,10 @@ const TraderTerminal: React.FC = () => {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(300px, 380px)', gap: 16, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(300px, 380px)', gap: 'var(--space-16)', alignItems: 'start' }}>
         <ChartPanel symbol={symbol} />
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
           <section aria-label="Signal" className="card" style={cardStyle}>
             <header style={headerRow}>
               <h2 style={titleStyle}>Signal</h2>
@@ -331,7 +331,7 @@ const TraderTerminal: React.FC = () => {
 
       {/* Working book and analysis, one tab at a time so the page stays readable. */}
       <section aria-label="Working book and analysis" className="card" style={cardStyle}>
-        <div role="tablist" aria-label="Terminal panels" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--border)', marginBottom: 12, flexWrap: 'wrap' }}>
+        <div role="tablist" aria-label="Terminal panels" style={{ display: 'flex', gap: 'var(--space-4)', borderBottom: '1px solid var(--border)', marginBottom: 'var(--space-12)', flexWrap: 'wrap' }}>
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -362,7 +362,7 @@ const TraderTerminal: React.FC = () => {
             ))}
           {tab === 'regime' && <MarketRegimePanel />}
           {tab === 'risk' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
               <RiskHeadroomPanel />
               <RiskSnapshotPanel />
             </div>
@@ -379,17 +379,17 @@ const TraderTerminal: React.FC = () => {
    themes. Only layout lives here, so the terminal cards match every other card. */
 const cardStyle: React.CSSProperties = {
   borderRadius: 12,
-  padding: 14,
+  padding: 'var(--space-14)',
   minWidth: 0,
 };
 const headerRow: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10,
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-8)', marginBottom: 'var(--space-10)',
 };
 const titleStyle: React.CSSProperties = {
   fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', margin: 0,
 };
 const linkStyle: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-label)',
+  display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-label)',
   color: 'var(--link)', textDecoration: 'none', minHeight: 44,
 };
 

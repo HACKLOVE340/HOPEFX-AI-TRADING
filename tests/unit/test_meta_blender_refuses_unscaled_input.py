@@ -252,7 +252,11 @@ def test_rl_abstains_when_the_component_is_unavailable():
 
 
 def test_rl_maps_each_action_to_a_probability(monkeypatch):
-    """0=HOLD, 1=BUY, 2=SELL. An inverted map would short every buy signal."""
+    """1=BUY, 2=SELL map to probabilities; 0=HOLD and unknown actions abstain (None).
+
+    An inverted map would short every buy signal. HOLD and unknown actions carry
+    no directional view, so they must not vote 0.5.
+    """
     import ml.advanced_predictor as ap
 
     class _Agent:
@@ -262,7 +266,7 @@ def test_rl_maps_each_action_to_a_probability(monkeypatch):
         def predict(self, obs):
             return self.action, 1.0
 
-    for action, expected in ((0, 0.5), (1, 0.8), (2, 0.2), (99, 0.5)):
+    for action, expected in ((0, None), (1, 0.8), (2, 0.2), (99, None)):
         monkeypatch.setattr(ap, "get_rl_agent", lambda a=action: _Agent(a), raising=False)
         monkeypatch.setitem(
             __import__("sys").modules,

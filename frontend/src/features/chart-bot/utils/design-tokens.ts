@@ -286,3 +286,17 @@ export function canvasColor(c: string): string {
   const token = /^var\((--[\w-]+)\)$/.exec(c)?.[1];
   return token ? tokenColor(token) : c;
 }
+
+/**
+ * Canvas libraries need a number, not a `var(--token)`. Resolve a `var(--fs-*)`
+ * reference to its computed pixel size, so a size drawn on a canvas follows the
+ * density tier the way the DOM does. `fallback` is the promax value, used when
+ * there is no DOM (tests, SSR) or the token is not a length.
+ */
+export function canvasPx(v: string, fallback: number): number {
+  const token = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+  if (!token) return fallback;
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return fallback;
+  const n = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token).trim());
+  return Number.isFinite(n) ? n : fallback;
+}

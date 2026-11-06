@@ -6,6 +6,7 @@
 import logging
 import sys
 import time
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _get_config_store():
+def _get_config_store() -> Any:
     """Return config store, honouring any test-level patch on api.superadmin._get_config_store."""
     parent = sys.modules.get("api.superadmin")
     if parent is not None:
@@ -820,6 +821,14 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
             "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
         }
 
+    if switch is None:
+        _log_superadmin_action(user, "kill_switch_transition_failed", str(body.enabled))
+        return {
+            "ok": False,
+            "kill_switch_active": None,
+            "error": "Kill switch instance is unavailable; verify engine status before trading.",
+        }
+
     try:
         cfg = _load_engine_config()
         cfg["kill_switch_active"] = body.enabled
@@ -838,7 +847,7 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
         _log_superadmin_action(user, "kill_switch_state_persist_failed", str(body.enabled))
         return {
             "ok": False,
-            "kill_switch_active": bool(switch and switch.is_active()),
+            "kill_switch_active": bool(switch is not None and switch.is_active()),
             "error": "Kill switch state persistence failed; verify engine status before trading.",
         }
 

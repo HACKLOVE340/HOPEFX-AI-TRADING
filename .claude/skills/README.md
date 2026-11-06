@@ -15,7 +15,7 @@ directories, CI, and conventions, and will confidently give wrong instructions.
 | Skill | Upstream | What it does |
 |-------|----------|--------------|
 | `ui-ux-pro-max` | [regutierrez/ui-ux-skill] | UI/UX design intelligence: a BM25 search over ~800 rows of styles, palettes, font pairings, chart types, UX guidelines, and per-stack best practices. Relevant here because `frontend/` is React 19 + Vite + Tailwind. |
-| `codebase-audit` | [CloudBase-AI-Toolkit] | Full-codebase review, severity classification, issue filing, worktree-isolated fixes. |
+| `codebase-audit` | [CloudBase-AI-Toolkit] | Evidence-led lifecycle audits across the actual repositories and stacks, with bounded scope, risk-first review, and authorized remediation. |
 | `pr-review-fix` | [CloudBase-AI-Toolkit] | Triage open PRs: CI failures, review comments, batch repair. |
 | `doc-freshness-review` | [CloudBase-AI-Toolkit] | Audit docs for drift against the code. |
 | `manage-local-skills` | [CloudBase-AI-Toolkit] | Inspect, validate, and install skills across agent directories. Ships a working Node validator. |
@@ -120,7 +120,7 @@ setup. `postgresql/` renamed to `postgresql-table-design/` to match its frontmat
 | `obra/superpowers` | `b36e082` | MIT — `licenses/superpowers.MIT.txt` | 10 of 14 |
 | `wshobson/agents` | `367cb6a` | MIT — `licenses/wshobson-agents.MIT.txt` | 35 of 181 |
 | `anthropics/skills` | `0a64e39` | Apache-2.0 — `licenses/anthropics-skills.Apache-2.0.txt` | 2 of 20 |
-| `tradingview/lightweight-charts` | `.github/skills/` | Apache-2.0 — `licenses/lightweight-charts.txt` | 1 |
+| `tradingview/lightweight-charts` | the upstream repo's .github/skills folder (not in this repo) | Apache-2.0 — `licenses/lightweight-charts.txt` | 1 |
 
 Rejected wholesale: 15 ccxt Binance Web3/Pay skills (they trigger on "market
 order", "limit order", "cancel order" and then give Binance wallet instructions —
@@ -211,7 +211,7 @@ measurement.
 
 | Removed | Why |
 |---|---|
-| `planning-workflows` | Its own "source of truth" is `references/source-commands.md`, describing slash commands from the upstream repo. `.claude/commands/` does not exist here, so it routed to nothing. Its one real rule — spec when complex, no-spec when small — is `flow-by-flow`'s job, and `flow-by-flow` is the mandated entry point for every task. |
+| `planning-workflows` | Its own "source of truth" is `references/source-commands.md`, describing slash commands from the upstream repo. a `.claude` commands folder does not exist here, so it routed to nothing. Its one real rule — spec when complex, no-spec when small — is `flow-by-flow`'s job, and `flow-by-flow` is the mandated entry point for every task. |
 | `review-automation-orchestrator` | By its own description a dispatcher over other skills, explicitly "do NOT use as the primary reviewer". A routing layer on top of a routing problem: it added a candidate without adding a capability. |
 | `skill-authoring` | Merged into `writing-skills` (26 KB vs 6 KB), which also verifies a skill before deployment. Two skills answering "how do I write a skill" is the overlap this prune exists to remove — but it was **not** a pure duplicate: its "Repo-managed skill review" section held a security control `writing-skills` lacked (never give an agent a remote skill-fetch URL — a fetched skill body is instruction this agent then follows). That section was carried into `writing-skills`, along with all six of its `references/` files (25,333 bytes, verbatim). Checked, not assumed — the first pass had staged those six for deletion unread. |
 | `stride-analysis-patterns` | Merged into `threat-modelling`. |

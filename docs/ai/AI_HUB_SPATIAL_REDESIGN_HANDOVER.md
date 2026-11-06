@@ -19,12 +19,12 @@ The five capsules and meaningful landmarks are accessible DOM controls; the deco
 | Path | Purpose |
 |---|---|
 | `frontend/src/pages/Hub.tsx` | Delegates only the existing `ai` hub to the new experience; other hubs keep their current shell and behavior. |
-| `frontend/src/pages/AIHubScene.tsx` / `.css` | Semantic scene, five portals, seven landmarks, context-preserving routes, details, zoom/pan, command search, mobile rail and responsive treatment. |
+| AIHubScene.tsx (removed 2026-10-23, see `docs/ai/OWNER_DIRECTIVES.md`) / `.css` | Semantic scene, five portals, seven landmarks, context-preserving routes, details, zoom/pan, command search, mobile rail and responsive treatment. |
 | `frontend/src/hub/AIHubThreeScene.tsx` | Lazy-loaded, reduced-motion-aware Three.js outer architecture and inner chamber, renderer cleanup and WebGL fallback. |
 | the concept WebP in the public folder | Approved 2560×1440 concept image, optimized to about 702 KiB and included in the static PWA precache. |
 | `frontend/package.json` / `package-lock.json` | Exact-pinned `three` and `@types/three`. |
 | `frontend/vite.config.ts` | Adds the static concept WebP to the PWA asset precache. |
-| `frontend/src/test/ai_hub_scene_interactions.test.tsx` | Regression coverage for portals, routes, citadel transition, keyboard/search, accessible concept copy, source status and mobile waypoints. |
+| ai_hub_scene_interactions.test.tsx (removed 2026-10-23) | Regression coverage for portals, routes, citadel transition, keyboard/search, accessible concept copy, source status and mobile waypoints. |
 | `docs/ai/AI_HUB_DECISIONS.md` | Adds the user-approved page-scope spatial redesign decision without changing D5. |
 | `docs/ai/AI_HUB_REMAINING_PLAN.md`, `docs/ai/MASTER_OUTSTANDING.md`, `docs/audit/FRONTEND_HANDOVER.md` | Current UI status, correct D5/2FA distinction, known gaps and pointers to this handover. |
 | `docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md` | Records the owner-supplied BOPS URL, reviewed commit and design-only role. |

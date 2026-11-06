@@ -196,7 +196,7 @@ class TestAppendOnly:
 
         entry = a_decision()
         with pytest.raises(dataclasses.FrozenInstanceError):
-            entry.context = "something else"  # type: ignore[misc]
+            entry.context = "something else"
 
     def test_ids_are_unique(self) -> None:
         ids = {a_decision().id for _ in range(20)}

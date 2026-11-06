@@ -49,7 +49,7 @@ class ParameterOptimizer:
         Returns:
             Dict with best parameters and results
         """
-        from backtesting.engine import BacktestEngine
+        from backtesting.backtest_engine import BacktestEngine
 
         # Generate all parameter combinations
         param_names = list(param_grid.keys())
@@ -70,7 +70,7 @@ class ParameterOptimizer:
                 strategy = self.strategy_class(**params)
 
                 # Run backtest using the strategy's signal generator
-                engine = BacktestEngine(initial_capital=self.initial_capital)
+                engine = BacktestEngine(initial_balance=self.initial_capital)
 
                 data = self.data_handler.get_data() if hasattr(self.data_handler, "get_data") else None
                 if data is None or data.empty:

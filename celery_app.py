@@ -47,9 +47,11 @@ self_healer_scan              every 5 min     SelfHealer anomaly scan
 from __future__ import annotations
 
 import contextlib
+import importlib
 import logging
 import os
 from datetime import timedelta
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -69,28 +71,40 @@ def _redis_lock(name: str, timeout: int = 3600):
                  the task finishes, a second instance can start concurrently.
                  Rule: timeout = time_limit + 60 (minimum safe buffer).
     """
+    # Only a missing ``redis`` package runs unlocked. The import is the only thing
+    # guarded: a Redis connection error must propagate and fail the task closed,
+    # and an exception from the task body must reach the caller unchanged. The
+    # previous wrapper put the whole body inside ``except ImportError``, so an
+    # ImportError raised by the task yielded a second time and was then masked.
     try:
-        import redis as _redis_mod  # type: ignore[import-untyped]
-
-        _r = _redis_mod.from_url(os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1"), socket_timeout=5)
-        acquired = _r.set(f"celery_lock:{name}", "1", nx=True, ex=timeout)
-        if not acquired:
-            raise RuntimeError(f"celery_lock:{name} already held — skipping concurrent task")
-        try:
-            yield
-        finally:
-            with contextlib.suppress(Exception):
-                _r.delete(f"celery_lock:{name}")
+        _redis_mod: Any = importlib.import_module("redis")
     except ImportError:
-        yield  # Redis unavailable in test/dev — proceed without locking
+        yield  # redis package not installed (test/dev) — proceed without locking
+        return
+
+    from redis_url import redis_url_with_password
+
+    _r = _redis_mod.from_url(
+        redis_url_with_password(os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1")),
+        socket_timeout=5,
+    )
+    acquired = _r.set(f"celery_lock:{name}", "1", nx=True, ex=timeout)
+    if not acquired:
+        raise RuntimeError(f"celery_lock:{name} already held — skipping concurrent task")
+    try:
+        yield
+    finally:
+        with contextlib.suppress(Exception):
+            _r.delete(f"celery_lock:{name}")
 
 
 # ── Celery import guard ───────────────────────────────────────────────────────
 
 try:
-    from celery import Celery
-    from celery.schedules import crontab
-
+    _celery_module: Any = importlib.import_module("celery")
+    _celery_schedules: Any = importlib.import_module("celery.schedules")
+    Celery = _celery_module.Celery
+    crontab = _celery_schedules.crontab
     _CELERY_AVAILABLE = True
 except ImportError:
     _CELERY_AVAILABLE = False
@@ -352,7 +366,7 @@ else:
         def ping(self, destination: list | None = None, timeout: float = 1.0) -> list:
             return []
 
-    class _NoOpCelery:  # type: ignore[no-redef]
+    class _NoOpCelery:
         """Minimal Celery stub used when the celery package is not installed.
 
         Exposes the subset of the Celery API used by this codebase so all
@@ -378,7 +392,7 @@ else:
         def signature(self, *args, **kwargs):
             return None
 
-    app = _NoOpCelery()  # type: ignore[assignment]
+    app = _NoOpCelery()
 
 
 # ── Task decorator helper ─────────────────────────────────────────────────────
@@ -733,7 +747,9 @@ def register_celery_health(redis_client) -> None:
     if not _CELERY_AVAILABLE:
         return
     try:
-        from celery.signals import worker_ready, worker_shutdown
+        _celery_signals: Any = importlib.import_module("celery.signals")
+        worker_ready = _celery_signals.worker_ready
+        worker_shutdown = _celery_signals.worker_shutdown
 
         @worker_ready.connect
         def on_worker_ready(sender, **kwargs):

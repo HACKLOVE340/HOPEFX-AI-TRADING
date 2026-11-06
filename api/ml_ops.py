@@ -85,6 +85,26 @@ class SharedRLPredictionRequest(BaseModel):
     decision_event_id: UUID
     decision_bar_at: datetime
     preceding_source_bar_at: datetime
+class SharedRLActivationRequest(BaseModel):
+    """Human attestation required before a shared PPO policy can serve."""
+
+    tenant_id: str = Field(..., min_length=1, max_length=128)
+    expected_active_manifest_id: str | None = Field(default=None, min_length=64, max_length=64)
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+    approval_note: str = Field(..., min_length=20, max_length=2000)
+    reviewed_leakage: bool
+    reviewed_oos: bool
+    reviewed_costs_and_risk: bool
+    reviewed_live_feed: bool
+
+
+class SharedRLDeactivationRequest(BaseModel):
+    """Audited fail-closed request for turning off one active policy."""
+
+    tenant_id: str = Field(..., min_length=1, max_length=128)
+    expected_active_manifest_id: str = Field(..., min_length=64, max_length=64)
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+    approval_note: str = Field(..., min_length=20, max_length=2000)
 
 
 @router.get("/health", response_model=dict)
@@ -194,6 +214,139 @@ def _require_admin_2fa_claim(user: TokenPayload) -> TokenPayload:
 def require_admin_2fa(user: TokenPayload = Depends(require_role("superadmin"))) -> TokenPayload:
     """Superadmin role plus the TOTP claim for production model mutations."""
     return _require_admin_2fa_claim(user)
+
+
+@router.post("/shared-rl/candidates/{candidate_manifest_id}/activate", response_model=dict)
+async def activate_shared_rl_candidate(
+    candidate_manifest_id: str,
+    request: SharedRLActivationRequest,
+    user: TokenPayload = Depends(require_admin_2fa),
+):
+    """Activate a reviewed PPO candidate; training itself never promotes."""
+    from database.connection import SessionLocal
+    from ai.learning.experience_store import DurableExperienceStore
+    from ml.shared_serving import ActivationConflict, ActivationReview, activate_shared_candidate
+
+    if SessionLocal is None:
+        raise HTTPException(status_code=503, detail="Learning database is unavailable")
+    store = DurableExperienceStore(SessionLocal, tenant_id=request.tenant_id)
+    review = ActivationReview(
+        expected_active_manifest_id=request.expected_active_manifest_id,
+        idempotency_key=request.idempotency_key,
+        approval_note=request.approval_note,
+        reviewed_leakage=request.reviewed_leakage,
+        reviewed_oos=request.reviewed_oos,
+        reviewed_costs_and_risk=request.reviewed_costs_and_risk,
+        reviewed_live_feed=request.reviewed_live_feed,
+    )
+    try:
+        result = activate_shared_candidate(
+            store,
+            candidate_manifest_id,
+            actor_id=user.sub,
+            review=review,
+        )
+    except ActivationConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Shared PPO activation failed")
+        raise HTTPException(status_code=400, detail="Shared PPO candidate activation failed validation") from exc
+    return {
+        "status": "active",
+        "candidate_manifest_id": result.active_manifest_id,
+        "source_manifest_id": result.source_manifest_id,
+        "symbol": result.symbol,
+        "timeframe": result.timeframe,
+        "revision": result.revision,
+        "activation_event_id": result.activation_event_id,
+        "recommendation_only": True,
+    }
+
+
+@router.get("/shared-rl/{tenant_id}/{symbol}/{timeframe}", response_model=dict)
+async def shared_rl_serving_status(
+    tenant_id: str,
+    symbol: str,
+    timeframe: str,
+    user: TokenPayload = Depends(require_admin_2fa),
+):
+    """Read the active shared PPO pointer for a tenant/scope (superadmin + 2FA)."""
+    from database.connection import SessionLocal
+    from ai.learning.experience_store import DurableExperienceStore
+
+    if SessionLocal is None:
+        raise HTTPException(status_code=503, detail="Learning database is unavailable")
+    store = DurableExperienceStore(SessionLocal, tenant_id=tenant_id)
+    pointer = store.get_serving_pointer(symbol.upper(), timeframe.upper())
+    if pointer is None:
+        return {
+            "tenant_id": tenant_id,
+            "symbol": symbol.upper(),
+            "timeframe": timeframe.upper(),
+            "serving_state": "not_serving",
+            "active_manifest_id": None,
+            "revision": 0,
+        }
+    return {
+        "tenant_id": tenant_id,
+        "symbol": pointer["symbol"],
+        "timeframe": pointer["timeframe"],
+        "serving_state": "production" if pointer["active_manifest_id"] else "not_serving",
+        "active_manifest_id": pointer["active_manifest_id"],
+        "activation_event_id": pointer["activation_event_id"],
+        "revision": pointer["revision"],
+        "updated_at": pointer["updated_at"].isoformat() if pointer["updated_at"] else None,
+        "recommendation_only": True,
+    }
+
+
+@router.post("/shared-rl/{tenant_id}/{symbol}/{timeframe}/deactivate", response_model=dict)
+async def deactivate_shared_rl_policy(
+    tenant_id: str,
+    symbol: str,
+    timeframe: str,
+    request: SharedRLDeactivationRequest,
+    user: TokenPayload = Depends(require_admin_2fa),
+):
+    """Fail closed for one active shared PPO policy, preserving its audit trail."""
+    if request.tenant_id != tenant_id:
+        raise HTTPException(status_code=422, detail="tenant_id in path and body must match")
+    from database.connection import SessionLocal
+    from ai.learning.experience_store import DurableExperienceStore
+    from ml.shared_serving import ActivationConflict, deactivate_shared_policy
+
+    if SessionLocal is None:
+        raise HTTPException(status_code=503, detail="Learning database is unavailable")
+    store = DurableExperienceStore(SessionLocal, tenant_id=tenant_id)
+    try:
+        result = deactivate_shared_policy(
+            store,
+            symbol,
+            timeframe,
+            expected_active_manifest_id=request.expected_active_manifest_id,
+            actor_id=user.sub,
+            idempotency_key=request.idempotency_key,
+            approval_note=request.approval_note,
+        )
+    except ActivationConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Shared PPO deactivation failed")
+        raise HTTPException(status_code=400, detail="Shared PPO deactivation failed validation") from exc
+    return {
+        "serving_state": "production" if result.active_manifest_id else "not_serving",
+        "active_manifest_id": result.active_manifest_id,
+        "deactivated_candidate_manifest_id": request.expected_active_manifest_id,
+        "symbol": result.symbol,
+        "timeframe": result.timeframe,
+        "revision": result.revision,
+        "deactivation_event_id": result.deactivation_event_id,
+        "recommendation_only": True,
+    }
 
 
 @router.post("/promote/{version_id}", response_model=dict)

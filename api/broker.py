@@ -22,6 +22,7 @@ import logging
 import re
 import time
 from datetime import timezone
+from typing import Any
 
 UTC = timezone.utc
 from http import HTTPStatus
@@ -64,7 +65,7 @@ class BrokerTestResponse(BaseModel):
 @router.post("/test-connection", response_model=BrokerTestResponse)
 async def test_broker_connection(
     req: BrokerTestRequest,
-    _user=Depends(get_current_user),
+    _user: TokenPayload = Depends(get_current_user),
 ) -> BrokerTestResponse:
     """
     Test broker credentials and return connection status, latency, and balance.
@@ -298,7 +299,7 @@ async def _test_alpaca(req: BrokerTestRequest, start: float) -> BrokerTestRespon
 
 
 @router.get("/status", summary="Current broker connection status, balance, and data feed")
-async def broker_status(user: TokenPayload = Depends(get_current_user)):
+async def broker_status(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
     """
     Return broker connection state, account balance, data feed, and ML engine status.
 
@@ -471,7 +472,7 @@ async def broker_status(user: TokenPayload = Depends(get_current_user)):
     "/paper-clock",
     summary="OANDA paper trading clock — elapsed/remaining days and account status",
 )
-async def paper_clock_status():
+async def paper_clock_status() -> dict[str, Any]:
     """
     Return the OANDA paper trading clock status.
 
@@ -529,8 +530,8 @@ class StampOandaRequest(BaseModel):
 )
 async def stamp_oanda_clock(
     req: StampOandaRequest,
-    _user=Depends(require_role("admin")),
-):
+    _user: TokenPayload = Depends(require_role("admin")),
+) -> dict[str, Any]:
     """
     Manually stamp a real OANDA account_id into the paper trading clock.
 

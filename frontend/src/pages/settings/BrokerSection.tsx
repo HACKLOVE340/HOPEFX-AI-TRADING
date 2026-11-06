@@ -128,7 +128,7 @@ const BrokerSection: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading broker status…
     </div>
@@ -138,7 +138,7 @@ const BrokerSection: React.FC = () => {
     <div>
       <SectionHeader icon={<Landmark size={18} aria-hidden />} title="Broker Connection" description="Connect your live or paper trading account." />
       <ErrorBanner message="Couldn't load your saved broker configuration. Nothing has been changed — saving now would post default values over it." />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button variant="secondary" onClick={load}>Retry</Button>
       </div>
     </div>
@@ -160,7 +160,7 @@ const BrokerSection: React.FC = () => {
         <Card>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-4)' }}>
                 Current connection
               </div>
               {brokerStatus.connected && brokerStatus.balance !== undefined && (
@@ -200,7 +200,7 @@ const BrokerSection: React.FC = () => {
                 autoComplete="off"
               />
               {keyOnFile && !form.api_key && (
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', marginTop: 4 }}>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', marginTop: 'var(--space-4)' }}>
                   <Check size="1em" aria-hidden /> API key saved — leave blank to keep it, or enter a new key to replace.
                 </div>
               )}
@@ -229,7 +229,7 @@ const BrokerSection: React.FC = () => {
             <Divider />
 
             {/* Test connection */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
               <Button
                 variant="secondary"
                 onClick={handleTest}
@@ -250,7 +250,7 @@ const BrokerSection: React.FC = () => {
 
         {form.type === 'paper' && (
           <div style={{
-            marginTop: 12, padding: '12px 16px', background: '#0c1a2e',
+            marginTop: 'var(--space-12)', padding: '12px 16px', background: '#0c1a2e',
             border: '1px solid #1e3a5f', borderRadius: 8, fontSize: 'var(--fs-body)', color: 'var(--link)',
           }}>
             Paper trading uses a simulated account with no real funds. All strategies and risk settings apply normally.

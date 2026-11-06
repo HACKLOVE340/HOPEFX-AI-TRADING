@@ -79,7 +79,7 @@ ACTOR_KINDS: Final[tuple[str, ...]] = ("human", "agent", "system")
 #: reason — a store that only grows is a liability on a platform that moves money.
 MAX_ENTRIES: Final = 2000
 
-_ENTRIES: deque[Decision] = deque(maxlen=MAX_ENTRIES)  # type: ignore[name-defined]
+_ENTRIES: deque[Decision] = deque(maxlen=MAX_ENTRIES)
 _BACKEND: Any | None = None
 
 

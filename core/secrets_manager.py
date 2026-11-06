@@ -68,20 +68,26 @@ Usage
     # Start background refresh at startup:
     from core.secrets_manager import secrets
     _t = asyncio.create_task(secrets.refresh_loop())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 """
 
 from __future__ import annotations
 
 import asyncio
+import importlib
+import builtins
 import logging
 import os
+from collections.abc import Callable, Coroutine
 from datetime import datetime, timezone
 
 UTC = timezone.utc
 from typing import Any, ClassVar
 
 logger = logging.getLogger(__name__)
+
+RotationCallback = Callable[[set[str]], Coroutine[Any, Any, None] | None]
 
 _BACKEND = os.getenv("SECRETS_BACKEND", "env").lower()
 _REFRESH_INTERVAL = float(os.getenv("SECRETS_REFRESH_INTERVAL_SECONDS", "300"))
@@ -103,6 +109,9 @@ _ENV_FALLBACK: dict[str, str] = {
     "telegram_bot_token": "TELEGRAM_BOT_TOKEN",  # nosec B105 - env var name string, not a hardcoded secret
     "openai_api_key": "OPENAI_API_KEY",  # pragma: allowlist secret
 }
+
+
+_HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class SecretsManager:
@@ -236,9 +245,9 @@ class SecretsManager:
 
     # ── Rotation callbacks ────────────────────────────────────────────────────
 
-    _rotation_callbacks: ClassVar[list] = []
+    _rotation_callbacks: ClassVar[list[RotationCallback]] = []
 
-    def on_rotation(self, callback) -> None:
+    def on_rotation(self, callback: RotationCallback) -> RotationCallback:
         """
         Register a callback invoked when secrets change.
 
@@ -256,7 +265,7 @@ class SecretsManager:
         self._rotation_callbacks.append(callback)
         return callback  # allow use as decorator
 
-    async def _notify_rotation(self, changed_keys: set) -> None:
+    async def _notify_rotation(self, changed_keys: builtins.set[str]) -> None:
         for cb in self._rotation_callbacks:
             try:
                 result = cb(changed_keys)
@@ -286,7 +295,7 @@ class SecretsManager:
     async def _fetch_vault(self) -> dict[str, str]:
         """Fetch secrets from HashiCorp Vault KV v2."""
         try:
-            import hvac
+            hvac = importlib.import_module("hvac")
         except ImportError:
             logger.warning("SecretsManager: hvac not installed — falling back to env vars. pip install hvac")
             return self._fetch_env()
@@ -329,7 +338,7 @@ class SecretsManager:
         try:
             import json as _json
 
-            import boto3
+            boto3 = importlib.import_module("boto3")
         except ImportError:
             logger.warning("SecretsManager: boto3 not installed — falling back to env vars. pip install boto3")
             return self._fetch_env()
@@ -340,10 +349,11 @@ class SecretsManager:
         try:
             loop = asyncio.get_running_loop()
 
-            def _get_secret():
+            def _get_secret() -> str:
                 client = boto3.client("secretsmanager", region_name=region)
                 response = client.get_secret_value(SecretId=secret_name)
-                return response.get("SecretString", "{}")
+                secret_string = response.get("SecretString", "{}")
+                return secret_string if isinstance(secret_string, str) else "{}"
 
             raw = await loop.run_in_executor(None, _get_secret)
             secrets_data = _json.loads(raw)

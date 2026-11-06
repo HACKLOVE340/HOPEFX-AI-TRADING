@@ -38,6 +38,8 @@ export interface StoredSurface {
   intent: string;
   priority: Priority;
   span: number;
+  /** The surface's declared key. Its content resolves from this, so a restore needs it. */
+  key?: string;
 }
 
 export interface WorkspaceSession {
@@ -82,6 +84,7 @@ export function save(session: {
       intent: s.intent,
       priority: s.priority,
       span: s.span,
+      ...(s.key ? { key: s.key } : {}),
     })),
     focus: session.focus,
     layout: session.layout,
@@ -159,9 +162,48 @@ function readSurface(raw: unknown, index: number): SurfaceOutcome {
   const span = typeof raw.span === 'number' && Number.isFinite(raw.span) ? raw.span : null;
   if (span === null) return { id, reason: 'entry has no numeric span' };
 
-  return { surface: { id, kind: raw.kind as SurfaceKind, intent: raw.intent, priority, span } };
+  const key = typeof raw.key === 'string' && raw.key.trim() ? raw.key : undefined;
+  return { surface: { id, kind: raw.kind as SurfaceKind, intent: raw.intent, priority, span, ...(key ? { key } : {}) } };
 }
 
 function refuse(reason: string): RestoreResult {
   return { ok: false, session: null, dropped: [], reason };
+}
+
+/** Where the operator's arrangement is kept between visits. Plain data only. */
+export const WORKSPACE_STORAGE_KEY = 'hopefx.workspaceSession';
+
+/** Saves the session. Storage can be unavailable, and then nothing is kept. */
+export function persistSession(session: {
+  surfaces: readonly StoredSurface[];
+  focus: string | null;
+  layout: string;
+}): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(save(session)));
+    }
+  } catch {
+    // Not stored. The arrangement still works for this visit.
+  }
+}
+
+/**
+ * The saved session, or null when none was ever saved. An unreadable entry is
+ * refused with a reason, never returned as an empty workspace: that would look
+ * like the operator's work was lost without saying so.
+ */
+export function recallSession(): RestoreResult | null {
+  let raw: string | null;
+  try {
+    raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(WORKSPACE_STORAGE_KEY);
+  } catch {
+    return refuse('browser storage is unavailable, so the saved workspace cannot be read');
+  }
+  if (raw === null) return null;
+  try {
+    return restore(JSON.parse(raw));
+  } catch {
+    return refuse('the saved workspace is not valid JSON');
+  }
 }

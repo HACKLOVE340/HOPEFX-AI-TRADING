@@ -41,11 +41,23 @@ import os
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
-from typing import ClassVar
 
 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
+
+
+async def _close_redis(client: object) -> None:
+    """Close an async Redis client when its implementation exposes a closer.
+
+    redis-py exposes ``aclose`` at runtime, while some supported stub versions
+    omit it. Lightweight test doubles may omit it as well.
+    """
+    close = getattr(client, "aclose", None)
+    if close is not None:
+        await close()
+
 
 # ── config ────────────────────────────────────────────────────────────────────
 REDIS_KEY: str = "hopefx:news_events"
@@ -72,7 +84,7 @@ def _parse_forexfactory(data: list) -> list[datetime]:
     ForexFactory impact values: "Low", "Medium", "High", "Holiday"
     We keep "High" and above for USD/XAU events.
     """
-    events: ClassVar[list[datetime]] = []
+    events: list[datetime] = []
     impact_map = {"high": 3, "medium": 2, "low": 1, "holiday": 0}
     min_level = impact_map.get(MIN_IMPACT, 3)
 
@@ -234,13 +246,13 @@ class NewsCalendarFeed:
         iso_strings = [dt.isoformat() for dt in sorted(events)]
 
         try:
-            r = aioredis.from_url(self._redis_url, decode_responses=True, socket_timeout=5)
+            r = aioredis.from_url(redis_url_with_password(self._redis_url), decode_responses=True, socket_timeout=5)
             async with r.pipeline(transaction=True) as pipe:
                 pipe.delete(REDIS_KEY)
                 pipe.rpush(REDIS_KEY, *iso_strings)
                 pipe.expire(REDIS_KEY, REDIS_TTL_S)
                 await pipe.execute()
-            await r.aclose()
+            await _close_redis(r)
             return len(iso_strings)
         except Exception as exc:
             logger.error(
@@ -254,10 +266,10 @@ class NewsCalendarFeed:
     async def list_events(self) -> list[str]:
         """Return all stored event timestamps from Redis (for debugging)."""
         try:
-            r = aioredis.from_url(self._redis_url, decode_responses=True, socket_timeout=5)
+            r = aioredis.from_url(redis_url_with_password(self._redis_url), decode_responses=True, socket_timeout=5)
             events = await r.lrange(REDIS_KEY, 0, -1)
-            await r.aclose()
-            return events
+            await _close_redis(r)
+            return [event.decode("utf-8") if isinstance(event, bytes) else event for event in events]
         except Exception as exc:
             logger.warning("NewsCalendarFeed: could not read Redis: %s", exc)
             return []

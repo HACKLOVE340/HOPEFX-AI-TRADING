@@ -25,6 +25,7 @@ import os
 import random
 import time
 from abc import ABC, abstractmethod
+from typing import Any
 
 import aiohttp
 
@@ -110,7 +111,13 @@ class NewsFeedBase(ABC):
             await asyncio.sleep(self._min_interval_s - elapsed)
         self._last_call_ts = time.monotonic()
 
-    async def _get(self, url: str, params: dict | None = None, headers: dict | None = None) -> dict:
+    async def _get(
+        self,
+        url: str,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        """Fetch provider JSON; top-level shapes vary between APIs."""
         import asyncio
 
         await self._rate_limit()
@@ -165,6 +172,8 @@ class NewsFeedBase(ABC):
                 else:
                     raise
 
+        raise RuntimeError("News provider remained rate-limited after all retries")
+
     @abstractmethod
     async def fetch_articles(self, limit: int = 50) -> list[NewsArticle]:
         """Fetch latest gold-relevant news articles."""
@@ -193,7 +202,7 @@ class NewsFeedBase(ABC):
     def is_configured(self) -> bool:
         return bool(self._api_key)
 
-    def health_summary(self) -> dict:
+    def health_summary(self) -> dict[str, Any]:
         return {
             "source": self.name.value,
             "configured": self.is_configured,

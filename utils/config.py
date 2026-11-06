@@ -85,8 +85,8 @@ class Config:
     @classmethod
     def from_env(cls, profile: str | None = None):
         """Load config from environment"""
-        profile = profile or os.getenv("HOPEFX_PROFILE", "production")
-        return cls(profile)
+        resolved_profile = profile or os.getenv("HOPEFX_PROFILE") or "production"
+        return cls(resolved_profile)
 
     def to_dict(self) -> dict:
         """Convert to dictionary"""

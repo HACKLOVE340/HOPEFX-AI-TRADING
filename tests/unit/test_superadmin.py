@@ -15,6 +15,7 @@ import json
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
+from typing import cast
 
 import pytest
 from fastapi import FastAPI
@@ -107,7 +108,7 @@ def _ensure_db_tables() -> None:
         # isolated in-memory DB, not whatever DB a prior test module initialised.
         import database.connection as _db_conn
 
-        _db_conn._db_manager = None  # type: ignore[attr-defined]
+        _db_conn.__dict__["_db_manager"] = None
 
         # Re-initialise the manager with our isolated engine
         from database.connection import DatabaseManager
@@ -115,12 +116,12 @@ def _ensure_db_tables() -> None:
         new_manager = DatabaseManager.__new__(DatabaseManager)
         new_manager._engine = mem_engine
         new_manager._session_factory = sessionmaker(bind=mem_engine)
-        new_manager._metrics = None  # type: ignore[attr-defined]
-        _db_conn._db_manager = new_manager  # type: ignore[attr-defined]
+        new_manager.__dict__["_metrics"] = None
+        _db_conn._db_manager = new_manager
 
         # Also patch the module-level engine proxy
         try:
-            _db_conn.engine = mem_engine  # type: ignore[attr-defined]
+            _db_conn.__dict__["engine"] = mem_engine
         except Exception:
             pass
 
@@ -128,7 +129,7 @@ def _ensure_db_tables() -> None:
         try:
             import api.superadmin.users as _users_mod
 
-            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)  # type: ignore[attr-defined]
+            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)
         except Exception:
             pass
 
@@ -137,12 +138,13 @@ def _ensure_db_tables() -> None:
         try:
             from database.connection import engine
             from database.models import Base
+            from sqlalchemy.engine import Engine
 
             import database.user_models  # noqa: F401
 
             if Base is not None and engine is not None:
-                Base.metadata.drop_all(engine)
-                Base.metadata.create_all(engine)
+                Base.metadata.drop_all(cast(Engine, engine))
+                Base.metadata.create_all(cast(Engine, engine))
         except Exception:
             pass
 
@@ -383,7 +385,7 @@ class TestOverviewEndpoint:
 
     def test_get_overview_system_health_valid(self, sa_client):
         resp = sa_client.get("/api/superadmin/overview")
-        assert resp.json()["system_health"] in ("healthy", "degraded", "critical")
+        assert resp.json()["system_health"] in ("unknown", "degraded", "critical")
 
     def test_get_overview_unauthenticated_returns_403(self):
         """Without auth bypass, unauthenticated requests should be rejected."""

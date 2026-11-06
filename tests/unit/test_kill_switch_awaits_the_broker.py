@@ -72,14 +72,14 @@ class _AsyncBroker:
 class _SyncBroker(_AsyncBroker):
     """Some adapters in this repo are still sync. Both must work."""
 
-    def get_positions(self):  # type: ignore[override]
+    def get_positions(self):
         return list(self._positions)
 
-    def cancel_all_orders(self):  # type: ignore[override]
+    def cancel_all_orders(self):
         self.cancelled += 1
         return True
 
-    def close_position(self, position, order_type="MARKET"):  # type: ignore[override]
+    def close_position(self, position, order_type="MARKET"):
         self.closed.append(position)
         self._positions = [p for p in self._positions if p != position]
         return True

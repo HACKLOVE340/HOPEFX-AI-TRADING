@@ -51,7 +51,9 @@ def test_model_registry_returns_only_explicitly_active_pointer(tmp_path: Path) -
         )
     )
 
-    assert ModelRegistry(registry_path=manifest).active_version()["name"] == "approved"
+    active_version = ModelRegistry(registry_path=manifest).active_version()
+    assert active_version is not None
+    assert active_version["name"] == "approved"
 
 
 @pytest.mark.asyncio

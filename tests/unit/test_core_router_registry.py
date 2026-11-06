@@ -291,3 +291,21 @@ def test_the_warning_names_the_router_and_the_reason(caplog):
     _app, warnings = _register_with_broken_imports(("security",), caplog)
 
     assert any("simulated" in w for w in warnings), "the log records that a router failed but not why"
+
+
+def test_scan_tick_provider_returns_row_mappings(monkeypatch):
+    import pandas as pd
+
+    import data_layer.tick_store
+    from core.router_registry import _scan_tick_rows
+
+    store = MagicMock()
+    store.query.return_value = pd.DataFrame(
+        [{"ts_ns": 123, "bid": 1.1, "ask": 1.2, "mid": 1.15, "volume": 4.0}]
+    )
+    monkeypatch.setattr(data_layer.tick_store, "get_tick_store", lambda: store)
+
+    rows = _scan_tick_rows("XAUUSD", 25)
+
+    assert rows == [{"ts_ns": 123, "bid": 1.1, "ask": 1.2, "mid": 1.15, "volume": 4.0}]
+    store.query.assert_called_once_with("XAUUSD", limit=25)

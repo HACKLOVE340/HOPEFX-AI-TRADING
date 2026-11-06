@@ -12,6 +12,8 @@ constants and the graceful-degradation branches.
 
 from __future__ import annotations
 
+import importlib
+
 import pytest
 
 import core.acceleration as acc_pkg
@@ -79,7 +81,7 @@ def test_module_exports_expected_names():
 
 def test_has_torch_false_in_ci():
     try:
-        import torch  # noqa: F401
+        importlib.import_module("torch")
 
         pytest.skip("torch is installed")
     except ImportError:

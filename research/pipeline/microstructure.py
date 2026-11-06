@@ -67,7 +67,9 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from collections.abc import Hashable
 from datetime import datetime, timezone
+from typing import cast
 
 UTC = timezone.utc
 
@@ -313,7 +315,7 @@ def _compute_from_records(records: list[dict], n_levels: int = 10) -> pd.DataFra
     df["ms_large_trade"] = (df["ms_trade_vol"] > 2 * avg_trade).astype(float)
 
     # Tick direction
-    df["ms_tick"] = np.sign(df["ms_last_price"].diff()).fillna(0)
+    df["ms_tick"] = df["ms_last_price"].diff().map(np.sign).fillna(0)
     df["ms_tick_ema5"] = df["ms_tick"].ewm(span=5, adjust=False).mean()
 
     # Quote stuffing proxy: spread narrows rapidly without a trade
@@ -321,7 +323,8 @@ def _compute_from_records(records: list[dict], n_levels: int = 10) -> pd.DataFra
     df["ms_quote_stuff"] = ((spread_chg > spread_chg.rolling(20).mean() * 3) & (df["ms_trade_vol"] == 0)).astype(float)
 
     # VWAP deviation (session-level, reset daily)
-    dates = df.index.normalize() if df.index.tz is not None else pd.to_datetime(df.index.date)
+    datetime_index = cast(pd.DatetimeIndex, df.index)
+    dates = datetime_index.normalize()
     cum_pv = (df["ms_last_price"] * df["ms_trade_vol"]).groupby(dates).cumsum()
     cum_v = df["ms_trade_vol"].groupby(dates).cumsum().replace(0, np.nan)
     session_vwap = cum_pv / cum_v
@@ -418,13 +421,13 @@ def attach_microstructure(
 
     # Infer resample frequency from price_df if not given
     if resample is None:
-        freq = pd.infer_freq(price_df.index)
+        freq = pd.infer_freq(cast(pd.DatetimeIndex, price_df.index))
         resample = freq or "5min"
 
     ms_cols = [c for c in ms_df.columns if c.startswith("ms_")]
 
     # Resample: use mean for most features, last for directional ones
-    agg = dict.fromkeys(ms_cols, "mean")
+    agg: dict[Hashable, str] = dict.fromkeys(ms_cols, "mean")
     for c in ["ms_large_trade", "ms_quote_stuff"]:
         if c in ms_cols:
             agg[c] = "max"  # flag is True if it happened at any point in the bar

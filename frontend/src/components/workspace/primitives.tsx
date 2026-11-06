@@ -52,7 +52,7 @@ export const StatusBanner: React.FC<{
     role="status"
     style={{
       ...glass,
-      display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap',
+      display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)', flexWrap: 'wrap',
       padding: '10px 14px',
       borderLeft: `3px solid ${TONE_VAR[tone]}`,
     }}
@@ -60,7 +60,7 @@ export const StatusBanner: React.FC<{
     <div style={{ flex: '1 1 260px', minWidth: 0 }}>
       <div style={{ fontWeight: 700, color: TONE_VAR[tone], fontSize: 'var(--fs-body)' }}>{title}</div>
       {children && (
-        <div style={{ color: 'var(--text)', fontSize: 'var(--fs-label)', marginTop: 2 }}>{children}</div>
+        <div style={{ color: 'var(--text)', fontSize: 'var(--fs-label)', marginTop: 'var(--space-2)' }}>{children}</div>
       )}
     </div>
     {action}
@@ -109,7 +109,7 @@ export const MetricCard: React.FC<{
         onClick={onOpen}
         aria-label={`${label}: open detail`}
         style={{
-          ...glass, display: 'flex', flexDirection: 'column', gap: 4, padding: '12px 14px',
+          ...glass, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', padding: '12px 14px',
           textAlign: 'left', cursor: 'pointer', color: 'inherit', font: 'inherit',
         }}
       >
@@ -118,7 +118,7 @@ export const MetricCard: React.FC<{
     );
   }
   return (
-    <div style={{ ...glass, display: 'flex', flexDirection: 'column', gap: 4, padding: '12px 14px' }}>
+    <div style={{ ...glass, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', padding: '12px 14px' }}>
       {body}
     </div>
   );
@@ -142,18 +142,18 @@ export const EntityList: React.FC<{
   /** Opens the detail drawer for a row. Without it the list is summary only. */
   onOpen?: (row: EntityRow) => void;
 }> = ({ title, rows, emptyTitle, emptyText, onOpen }) => (
-  <section aria-label={title} style={{ ...glass, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+  <section aria-label={title} style={{ ...glass, padding: 'var(--space-12)', display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
+    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-8)' }}>
       <h3 style={{ margin: 0, fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</h3>
       {!onOpen && <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>Summary only</span>}
     </header>
     {rows.length === 0 ? (
       <div style={{ padding: '18px 8px', textAlign: 'center' }}>
         <div style={{ fontWeight: 600, color: 'var(--text-strong)' }}>{emptyTitle}</div>
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>{emptyText}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-4)' }}>{emptyText}</div>
       </div>
     ) : (
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         {rows.map((row) => {
           const inner = (
             <>
@@ -169,7 +169,7 @@ export const EntityList: React.FC<{
                   type="button"
                   onClick={() => onOpen(row)}
                   style={{
-                    width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+                    width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 'var(--space-10)', flexWrap: 'wrap',
                     padding: '6px 10px', borderRadius: 8, cursor: 'pointer', textAlign: 'left', font: 'inherit',
                     background: 'transparent', border: '1px solid transparent', color: 'inherit',
                   }}
@@ -177,7 +177,7 @@ export const EntityList: React.FC<{
                   {inner}
                 </button>
               ) : (
-                <div style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '6px 10px' }}>
+                <div style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 'var(--space-10)', flexWrap: 'wrap', padding: '6px 10px' }}>
                   {inner}
                 </div>
               )}
@@ -214,9 +214,9 @@ export const DetailDrawer: React.FC<{
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        style={{ ...glass, position: 'relative', width: 'min(460px, 100%)', height: '100%', borderRadius: 0, padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}
+        style={{ ...glass, position: 'relative', width: 'min(460px, 100%)', height: '100%', borderRadius: 0, padding: 'var(--space-20)', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-14)' }}
       >
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-8)' }}>
           <h2 id={titleId} style={{ margin: 0, fontSize: 'var(--fs-title)', color: 'var(--text-strong)' }}>{title}</h2>
           <button
             ref={closeRef}
@@ -242,8 +242,8 @@ export const EvidencePanel: React.FC<{
   asOf?: string;
   children?: React.ReactNode;
 }> = ({ title, source, asOf, children }) => (
-  <section aria-label={title} style={{ ...glass, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+  <section aria-label={title} style={{ ...glass, padding: 'var(--space-14)', display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
+    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
       <h3 style={{ margin: 0, fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</h3>
       <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
         Source: {source}{asOf ? ` · as of ${asOf}` : ' · time not recorded'}
@@ -287,7 +287,7 @@ export const ActionPanel: React.FC<{
   const r = RESULT_COPY[result];
   const disabled = Boolean(disabledReason) || !onConfirm || result === 'pending';
   return (
-    <section aria-label={title} style={{ ...glass, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <section aria-label={title} style={{ ...glass, padding: 'var(--space-14)', display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
       <h3 style={{ margin: 0, fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</h3>
       <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 10px', fontSize: 'var(--fs-label)' }}>
         <dt style={{ color: 'var(--text-dim)' }}>Scope</dt><dd style={{ margin: 0 }}>{scope}</dd>
@@ -311,7 +311,7 @@ export const ActionPanel: React.FC<{
           Review {title.toLowerCase()}
         </button>
       ) : (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => { setArmed(false); onConfirm?.(); }}

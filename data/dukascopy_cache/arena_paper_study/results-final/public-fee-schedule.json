@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "status": "public-schedule-not-account-specific",
+  "venue": "Coinbase Exchange",
+  "retrieved_at_utc": "2026-11-02T09:19:34Z",
+  "source_url": "https://help.coinbase.com/exchange/trading-and-funding/exchange-fees",
+  "snapshot_path": "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/coinbase-exchange-fees.md",
+  "public_schedule": {
+    "maker_bps_range": [0, 40],
+    "taker_bps_range": [4, 60],
+    "tier_basis": "trailing 30-day USD trading volume",
+    "partial_fill_rule": "immediately matched portion is taker; later matched remainder is maker"
+  },
+  "account_specific": false,
+  "calibration_status": "missing",
+  "note": "Public schedule only; no account tier, jurisdiction, product-specific schedule, or quote/fill calibration was inferred."
+}

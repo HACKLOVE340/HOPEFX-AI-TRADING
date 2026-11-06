@@ -24,7 +24,7 @@
  */
 
 import Constants from 'expo-constants';
-import { WSMessage, WSMessageType, WSConnectionStatus } from '../types';
+import { WSMessageType, WSConnectionStatus } from '../types';
 
 const WS_BASE: string =
   (Constants.expoConfig?.extra?.wsBaseUrl as string) ?? 'ws://localhost:8000';
@@ -70,6 +70,28 @@ class HopeFXWebSocket {
     this._intentionalClose = false;
     this._reconnectDelay = RECONNECT_BASE_MS;
     this._reconnectAttempts = 0;
+    this._open();
+  }
+
+  replaceAuthToken(token: string): void {
+    this._intentionalClose = true;
+    this._clearTimers();
+    this._sendQueue = [];
+    const previous = this._ws;
+    this._ws = null;
+    if (previous) {
+      previous.onopen = null;
+      previous.onmessage = null;
+      previous.onerror = null;
+      previous.onclose = null;
+      try { previous.close(1000, 'credentials rotated'); } catch { /* already closed */ }
+    }
+
+    this._token = token;
+    this._intentionalClose = false;
+    this._reconnectDelay = RECONNECT_BASE_MS;
+    this._reconnectAttempts = 0;
+    this._setStatus('disconnected');
     this._open();
   }
 
@@ -247,7 +269,7 @@ class HopeFXWebSocket {
     if (this._status === status) return;
     this._status = status;
     this._statusListeners.forEach((fn) => {
-      try { fn(status); } catch (e) { /* ignore */ }
+      try { fn(status); } catch { /* ignore */ }
     });
   }
 

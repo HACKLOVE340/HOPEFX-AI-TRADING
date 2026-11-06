@@ -136,15 +136,21 @@ export function textPalette(mode: ContrastMode): Readonly<Record<string, string>
  */
 export function surfacePalette(mode: ContrastMode): Readonly<Record<SurfaceRole, string>> {
   const p = PALETTES[mode];
+  // Every role is measured against the panel it is drawn on, at the floor for
+  // this mode. A role that fails falls back to the strongest text colour rather
+  // than being drawn unreadable. The palette is tested to pass, so this only
+  // acts when a palette edit breaks the contrast it was chosen for.
+  const usable = (colour: string | undefined): string =>
+    colour !== undefined && meetsContrast(colour, SURFACES.panel, { mode }) ? colour : p.strong!;
   return Object.freeze({
     text: p.strong!,
-    dim: p.body!,
-    quiet: p.muted!,
-    core: p.accent!,
-    ok: p.good!,
-    speak: p.good!,
-    warn: p.warn!,
-    bad: p.bad!,
+    dim: usable(p.body),
+    quiet: usable(p.muted),
+    core: usable(p.accent),
+    ok: usable(p.good),
+    speak: usable(p.good),
+    warn: usable(p.warn),
+    bad: usable(p.bad),
   });
 }
 

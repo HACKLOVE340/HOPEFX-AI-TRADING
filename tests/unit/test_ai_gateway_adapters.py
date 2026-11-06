@@ -18,6 +18,8 @@ Two things decide whether an adapter is honest:
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import httpx
 import pytest
 
@@ -255,12 +257,13 @@ def test_concurrent_close_waiter_does_not_close_new_lifespan_client(monkeypatch:
     lease_open = True
     waiter_entered = threading.Event()
     allow_waiter_return = threading.Event()
-    completion = None
+    completion: threading.Event | None = None
 
     class _GatedCompletion:
         def wait(self, timeout: float | None = None) -> bool:
             waiter_entered.set()
-            if not completion.wait(timeout):
+            active_completion = completion
+            if active_completion is None or not active_completion.wait(timeout):
                 return False
             return allow_waiter_return.wait(timeout)
 
@@ -279,7 +282,7 @@ def test_concurrent_close_waiter_does_not_close_new_lifespan_client(monkeypatch:
             with adapters._HTTP_CLIENT_POOL._condition:
                 if adapters._HTTP_CLIENT_POOL._closing:
                     completion = adapters._HTTP_CLIENT_POOL._close_complete
-                    adapters._HTTP_CLIENT_POOL._close_complete = _GatedCompletion()
+                    adapters._HTTP_CLIENT_POOL.__dict__["_close_complete"] = _GatedCompletion()
                     break
             time.sleep(0.005)
         assert completion is not None, "first shutdown did not claim a close generation"
@@ -532,7 +535,7 @@ def test_embeddings_are_charged_and_audited(monkeypatch: pytest.MonkeyPatch) -> 
                 vectors=[[0.1] * 3 for _ in texts], tokens_in=7, cost_usd=0.25, dimensions=3
             )
 
-    client = GatewayClient(providers={"openai": _Embedder()})
+    client = GatewayClient(providers={"openai": cast(Any, _Embedder())})
     result = client.embed_sync(["a", "b"], operator="op-embed")
 
     assert result.dimensions == 3

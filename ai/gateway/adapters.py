@@ -48,6 +48,10 @@ logger = logging.getLogger(__name__)
 # transports process-scoped so HTTP keep-alive connections survive those
 # short-lived adapter objects. Separate pools preserve the existing egress
 # policy: hosted vendors may honor configured proxies; Ollama never does.
+#: Seconds shutdown waits for in-flight provider requests before closing anyway.
+_SHUTDOWN_DRAIN_TIMEOUT_S: float = 10.0
+
+
 class _HttpClientPool:
     """Bounded shared clients with leases so shutdown cannot cut off a call."""
 
@@ -108,7 +112,17 @@ class _HttpClientPool:
                 self._closing = True
                 close_complete = threading.Event()
                 self._close_complete = close_complete
-                self._condition.wait_for(lambda: self._active_borrows == 0)
+                # Bounded drain: an abandoned stream must not hang process shutdown.
+                drained = self._condition.wait_for(
+                    lambda: self._active_borrows == 0,
+                    timeout=_SHUTDOWN_DRAIN_TIMEOUT_S,
+                )
+                if not drained:
+                    logger.warning(
+                        "ai.gateway.adapters: %d provider request(s) still open after %.1fs; closing transports",
+                        self._active_borrows,
+                        _SHUTDOWN_DRAIN_TIMEOUT_S,
+                    )
                 clients = list(self._clients.values())
                 self._clients.clear()
         if clients is None:
@@ -869,9 +883,30 @@ class OllamaAdapter(_HttpAdapter):
     @staticmethod
     def _body(model: str, prompt: str, *, stream: bool, images: tuple[Any, ...]) -> dict[str, Any]:
         body: dict[str, Any] = {"model": model, "prompt": prompt, "stream": stream}
+        # CPU-only Ollama can generate only a few tokens per second in this
+        # sandbox. Without an explicit ceiling, Ollama's default completion
+        # length can outlive the chat route's 90-second deadline and the UI
+        # receives a partial stream. Keep the limit configurable so a
+        # GPU-backed deployment can raise it without changing code.
+        options: dict[str, int] = {}
+        for env_name, option_name in (("OLLAMA_NUM_PREDICT", "num_predict"), ("OLLAMA_NUM_CTX", "num_ctx")):
+            raw = os.getenv(env_name, "").strip()
+            if raw:
+                try:
+                    value = int(raw)
+                except ValueError:
+                    logger.warning("ai.gateway.adapters: ignoring invalid %s=%r", env_name, raw)
+                else:
+                    if value > 0:
+                        options[option_name] = value
+        if options:
+            body["options"] = options
+        keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "").strip()
+        if keep_alive:
+            body["keep_alive"] = keep_alive
         if images:
             # Ollama takes raw base64 strings, no data-URL prefix and no media
-            # type: the server sniffs the format itself.
+            # type. The server sniffs the format itself.
             body["images"] = [image.data_b64 for image in images]
         return body
 

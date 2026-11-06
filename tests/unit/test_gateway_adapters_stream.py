@@ -22,7 +22,7 @@ These tests fail on the pre-fix tree — no adapter has a `stream` method there.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -40,7 +40,7 @@ class _FakeStream:
     def __enter__(self) -> _FakeStream:
         return self
 
-    def __exit__(self, *_exc: Any) -> bool:
+    def __exit__(self, *_exc: Any) -> Literal[False]:
         return False
 
     def iter_lines(self):

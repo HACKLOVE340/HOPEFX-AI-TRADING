@@ -573,6 +573,11 @@ class TestRefreshRewritesRatherThanNags:
         doc = self._doc(tmp_path, 111)
         monkeypatch.setattr(dm, "_documents", lambda repo, extra=None: [doc])
         monkeypatch.setattr(dm, "measure", lambda repo=None: {"commits_ahead": 588, "files_ahead": 9})
+        # HEAD~1's real distance is accepted as one commit of staleness. On this
+        # branch it happens to be 111, so the fixture's stale figure would read as
+        # current and this test would pass or fail on git history, not on the rewrite.
+        # Pin the boundary so the test checks only the rewrite.
+        monkeypatch.setattr(dm, "_branch_distance_at", lambda repo, rev: {})
 
         changed = dm.refresh()
         assert [(c.metric, c.stated, c.measured) for c in changed] == [("commits_ahead", 111, 588)]

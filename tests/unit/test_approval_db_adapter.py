@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+from typing import cast
+
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import sessionmaker
@@ -30,8 +32,8 @@ UTC = timezone.utc
 @pytest.fixture
 def engine(tmp_path: Path):
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'approvals.db'}")
-    ApprovalRecord.__table__.create(engine)
-    ApprovalRevocation.__table__.create(engine)
+    cast(sa.Table, ApprovalRecord.__table__).create(engine)
+    cast(sa.Table, ApprovalRevocation.__table__).create(engine)
     yield engine
     engine.dispose()
 

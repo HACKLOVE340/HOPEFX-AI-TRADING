@@ -1,0 +1,66 @@
+{
+  "harness": "audit-2026-10/inject_second_factor_recovery_defects.py",
+  "suite": "tests/unit/test_a_lost_second_factor_can_be_cleared.py",
+  "at": "2026-10-13T23:45:00.425721+00:00",
+  "worktree": "/tmp/second-factor-recovery-injection-worktree",
+  "injected": 5,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "--reset clears the second factor as well",
+      "expected": [
+        "test_reset_alone_never_clears_a_second_factor"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_reset_alone_never_clears_a_second_factor"
+      ]
+    },
+    {
+      "label": "the environment guard stops refusing outside development",
+      "expected": [
+        "test_it_fails_closed_outside_development[production]",
+        "test_it_fails_closed_outside_development[staging]",
+        "test_it_fails_closed_outside_development[None]"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_it_fails_closed_outside_development[production]",
+        "test_it_fails_closed_outside_development[staging]",
+        "test_it_fails_closed_outside_development[None]"
+      ]
+    },
+    {
+      "label": "the clearing is no longer written to the audit chain",
+      "expected": [
+        "test_the_act_lands_in_the_audit_chain_with_its_reason"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_act_lands_in_the_audit_chain_with_its_reason"
+      ]
+    },
+    {
+      "label": "an account with nothing enrolled reports success",
+      "expected": [
+        "test_an_account_with_nothing_enrolled_is_reported_not_cleared"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_account_with_nothing_enrolled_is_reported_not_cleared"
+      ]
+    },
+    {
+      "label": "the recovery changes the password while it is in there",
+      "expected": [
+        "test_the_recovery_leaves_the_password_alone"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_recovery_leaves_the_password_alone"
+      ]
+    }
+  ]
+}

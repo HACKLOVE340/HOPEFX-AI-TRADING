@@ -1,0 +1,25 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/HOPEFX-AI-TRADING
+configfile: pytest.ini
+plugins: platformdirs-4.14.3, hypothesis-6.170.14, anyio-4.16.0, timeout-2.4.0, cov-7.1.0, asyncio-1.4.1.post1
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 166 items
+
+tests/unit/test_trading_auth.py ....................................     [ 21%]
+tests/unit/test_trading_route_safety_parity.py .......                   [ 25%]
+tests/unit/test_trading_unavailable_guards.py ...........                [ 32%]
+tests/unit/test_order_idempotency.py ............                        [ 39%]
+tests/unit/test_paper_balance_survives_restart.py ...................... [ 53%]
+.......                                                                  [ 57%]
+tests/unit/test_approval_persistence.py ...........................      [ 73%]
+tests/unit/test_audit_durability_and_truthful_telemetry.py ............. [ 81%]
+.                                                                        [ 81%]
+tests/unit/test_risk_refusals_reach_the_ledger.py ........               [ 86%]
+tests/unit/test_order_gateway_safety.py ......                           [ 90%]
+tests/unit/test_order_intent_reconciliation.py ................          [100%]
+
+============================= 166 passed in 5.04s ==============================

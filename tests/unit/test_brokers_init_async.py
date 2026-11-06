@@ -245,6 +245,18 @@ class TestInitOANDABroker:
         assert order.status.value == "filled"
 
     @pytest.mark.asyncio
+    async def test_place_market_order_attaches_bracket_levels(self):
+        b = self._broker()
+        request = AsyncMock(
+            return_value={"orderFillTransaction": {"id": "fill-2", "price": "1950.5", "commission": "0"}}
+        )
+        with patch.object(b, "_make_request", request):
+            await b.place_market_order("XAU/USD", "buy", 1.0, stop_loss=1940.0, take_profit=1970.0)
+        payload = request.await_args.kwargs["json"]["order"]
+        assert payload["stopLossOnFill"] == {"price": "1940.0"}
+        assert payload["takeProfitOnFill"] == {"price": "1970.0"}
+
+    @pytest.mark.asyncio
     async def test_place_market_order_no_fill_raises(self):
         b = self._broker()
         with patch.object(b, "_make_request", AsyncMock(return_value={})), pytest.raises(ValueError, match="No fill"):

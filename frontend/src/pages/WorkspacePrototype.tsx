@@ -20,12 +20,12 @@ const WorkspacePrototype: React.FC = () => {
 
   return (
     <PageShell title="Workspace prototype" width="wide">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
       <StatusBanner tone="info" title="Prototype. Development only. Not linked from navigation">
         Layout skeletons with no real figures. The mode toggle previews a state. It does not change the server.
       </StatusBanner>
 
-      <nav aria-label="Workspaces" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <nav aria-label="Workspaces" style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
         {WORKSPACES.map((w) => (
           <button
             key={w.id}
@@ -44,10 +44,10 @@ const WorkspacePrototype: React.FC = () => {
         ))}
       </nav>
 
-      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <legend style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginRight: 8 }}>Preview mode state</legend>
+      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', gap: 'var(--space-6)', alignItems: 'center', flexWrap: 'wrap' }}>
+        <legend style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginRight: 'var(--space-8)' }}>Preview mode state</legend>
         {(['paper', 'live', 'unknown'] as const).map((m) => (
-          <label key={m} style={{ minHeight: 36, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer' }}>
+          <label key={m} style={{ minHeight: 36, display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)', padding: '0 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', cursor: 'pointer' }}>
             <input type="radio" name="preview-mode" aria-label={`Preview ${m}`} checked={mode === m} onChange={() => setMode(m)} />
             {m}
           </label>

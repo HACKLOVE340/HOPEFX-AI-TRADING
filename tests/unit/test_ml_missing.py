@@ -330,8 +330,9 @@ class TestRegimeConditional:
         assert model is not None
 
     def test_regime_model_fit_predict(self):
-        from sklearn.datasets import make_classification
+        import importlib
 
+        make_classification = importlib.import_module("sklearn.datasets").make_classification
         X_arr, y_arr = make_classification(n_samples=200, n_features=10, random_state=42)
         X = pd.DataFrame(X_arr, columns=[f"f{i}" for i in range(10)])
         y = pd.Series(y_arr)
@@ -341,8 +342,9 @@ class TestRegimeConditional:
         assert len(preds) == len(X)
 
     def test_regime_model_predict_proba(self):
-        from sklearn.datasets import make_classification
+        import importlib
 
+        make_classification = importlib.import_module("sklearn.datasets").make_classification
         X_arr, y_arr = make_classification(n_samples=200, n_features=10, random_state=42)
         X = pd.DataFrame(X_arr, columns=[f"f{i}" for i in range(10)])
         y = pd.Series(y_arr)

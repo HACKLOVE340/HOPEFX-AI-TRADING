@@ -187,13 +187,13 @@ const PlatformSection: React.FC = () => {
       {/* General */}
       <SectionCard title="General Settings" icon={<Settings size={18} aria-hidden />} accent='var(--link)'
         actions={
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
             <ActionBtn label={validating ? 'Validating…' : 'Validate'} onClick={validateConfig} variant="ghost" loading={validating} size="sm" />
             <ActionBtn label={saving ? 'Saving…' : 'Save Changes'} onClick={save} variant="primary" loading={saving} size="sm" />
             <ActionBtn label="Full Save & Apply" onClick={saveFullConfig} variant="warning" loading={saving} size="sm" />
           </div>
         }>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-14)' }}>
           <Input label="Platform Name"   value={cfg.platform_name}   onChange={e => set('platform_name', e.target.value)} />
           <Input label="Support Email"   value={cfg.support_email}   onChange={e => set('support_email', e.target.value)} />
           <Input label="Max Users"       value={cfg.max_users}       onChange={e => set('max_users', Number(e.target.value))} type="number" />
@@ -217,14 +217,14 @@ const PlatformSection: React.FC = () => {
             ]}
           />
         </div>
-        <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+        <div style={{ marginTop: 'var(--space-14)', borderTop: '1px solid var(--border)', paddingTop: 'var(--space-14)' }}>
           <Toggle label="Allow New Registrations"     checked={cfg.allow_registrations}          onChange={v => set('allow_registrations', v)} />
           <Toggle label="Require Email Verification"  checked={cfg.require_email_verification}   onChange={v => set('require_email_verification', v)} />
           <Toggle label="Force 2FA for Admins"        checked={cfg.force_2fa_for_admins}         onChange={v => set('force_2fa_for_admins', v)} accent="var(--warn)" />
           <Toggle label="IP Whitelist Enabled"        checked={cfg.ip_whitelist_enabled}         onChange={v => set('ip_whitelist_enabled', v)} accent="var(--loss)" />
         </div>
         {cfg.ip_whitelist_enabled && (
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: 'var(--space-10)' }}>
             <Input label="IP Whitelist (comma-separated)" value={cfg.ip_whitelist} onChange={e => set('ip_whitelist', e.target.value)} placeholder="192.168.1.1, 10.0.0.0/24" />
           </div>
         )}
@@ -233,13 +233,13 @@ const PlatformSection: React.FC = () => {
       {/* SMTP Test */}
       <SectionCard title="SMTP Configuration Test" icon={<Mail size={18} aria-hidden />} accent='var(--link)'
         subtitle="Verify email delivery settings before saving">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-14)', marginBottom: 'var(--space-14)' }}>
           <Input label="SMTP Host"  value={smtpTest.host}     onChange={e => setSmtpTest(s => ({ ...s, host: e.target.value }))} placeholder="smtp.example.com" />
           <Input label="SMTP Port"  value={smtpTest.port}     onChange={e => setSmtpTest(s => ({ ...s, port: Number(e.target.value) }))} type="number" />
           <Input label="Username"   value={smtpTest.user}     onChange={e => setSmtpTest(s => ({ ...s, user: e.target.value }))} placeholder="noreply@example.com" />
           <Input label="From Address" value={smtpTest.from_addr} onChange={e => setSmtpTest(s => ({ ...s, from_addr: e.target.value }))} placeholder="HOPEFX <noreply@example.com>" />
         </div>
-        <div style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 'var(--space-14)' }}>
           <Toggle label="Use TLS" checked={smtpTest.tls} onChange={v => setSmtpTest(s => ({ ...s, tls: v }))} />
         </div>
         <ActionBtn
@@ -257,7 +257,7 @@ const PlatformSection: React.FC = () => {
         subtitle={cfg.maintenance_mode
           ? <><AlertTriangle size="1em" aria-hidden /> Currently ACTIVE — users see downtime page</>
           : 'Platform is live'}>
-        <div style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 'var(--space-14)' }}>
           <Input
             label="Maintenance Message (shown to users)"
             value={cfg.maintenance_message}
@@ -276,7 +276,7 @@ const PlatformSection: React.FC = () => {
 
       {/* Announcement Banner */}
       <SectionCard title="Announcement Banner" icon={<Megaphone size={18} aria-hidden />} accent='var(--accent)'>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-14)', marginBottom: 'var(--space-14)' }}>
           <Select label="Type"
             value={cfg.announcement_type}
             onChange={e => set('announcement_type', e.target.value)}
@@ -300,7 +300,7 @@ const PlatformSection: React.FC = () => {
       {/* Broadcast */}
       <SectionCard title="Broadcast Message" icon={<Radio size={18} aria-hidden />} accent='var(--link)'
         subtitle="Send an in-app notification to all active users">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-14)', marginBottom: 'var(--space-14)' }}>
           <Input label="Title" value={broadcast.title} onChange={e => setBroadcast(b => ({ ...b, title: e.target.value }))} placeholder="Important update" />
           <Select label="Type"
             value={broadcast.type}
@@ -311,8 +311,8 @@ const PlatformSection: React.FC = () => {
             ]}
           />
         </div>
-        <div style={{ marginBottom: 14 }}>
-          <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500, display: 'block', marginBottom: 5 }}>Message Body</label>
+        <div style={{ marginBottom: 'var(--space-14)' }}>
+          <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500, display: 'block', marginBottom: 'var(--space-5)' }}>Message Body</label>
           <textarea aria-label="Message body"
             value={broadcast.body}
             onChange={e => setBroadcast(b => ({ ...b, body: e.target.value }))}

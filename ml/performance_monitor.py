@@ -37,7 +37,8 @@ Usage
 
     monitor = get_monitor()
     _t = asyncio.create_task(monitor.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
 
     # After an authoritative, model-attributed closed outcome:
     monitor.record_trade(pnl=42.5, model_version="advanced_oos_v4")
@@ -61,6 +62,9 @@ WINDOW_TRADES: int = int(os.getenv("ML_MONITOR_WINDOW_TRADES", "100"))
 CHECK_INTERVAL: float = float(os.getenv("ML_MONITOR_CHECK_INTERVAL", "300"))
 ROLLBACK_THRESHOLD: float = float(os.getenv("ML_MONITOR_ROLLBACK_THRESH", "0.20"))
 MIN_TRADES: int = int(os.getenv("ML_MONITOR_MIN_TRADES", "20"))
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class _VersionWindow:
@@ -187,7 +191,7 @@ class ModelPerformanceMonitor:
             logger.warning("Paper outcome account capacity reached; evidence unmeasured")
             return
         windows: dict[str, _VersionWindow] = {}
-        settled = {}
+        settled: dict[str, tuple[float, str, str, float] | None] = {}
         for record in records:
             if not isinstance(record, dict) and not hasattr(record, "__dict__"):
                 continue

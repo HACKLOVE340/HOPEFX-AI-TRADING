@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from deployments.verify_frontend_surfaces import check_repository
+from scripts import frontend_artifact
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -19,11 +20,22 @@ class TestCanonicalFrontendArtifact:
     def test_contract_selects_frontend_and_root_as_the_only_production_surface(self):
         contract = json.loads(MANIFEST.read_text(encoding="utf-8"))
         canonical = contract["canonical"]
-        assert canonical == {
+
+        # This assertion used to pin the string "frontend/dist/" as the contract,
+        # which made the test part of the defect it should have caught: no build
+        # has ever created that directory (F-32). The value is compared against
+        # what the build and the server actually use, derived from
+        # vite.config.ts and core/page_routes.py — so if either moves, this fails.
+        assert canonical["build_output"] == frontend_artifact.built_directory(REPO_ROOT) + "/"
+        assert canonical["runtime_artifact"] == frontend_artifact.mounted_directory(REPO_ROOT) + "/"
+        assert canonical["build_output"] == canonical["runtime_artifact"]
+
+        assert {
+            key: value for key, value in canonical.items() if key != "build_output"
+        } == {
             "source": "frontend/",
             "build_command": "npm run build",
-            "build_output": "frontend/dist/",
-            "runtime_artifact": "static/",
+            "runtime_artifact": canonical["runtime_artifact"],
             "mount": "/",
             "route_source": "frontend/src/App.tsx",
             "api_boundary": "/api/",
@@ -40,10 +52,13 @@ class TestCanonicalFrontendArtifact:
         copied.mkdir()
         for rel in (
             "frontend/production-artifact.json",
+            "frontend/package.json",
+            "frontend/vite.config.ts",
             "frontend/src/App.tsx",
             "dashboard/vite.config.ts",
             "dashboard/src/main.tsx",
             "deployments/docker/Dockerfile",
+            "core/page_routes.py",
             "app.py",
         ):
             target = copied / rel
@@ -59,10 +74,13 @@ class TestCanonicalFrontendArtifact:
         copied.mkdir()
         for rel in (
             "frontend/production-artifact.json",
+            "frontend/package.json",
+            "frontend/vite.config.ts",
             "frontend/src/App.tsx",
             "dashboard/vite.config.ts",
             "dashboard/src/main.tsx",
             "deployments/docker/Dockerfile",
+            "core/page_routes.py",
             "app.py",
         ):
             target = copied / rel

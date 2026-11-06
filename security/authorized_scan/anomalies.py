@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 UTC = timezone.utc
 
@@ -97,8 +97,8 @@ def _median(values: Sequence[float]) -> float:
 def _stdev(values: Sequence[float], mean: float) -> float:
     if len(values) < 2:
         return 0.0
-    variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
-    return variance**0.5
+    variance: float = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+    return float(variance**0.5)
 
 
 def _robust_sigma(values: Sequence[float]) -> tuple[float, float]:
@@ -132,7 +132,7 @@ def _robust_sigma(values: Sequence[float]) -> tuple[float, float]:
     return _stdev(rest, mean), mean
 
 
-def tick_spikes(rows: Sequence[dict], *, symbol: str, sigma: float = SPIKE_SIGMA) -> list[dict]:
+def tick_spikes(rows: Sequence[dict[str, Any]], *, symbol: str, sigma: float = SPIKE_SIGMA) -> list[dict[str, Any]]:
     """Flag returns that are improbable against the series' own volatility.
 
     ``rows`` are tick-store rows (newest first) carrying ``mid`` and ``ts_ns``.
@@ -159,7 +159,7 @@ def tick_spikes(rows: Sequence[dict], *, symbol: str, sigma: float = SPIKE_SIGMA
         # No measurable volatility: a constant series has no baseline for a
         # spike to stand out against, and flagging it would fire every tick.
         return []
-    anomalies: list[dict] = []
+    anomalies: list[dict[str, Any]] = []
     for index, value in returns:
         z = abs(value - centre) / scale
         if z > sigma:
@@ -176,7 +176,7 @@ def tick_spikes(rows: Sequence[dict], *, symbol: str, sigma: float = SPIKE_SIGMA
     return anomalies
 
 
-def order_bursts(rows: Sequence[dict], *, threshold: int = ORDER_BURST_THRESHOLD) -> list[dict]:
+def order_bursts(rows: Sequence[dict[str, Any]], *, threshold: int = ORDER_BURST_THRESHOLD) -> list[dict[str, Any]]:
     """Flag accounts whose order count in the window is anomalous."""
     per_user: dict[str, int] = defaultdict(int)
     for row in rows:
@@ -194,7 +194,7 @@ def order_bursts(rows: Sequence[dict], *, threshold: int = ORDER_BURST_THRESHOLD
     ]
 
 
-def auth_bursts(rows: Sequence[dict], *, threshold: int = AUTH_BURST_THRESHOLD) -> list[dict]:
+def auth_bursts(rows: Sequence[dict[str, Any]], *, threshold: int = AUTH_BURST_THRESHOLD) -> list[dict[str, Any]]:
     """Flag source addresses generating unusual authentication failures."""
     per_ip: dict[str, int] = defaultdict(int)
     for row in rows:
@@ -219,22 +219,22 @@ def auth_bursts(rows: Sequence[dict], *, threshold: int = AUTH_BURST_THRESHOLD) 
 # (package_register.toml / gate_package_ownership). The application wiring in
 # api/server.py registers it here at mount time. Until then the tick section is
 # reported as unmeasured by _section, never silently empty.
-_default_tick_provider: Callable[[str, int], list[dict]] | None = None
+_default_tick_provider: Callable[[str, int], list[dict[str, Any]]] | None = None
 
 
-def set_default_tick_provider(provider: Callable[[str, int], list[dict]] | None) -> None:
+def set_default_tick_provider(provider: Callable[[str, int], list[dict[str, Any]]] | None) -> None:
     """Register the process-wide tick-row source used when no provider is passed."""
     global _default_tick_provider
     _default_tick_provider = provider
 
 
-def _default_tick_rows(symbol: str, limit: int) -> list[dict]:
+def _default_tick_rows(symbol: str, limit: int) -> list[dict[str, Any]]:
     if _default_tick_provider is None:
         raise RuntimeError("tick provider not registered at application startup")
     return list(_default_tick_provider(symbol, limit))
 
 
-def _default_order_rows(since: datetime, limit: int) -> list[dict]:
+def _default_order_rows(since: datetime, limit: int) -> list[dict[str, Any]]:
     from database.connection import SessionLocal
     from database.models import Order
 
@@ -246,7 +246,7 @@ def _default_order_rows(since: datetime, limit: int) -> list[dict]:
         db.close()
 
 
-def _default_audit_rows(since: datetime, limit: int) -> list[dict]:
+def _default_audit_rows(since: datetime, limit: int) -> list[dict[str, Any]]:
     from database.connection import SessionLocal
     from database.models import AuditLogEntry
 
@@ -269,7 +269,7 @@ def _default_audit_rows(since: datetime, limit: int) -> list[dict]:
 # ── Detection ────────────────────────────────────────────────────────────────
 
 
-def _section(provider: Callable[[], list[dict]], detector: Callable[[list[dict]], list[dict]]) -> dict:
+def _section(provider: Callable[[], list[dict[str, Any]]], detector: Callable[[list[dict[str, Any]]], list[dict[str, Any]]]) -> dict[str, Any]:
     """Run one section, converting any failure into an explicit ``unmeasured``."""
     try:
         rows = provider()
@@ -290,11 +290,11 @@ def detect(
     *,
     window_hours: int = DEFAULT_WINDOW_HOURS,
     now: datetime | None = None,
-    tick_provider: Callable[[str, int], list[dict]] | None = None,
-    order_provider: Callable[[datetime, int], list[dict]] | None = None,
-    audit_provider: Callable[[datetime, int], list[dict]] | None = None,
+    tick_provider: Callable[[str, int], list[dict[str, Any]]] | None = None,
+    order_provider: Callable[[datetime, int], list[dict[str, Any]]] | None = None,
+    audit_provider: Callable[[datetime, int], list[dict[str, Any]]] | None = None,
     limit: int = 500,
-) -> dict:
+) -> dict[str, Any]:
     """Anomalies across ticks, orders and account activity.
 
     Each section is independent: one unreachable source never hides the other
@@ -307,22 +307,31 @@ def detect(
     orders_provider = order_provider or _default_order_rows
     audits_provider = audit_provider or _default_audit_rows
 
-    tick_sections: dict[str, dict] = {}
+    tick_sections: dict[str, dict[str, Any]] = {}
     for symbol in symbols:
-        tick_sections[symbol] = _section(
-            lambda symbol=symbol: ticks_provider(symbol, limit),
-            lambda rows, symbol=symbol: tick_spikes(rows, symbol=symbol),
-        )
+        def load_tick_rows(current_symbol: str = symbol) -> list[dict[str, Any]]:
+            return ticks_provider(current_symbol, limit)
+
+        def detect_tick_rows(
+            rows: list[dict[str, Any]], current_symbol: str = symbol
+        ) -> list[dict[str, Any]]:
+            return tick_spikes(rows, symbol=current_symbol)
+
+        tick_sections[symbol] = _section(load_tick_rows, detect_tick_rows)
+
+    if tick_sections:
+        ticks_result: dict[str, Any] = tick_sections
+    else:
+        ticks_result = {
+            "status": "unmeasured",
+            "reason": "no symbols requested; tick anomaly detection not run",
+            "anomalies": [],
+        }
 
     return {
         "generated_at": moment.isoformat(),
         "window_hours": window_hours,
-        "ticks": tick_sections
-        or {
-            "status": "unmeasured",
-            "reason": "no symbols requested; tick anomaly detection not run",
-            "anomalies": [],
-        },
+        "ticks": ticks_result,
         "orders": _section(lambda: orders_provider(since, limit), order_bursts),
         "accounts": _section(lambda: audits_provider(since, limit), auth_bursts),
         "thresholds": {
@@ -334,7 +343,7 @@ def detect(
     }
 
 
-def count_anomalies(report: dict) -> int:
+def count_anomalies(report: dict[str, Any]) -> int:
     """Total anomalies across every measured section."""
     total = 0
     ticks = report.get("ticks") or {}
@@ -348,7 +357,7 @@ def count_anomalies(report: dict) -> int:
     return total
 
 
-def unmeasured_sections(report: dict) -> list[str]:
+def unmeasured_sections(report: dict[str, Any]) -> list[str]:
     """Names of sections that could not be measured."""
     names: list[str] = []
     ticks = report.get("ticks") or {}

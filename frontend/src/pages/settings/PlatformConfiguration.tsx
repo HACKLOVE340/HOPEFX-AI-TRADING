@@ -845,8 +845,8 @@ const TabBar: React.FC<{ active: string; onChange: (t: string) => void }> = ({ a
   const tabs = TABS.filter((t) => t.id !== 'admin_jobs' || role === 'superadmin');
   return (
   <div style={{
-    display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 24,
-    borderBottom: '1px solid var(--border)', paddingBottom: 12,
+    display: 'flex', flexWrap: 'wrap', gap: 'var(--space-6)', marginBottom: 'var(--space-24)',
+    borderBottom: '1px solid var(--border)', paddingBottom: 'var(--space-12)',
   }}>
     {tabs.map((t) => (
       <button
@@ -1313,7 +1313,7 @@ const PaperTradingTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<Platform
 const KillSwitchTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformConfig>) => void }> = ({ cfg, set }) => (
   <Card danger>
     <SectionHeader icon={<OctagonAlert size={18} aria-hidden />} title="Global Kill Switch" desc="kill_switch.py — immediately halts all trading across all pods" />
-    <div style={{ marginBottom: 12, background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
+    <div style={{ marginBottom: 'var(--space-12)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px' }}>
       <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', fontWeight: 600 }}>
         <AlertTriangle size="1em" aria-hidden /> Activating the kill switch immediately stops all live trading, cancels pending orders, and blocks new order submission across all running pods.
       </div>
@@ -1381,7 +1381,7 @@ const HealingTab: React.FC<{
       {healerStatus && (
         <Card>
           <SectionHeader icon={<BarChart3 size={18} aria-hidden />} title="Live Healer Status" />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-8)' }}>
             {[
               { label: 'Running',          value: healerStatus.running ? 'Yes' : 'No' },
               { label: 'Baseline Files',   value: healerStatus.baseline_files },
@@ -1393,12 +1393,12 @@ const HealingTab: React.FC<{
             ].map((kpi) => (
               <div key={kpi.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{kpi.label}</div>
-                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 4 }}>{kpi.value}</div>
+                <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 'var(--space-4)' }}>{kpi.value}</div>
               </div>
             ))}
           </div>
           {healerStatus.last_scan && (
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 4 }}>Last scan: {healerStatus.last_scan}</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' }}>Last scan: {healerStatus.last_scan}</div>
           )}
           {healerStatus.last_test_run && (
             <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>Last test run: {healerStatus.last_test_run}</div>
@@ -1469,7 +1469,7 @@ const HealingTab: React.FC<{
         <Tog id="par_tests" label="Run Tests in Parallel" desc="parallel_tests — uses pytest-xdist" checked={healer.parallel_tests} onChange={(v) => setHealer({ parallel_tests: v })} />
         <Num label="Scheduled Test Interval (min)" desc="test_schedule_interval_min — 0 = disabled" value={healer.test_schedule_interval_min} min={0} onChange={(v) => setHealer({ test_schedule_interval_min: v })} />
         <Divider />
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-10)' }}>
           Test Execution Triggers
         </div>
         {['after_patch', 'on_drift', 'on_schedule', 'on_startup'].map((s) => (
@@ -1481,25 +1481,25 @@ const HealingTab: React.FC<{
           />
         ))}
         <Divider />
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-10)' }}>
           Test Categories
         </div>
         {testIndex && (
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 10 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginBottom: 'var(--space-10)' }}>
             {testIndex.total} tests discovered across {Object.keys(testIndex.by_category).length} categories
           </div>
         )}
         {TEST_CATEGORY_META.map((cat) => (
           <div key={cat.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: cat.accent, display: 'inline-block' }} />
                 {cat.label}
                 {testIndex?.by_category[cat.key] !== undefined && (
                   <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>({testIndex.by_category[cat.key]} tests)</span>
                 )}
               </div>
-              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{cat.desc}</div>
+              <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{cat.desc}</div>
             </div>
             <Toggle
               id={`cat_${cat.key}`} label="" checked={!!healer.test_categories[cat.key]}
@@ -1508,7 +1508,7 @@ const HealingTab: React.FC<{
           </div>
         ))}
         <Divider />
-        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+        <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-10)' }}>
           Require Manual Approval Before Patching
         </div>
         {['nuclear', 'e2e', 'security', 'risk'].map((s) => (
@@ -1524,7 +1524,7 @@ const HealingTab: React.FC<{
       {/* Actions */}
       <Card>
         <SectionHeader icon={<Wrench size={18} aria-hidden />} title="Healer Actions" />
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)', marginBottom: 'var(--space-12)' }}>
           <Button variant="secondary" onClick={onRebuildBaseline}>Rebuild Integrity Baseline</Button>
           <Button variant="secondary" onClick={onRunTests}>Run Tests Now</Button>
           <Button variant="secondary" onClick={onReindexTests}>Re-index Test Files</Button>
@@ -1899,14 +1899,14 @@ const ChainLegRow: React.FC<{
   onRemove: () => void;
 }> = ({ roleTitle, index, total, leg, reachable, providerOptions, modelOptions, modelListId, onChange, onMove, onRemove }) => (
   <div style={{
-    display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap',
+    display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-end', flexWrap: 'wrap',
     padding: '10px 0', borderTop: index === 0 ? 'none' : '1px solid var(--border)',
   }}>
     <div style={{ minWidth: 82 }}>
       <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
         {index === 0 ? 'Primary' : `Fallback ${index}`}
       </div>
-      <div style={{ fontSize: 'var(--fs-label)', color: reachable === undefined ? 'var(--text-faint)' : reachable ? 'var(--gain)' : 'var(--loss)', marginTop: 2 }}>
+      <div style={{ fontSize: 'var(--fs-label)', color: reachable === undefined ? 'var(--text-faint)' : reachable ? 'var(--gain)' : 'var(--loss)', marginTop: 'var(--space-2)' }}>
         {reachable === undefined ? 'unknown' : reachable ? 'credential present' : 'no credential'}
       </div>
     </div>
@@ -1936,7 +1936,7 @@ const ChainLegRow: React.FC<{
         {modelOptions.map((m) => <option key={m} value={m} aria-label={m} />)}
       </datalist>
     </div>
-    <div style={{ display: 'flex', gap: 6 }}>
+    <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
       <Button size="sm" variant="secondary" aria-label={`Move ${roleTitle} leg ${index + 1} up`}
         disabled={index === 0} onClick={() => onMove(-1)}>↑</Button>
       <Button size="sm" variant="secondary" aria-label={`Move ${roleTitle} leg ${index + 1} down`}
@@ -2042,8 +2042,8 @@ const ModelChainEditor: React.FC<{
       {CHAIN_ROLES.map(({ role, title, note }) => {
         const legs = legsFor(role);
         return (
-          <div key={role} style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+          <div key={role} style={{ marginBottom: 'var(--space-20)' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-10)', flexWrap: 'wrap' }}>
               <strong style={{ color: 'var(--text)', fontSize: 'var(--fs-body)'}}>{title}</strong>
               <StatusBadge status={isOverridden(role) ? 'info' : 'ok'}
                 label={isOverridden(role) ? 'custom' : 'platform default'} />
@@ -2078,7 +2078,7 @@ const ModelChainEditor: React.FC<{
               />
             ))}
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-10)', flexWrap: 'wrap' }}>
               <Button size="sm" variant="secondary"
                 aria-label={`Add a leg to the ${title} chain`}
                 onClick={() => update(role, [...legs, { provider: 'anthropic', model: '' }])}>
@@ -2262,7 +2262,7 @@ const SmtpTab: React.FC<{ cfg: PlatformConfig; set: (p: Partial<PlatformConfig>)
         <Txt label="From Address" desc="EMAIL_FROM" value={cfg.smtp_from} placeholder="noreply@hopefx.ai" onChange={(v) => set({ smtp_from: v })} />
         <Txt label="From Name" desc="EMAIL_FROM_NAME" value={cfg.smtp_from_name} placeholder="HOPEFX Trading" onChange={(v) => set({ smtp_from_name: v })} />
         <Tog id="smtp_tls" label="Use TLS (STARTTLS)" desc="SMTP_TLS" checked={cfg.smtp_tls} onChange={(v) => set({ smtp_tls: v })} />
-        <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ marginTop: 'var(--space-16)', display: 'flex', alignItems: 'center', gap: 'var(--space-12)' }}>
           <Button onClick={testSmtp} disabled={testing} variant="secondary">
             {testing ? 'Testing…' : <><Plug size="1em" aria-hidden /> Test SMTP Connection</>}
           </Button>
@@ -2421,7 +2421,7 @@ const InfrastructureTab: React.FC = () => {
   return (
     <>
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
           <SectionHeader icon={<Construction size={18} aria-hidden />} title="Infrastructure Health" />
           <Button onClick={load} disabled={loading} variant="secondary" size="sm">
             {loading ? '…' : '↻ Refresh'}
@@ -2429,7 +2429,7 @@ const InfrastructureTab: React.FC = () => {
         </div>
         {loadErr && <ActionBanner message={loadErr} ok={false} onDismiss={() => setLoadErr('')} />}
         {infraHealth && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-10)' }}>
             {Object.entries(infraHealth as Record<string, { status?: string; latency_ms?: number; detail?: string }>).map(([key, val]) => {
               if (typeof val !== 'object' || !val) return null;
               const s = val.status ?? 'unknown';
@@ -2438,15 +2438,15 @@ const InfrastructureTab: React.FC = () => {
                   background: 'var(--surface)', border: `1px solid ${statusColor(s)}33`,
                   borderRadius: 8, padding: '12px 14px',
                 }}>
-                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4 }}>
+                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 'var(--space-4)' }}>
                     {key.replace(/_/g, ' ')}
                   </div>
                   <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: statusColor(s) }}>{s.toUpperCase()}</div>
                   {val.latency_ms !== undefined && (
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{val.latency_ms}ms</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>{val.latency_ms}ms</div>
                   )}
                   {val.detail && (
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {val.detail}
                     </div>
                   )}
@@ -2460,7 +2460,7 @@ const InfrastructureTab: React.FC = () => {
       <Card>
         <SectionHeader icon={<Zap size={18} aria-hidden />} title="Redis Cache Stats" />
         {cacheStats && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-10)', marginBottom: 'var(--space-16)' }}>
             {[
               { label: 'Connected Clients', value: String(cacheStats.connected_clients ?? '—') },
               { label: 'Used Memory', value: `${cacheStats.used_memory_mb ?? '—'} MB` },
@@ -2470,21 +2470,21 @@ const InfrastructureTab: React.FC = () => {
               { label: 'Commands/sec', value: String(cacheStats.instantaneous_ops_per_sec ?? '—') },
             ].map((m) => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{m.label}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{m.label}</div>
                 <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>{m.value}</div>
               </div>
             ))}
           </div>
         )}
         <Divider />
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <Field label="Flush Pattern (optional)" description="e.g. 'hopefx:orders:*' — leave blank to flush all">
             <Input
               type="text" value={flushPattern} placeholder="key:pattern:*"
               onChange={(e) => setFlushPattern(e.target.value)}
             />
           </Field>
-          <Button onClick={requestFlush} disabled={flushing} variant="danger" style={{ marginBottom: 20 }}>
+          <Button onClick={requestFlush} disabled={flushing} variant="danger" style={{ marginBottom: 'var(--space-20)' }}>
             {flushing ? 'Flushing…' : <><Trash2 size="1em" aria-hidden /> Flush Cache</>}
           </Button>
         </div>
@@ -2494,14 +2494,14 @@ const InfrastructureTab: React.FC = () => {
             aria-label="Confirm full cache flush"
             style={{
               background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
-              padding: '12px 14px', marginBottom: 12,
+              padding: '12px 14px', marginBottom: 'var(--space-12)',
             }}
           >
-            <div style={{ fontSize: 'var(--fs-body)', color: '#fecaca', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: '#fecaca', marginBottom: 'var(--space-10)' }}>
               No pattern set — this will evict <strong>every key</strong> in Redis, including live
               sessions and cached market data. Continue?
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <Button onClick={flushCache} disabled={flushing} variant="danger" size="sm">
                 {flushing ? 'Flushing…' : 'Yes, flush all keys'}
               </Button>
@@ -2517,10 +2517,10 @@ const InfrastructureTab: React.FC = () => {
       <Card>
         <SectionHeader icon={<Database size={18} aria-hidden />} title="Database Stats" />
         {dbStats && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-10)' }}>
             {Object.entries(dbStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
               <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{key.replace(/_/g, ' ')}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{key.replace(/_/g, ' ')}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
               </div>
             ))}
@@ -2531,10 +2531,10 @@ const InfrastructureTab: React.FC = () => {
       <Card>
         <SectionHeader icon={<Inbox size={18} aria-hidden />} title="Task Queue Stats" />
         {queueStats && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-10)' }}>
             {Object.entries(queueStats as Record<string, unknown>).filter(([, v]) => typeof v !== 'object').map(([key, val]) => (
               <div key={key} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{key.replace(/_/g, ' ')}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{key.replace(/_/g, ' ')}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{String(val)}</div>
               </div>
             ))}
@@ -2619,10 +2619,10 @@ const DiagnosticsTab: React.FC = () => {
     <>
       <Card>
         <SectionHeader icon={<Microscope size={18} aria-hidden />} title="Platform Diagnostics" />
-        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>
           Run the full diagnostic suite across all 12 check categories. Auto-remediates critical findings.
         </p>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap', marginBottom: 'var(--space-16)' }}>
           <Button onClick={runDiag} disabled={running}>{running ? 'Running…' : '▶ Run Full Diagnostics'}</Button>
           <Button onClick={() => setConfirmRemediate(true)} disabled={remediating} variant="secondary">{remediating ? 'Remediating…' : <><Wrench size="1em" aria-hidden="true" /> Auto-Remediate</>}</Button>
           <Button onClick={loadSummary} variant="secondary">↻ Refresh</Button>
@@ -2633,14 +2633,14 @@ const DiagnosticsTab: React.FC = () => {
             aria-label="Confirm auto-remediation"
             style={{
               background: '#451a03', border: '1px solid #d97706', borderRadius: 8,
-              padding: '12px 14px', marginBottom: 12,
+              padding: '12px 14px', marginBottom: 'var(--space-12)',
             }}
           >
-            <div style={{ fontSize: 'var(--fs-body)', color: '#fed7aa', marginBottom: 10 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: '#fed7aa', marginBottom: 'var(--space-10)' }}>
               Auto-remediation applies corrective actions to live platform state without a preview.
               Run it now?
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <Button onClick={remediate} disabled={remediating} size="sm">
                 {remediating ? 'Remediating…' : 'Yes, remediate'}
               </Button>
@@ -2653,7 +2653,7 @@ const DiagnosticsTab: React.FC = () => {
         {summaryErr && <ActionBanner message={summaryErr} ok={false} onDismiss={() => setSummaryErr('')} />}
         <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
         {summary && (
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap' }}>
             {[
               { label: 'Health Score', value: score !== null ? `${score}%` : '—', color: scoreColor },
               { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: '#94a3b8' },
@@ -2664,7 +2664,7 @@ const DiagnosticsTab: React.FC = () => {
             ].map((m) => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
                 <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 2 }}>{m.label}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-2)' }}>{m.label}</div>
               </div>
             ))}
           </div>
@@ -2674,10 +2674,10 @@ const DiagnosticsTab: React.FC = () => {
         <Card>
           <SectionHeader icon={<AlertTriangle size={18} aria-hidden />} title="Top Issues" />
           {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 8 }}>
+            <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 'var(--space-8)' }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
-              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 }}>{issue.message}</div>
-              {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 4 }}>Fix: {issue.remediation}</div>}
+              <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{issue.message}</div>
+              {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-4)' }}>Fix: {issue.remediation}</div>}
             </div>
           ))}
         </Card>
@@ -2685,13 +2685,13 @@ const DiagnosticsTab: React.FC = () => {
       {report && (
         <Card>
           <SectionHeader icon={<ClipboardList size={18} aria-hidden />} title="Last Diagnostic Report" />
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 12 }}>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-12)' }}>
             Completed: {String(report.completed_at ?? 'N/A')}
           </div>
           {(report.results as Array<Record<string,string>> ?? []).map((r, i) => (
             <div key={i} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              padding: '8px 12px', borderRadius: 6, marginBottom: 4,
+              padding: '8px 12px', borderRadius: 6, marginBottom: 'var(--space-4)',
               background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
               border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
             }}>
@@ -2699,7 +2699,7 @@ const DiagnosticsTab: React.FC = () => {
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>
                 <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{r.message}</div>
               </div>
-              <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'var(--warn)' : 'var(--loss)', textTransform: 'uppercase', flexShrink: 0, marginLeft: 12 }}>
+              <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? 'var(--warn)' : 'var(--loss)', textTransform: 'uppercase', flexShrink: 0, marginLeft: 'var(--space-12)' }}>
                 {r.status}
               </span>
             </div>
@@ -2865,7 +2865,7 @@ const PlatformConfiguration: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 32 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-32)' }}>
       <div style={{ width: 20, height: 20, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading platform configuration…
     </div>
@@ -2881,7 +2881,7 @@ const PlatformConfiguration: React.FC = () => {
         }
         ok={false}
       />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button onClick={loadConfig} variant="secondary">Retry</Button>
       </div>
     </div>
@@ -2889,13 +2889,13 @@ const PlatformConfiguration: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-16)' }}>
         <SectionHeader
           icon={<Hammer size={18} aria-hidden />}
           title="Platform Configuration"
           description="Every setting, parameter, threshold, and flag across the entire HOPEFX platform. Super Admin only."
         />
-        <Button onClick={handleValidate} disabled={validating} variant="secondary" style={{ marginTop: 4, flexShrink: 0 }}>
+        <Button onClick={handleValidate} disabled={validating} variant="secondary" style={{ marginTop: 'var(--space-4)', flexShrink: 0 }}>
           {validating ? <><Loader2 size="1em" aria-hidden /> Validating…</> : <><CircleCheck size="1em" aria-hidden /> Validate Config</>}
         </Button>
       </div>
@@ -2904,7 +2904,7 @@ const PlatformConfiguration: React.FC = () => {
       {validateErrMsg && <ActionBanner message={validateErrMsg} ok={false} onDismiss={() => setValidateErrMsg('')} />}
       {validationResult && (
         <div style={{
-          marginBottom: 16, padding: '12px 16px', borderRadius: 10,
+          marginBottom: 'var(--space-16)', padding: '12px 16px', borderRadius: 10,
           background: validationResult.valid ? 'var(--gain)' : 'var(--loss)',
           border: `1px solid ${validationResult.valid ? 'var(--gain)' : 'var(--loss)'}`,
         }}>
@@ -2917,11 +2917,11 @@ const PlatformConfiguration: React.FC = () => {
             <button onClick={() => setValidationResult(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-value)'}}>×</button>
           </div>
           {validationResult.issues.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {validationResult.issues.map((issue, i) => (
                 <div key={i} style={{ fontSize: 'var(--fs-body)', color: issue.severity === 'error' ? 'var(--loss)' : '#fde68a' }}>
-                  <span style={{ fontWeight: 700, textTransform: 'uppercase', marginRight: 6 }}>[{issue.severity}]</span>
-                  <span style={{ color: 'var(--text-dim)', marginRight: 4 }}>{issue.field}:</span>
+                  <span style={{ fontWeight: 700, textTransform: 'uppercase', marginRight: 'var(--space-6)' }}>[{issue.severity}]</span>
+                  <span style={{ color: 'var(--text-dim)', marginRight: 'var(--space-4)' }}>{issue.field}:</span>
                   {issue.message}
                 </div>
               ))}
@@ -2973,7 +2973,7 @@ const PlatformConfiguration: React.FC = () => {
             }
             ok={false}
           />
-          <div style={{ marginTop: 14 }}>
+          <div style={{ marginTop: 'var(--space-14)' }}>
             <Button onClick={loadHealer} variant="secondary">Retry</Button>
           </div>
         </div>

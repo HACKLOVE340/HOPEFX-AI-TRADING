@@ -313,7 +313,7 @@ spec:
             name: tempo-config
 ```
 
-**Reference:** See `assets/jaeger-config.yaml.template`
+**Reference:** See assets/jaeger-config.yaml.template (not shipped in this repo)
 
 ## Sampling Strategies
 

@@ -20,7 +20,6 @@ import uuid
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import ClassVar
 
 from data_layer.feeds.news.base import NewsFeedBase
 from data_layer.types import NewsArticle, NewsSource
@@ -41,7 +40,7 @@ class NewsDataFeed(NewsFeedBase):
         if not self.is_configured:
             return []
 
-        articles: ClassVar[list[NewsArticle]] = []
+        articles: list[NewsArticle] = []
         try:
             data = await self._get(
                 f"{_BASE}/news",

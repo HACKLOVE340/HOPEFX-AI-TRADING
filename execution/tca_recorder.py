@@ -100,6 +100,9 @@ TCA_MAX_MEMORY_RECORDS: int = int(os.getenv("TCA_MAX_MEMORY_RECORDS", "10000"))
 # ── Data structures ───────────────────────────────────────────────────────────
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 @dataclass
 class TCARecord:
     """Single trade TCA record: signal price vs actual fill price."""
@@ -471,7 +474,8 @@ class TCARecorder:
             try:
                 loop = asyncio.get_running_loop()
                 _t = loop.create_task(_write(), name="tca_redis_write")
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
             except RuntimeError:
                 ...  # nosec B110
         except (RuntimeError, AttributeError) as exc:

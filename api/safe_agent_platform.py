@@ -108,7 +108,7 @@ _MODELS = [
         "secret_status": "server-managed",
     },
 ]
-_INTEGRATIONS = [
+_INTEGRATIONS: list[dict[str, Any]] = [
     {
         "id": "ai-gateway",
         "name": "AI Gateway",
@@ -459,9 +459,16 @@ async def submit_generation(
     and the ceiling binding across four panels at once is the point.
     """
     await _enforce_rate_limit(user)
-    from ai.jobs.runner import QueueFull, get_runner
+    from ai.jobs.runner import JobPersistenceUnavailable, QueueFull, get_runner
 
-    runner = get_runner()
+    try:
+        runner = get_runner()
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
 
     def work(report: Any) -> dict[str, Any]:
         # Imports live here so a failure to reach a vendor is this job's error
@@ -526,6 +533,12 @@ async def submit_generation(
         # well-formed. Telling a panel "server error" for backpressure would
         # have an operator chasing an outage that is not happening.
         raise HTTPException(status_code=429, detail=str(exc)) from None
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
 
     return {"job_id": job_id, "label": body.label, "state": "queued"}
 
@@ -539,9 +552,16 @@ async def list_generations(user: TokenPayload = Depends(_admin)) -> dict[str, An
     Core screen showed the other's prompts and the model's answers. Being an
     admin is not being every admin.
     """
-    from ai.jobs.runner import get_runner
+    from ai.jobs.runner import JobPersistenceUnavailable, get_runner
 
-    return get_runner().snapshot(operator=user.sub)
+    try:
+        return get_runner().snapshot(operator=user.sub)
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
 
 
 @router.post("/generate/{job_id}/cancel")
@@ -553,9 +573,16 @@ async def cancel_generation(job_id: str, user: TokenPayload = Depends(_admin)) -
     answers exactly as a job that does not exist, so this cannot be used to
     discover which ids are live.
     """
-    from ai.jobs.runner import get_runner
+    from ai.jobs.runner import JobPersistenceUnavailable, get_runner
 
-    cancelled = get_runner().cancel(job_id, operator=user.sub)
+    try:
+        cancelled = get_runner().cancel(job_id, operator=user.sub)
+    except JobPersistenceUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Shared job state is unavailable. Retry later.",
+            headers={"Retry-After": "1"},
+        ) from None
     if not cancelled:
         raise HTTPException(status_code=404, detail="No such job, or it has already finished.")
     return {"job_id": job_id, "cancelled": True}

@@ -63,7 +63,9 @@ def reg(tmp_path, monkeypatch):
 
 
 def _assert_not_promoted(r: ModelRegistry, name: str) -> None:
-    assert r.get_version(name)["state"] == "staging"
+    version = r.get_version(name)
+    assert version is not None
+    assert version["state"] == "staging"
     assert json.loads(r._path.read_text())["active_version"] is None
 
 

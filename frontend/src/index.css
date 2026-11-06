@@ -4,6 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
+
 /* ─────────────────────────────────────────────────────────────────────────────
    BASE LAYER
 ───────────────────────────────────────────────────────────────────────────── */
@@ -41,6 +42,7 @@
    */
   :root,
   [data-theme="dark"] {
+    --ai-head-reference-glow: #c9a96a30;
     /* App layer contract; chart internals use their own local stacking context. */
     --z-mobile-backdrop: 30;
     --z-chrome:          40;
@@ -89,6 +91,7 @@
     --gain:          #2fbf71;
     --loss:          #e5484d;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
+    --warn-ink:      #f5a524;   /* dark page: the same amber is text-safe */
     /* Navigation row height. Pro-max on a mouse, thumb-sized on touch — the
        media query below raises it rather than the sidebar guessing which it
        has. A touch target is never traded away for density. */
@@ -159,6 +162,12 @@
     --ground-grid:   rgba(233, 234, 236, .04);
     --orb-blue:      rgba(59, 130, 246, .42);
     --orb-indigo:    rgba(99, 102, 241, .30);
+    /* Presence (AI Core hub) is blue-indigo. Trading pages keep the gold accent. */
+    --presence-hue:     #818cf8;
+    --presence-hue-hi:  #c7d2fe;
+    --presence-glass:   rgba(15, 18, 44, .62);
+    --presence-edge:    rgba(129, 140, 248, .30);
+    --presence-glow:    rgba(99, 102, 241, .22);
     --orb-cyan:      rgba(34, 211, 238, .26);
 
     /* The presence's hologram. Its own hue, deliberately unlike every tone in
@@ -188,7 +197,7 @@
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #6e7681;
+    --text-faint:    #7d8390;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -197,6 +206,7 @@
        to the P&L ramp should never silently repaint a provider's status, and
        a control plane going red should never read as a price falling. */
     --ok:            #42d392;
+    --ok-ink:            #6ee7a7;   /* dark page text-safe green; its own value so --ok stays unique (owner decision 2026-10-23) */
     --degraded:      #f5b84b;
     --failed:        #f36d78;
 
@@ -243,6 +253,34 @@
     --sp-6:  20px;
     --sp-7:  28px;
     --sp-8:  40px;
+    /* Fixed-px spacing scale (owner decision: spacing does not follow the density tier).
+       Each step is the literal px it names, in every tier, so adopting a token
+       changes no pixels. */
+    --space-1: 1px;
+    --space-2: 2px;
+    --space-3: 3px;
+    --space-4: 4px;
+    --space-5: 5px;
+    --space-6: 6px;
+    --space-7: 7px;
+    --space-8: 8px;
+    --space-9: 9px;
+    --space-10: 10px;
+    --space-12: 12px;
+    --space-14: 14px;
+    --space-16: 16px;
+    --space-18: 18px;
+    --space-20: 20px;
+    --space-22: 22px;
+    --space-24: 24px;
+    --space-28: 28px;
+    --space-30: 30px;
+    --space-32: 32px;
+    --space-40: 40px;
+    --space-44: 44px;
+    --space-48: 48px;
+    --space-56: 56px;
+    --space-64: 64px;
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */
@@ -300,6 +338,7 @@
      meaning and gains contrast: #00e676 on white fails WCAG AA outright.
      ═══════════════════════════════════════════════════════════════════════ */
   :root[data-theme="light"] {
+    --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
     --surface:       #ffffff;
     --card-edge:       rgba(168, 127, 47, .22);
@@ -314,7 +353,7 @@
     --text-strong:   #121110;
     --text-dim:      #57534a;
     --text-muted:    #6b675f;
-    --text-faint:    #7d786f;
+    --text-faint:    #716c64;
     --accent:        #8a6d2f;
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
@@ -338,6 +377,11 @@
     --ground-grid:   rgba(87, 83, 74, .05);
     --orb-blue:      rgba(59, 130, 246, .12);
     --orb-indigo:    rgba(99, 102, 241, .10);
+    --presence-hue:     #4f46e5;
+    --presence-hue-hi:  #3730a3;
+    --presence-glass:   rgba(255, 255, 255, .78);
+    --presence-edge:    rgba(79, 70, 229, .28);
+    --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
     /* Light theme: the same hologram against a pale ground needs to be darker,
@@ -360,6 +404,7 @@
     --gain:  #178a50;
     --loss:  #c6373c;
     --warn:  #9a7010;
+    --warn-ink: #7d5a0a;   /* text-safe amber on the light page (>=4.5:1); --warn is for marks */
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
        slate, done receded, urgent its own severity. */
@@ -376,6 +421,7 @@
 
     --ai-model: #6d43d6;
     --ok:       #0f8b5f;
+    --ok-ink:   #0a7048;   /* text-safe green on the light page (>=4.5:1); --ok is for marks */
     --degraded: #9a6206;
     --failed:   #c0303c;
 
@@ -426,7 +472,7 @@
     --text-strong:   #f7f8f9;
     --text-dim:      #a8adb5;
     --text-muted:    #7a8087;
-    --text-faint:    #6e7681;
+    --text-faint:    #7d8390;
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;

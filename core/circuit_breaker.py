@@ -43,13 +43,18 @@ import asyncio
 import functools
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from enum import IntEnum
-from typing import Any, ClassVar
+from types import TracebackType
+from typing import Any, ClassVar, Literal, ParamSpec, TypeVar
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 logger = logging.getLogger(__name__)
 
 # ── Prometheus gauge (optional — degrades gracefully if prometheus_client absent)
+_CB_STATE_GAUGE: Any | None = None
 try:
     from prometheus_client import Gauge as _Gauge
 
@@ -123,7 +128,12 @@ class CircuitBreaker:
         await self._check()
         return self
 
-    async def __aexit__(self, exc_type, exc_val, exc_tb) -> bool:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> Literal[False]:
         if exc_type is None:
             await self._on_success()
         elif exc_type is not CircuitBreakerOpenError:
@@ -277,7 +287,7 @@ class CircuitBreaker:
         )
 
     @classmethod
-    def all_statuses(cls) -> dict[str, dict]:
+    def all_statuses(cls) -> dict[str, dict[str, Any]]:
         return {name: cb.status() for name, cb in cls._registry.items()}
 
 
@@ -288,7 +298,7 @@ def circuit_breaker(
     name: str,
     failure_threshold: int = 5,
     reset_timeout: float = 60.0,
-) -> Callable:
+) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """
     Decorator that wraps an async function with a named circuit breaker.
 
@@ -304,9 +314,9 @@ def circuit_breaker(
         reset_timeout=reset_timeout,
     )
 
-    def decorator(fn: Callable) -> Callable:
+    def decorator(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         @functools.wraps(fn)
-        async def wrapper(*args, **kwargs):
+        async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             async with cb:
                 return await fn(*args, **kwargs)
 

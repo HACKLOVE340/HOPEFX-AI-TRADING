@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 # Optional Sentry
 try:
-    import sentry_sdk  # type: ignore[import]
+    import sentry_sdk
 
     _SENTRY = True
 except ImportError:
@@ -50,7 +50,7 @@ except ImportError:
 
 # Optional Redis
 try:
-    import redis  # type: ignore[import]  # noqa: F401  # pylint: disable=unused-import
+    import redis  # noqa: F401  # pylint: disable=unused-import
 
     _REDIS_AVAILABLE = True
 except ImportError:

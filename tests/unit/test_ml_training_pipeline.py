@@ -24,8 +24,9 @@ Covers
 
 from __future__ import annotations
 
-import re
 import json
+import os
+import re
 import subprocess  # nosec B404 - test file
 import sys
 from pathlib import Path
@@ -56,6 +57,58 @@ def test_retrain_model_importable():
     assert spec is not None
 
 
+def test_advanced_trainer_uses_separate_feature_matrix_and_labels(monkeypatch, tmp_path):
+    from ml import advanced_features
+    from ml import train_advanced
+
+    X = pd.DataFrame({"feature": [0.1, 0.2, 0.3]}, index=pd.RangeIndex(3))
+    y = pd.Series([0, 1, 0], index=X.index)
+    calls: dict[str, int] = {}
+
+    def build_features(_df: pd.DataFrame, *, horizon: int = 1) -> tuple[pd.DataFrame, pd.Series]:
+        calls["feature_horizon"] = horizon
+        return X, y
+
+    monkeypatch.setattr(advanced_features, "build_advanced_features", build_features)
+    monkeypatch.setattr(
+        train_advanced,
+        "split_oos_by_date",
+        lambda features, labels, _years, *, horizon: (
+            calls.update(split_horizon=horizon)
+            or {"X_cv": features, "y_cv": labels, "X_oos": None, "y_oos": None}
+        ),
+    )
+    monkeypatch.setattr(
+        train_advanced,
+        "walk_forward_eval",
+        lambda _features, _labels, *, horizon: calls.update(cv_horizon=horizon) or {},
+    )
+    monkeypatch.setattr(
+        train_advanced,
+        "train_final_model",
+        lambda _features, _labels, *, horizon: calls.update(final_horizon=horizon) or {},
+    )
+
+    trainer = train_advanced.AdvancedTrainer(
+        train_advanced.AdvancedTrainerConfig(
+            oos_years=1,
+            min_years=0,
+            model_dir=str(tmp_path),
+            sharpe_gate=False,
+            horizon=5,
+        )
+    )
+    report = trainer.train(pd.DataFrame({"close": [1.0, 2.0, 3.0]}))
+
+    assert report["walk_forward"] == {}
+    assert calls == {
+        "feature_horizon": 5,
+        "split_horizon": 5,
+        "cv_horizon": 5,
+        "final_horizon": 5,
+    }
+
+
 # ── fetch_gold_ohlcv with cache ───────────────────────────────────────────────
 
 
@@ -73,12 +126,17 @@ def test_fetch_gold_ohlcv_uses_cache(tmp_path):
     while anchor.weekday() >= 5:  # 5=Sat, 6=Sun
         anchor -= pd.Timedelta(days=1)
     dates = pd.date_range(end=anchor, periods=n, freq="B")
+    # Valid OHLC bars: independent uniform draws for all four prices produce
+    # inverted bars, which training now refuses (bar-integrity gate).
+    opens = np.random.uniform(1800, 2000, n)
+    closes = np.random.uniform(1800, 2000, n)
+    span = np.random.uniform(0.0, 10.0, n)
     df = pd.DataFrame(
         {
-            "open": np.random.uniform(1800, 2000, n),
-            "high": np.random.uniform(1800, 2000, n),
-            "low": np.random.uniform(1800, 2000, n),
-            "close": np.random.uniform(1800, 2000, n),
+            "open": opens,
+            "high": np.maximum(opens, closes) + span,
+            "low": np.minimum(opens, closes) - span,
+            "close": closes,
             "volume": np.random.randint(1000, 5000, n),
         },
         index=dates,
@@ -94,7 +152,6 @@ def test_fetch_gold_ohlcv_uses_cache(tmp_path):
 def test_fetch_gold_ohlcv_cache_missing_falls_back(tmp_path, monkeypatch):
     """fetch_gold_ohlcv falls back to download when cache file missing."""
     yf = pytest.importorskip("yfinance", reason="yfinance not installed")
-    import yfinance as yf  # noqa: F811
 
     from ml.train_advanced import fetch_gold_ohlcv
 
@@ -179,8 +236,9 @@ def test_advanced_oos_pkl_exists():
 
 @_SKIP_NO_ARTIFACTS
 def test_advanced_oos_pkl_is_sklearn_pipeline():
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     model = joblib.load(MODELS / "advanced_oos.pkl")
     # Should be a sklearn Pipeline or CalibratedClassifierCV
     assert hasattr(model, "predict") or hasattr(model, "predict_proba"), (
@@ -201,8 +259,9 @@ def test_feature_scaler_pkl_exists():
     reason="feature_scaler.pkl absent — run: python ml/train_advanced.py --smoke",
 )
 def test_feature_scaler_transforms():
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     scaler = joblib.load(MODELS / "feature_scaler.pkl")
     # Scaler should have n_features_in_
     n = getattr(scaler, "n_features_in_", None)
@@ -278,6 +337,20 @@ def _train_advanced_writes() -> set[str]:
     return set(re.findall(r'MODEL_DIR\s*/\s*"([^"]+)"', source))
 
 
+def _snapshot_dir(directory: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in directory.iterdir() if p.is_file()}
+
+
+def _restore_dir(directory: Path, saved: dict[Path, bytes]) -> None:
+    """Put back every snapshotted byte and remove anything created since."""
+    for path, original in saved.items():
+        if not path.exists() or path.read_bytes() != original:
+            path.write_bytes(original)
+    for path in directory.iterdir():
+        if path.is_file() and path not in saved:
+            path.unlink()
+
+
 @pytest.fixture
 def _preserve_saved_models():
     """Restore ml/saved_models/ after a test that retrains in place.
@@ -299,7 +372,7 @@ def _preserve_saved_models():
     that has to be kept in step with a writer is a list that falls out of step.
     Files the run creates are removed; files it changes are written back.
     """
-    saved = {p: p.read_bytes() for p in MODELS.iterdir() if p.is_file()}
+    saved = _snapshot_dir(MODELS)
     # tests/conftest.py refuses writes to the checksum-verified artifacts, because
     # a test rewriting one makes production refuse to load it (SUITE-REWRITES-MODEL).
     # This fixture is the one writer that may: it restores every byte below. The
@@ -317,12 +390,7 @@ def _preserve_saved_models():
         # damage — and the fixture would leave the tree dirty in the name of
         # keeping it clean.
         try:
-            for path, original in saved.items():
-                if not path.exists() or path.read_bytes() != original:
-                    path.write_bytes(original)
-            for path in MODELS.iterdir():
-                if path.is_file() and path not in saved:
-                    path.unlink()
+            _restore_dir(MODELS, saved)
         finally:
             if _prior is None:
                 _os.environ.pop("HOPEFX_TEST_ALLOW_MODEL_REWRITE", None)
@@ -330,89 +398,113 @@ def _preserve_saved_models():
                 _os.environ["HOPEFX_TEST_ALLOW_MODEL_REWRITE"] = _prior
 
 
-def test_the_snapshot_covers_every_artefact_train_advanced_writes(_preserve_saved_models):
-    """The regression for the leak: mutate everything, and get it all back.
+def _scratch_models(tmp_path: Path) -> Path:
+    """A copy of ml/saved_models that tests may scribble on.
 
-    The old fixture named six artefacts and train_advanced writes eight, so this
-    fails on the pre-fix tree for `calibration_report.json` and
-    `feature_importances.json` — the two that were escaping.
+    The snapshot mechanics are tested here, not on the committed directory:
+    scribbling on tracked artefacts raced the other xdist workers, which read
+    the same files while they were wrong (provenance, retrain, and macro tests
+    failed intermittently in full runs).
     """
+    directory = tmp_path / "saved_models"
+    directory.mkdir()
+    for p in MODELS.iterdir():
+        if p.is_file():
+            (directory / p.name).write_bytes(p.read_bytes())
+    return directory
+
+
+def test_restore_covers_every_artefact_train_advanced_writes(tmp_path):
+    """Scribble every artefact train_advanced writes, and get all of it back."""
+    directory = _scratch_models(tmp_path)
     writes = _train_advanced_writes()
     assert len(writes) >= 8, f"expected train_advanced to write 8 artefacts, found {writes}"
 
+    saved = _snapshot_dir(directory)
+    originals = {name: (directory / name).read_bytes() for name in writes if (directory / name).exists()}
     for name in sorted(writes):
-        (MODELS / name).write_bytes(b'{"scribbled-by": "the test"}')
+        (directory / name).write_bytes(b'{"scribbled-by": "the test"}')
 
-    # Teardown restores; the companion below sees the result.
+    _restore_dir(directory, saved)
 
-
-def test_the_snapshot_left_no_scribble():
-    """Runs after the test above and sees the restored state."""
-    for name in sorted(_train_advanced_writes()):
-        path = MODELS / name
-        if not path.exists():
-            continue
-        assert b"scribbled-by" not in path.read_bytes(), (
-            f"{name} was not restored — the smoke retrain will leak it into the "
-            "working tree, and it will be committed alongside unrelated work"
-        )
+    for name in sorted(writes):
+        path = directory / name
+        if name in originals:
+            assert path.read_bytes() == originals[name], f"{name} was not restored"
+        else:
+            assert not path.exists(), f"{name} was created by the run and not removed"
 
 
-def test_the_snapshot_removes_a_file_the_run_created(_preserve_saved_models):
+def test_restore_removes_a_file_the_run_created_without_naming_it(tmp_path):
     """A writer added tomorrow must be cleaned up without anyone listing it."""
-    (MODELS / "invented_by_a_future_writer.json").write_text("{}", encoding="utf-8")
+    directory = _scratch_models(tmp_path)
+    saved = _snapshot_dir(directory)
+    (directory / "invented_by_a_future_writer.json").write_text("{}", encoding="utf-8")
 
+    _restore_dir(directory, saved)
 
-def test_no_file_invented_by_the_previous_test_survives():
-    assert not (MODELS / "invented_by_a_future_writer.json").exists()
-
-
-def test_preserve_saved_models_actually_restores(_preserve_saved_models):
-    """The guard above is only worth having if it really puts the bytes back.
-
-    Mutates a tracked artefact inside the fixture's scope; the fixture's
-    teardown must restore it. Without this, the fixture could rot into a no-op
-    and the pollution would come back unnoticed.
-    """
-    victim = MODELS / "feature_stats.json"
-    if not victim.exists():
-        pytest.skip("feature_stats.json not present in this checkout")
-
-    original = victim.read_bytes()
-    victim.write_bytes(original + b"\n// scribble\n")
-    assert victim.read_bytes() != original, "test setup failed to mutate the file"
-    # Teardown restores it; the assertion lives in the companion test below.
-
-
-def test_preserve_saved_models_left_no_scribble():
-    """Runs after the test above and sees the restored state."""
-    victim = MODELS / "feature_stats.json"
-    if not victim.exists():
-        pytest.skip("feature_stats.json not present in this checkout")
-
-    assert b"scribble" not in victim.read_bytes(), (
-        "_preserve_saved_models did not restore the artefact it was given — the "
-        "smoke retrain will start leaving the working tree dirty again"
-    )
+    assert not (directory / "invented_by_a_future_writer.json").exists()
 
 
 @pytest.mark.slow
-@pytest.mark.usefixtures("_preserve_saved_models")
-def test_retrain_model_smoke_exits_zero():
-    """retrain_model.py --smoke --advanced completes without error."""
+def test_retrain_model_smoke_exits_zero(tmp_path):
+    """retrain_model.py --smoke --advanced completes without error.
+
+    The run writes every artefact to ``tmp_path`` via --model-dir, so the
+    committed models in ml/saved_models are never touched. Before --model-dir
+    was forwarded on the advanced path, this test rewrote tracked artefacts.
+    """
+    env = {**os.environ, "ML_MODEL_DIR": str(tmp_path / "saved_models")}
     result = subprocess.run(  # nosec B603 - test file
         [
             sys.executable,
             str(ROOT / "scripts" / "retrain_model.py"),
             "--smoke",
             "--advanced",
+            "--model-dir",
+            str(tmp_path / "saved_models"),
         ],
         capture_output=True,
         text=True,
         timeout=300,
         cwd=str(ROOT),
         check=False,
+        env=env,
     )
     assert result.returncode == 0, (
         f"retrain_model.py --smoke --advanced failed:\nSTDOUT: {result.stdout[-2000:]}\nSTDERR: {result.stderr[-2000:]}"
     )
+
+
+def test_retrain_advanced_does_not_forward_default_model_dir(monkeypatch):
+    """--advanced without --model-dir must not send the default to train_advanced.
+
+    The default may come from ML_MODEL_DIR, which the advanced path has never
+    honoured. Forwarding it would send a production retrain somewhere inference
+    does not read.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("retrain_model_fwd", ROOT / "scripts" / "retrain_model.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    captured = {}
+
+    class _Done:
+        returncode = 0
+
+    def _fake_run(cmd, **kwargs):
+        captured["cmd"] = list(cmd)
+        return _Done()
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    monkeypatch.setattr(sys, "argv", ["retrain_model.py", "--advanced"])
+    with pytest.raises(SystemExit):
+        mod.main()
+    assert "--model-dir" not in captured["cmd"]
+
+    monkeypatch.setattr(sys, "argv", ["retrain_model.py", "--advanced", "--model-dir", "/tmp/x"])
+    with pytest.raises(SystemExit):
+        mod.main()
+    i = captured["cmd"].index("--model-dir")
+    assert captured["cmd"][i + 1] == "/tmp/x"

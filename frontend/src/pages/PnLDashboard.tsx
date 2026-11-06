@@ -93,13 +93,17 @@ const PAGE_SIZE = 25;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// A summary field can arrive absent (an older server, a partial payload).
+// A missing figure renders as a dash rather than throwing the page away.
 function fmtUSD(n: number): string {
+  if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     style: 'currency', currency: 'USD', minimumFractionDigits: 2,
   });
 }
 
 function fmtNum(n: number, decimals = 2): string {
+  if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -315,7 +319,7 @@ const LiveEquityBadge: React.FC<{ equity: number | undefined }> = ({ equity }) =
   return (
     <span
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 4,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
         padding: '2px 8px', borderRadius: 6, fontSize: 'var(--fs-label)', fontWeight: 700,
         background: flash !== 'transparent' ? flash : 'rgba(0,230,118,0.08)',
         color: 'var(--bull)', border: '1px solid rgba(0,230,118,0.2)',
@@ -470,7 +474,12 @@ const PnLDashboard: React.FC = () => {
   // ── Drawdown curve ─────────────────────────────────────────────────────────
   const drawdownQ = useQuery<DrawdownPoint[]>({
     queryKey:        ['pnl', 'drawdown-curve'],
-    queryFn:         async () => (await pnlApi.drawdownCurve()).data as DrawdownPoint[],
+    // A wrapped or empty payload must not reach the chart as a non-array: the
+    // render calls .filter on it, and one bad response blanked the whole page.
+    queryFn:         async () => {
+      const d = (await pnlApi.drawdownCurve()).data as unknown;
+      return Array.isArray(d) ? (d as DrawdownPoint[]) : [];
+    },
     enabled,
     refetchInterval: 60_000,
     staleTime:       30_000,
@@ -480,7 +489,14 @@ const PnLDashboard: React.FC = () => {
   const fillsQ = useQuery<FillEntry[]>({
     queryKey:        ['pnl', 'trade-log', page],
     queryFn:         async () =>
-      (await pnlApi.tradeLog({ limit: PAGE_SIZE, offset: page * PAGE_SIZE })).data as FillEntry[],
+      // A paged endpoint can answer {items: [...]} or an empty body; the
+      // render calls .map on this, so a non-array answer must not reach it.
+      (await (async () => {
+        const d = (await pnlApi.tradeLog({ limit: PAGE_SIZE, offset: page * PAGE_SIZE })).data as unknown;
+        if (Array.isArray(d)) return d as FillEntry[];
+        const items = (d as { items?: unknown })?.items;
+        return Array.isArray(items) ? (items as FillEntry[]) : [];
+      })()),
     enabled,
     refetchInterval: 30_000,
     staleTime:       15_000,
@@ -489,7 +505,10 @@ const PnLDashboard: React.FC = () => {
   // ── Open positions ─────────────────────────────────────────────────────────
   const positionsQ = useQuery<OpenPosition[]>({
     queryKey:        ['pnl', 'open-positions'],
-    queryFn:         async () => (await pnlApi.openPositions()).data as OpenPosition[],
+    queryFn:         async () => {
+      const d = (await pnlApi.openPositions()).data as unknown;
+      return Array.isArray(d) ? (d as OpenPosition[]) : [];
+    },
     enabled,
     refetchInterval: 10_000,
     staleTime:       5_000,
@@ -915,7 +934,7 @@ const PnLDashboard: React.FC = () => {
           </div>
         )}
 
-        <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
+        <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-8)' }} links={[
           { label: 'Performance', icon: BarChart3,    href: '/performance',     color: tokenColor('--gain') },
           { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',       color: tokenColor('--link') },
           { label: 'TCA', icon: BarChart3,            href: '/tca',             color: tokenColor('--ai-model') },

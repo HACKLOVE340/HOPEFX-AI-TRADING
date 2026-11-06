@@ -161,6 +161,37 @@ class TestParameterOptimizer:
         assert "best_params" in result
         assert "all_results" in result
 
+    def test_grid_search_runs_the_shared_vectorized_engine(self):
+        from backtesting.optimizer import ParameterOptimizer
+
+        class FakeStrategy:
+            def __init__(self, fast=5):
+                self.fast = fast
+
+            def __call__(self, data):
+                return pd.Series(0, index=data.index)
+
+        class FakeDataHandler:
+            def get_data(self):
+                index = pd.date_range("2025-01-01", periods=4, freq="h", tz="UTC")
+                return pd.DataFrame(
+                    {
+                        "open": [100.0, 101.0, 102.0, 103.0],
+                        "high": [101.0, 102.0, 103.0, 104.0],
+                        "low": [99.0, 100.0, 101.0, 102.0],
+                        "close": [100.5, 101.5, 102.5, 103.5],
+                        "volume": [1.0, 1.0, 1.0, 1.0],
+                    },
+                    index=index,
+                )
+
+        optimizer = ParameterOptimizer(FakeStrategy, FakeDataHandler(), initial_capital=10_000.0)
+        result = optimizer.grid_search({"fast": [5]})
+
+        assert result["best_params"] == {"fast": 5}
+        assert result["best_score"] == pytest.approx(0.0)
+        assert len(result["all_results"]) == 1
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # analytics/performance.py

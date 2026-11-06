@@ -1,0 +1,257 @@
+{
+  "command": "APP_ENV=test with isolated paper-mode env; python app.py; probe localhost endpoints; terminate",
+  "server_exit_status_after_probe": -15,
+  "external_dependencies": "PostgreSQL and Redis intentionally pointed at loopback port 1; no provider credentials or broker access provided",
+  "live_trading": "disabled (FEATURE_LIVE_TRADING=false; BROKER_TYPE=paper)",
+  "results": {
+    "/api/health/live": {
+      "status": 200,
+      "body": {
+        "status": "alive",
+        "service": "hopefx-trading",
+        "version": "unknown",
+        "trading_mode": "paper",
+        "broker_type": "paper",
+        "timestamp": "2026-11-02T00:58:12.437456+00:00"
+      }
+    },
+    "/api/health/ready": {
+      "status": 503,
+      "body": {
+        "ready": false,
+        "timestamp": "2026-11-02T00:58:12.470080+00:00",
+        "failed_critical": [
+          "database",
+          "ml_model",
+          "db_pool"
+        ],
+        "components": [
+          {
+            "name": "redis",
+            "status": "down",
+            "critical": false,
+            "latency_ms": 21.45,
+            "detail": "Error 111 connecting to 127.0.0.1:1. Connection refused.",
+            "version": null
+          },
+          {
+            "name": "database",
+            "status": "down",
+            "critical": true,
+            "latency_ms": 21.28,
+            "detail": "[Errno 111] Connection refused",
+            "version": null
+          },
+          {
+            "name": "kill_switch",
+            "status": "healthy",
+            "critical": true,
+            "latency_ms": 0.0,
+            "detail": "inactive",
+            "version": null
+          },
+          {
+            "name": "ml_model",
+            "status": "degraded",
+            "critical": true,
+            "latency_ms": 0.02,
+            "detail": "/home/user/HOPEFX-AI-TRADING/ml/saved_models/advanced_oos.pkl (3626.9 KB) exists, but the active predictor has not loaded and verified a model; inference is unverified",
+            "version": null
+          },
+          {
+            "name": "orchestrator",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "not started \u2014 call orchestrator.start()",
+            "version": null
+          },
+          {
+            "name": "broker",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "No broker initialised \u2014 paper trading or startup incomplete",
+            "version": null
+          },
+          {
+            "name": "db_migrations",
+            "status": "unknown",
+            "critical": false,
+            "latency_ms": 6.34,
+            "detail": "(psycopg2.OperationalError) connection to server at \"127.0.0.1\", port 1 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?\n\n(Background on this error at: https://sqlalche.me/e/21/e3q8)",
+            "version": null
+          },
+          {
+            "name": "price_engine",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "Not initialised \u2014 broker fallback active",
+            "version": null
+          },
+          {
+            "name": "brain",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "Brain and signal engine not initialised \u2014 awaiting broker+price_engine",
+            "version": null
+          },
+          {
+            "name": "master_control",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 1.39,
+            "detail": "MCC not initialised",
+            "version": null
+          },
+          {
+            "name": "db_pool",
+            "status": "down",
+            "critical": true,
+            "latency_ms": 0.0,
+            "detail": "set_default_pool() was never called \u2014 DB endpoints will return empty data",
+            "version": null
+          }
+        ]
+      }
+    },
+    "/health/ready": {
+      "status": 503,
+      "body": {
+        "detail": {
+          "status": "unhealthy",
+          "timestamp": "2026-11-02T00:58:12.812124+00:00",
+          "uptime_seconds": 2.7,
+          "check_duration_ms": 15.06,
+          "components": {
+            "redis": {
+              "status": "error",
+              "latency_ms": 14.8,
+              "detail": "ConnectionError [ref:06b325bd]"
+            },
+            "database": {
+              "status": "error",
+              "latency_ms": 0.61,
+              "detail": "OperationalError [ref:dea583f0]"
+            },
+            "data_feed": {
+              "status": "degraded",
+              "latency_ms": 0.0,
+              "detail": "Data feed not initialised"
+            }
+          }
+        }
+      }
+    },
+    "/api/health/components": {
+      "status": 200,
+      "body": {
+        "service": "hopefx-trading",
+        "version": "unknown",
+        "timestamp": "2026-11-02T00:58:12.842372+00:00",
+        "overall": "degraded",
+        "trading_mode": "paper",
+        "broker_type": "paper",
+        "components": [
+          {
+            "name": "redis",
+            "status": "down",
+            "critical": false,
+            "latency_ms": 20.02,
+            "detail": "Error 111 connecting to 127.0.0.1:1. Connection refused.",
+            "version": null
+          },
+          {
+            "name": "database",
+            "status": "down",
+            "critical": true,
+            "latency_ms": 19.67,
+            "detail": "[Errno 111] Connection refused",
+            "version": null
+          },
+          {
+            "name": "kill_switch",
+            "status": "healthy",
+            "critical": true,
+            "latency_ms": 0.01,
+            "detail": "inactive",
+            "version": null
+          },
+          {
+            "name": "ml_model",
+            "status": "degraded",
+            "critical": true,
+            "latency_ms": 2.73,
+            "detail": "/home/user/HOPEFX-AI-TRADING/ml/saved_models/advanced_oos.pkl (3626.9 KB) exists, but the active predictor has not loaded and verified a model; inference is unverified",
+            "version": null
+          },
+          {
+            "name": "orchestrator",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "not started \u2014 call orchestrator.start()",
+            "version": null
+          },
+          {
+            "name": "broker",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "No broker initialised \u2014 paper trading or startup incomplete",
+            "version": null
+          },
+          {
+            "name": "db_migrations",
+            "status": "unknown",
+            "critical": false,
+            "latency_ms": 10.87,
+            "detail": "(psycopg2.OperationalError) connection to server at \"127.0.0.1\", port 1 failed: Connection refused\n\tIs the server running on that host and accepting TCP/IP connections?\n\n(Background on this error at: https://sqlalche.me/e/21/e3q8)",
+            "version": null
+          },
+          {
+            "name": "price_engine",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "Not initialised \u2014 broker fallback active",
+            "version": null
+          },
+          {
+            "name": "brain",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.0,
+            "detail": "Brain and signal engine not initialised \u2014 awaiting broker+price_engine",
+            "version": null
+          },
+          {
+            "name": "master_control",
+            "status": "degraded",
+            "critical": false,
+            "latency_ms": 0.01,
+            "detail": "MCC not initialised",
+            "version": null
+          },
+          {
+            "name": "db_pool",
+            "status": "down",
+            "critical": true,
+            "latency_ms": 0.0,
+            "detail": "set_default_pool() was never called \u2014 DB endpoints will return empty data",
+            "version": null
+          }
+        ]
+      }
+    }
+  },
+  "server_log": "/tmp/hfx-runtime/local-app-startup.log",
+  "provider_activity": {
+    "credentials_passed": false,
+    "observed": "At approximately 00:58:12 UTC, the startup data scheduler emitted yfinance lookup/no-bars messages for XAU_USD intervals M1, M5, M15, M30, H1, H4, D, W and M, and advised configuring OANDA_API_KEY for live gold data.",
+    "interpretation": "A public Yahoo/yfinance read was initiated by app startup; the log does not prove whether any request reached the external provider. No bars or fresh market data were returned. Do not treat this as a successful provider validation.",
+    "follow_up": "Provider fetching was not repeated after discovery; use an authorized provider sandbox or explicitly approved non-broker fixture for future runtime validation."
+  }
+}

@@ -71,31 +71,31 @@ const label: React.CSSProperties = { color: 'var(--text-faint)', fontSize: 'var(
 
 export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, isError, onRetry }) => {
   if (isLoading) return <PanelSkeleton />;
-  if (isError) return <><ErrorBanner level="error" message="Could not load defensive intelligence. This panel is showing no assumed health." /><button type="button" onClick={onRetry} style={{ marginTop: 10, minHeight: 44 }}>Retry</button></>;
+  if (isError) return <><ErrorBanner level="error" message="Could not load defensive intelligence. This panel is showing no assumed health." /><button type="button" onClick={onRetry} style={{ marginTop: 'var(--space-10)', minHeight: 44 }}>Retry</button></>;
   if (!data) return <EmptyState icon={Database} title="No defensive evidence returned" description="The AI Core has no measured defensive intelligence to display." />;
 
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
-      <div style={{ ...card, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+    <div style={{ display: 'grid', gap: 'var(--space-12)' }}>
+      <div style={{ ...card, display: 'flex', gap: 'var(--space-12)', alignItems: 'flex-start' }}>
         {data.status === 'measured' ? <CheckCircle2 color="var(--ok)" size={20} aria-hidden /> : <AlertTriangle color={tone(data.status)} size={20} aria-hidden />}
         <div>
           <strong style={{ color: tone(data.status) }}>{data.status === 'measured' ? 'Measured defensive state' : `${data.status} defensive state`}</strong>
-          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginTop: 4 }}>
+          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginTop: 'var(--space-4)' }}>
             Evidence source: <code>{data.evidence.source}</code> · freshness: {data.evidence.freshness} · confidence: {data.evidence.confidence}
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-10)' }}>
         <div style={card}><div style={label}>Capabilities verified</div><strong style={{ fontSize: 'var(--fs-head)', color: 'var(--text-strong)' }}>{data.capabilities.verified} / {data.capabilities.checked}</strong><div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>registry checks resolved</div></div>
         <div style={card}><div style={label}>Readiness measured</div><strong style={{ fontSize: 'var(--fs-head)', color: 'var(--text-strong)' }}>{data.capabilities.readiness_measured}</strong><div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>{data.capabilities.readiness_unknown_reachability} reachability values unknown</div></div>
         <div style={card}><div style={label}>External execution</div><strong style={{ fontSize: 'var(--fs-head)', color: 'var(--ok)' }}>Refused</strong><div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>read-only evidence boundary</div></div>
       </div>
 
       <div style={card}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}><ShieldCheck size={16} color="var(--accent)" aria-hidden /><strong style={{ color: 'var(--text-strong)' }}>Detector evidence</strong></div>
-        {data.detectors.length === 0 ? <div style={{ color: 'var(--text-faint)' }}>No detector rows were measured.</div> : <div style={{ display: 'grid', gap: 8 }}>
-          {data.detectors.slice(0, 12).map((detector) => <div key={detector.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1.4fr) repeat(3, minmax(100px, 1fr))', gap: 8, alignItems: 'center', borderTop: '1px solid var(--hairline)', paddingTop: 8 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-8)' }}><ShieldCheck size={16} color="var(--accent)" aria-hidden /><strong style={{ color: 'var(--text-strong)' }}>Detector evidence</strong></div>
+        {data.detectors.length === 0 ? <div style={{ color: 'var(--text-faint)' }}>No detector rows were measured.</div> : <div style={{ display: 'grid', gap: 'var(--space-8)' }}>
+          {data.detectors.slice(0, 12).map((detector) => <div key={detector.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1.4fr) repeat(3, minmax(100px, 1fr))', gap: 'var(--space-8)', alignItems: 'center', borderTop: '1px solid var(--hairline)', paddingTop: 'var(--space-8)' }}>
             <span style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{detector.label}</span><span style={{ color: tone(detector.status) }}>{detector.status}</span><span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>drift: {detector.drift}</span><span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>calibration: {detector.calibration}</span>
           </div>)}
         </div>}
@@ -103,7 +103,7 @@ export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, i
 
       <div style={card}>
         <div style={label}>Unknowns and proof boundary</div>
-        {data.unmeasured.length > 0 ? <ul style={{ margin: '8px 0', paddingLeft: 18, color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>{data.unmeasured.slice(0, 8).map((item) => <li key={`${item.metric}-${item.reason}`}><strong>{item.metric}:</strong> {item.reason}</li>)}</ul> : <p style={{ color: 'var(--ok)' }}>No unmeasured values were returned.</p>}
+        {data.unmeasured.length > 0 ? <ul style={{ margin: '8px 0', paddingLeft: 'var(--space-18)', color: 'var(--degraded)', fontSize: 'var(--fs-label)' }}>{data.unmeasured.slice(0, 8).map((item) => <li key={`${item.metric}-${item.reason}`}><strong>{item.metric}:</strong> {item.reason}</li>)}</ul> : <p style={{ color: 'var(--ok)' }}>No unmeasured values were returned.</p>}
         <p style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', margin: 0 }}>Unverified: {data.proof.unverified.join(' · ') || 'none reported'}</p>
       </div>
     </div>

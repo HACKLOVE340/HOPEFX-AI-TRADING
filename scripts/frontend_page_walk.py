@@ -4,25 +4,44 @@ from __future__ import annotations
 import re
 import tempfile
 from pathlib import Path
+from typing import TypedDict
 
 FE = Path("/home/user/HOPEFX-AI-TRADING/frontend")
 SRC = FE / "src"
 APP = (SRC / "App.tsx").read_text(encoding="utf-8")
 
+
+class Route(TypedDict):
+    path: str
+    component: str | None
+    raw: str
+    gated: bool
+    auth: bool
+    redirect: bool
+
+
+class PageRow(Route):
+    file: str
+    lines: int
+    api: int
+    todo: int
+    tested: bool
+
+
 # 1. lazy imports: component name -> module path
-lazy = {}
+lazy: dict[str, str] = {}
 for m in re.finditer(r"const\s+(\w+)\s*=\s*React\.lazy\(\s*\(\)\s*=>\s*import\(['\"]([^'\"]+)['\"]\)\s*\)", APP):
     lazy[m.group(1)] = m.group(2)
 
 # 2. routes: path -> component name (as written in JSX), and the guard style
-routes = []
+routes: list[Route] = []
 for m in re.finditer(r"<Route\s+path=\{?['\"]([^'\"]+)['\"]\}?\s+element=\{([^\n]*?)\}\s*/>", APP):
     path, element = m.group(1), m.group(2)
-    comp = re.search(r"<([A-Z]\w+)\s*/>", element)
+    component_match = re.search(r"<([A-Z]\w+)\s*/>", element)
     routes.append(
         {
             "path": path,
-            "component": comp.group(1) if comp else None,
+            "component": component_match.group(1) if component_match else None,
             "raw": element,
             "gated": bool(re.search(r"gated\(", element)),
             "auth": "AuthGuard" in element,
@@ -56,10 +75,10 @@ def page_file(module: str) -> Path | None:
 tests_dir = SRC / "test"
 test_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in tests_dir.glob("*.test.*"))
 
-rows = []
+rows: list[PageRow] = []
 for r in routes:
-    comp, path = r["component"], r["path"]
-    f = page_file(lazy[comp]) if comp in lazy else None
+    component_name = r["component"]
+    f = page_file(lazy[component_name]) if component_name in lazy else None
     body = f.read_text(encoding="utf-8", errors="ignore") if f else ""
     rows.append(
         {
@@ -68,7 +87,7 @@ for r in routes:
             "lines": body.count("\n") + 1 if body else 0,
             "api": len(API_CALL.findall(body)),
             "todo": len(PLACEHOLDER.findall(body)),
-            "tested": (comp in test_text) if comp else False,
+            "tested": (component_name in test_text) if component_name else False,
         }
     )
 

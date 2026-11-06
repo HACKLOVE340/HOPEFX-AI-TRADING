@@ -200,8 +200,8 @@ function HealthBadge({ status, loaded }: { status?: string | null; loaded?: bool
     <span className={cn(
       'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold',
       ok
-        ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-        : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+        ? 'bg-[var(--raised)] text-[var(--bull)]'
+        : 'bg-[var(--raised)] text-[var(--bear)]',
     )}>
       <span className={cn('w-1.5 h-1.5 rounded-full', ok ? 'bg-[var(--bull)]' : 'bg-[var(--bear)]')} />
       {ok ? 'Live' : loaded === true ? displayStatus : 'No model'}
@@ -223,11 +223,11 @@ function TabBar({
 }) {
   const tabs: { id: Tab; icon: React.ReactNode; label: string; badge?: number; color: string }[] = [
     { id: 'metrics',  icon: <BarChart3 size={16} aria-hidden />, label: 'Metrics',  color: 'var(--focus)' },
-    { id: 'features', icon: <Dna size={16} aria-hidden />, label: 'Features', badge: featureCount, color: '#a78bfa' },
-    { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: '#34d399' },
+    { id: 'features', icon: <Dna size={16} aria-hidden />, label: 'Features', badge: featureCount, color: 'var(--ai-model)' },
+    { id: 'models',   icon: <Bot size={16} aria-hidden />, label: 'Models',   badge: modelCount,   color: 'var(--gain)' },
   ];
   return (
-    <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 2 }}>
+    <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--border)', marginBottom: 'var(--space-2)' }}>
       {tabs.map(({ id, icon, label, badge, color }) => {
         const isActive = active === id;
         return (
@@ -236,7 +236,7 @@ function TabBar({
             onClick={() => onChange(id)}
             title={label}
             style={{
-              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+              flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-4)',
               padding: '6px 4px',
               background: isActive ? `${color}12` : 'transparent',
               border: 'none',
@@ -246,8 +246,8 @@ function TabBar({
               transition: 'all 0.15s ease',
               letterSpacing: 0.5,
             }}
-            onMouseEnter={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
-            onMouseLeave={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.color = '#475569'; }}
+            onMouseEnter={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
+            onMouseLeave={e => { if (!isActive) (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
           >
             <span style={{ fontSize: 'var(--fs-label)'}}>{icon}</span>
             <span style={{ textTransform: 'uppercase' }}>{label}</span>
@@ -438,7 +438,7 @@ function MLModelPanelInner() {
                 </div>
 
                 {acc.note && (
-                  <div className="px-2.5 py-2 rounded bg-[var(--warn)]/20 border border-[var(--warn)]/30 text-[10px] text-[var(--warn)]">
+                  <div className="px-2.5 py-2 rounded bg-[var(--raised)] border border-[var(--warn)]/30 text-[10px] text-[var(--warn)]">
                     {acc.note}
                   </div>
                 )}

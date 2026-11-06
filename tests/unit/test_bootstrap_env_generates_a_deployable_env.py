@@ -57,7 +57,7 @@ _DOMAIN = "hopefx.example.com"
 def _module():
     spec = importlib.util.spec_from_file_location("_bootstrap_env", _ROOT / "scripts/bootstrap_env.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     return module
 
 

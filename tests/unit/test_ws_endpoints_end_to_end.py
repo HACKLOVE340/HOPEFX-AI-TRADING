@@ -65,7 +65,12 @@ class _FakeWS:
         self.closed = (code, reason)
 
     def types(self) -> list[str]:
-        return [m.get("type") for m in self.sent]
+        message_types: list[str] = []
+        for message in self.sent:
+            message_type = message.get("type")
+            if isinstance(message_type, str):
+                message_types.append(message_type)
+        return message_types
 
 
 def _auth(msg_token: str = "Bearer tok") -> list[str]:

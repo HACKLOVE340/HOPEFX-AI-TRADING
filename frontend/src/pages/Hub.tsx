@@ -30,7 +30,6 @@ import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
 import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
-import AIHubScene from './AIHubScene';
 
 /**
  * Cards for one hub, split into what this account can open and what it cannot.
@@ -86,7 +85,8 @@ const Hub: React.FC = () => {
   // A URL naming a hub that does not exist is a 404's job, not a blank page's.
   if (!hub) return <Navigate to="/dashboard" replace />;
   // Keep the existing /ai route and its Super Admin guard; only replace its presentation.
-  if (hub.id === 'ai') return <AIHubScene />;
+  // AI Core is the one AI surface. The AI Hub scene is retired (owner, 2026-10-23).
+  if (hub.id === 'ai') return <Navigate to="/ai-core" replace />;
 
   const groupLabel = NAV_GROUPS.find((g) => g.id === hub.group)?.label ?? hub.label;
 
@@ -105,8 +105,8 @@ const Hub: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => navigate('/ai-assistant', { state: { hubContext: assistantContext } })}
-        style={{ marginBottom: 16, border: '1px solid var(--border-strong)', borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--link)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+        onClick={() => navigate('/ai-workspace?tab=assistant', { state: { hubContext: assistantContext } })}
+        style={{ marginBottom: 'var(--space-16)', border: '1px solid var(--border-strong)', borderRadius: 8, background: 'var(--accent-soft)', color: 'var(--link)', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
       >
         Ask Assistant about this Hub
       </button>
@@ -128,7 +128,7 @@ const Hub: React.FC = () => {
                 sidebar's lock badges have always taken this view. */}
             <SubPageGrid items={toCards(locked)} label={`${groupLabel} pages on a higher plan`} />
 
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 14 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-14)', flexWrap: 'wrap', marginTop: 'var(--space-14)' }}>
         <Link to="/pricing" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
           What the locked cards unlock — plans →
         </Link>

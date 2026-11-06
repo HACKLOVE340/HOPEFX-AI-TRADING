@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 try:
     from PIL import Image, ImageDraw, ImageFont
 except ImportError:
-    logger.error("ERROR: Pillow is required. Install with: pip install Pillow", file=sys.stderr)
+    logger.error("ERROR: Pillow is required. Install with: pip install Pillow")
     sys.exit(1)
 
 # ---------------------------------------------------------------------------

@@ -28,20 +28,35 @@ logger = logging.getLogger(__name__)
 
 # Module-level imports so tests can patch "api.superadmin.users.SessionLocal"
 # and "api.superadmin.users.User" without needing to reach into database.*
+SessionLocal: Any
+User: Any
+Account: Any
+Trade: Any
+WalletTransaction: Any
+AuditLogEntry: Any
+
 try:
-    from database.connection import SessionLocal
-    from database.user_models import User
-    from database.models import Account, Trade, WalletTransaction, AuditLogEntry
+    from database.connection import SessionLocal as _SessionLocal
+    from database.user_models import User as _User
+    from database.models import Account as _Account, AuditLogEntry as _AuditLogEntry, Trade as _Trade
+    from database.models import WalletTransaction as _WalletTransaction
+
+    SessionLocal = _SessionLocal
+    User = _User
+    Account = _Account
+    Trade = _Trade
+    WalletTransaction = _WalletTransaction
+    AuditLogEntry = _AuditLogEntry
 except Exception:  # pragma: no cover — database package absent in unit-test venv
-    SessionLocal = None  # type: ignore[assignment,misc]
-    User = None  # type: ignore[assignment,misc]
-    Account = Trade = WalletTransaction = AuditLogEntry = None  # type: ignore[assignment,misc]
+    SessionLocal = None
+    User = None
+    Account = Trade = WalletTransaction = AuditLogEntry = None
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
-def _user_stats(db, user_id: str) -> dict:
+def _user_stats(db: Any, user_id: str) -> dict[str, Any]:
     """Return real trade count and revenue for a user.
 
     Join path: users.id (str) → accounts.user_id (int, cast) → trades.account_id.
@@ -211,7 +226,9 @@ async def bulk_unban_users(body: BulkUserBody, user: TokenPayload = Depends(_req
 
 
 @router.post("/users/bulk/export")
-async def bulk_export_users(body: BulkUserBody, user: TokenPayload = Depends(_require_superadmin)):
+async def bulk_export_users(
+    body: BulkUserBody, user: TokenPayload = Depends(_require_superadmin)
+) -> StreamingResponse:
     """Export selected users as CSV. Pass empty user_ids to export all."""
     import csv
     import io

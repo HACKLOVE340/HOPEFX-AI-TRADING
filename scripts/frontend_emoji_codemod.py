@@ -318,7 +318,7 @@ def _ensure_import(text: str, names: set[str]) -> str:
 
 def run(root: Path, apply: bool) -> int:
     src = root / "frontend" / "src"
-    total = collections.Counter()
+    total: collections.Counter[str] = collections.Counter()
     skipped_all: collections.Counter[tuple[str, str]] = collections.Counter()
     touched = 0
 

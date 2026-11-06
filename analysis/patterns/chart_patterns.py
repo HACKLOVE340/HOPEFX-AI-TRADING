@@ -14,18 +14,23 @@ Identifies classic chart patterns in price series:
 - Rising / Falling Channel
 """
 
+from __future__ import annotations
+
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 UTC = timezone.utc
 
 try:
-    import pandas as pd  # type: ignore[import]
+    import pandas as pd
 
     HAS_PANDAS = True
 except ImportError:
-    pd = None  # type: ignore[assignment]
     HAS_PANDAS = False
 
 logger = logging.getLogger(__name__)
@@ -669,7 +674,7 @@ class ChartPatternDetector:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _get_closes(self, df: "pd.DataFrame") -> list[float] | None:
+    def _get_closes(self, df: pd.DataFrame) -> list[float] | None:
         """Extract close prices from DataFrame; return None on failure."""
         if not HAS_PANDAS:
             logger.warning("pandas is not available; DataFrame input cannot be processed.")
@@ -691,7 +696,7 @@ class ChartPatternDetector:
 
     def detect_patterns(
         self,
-        df: "pd.DataFrame",
+        df: pd.DataFrame,
         min_confidence: float = 0.5,
     ) -> list[ChartPattern]:
         """
@@ -746,7 +751,7 @@ class ChartPatternDetector:
                 kept.append(p)
         return kept
 
-    def detect_head_and_shoulders(self, df: "pd.DataFrame") -> list[ChartPattern]:
+    def detect_head_and_shoulders(self, df: pd.DataFrame) -> list[ChartPattern]:
         """
         Detect Head and Shoulders and Inverse Head and Shoulders patterns.
 
@@ -765,7 +770,7 @@ class ChartPatternDetector:
         results.extend(_detect_inverse_head_and_shoulders(closes, peaks, troughs, symmetry_tolerance=self.sensitivity))
         return results
 
-    def detect_double_tops_bottoms(self, df: "pd.DataFrame") -> list[ChartPattern]:
+    def detect_double_tops_bottoms(self, df: pd.DataFrame) -> list[ChartPattern]:
         """
         Detect Double Top and Double Bottom patterns.
 
@@ -788,7 +793,7 @@ class ChartPatternDetector:
     _WEDGE_TYPES = {"rising_wedge", "falling_wedge"}
     _CHANNEL_TYPES = {"rising_channel", "falling_channel"}
 
-    def detect_triangles(self, df: "pd.DataFrame") -> list[ChartPattern]:
+    def detect_triangles(self, df: pd.DataFrame) -> list[ChartPattern]:
         """
         Detect triangle patterns (ascending, descending, symmetrical).
 
@@ -804,7 +809,7 @@ class ChartPatternDetector:
         peaks, troughs = self._peaks_and_troughs(closes)
         return [p for p in _scan_trendlines(closes, peaks, troughs) if p.pattern_type in self._TRIANGLE_TYPES]
 
-    def detect_channels(self, df: "pd.DataFrame") -> list[ChartPattern]:
+    def detect_channels(self, df: pd.DataFrame) -> list[ChartPattern]:
         """
         Detect rising and falling channel patterns (parallel trendlines).
 
@@ -820,7 +825,7 @@ class ChartPatternDetector:
         peaks, troughs = self._peaks_and_troughs(closes)
         return [p for p in _scan_trendlines(closes, peaks, troughs) if p.pattern_type in self._CHANNEL_TYPES]
 
-    def detect_flags_pennants(self, df: "pd.DataFrame") -> list[ChartPattern]:
+    def detect_flags_pennants(self, df: pd.DataFrame) -> list[ChartPattern]:
         """
         Detect bull/bear flag and pennant patterns.
 
@@ -973,7 +978,7 @@ class ChartPatternDetector:
         results.sort(key=lambda p: p.confidence, reverse=True)
         return results[:10]
 
-    def detect_wedges(self, df: "pd.DataFrame") -> list[ChartPattern]:
+    def detect_wedges(self, df: pd.DataFrame) -> list[ChartPattern]:
         """
         Detect rising and falling wedge patterns.
 

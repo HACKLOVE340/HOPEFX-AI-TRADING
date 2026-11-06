@@ -60,7 +60,7 @@ Before promoting a research component to production:
 - [ ] Feature importance saved (SHAP values preferred)
 - [ ] `gate_passed: true` in `report.json`
 - [ ] Feature flag wired in `core/signal_engine.py` and `core/startup_factories.py`
-- [ ] Tests added to `tests/test_research_pipeline_wiring.py`
+- [ ] Tests added for the pipeline wiring (open: no test file for it exists yet)
 - [ ] Paper trading run completed (Phase 2: 30 days, Phase 3: 90 days)
 
 ## Existing Results

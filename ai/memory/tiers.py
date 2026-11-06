@@ -136,6 +136,12 @@ def _persist(entry: dict[str, Any], *, require_durable: bool = False) -> bool:
 _ENTRIES: dict[tuple[str, str], deque[dict[str, Any]]] = {}
 
 
+#: The record shape this module writes. The reader treats a row without a
+#: version as this one, so an entry written before the field existed stays
+#: readable rather than being read as "unknown provenance".
+MEMORY_ENTRY_VERSION = "memory-v1"
+
+
 def _bucket(operator: str, tier: str) -> deque[dict[str, Any]]:
     key = (operator, tier)
     if key not in _ENTRIES:
@@ -196,7 +202,7 @@ def remember(
         raise ValueError("tenant_id cannot be blank")
     if scope is not None and not scope.strip():
         raise ValueError("scope cannot be blank")
-    if not version.strip():
+    if version is not None and not version.strip():
         raise ValueError("version cannot be blank")
 
     if tier == "long_term":
@@ -218,7 +224,7 @@ def remember(
             "session_id": session_id,
             "tenant_id": tenant_id or operator,
             "scope": scope or f"{tier}:{session_id or 'operator'}",
-            "version": version,
+            "version": version or MEMORY_ENTRY_VERSION,
             "extra": extra,
         }
     )
@@ -231,6 +237,13 @@ def remember(
         "value": value,
         "source": source,
         "at": datetime.now(UTC).isoformat(),
+        # Provenance travels with the entry, so a reader does not have to infer
+        # it, and a digest of the value makes a later edit detectable. None of
+        # these can arrive through `extra`: they are named parameters above.
+        "tenant_id": tenant_id or operator,
+        "scope": scope or f"{tier}:{session_id or 'operator'}",
+        "version": version or MEMORY_ENTRY_VERSION,
+        "digest": content_digest(value),
         **extra,
     }
     entry["tenant_id"] = tenant_id or operator
@@ -380,7 +393,7 @@ def evidence(
             tenant_id=str(row.get("tenant_id", tenant)),
             scope=str(row.get("scope", effective_scope)),
             source=storage_source,
-            version=str(row.get("version", "memory-v1")),
+            version=str(row.get("version", MEMORY_ENTRY_VERSION)),
             record_id=str(row["id"]),
             observed_at=str(row.get("at", "")),
         )

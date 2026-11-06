@@ -35,7 +35,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def _spa() -> FileResponse | HTMLResponse:
 
 
 @router.get("/auth.js", include_in_schema=False)
-async def auth_js():
+async def auth_js() -> Response:
     """Legacy shared auth helpers — served for backward compatibility."""
     js_path = _TEMPLATES / "auth.js"
     if js_path.exists():
@@ -114,25 +114,25 @@ async def auth_js():
 
 
 @router.get("/login", response_class=HTMLResponse, include_in_schema=False)
-async def login_page():
+async def login_page() -> Response:
     """Login — served by the React SPA (Login.tsx)."""
     return _spa()
 
 
 @router.get("/register", response_class=HTMLResponse, include_in_schema=False)
-async def register_page():
+async def register_page() -> Response:
     """Registration — served by the React SPA (Register.tsx)."""
     return _spa()
 
 
 @router.get("/forgot-password", response_class=HTMLResponse, include_in_schema=False)
-async def forgot_password_page():
+async def forgot_password_page() -> Response:
     """Forgot password — served by the React SPA (ForgotPassword.tsx)."""
     return _spa()
 
 
 @router.get("/reset-password", response_class=HTMLResponse, include_in_schema=False)
-async def reset_password_page():
+async def reset_password_page() -> Response:
     """Reset password — served by the React SPA (ResetPassword.tsx)."""
     return _spa()
 
@@ -141,19 +141,19 @@ async def reset_password_page():
 
 
 @router.get("/security", response_class=HTMLResponse, include_in_schema=False)
-async def security_page():
+async def security_page() -> Response:
     """Security dashboard — served by the React SPA (SecurityDashboard.tsx)."""
     return _spa()
 
 
 @router.get("/marketplace", response_class=HTMLResponse, include_in_schema=False)
-async def marketplace_page():
+async def marketplace_page() -> Response:
     """Strategy marketplace — served by the React SPA (Marketplace.tsx)."""
     return _spa()
 
 
 @router.get("/affiliate", response_class=HTMLResponse, include_in_schema=False)
-async def affiliate_page():
+async def affiliate_page() -> Response:
     """Affiliate programme — served by the React SPA (Affiliate.tsx)."""
     return _spa()
 
@@ -162,19 +162,19 @@ async def affiliate_page():
 
 
 @router.get("/about", response_class=HTMLResponse, include_in_schema=False)
-async def about_page():
+async def about_page() -> Response:
     """About HOPEFX — served by the React SPA."""
     return _spa()
 
 
 @router.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
-async def privacy_page():
+async def privacy_page() -> Response:
     """Privacy Policy — served by the React SPA (PrivacyPolicy.tsx)."""
     return _spa()
 
 
 @router.get("/terms", response_class=HTMLResponse, include_in_schema=False)
-async def terms_page():
+async def terms_page() -> Response:
     """Terms of Service — served by the React SPA (TermsAndRiskDisclosure.tsx)."""
     return _spa()
 
@@ -183,18 +183,18 @@ async def terms_page():
 
 
 @router.get("/docs/FAQ.md", response_class=HTMLResponse, include_in_schema=False)
-async def docs_faq():
+async def docs_faq() -> Response:
     """Frequently Asked Questions."""
     return HTMLResponse(content=_read("docs_faq.html"))
 
 
 @router.get("/docs/API.md", response_class=HTMLResponse, include_in_schema=False)
-async def docs_api():
+async def docs_api() -> Response:
     """API reference documentation."""
     return HTMLResponse(content=_read("docs_api.html"))
 
 
 @router.get("/docs/MOBILE_GUIDE.md", response_class=HTMLResponse, include_in_schema=False)
-async def docs_mobile():
+async def docs_mobile() -> Response:
     """Mobile usage guide."""
     return HTMLResponse(content=_read("docs_mobile.html"))

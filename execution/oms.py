@@ -414,7 +414,7 @@ class OrderLifecycleManager:
                     OrderStatus.REJECTED,
                     reason=f"BROKER_UNCONFIRMED:status={status!r}",
                 )
-        except Exception as exc:  # noqa: BLE001 — every failure needs a terminal state
+        except Exception as exc:
             # Any broker failure, not only the expected transport errors, must
             # reach a terminal state. An order left in PENDING_NEW has no
             # recorded outcome and cannot be reconciled.

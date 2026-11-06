@@ -109,7 +109,8 @@ class TestTheyExistAsDepartments:
         for key in CLUSTER_C:
             for action in departments.DEPARTMENTS[key].actions:
                 review = registry.review(action.name)
-                assert review.allowed, f"{action.name} is callable and refused: {review.reason}"
+                reason = getattr(review, "reason", "unknown")
+                assert review.allowed, f"{action.name} is callable and refused: {reason}"
 
 
 class TestTheVisionAgentCannotTakeAPicture:

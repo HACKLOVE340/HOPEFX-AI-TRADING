@@ -95,7 +95,7 @@ def test_the_catalogue_knows_the_ai_pages_and_who_may_open_them():
     from ai.assistant.knowledge import page_catalogue
 
     pages = {p["path"]: p for p in page_catalogue()["pages"]}
-    for path in ("/ai-assistant", "/ai-strategy", "/ai-chart", "/nuclear", "/intelligence", "/ai-core"):
+    for path in ("/ai-workspace", "/nuclear", "/intelligence", "/ai-core"):
         assert path in pages, f"{path} missing from the catalogue"
         assert pages[path]["description"], f"{path} has no description"
     # AI Core is superadmin-only: App.tsx wraps it in superAdminOnly and the
@@ -123,7 +123,7 @@ def test_the_brief_carries_the_rules_facts_pages_and_routing():
 
     assert "say you do not know" in brief
     assert "## Platform facts" in brief and "kill switch" in brief.lower()
-    assert "/ai-strategy" in brief
+    assert "/ai-workspace" in brief
     assert "AI model routing on this deployment" in brief
 
 

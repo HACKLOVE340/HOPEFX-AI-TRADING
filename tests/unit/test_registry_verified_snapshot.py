@@ -1,9 +1,11 @@
 """Shadow loading and emergency restore retain the registered artifact identity."""
 
 import hashlib
+import importlib
 
-import joblib
 import pytest
+
+joblib = importlib.import_module("joblib")
 
 from ml.model_registry import ModelRegistry
 

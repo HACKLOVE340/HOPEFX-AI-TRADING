@@ -16,7 +16,7 @@ from typing import Any
 
 import pandas as pd
 
-from strategies.base import BaseStrategy
+from strategies.base import BaseStrategy, StrategyConfig
 
 
 class StochasticStrategy(BaseStrategy):
@@ -30,7 +30,7 @@ class StochasticStrategy(BaseStrategy):
         self,
         name: str,
         symbol: str,
-        config,
+        config: StrategyConfig,
         k_period: int = 14,
         d_period: int = 3,
         oversold: float = 20,
@@ -61,7 +61,7 @@ class StochasticStrategy(BaseStrategy):
             overbought,
         )
 
-    def calculate_stochastic(self, market_data: pd.DataFrame) -> tuple:
+    def calculate_stochastic(self, market_data: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
         """
         Calculate Stochastic Oscillator.
 

@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import uuid
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 UTC = timezone.utc
@@ -75,6 +77,9 @@ _PAPER_MODE: bool = os.environ.get("PAPER_TRADING", "false").lower() == "true"
 # ─────────────────────────────────────────────────────────────────────────────
 # OANDA REST fallback sender
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class _OandaFallback:
@@ -222,7 +227,8 @@ class FIXRouter:
         )
         # Listen for kill/breach events in background
         _t = asyncio.create_task(self._breach_listener())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         # Main order consumer
         await self._order_consumer()
 
@@ -606,9 +612,8 @@ class FIXRouter:
         """
         Route an order through PaperTradingBroker and return a normalised fill dict.
 
-        Updates the broker's market price from the order_request mid price (if
-        present) so fills reflect the current signal price rather than the
-        broker's stale fallback table.
+        Accepts only a fresh, timestamped OANDA quote. An order mid alone is not
+        market evidence and must never refresh the broker's stale-price clock.
         """
         from brokers.base import OrderSide, OrderType
 
@@ -619,10 +624,41 @@ class FIXRouter:
         # Normalise symbol: XAU/USD → XAUUSD for the paper broker's price table
         paper_symbol = symbol.replace("/", "")
 
-        # Inject the current mid price from the signal so fills are realistic
-        mid_price = float(order_request.get("mid", 0.0))
-        if mid_price > 0 and hasattr(broker, "update_market_price"):
-            broker.update_market_price(paper_symbol, mid_price)
+        # Preserve the provider observation time through the event-bus queue;
+        # do not stamp an arbitrary mid as fresh at dispatch time.
+        source = order_request.get("price_source")
+        raw_timestamp = order_request.get("price_timestamp")
+        try:
+            mid_price = float(order_request.get("mid"))
+            bid = float(order_request.get("bid"))
+            ask = float(order_request.get("ask"))
+            if isinstance(raw_timestamp, bool):
+                raise ValueError("boolean quote timestamp")
+            quote_timestamp = float(raw_timestamp)
+            max_age = float(getattr(broker, "_price_stale_secs", os.getenv("PAPER_PRICE_STALE_SECONDS", "120")))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RuntimeError("Paper order rejected: missing valid quote evidence") from exc
+        age = time.time() - quote_timestamp
+        if (
+            source != "oanda_rest_poll"
+            or not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid_price, quote_timestamp))
+            or not math.isfinite(max_age)
+            or not bid <= mid_price <= ask
+            or quote_timestamp > time.time() + 5
+            or (max_age > 0 and age > max_age)
+        ):
+            raise RuntimeError("Paper order rejected: quote evidence is not fresh and valid")
+        observe_tick = getattr(broker, "observe_tick", None)
+        quote = SimpleNamespace(
+            symbol=paper_symbol,
+            bid=bid,
+            ask=ask,
+            mid=mid_price,
+            timestamp=quote_timestamp,
+            source=source,
+        )
+        if not callable(observe_tick) or not observe_tick(quote, paper_symbol):
+            raise RuntimeError("Paper order rejected: broker refused quote evidence")
 
         t0 = time.monotonic()
         side = OrderSide.BUY if direction == "BUY" else OrderSide.SELL

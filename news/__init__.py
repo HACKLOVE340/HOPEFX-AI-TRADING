@@ -26,8 +26,12 @@ Version: 1.2.0
 
 import logging
 from datetime import timezone
+from typing import TYPE_CHECKING
 
 UTC = timezone.utc
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
 
 from .economic_calendar import EconomicCalendar, EconomicEvent, EventImportance
 from .geopolitical_risk import (
@@ -84,7 +88,7 @@ def _get_risk_provider() -> GeopoliticalRiskProvider:
 # ---------------------------------------------------------------------------
 
 
-def create_news_router():
+def create_news_router() -> "APIRouter | None":
     """
     Build and return a FastAPI APIRouter with news, sentiment, and
     geopolitical intelligence endpoints.
@@ -259,10 +263,8 @@ def create_news_router():
             score = analyzer.analyze_batch(terms)
             return {
                 "symbol": symbol.upper(),
-                "sentiment_score": score.score if hasattr(score, "score") else float(score),
-                "label": score.label
-                if hasattr(score, "label")
-                else ("bullish" if score > 0 else "bearish" if score < 0 else "neutral"),
+                "sentiment_score": score.polarity,
+                "label": score.label.value,
             }
         except Exception as exc:
             logger.warning(

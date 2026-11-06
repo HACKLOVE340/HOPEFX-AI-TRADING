@@ -166,11 +166,11 @@ def build(
         first = "config"
 
     if first == "name":
-        return cls(key, symbol, config, **params)  # type: ignore[call-arg]
+        return cls(key, symbol, config, **params)
 
     init_sig = inspect.signature(cls.__init__)
     accepts_var_kw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in init_sig.parameters.values())
     accepted = {
         param_name: value for param_name, value in params.items() if accepts_var_kw or param_name in init_sig.parameters
     }
-    return cls(config, **accepted)  # type: ignore[call-arg]
+    return cls(config, **accepted)

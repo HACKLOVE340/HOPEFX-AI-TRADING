@@ -655,7 +655,7 @@ const Trade: React.FC = () => {
       {/* Bottom: all positions + trade history tabs */}
       <BottomSection />
 
-      <CrossLinkBar links={TRADE_CROSS_LINKS} title="Related" style={{ marginTop: 24 }} />
+      <CrossLinkBar links={TRADE_CROSS_LINKS} title="Related" style={{ marginTop: 'var(--space-24)' }} />
     </PageShell>
   );
 };

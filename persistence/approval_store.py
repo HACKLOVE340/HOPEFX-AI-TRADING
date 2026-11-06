@@ -14,6 +14,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import SupportsFloat, cast
 
 from core.ai_tool_permissions import ApprovalStorageError
 
@@ -27,7 +28,7 @@ def _finite_timestamp(value: object, *, field_name: str) -> float:
     if isinstance(value, bool):
         raise ValueError(f"{field_name} must be a finite Unix timestamp")
     try:
-        timestamp = float(value)
+        timestamp = float(cast(SupportsFloat, value))
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{field_name} must be a finite Unix timestamp") from exc
     if not math.isfinite(timestamp):

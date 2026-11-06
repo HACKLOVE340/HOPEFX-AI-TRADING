@@ -46,7 +46,7 @@ class TestOMSKillSwitch:
         order = mgr.create_order(symbol="XAUUSD", side="BUY", order_type="MARKET", quantity=Decimal("1"))
         # Temporarily hide kill_switch
         orig = sys.modules.get("kill_switch")
-        sys.modules["kill_switch"] = None  # type: ignore
+        sys.modules["kill_switch"] = None
         try:
             result = mgr.submit_order(order.id)
         finally:
@@ -166,7 +166,7 @@ class TestOMSEventBus:
         class _FakeModule:
             DomainEvent = _FakeEvent
 
-        sys.modules["core.event_bus"] = _FakeModule()  # type: ignore
+        sys.modules["core.event_bus"] = _FakeModule()
         try:
             mgr = OrderLifecycleManager(event_bus=_FakeBus())
             order = mgr.create_order(symbol="XAUUSD", side="BUY", order_type="MARKET", quantity=Decimal("1"))

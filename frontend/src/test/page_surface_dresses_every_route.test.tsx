@@ -81,7 +81,7 @@ describe('PageSurface', () => {
     expect(surfaceFor('/alerts')).toBe('default');
     expect(surfaceFor('/affiliate')).toBe('default');
     expect(surfaceFor('/ai-core')).toBe('ai');
-    expect(surfaceFor('/ai-strategy')).toBe('ai');
+    expect(surfaceFor('/ai-workspace')).toBe('ai');
     expect(densityFor('/trade')).toBe('ultra');
     expect(densityFor('/trading')).toBe('ultra');
     // A deeper path under a listed prefix inherits it — that is the point of
@@ -124,6 +124,84 @@ describe('PageSurface', () => {
 
   it('adds no box of its own, so no page layout shifts', () => {
     // display:contents — the attributes inherit, the layout does not change.
-    expect(stamp('/dashboard').className).toBe('contents');
+    // F-100 tried the other way (give the AI branch a box) and measured it:
+    // a box in this flex column re-parents every percentage height inside it,
+    // and /ai-chart's `height: 100%` root grew 205px. The ground is painted by
+    // the scroll container in index.css instead. This rule holds for EVERY
+    // surface now, and it is the rule that keeps that measurement true.
+    for (const route of ['/dashboard', '/portfolio', '/ai-core', '/intelligence', '/pattern-detector']) {
+      expect(stamp(route).className, `${route} gained a box`).toBe('contents');
+    }
+  });
+});
+
+/**
+ * ── F-100: the AI surface declares a ground, so something must paint it ──────
+ *
+ * `PageSurface` stamps `data-surface="ai"` on `<div class="contents">`;
+ * `InstrumentSurface.tsx` documents that AI pages "stay dark under both themes
+ * on purpose". `display: contents` generates no box and an element with no box
+ * paints nothing, so the AI palette reached every descendant while the first
+ * PAINTED ground behind them stayed `body` — the theme's ground, which is dark
+ * in dark and light in light. The dark theme looked correct by luck; in the
+ * light theme the page title of all ten AI routes rendered at **1.05:1**. The
+ * values are recorded in FINDINGS.md F-100 rather than here, because this file
+ * is inside the colour ratchet and a hex in a comment is debt.
+ *
+ * The fix is a rule in `index.css`, and these are the two properties that make
+ * it a fix rather than a second palette:
+ *
+ *   1. the token the scope reads for `--bg` and the token the ground is painted
+ *      with are the SAME token, so the ground behind the text and the ink on it
+ *      cannot drift apart — that equality is the whole defect, stated once;
+ *   2. the ground is painted by an element that already exists. No element
+ *      gains a parent, which is why the rule above can promise no layout shift.
+ *
+ * The rendered values are read out of a real browser by
+ * `audit-2026-10/browser/ai-surface-ground.mjs`, which also fails if the ground
+ * it finds is not the scope's own `--bg` — the check that would have caught this
+ * in the DARK theme, where the contrast ratio passed and the page still looked
+ * right for the wrong reason.
+ */
+describe('F-100 — the AI ground is painted, and from the same token as --bg', () => {
+  const CSS = readFileSync(resolve(__dirname, '../index.css'), 'utf8');
+
+  /** The body of the first rule whose selector matches, comments blanked. */
+  function ruleBody(selector: string): string {
+    const blank = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+    const out = blank(CSS);
+    const at = out.indexOf(selector);
+    expect(at, `no rule for ${selector}`).toBeGreaterThan(-1);
+    const open = out.indexOf('{', at);
+    const close = out.indexOf('\n  }', open);
+    return out.slice(open, close);
+  }
+
+  it('declares the AI canvas in both theme blocks, with the same value', () => {
+    // Two declarations, one per theme, because this file's rule is that a
+    // colour the base declares must have a light value. The DECISION is that
+    // the two values are equal — the AI canvas does not follow the theme — and
+    // that is what a third declaration, or a second value, would break.
+    const values = [...CSS.matchAll(/--ai-ground\s*:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    expect(values.length, 'one declaration per theme block, base and light').toBe(2);
+    expect(new Set(values).size, `the AI canvas changed with the theme: ${values.join(' / ')}`).toBe(1);
+  });
+
+  it('reads --bg from that same token inside the AI scope', () => {
+    // Not a hex literal. If the ground and the ink are two literals, one of
+    // them can be changed without the other and the pages go dark-on-light.
+    expect(ruleBody('[data-surface="ai"]')).toMatch(/--bg:\s*var\(--ai-ground\)/);
+  });
+
+  it('paints the ground on the app scroll container, scoped to the AI routes', () => {
+    const rule = CSS.match(/\.app-shell-scroller:has\(> \[data-surface="ai"\]\)\s*\{([^}]*)\}/);
+    expect(rule, 'nothing paints the AI ground').not.toBeNull();
+    expect(rule![1]).toMatch(/background-color:\s*var\(--ai-ground\)/);
+  });
+
+  it('keeps the scoped rule off the non-AI routes', () => {
+    // The 87 other routes keep the theme's own ground: the selector must name
+    // the AI surface, not the scroller alone.
+    expect(CSS).not.toMatch(/^\s*\.app-shell-scroller\s*\{[^}]*background-color/m);
   });
 });

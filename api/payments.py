@@ -34,18 +34,19 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from api.auth import TokenPayload, get_current_user, require_kyc
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
 from monetization.payment_processor import to_cents
+from payments.withdrawal_mode import withdrawals_debit_ledger
 
 # ── Withdrawal rate limit ─────────────────────────────────────────────────────
 # Enforced via Depends() on the /withdraw route so it appears in OpenAPI docs
 # and is applied before the handler body runs.
 try:
     from rate_limiting.advanced import rate_limit_dependency as _rl_dep
-    from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE  # type: ignore[import]
+    from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE
 
     _withdraw_rate_limit = _rl_dep(_WITHDRAWAL_RATE)
 except Exception:  # pragma: no cover — rate limiting optional in dev
 
-    async def _withdraw_rate_limit(request: Request) -> None:  # type: ignore[misc]
+    async def _withdraw_rate_limit(request: Request) -> None:
         # Rate limiting unavailable (optional dependency not installed) — allow request
         return None
 
@@ -856,6 +857,59 @@ def _status_for_ledger_refusal(message: str) -> int:
     return 500
 
 
+def _refuse_withdrawal_above_ledger_balance(user: TokenPayload, amount: float) -> None:
+    """Refuse a withdrawal the ledger cannot cover, whatever the flag says.
+
+    With `WITHDRAWAL_DEBITS_LEDGER` off the handler used to accept any amount
+    above the minimum, so a 202 could promise a payout the account did not
+    hold. This check reads the same ledger `debit_wallet` checks, and uses the
+    same status mapping, so the refusal a user gets does not change when the
+    flag is turned on. It only ever refuses more than the flag-on path does; it
+    never writes. Fails closed when the ledger is not wired, because "cannot
+    verify the balance" is not a reason to accept a withdrawal.
+    """
+    from core.app_state import app_state
+
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        logger.critical(
+            "Withdrawal balance check has no wallet ledger wired — refusing withdrawal for user=%s.",
+            user.sub,
+        )
+        raise HTTPException(status_code=503, detail="Withdrawal ledger is temporarily unavailable")
+
+    if wallet_manager.get_wallet(user.sub) is None:
+        raise HTTPException(status_code=404, detail="Withdrawal refused: Wallet not found")
+
+    available = Decimal(str(wallet_manager.get_balance(user.sub)["subscription_balance"]))
+    requested = Decimal(str(amount))
+    if requested > available:
+        logger.info(
+            "Withdrawal refused before reaching the ledger: user=%s requested=%s available=%s",
+            user.sub,
+            requested,
+            available,
+        )
+        raise HTTPException(
+            status_code=402,
+            detail=f"Withdrawal refused: Insufficient funds (available {available:.2f})",
+        )
+
+
+def _withdrawal_received_message(amount: float, reference: str) -> str:
+    """What the caller is told about a withdrawal request, stated as it actually is.
+
+    No payout is sent by this endpoint (FIAT_PROVIDER is not configured), so the
+    message must not say the money is on its way. It says what the ledger did:
+    deducted when the ledger is on, not deducted when it is off.
+    """
+    if withdrawals_debit_ledger():
+        outcome = "The amount has been deducted from your wallet balance and is awaiting processing."
+    else:
+        outcome = "It is awaiting processing; no funds have been deducted from your wallet."
+    return f"Withdrawal request for ${amount:.2f} received (reference {reference}). {outcome}"
+
+
 def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: str) -> None:
     """Record the withdrawal in the fiat ledger, or raise saying why not.
 
@@ -874,7 +928,7 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
     honours HOPEFX_REQUIRE_AML_STRICT, the second cannot be bypassed by a future
     caller that forgets the first. Do not delete either.
     """
-    if os.getenv("WITHDRAWAL_DEBITS_LEDGER", "false").strip().lower() not in ("true", "1", "yes"):
+    if not withdrawals_debit_ledger():
         return
 
     from core.app_state import app_state
@@ -939,6 +993,7 @@ async def fiat_withdraw(
         )
 
     _screen_withdrawal_for_aml(user, req.amount)
+    _refuse_withdrawal_above_ledger_balance(user, req.amount)
 
     reference = f"WDR-{uuid.uuid4().hex[:16].upper()}"
     # Record it BEFORE reporting success. A reference returned to a caller for a
@@ -955,6 +1010,8 @@ async def fiat_withdraw(
         "reference": reference,
         "destination": req.destination,
         "amount_usd": req.amount,
-        "estimated_arrival": "1-5 business days",
-        "message": f"Withdrawal of ${req.amount:.2f} queued with reference {reference}.",
+        # No payout is sent by this endpoint, so no arrival time is promised. Whether the
+        # balance was reduced is stated explicitly, so a client need not infer it.
+        "balance_deducted": withdrawals_debit_ledger(),
+        "message": _withdrawal_received_message(req.amount, reference),
     }

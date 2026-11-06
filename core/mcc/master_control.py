@@ -14,21 +14,30 @@ import os
 import sys
 import threading
 from collections import defaultdict
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 UTC = timezone.utc
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(Path(__file__).parent)))
 
-from cache.market_data_cache import MarketDataCache
-from config.config_manager import ConfigManager
 from strategies.base_enhanced import EnhancedStrategy, StrategyAdapter, StrategySignal
 
 logger = logging.getLogger(__name__)
+
+
+class CompositeSignal(TypedDict):
+    action: str
+    confidence: float
+    strength: float
+
+
+async def _await_result(awaitable: Awaitable[Any]) -> Any:
+    return await awaitable
 
 
 @dataclass
@@ -64,14 +73,14 @@ class MasterControlCore:
     - Heatmap analysis
     """
 
-    def __init__(self, config: MCCConfig | None = None):
+    def __init__(self, config: MCCConfig | None = None) -> None:
         self.config = config or MCCConfig()
 
         logger.info("MCC v2.0 initializing — integrating existing infrastructure")
 
         # Your existing components
-        self.config_manager: ConfigManager | None = None
-        self.cache: MarketDataCache | None = None
+        self.config_manager: Any | None = None
+        self.cache: Any | None = None
         self.db_session = None
 
         # Strategy management
@@ -82,7 +91,7 @@ class MasterControlCore:
         # Market state
         self.current_prices: dict[str, Decimal] = {}
         self.current_regime: str = "unknown"
-        self.price_history: dict[str, list[tuple]] = defaultdict(list)
+        self.price_history: dict[str, list[tuple[datetime, Decimal]]] = defaultdict(list)
 
         # Risk management
         self.daily_pnl: Decimal = Decimal(0)
@@ -90,7 +99,7 @@ class MasterControlCore:
         self.kill_switch_triggered: bool = False
 
         # Event system (simplified for integration)
-        self.event_handlers: dict[str, list[callable]] = defaultdict(list)
+        self.event_handlers: dict[str, list[Callable[..., Any]]] = defaultdict(list)
 
         # State
         self.is_running: bool = False
@@ -104,10 +113,10 @@ class MasterControlCore:
 
     def initialize(
         self,
-        config_manager: ConfigManager,
-        cache: MarketDataCache,
-        db_session=None,
-    ):
+        config_manager: Any | None,
+        cache: Any | None,
+        db_session: Any | None = None,
+    ) -> None:
         """
         Initialize with your existing HOPEFX components.
         """
@@ -125,27 +134,29 @@ class MasterControlCore:
 
         logger.info("MCC initialized and ready")
 
-    def _load_mcc_config(self):
-        """Load MCC-specific config from your config manager"""
+    def _load_mcc_config(self) -> None:
+        """Load MCC-specific config from an optional dynamic settings entry."""
+        if self.config_manager is None:
+            return
+        settings = getattr(self.config_manager, "settings", None)
+        mcc_settings = getattr(settings, "mcc", None)
+        if not isinstance(mcc_settings, Mapping):
+            return
+        max_strategies = mcc_settings.get("max_strategies", 5)
+        if isinstance(max_strategies, int) and max_strategies > 0:
+            self.config.max_strategies_active = max_strategies
         try:
-            # Try to get from your existing config
-            if self.config_manager:
-                mcc_settings = self.config_manager.get("mcc", {})
-                self.config.max_strategies_active = mcc_settings.get(
-                    "max_strategies",
-                    5,
-                )
-                self.config.emergency_drawdown_pct = Decimal(
-                    str(mcc_settings.get("max_drawdown", 0.10)),
-                )
-        except Exception as _exc:
-            logger.debug("Suppressed exception: %s", _exc)  # Use defaults
+            self.config.emergency_drawdown_pct = float(
+                mcc_settings.get("max_drawdown", 0.10),
+            )
+        except (TypeError, ValueError):
+            logger.debug("Ignoring invalid MCC max_drawdown setting")
 
     def register_strategy(
         self,
         strategy: EnhancedStrategy,
         max_allocation: Decimal = Decimal("0.20"),
-    ):
+    ) -> None:
         """
         Register a strategy with MCC.
         Works with both new EnhancedStrategy and old strategies via adapter.
@@ -165,7 +176,7 @@ class MasterControlCore:
 
         logger.info("Strategy registered: %s (max alloc: %s)", name, max_allocation)
 
-    def activate_strategy(self, name: str):
+    def activate_strategy(self, name: str) -> None:
         """Activate a strategy"""
         if name in self.strategies:
             self.strategies[name].activate()
@@ -173,7 +184,7 @@ class MasterControlCore:
                 self.active_strategies.append(name)
             logger.info("Activated: %s", name)
 
-    def deactivate_strategy(self, name: str, reason: str = ""):
+    def deactivate_strategy(self, name: str, reason: str = "") -> None:
         """Deactivate a strategy"""
         if name in self.strategies:
             self.strategies[name].deactivate()
@@ -181,7 +192,7 @@ class MasterControlCore:
                 self.active_strategies.remove(name)
             logger.info("Deactivated: %s %s", name, f"({reason})" if reason else "")
 
-    def _on_strategy_signal(self, strategy_name: str, signal: StrategySignal):
+    def _on_strategy_signal(self, strategy_name: str, signal: StrategySignal) -> None:
         """
         Callback when any strategy generates a signal.
         This is where the magic happens - aggregation, risk check, execution.
@@ -274,7 +285,7 @@ class MasterControlCore:
 
         return False
 
-    def _aggregate_signals(self) -> dict:
+    def _aggregate_signals(self) -> CompositeSignal:
         """
         Combine signals from all active strategies weighted by confidence.
 
@@ -319,7 +330,7 @@ class MasterControlCore:
             "strength": avg_strength,
         }
 
-    def _execute_signal(self, composite: dict):
+    def _execute_signal(self, composite: CompositeSignal) -> None:
         """Route composite signal to the broker layer for execution.
 
         The method attempts to obtain the *singleton* ``BrokerManager`` that is
@@ -417,7 +428,7 @@ class MasterControlCore:
         price: Decimal,
         bid: Decimal | None = None,
         ask: Decimal | None = None,
-    ):
+    ) -> None:
         """
         Call this from your existing price feed handler.
         MCC distributes to all strategies.
@@ -440,14 +451,14 @@ class MasterControlCore:
             except Exception as e:
                 logger.error("Error in strategy %s: %s", name, e)
 
-    def _detect_regime(self, symbol: str):
+    def _detect_regime(self, symbol: str) -> None:
         """Detect market regime from price history"""
         history = self.price_history[symbol]
         if len(history) < 50:
             return
 
         # Simple regime detection (enhance with your ML)
-        prices = [p for _, p in history[-50:]]
+        prices = [float(p) for _, p in history[-50:]]
         returns = [(prices[i] - prices[i - 1]) / prices[i - 1] for i in range(1, len(prices))]
 
         volatility = sum(r**2 for r in returns) / len(returns)
@@ -464,7 +475,7 @@ class MasterControlCore:
             self.current_regime = new_regime
             self._on_regime_change(new_regime)
 
-    def _on_regime_change(self, new_regime: str):
+    def _on_regime_change(self, new_regime: str) -> None:
         """Adjust strategies based on regime"""
         logger.info("Regime change: %s", new_regime)
 
@@ -491,7 +502,7 @@ class MasterControlCore:
         # Query from your database
         return Decimal(0)
 
-    def trigger_kill_switch(self, reason: str):
+    def trigger_kill_switch(self, reason: str) -> None:
         """Emergency stop all trading — deactivates all strategies and closes
         all open broker positions."""
         import asyncio
@@ -516,6 +527,7 @@ class MasterControlCore:
             # If the result is a coroutine (async broker), schedule it on the
             # running event loop; otherwise close positions synchronously.
             raw = broker_mgr.get_positions()
+            positions: Iterable[Any]
 
             if inspect.isawaitable(raw):
                 # Running inside an async context — schedule as a task so the
@@ -527,7 +539,7 @@ class MasterControlCore:
                     return
                 except RuntimeError:
                     # No running loop — resolve synchronously
-                    positions = asyncio.run(raw)
+                    positions = asyncio.run(_await_result(raw))
             else:
                 positions = raw
 
@@ -536,7 +548,11 @@ class MasterControlCore:
         except Exception as _ks_exc:  # pylint: disable=broad-exception-caught
             logger.error("Kill switch: could not close positions via broker: %s", _ks_exc)
 
-    async def _async_close_all_via_mgr(self, broker_mgr, positions_coro) -> None:
+    async def _async_close_all_via_mgr(
+        self,
+        broker_mgr: Any,
+        positions_coro: Awaitable[Iterable[Any]],
+    ) -> None:
         """Async helper: await positions coroutine then close each via broker_mgr."""
         import inspect
 
@@ -556,7 +572,7 @@ class MasterControlCore:
         except Exception as _exc:  # pylint: disable=broad-exception-caught
             logger.error("Kill switch: _async_close_all_via_mgr failed: %s", _exc)
 
-    def _sync_close_positions(self, broker_mgr, positions) -> None:
+    def _sync_close_positions(self, broker_mgr: Any, positions: Iterable[Any]) -> None:
         """Sync helper: close each position, resolving async broker calls safely."""
         import asyncio
         import inspect
@@ -571,7 +587,7 @@ class MasterControlCore:
                     try:
                         asyncio.get_running_loop()
                     except RuntimeError:
-                        asyncio.run(result)
+                        asyncio.run(_await_result(result))
                     else:
                         raise RuntimeError(
                             "async close_position cannot run from the active event loop; use the async kill-switch path"
@@ -584,7 +600,7 @@ class MasterControlCore:
                     _pos_exc,
                 )
 
-    def get_heatmap_data(self) -> dict:
+    def get_heatmap_data(self) -> dict[str, Any]:
         """
         Generate heatmap data for visualization.
         Shows strategy performance, correlations, risk.
@@ -598,7 +614,7 @@ class MasterControlCore:
             "prices": {sym: float(price) for sym, price in self.current_prices.items()},
         }
 
-    def get_status(self) -> dict:
+    def get_status(self) -> dict[str, Any]:
         """Full system status"""
         return {
             "running": self.is_running,
@@ -610,7 +626,7 @@ class MasterControlCore:
             "heatmap": self.get_heatmap_data(),
         }
 
-    def run(self):
+    def run(self) -> None:
         """Main loop - integrate with your existing main.py"""
         self.is_running = True
         logger.info("MCC running — coordinating all strategies")
@@ -618,7 +634,7 @@ class MasterControlCore:
         # Your existing main loop calls on_price_update()
         # This distributes to all strategies
 
-    def stop(self):
+    def stop(self) -> None:
         """Graceful shutdown"""
         logger.info("MCC stopping...")
         self.is_running = False

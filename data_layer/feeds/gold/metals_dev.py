@@ -41,7 +41,7 @@ class MetalsDevFeed(GoldFeedBase):
 
     def __init__(self) -> None:
         super().__init__()
-        self._ws_task: asyncio.Task | None = None
+        self._ws_task: asyncio.Task[None] | None = None
         self._latest_tick: GoldTick | None = None
         self._ws_enabled: bool = False  # set True for paid tier
 
@@ -86,7 +86,7 @@ class MetalsDevFeed(GoldFeedBase):
         during the connection window.
         """
         try:
-            import websockets  # pylint: disable=unused-import  # type: ignore[import]  # noqa: F401
+            import websockets  # pylint: disable=unused-import  # noqa: F401
         except ImportError:
             logger.debug("Metals.dev WebSocket: websockets package not installed")
             return
@@ -98,7 +98,7 @@ class MetalsDevFeed(GoldFeedBase):
         import json
         import random
 
-        import websockets  # type: ignore[import]
+        import websockets
 
         url = f"{_WS_URL}?api_key={self._api_key}"
         backoff = 1.0

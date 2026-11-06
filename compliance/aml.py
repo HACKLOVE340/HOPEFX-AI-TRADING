@@ -66,7 +66,7 @@ class AMLGate:
 
         Returns AMLDecision. Caller must check `.allowed` before proceeding.
         """
-        flags = []
+        flags: list[str] = []
         risk_score = 0.0
 
         # ── Rule 1: Single withdrawal cap ─────────────────────────────────────
@@ -94,9 +94,9 @@ class AMLGate:
         # ── DB-dependent rules ────────────────────────────────────────────────
         if self._sf:
             try:
-                decision = self._check_db_rules(user_id, amount, currency, flags, risk_score)
-                if decision:
-                    return decision
+                db_decision = self._check_db_rules(user_id, amount, currency, flags, risk_score)
+                if db_decision:
+                    return db_decision
             except Exception as exc:
                 # Fail CLOSED on DB outage — a regulatory violation is worse
                 # than a delayed withdrawal. The operator must restore DB

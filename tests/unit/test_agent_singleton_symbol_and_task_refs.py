@@ -145,7 +145,7 @@ def test_force_refresh_keeps_a_reference_to_its_task():
         calls.append(1)
         await asyncio.sleep(0)
 
-    bridge._load_fred_into_store = _fake_load  # type: ignore[method-assign]
+    bridge._load_fred_into_store = _fake_load
 
     async def _run():
         bridge.force_refresh()
@@ -167,7 +167,7 @@ def test_the_task_reference_is_released_when_it_finishes():
     async def _fake_load():
         await asyncio.sleep(0)
 
-    bridge._load_fred_into_store = _fake_load  # type: ignore[method-assign]
+    bridge._load_fred_into_store = _fake_load
 
     async def _run():
         bridge.force_refresh()

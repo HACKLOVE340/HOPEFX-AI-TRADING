@@ -33,6 +33,14 @@ logger = logging.getLogger(__name__)
 _registered_routes: set[tuple[str, str]] = set()
 
 
+def _scan_tick_rows(symbol: str, limit: int) -> list[dict[str, Any]]:
+    """Return tick-store rows as mappings for the read-only anomaly detector."""
+    from data_layer.tick_store import get_tick_store
+
+    records = get_tick_store().query(symbol, limit=limit).to_dict(orient="records")
+    return [{str(key): value for key, value in record.items()} for record in records]
+
+
 def iter_api_routes(routes: Iterable[Any], _prefix: str = "") -> Iterator[APIRoute]:
     """
     Recursively yield every APIRoute reachable from *routes*, with `.path`
@@ -212,12 +220,16 @@ def register_routers(
     from api.accounts import router as accounts_router
     from api.admin import router as admin_router
     from api.admin_jobs import router as admin_jobs_router
+    from api.admin_improve import router as admin_improve_router
     from api.analysis import router as analysis_router
     from api.backtesting import _compat_router as backtesting_compat_router
     from api.backtesting import router as backtesting_router
     from api.ai_core import router as ai_core_router
     from api.ai_core_actions import router as ai_core_actions_router
     from api.ai_core_jobs import router as ai_core_jobs_router
+    from api.telephony_webhook import router as telephony_webhook_router
+    from api.devices import router as devices_router
+    from api.geospatial import router as geospatial_router
     from api.ai_memory import router as ai_memory_router
     from api.ai_notifications import router as ai_notifications_router
     from api.brain import router as brain_router
@@ -320,6 +332,7 @@ def register_routers(
         trading_router,
         admin_router,
         admin_jobs_router,
+        admin_improve_router,
         analysis_router,
         monetization_router,
         backtesting_router,
@@ -344,6 +357,9 @@ def register_routers(
         ai_core_router,
         ai_core_actions_router,
         ai_core_jobs_router,
+        telephony_webhook_router,
+        devices_router,
+        geospatial_router,
         ai_notifications_router,
         ai_memory_router,
         support_router,
@@ -596,6 +612,15 @@ def register_routers(
     except Exception as _pnl_err:
         logger.warning("P&L dashboard router not registered: %s", _pnl_err)
 
+    # ── Saved views (/api/saved-views) ────────────────────────────────────────
+    try:
+        from api.saved_views import router as saved_views_router
+
+        _include_router_deduped(app, saved_views_router)
+        logger.info("Saved views router registered (/api/saved-views)")
+    except Exception as _sv_err:
+        logger.warning("Saved views router not registered: %s", _sv_err)
+
     # ── Risk Calculator (/api/risk/live-price, /api/risk/calculator) ──────────
     try:
         from api.risk_calculator import router as risk_calc_router
@@ -751,13 +776,10 @@ def register_routers(
     # production path (python app.py). Every route is behind require_superadmin_2fa.
     # Measured 2026-10-21: the production app had no /api/superadmin/scans routes.
     try:
-        from data_layer.tick_store import get_tick_store
         from security.authorized_scan import anomalies as _scan_anomalies
         from security.authorized_scan.api import router as authorized_scan_router
 
-        _scan_anomalies.set_default_tick_provider(
-            lambda symbol, limit: list(get_tick_store().query(symbol, limit=limit))
-        )
+        _scan_anomalies.set_default_tick_provider(_scan_tick_rows)
         _include_router_deduped(app, authorized_scan_router, prefix="/api/superadmin")
         logger.info("Authorised scan runner registered (/api/superadmin/scans)")
     except Exception as _scan_err:
@@ -892,6 +914,17 @@ def register_routers(
             # Sub-app mount — required for WebSocket routes (/mobile/api/v2/ws/*)
             # which cannot be expressed as APIRoute objects on an APIRouter.
             # Mounted at /mobile so paths like /mobile/api/v2/ws/quotes work.
+            # The page moved to /mobile-app (F198). A bare /mobile GET used to be
+            # a JSON 404 because the mount claims that prefix; this exact-path
+            # redirect is registered before the mount so old links still land on
+            # the page. The mount itself, and every /mobile/api/v2 client path,
+            # is unchanged.
+            from fastapi.responses import RedirectResponse as _MobileRedirect
+
+            @app.get("/mobile", include_in_schema=False)
+            async def _mobile_page_moved() -> _MobileRedirect:
+                return _MobileRedirect(url="/mobile-app", status_code=308)
+
             app.mount("/mobile", mobile_v2_app)
 
             logger.info("Mobile API v2 registered: REST routes via include_router + WebSocket via mount(/mobile)")
@@ -1004,6 +1037,32 @@ def register_routers(
         logger.info("No-Code Builder router registered (/api/nocode)")
     except Exception as _nocode_err:
         logger.warning("No-Code Builder router not registered: %s", _nocode_err)
+
+    # ── Panel Evidence Router (/api/evidence) ────────────────────────────────────
+    # Where a panel's numbers come from, so a surface can account for itself
+    # instead of presenting a figure with no provenance. The registry it serves
+    # is generated from audit-2026-10/spec/DISPLAY-PLAN.md by
+    # scripts/build_panel_registry.py.
+    #
+    # Registered HERE, with the other routers and above the /api/v1/* alias
+    # loop, for two reasons that were both measured rather than assumed:
+    #
+    #   1. Something included after `register_page_routes(app)` is unreachable.
+    #      That call ends by adding the SPA catch-all `/{full_path:path}` and a
+    #      StaticFiles mount at "/"; Starlette matches in registration order, so
+    #      the catch-all matched first and answered its own
+    #      `{"detail": "No route for GET /api/evidence/panels"}` — while
+    #      `iter_api_routes(app.routes)` listed the route as present. Resolving
+    #      is not the same as being reachable.
+    #   2. The alias loop below walks the route table once, at this point. A
+    #      router added afterwards silently gets no /api/v1/ alias.
+    try:
+        from api.evidence import router as evidence_router
+
+        _include_router_deduped(app, evidence_router)
+        logger.info("Panel evidence router registered (/api/evidence)")
+    except Exception as _evidence_err:
+        logger.warning("Panel evidence router not registered: %s", _evidence_err)
 
     # ── API v1 versioned prefix ��───────────────────────────────────────────────
     # Mount a thin /api/v1/* prefix that re-exports the existing /api/* routes.

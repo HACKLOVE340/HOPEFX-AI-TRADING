@@ -39,6 +39,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -324,7 +325,13 @@ class TestFIXRouterPaperMode:
             symbol="XAU/USD",
             direction="BUY",
             units=1000.0,
-            order_request={"mid": 3300.0},
+            order_request={
+                "mid": 3300.0,
+                "bid": 3299.9,
+                "ask": 3300.1,
+                "price_timestamp": time.time(),
+                "price_source": "oanda_rest_poll",
+            },
         )
 
         assert fill["type"] == "fill_confirmation"
@@ -370,6 +377,10 @@ class TestFIXRouterPaperMode:
                     "direction": "BUY",
                     "units": 1000.0,
                     "mid": 3300.0,
+                    "bid": 3299.9,
+                    "ask": 3300.1,
+                    "price_timestamp": time.time(),
+                    "price_source": "oanda_rest_poll",
                 }
             )
             # Give the local bus a tick to deliver
@@ -411,8 +422,8 @@ class TestPaperRunnerHelpers:
         # Should not raise
         PaperRunner._enforce_paper_mode()
 
-    def test_offline_tick_returns_price_from_broker_table(self):
-        """_offline_tick() returns a tick dict from the paper broker's price table."""
+    def test_offline_tick_refuses_broker_reference_price_table(self):
+        """A seeded reference price is not a fresh market observation."""
         os.environ["PAPER_TRADING"] = "true"
         import importlib
 
@@ -427,10 +438,7 @@ class TestPaperRunnerHelpers:
         runner._router._paper_broker.market_prices["XAUUSD"] = 3350.0
 
         tick = runner._offline_tick()
-        assert tick is not None
-        assert tick["mid"] == 3350.0
-        assert tick["bid"] == 3350.0
-        assert tick["ask"] == 3350.0
+        assert tick is None
 
     def test_ensure_clock_started_stamps_when_missing(self, tmp_path):
         """_ensure_clock_started() writes a stamp file when none exists."""

@@ -31,8 +31,8 @@ export function useFlashHighlight(value: number | undefined | null): FlashColor 
     if (value === prev) return;
 
     const flash = value > prev
-      ? 'rgba(0, 230, 118, 0.18)'   // green
-      : 'rgba(255, 23,  68, 0.18)'; // red
+      ? 'rgb(var(--bull-rgb) / 0.18)'   // green
+      : 'rgb(var(--bear-rgb) / 0.18)'; // red
 
     setColor(flash);
 
@@ -69,8 +69,8 @@ export function useFlashMap(
       if (value === prev) continue;
 
       updates[id] = value > prev
-        ? 'rgba(0, 230, 118, 0.18)'
-        : 'rgba(255, 23,  68, 0.18)';
+        ? 'rgb(var(--bull-rgb) / 0.18)'
+        : 'rgb(var(--bear-rgb) / 0.18)';
       hasUpdate = true;
 
       if (timersRef.current[id]) clearTimeout(timersRef.current[id]);

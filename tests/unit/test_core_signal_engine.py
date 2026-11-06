@@ -568,3 +568,30 @@ def test_compute_atr_basic():
 def test_compute_atr_insufficient_data():
     result = se._compute_atr([1930.0], [1890.0], [1910.0], 1910.0)
     assert isinstance(result, float)
+
+
+def test_push_mtf_bar_passes_timestamped_series_to_store():
+    """MTFFusionStore.push_bar consumes one timestamped Series, not a DataFrame."""
+    import pandas as pd
+
+    store = MagicMock()
+    store.is_ready = True
+    app_state = MagicMock()
+    app_state.mtf_store = store
+    data = {
+        "open": 1.0,
+        "high": 2.0,
+        "low": 0.5,
+        "close": 1.5,
+        "volume": 10.0,
+        "interval": "H4",
+    }
+
+    se._push_mtf_bar(data, "XAUUSD", app_state)
+
+    store.push_bar.assert_called_once()
+    bar = store.push_bar.call_args.args[0]
+    assert isinstance(bar, pd.Series)
+    assert bar.to_dict() == {key: data[key] for key in ("open", "high", "low", "close", "volume")}
+    assert pd.Timestamp(bar.name).tz is not None
+    assert store.push_bar.call_args.kwargs["timeframe"] == "H4"

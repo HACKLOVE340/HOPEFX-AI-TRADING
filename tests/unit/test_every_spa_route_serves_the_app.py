@@ -50,14 +50,6 @@ APP_TSX = ROOT / "frontend" / "src" / "App.tsx"
 #: will eventually hit.
 _NOT_DIRECTLY_REACHABLE: frozenset[str] = frozenset(
     {
-        # A genuine collision, not an oversight, and it needs an owner decision.
-        # `App.tsx` declares a `/mobile` page AND `core/router_registry.py`
-        # mounts the mobile API sub-application at `/mobile` — measured: one
-        # exact route, one Mount. Unlike `/kyc`, which nothing claimed, this
-        # path really is a server-side handler, so serving the SPA there would
-        # shadow a live API. Resolving it means renaming the page or moving the
-        # mount to `/api/mobile`; both are product choices. Tracked as F198.
-        "/mobile",
     }
 )
 
@@ -166,16 +158,17 @@ def test_the_api_is_not_shadowed_by_the_spa_catchall(client: TestClient):
     assert "text/html" not in r.headers.get("content-type", ""), "an /api/ path was answered with the SPA shell"
 
 
-def test_the_mobile_collision_is_still_a_collision(client: TestClient):
-    """Pin the exemption above so it cannot quietly become permanent.
+def test_the_mobile_page_moved_and_bare_mobile_redirects(client: TestClient):
+    """F198: the page lives at `/mobile-app`; `/mobile` redirects there.
 
-    If `/mobile` starts serving the SPA — because the mount moved, or the page
-    was renamed — this fails and says to delete the exemption. An exclusion list
-    nobody revisits is how a known defect becomes invisible.
+    The `/mobile` mount serves the mobile API sub-application and must keep its
+    prefix (shipped clients call `/mobile/api/v2/...`). The page path is the one
+    that moved, so the collision is resolved by construction, and this pins that:
+    a bare `/mobile` GET must redirect to the SPA page, not return a JSON 404.
     """
-    r = client.get("/mobile")
+    r = client.get("/mobile", follow_redirects=False)
 
-    assert "text/html" not in r.headers.get("content-type", ""), (
-        "/mobile now serves the SPA — the collision is resolved, so remove it from "
-        "_NOT_DIRECTLY_REACHABLE and close that half of F198"
-    )
+    assert r.status_code == 308, f"/mobile should redirect to /mobile-app, got {r.status_code}"
+    assert r.headers.get("location") == "/mobile-app"
+    spa = client.get("/mobile-app")
+    assert "text/html" in spa.headers.get("content-type", ""), "/mobile-app must serve the SPA shell"

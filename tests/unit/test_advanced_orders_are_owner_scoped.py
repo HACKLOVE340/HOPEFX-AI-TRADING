@@ -47,16 +47,28 @@ import ast
 from pathlib import Path
 
 import pytest
+import pytest_asyncio
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _API = _REPO_ROOT / "api" / "advanced_orders.py"
 
 
-@pytest.fixture
-def manager():
+@pytest_asyncio.fixture
+async def manager():
+    """A manager that can hold orders: started, monitoring, and stopped after.
+
+    F-93 refuses a submission into a manager nothing monitors, because such an
+    order is a phantom protection. These tests are about scoping, so they start
+    the manager the way the application's own factory does.
+    """
     from execution.advanced_orders import AdvancedOrderManager
 
-    return AdvancedOrderManager()
+    started = AdvancedOrderManager()
+    await started.start(broker=None)
+    try:
+        yield started
+    finally:
+        await started.stop()
 
 
 async def _alice_oco(manager) -> str:

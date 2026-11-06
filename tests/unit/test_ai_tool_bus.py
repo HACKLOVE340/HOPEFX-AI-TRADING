@@ -144,6 +144,44 @@ def test_every_invocation_is_audited_including_refusals() -> None:
     assert kinds == [True, False], "a refusal left no trace"
 
 
+def test_refusal_remains_visible_when_low_impact_audit_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ai.gateway import audit
+
+    bus = _bus()
+
+    def unavailable(**_: object) -> None:
+        raise audit.AuditPersistenceUnavailable("sink unavailable")
+
+    monkeypatch.setattr(audit, "record_low_impact_call", unavailable)
+
+    bus._record("read_positions", "op-1", False, ("permission_denied",))
+
+    entry = bus.audit()[-1]
+    assert entry["allowed"] is False
+    assert entry["dispatch"] == "durable_audit_unavailable"
+
+
+def test_low_impact_audit_failure_does_not_block_the_permitted_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ai.gateway import audit
+
+    bus = _bus()
+
+    def unavailable(**_: object) -> None:
+        raise audit.AuditPersistenceUnavailable("sink unavailable")
+
+    monkeypatch.setattr(audit, "record_low_impact_call", unavailable)
+
+    bus._record("read_positions", "op-1", True, ("permission_granted",))
+
+    entry = bus.audit()[-1]
+    assert entry["allowed"] is True
+    assert entry["dispatch"] == "durable_audit_unavailable"
+
+
 def test_the_audit_records_which_gate_refused() -> None:
     bus = _bus()
     with pytest.raises(ToolDenied):

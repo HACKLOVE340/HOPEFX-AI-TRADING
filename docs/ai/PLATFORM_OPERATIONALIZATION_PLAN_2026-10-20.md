@@ -26,7 +26,7 @@
 
 ### 1.2 Verified in this pass
 
-- `frontend/src/test/ai_hub_scene_interactions.test.tsx`: **8/8 pass** on `dd8c5e2` after `npm ci`.
+- ai_hub_scene_interactions.test.tsx (removed 2026-10-23): **8/8 pass** on `dd8c5e2` after `npm ci`.
 - Policy consistency: `/ai` is `superAdminOnly` in `frontend/src/App.tsx:586`. The server guard `_hub_operator` in `api/ai_core.py:67–78` requires exact role `superadmin`. `GET /api/ai-core/capabilities/app` (line 510) and `GET /api/ai-core/telemetry` (line 584) use `_hub_operator` with **no TOTP dependency**. This matches D5 and D6. No conflict found.
 
 ### 1.3 Reported but not verified
@@ -93,7 +93,7 @@ The full per-page disposition table (about 96 routes) is the first deliverable o
 
 **Real and verified:**
 - Route guard: `superAdminOnly` on `/ai` (`App.tsx:586`). Server guard exact-role (`api/ai_core.py:67–78`).
-- Five portals and seven landmarks are **accessible DOM controls** (`frontend/src/pages/AIHubScene.tsx`, `PORTALS` line 59, `LANDMARKS` line 87). The canvas is `aria-hidden`.
+- Five portals and seven landmarks are **accessible DOM controls** (AIHubScene.tsx (removed 2026-10-23, see `docs/ai/OWNER_DIRECTIVES.md`), `PORTALS` line 59, `LANDMARKS` line 87). The canvas is `aria-hidden`.
 - Interaction tests: 8/8 pass.
 
 **Gaps against the product requirement:**

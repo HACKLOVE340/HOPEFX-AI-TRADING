@@ -54,7 +54,6 @@ HEAL_INTERVAL: int = int(os.getenv("BRAIN_HEAL_INTERVAL", "1800"))  # 30 min
 FLASHPOINT_API: str = os.getenv("FLASHPOINT_API_URL", "https://api.flashpoint.io/v1/iocs")
 FLASHPOINT_KEY: str = os.getenv("FLASHPOINT_API_KEY", "")
 ARGOCD_WEBHOOK: str = os.getenv("ARGOCD_ROLLBACK_WEBHOOK", "")
-REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 # RL action constants (must match train_rl_nuclear.py action space)
 ACTION_MONITOR = 0
@@ -104,7 +103,15 @@ async def _get_redis() -> Any:
                     try:
                         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
-                        _redis_client = aioredis.from_url(REDIS_URL, decode_responses=True)
+                        from cache.redis_client import redis_url_for_clients
+
+                        # F-33: one source for the URL. The primary path above already
+                        # resolves canonically; this fallback used to reach for a
+                        # module constant with a loopback default.
+                        _fallback_url = redis_url_for_clients()
+                        if not _fallback_url:
+                            raise RuntimeError("REDIS_URL is not configured")
+                        _redis_client = aioredis.from_url(_fallback_url, decode_responses=True)
                     except Exception as exc:
                         logger.warning("Redis unavailable for HOPEFXBrain: %s", exc)
     return _redis_client

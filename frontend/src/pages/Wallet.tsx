@@ -261,15 +261,18 @@ const Wallet: React.FC = () => {
    * otherwise, so say what is actually true.
    */
   const handleWithdraw = useCallback(async (amount: string) => {
-    const r = await api.post<{ reference?: string; estimated_arrival?: string }>(
+    const r = await api.post<{ reference?: string; balance_deducted?: boolean }>(
       '/payments/withdraw', { amount: parseFloat(amount) },
     );
     const ref = r.data?.reference ?? '—';
+    // The server says whether the wallet was debited at request time. No payout is
+    // sent yet, so no arrival time is given.
+    const outcome = r.data?.balance_deducted
+      ? 'The amount has been deducted from your wallet balance and is awaiting processing.'
+      : 'No funds have been deducted from your wallet; the request is awaiting processing.';
     setActionMsg(
-      `Withdrawal request received — reference ${ref}` +
-      `${r.data?.estimated_arrival ? ` (estimated ${r.data.estimated_arrival})` : ''}. ` +
-      'Your available balance is unchanged until the payout is processed; ' +
-      'quote this reference if you contact support about it.',
+      `Withdrawal request received — reference ${ref}. ${outcome} ` +
+      'Quote this reference if you contact support about it.',
     );
     setActionMode(null);
   }, []);

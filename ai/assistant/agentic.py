@@ -335,10 +335,11 @@ async def converse_with_tools(
         if call is None:
             turn.final = text
             return Plan(action=None, rationale="answered")
+        tool_call_match = _TOOL_CALL.search(text)
         turn.scratch.append(
             {
                 "role": "assistant",
-                "content": _TOOL_CALL.search(text).group(0) if _TOOL_CALL.search(text) else text,
+                "content": tool_call_match.group(0) if tool_call_match is not None else text,
             }
         )
         tool = resolve(call["tool"])

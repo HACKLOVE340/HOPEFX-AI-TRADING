@@ -31,10 +31,12 @@ Exit codes
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 import sys
 from pathlib import Path
 import logging
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +204,7 @@ logger.info("\n=== 7. Yahoo Finance macro feed ===")
 
 async def check_yahoo() -> None:
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         loop = asyncio.get_running_loop()
         import functools
@@ -255,9 +257,9 @@ logger.info("\n=== 9. Redis ===")
 
 def check_redis() -> None:
     try:
-        import redis
+        from redis.client import Redis
 
-        r = redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+        r = Redis.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
         r.ping()
         record(OK, "Redis", f"Connected — {os.getenv('REDIS_URL', 'redis://localhost:6379/0')}")
     except ImportError:

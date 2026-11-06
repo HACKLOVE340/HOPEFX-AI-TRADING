@@ -2,7 +2,7 @@
  * A 403 from an admin-only endpoint is an answer, not an outage.
  *
  * `PresenceAnywhereMount` is mounted for EVERY authenticated user —
- * `{isAuth && <PresenceAnywhereMount />}` in App.tsx — and on mount it fetches
+ * `{isAuth && <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>   <PresenceAnywhereMount /> </QueryClientProvider>}` in App.tsx — and on mount it fetches
  * `/api/ai-core/capabilities/app`. That endpoint is `Depends(_viewer)`, and
  * `_VIEWER_ROLE = "admin"` (api/ai_core.py:51). So for every non-admin user, on
  * every page, the request is refused by design.
@@ -33,6 +33,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
@@ -58,7 +59,9 @@ const mountWith = async (init: { ok: boolean; status: number }) => {
   await act(async () => {
     render(
       <MemoryRouter>
-        <PresenceAnywhereMount />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
   });

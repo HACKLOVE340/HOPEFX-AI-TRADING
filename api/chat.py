@@ -63,6 +63,7 @@ class ChatRequest(BaseModel):
     generation_id: str | None = Field(None, min_length=1, max_length=128, description="Owned Workbench job to discuss")
     session_id: str | None = Field(
         None,
+        max_length=128,
         description="Optional session ID for history isolation",
     )
     images: list[ChatImage] = Field(

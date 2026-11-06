@@ -67,7 +67,14 @@ class ConfigStore:
         try:
             import redis as _redis
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. With none configured there is no cache to
+            # build, and this store is explicitly allowed to fall back to the DB.
+            url = redis_url_for_clients()
+            if not url:
+                logger.debug("ConfigStore: REDIS_URL is not configured — using the DB path")
+                return None
             password = os.getenv("REDIS_PASSWORD", "") or None
 
             # Inject password into URL when not already embedded.

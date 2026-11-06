@@ -14,6 +14,7 @@ should be able to tell which.
 from __future__ import annotations
 
 import pytest
+from types import SimpleNamespace
 
 pytestmark = pytest.mark.unit
 
@@ -57,6 +58,27 @@ async def test_the_wired_gate_refuses_an_unsized_signal():
     # place — that is the unsized order.
     if decision.allowed:
         assert decision.quantity is not None and decision.quantity > 0
-        assert decision.quantity != 1000.0 or True  # a real size may coincide; the point is it was set
+        assert isinstance(decision.quantity, (int, float))
     else:
         assert decision.reason
+
+
+@pytest.mark.parametrize("quantity", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.asyncio
+async def test_gate_refuses_non_finite_risk_sizes(quantity):
+    from execution.order_gate import RiskManagerGate
+
+    class RiskManagerWithNonFiniteSize:
+        def assess(self, _request):
+            return SimpleNamespace(
+                approved=True,
+                reason="ok",
+                sizing=SimpleNamespace(quantity=quantity),
+            )
+
+    decision = await RiskManagerGate(RiskManagerWithNonFiniteSize()).check(
+        {"symbol": "XAUUSD", "direction": "BUY"}
+    )
+
+    assert decision.allowed is False
+    assert decision.reason == "non_finite_size"

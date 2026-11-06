@@ -42,7 +42,8 @@ import { readLanes, subscribeLanes } from './floatingLanes';
 import type { Rect } from './spatial';
 import { useStore } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
-import { loadPresenceSources, type PresenceSourceData } from './presenceSources';
+import { loadAiCorePresenceEvidence, loadPresenceSources, type PresenceSourceData } from './presenceSources';
+import { usePresenceRiskHeadroom } from './usePresenceRisk';
 
 const SURFACE_URL = '/api/ai-core/capabilities/app';
 
@@ -99,7 +100,12 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   const [sources, setSources] = useState<PresenceSourceData>({
     feedStale: true, providersReachable: null, feedReason: 'Feed status has not been measured.',
     riskHeadroom: null, riskReason: 'Risk headroom has not been measured.',
+    feedHttpStatus: null, riskHttpStatus: null,
   });
+
+  // The status snapshot does not publish headroom, so the measured prop-firm
+  // constraints are the source here, the same one the AI Core presence reads.
+  const measuredHeadroom = usePresenceRiskHeadroom();
 
   const [surface, setSurface] = useState<SurfaceEntry[]>([]);
   const [surfaceState, setSurfaceState] = useState<SurfaceState>('unloaded');
@@ -108,7 +114,11 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
   useEffect(() => {
     if (!hubOpen) return;
     let live = true;
-    void loadPresenceSources().then((value) => { if (live) setSources(value); });
+    void Promise.all([loadPresenceSources(), loadAiCorePresenceEvidence()]).then(([fallback, serverEvidence]) => {
+      // Prefer the joined server snapshot when valid; retain compatibility with
+      // older deployments or a temporarily unavailable snapshot.
+      if (live) setSources(serverEvidence ?? fallback);
+    });
     return () => { live = false; };
   }, [hubOpen]);
 
@@ -165,11 +175,11 @@ export function PresenceAnywhereMount(): React.ReactElement | null {
         speaking: speech.speaking,
         jobsRunning: jobCounts.running,
         jobsQueued: jobCounts.queued,
-        riskHeadroom: sources.riskHeadroom,
+        riskHeadroom: sources.riskHeadroom ?? measuredHeadroom,
         alert: systemAlert ? { severity: 'important', text: systemAlert.reason } : null,
         providersReachable: sources.providersReachable,
       }),
-    [speech.speaking, wsStatus, storeFeedStale, sources, jobCounts, systemAlert],
+    [speech.speaking, wsStatus, storeFeedStale, sources, jobCounts, systemAlert, measuredHeadroom],
   );
 
   // Down unless called, talking, listening, or carrying something urgent.

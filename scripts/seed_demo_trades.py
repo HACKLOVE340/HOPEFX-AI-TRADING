@@ -25,6 +25,7 @@ import random
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import cast
 
 # ── Bootstrap path and env ────────────────────────────────────────────────────
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -194,7 +195,11 @@ def main() -> None:
             print(f"Cleared {deleted} existing demo trades.")
 
         # Check for existing seeds to avoid duplicates
-        existing_coids = {row[0] for row in db.query(Trade.client_order_id).filter(Trade.user_id == DEMO_USER_ID).all()}
+        existing_rows = cast(
+            list[tuple[str | None]],
+            db.query(Trade.client_order_id).filter(Trade.user_id == DEMO_USER_ID).all(),
+        )
+        existing_coids: set[str | None] = {row[0] for row in existing_rows}
 
         base_time = datetime.now(UTC).replace(tzinfo=None)
         trades = generate_trades(args.trades, base_time)

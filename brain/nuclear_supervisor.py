@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 import json
 import logging
 import time
@@ -90,11 +91,11 @@ except ImportError:
 
 # ── Optional RL imports ───────────────────────────────────────────────────────
 try:
-    from stable_baselines3 import PPO
+    PPO = importlib.import_module("stable_baselines3").PPO
 
     _SB3_AVAILABLE = True
 except ImportError:
-    PPO = None  # type: ignore
+    PPO = None
     _SB3_AVAILABLE = False
     logger.warning("stable-baselines3 not installed — RL agent disabled, using rule-based fallback")
 
@@ -290,15 +291,18 @@ class NuclearHopeFXSupervisor:
             )
             return None
         try:
-            import gymnasium as gym
-            from gymnasium import spaces
-            from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+            gym = importlib.import_module("gymnasium")
+            spaces = importlib.import_module("gymnasium.spaces")
+            vec_env = importlib.import_module("stable_baselines3.common.vec_env")
+            DummyVecEnv, VecNormalize = vec_env.DummyVecEnv, vec_env.VecNormalize
 
             # Build a minimal env whose observation space exactly matches the
             # 7-dim Box used during PPO training (see module docstring for the
             # observation vector layout).  CartPole has a 4-dim space and would
             # cause a shape mismatch that silently corrupts normalisation.
-            class _HopeFXDummyEnv(gym.Env):
+            gym_env_base: Any = gym.Env
+
+            class _HopeFXDummyEnv(gym_env_base):
                 """Minimal env matching the 7-dim observation space of the RL agent."""
 
                 observation_space = spaces.Box(

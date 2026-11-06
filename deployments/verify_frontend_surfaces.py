@@ -14,18 +14,29 @@ import sys
 from pathlib import Path
 from typing import Any
 
+if str(Path(__file__).resolve().parents[1]) not in sys.path:  # pragma: no cover — import bootstrap
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-REQUIRED_CANONICAL = {
+from scripts.frontend_artifact import check as check_frontend_artifact  # noqa: E402
+
+
+# The paths are NOT restated here. This dict used to carry
+# `"build_output": "frontend/dist/"` and the check below compared the manifest
+# against it, which made the guard require the defect it existed to catch (F-32):
+# `frontend/dist` is a directory no build creates. Anything about *where the
+# artifact goes* is now derived from vite.config.ts and core/page_routes.py in
+# `scripts/frontend_artifact.py` and checked there; what remains here is the
+# policy this module owns — the canonical mount, the adapters, and the routes.
+REQUIRED_CANONICAL_POLICY = {
     "source": "frontend/",
     "build_command": "npm run build",
-    "build_output": "frontend/dist/",
-    "runtime_artifact": "static/",
+    "runtime_artifact": None,  # derived: whichever directory the server mounts
     "mount": "/",
     "route_source": "frontend/src/App.tsx",
     "api_boundary": "/api/",
 }
 REQUIRED_FLOWS = ("dashboard", "ai-hub", "voice", "visual", "trading")
-REQUIRED_ROUTES = ("/dashboard", "/ai-assistant", "/ai-core", "/trading", "/terminal")
+REQUIRED_ROUTES = ("/dashboard", "/ai-workspace", "/ai-core", "/trading", "/terminal")
 
 
 def _read(root: Path, relative: str) -> str:
@@ -51,12 +62,19 @@ def check_repository(root: Path) -> list[str]:
 
     if contract.get("schema_version") != 1:
         _error(errors, "canonical artifact contract schema_version must be 1")
-    if contract.get("canonical") != REQUIRED_CANONICAL:
-        actual = contract.get("canonical")
-        if isinstance(actual, dict) and actual.get("mount") != REQUIRED_CANONICAL["mount"]:
-            _error(errors, "canonical mount must be / and may not be the legacy dashboard mount")
-        else:
-            _error(errors, "canonical artifact contract has an unexpected canonical source/output/mount")
+    canonical = contract.get("canonical")
+    if not isinstance(canonical, dict):
+        _error(errors, "canonical artifact contract has no canonical section")
+        canonical = {}
+    if canonical.get("mount") != REQUIRED_CANONICAL_POLICY["mount"]:
+        _error(errors, "canonical mount must be / and may not be the legacy dashboard mount")
+    for key in ("source", "build_command", "route_source", "api_boundary"):
+        if canonical.get(key) != REQUIRED_CANONICAL_POLICY[key]:
+            _error(
+                errors,
+                f"canonical artifact contract has an unexpected {key}: "
+                f"{canonical.get(key)!r} (expected {REQUIRED_CANONICAL_POLICY[key]!r})",
+            )
 
     adapters = contract.get("compatibility_adapters")
     if not isinstance(adapters, dict):
@@ -98,17 +116,18 @@ def check_repository(root: Path) -> list[str]:
         for fragment in required_fragments:
             if fragment not in dockerfile:
                 _error(errors, f"deployment Dockerfile does not build/copy canonical frontend: {fragment}")
-        if not re.search(
-            r"COPY --from=frontend-builder(?:\s+--chown=[^\s]+)?\s+/frontend/dist\s+/app/static", dockerfile
-        ):
-            _error(errors, "deployment Dockerfile does not copy frontend/dist to canonical /app/static")
+        # The COPY source and destination are checked by the derived resolver
+        # below, against the directory the build actually writes. The literals
+        # that used to live here required `/frontend/dist`, a path no build
+        # creates, so this guard could not fail (F-32).
     except FileNotFoundError as exc:
         _error(errors, f"canonical deployment Dockerfile is missing: {exc.args[0]}")
 
     try:
         app_py = _read(root, "app.py")
         for fragment in (
-            'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"',
+            # CANONICAL_FRONTEND_ARTIFACT's *value* is derived and checked below;
+            # asserting the literal here is what let the wrong path ship (F-32).
             'CANONICAL_FRONTEND_MOUNT = "/"',
             '"dashboard": "/godmode/"',
             '"mobile-app": "/api/"',
@@ -134,6 +153,12 @@ def check_repository(root: Path) -> list[str]:
             _error(errors, "mobile-app adapter does not expose its API client boundary")
     except FileNotFoundError as exc:
         _error(errors, f"mobile-app compatibility source is missing: {exc.args[0]}")
+
+    # Where the artifact goes: derived from vite.config.ts + core/page_routes.py
+    # and compared against every declaration (the manifest, app.py, both
+    # Dockerfiles). Delegated so there is one implementation, not a second copy of
+    # the same reasoning that can drift from the first.
+    errors.extend(check_frontend_artifact(root))
 
     return errors
 

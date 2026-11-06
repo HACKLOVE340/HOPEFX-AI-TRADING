@@ -1,0 +1,60 @@
+{
+  "harness": "audit-2026-10/inject_rate_limit_defects.py",
+  "suite": "tests/unit/test_the_rate_limit_meters_work_not_bytes.py",
+  "at": "2026-10-13T17:16:07.941331+00:00",
+  "worktree": "/tmp/rate-limit-injection-worktree",
+  "injected": 4,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the exemption is removed entirely",
+      "expected": [
+        "test_a_static_asset_is_not_metered",
+        "test_an_asset_shaped_path_inside_the_api_stays_metered"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_static_asset_is_not_metered"
+      ]
+    },
+    {
+      "label": "the exemption swallows every path",
+      "expected": [
+        "test_an_asset_shaped_path_inside_the_api_stays_metered",
+        "test_a_document_route_is_still_metered",
+        "test_the_rule_is_conservative_about_unknown_suffixes"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_asset_shaped_path_inside_the_api_stays_metered"
+      ]
+    },
+    {
+      "label": "the limiter stops refusing, so nothing is ever metered",
+      "expected": [
+        "test_the_allowance_is_actually_spent",
+        "test_an_asset_shaped_path_inside_the_api_stays_metered",
+        "test_a_document_route_is_still_metered"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_allowance_is_actually_spent",
+        "test_a_static_asset_is_not_metered",
+        "test_an_asset_shaped_path_inside_the_api_stays_metered",
+        "test_a_document_route_is_still_metered"
+      ]
+    },
+    {
+      "label": "the static rule becomes case-sensitive and misses real builds",
+      "expected": [
+        "test_the_rule_is_conservative_about_unknown_suffixes"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_rule_is_conservative_about_unknown_suffixes"
+      ]
+    }
+  ]
+}

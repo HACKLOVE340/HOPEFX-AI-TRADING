@@ -46,21 +46,29 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+torch: Any
+nn: Any
+optim: Any
 try:
-    import torch
-    from torch import nn, optim
-
+    torch = importlib.import_module("torch")
+    nn = torch.nn
+    optim = torch.optim
     TORCH_AVAILABLE = True
 except ImportError:
     TORCH_AVAILABLE = False
+    torch = None
+    nn = None
+    optim = None
     logger.warning("PyTorch unavailable — RegimeSynthesizer disabled")
 
 
@@ -194,9 +202,7 @@ def _gradient_penalty(D, real_h, fake_h, c, device, lam=10.0):
         create_graph=True,
         retain_graph=True,
     )[0]
-    import torch as _torch_syn
-
-    gp = _torch_syn.nan_to_num(((grads.norm(2, dim=(1, 2)) - 1) ** 2).mean(), nan=0.0)  # healer: ignore
+    gp = torch.nan_to_num(((grads.norm(2, dim=(1, 2)) - 1) ** 2).mean(), nan=0.0)
     return lam * gp
 
 
@@ -255,10 +261,18 @@ class RegimeSynthesizer:
     # ── Normalisation (min-max to [-1, 1] for GAN stability) ─────────────────
 
     def _normalise(self, X: np.ndarray) -> np.ndarray:
-        return 2.0 * (X - self._feature_mean) / (self._feature_std + 1e-8) - 1.0
+        mean = self._feature_mean
+        std = self._feature_std
+        if mean is None or std is None:
+            raise RuntimeError("RegimeSynthesizer must be fitted before normalising data")
+        return 2.0 * (X - mean) / (std + 1e-8) - 1.0
 
     def _denormalise(self, X: np.ndarray) -> np.ndarray:
-        return (np.clip(X, -1.0, 1.0) + 1.0) / 2.0 * (self._feature_std + 1e-8) + self._feature_mean
+        mean = self._feature_mean
+        std = self._feature_std
+        if mean is None or std is None:
+            raise RuntimeError("RegimeSynthesizer must be fitted before denormalising data")
+        return (np.clip(X, -1.0, 1.0) + 1.0) / 2.0 * (std + 1e-8) + mean
 
     # ── Sequence builder ──────────────────────────────────────────────────────
 
@@ -351,9 +365,7 @@ class RegimeSynthesizer:
             # ── Generator step ────────────────────────────────────────────────
             z = torch.randn(len(idx), self.seq_len, self.noise_dim, device=self.device)
             h_fake = self.G(z, c_b)
-            import torch as _torch_syn2
-
-            g_loss = -_torch_syn2.nan_to_num(self.D(h_fake, c_b).mean(), nan=0.0)  # healer: ignore
+            g_loss = -torch.nan_to_num(self.D(h_fake, c_b).mean(), nan=0.0)
             opt_g.zero_grad()
             g_loss.backward()
             opt_g.step()

@@ -134,3 +134,34 @@ async def test_execution_failure_is_not_certifiable(monkeypatch):
 def test_invalid_run_spec_is_rejected(kwargs):
     with pytest.raises(ValueError):
         NetEdgeRunSpec(**kwargs)
+
+
+@pytest.mark.asyncio
+async def test_runner_keeps_strategy_error_examples_out_of_numeric_metrics(monkeypatch):
+    from backtesting import net_edge_runner as module
+
+    class _Engine:
+        strategy_errors = ["engine error"]
+
+        def __init__(self, _config):
+            pass
+
+        def add_strategy(self, _strategy):
+            pass
+
+        async def run(self):
+            return SimpleNamespace(metrics={}, strategy_error_examples=[])
+
+    monkeypatch.setattr(module, "build", lambda *_args: object())
+    monkeypatch.setattr(module, "BacktestStrategyAdapter", lambda *_args: SimpleNamespace(errors=["adapter error"]))
+    monkeypatch.setattr(module, "BacktestEngine", _Engine)
+
+    result = await NetEdgeRunner()._run_once(
+        "test_strategy",
+        datetime(2020, 1, 1, tzinfo=UTC),
+        datetime(2021, 1, 1, tzinfo=UTC),
+        cost_multiplier=1.0,
+    )
+
+    assert result.metrics["strategy_error_count"] == 2
+    assert result.strategy_error_examples == ["engine error", "adapter error"]

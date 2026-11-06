@@ -56,13 +56,13 @@ ALLOWLIST_PRAGMA = re.compile(rb"pragma:\s*allowlist\s+secret", re.IGNORECASE)
 blobs = subprocess.run(
     ["git", "rev-list", "--all", "--objects"], capture_output=True, text=True, check=False
 ).stdout.splitlines()
-paths = {}
+paths: dict[str, str] = {}
 for line in blobs:
     p = line.split(maxsplit=1)
     if len(p) == 2:
         paths.setdefault(p[0], p[1])
 
-hits = collections.defaultdict(set)
+hits: collections.defaultdict[str, set[tuple[str, str]]] = collections.defaultdict(set)
 checked = 0
 for sha, path in paths.items():
     data = subprocess.run(["git", "cat-file", "-p", sha], capture_output=True, check=False).stdout
@@ -73,14 +73,14 @@ for sha, path in paths.items():
         for m in pat.finditer(data):
             ls = data.rfind(b"\n", 0, m.start()) + 1
             le = data.find(b"\n", m.end())
-            line = data[ls : le if le != -1 else None]
+            secret_line = data[ls : le if le != -1 else None]
             # Honour the repository's existing marker rather than inventing a
             # second allowlist. `detect-secrets` already uses this pragma in
             # pre-commit, so a line reviewed and accepted there does not need
             # reviewing twice — and one convention cannot drift from the other.
-            if ALLOWLIST_PRAGMA.search(line):
+            if ALLOWLIST_PRAGMA.search(secret_line):
                 continue
-            hits[name].add((path, line[:180].decode("utf-8", "replace").strip()))
+            hits[name].add((path, secret_line[:180].decode("utf-8", "replace").strip()))
 
 
 def main() -> int:

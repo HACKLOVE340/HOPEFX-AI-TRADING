@@ -30,6 +30,7 @@ import logging
 import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -129,7 +130,7 @@ class MacroStoreBridge:
         # Strong references to in-flight force_refresh tasks. The event loop
         # holds only weak ones, so a task nobody references can be collected
         # mid-await. Entries are discarded by a done-callback.
-        self._refresh_tasks: set[asyncio.Task] = set()
+        self._refresh_tasks: set[asyncio.Task[Any]] = set()
 
         # Prometheus
         self._prom_series_count = None
@@ -140,7 +141,7 @@ class MacroStoreBridge:
         try:
             from prometheus_client import REGISTRY, Gauge
 
-            def _gauge(name: str, doc: str):
+            def _gauge(name: str, doc: str) -> Any:
                 try:
                     return Gauge(name, doc)
                 except ValueError:
@@ -315,7 +316,7 @@ class MacroStoreBridge:
             from ml.macro_store import macro_store
 
             logger.info("MacroStoreBridge: fetching %d FRED series...", len(FRED_SERIES))
-            all_series: dict = {}
+            all_series: dict[str, pd.Series] = {}
             fetch_ok = False
             try:
                 all_series = await self._fred.fetch_all()
@@ -625,7 +626,7 @@ class MacroStoreBridge:
             return True
         return age > MACRO_MAX_AGE_DAYS
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         try:
             from ml.macro_store import macro_store
 

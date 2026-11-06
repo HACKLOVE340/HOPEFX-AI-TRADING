@@ -64,7 +64,8 @@ def orch():
     from data_layer.orchestrator import orchestrator
 
     with (
-        mock.patch.object(orchestrator, "get_latest_tick", return_value=None),
+        # A measured, full-confidence tick: scored-path tests need quality to be measured.
+        mock.patch.object(orchestrator, "get_latest_tick", return_value=_tick(1.0)),
         mock.patch.object(orchestrator, "get_ml_features", return_value={}),
     ):
         yield orchestrator
@@ -157,14 +158,17 @@ class TestPredictLive:
         assert out["model_used"] == "none"
         assert out["abstain_reason"] == "model.predict_proba raised"
 
-    def test_orchestrator_failure_uses_defaults(self, fitted):
+    def test_orchestrator_failure_refuses_unmeasured_quality(self, fitted):
+        # No measured quality means no prediction. Quality is never assumed to be 1.0.
         from data_layer.orchestrator import orchestrator
 
         model, ohlcv, _ = fitted
         with mock.patch.object(orchestrator, "get_latest_tick", side_effect=RuntimeError("down")):
             out = model.predict_live(ohlcv)
-        assert out["data_quality"] == pytest.approx(1.0)
-        assert out["quality_gate_passed"] is True
+        assert out["data_quality"] is None
+        assert out["quality_gate_passed"] is False
+        assert out["probability"] is None
+        assert out["direction"] == "neutral"
 
 
 class _FixedProba:
@@ -217,13 +221,16 @@ class TestPredictWithOrchestrator:
             out = model.predict_with_orchestrator(X.iloc[-10:])
         assert out["sentiment_scale"] == pytest.approx(0.80)
 
-    def test_orchestrator_failure_defaults_quality(self, fitted):
+    def test_orchestrator_failure_refuses_unmeasured_quality(self, fitted):
         from data_layer.orchestrator import orchestrator
 
         model, _, X = fitted
         with mock.patch.object(orchestrator, "get_latest_tick", side_effect=RuntimeError("down")):
             out = model.predict_with_orchestrator(X.iloc[-5:])
-        assert out["data_quality"] == pytest.approx(1.0)
+        assert out["data_quality"] is None
+        assert out["quality_gate_passed"] is False
+        assert all(p is None for p in out["probabilities"])
+        assert all(p is None for p in out["predictions"])
 
     def test_predict_proba_instrumented_returns_probabilities(self, fitted):
         model, _, X = fitted

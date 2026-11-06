@@ -443,8 +443,8 @@ class TransactionManager:
                 "total_volume": 0.0,
             }
 
-        by_status = {}
-        by_type = {}
+        by_status: dict[str, int] = {}
+        by_type: dict[str, int] = {}
         total_volume = Decimal(0)
 
         for txn in self.transactions.values():
