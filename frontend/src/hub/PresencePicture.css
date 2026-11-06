@@ -107,15 +107,19 @@
   position: absolute;
   z-index: 2;
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--scene-glow) 28%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  color: color-mix(in srgb, var(--text) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--scene-glow) 32%, transparent);
+  border-radius: 5px;
+  /* self-dark glass: near-black ground with blur, so the chip stays legible
+     over the brightest artwork even if --bg resolves light in this scope
+     (the 2026-11-06 live screenshot showed a washed-out chip) */
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 72%, black);
+  backdrop-filter: blur(6px);
+  color: color-mix(in srgb, var(--text, white) 92%, white);
   font-size: clamp(8px, 0.72vw, 11px);
   font-weight: 700;
   letter-spacing: .14em;
   line-height: 1.2;
-  text-shadow: 0 1px 2px var(--bg);
+  text-shadow: 0 1px 2px color-mix(in srgb, black 60%, transparent);
   pointer-events: none;
 }
 .ppic-live-status {
@@ -199,11 +203,14 @@
   top: 27.6%;
   width: 17%;
   margin: 0;
+  padding: 0.4em 0.6em;
+  border-radius: 6px;
   font-size: clamp(9px, 0.85vw, 12px);
   line-height: 1.35;
-  color: color-mix(in srgb, var(--text) 82%, transparent);
+  color: color-mix(in srgb, var(--text, white) 88%, white);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 66%, black);
+  backdrop-filter: blur(5px);
   pointer-events: none;
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 80%, transparent);
 }
 
 .ppic-budget {
@@ -212,10 +219,13 @@
   top: 32.4%;
   width: 17%;
   margin: 0;
+  padding: 0.4em 0.6em;
+  border-radius: 6px;
   font-size: clamp(9px, 0.85vw, 12px);
-  color: color-mix(in srgb, var(--text) 70%, transparent);
+  color: color-mix(in srgb, var(--text, white) 78%, white);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 60%, black);
+  backdrop-filter: blur(5px);
   pointer-events: none;
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--bg) 80%, transparent);
 }
 
 .ppic-unmeasured {

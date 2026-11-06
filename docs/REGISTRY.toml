@@ -4468,6 +4468,13 @@ tier = "T2"
 subject = "0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/decisions/0051-the-whole-figure-answers.md"
+tier = "T2"
+subject = "0051-the-whole-figure-answers"
+owner = "hacklove340"
+state = "draft"
 [[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
@@ -4822,6 +4829,41 @@ state = "draft"
 path = "docs/decisions/outcomes/0050.md"
 tier = "T2"
 subject = "0050"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0051.md"
+tier = "T2"
+subject = "0051"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/CROSS_BRANCH_INTENT_REVIEW_2026-11-06.md"
+tier = "T2"
+subject = "cross-branch-intent-review-2026-11-06"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/evidence/execution-cost-sources.md"
+tier = "T3"
+subject = "execution-cost-sources"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/arena-nonproduction-readiness.md"
+tier = "T3"
+subject = "arena-nonproduction-readiness"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "data/dukascopy_cache/arena_paper_study/results-final/ARENA_CLOSURE_REPORT.md"
+tier = "T3"
+subject = "arena-closure-report"
 owner = "hacklove340"
 state = "draft"
 [[document]]

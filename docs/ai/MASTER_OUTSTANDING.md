@@ -527,6 +527,20 @@ without halting the router, and fills are priced only through the broker's
 timestamp-aware observe_tick gate. The risk manager refuses NaN and infinite
 equity, prices, and quantities at the choke point, where `nan <= 0` used to
 wave them through to a minted approval token.
+
+**The whole figure answers, and the owner's own write-ups now govern the
+work.** The `eeb9ce1b` line was merged (additive paper-costs, holdout and
+evidence work; the §25 domain kept as this branch's registered
+implementation), and the owner's presence scope — recorded 2026-10-16 on the
+`340fc2bc` line as `ACTIVE_PRESENCE_VOICE_HANDOFF.md` — was read and applied:
+ADR 0051 gives the figure an energy anatomy (spine←presence, arms←agents,
+legs←market, halo←model route), so the whole body reacts to measured
+evidence and visibly dims where a channel is dead, with the measured voice
+loudening the spine. The handoff's forbidden things are still forbidden — no
+invented lip sync, no unseen rig — and its requested-but-unbuilt things
+(reviewed gold rig, transformations, real-device canaries) are recorded as
+open governed work in `audit/CROSS_BRANCH_INTENT_REVIEW_2026-11-06.md`
+rather than claimed.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

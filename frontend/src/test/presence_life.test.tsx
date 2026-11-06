@@ -286,3 +286,72 @@ describe('PresenceLife — the voice hierarchy: measured > documented > silence'
     expect(engine.coreFlare).toBe(0);
   });
 });
+
+// ── ADR 0051: the whole figure answers, and each region says where its
+//    evidence lives ──────────────────────────────────────────────────────────
+
+describe('PresenceLife — the body is the interface', () => {
+  const PALETTE = { glow: 'white', glowBright: 'white', ok: 'white', info: 'white', warn: 'white', bad: 'white', faint: 'white' };
+
+  it('draws every body region whose channel flows', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({
+      state: 'idle', tone: 'ok', intensity: 0.4, speaking: false,
+      channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+    });
+    engine.tick(0.1);
+    engine.render(mockCtx() as never);
+    expect(engine.lastFrameParts).toEqual(['spine', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg']);
+  });
+
+  it('a dark channel visibly dims its part of the body', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({
+      state: 'idle', tone: 'ok', intensity: 0.4, speaking: false,
+      channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 0 },
+    });
+    engine.tick(0.1);
+    engine.render(mockCtx() as never);
+    expect(engine.lastFrameParts).not.toContain('leftLeg');
+    expect(engine.lastFrameParts).not.toContain('rightLeg');
+    expect(engine.lastFrameParts).toContain('spine');
+  });
+
+  it('a dead presence draws no body at all', () => {
+    const engine = new PresenceLife();
+    engine.setPalette(PALETTE);
+    engine.setScene({
+      state: 'offline', tone: 'dead', intensity: 1, speaking: false,
+      channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+    });
+    engine.tick(0.1);
+    engine.render(mockCtx() as never);
+    expect(engine.lastFrameParts).toEqual([]);
+  });
+
+  it('the voice loudens the spine, not the limbs', () => {
+    const widthsAt = (speechLevel: number | null) => {
+      const engine = new PresenceLife();
+      engine.setPalette(PALETTE);
+      engine.setScene({
+        state: 'speaking', tone: 'ok', intensity: 0.5, speaking: true, speechLevel,
+        channels: { presence: 1, modelRoute: 1, agents: 1, risk: 1, market: 1 },
+      });
+      engine.tick(0.1);
+      const ctx = mockCtx();
+      const widths: number[] = [];
+      (ctx as unknown as { stroke: () => void }).stroke = vi.fn(() => widths.push((ctx as unknown as { lineWidth: number }).lineWidth));
+      engine.render(ctx as never);
+      return widths;
+    };
+    const loud = widthsAt(1);
+    const quiet = widthsAt(null);
+    // The spine's bright core line (full voice: 1.4+1.2+2.2 = 4.8; fallback
+    // envelope: narrower). Both frames draw the same limb count — the gain is
+    // in the spine's width, not in which parts exist.
+    expect(loud.length).toBe(quiet.length);
+    expect(Math.max(...loud)).toBeGreaterThan(Math.max(...quiet));
+  });
+});

@@ -49,6 +49,25 @@ const PANEL_ANCHORS: Record<string, [number, number]> = {
 const CORE: [number, number] = [768, 352];
 const HALO: [number, number] = [768, 80];
 
+/**
+ * The figure's energy anatomy, measured on the print (ADR 0051). Every path
+ * runs extremity → core → mind, so a flowing dash moves *toward the head*:
+ * data rising into the mind is the picture's grammar. Each region answers to
+ * one evidence channel — the body is the interface:
+ *
+ *   spine (pelvis→crown)  ← presence    — the nervous system itself
+ *   arms  (hands→heart)   ← agents      — the hands are the work
+ *   legs  (feet→hips)     ← market      — grounded in the feed
+ *   halo (drawn above)    ← model route — the mind, already lit by state
+ */
+const BODY_PARTS: Record<string, { points: [number, number][]; channel: string }> = {
+  spine: { points: [[768, 640], [768, 545], [768, 430], [768, 352], [768, 250], [768, 140]], channel: 'presence' },
+  leftArm: { points: [[585, 368], [628, 290], [700, 208]], channel: 'agents' },
+  rightArm: { points: [[951, 368], [908, 290], [836, 208]], channel: 'agents' },
+  leftLeg: { points: [[736, 688], [742, 622], [752, 552]], channel: 'market' },
+  rightLeg: { points: [[802, 688], [796, 622], [784, 552]], channel: 'market' },
+};
+
 /** Picture space — the artwork's own pixel size, as one unit: this is the
  *  print's coordinate system, not a viewport breakpoint, and it is declared
  *  so the §27 guard can tell those apart. */
@@ -175,6 +194,8 @@ export interface PresenceLifeCtx {
   fillRect(x: number, y: number, w: number, h: number): void;
   setLineDash(d: number[]): void;
   lineDashOffset: number;
+  lineCap: string;
+  lineJoin: string;
   createRadialGradient(
     x0: number,
     y0: number,
@@ -216,6 +237,9 @@ export class PresenceLife {
   private voice = 0;
   /** Frames the renderer actually drew — visible to tests and the hook. */
   framesDrawn = 0;
+  /** The body regions the last frame drew — visible to tests. A region whose
+   *  channel is dark is absent: the body visibly loses the limb. */
+  lastFrameParts: string[] = [];
 
   setPalette(palette: PresenceLifePalette): void {
     this.palette = palette;
@@ -343,6 +367,32 @@ export class PresenceLife {
       ctx.setLineDash(EMPTY_DASH);
     }
 
+    // 2b. The body itself — evidence light in the figure's anatomy (ADR 0051).
+    // The whole figure answers, and each region says where its evidence
+    // lives: a dark channel visibly dims its part of the body.
+    this.lastFrameParts = [];
+    const spineColor = this.palette.glow;
+    if (spineColor) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const [part, spec] of Object.entries(BODY_PARTS)) {
+        const level = channels[spec.channel] ?? 0;
+        if (level <= 0) continue;
+        this.lastFrameParts.push(part);
+        const voiceGain = part === 'spine' ? this.voice : 0;
+        const alpha =
+          (0.05 + 0.16 * level) * (0.55 + 0.45 * breath) + 0.28 * voiceGain;
+        const width = 1.4 + 1.2 * level + 2.2 * voiceGain;
+        ctx.strokeStyle = spineColor;
+        ctx.globalAlpha = alpha * 0.4; // soft sheath
+        ctx.lineWidth = width * 3.2;
+        this.strokePolyline(ctx, spec.points, level >= 1 ? DASH_FLOW : DASH_STILL, this.time * (part === 'spine' ? 34 : 22));
+        ctx.globalAlpha = alpha; // bright core line
+        ctx.lineWidth = width;
+        this.strokePolyline(ctx, spec.points, level >= 1 ? DASH_FLOW : DASH_STILL, this.time * (part === 'spine' ? 34 : 22));
+      }
+    }
+
     // 3. Pulses — news travelling the filament.
     for (const pulse of this.pulses) {
       const anchor = PANEL_ANCHORS[pulse.channel];
@@ -414,6 +464,16 @@ export class PresenceLife {
     }
 
     ctx.globalAlpha = 1;
+  }
+
+  private strokePolyline(ctx: PresenceLifeCtx, points: [number, number][], dash: number[], offset: number): void {
+    ctx.setLineDash(dash);
+    ctx.lineDashOffset = -offset;
+    ctx.beginPath();
+    ctx.moveTo(points[0]![0], points[0]![1]);
+    for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i]![0], points[i]![1]);
+    ctx.stroke();
+    ctx.setLineDash(EMPTY_DASH);
   }
 
   private wash(ctx: PresenceLifeCtx, color: string, alpha: number): void {
