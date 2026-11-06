@@ -30,6 +30,10 @@ CENTS = Decimal("0.01")
 logger = logging.getLogger(__name__)
 
 
+class WalletLedgerReadError(RuntimeError):
+    """Raised when a configured wallet ledger cannot be read."""
+
+
 class WalletType:
     """Wallet type constants"""
 
@@ -221,6 +225,9 @@ class WalletManager:
         credit followed by a restart silently overwrote the subscription balance
         with an unrelated number. credit/debit_wallet store the type in
         ``notes``, which is what makes the filter possible.
+
+        Raises:
+            WalletLedgerReadError: The configured ledger could not be queried.
         """
         if not self._session_factory:
             return None
@@ -236,8 +243,9 @@ class WalletManager:
                 )
                 if row:
                     return Decimal(str(row.balance_after))
-        except Exception:
+        except Exception as exc:
             logger.exception("Wallet DB read failed: user=%s wallet_type=%s", user_id, wallet_type)
+            raise WalletLedgerReadError("Wallet ledger read failed") from exc
         return None
 
     def create_wallet(
@@ -293,6 +301,29 @@ class WalletManager:
 
         return wallet
 
+    def _restore_from_ledger(self, user_id: str) -> Wallet | None:
+        """
+        Return the user's wallet, restoring it from the ledger if this process
+        has not loaded it yet.
+
+        A restart empties ``_wallets``. ``create_wallet`` restores each balance
+        from the journal, but nothing called it for an existing user, so after
+        a restart a user with 40.00 in the ledger was shown 0.00 and refused
+        every withdrawal as \"Wallet not found\". A user with no ledger rows
+        still has no wallet, as before. Caller must hold ``self._lock``.
+        A failed ledger read raises instead of being treated as an absent wallet.
+        """
+        wallet_id = f"WAL-{user_id}"
+        wallet = self._wallets.get(wallet_id)
+        if wallet is not None:
+            return wallet
+        if (
+            self._load_balance_from_db(user_id, WalletType.SUBSCRIPTION) is None
+            and self._load_balance_from_db(user_id, WalletType.COMMISSION) is None
+        ):
+            return None
+        return self.create_wallet(user_id)
+
     def get_wallet(self, user_id: str) -> Wallet | None:
         """
         Get wallet for a user
@@ -303,9 +334,8 @@ class WalletManager:
         Returns:
             Wallet object or None if not found
         """
-        wallet_id = f"WAL-{user_id}"
         with self._lock:
-            return self._wallets.get(wallet_id)
+            return self._restore_from_ledger(user_id)
 
     def get_balance(self, user_id: str, wallet_type: str | None = None) -> dict:
         """
@@ -322,7 +352,7 @@ class WalletManager:
         # between them sees a total short by the transferred amount. Locking the
         # writers is not enough — the read has to be a snapshot too.
         with self._lock:
-            wallet = self._wallets.get(f"WAL-{user_id}")
+            wallet = self._restore_from_ledger(user_id)
 
             if not wallet:
                 return {
@@ -403,8 +433,26 @@ class WalletManager:
             previous_updated_at = wallet.updated_at
             wallet.updated_at = datetime.now(UTC)
 
+            def _rollback() -> None:
+                self._write_balance(wallet, wallet_type, before)
+                wallet.updated_at = previous_updated_at
+
+            transaction_id = self._new_transaction_id()
+            # Read back once and refuse if the wallet cannot provide an actual
+            # post-movement balance; unknown must never become a synthetic zero.
+            recorded_balance = self._read_balance(wallet, wallet_type)
+            if recorded_balance is None:
+                _rollback()
+                logger.error(
+                    "Wallet balance could not be read after movement — refusing: user=%s wallet_type=%s",
+                    user_id,
+                    wallet_type,
+                )
+                return False, "Balance could not be read; movement refused", None
+
+            recorded_after = float(recorded_balance)
             transaction = {
-                "transaction_id": self._new_transaction_id(),
+                "transaction_id": transaction_id,
                 "type": transaction_type,
                 "wallet_type": wallet_type,
                 "amount": float(amount),
@@ -412,22 +460,18 @@ class WalletManager:
                 # Read back from the wallet rather than reusing `expected`: this
                 # is the number that goes into the ledger, so it is the number
                 # that has to reconcile.
-                "balance_after": float(self._read_balance(wallet, wallet_type)),
+                "balance_after": recorded_after,
                 "status": "completed",
                 "created_at": datetime.now(UTC).isoformat(),
             }
             if method is not None:
                 transaction["method"] = method
 
-            def _rollback() -> None:
-                self._write_balance(wallet, wallet_type, before)
-                wallet.updated_at = previous_updated_at
-
             # Exact check first: Decimal arithmetic on whole cents is exact, so
             # any mismatch is corruption, not drift. This refuses regardless of
             # HOPEFX_INVARIANT_MODE — a balance that does not reconcile must
             # never be recorded.
-            recorded = Decimal(str(transaction["balance_after"]))
+            recorded = recorded_balance
             if recorded != expected:
                 _rollback()
                 logger.error(
@@ -447,7 +491,7 @@ class WalletManager:
             decision = enforce_wallet_movement(
                 before=float(before),
                 delta=float(delta),
-                after=transaction["balance_after"],
+                after=recorded_after,
                 available=float(before) if sign < 0 else None,
             )
             if not decision.allowed:
@@ -663,7 +707,7 @@ class WalletManager:
             Tuple of (success, message)
         """
         with self._lock:
-            wallet = self._wallets.get(f"WAL-{user_id}")
+            wallet = self._restore_from_ledger(user_id)
             if not wallet:
                 return False, "Wallet not found"
 
@@ -685,7 +729,7 @@ class WalletManager:
             Tuple of (success, message)
         """
         with self._lock:
-            wallet = self._wallets.get(f"WAL-{user_id}")
+            wallet = self._restore_from_ledger(user_id)
             if not wallet:
                 return False, "Wallet not found"
 

@@ -108,7 +108,7 @@ const AdminSettingsSection: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading admin settings…
     </div>
@@ -121,7 +121,7 @@ const AdminSettingsSection: React.FC = () => {
     <div>
       <SectionHeader icon={<Wrench size={18} aria-hidden />} title="Admin Settings" description="Platform-wide controls. Only visible to administrators." />
       <ErrorBanner message="Couldn't load admin settings. Nothing has been changed — reload to try again." />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button variant="secondary" onClick={load}>Retry</Button>
       </div>
     </div>
@@ -133,7 +133,7 @@ const AdminSettingsSection: React.FC = () => {
 
       {/* Registration */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>User Registration</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>User Registration</h3>
         <Toggle id="allow-reg" label="Allow new registrations" description="When disabled, the register page returns a 403." checked={form.allow_new_registrations} onChange={(v) => update({ allow_new_registrations: v })} />
         <Toggle id="email-verify" label="Require email verification" description="New users must verify their email before logging in." checked={form.require_email_verification} onChange={(v) => update({ require_email_verification: v })} />
         <Toggle id="force-2fa" label="Force 2FA for admins" description="All admin accounts must have 2FA enabled." checked={form.force_2fa_for_admins} onChange={(v) => update({ force_2fa_for_admins: v })} />
@@ -158,7 +158,7 @@ const AdminSettingsSection: React.FC = () => {
 
       {/* Announcement banner */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>Announcement Banner</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>Announcement Banner</h3>
         <Toggle id="announcement" label="Show announcement banner" description="Display a banner at the top of the app for all users." checked={form.announcement_enabled} onChange={(v) => update({ announcement_enabled: v })} />
         {form.announcement_enabled && (
           <>
@@ -172,7 +172,7 @@ const AdminSettingsSection: React.FC = () => {
             </Field>
             {form.announcement_banner && (
               <div style={{
-                marginTop: 8, padding: '10px 14px', background: 'var(--warn)',
+                marginTop: 'var(--space-8)', padding: '10px 14px', background: 'var(--warn)',
                 border: '1px solid var(--warn)', borderRadius: 8,
                 fontSize: 'var(--fs-body)', color: 'var(--warn)',
               }}>
@@ -185,12 +185,12 @@ const AdminSettingsSection: React.FC = () => {
 
       {/* IP whitelist */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>IP Whitelist</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>IP Whitelist</h3>
         <Toggle id="ip-whitelist" label="Enable IP whitelist" description="Only allow logins from the listed IP addresses." checked={form.ip_whitelist_enabled} onChange={(v) => update({ ip_whitelist_enabled: v })} />
         {form.ip_whitelist_enabled && (
           <>
             <Divider />
-            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)', marginBottom: 'var(--space-10)' }}>
               <Input
                 value={ipInput}
                 onChange={(e) => setIpInput(e.target.value)}
@@ -203,10 +203,10 @@ const AdminSettingsSection: React.FC = () => {
             {form.ip_whitelist.length === 0 ? (
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>No IPs added. All IPs are blocked when whitelist is enabled.</div>
             ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-6)' }}>
                 {form.ip_whitelist.map((ip) => (
                   <div key={ip} style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
+                    display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
                     background: 'var(--surface)', border: '1px solid var(--border-strong)',
                     borderRadius: 6, padding: '4px 10px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)',
                   }}>
@@ -222,8 +222,8 @@ const AdminSettingsSection: React.FC = () => {
 
       {/* SMTP */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 14 }}>SMTP / Email</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 12 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-14)' }}>SMTP / Email</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 'var(--space-12)' }}>
           <Field label="SMTP Host"><Input value={form.smtp_host} onChange={(e) => update({ smtp_host: e.target.value })} placeholder="smtp.example.com" /></Field>
           <Field label="Port"><Input type="number" value={form.smtp_port} onChange={(e) => update({ smtp_port: Number(e.target.value) })} /></Field>
         </div>
@@ -231,7 +231,7 @@ const AdminSettingsSection: React.FC = () => {
         <Field label="Password"><Input type="password" value={form.smtp_password} onChange={(e) => update({ smtp_password: e.target.value })} placeholder="••••••••" /></Field>
         <Field label="From address"><Input value={form.smtp_from} onChange={(e) => update({ smtp_from: e.target.value })} placeholder="HOPEFX <noreply@hopefx.io>" /></Field>
         <Toggle id="smtp-tls" label="Use TLS/STARTTLS" checked={form.smtp_tls} onChange={(v) => update({ smtp_tls: v })} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginTop: 'var(--space-12)' }}>
           <Button variant="secondary" size="sm" onClick={testSmtp} loading={smtpTesting} disabled={!form.smtp_host}>
             Send test email
           </Button>
@@ -242,15 +242,15 @@ const AdminSettingsSection: React.FC = () => {
 
       {/* Global kill switch */}
       <Card danger>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginTop: 0, marginBottom: 8 }}>Global Kill Switch</h3>
-        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 14 }}>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--loss)', marginTop: 0, marginBottom: 'var(--space-8)' }}>Global Kill Switch</h3>
+        <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-14)' }}>
           Immediately halt ALL automated trading across every user account on the platform.
           This cannot be undone without manual intervention.
         </p>
         {form.global_kill_switch ? (
           <StatusBadge status="error" label="GLOBAL KILL SWITCH ACTIVE" />
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
             <Button
               variant="danger"
               onClick={activateGlobalKillSwitch}

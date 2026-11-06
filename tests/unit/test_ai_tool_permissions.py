@@ -8,7 +8,7 @@ from core.ai_tool_permissions import (
 from persistence.approval_store import DurableApprovalStore
 
 
-def _registry() -> ToolPermissionRegistry:
+def _registry(tmp_path) -> ToolPermissionRegistry:
     return ToolPermissionRegistry(
         [
             ToolPermission("market.read", "1.0.0", ToolRisk.READ_ONLY),
@@ -17,25 +17,26 @@ def _registry() -> ToolPermissionRegistry:
             ToolPermission("account.close", "1.0.0", ToolRisk.IRREVERSIBLE),
         ],
         version="permissions-2026-09-05",
+        approval_store=DurableApprovalStore(tmp_path / "approvals.sqlite3"),
     )
 
 
-def test_unknown_tools_fail_closed() -> None:
-    review = _registry().review("unknown")
+def test_unknown_tools_fail_closed(tmp_path) -> None:
+    review = _registry(tmp_path).review("unknown")
 
     assert review.allowed is False
     assert review.reason_codes == ("tool_not_registered",)
 
 
-def test_read_only_and_paper_tools_are_allowed() -> None:
-    registry = _registry()
+def test_read_only_and_paper_tools_are_allowed(tmp_path) -> None:
+    registry = _registry(tmp_path)
 
     assert registry.review("market.read").allowed is True
     assert registry.review("paper.order").allowed is True
 
 
-def test_live_trading_requires_approval_and_live_mode() -> None:
-    registry = _registry()
+def test_live_trading_requires_approval_and_live_mode(tmp_path) -> None:
+    registry = _registry(tmp_path)
     parameters = {}
     approval = registry.issue_approval(
         "live.order", parameters=parameters, requester="operator-1", scope="account:paper"
@@ -52,8 +53,8 @@ def test_live_trading_requires_approval_and_live_mode() -> None:
     assert registry.review("live.order", live_mode=True, **common).allowed is True
 
 
-def test_irreversible_tools_require_approval() -> None:
-    review = _registry().review("account.close")
+def test_irreversible_tools_require_approval(tmp_path) -> None:
+    review = _registry(tmp_path).review("account.close")
 
     assert review.allowed is False
     assert review.reason_codes == ("human_approval_required",)
@@ -71,13 +72,16 @@ def test_requires_approval_is_enforced_for_paper_tools(tmp_path) -> None:
     approval = registry.issue_approval(
         "paper.review", parameters=parameters, requester="operator-1", scope="account:paper"
     )
-    assert registry.review(
-        "paper.review",
-        approved=approval,
-        parameters=parameters,
-        requester="operator-1",
-        scope="account:paper",
-    ).allowed is True
+    assert (
+        registry.review(
+            "paper.review",
+            approved=approval,
+            parameters=parameters,
+            requester="operator-1",
+            scope="account:paper",
+        ).allowed
+        is True
+    )
 
 
 def test_duplicate_permission_names_fail_closed() -> None:

@@ -55,6 +55,7 @@ is preserved server-side (stateless design).
 from __future__ import annotations
 
 import asyncio
+import importlib
 import itertools
 import json
 import logging
@@ -769,6 +770,27 @@ def _seed_from_broker() -> None:
         )
 
 
+def _fed_broker_price(broker_key: str) -> float | None:
+    """Level 2: the broker's market price, only where a feed has written it.
+
+    A broker without has_live_price() is not the paper broker and keeps the
+    old behaviour. The paper broker's seed table is never returned.
+    """
+    try:
+        from core.app_state import app_state
+
+        broker = getattr(app_state, "broker", None)
+        market_prices = getattr(broker, "market_prices", {}) if broker else {}
+        live = market_prices.get(broker_key)
+        _checker = getattr(broker, "has_live_price", None)
+        _is_fed = _checker(broker_key) if callable(_checker) else True
+        if _is_fed and live and float(live) > 0:
+            return float(live)
+    except Exception as exc:
+        logger.debug("_get_live_price L2 (%s): %s", broker_key, exc)
+    return None
+
+
 def _get_live_price(symbol: str) -> float | None:
     """
     Return the current mid price from the 4-level live price chain.
@@ -794,6 +816,17 @@ def _get_live_price(symbol: str) -> float | None:
     """
     broker_key = _BROKER_KEY.get(symbol, symbol.replace("/", ""))
 
+    # Gold must not fall through to opaque legacy Redis/event-bus caches.
+    # They may contain the removed Yahoo GC=F-to-spot instrument swap.
+    if broker_key == "XAUUSD":
+        from data_layer.orchestrator import get_market_quote
+
+        quote = get_market_quote(broker_key)
+        if quote:
+            return quote.mid
+        # A price a feed wrote to the broker is still a live quote. The seed
+        # table never is, which _fed_broker_price() enforces.
+        return _fed_broker_price(broker_key)
     # ── Level 1: price engine ─────────────────────────────────────────────────
     try:
         from core.app_state import app_state
@@ -808,22 +841,10 @@ def _get_live_price(symbol: str) -> float | None:
     except Exception as exc:
         logger.debug("_get_live_price L1 (%s): %s", symbol, exc)
 
-    # ── Level 2: broker market prices ─────────────────────────────────────────
-    try:
-        from core.app_state import app_state
-
-        broker = getattr(app_state, "broker", None)
-        market_prices = getattr(broker, "market_prices", {}) if broker else {}
-        live = market_prices.get(broker_key)
-        # Only trust this level for symbols a feed has actually written. A
-        # broker without has_live_price() is not the paper broker and keeps the
-        # old behaviour.
-        _checker = getattr(broker, "has_live_price", None)
-        _is_fed = _checker(broker_key) if callable(_checker) else True
-        if _is_fed and live and float(live) > 0:
-            return float(live)
-    except Exception as exc:
-        logger.debug("_get_live_price L2 (%s): %s", symbol, exc)
+    # ── Level 2: broker market prices ───────────────────────────────────────
+    fed = _fed_broker_price(broker_key)
+    if fed is not None:
+        return fed
 
     # ── Level 3: Redis tick cache ─────────────────────────────────────────────
     try:
@@ -878,6 +899,27 @@ def _make_tick(symbol: str) -> dict | None:
     Returns None when no live price is available — callers must send a
     no_live_feed status message instead of fabricating prices.
     """
+    from core.app_state import app_state
+    from data_layer.orchestrator import get_display_quote
+
+    quote = get_display_quote(
+        symbol,
+        price_engine=getattr(app_state, "price_engine", None),
+        broker=getattr(app_state, "broker", None),
+    )
+    if quote is not None:
+        data = quote.to_dict()
+        data["symbol"] = symbol
+        data["timestamp"] = int(quote.timestamp * 1000)
+        data["change_pct"] = 0.0 if quote.paper_only else ((quote.mid / _baseline_for(symbol, quote.mid) - 1) * 100)
+        # Provenance applies on this path too: a quote served from a simulated
+        # engine must not reach the chart labelled as live.
+        src = _feed_source_label()
+        if src:
+            data["source"] = src
+        return {"type": "price_tick", "data": data}
+    if symbol.replace("/", "") == "XAUUSD":
+        return None
     _seed_from_broker()
 
     live = _get_live_price(symbol)
@@ -914,7 +956,7 @@ def _make_tick(symbol: str) -> dict | None:
 
 # ─── Background broadcaster ───────────────────────────────────────────────────
 
-_broadcast_task: asyncio.Task | None = None  # type: ignore[type-arg]
+_broadcast_task: asyncio.Task | None = None
 
 
 #: How long the event-bus tick subscription waits without a message before it
@@ -960,6 +1002,13 @@ async def _eventbus_tick_once(attempt: int) -> int:
             raw_symbol = msg.get("symbol", "XAU/USD")
             symbol = _to_slash(raw_symbol)
 
+            if symbol in {"XAU/USD", "XAU_USD"}:
+                # Read the shared service, not a competing publisher's scalar.
+                # In particular never forward a legacy Yahoo futures tick.
+                tick = _make_tick("XAU/USD")
+                if tick is not None:
+                    await _manager.broadcast("prices", tick)
+                continue
             # 2. Resolve mid from bid+ask or price field
             raw_bid = msg.get("bid")
             raw_ask = msg.get("ask")
@@ -1354,7 +1403,7 @@ async def _yfinance_price_once() -> None:
     if _manager.connection_count == 0:
         return
     try:
-        import yfinance as _yf
+        _yf = importlib.import_module("yfinance")
 
         tickers = list(_YF_SYMBOL_MAP.values())
         data = await asyncio.wait_for(
@@ -1366,7 +1415,11 @@ async def _yfinance_price_once() -> None:
                 progress=False,
                 auto_adjust=True,
             ),
-            timeout=12.0,
+            # A multi-symbol Yahoo request can legitimately take longer than
+            # the single-symbol REST path, especially after a circuit breaker
+            # cooldown. Keep the broadcaster alive instead of dropping every
+            # quote batch at the old 12-second cutoff.
+            timeout=30.0,
         )
         now_ms = int(_time.time() * 1000)
         for ws_sym, yf_ticker in _YF_SYMBOL_MAP.items():
@@ -1404,7 +1457,7 @@ async def _yfinance_price_once() -> None:
             except Exception as _sym_exc:
                 logger.debug("yfinance tick for %s failed: %s", ws_sym, _sym_exc)
     except Exception as exc:
-        logger.warning("yfinance price broadcaster error: %s", exc)
+        logger.warning("yfinance price broadcaster error (%s): %s", type(exc).__name__, exc)
 
 
 async def _yfinance_price_broadcaster() -> None:
@@ -1674,7 +1727,7 @@ async def _build_account_message(broker: Any) -> dict | None:
         return None
 
     # acct_raw may be an AccountInfo dataclass or a dict — handle both.
-    def _acct_get(key: str, default=0.0):
+    def _acct_get(key: str, default: float = 0.0) -> Any:
         if hasattr(acct_raw, key):
             return getattr(acct_raw, key) or default
         if isinstance(acct_raw, dict):
@@ -1780,10 +1833,10 @@ async def _account_update_broadcaster() -> None:
 _BROADCASTER_SPECS: list[tuple[str, Any]] = []
 
 # Strong references to broadcaster tasks so they are not garbage-collected.
-_broadcaster_tasks: list[asyncio.Task] = []  # type: ignore[type-arg]
+_broadcaster_tasks: list[asyncio.Task] = []
 
 
-def _broadcaster_done_callback(task: asyncio.Task) -> None:  # type: ignore[type-arg]
+def _broadcaster_done_callback(task: asyncio.Task) -> None:
     """Restart any broadcaster that exits unexpectedly."""
     name = task.get_name()
     if task.cancelled():

@@ -186,6 +186,11 @@
 #   4. ADR 0017 cited as the standing agreement.
 #
 # It goes when it clears 80%, and the gate will block until the line is deleted.
+#
+# Re-measured 2026-10-23 by scripts/pre_commit_coverage.py at 237e5c7: 60%
+# (49 test files). The 49% above is the 2026-09-10 figure and is kept as
+# recorded. Still DEBT, not blocking. Raising it to 80% is about 400 more covered
+# statements in a 5,200-line module; that is a separate job, not done here.
 
 # ── Added 2026-09-10 — two of nineteen lifted exclusions needed a new line ────
 #
@@ -246,7 +251,6 @@ analytics/portfolio.py
 api/accounts.py
 api/advanced_orders.py
 api/advanced_trading.py
-api/ai_core.py
 api/ai_notifications.py
 api/alerts.py
 api/analysis.py
@@ -301,7 +305,6 @@ api/settings.py
 api/settings_extended.py
 api/settings_new_endpoints.py
 api/status.py
-api/superadmin/ai_operations.py
 api/superadmin/alerting.py
 api/superadmin/audit.py
 api/superadmin/auto_healing.py
@@ -358,15 +361,12 @@ brokers/oanda.py
 brokers/oanda_stream.py
 cache/redis_client.py
 cache/redis_manager.py
-cache/redis_pool.py
 chaos/__init__.py
 chaos/controller.py
 chaos/injector.py
 chaos/mutation_runner.py
 charting/nuclear_ai_chart_engine.py
-charting/nuclear_explainability.py
 charting/templates.py
-charting/websocket_server.py
 config/settings.py
 config/vault.py
 core/__init__.py
@@ -390,7 +390,6 @@ data_layer/feeds/news/manager.py
 data_layer/feeds/news/newsapi.py
 data_layer/feeds/news/newsdata.py
 data_layer/orchestrator.py
-data_layer/validation.py
 database/async_connection.py
 database/connection.py
 database/encryption.py
@@ -407,7 +406,6 @@ ml/hourly_trainer.py
 ml/regime.py
 ml/rl_agent.py
 ml/run_training.py
-ml/train_advanced.py
 monetization/analytics.py
 monetization/commission.py
 monetization/license.py
@@ -437,9 +435,7 @@ security/code_analyzer.py
 security/encryption.py
 security/github_pr_publisher.py
 security/global_fortress.py
-security/key_manager.py
 security/llm_wrapper.py
-security/production_config.py
 security/security_manager.py
 security/self_healer.py
 security/vault.py

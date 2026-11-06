@@ -45,6 +45,17 @@ class TokenRevocationUnavailable(RuntimeError):
     """Raised when a JWT's revocation status cannot be established safely."""
 
 
+# The client-facing message for that state, in one place because five call sites
+# raise it and an operator debugging a 503 should not have to guess which
+# dependency is down. Fail-closed is deliberate (a token whose revocation status
+# is unknown must not be accepted); a message that hides the reason is not.
+AUTH_STORE_UNAVAILABLE_DETAIL = (
+    "Authentication service temporarily unavailable: the token-revocation store "
+    "cannot be reached, so a token's revocation status cannot be verified. "
+    "Requests that cannot verify revocation are refused."
+)
+
+
 class _TokenBlacklist:
     """
     Thin wrapper around Redis for access-token revocation.
@@ -58,41 +69,125 @@ class _TokenBlacklist:
 
     _RETRY_INTERVAL_S: float = 30.0
 
+    # The readiness probe is allowed to refresh a stale connection state more
+    # eagerly than the request path — but not without limit, because probes run
+    # every few seconds and a down Redis should not be dialled once per probe.
+    _FORCE_MIN_INTERVAL_S: float = 2.0
+
     def __init__(self):
         self._redis = None
         self._mem: set = set()
         self._last_attempt: float = 0.0  # epoch of last connection attempt
 
-    def _try_connect(self):
+    @staticmethod
+    def _redacted(target: str) -> str:
+        """*target* with any credential in it replaced, for logs and errors.
+
+        A Redis URL may carry the password (`redis://:secret@host:6379/0`) or an
+        ACL user's, and this string reaches log lines and readiness messages.
+        """
+        password = os.getenv("REDIS_PASSWORD")
+        if password:
+            target = target.replace(f":{password}@", ":***@")
+        if "://" in target and "@" in target.split("://", 1)[1]:
+            scheme, _, rest = target.partition("://")
+            creds, _, host = rest.rpartition("@")
+            user = creds.split(":", 1)[0]
+            target = f"{scheme}://{user}:***@{host}"
+        return target
+
+    @staticmethod
+    def _connection_target() -> tuple[str, str | None]:
+        """Where the revocation store is, and the URL to open it with.
+
+        Returns ``(kind, url)``: ``("url", <url>)`` when ``REDIS_URL`` is set, or
+        ``("host", None)`` when it is not.
+
+        **Why the URL wins.** This class used to build its client from
+        ``REDIS_HOST``/``REDIS_PORT``/``REDIS_PASSWORD`` alone and ignored
+        ``REDIS_URL`` — the variable the rest of the platform reads (53 modules)
+        and the only place a password is ever injected
+        (``cache.redis_client.inject_redis_password``). On a deployment that sets
+        ``REDIS_URL`` and not ``REDIS_HOST`` — a managed instance, a ``rediss://``
+        TLS endpoint, a non-default database — the *authentication* path silently
+        connected to ``localhost:6379``: a different Redis from every other
+        component, or none at all, while the blacklist logged that it was
+        connected.
+
+        A URL that is set but unusable is an error, never a cue to try somewhere
+        else: two pods must not disagree about which store holds revocations,
+        because a revoked token seen by one and not the other is a token that
+        still works (F-33).
+        """
+        raw_url = (os.getenv("REDIS_URL") or "").strip()
+        if not raw_url:
+            return "host", None
+        # The URL may already carry a credential; if it does not, this is the one
+        # implementation that adds one (and it does not raise on a schemeless URL).
+        from cache.redis_client import inject_redis_password
+
+        return "url", inject_redis_password(raw_url, os.getenv("REDIS_PASSWORD") or None)
+
+    def _try_connect(self, force: bool = False):
         now = time.monotonic()
         if self._redis is not None:
             return  # already connected
-        if now - self._last_attempt < self._RETRY_INTERVAL_S:
+        if force:
+            if now - self._last_attempt < self._FORCE_MIN_INTERVAL_S:
+                return
+        elif now - self._last_attempt < self._RETRY_INTERVAL_S:
             return  # back-off: don't hammer a down Redis
         self._last_attempt = now
+        # Initialised before the `try` so the failure branch can always name the
+        # target it failed at: an exception raised while *resolving* the target
+        # (an import error, an unreadable URL) used to leave `where` unbound and
+        # turn the connect failure into an UnboundLocalError — an operator would
+        # have been shown a NameError instead of "Redis is unreachable".
+        where = "<no target resolved>"
         try:
             import redis as _redis_lib
 
-            host = os.getenv("REDIS_HOST", "localhost")
-            port = int(os.getenv("REDIS_PORT", "6379"))
+            kind, url = self._connection_target()
+            where = self._redacted(url) if url else "<REDIS_URL unset>"
             password = os.getenv("REDIS_PASSWORD") or None
-            client = _redis_lib.Redis(
-                host=host,
-                port=port,
-                password=password,
-                socket_connect_timeout=0.5,
-                socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
-                decode_responses=True,
-                retry_on_error=[],
-                retry=None,
-            )
+            if kind == "url":
+                if not url:
+                    raise ValueError("REDIS_URL is set but empty after whitespace")
+                client = _redis_lib.Redis.from_url(
+                    url,
+                    password=None,  # already in the URL, or absent by configuration
+                    socket_connect_timeout=0.5,
+                    socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
+                    decode_responses=True,
+                    retry_on_error=[],
+                    retry=None,
+                )
+                where = self._redacted(url)
+            else:
+                host = os.getenv("REDIS_HOST", "localhost")
+                port = int(os.getenv("REDIS_PORT", "6379"))
+                client = _redis_lib.Redis(
+                    host=host,
+                    port=port,
+                    password=password,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
+                    decode_responses=True,
+                    retry_on_error=[],
+                    retry=None,
+                )
+                where = f"{host}:{port}"
             client.ping()
             self._redis = client
-            logger.info("Token blacklist: Redis connected at %s:%s", host, port)
+            logger.info(
+                "Token blacklist: Redis connected at %s (%s)",
+                where,
+                "REDIS_URL" if kind == "url" else "REDIS_HOST/REDIS_PORT",
+            )
         except Exception as exc:
             # Log the error detail at DEBUG — the traceback adds no actionable
             # information beyond the exception message itself.
-            logger.debug("Token blacklist: Redis connect failed: %s", exc)
+            logger.debug("Token blacklist: Redis connect failed at %s: %s", where, exc)
             # Emit the WARNING once per retry window (i.e. only when we actually
             # attempted a connection, not when we skipped due to back-off).
             logger.warning(
@@ -139,7 +234,8 @@ class _TokenBlacklist:
             except Exception as exc:
                 logger.error(
                     "Could not check token revocation against the shared store (%s); "
-                    "refusing to accept an unknown token state",
+                    "the token's revoked status is unknown, so the request is refused "
+                    "rather than treated as valid",
                     exc,
                 )
                 if jti in self._mem:
@@ -149,8 +245,38 @@ class _TokenBlacklist:
             return True
         raise TokenRevocationUnavailable("Token revocation store is unavailable; refusing the request")
 
+    def status(self) -> tuple[bool, str]:
+        """Whether the shared store can answer a revocation check right now.
+
+        Raises nothing: an unanswerable store is a *state to report*, and the
+        request path is where that state becomes a refusal. Readiness calls this
+        because the two must agree — while this returns ``False``, every
+        authenticated request is refused (503), so a readiness probe that says
+        ready is describing a platform that cannot serve anybody (F-33).
+        """
+        self._try_connect(force=True)
+        if self._redis is None:
+            return False, (
+                "token revocation store unreachable — authenticated requests are "
+                "refused while revocation status is unknown"
+            )
+        try:
+            self._redis.exists(f"revoked:{uuid.uuid4().hex}")
+        except Exception as exc:
+            return False, f"token revocation store connected but not answering: {exc}"
+        return True, "store reachable"
+
 
 _blacklist = _TokenBlacklist()
+
+
+def revocation_store_status() -> tuple[bool, str]:
+    """Whether the shared token-revocation store can answer right now.
+
+    The readiness probe for the auth path: ``False`` means every authenticated
+    request is being refused, whatever the rest of the health surface says.
+    """
+    return _blacklist.status()
 
 
 def revoke_access_token(jti: str, ttl_seconds: int) -> None:
@@ -177,6 +303,8 @@ def _access_token_expire_minutes() -> int:
 
 
 REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+from sqlalchemy import func
+
 MAX_LOGIN_ATTEMPTS = int(os.getenv("MAX_LOGIN_ATTEMPTS", "5"))
 LOCKOUT_MINUTES = int(os.getenv("LOCKOUT_MINUTES", "15"))
 ALGORITHM = "HS256"
@@ -212,53 +340,24 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-# ── TOTP secret encryption at rest ───────────────────────────────────────────
-# Uses Fernet (AES-128-CBC + HMAC-SHA256) keyed from CONFIG_ENCRYPTION_KEY.
-# Falls back to base64 identity encoding when cryptography is not installed.
-
-
-def _get_fernet():
-    try:
-        import base64
-
-        from cryptography.fernet import Fernet
-
-        raw_key = os.getenv("CONFIG_ENCRYPTION_KEY", "")
-        if not raw_key:
-            return None
-        # Derive a 32-byte key from the env var via SHA-256, then base64url-encode
-        key_bytes = hashlib.sha256(raw_key.encode()).digest()
-        fernet_key = base64.urlsafe_b64encode(key_bytes)
-        return Fernet(fernet_key)
-    except Exception:
-        logger.debug("_get_fernet: key derivation failed", exc_info=True)
-        return None
+# ── TOTP secret encryption at rest ────────────────────────────────────────
+# Delegates to core/totp_secret_codec.py, the single codec for TOTP secrets.
+# Writes use the KeyManager vault when the root key is persistent; reads accept
+# the legacy CONFIG_ENCRYPTION_KEY Fernet format until the migration has run.
 
 
 def encrypt_totp_secret(plain: str) -> str:
-    """Encrypt a TOTP secret for database storage.
+    """Encrypt a TOTP secret for database storage (refuses plaintext)."""
+    from core.totp_secret_codec import encrypt_totp_secret as _encrypt
 
-    TOTP secrets are bearer credentials. Falling back to plaintext would make
-    a database read equivalent to bypassing the second factor, so enrolment is
-    refused when the encryption key is not configured.
-    """
-    f = _get_fernet()
-    if f is None:
-        raise RuntimeError("CONFIG_ENCRYPTION_KEY is required before storing a TOTP secret; refusing plaintext storage")
-    return f.encrypt(plain.encode()).decode()
+    return _encrypt(plain)
 
 
 def decrypt_totp_secret(stored: str) -> str:
     """Decrypt a stored TOTP secret, refusing plaintext or invalid ciphertext."""
-    f = _get_fernet()
-    if f is None:
-        raise RuntimeError(
-            "CONFIG_ENCRYPTION_KEY is required before reading a TOTP secret; refusing unverified plaintext"
-        )
-    try:
-        return f.decrypt(stored.encode()).decode()
-    except Exception as exc:
-        raise ValueError("Stored TOTP secret is not valid encrypted data") from exc
+    from core.totp_secret_codec import decrypt_totp_secret as _decrypt
+
+    return _decrypt(stored)
 
 
 # ── Password hashing ─────────────────────────────────────────────────────────
@@ -327,13 +426,13 @@ try:
 
 except ImportError:
 
-    def generate_totp_secret() -> str:  # type: ignore[misc]
+    def generate_totp_secret() -> str:
         return secrets.token_hex(20)
 
-    def get_totp_uri(secret: str, email: str) -> str:  # type: ignore[misc]
+    def get_totp_uri(secret: str, email: str) -> str:
         return f"otpauth://totp/HOPEFX:{email}?secret={secret}&issuer=HOPEFX"
 
-    def verify_totp(secret: str, code: str) -> bool:  # type: ignore[misc]
+    def verify_totp(secret: str, code: str) -> bool:
         logger.warning("pyotp not installed — 2FA verification always fails")
         return False
 
@@ -616,10 +715,19 @@ class AuthService:
             # so we must call ping() to confirm reachability before trusting _rc.
             _rc = None
             try:
-                import redis as _redis_sync
+                # F-33: an unconfigured deployment is not a reason to dial loopback for
+                # the lockout check — the handler below already falls back to the DB, and
+                # the warning it logs now says why. Lockout counting is the one place where
+                # talking to the wrong server silently weakens a security control.
+                from cache.redis_client import redis_url_for_clients
 
-                _rc_candidate = _redis_sync.from_url(
-                    os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                _lockout_url = redis_url_for_clients()
+                if not _lockout_url:
+                    raise RuntimeError("REDIS_URL is not configured")
+                from redis.client import Redis
+
+                _rc_candidate = Redis.from_url(
+                    _lockout_url,
                     decode_responses=True,
                     socket_connect_timeout=0.5,
                     socket_timeout=1,
@@ -645,12 +753,22 @@ class AuthService:
 
             # DB fallback: count recent failures within the lockout window
             cutoff = _now() - timedelta(minutes=LOCKOUT_MINUTES)
+            # A refusal *while already locked* is not a credential failure, and counting
+            # it as one made the lockout self-perpetuating: every retry (or an attacker's
+            # one request every window) wrote another "failure" row and pushed the window
+            # forward, so a victim could be kept out indefinitely and the account could
+            # never unlock on its own. Observed live 2026-10-14: a cleared lockout was
+            # re-set by the next request, whose only "failure" was the lockout itself.
+            # The rows are still written (they are the audit trail); they are just not
+            # evidence of a wrong password.
             recent_failures = (
                 session.query(LoginAttempt)
                 .filter(
                     LoginAttempt.user_id == user.id,
-                    LoginAttempt.success == False,
+                    # SQLAlchemy comparison, not a Python boolean test
+                    LoginAttempt.success.is_(False),
                     LoginAttempt.attempted_at >= cutoff,
+                    func.coalesce(LoginAttempt.failure_reason, "") != "account_locked",
                 )
                 .count()
             )
@@ -740,6 +858,10 @@ class AuthService:
                 ip_address,
                 device_info,
                 session,
+                # The session records what this login proved, because the
+                # access token that carries the claim is replaced on every
+                # rotation and the claim has to outlive it (F-86).
+                two_factor_verified=_totp_verified,
             )
 
             # Update last login
@@ -754,10 +876,15 @@ class AuthService:
             try:
                 _clear_rc = _rc
                 if _clear_rc is None:
-                    import redis as _redis_sync
+                    from cache.redis_client import redis_url_for_clients
 
-                    _clear_rc = _redis_sync.from_url(
-                        os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    _clear_url = redis_url_for_clients()
+                    if not _clear_url:
+                        raise RuntimeError("REDIS_URL is not configured")
+                    from redis.client import Redis
+
+                    _clear_rc = Redis.from_url(
+                        _clear_url,
                         decode_responses=True,
                         socket_connect_timeout=0.5,
                         socket_timeout=1,
@@ -850,13 +977,24 @@ class AuthService:
             # the grace entry needs the owner to be purgeable on logout.
             sess_row_user_id = sess_row.user_id
 
-            # Issue new pair
-            access_token = self._create_access_token(user)
+            # Issue new pair.
+            #
+            # `two_factor_verified` comes from the *session*, not from the
+            # account's current settings (F-86). A rotation continues the
+            # authentication event that opened the session, so a login that
+            # proved a TOTP code keeps its claim for as long as that session
+            # lives; a session that never proved one never gains it. The inner
+            # `user.totp_enabled` guard demotes a rotation whose account has
+            # since turned the second factor off — the evidence must outlive the
+            # token, not the factor.
+            session_two_factor = bool(sess_row.two_factor_verified) and bool(user.totp_enabled)
+            access_token = self._create_access_token(user, two_factor_verified=session_two_factor)
             raw_new, _ = self._create_refresh_session(
                 user,
                 ip_address,
                 sess_row.device_info or "",
                 session,
+                two_factor_verified=session_two_factor,
             )
             session.commit()
 
@@ -1032,6 +1170,31 @@ class AuthService:
             session.commit()
             return True, "2FA enabled successfully"
 
+    def verify_totp_for_user(self, user_id: str, code: str) -> tuple[bool, str]:
+        """Verify one TOTP code against the account's own enrolled secret.
+
+        Written for the step-up authorization path, which must re-prove the
+        account's second factor at the moment of a high-risk action. It is here,
+        on the service that already owns secret decryption and the verifier, so
+        the login flow and the step-up flow cannot drift apart — a second TOTP
+        implementation would be a second thing to get wrong. Read-only: unlike
+        :meth:`confirm_2fa` it never enables or changes anything.
+        """
+        from database.user_models import User
+
+        if not code:
+            return False, "no code presented"
+        with self._sf() as session:
+            user = session.query(User).filter_by(id=user_id).first()
+            if user is None:
+                return False, "no account holds that id"
+            if not getattr(user, "totp_enabled", False) or not user.totp_secret:
+                return False, "this account has no active TOTP secret, so it cannot prove a second factor"
+            plain_secret = decrypt_totp_secret(user.totp_secret)
+            if not verify_totp(plain_secret, code):
+                return False, "Invalid code"
+        return True, "the TOTP code verified against this account's own secret"
+
     def disable_2fa(self, user_id: str, code: str) -> tuple[bool, str]:
         from database.user_models import User
 
@@ -1076,7 +1239,16 @@ class AuthService:
         ip_address: str,
         device_info: str,
         session,
+        *,
+        two_factor_verified: bool = False,
     ) -> tuple[str, object]:
+        """Open a refresh session, recording whether this login proved a second factor.
+
+        The default is `False` so that every caller that has not thought about
+        the question writes a session that cannot claim a factor it never
+        proved — the fail-closed direction for the superadmin guard, which reads
+        the claim that rotations derive from this column (F-86).
+        """
         from database.user_models import UserSession
 
         now = _now()
@@ -1089,6 +1261,7 @@ class AuthService:
             ip_address=ip_address,
             expires_at=now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
             last_active_at=now,
+            two_factor_verified=bool(two_factor_verified),
         )
         session.add(sess_row)
         return raw_token, sess_row

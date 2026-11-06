@@ -24,7 +24,10 @@ produced numbers that had to be retracted:
     that fetches nothing makes every click match the idle set; `idle_evidence` is
     reported only when the click made at least one request).
 """
-import json, os, sys
+import json
+import os
+from pathlib import Path
+import sys
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +36,7 @@ OUT = os.path.join(HERE, "drilldown", "SUMMARY.md")
 
 
 def pct(n, d):
-    return "%d%%" % (100 * n // d) if d else "—"
+    return f"{100 * n // d}%" if d else "—"
 
 
 def esc(s, n=70):
@@ -44,7 +47,7 @@ def main():
     if not os.path.exists(SRC):
         print("no drilldown.json yet — run browser/drilldown.mjs first")
         return 2
-    d = json.load(open(SRC, encoding="utf-8"))
+    d = json.loads(Path(SRC).read_text(encoding="utf-8"))
     pages = d.get("pages", [])
 
     tot = Counter()
@@ -110,46 +113,46 @@ def main():
     L = []
     L += ["# Operating-page test — does a click produce its result here?",
           "",
-          "Source: `drilldown/drilldown.json` — **%d routes probed, %d clicks recorded** "
+          f"Source: `drilldown/drilldown.json` — **{len(pages):d} routes probed, {total:d} clicks recorded** "
           "(content-scoped, superadmin, destructive labels never clicked, sidebar / footer / "
-          "\"WHERE TO NEXT\" navigation excluded from the click set)." % (len(pages), total),
+          "\"WHERE TO NEXT\" navigation excluded from the click set).",
           "",
           "## Coverage (denominators, so an empty cell is never read as a pass)",
           "",
           "| Measure | Count |",
           "|---|---|",
-          "| Routes probed | %d |" % len(pages),
-          "| Controls enumerated inside `<main>` (before filters) | %d |" % enumerated,
-          "| Controls eligible after removing chrome and destructive labels | %d |" % eligible,
-          "| Clicks attempted and measured | %d |" % clicked,
-          "| Controls skipped (could not be re-found / restored) | %d |" % skipped,
-          "| Clicks whose recorded label did not match the element actually clicked | %d |" % mismatched_labels,
-          "| Session re-logins required mid-sweep | %d |" % (d.get("session_recoveries") or 0),
+          f'| Routes probed | {len(pages):d} |',
+          f'| Controls enumerated inside `<main>` (before filters) | {enumerated:d} |',
+          f'| Controls eligible after removing chrome and destructive labels | {eligible:d} |',
+          f'| Clicks attempted and measured | {clicked:d} |',
+          f'| Controls skipped (could not be re-found / restored) | {skipped:d} |',
+          f'| Clicks whose recorded label did not match the element actually clicked | {mismatched_labels:d} |',
+          f'| Session re-logins required mid-sweep | {d.get("session_recoveries") or 0:d} |',
           "",
           ]
     if skip_reasons:
         L += ["| Skip reason | Controls |", "|---|---|"]
         for k, v in skip_reasons.most_common():
-            L.append("| `%s` | %d |" % (k, v))
+            L.append(f'| `{k}` | {v:d} |')
         L.append("")
 
     L += ["## Outcome of every measured click",
           "",
           "| Outcome | Clicks | Share |",
           "|---|---|---|",
-          "| **Left the page** (control navigated away) | %d | %s |" % (tot["left"], pct(tot["left"], total)),
-          "| Showed its result on the page | %d | %s |" % (tot["in_place"], pct(tot["in_place"], total)),
-          "| No visible change | %d | %s |" % (tot["noop"], pct(tot["noop"], total)),
+          f'| **Left the page** (control navigated away) | {tot["left"]:d} | {pct(tot["left"], total)} |',
+          f'| Showed its result on the page | {tot["in_place"]:d} | {pct(tot["in_place"], total)} |',
+          f'| No visible change | {tot["noop"]:d} | {pct(tot["noop"], total)} |',
           ""]
 
     if dests:
         L += ["## Where the away-clicks sent the user", "", "| Destination | Clicks |", "|---|---|"]
         for k, v in dests.most_common(20):
-            L.append("| `%s` | %d |" % (k, v))
+            L.append(f'| `{k}` | {v:d} |')
         L.append("")
         L += ["| Control label that sent the user away | Clicks |", "|---|---|"]
         for k, v in away_labels.most_common(15):
-            L.append("| %s | %d |" % (esc(k), v))
+            L.append(f'| {esc(k)} | {v:d} |')
         L.append("")
 
     # The user's criterion: a page must be operable on its own.
@@ -162,7 +165,7 @@ def main():
               "",
               "| Route | Rendered as | Clicks | Away | No visible change |", "|---|---|---|---|---|"]
         for r in sorted(dead, key=lambda r: -r["left"]):
-            L.append("| `%s` | `%s` | %d | %d | %d |" % (r["route"], r["rendered"], r["clicks"], r["left"], r["noop"]))
+            L.append(f'| `{r["route"]}` | `{r["rendered"]}` | {r["clicks"]:d} | {r["left"]:d} | {r["noop"]:d} |')
         L.append("")
 
     if noop_labels:
@@ -172,7 +175,7 @@ def main():
               "each still has to be justified, because from the user's seat it is a dead button.",
               "", "| Label | Clicks |", "|---|---|"]
         for k, v in noop_labels.most_common(20):
-            L.append("| %s | %d |" % (esc(k), v))
+            L.append(f'| {esc(k)} | {v:d} |')
         L.append("")
 
     if late_bounces:
@@ -180,13 +183,13 @@ def main():
               "The path 5.5 s after the click differed from the path 4 s after it — the app moved the "
               "user a second time without another click.", "", "| Route | Label | To | Ended on |", "|---|---|---|---|"]
         for b in late_bounces[:20]:
-            L.append("| `%s` | %s | `%s` | `%s` |" % (b["route"], esc(b["label"], 40), b["to"], b["back_to"]))
+            L.append("| `{}` | {} | `{}` | `{}` |".format(b["route"], esc(b["label"], 40), b["to"], b["back_to"]))
         L.append("")
 
     if aliased:
         L += ["## Routes that render a different page than their path", "", "| Requested | Rendered |", "|---|---|"]
         for a, b in aliased:
-            L.append("| `%s` | `%s` |" % (a, b))
+            L.append(f"| `{a}` | `{b}` |")
         L.append("")
 
     L += ["## Per-route detail", "",
@@ -196,10 +199,11 @@ def main():
           "| Route | Rendered as | Controls (all / eligible) | Clicked | In place | Away | No change | Skipped | Re-logins |",
           "|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
-        L.append("| `%s` | `%s` | %s / %s | %d | %d | %d | %d | %d | %d%s |" % (
-            r["route"], r["rendered"], r["controls_all"], r["controls_eligible"],
-            r["clicks"], r["in_place"], r["left"], r["noop"], r["skipped"], r["relogins"],
-            " ⚠" if r["logged_out_on_entry"] else ""))
+        L.append(
+    f'| `{r["route"]}` | `{r["rendered"]}` | {r["controls_all"]} / {r["controls_eligible"]} | '
+    f'{r["clicks"]} | {r["in_place"]} | {r["left"]} | {r["noop"]} | {r["skipped"]} | {r["relogins"]}'
+    f'{" ⚠" if r["logged_out_on_entry"] else ""} |'
+        )
     L.append("")
 
     if d.get("routes_logged_out_on_entry"):
@@ -208,7 +212,7 @@ def main():
               "The mid-sweep session drop is recorded as evidence in its own right; here it is a caveat "
               "on the affected rows.", ""]
         for r in d["routes_logged_out_on_entry"]:
-            L.append("- `%s`" % r)
+            L.append(f"- `{r}`")
         L.append("")
 
     L += ["## What this does not claim", "",
@@ -222,7 +226,7 @@ def main():
           ""]
 
     md = "\n".join(L)
-    open(OUT, "w", encoding="utf-8").write(md + "\n")
+    Path(OUT).write_text(md + "\n", encoding="utf-8")
     print(md[:4000])
     print("\n... wrote", OUT)
     return 0

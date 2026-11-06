@@ -36,7 +36,9 @@ def _bar(ts: int, close: float = 2000.0) -> OHLCV:
 
 
 def _tick(symbol: str = "XAUUSD", mid: float = 2000.0) -> Tick:
-    return Tick(symbol=symbol, timestamp=1.0, bid=mid - 0.5, ask=mid + 0.5, mid=mid)
+    import time
+
+    return Tick(symbol=symbol, timestamp=time.time(), bid=mid - 0.5, ask=mid + 0.5, mid=mid)
 
 
 def _stub_engine(*, primary_active=True, sim_started=False):
@@ -52,8 +54,8 @@ def _stub_engine(*, primary_active=True, sim_started=False):
     eng._sim_feed = MagicMock()
     eng._sim_feed.get_ohlcv.return_value = []
     eng._sim_feed.get_last_price.return_value = None
-    eng._get_ohlcv_yfinance = AsyncMock(return_value=[])  # type: ignore[method-assign]
-    eng._get_ohlcv_from_broker = MagicMock(return_value=[])  # type: ignore[method-assign]
+    eng._get_ohlcv_yfinance = AsyncMock(return_value=[])
+    eng._get_ohlcv_from_broker = MagicMock(return_value=[])
     return eng
 
 

@@ -15,11 +15,11 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
+from functools import partial
 from datetime import datetime, timezone
 
 UTC = timezone.utc
 from enum import Enum
-from typing import Any
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,9 @@ try:
     import aiofiles
 except ImportError:
     aiofiles = None  # type: ignore[assignment]
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class AuditLevel(Enum):
@@ -168,7 +171,6 @@ class ImmutableAuditLog:
             return
 
         task = loop.create_task(self._async_write(filename, record))
-        task._hopefx_record = record  # so the callback can name what was lost
         # NOT `lambda _: None`. That callback threw the task's result away,
         # exceptions included, and under FastAPI this is the path production
         # takes. asyncio does eventually emit "Task exception was never
@@ -176,9 +178,9 @@ class ImmutableAuditLog:
         # unpredictable time, from the `asyncio` logger, naming no record, no
         # actor and no action — nothing an operator would attribute to the
         # compliance chain.
-        task.add_done_callback(self._report_write_task)
+        task.add_done_callback(partial(self._report_write_task, record=record))
 
-    def _report_write_task(self, task: Any) -> None:
+    def _report_write_task(self, task: asyncio.Task[None], *, record: AuditRecord) -> None:
         """Done-callback for the async write. Retrieves the result so a failure
         is reported here, with the record's identity, rather than surfacing as
         an anonymous asyncio warning whenever the task is collected."""
@@ -190,7 +192,7 @@ class ImmutableAuditLog:
         except Exception:  # pragma: no cover - defensive
             return
         if exc is not None:
-            self._report_lost_record(getattr(task, "_hopefx_record", None), exc, stage="async write")
+            self._report_lost_record(record, exc, stage="async write")
 
     def _report_lost_record(self, record: AuditRecord | None, exc: BaseException, *, stage: str) -> None:
         """One place that says a record did not reach the log, and which one.
@@ -412,7 +414,8 @@ class TradeReporting:
         # Check reporting thresholds
         if self._requires_immediate_reporting(trade):
             _t = asyncio.create_task(self._submit_to_regulator(trade))
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
 
     def _requires_immediate_reporting(self, trade: dict) -> bool:
         """Check if trade requires immediate regulatory reporting"""

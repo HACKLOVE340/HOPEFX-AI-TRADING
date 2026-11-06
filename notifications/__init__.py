@@ -17,10 +17,14 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from enum import Enum
+from typing import Any
 
 import aiohttp
 
 logger = logging.getLogger(__name__)
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class NotificationLevel(Enum):
@@ -85,7 +89,8 @@ class NotificationManager:
         """Start notification processor"""
         self._running = True
         _t = asyncio.create_task(self._process_queue())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("NotificationManager started")
 
     async def stop(self):
@@ -206,7 +211,7 @@ class NotificationManager:
             NotificationLevel.CRITICAL: 16711680,
         }
 
-        embed = {
+        embed: dict[str, Any] = {
             "title": f"HOPEFX Alert - {notification.level.value.upper()}",
             "description": notification.message,
             "color": color_map.get(notification.level, 3447003),
@@ -301,8 +306,10 @@ class NotificationManager:
             if resp.status >= 400:
                 raise RuntimeError(f"Webhook endpoint returned HTTP {resp.status}")
 
-    def _format_timestamp(self, timestamp: float) -> str:
-        """Format timestamp for Discord"""
+    def _format_timestamp(self, timestamp: float | None) -> str | None:
+        """Format a measured timestamp; preserve missing time as unknown."""
+        if timestamp is None:
+            return None
         dt = datetime.fromtimestamp(timestamp, tz=UTC)
         return dt.isoformat()
 
@@ -416,7 +423,7 @@ class _NotificationsSingleton:
         }
         self._manager = NotificationManager(config)
         self._started = False
-        self._loop = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _ensure_started(self) -> None:
         """Start the queue drainer, and restart it if the loop changed.

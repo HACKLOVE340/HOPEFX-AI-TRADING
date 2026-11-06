@@ -4,10 +4,13 @@
 """SuperAdmin overview sub-router."""
 
 import asyncio
+import importlib
 import json as _json
+import math
 import logging
 import pathlib
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -31,27 +34,27 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     mtd_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     overview: dict[str, Any] = {
-        "total_users": 0,
-        "active_users_24h": 0,
-        "new_users_7d": 0,
-        "total_trades_today": 0,
-        "open_positions": 0,
-        "revenue_mtd": 0.0,
+        "total_users": None,
+        "active_users_24h": None,
+        "new_users_7d": None,
+        "total_trades_today": None,
+        "open_positions": None,
+        "revenue_mtd": None,
         "revenue_currency": "USD",
-        "system_health": "healthy",
-        "uptime_pct": 99.9,
-        "active_sessions": 0,
-        "ml_model_accuracy": 0.0,
-        "signals_generated_today": 0,
-        "engine_status": "running",
-        "kill_switch_active": False,
-        "maintenance_mode": False,
-        "db_connections": 0,
-        "redis_memory_mb": 0.0,
-        "cpu_pct": 0.0,
-        "memory_pct": 0.0,
-        "error_rate_pct": 0.0,
-        "avg_response_ms": 0,
+        "system_health": "unknown",
+        "uptime_pct": None,
+        "active_sessions": None,
+        "ml_model_accuracy": None,
+        "signals_generated_today": None,
+        "engine_status": "unknown",
+        "kill_switch_active": None,
+        "maintenance_mode": None,
+        "db_connections": None,
+        "redis_memory_mb": None,
+        "cpu_pct": None,
+        "memory_pct": None,
+        "error_rate_pct": None,
+        "avg_response_ms": None,
     }
 
     # ── DB queries: users, trades, signals, sessions, connections ─────────────
@@ -112,12 +115,17 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
         logger.warning("overview: DB snapshot failed: %s", exc)
 
     # ── Revenue MTD fallback: monetization analytics ──────────────────────────
-    if overview["revenue_mtd"] == 0.0:
+    if overview["revenue_mtd"] is None:
         try:
-            from monetization.analytics import revenue_analytics
+            from monetization.analytics import TimePeriod, revenue_analytics
 
-            rev = revenue_analytics.get_revenue_by_period(mtd_start, now)
-            overview["revenue_mtd"] = round(float(sum(rev.values())) if isinstance(rev, dict) else float(rev or 0), 2)
+            revenue_metrics = revenue_analytics.get_revenue_by_period(
+                TimePeriod.MONTHLY,
+                start_date=mtd_start,
+                end_date=now,
+            )
+            revenue_total = sum((metric.amount for metric in revenue_metrics), Decimal("0.00"))
+            overview["revenue_mtd"] = round(float(revenue_total), 2)
         except Exception as exc:
             logger.debug("overview: revenue_analytics unavailable: %s", exc)
 
@@ -135,7 +143,7 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     except Exception as exc:
         logger.debug("overview: ml accuracy redis: %s", exc)
 
-    if overview["ml_model_accuracy"] == 0.0:
+    if overview["ml_model_accuracy"] is None:
         try:
             ml_base = pathlib.Path(__file__).parent.parent.parent / "ml"
             for p in [
@@ -145,10 +153,15 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
             ]:
                 if p.exists():
                     data = _json.loads(await asyncio.to_thread(p.read_text))
-                    acc = float(data.get("accuracy") or data.get("oos_accuracy") or data.get("test_accuracy") or 0.0)
-                    if acc > 0.0:
-                        overview["ml_model_accuracy"] = round(acc, 4)
-                        break
+                    raw_accuracy = next(
+                        (data[key] for key in ("accuracy", "oos_accuracy", "test_accuracy") if data.get(key) is not None),
+                        None,
+                    )
+                    if raw_accuracy is not None:
+                        accuracy = float(raw_accuracy)
+                        if math.isfinite(accuracy):
+                            overview["ml_model_accuracy"] = round(accuracy, 4)
+                            break
         except Exception as exc:
             logger.debug("overview: ml accuracy file: %s", exc)
 
@@ -162,8 +175,10 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
             raw = rc.get("metrics:request_stats")
             if raw:
                 stats = _json.loads(raw)
-                overview["error_rate_pct"] = round(float(stats.get("error_rate_pct", 0.0)), 3)
-                overview["avg_response_ms"] = int(stats.get("avg_response_ms", 0))
+                if stats.get("error_rate_pct") is not None:
+                    overview["error_rate_pct"] = round(float(stats["error_rate_pct"]), 3)
+                if stats.get("avg_response_ms") is not None:
+                    overview["avg_response_ms"] = int(stats["avg_response_ms"])
     except Exception as exc:
         logger.debug("overview: request_stats redis: %s", exc)
 
@@ -220,9 +235,9 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     # ── System resources ──────────────────────────────────────────────────────
     try:
         import asyncio as _asyncio
-        import psutil
+        psutil = importlib.import_module("psutil")
 
-        def _read_sys():
+        def _read_sys() -> tuple[float, float]:
             return psutil.cpu_percent(interval=0.1), psutil.virtual_memory().percent
 
         _loop = _asyncio.get_running_loop()
@@ -232,20 +247,21 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     except Exception:
         logger.debug("Suppressed exception (no detail) in %s", __name__)
 
-    # ── Derive system_health from populated metrics ───────────────────────────
-    # system_health reflects PLATFORM health, not operator intent. An active
-    # kill switch or maintenance mode is a *deliberate* state (trading paused,
-    # platform otherwise fine) → "degraded", not "critical". Reserve "critical"
-    # for genuine failures (e.g. a high error rate) so real incidents stand out
-    # instead of being drowned by an intentionally-engaged control.
-    if overview["error_rate_pct"] > 10:
+    # ── Derive system_health only from measured signals ───────────────────────
+    # Missing metrics stay unknown instead of becoming a healthy 0%. An active
+    # kill switch or maintenance mode is deliberate and therefore degraded, not
+    # critical; critical is reserved for a measured severe error rate.
+    error_rate = overview["error_rate_pct"]
+    cpu_pct = overview["cpu_pct"]
+    memory_pct = overview["memory_pct"]
+    if isinstance(error_rate, (int, float)) and error_rate > 10:
         overview["system_health"] = "critical"
     elif (
-        overview["kill_switch_active"]
-        or overview["maintenance_mode"]
-        or overview["cpu_pct"] > 85
-        or overview["memory_pct"] > 85
-        or overview["error_rate_pct"] > 2
+        overview["kill_switch_active"] is True
+        or overview["maintenance_mode"] is True
+        or (isinstance(cpu_pct, (int, float)) and cpu_pct > 85)
+        or (isinstance(memory_pct, (int, float)) and memory_pct > 85)
+        or (isinstance(error_rate, (int, float)) and error_rate > 2)
     ):
         overview["system_health"] = "degraded"
 

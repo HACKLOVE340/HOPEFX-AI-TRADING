@@ -26,9 +26,21 @@ Optional:
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 import ssl
+from typing import TypedDict
+
+
+class SMTPConfig(TypedDict):
+    host: str
+    port: int
+    user: str
+    password: str
+    from_email: str
+    use_tls: bool
+
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +56,8 @@ def _send_via_sendgrid(to: str, subject: str, html: str, text: str) -> bool:
     api_key = os.getenv("SENDGRID_API_KEY", "")
     from_email = os.getenv("FROM_EMAIL", "noreply@hopefx.io")
     try:
-        from sendgrid import SendGridAPIClient
-        from sendgrid.helpers.mail import Mail
+        SendGridAPIClient = importlib.import_module("sendgrid").SendGridAPIClient
+        Mail = importlib.import_module("sendgrid.helpers.mail").Mail
 
         sg = SendGridAPIClient(api_key=api_key)
         message = Mail(
@@ -66,7 +78,7 @@ def _send_via_sendgrid(to: str, subject: str, html: str, text: str) -> bool:
         return False
 
 
-def _smtp_config() -> dict | None:
+def _smtp_config() -> SMTPConfig | None:
     host = os.getenv("SMTP_HOST")
     if not host:
         return None

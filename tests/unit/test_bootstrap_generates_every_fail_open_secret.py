@@ -47,12 +47,13 @@ BOOTSTRAP = ROOT / "scripts" / "bootstrap_dev.py"
 def _generated_env() -> dict[str, str]:
     """Run the bootstrap's env writer against a throwaway path and parse it."""
     spec = importlib.util.spec_from_file_location("_bd_under_test", BOOTSTRAP)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules["_bd_under_test"] = module
     spec.loader.exec_module(module)
 
     target = Path(tempfile.mkdtemp()) / ".env"
-    module.ENV_PATH = target
+    module.__dict__["ENV_PATH"] = target
     created = module._generate_env()
     assert created is True, "the writer declined to write to a fresh path"
 

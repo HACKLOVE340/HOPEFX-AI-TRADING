@@ -28,6 +28,7 @@ real trading capital.
 """
 
 import hashlib
+import importlib
 import hmac
 import json
 import logging
@@ -77,8 +78,10 @@ class HSMVault:
     def __init__(self, hsm_type: str = "software", key_store_path: str = "data/keys/"):
         self.hsm_type = hsm_type
         self.key_store_path = key_store_path
-        self._master_key: bytes | None = None
-        self._key_cache: dict[str, bytes] = {}
+        # Mutable buffers, so secure_erase can zero them in place. bytes are
+        # immutable: overwriting a copy of one leaves the key in memory.
+        self._master_key: bytearray | None = None
+        self._key_cache: dict[str, bytearray] = {}
         self._initialized = False
 
         Path(key_store_path).mkdir(parents=True, exist_ok=True)
@@ -97,32 +100,69 @@ class HSMVault:
         RuntimeError : Key derivation or persistence failed, or required env
                        vars / SDKs are missing for the selected provider.
         """
+        master_key: bytes
         if self.hsm_type == "software":
             if password:
-                self._master_key = self._derive_key_software(password, hardware_token)
+                master_key = self._derive_key_software(password, hardware_token)
             else:
-                self._master_key = secrets.token_bytes(32)
-                self._save_master_key()
+                # Reuse the persisted key. Generating a new one on every start
+                # made everything encrypted under the old key unreadable.
+                key_path = Path(self.key_store_path) / "master.key"
+                if key_path.exists():
+                    master_key = bytes.fromhex(key_path.read_text(encoding="utf-8").strip())
+                else:
+                    master_key = secrets.token_bytes(32)
+                    self._save_master_key(master_key)
 
         elif self.hsm_type == "yubikey":
-            self._master_key = self._derive_key_yubikey(hardware_token)
+            if not hardware_token:
+                raise RuntimeError("A YubiKey slot is required for hsm_type='yubikey'")
+            master_key = self._derive_key_yubikey(hardware_token)
 
         elif self.hsm_type == "cloudhsm":
-            self._master_key = self._derive_key_cloud(hardware_token)
+            master_key = self._derive_key_cloud(hardware_token)
 
         else:
             raise ValueError(f"Unknown hsm_type {self.hsm_type!r}. Valid values: 'software', 'yubikey', 'cloudhsm'.")
 
-        if not self._master_key:
+        if not master_key:
             raise RuntimeError(f"Master key derivation returned empty bytes for hsm_type={self.hsm_type!r}")
+        self._master_key = bytearray(master_key)
 
         self._initialized = True
         logger.info("HSMVault initialised: %s", self.hsm_type)
 
+    def initialize_with_master_key(self, master_key: bytes) -> None:
+        """Use a caller-supplied master key. Skips PBKDF2 and the on-disk salt.
+
+        ``KeyManager`` derives this key from ``HOPEFX_MASTER_KEY`` with HKDF, so
+        the key's provenance is the caller's responsibility. The bytes are
+        copied into a ``bytearray`` so ``secure_erase`` can zero them.
+        """
+        if self.hsm_type != "software":
+            raise ValueError("initialize_with_master_key is only supported for hsm_type='software'")
+        if len(master_key) < 32:
+            raise ValueError("Master key must be at least 32 bytes")
+        self._master_key = bytearray(master_key)
+        self._key_cache.clear()
+        self._initialized = True
+        logger.info("HSMVault initialised from a caller-supplied master key")
+
     def _derive_key_software(self, password: str, hardware_token: str | None) -> bytes:
         """PBKDF2 key derivation with hardware binding"""
         # Combine password with hardware fingerprint
-        salt = secrets.token_bytes(32)
+        # The salt is created once and read back on every later start. Drawing a
+        # fresh one each time derived a different key on restart, so credentials
+        # written before a restart could never be decrypted after it.
+        salt_path = Path(self.key_store_path) / "salt.bin"
+        if salt_path.exists():
+            salt = salt_path.read_bytes()
+            if len(salt) != 32:
+                raise RuntimeError(f"Vault salt at {salt_path} is {len(salt)} bytes, expected 32")
+        else:
+            salt = secrets.token_bytes(32)
+            salt_path.write_bytes(salt)
+            salt_path.chmod(0o600)
 
         if hardware_token:
             # Bind to hardware (e.g., CPU serial, MAC address hash)
@@ -139,19 +179,15 @@ class HSMVault:
 
         key = kdf.derive(password.encode())
 
-        # Store salt for future derivation
-        with Path(f"{self.key_store_path}salt.bin").open("wb") as f:
-            f.write(salt)
-
         return key
 
     def _derive_key_yubikey(self, slot: str) -> bytes:
         """Derive key using YubiKey HSM"""
         # Requires yubihsm library
         try:
-            from yubihsm import YubiHsm
+            yubihsm = importlib.import_module("yubihsm")
 
-            hsm = YubiHsm.connect("http://localhost:12345")
+            hsm = yubihsm.YubiHsm.connect("http://localhost:12345")
             session = hsm.create_session_derived(int(slot), "password")
             # Generate key in HSM, export encrypted
             return session.get_pseudo_random(32)
@@ -212,7 +248,7 @@ class HSMVault:
         (decrypt via KMS Decrypt API).
         """
         try:
-            import boto3  # type: ignore[import]
+            boto3 = importlib.import_module("boto3")
         except ImportError:
             raise RuntimeError(
                 "boto3 is required for AWS KMS integration. Install it with: pip install boto3"
@@ -260,12 +296,13 @@ class HSMVault:
         plaintext key as the vault master key.
         """
         try:
-            from azure.identity import ClientSecretCredential  # type: ignore[import]
-            from azure.keyvault.keys import KeyClient  # type: ignore[import]
-            from azure.keyvault.keys.crypto import (  # type: ignore[import]
-                CryptographyClient,
-                KeyWrapAlgorithm,
-            )
+            azure_identity = importlib.import_module("azure.identity")
+            azure_key_client = importlib.import_module("azure.keyvault.keys")
+            azure_crypto = importlib.import_module("azure.keyvault.keys.crypto")
+            ClientSecretCredential = azure_identity.ClientSecretCredential
+            KeyClient = azure_key_client.KeyClient
+            CryptographyClient = azure_crypto.CryptographyClient
+            KeyWrapAlgorithm = azure_crypto.KeyWrapAlgorithm
         except ImportError:
             raise RuntimeError(
                 "azure-keyvault-keys and azure-identity are required for Azure Key Vault "
@@ -330,7 +367,7 @@ class HSMVault:
         )
         return plaintext_key
 
-    def _save_master_key(self) -> None:
+    def _save_master_key(self, master_key: bytes) -> None:
         """Persist the master key to disk for disaster recovery.
 
         Uses a simple encrypted file rather than the optional secretsharing
@@ -338,12 +375,12 @@ class HSMVault:
         The key is written as hex to key_store_path/master.key with mode 0o600.
         Operators should back this file up to a separate secure location.
         """
-        if not self._master_key:
-            raise RuntimeError("Cannot save master key: vault not initialised")
+        if not master_key:
+            raise RuntimeError("Cannot save an empty master key")
         key_path = Path(self.key_store_path) / "master.key"
         try:
             with Path(key_path).open("w", encoding="utf-8") as f:
-                f.write(self._master_key.hex())
+                f.write(master_key.hex())
             Path(key_path).chmod(0o600)
             logger.info("Master key saved to %s (mode 0600)", key_path)
         except OSError as exc:
@@ -394,18 +431,21 @@ class HSMVault:
 
         return plaintext.decode()
 
-    def _get_kek(self, key_id: str) -> bytes:
+    def _get_kek(self, key_id: str) -> bytearray:
         """Get or generate Key Encryption Key"""
         if key_id in self._key_cache:
             return self._key_cache[key_id]
 
-        # Derive KEK from master key and key_id
-        kek = hmac.new(self._master_key, key_id.encode(), hashlib.sha256).digest()
+        # Derive KEK from master key and key_id. Do not try to use the vault
+        # after its key has been erased or before it is initialised.
+        if self._master_key is None:
+            raise RuntimeError("Vault master key is unavailable")
+        kek = bytearray(hmac.new(self._master_key, key_id.encode(), hashlib.sha256).digest())
 
         self._key_cache[key_id] = kek
         return kek
 
-    def _encrypt_with_kek(self, data: bytes, kek: bytes) -> bytes:
+    def _encrypt_with_kek(self, data: bytes, kek: bytes | bytearray) -> bytes:
         """Encrypt data with KEK using AES-256-GCM"""
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -415,7 +455,7 @@ class HSMVault:
 
         return nonce + ciphertext
 
-    def _decrypt_with_kek(self, data: bytes, kek: bytes) -> bytes:
+    def _decrypt_with_kek(self, data: bytes, kek: bytes | bytearray) -> bytes:
         """Decrypt data with KEK"""
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -426,12 +466,14 @@ class HSMVault:
         return aesgcm.decrypt(nonce, ciphertext, None)
 
     def rotate_keys(self) -> None:
-        """Periodic key rotation for forward secrecy.
+        """Clear the derived-key cache. This is NOT a key rotation.
 
-        Clears the in-memory KEK cache so the next encrypt/decrypt call
-        derives a fresh KEK from the (potentially rotated) master key.
-        Callers are responsible for re-encrypting stored secrets after
-        rotating the master key via initialize().
+        A KEK is HMAC(master key, key_id), so clearing the cache re-derives
+        the same KEK and changes no key material. It gives no forward
+        secrecy. Rotating the master key would mean re-wrapping every stored
+        secret under the new key; that is not implemented here (see
+        the real master-key rotation is ``APICredentialManager.rewrap_all`` (for
+        stored credentials) and ``KeyManager.rotate`` (for the root key).
         """
         if not self._initialized:
             raise RuntimeError("Vault not initialised — call initialize() first")
@@ -439,13 +481,15 @@ class HSMVault:
         logger.info("HSMVault key cache cleared — KEKs will be re-derived on next use")
 
     def secure_erase(self):
-        """Cryptographic erasure of all keys"""
-        # Overwrite memory
-        if self._master_key:
-            for i in range(len(self._master_key)):
-                self._master_key = self._master_key[:i] + b"\x00" + self._master_key[i + 1 :]
-            self._master_key = None
+        """Zero the key buffers this module holds, then forget them.
 
+        Best effort. It zeroes the master key and every cached KEK in place.
+        Copies made inside the crypto library are not reachable from here.
+        """
+        for buffer in [self._master_key, *self._key_cache.values()]:
+            if buffer is not None:
+                buffer[:] = bytes(len(buffer))
+        self._master_key = None
         self._key_cache.clear()
         self._initialized = False
 
@@ -492,6 +536,23 @@ class APICredentialManager:
         encrypted = self.credentials[name]
         plaintext = self.vault.decrypt(encrypted)
         return json.loads(plaintext)
+
+    def rewrap_all(self, new_vault: HSMVault) -> int:
+        """Re-encrypt every stored credential under ``new_vault``.
+
+        This is the real master-key rotation: each credential is decrypted with
+        the current vault and encrypted again with the new one. The change is
+        all-or-nothing. If any credential fails, nothing is replaced and the
+        current vault stays in use. Returns the number of credentials re-wrapped.
+        """
+        rewrapped: dict[str, EncryptedSecret] = {}
+        for name, secret in self.credentials.items():
+            plaintext = self.vault.decrypt(secret)
+            rewrapped[name] = new_vault.encrypt(plaintext, key_id=secret.key_id)
+        self.credentials = rewrapped
+        self.vault = new_vault
+        logger.info("Re-wrapped %d credential(s) under the new vault master key", len(rewrapped))
+        return len(rewrapped)
 
     def rotate_credential(self, name: str, new_api_key: str, new_api_secret: str) -> None:
         """Rotate credentials atomically with rollback on failure.

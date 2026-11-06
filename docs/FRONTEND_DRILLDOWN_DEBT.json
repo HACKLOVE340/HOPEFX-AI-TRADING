@@ -1,5 +1,10 @@
 {
  "_comment": "Lists rendered without drill-down. May only fall; delete a line when its file reaches zero affordance debt. display-only rows are hand-verified in docs/audit/FRONTEND_AUDIT_2026-10-09.md \u2014 interactivity can live in a child component, so measure first, then read.",
- "display_only": {},
+ "display_only": {
+  "frontend/src/pages/superadmin/ImproveRoom3D.tsx": {
+   "class": "display-only",
+   "lists": 2
+  }
+ },
  "thin": {}
 }

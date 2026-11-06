@@ -435,7 +435,7 @@ class TestComputeMlProbability:
 
         with patch("core.signal_engine._ML_AVAILABLE", False):
             prob, ver = _compute_ml_probability(_make_data(), "XAUUSD", 0.66)
-        assert prob == 0.5
+        assert prob is None
         assert ver == "none"
 
     def test_uses_authoritative_quality_gated_gateway(self):
@@ -473,7 +473,7 @@ class TestComputeMlProbability:
             patch("ml.inference_engine.get_inference_engine", return_value=gateway),
         ):
             prob, ver = _compute_ml_probability(_make_data(), "XAUUSD", 0.5)
-        assert (prob, ver) == (0.5, "none")
+        assert (prob, ver) == (None, "none")
 
     def test_no_model_result_does_not_substitute_strategy_confidence(self):
         from core.signal_engine import _compute_ml_probability
@@ -485,7 +485,7 @@ class TestComputeMlProbability:
             patch("ml.inference_engine.get_inference_engine", return_value=gateway),
         ):
             prob, _ = _compute_ml_probability(_make_data(), "XAUUSD", 0.55)
-        assert prob == 0.5
+        assert prob is None
 
     def test_exception_returns_neutral_abstention(self):
         from core.signal_engine import _compute_ml_probability
@@ -495,7 +495,7 @@ class TestComputeMlProbability:
             patch("ml.inference_engine.get_inference_engine", side_effect=RuntimeError("model error")),
         ):
             prob, ver = _compute_ml_probability(_make_data(), "XAUUSD", 0.58)
-        assert prob == 0.5
+        assert prob is None
         assert ver == "none"
 
 

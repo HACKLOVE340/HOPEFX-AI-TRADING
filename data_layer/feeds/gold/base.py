@@ -33,14 +33,8 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
-
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
+from typing import Any, Protocol, cast
 
 
 UTC = timezone.utc
@@ -50,6 +44,25 @@ import aiohttp
 from data_layer.types import FeedSource, GoldTick, OHLCVBar
 
 logger = logging.getLogger(__name__)
+
+
+class _CounterChild(Protocol):
+    def inc(self, amount: float = 1.0) -> None: ...
+
+
+class _CounterMetric(Protocol):
+    def inc(self, amount: float = 1.0) -> None: ...
+
+    def labels(self, **kwargs: str) -> _CounterChild: ...
+
+
+class _GaugeMetric(Protocol):
+    def set(self, value: float) -> None: ...
+
+
+class _HistogramMetric(Protocol):
+    def observe(self, amount: float) -> None: ...
+
 
 _HTTP_TIMEOUT = aiohttp.ClientTimeout(total=10.0, connect=5.0)
 
@@ -82,10 +95,10 @@ class GoldFeedBase(ABC):
         self._cb_state: CircuitState = CircuitState.CLOSED
         self._cb_opened_at: float = 0.0
         self._last_error_msg: str = ""
-        self._prom_ticks = None
-        self._prom_errors = None
-        self._prom_latency = None
-        self._prom_cb_state = None
+        self._prom_ticks: _CounterMetric | None = None
+        self._prom_errors: _CounterMetric | None = None
+        self._prom_latency: _HistogramMetric | None = None
+        self._prom_cb_state: _GaugeMetric | None = None
         self._init_prometheus()
 
     def _init_prometheus(self) -> None:
@@ -94,26 +107,41 @@ class GoldFeedBase(ABC):
 
             src = self.name.value
 
-            def _counter(name, doc, labels=None):
+            def _counter(name: str, doc: str, labels: list[str] | None = None) -> _CounterMetric | None:
                 try:
                     return Counter(name, doc, labels or [])
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    collector = REGISTRY._names_to_collectors.get(name)
+                    if collector is not None and callable(getattr(collector, "inc", None)) and callable(
+                        getattr(collector, "labels", None)
+                    ):
+                        return cast(_CounterMetric, collector)
+                    return None
 
-            def _histogram(name, doc, labels=None, buckets=None):
-                kwargs = {"labelnames": labels or []}
-                if buckets:
-                    kwargs["buckets"] = buckets
+            def _histogram(
+                name: str,
+                doc: str,
+                labels: list[str] | None = None,
+                buckets: list[float] | None = None,
+            ) -> _HistogramMetric | None:
                 try:
-                    return Histogram(name, doc, **kwargs)
+                    if buckets is None:
+                        return Histogram(name, doc, labelnames=labels or [])
+                    return Histogram(name, doc, labelnames=labels or [], buckets=buckets)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    collector = REGISTRY._names_to_collectors.get(name)
+                    if collector is not None and callable(getattr(collector, "observe", None)):
+                        return cast(_HistogramMetric, collector)
+                    return None
 
-            def _gauge(name, doc, labels=None):
+            def _gauge(name: str, doc: str, labels: list[str] | None = None) -> _GaugeMetric | None:
                 try:
                     return Gauge(name, doc, labels or [])
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    collector = REGISTRY._names_to_collectors.get(name)
+                    if collector is not None and callable(getattr(collector, "set", None)):
+                        return cast(_GaugeMetric, collector)
+                    return None
 
             self._prom_ticks = _counter(
                 f"hopefx_feed_{src}_ticks_total",
@@ -210,9 +238,9 @@ class GoldFeedBase(ABC):
     async def _get(
         self,
         url: str,
-        params: dict | None = None,
-        headers: dict | None = None,
-    ) -> dict:
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         """Authenticated GET with exponential backoff and circuit breaker."""
         if not self._check_circuit():
             raise RuntimeError(f"{self.name.value} circuit breaker OPEN — skipping call")
@@ -254,12 +282,18 @@ class GoldFeedBase(ABC):
 
                     resp.raise_for_status()
 
+                    payload = await resp.json(content_type=None)
+                    if not isinstance(payload, dict) or not all(isinstance(key, str) for key in payload):
+                        message = "response JSON must be an object with string keys"
+                        self._on_error("payload", msg=message)
+                        raise ValueError(f"{self.name.value}: {message}")
+
                     latency_ms = (time.monotonic() - t0) * 1000
                     if self._prom_latency:
                         self._prom_latency.observe(latency_ms)
 
                     self._on_success()
-                    return await resp.json(content_type=None)
+                    return payload
 
             except (TimeoutError, aiohttp.ClientError) as exc:
                 self._on_error("http", msg=str(exc))
@@ -299,7 +333,7 @@ class GoldFeedBase(ABC):
         bid: float | None = None,
         ask: float | None = None,
         spread_pct: float = 0.0002,
-        raw: dict | None = None,
+        raw: dict[str, Any] | None = None,
     ) -> GoldTick:
         """
         Construct a GoldTick from a mid price.
@@ -339,10 +373,11 @@ class GoldFeedBase(ABC):
     def circuit_state(self) -> CircuitState:
         return self._cb_state
 
-    def health_summary(self) -> dict:
+    def health_summary(self) -> dict[str, Any]:
         return {
             "source": self.name.value,
             "configured": self.is_configured,
+            "status": "unconfigured" if not self.is_configured else "unmeasured",
             "circuit_state": self._cb_state.value,
             "total_calls": self._total_calls,
             "total_ticks": self._total_ticks,

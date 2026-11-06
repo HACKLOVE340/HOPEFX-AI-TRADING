@@ -27,6 +27,8 @@ import uuid
 
 import pytest
 
+from tests.support.revocation_store import install_in_memory_revocation
+
 # Must be set before any app import
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
@@ -140,6 +142,9 @@ def client(session_factory):
 
     # Patch email-verification flag on the freshly imported module.
     _svc_mod._REQUIRE_EMAIL_VERIFICATION = True
+    # Shared revocation store: in-process, per test. The blacklist object is
+    # created by the fresh import above, so this cannot leak to other files.
+    install_in_memory_revocation(_svc_mod._blacklist)
 
     # Wire a fresh AuthService backed by the per-test SQLite engine.
     fresh_service = _svc_mod.AuthService(session_factory=session_factory)

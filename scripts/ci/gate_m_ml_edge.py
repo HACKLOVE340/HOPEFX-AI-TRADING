@@ -32,6 +32,7 @@
 # the gate could not measure anything (unless AB_ALLOW_SKIP=1).
 from __future__ import annotations
 
+import importlib
 import json
 import math
 import os
@@ -82,7 +83,7 @@ def main() -> int:
 
     try:
         import xgboost  # noqa: F401
-        import sklearn  # noqa: F401
+        importlib.import_module("sklearn")
     except ImportError as exc:
         return _skip(f"ML deps unavailable ({exc})")
 

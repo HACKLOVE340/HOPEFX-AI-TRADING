@@ -453,8 +453,6 @@ class RegimeClassifier:
 
     def _record(self, result: RegimeResult) -> None:
         self._history.append(result)
-        if len(self._history) > 500:
-            self._history = self._history[-500:]
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

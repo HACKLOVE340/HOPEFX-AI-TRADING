@@ -21,6 +21,8 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 import math
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -59,9 +61,9 @@ class PublicPerformance(BaseModel):
 
     total_trades: int | None
     equity_samples: int | None = None
-    win_rate: float | None  # None until 50+ trades, or when the store was unreadable
+    win_rate: float | None  # absent without complete closed-trade outcomes
     avg_return_pct: float | None
-    sharpe: float | None  # None until 50+ trades
+    sharpe: float | None  # absent until 50+ usable return observations
     max_drawdown_pct: float | None  # None when there is no curve to measure
     start_date: str
     note: str
@@ -249,6 +251,63 @@ async def _owned_trades(user_id: str) -> list[dict]:
     return [_trade_to_dict(t) for t in await _query_trades(user_id, None, 10000, 0)]
 
 
+def _on_default_pool_loop(operation: Callable[[Any], Awaitable[Any]]) -> Any:
+    """Read from a worker, scheduling the query on the pool's actual owner loop.
+
+    Creating a new loop with asyncio.run() cannot make an existing engine's
+    locks/connections belong to it. Blocking the owner while waiting for a
+    worker is equally wrong: the pool query then cannot make progress. Routes
+    offload these synchronous readers and this bridge refuses owner-loop use.
+    """
+    from database.async_connection import _default_pool
+
+    pool = _default_pool
+    owner = getattr(pool, "owner_loop", None)
+    if pool is None or owner is None or owner.is_closed() or not owner.is_running():
+        raise RuntimeError("Default DB pool or its owner loop is unavailable")
+    try:
+        current = asyncio.get_running_loop()
+    except RuntimeError:
+        current = None
+    if current is owner:
+        raise RuntimeError("A synchronous DB reader cannot block its owner loop; offload the reader")
+
+    async def fetch() -> Any:
+        async with pool.session() as session:
+            return await operation(session)
+
+    query = fetch()
+    try:
+        pending = asyncio.run_coroutine_threadsafe(query, owner)
+    except BaseException:
+        query.close()
+        raise
+    try:
+        return pending.result(timeout=10)
+    except BaseException:
+        pending.cancel()
+        raise
+
+
+def _read_default_pool_trades(*, status: str | None = None, limit: int = 500) -> list[Any]:
+    from database.repositories.trade_repository import TradeRepository
+
+    async def fetch(session: Any) -> list[Any]:
+        return list(await TradeRepository().get_recent(session, status=status, limit=limit))
+
+    return _on_default_pool_loop(fetch)
+
+
+def _db_public_trade_counts() -> tuple[int, int, int] | None:
+    from database.repositories.trade_repository import TradeRepository
+
+    try:
+        return _on_default_pool_loop(TradeRepository().closed_performance_counts)
+    except Exception as exc:
+        logger.debug("DB closed-trade count unavailable: %s", exc)
+        return None
+
+
 def _load_equity_curve() -> list[EquityPoint]:
     """
     Load equity curve from the live engine or DB trade history.
@@ -257,7 +316,7 @@ def _load_equity_curve() -> list[EquityPoint]:
       1. Live HopeFXEngine fill history (most accurate — includes unrealised P&L)
       2. DB Trade table (persisted closed trades — used when engine is not running)
       3. Broker equity history (broker-reported snapshots)
-      4. Empty list — frontend handles the empty case gracefully
+      4. Flat starting/current-capital baseline — not evidence of closed trades
     """
     import os as _os
 
@@ -284,33 +343,7 @@ def _load_equity_curve() -> list[EquityPoint]:
 
     # ── 2. DB Trade table via TradeRepository (closed trades) ────────────────
     try:
-        import asyncio as _asyncio2
-
-        async def _fetch_closed_trades():
-            from database.async_connection import _default_pool as _async_pool
-            from database.repositories.trade_repository import TradeRepository as _TR
-
-            if _async_pool is None:
-                raise RuntimeError("Async DB pool not initialised")
-            async with _async_pool.session() as _db:
-                repo = _TR()
-                return await repo.get_recent(_db, status="closed", limit=50000)
-
-        try:
-            try:
-                _asyncio2.get_running_loop()
-                _loop_running = True
-            except RuntimeError:
-                _loop_running = False
-            if _loop_running:
-                import concurrent.futures as _cf
-
-                with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
-                    trades = _ex.submit(_asyncio2.run, _fetch_closed_trades()).result(timeout=10)
-            else:
-                trades = _asyncio2.run(_fetch_closed_trades())
-        except Exception:
-            trades = _asyncio2.run(_fetch_closed_trades())
+        trades = _read_default_pool_trades(status="closed", limit=50000)
 
         if trades:
             equity = starting
@@ -375,7 +408,7 @@ def _db_trade_count() -> int | None:
     return None if pnls is None else len(pnls)
 
 
-def _db_closed_trade_pnls() -> list[float] | None:
+def _db_closed_trade_pnls() -> list[float | None] | None:
     """
     Realised P&L of every closed trade in the store, oldest first.
 
@@ -386,29 +419,12 @@ def _db_closed_trade_pnls() -> list[float] | None:
     the published count and the account's own trade list come from one source.
     """
     try:
-        import asyncio as _asyncio3
-
-        async def _fetch():
-            from database.async_connection import _default_pool as _async_pool
-            from database.repositories.trade_repository import TradeRepository as _TR
-
-            if _async_pool is None:
-                raise RuntimeError("Async DB pool not initialised")
-            async with _async_pool.session() as _db:
-                trades = await _TR().get_recent(_db, status="closed", limit=50000)
-            return [float(getattr(t, "realized_pnl", 0) or 0.0) for t in trades]
-
-        try:
-            _asyncio3.get_running_loop()
-            _loop_running3 = True
-        except RuntimeError:
-            _loop_running3 = False
-        if _loop_running3:
-            import concurrent.futures as _cf
-
-            with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
-                return _ex.submit(_asyncio3.run, _fetch()).result(timeout=10)
-        return _asyncio3.run(_fetch())
+        trades = _read_default_pool_trades(status="closed", limit=50000)
+        values = [getattr(t, "realized_pnl", None) for t in trades]
+        return [
+            float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+            for v in values
+        ]
     except Exception as exc:
         logger.debug("DB closed-trade read failed: %s", exc)
         return None
@@ -419,7 +435,8 @@ _UNSET = object()  # distinguishes "caller injected nothing" from "store unreada
 
 def _compute_public_stats(
     curve: list[EquityPoint],
-    closed_trade_pnls: list[float] | object | None = _UNSET,
+    closed_trade_pnls: list[float | None] | object | None = _UNSET,
+    closed_trade_counts: tuple[int, int, int] | object | None = _UNSET,
 ) -> PublicPerformance:
     """
     The published track record, computed from two separate quantities.
@@ -437,25 +454,35 @@ def _compute_public_stats(
     None means the store could not be read, which is published as absent, not
     as zero.
     """
-    if closed_trade_pnls is _UNSET:
-        closed_trade_pnls = _db_closed_trade_pnls()
+    if closed_trade_counts is _UNSET:
+        if closed_trade_pnls is _UNSET:
+            closed_trade_pnls = _db_closed_trade_pnls()
+        if closed_trade_pnls is None:
+            closed_trade_counts = None
+        else:
+            finite = [
+                v
+                for v in closed_trade_pnls
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            ]
+            closed_trade_counts = (len(closed_trade_pnls), len(finite), sum(v > 0 for v in finite))
 
-    if closed_trade_pnls is None:
+    if closed_trade_counts is None:
         total_trades: int | None = None
         win_rate = None
         trades_note = "The closed-trade store could not be read, so the record is not measured."
     else:
-        total_trades = len(closed_trade_pnls)
-        win_rate = (
-            round(sum(1 for pnl in closed_trade_pnls if pnl > 0) / total_trades * 100, 1) if total_trades else None
-        )
-        if total_trades:
+        total_trades, measured, wins = closed_trade_counts
+        win_rate = round(wins / total_trades * 100, 1) if total_trades and measured == total_trades else None
+        if total_trades and measured != total_trades:
+            trades_note = f"{total_trades} closed trades on record, but only {measured} have finite realised P&L. Win rate is unmeasured."
+        elif total_trades:
             trades_note = f"{total_trades} closed trades on record."
         else:
             trades_note = "No closed trades on record, so the win rate is not measured (blank, not 0%)."
 
     if not curve:
-        if closed_trade_pnls is None:
+        if closed_trade_counts is None:
             head = "Engine not running. The closed-trade store could not be read."
         elif total_trades:
             head = f"Engine not running. {total_trades} closed trades in DB."
@@ -556,7 +583,8 @@ async def public_performance():
     import asyncio as _asyncio
 
     curve = await _asyncio.to_thread(_load_equity_curve)
-    return _compute_public_stats(curve)
+    counts = await _asyncio.to_thread(_db_public_trade_counts)
+    return _compute_public_stats(curve, closed_trade_counts=counts)
 
 
 @router.post(
@@ -856,33 +884,7 @@ def _load_trades() -> list[dict]:
 
     # 2. DB Trade table via TradeRepository — primary persistent source
     try:
-        import asyncio as _asyncio4
-
-        async def _fetch_all_trades():
-            from database.async_connection import _default_pool as _async_pool
-            from database.repositories.trade_repository import TradeRepository as _TR
-
-            if _async_pool is None:
-                raise RuntimeError("Async DB pool not initialised")
-            async with _async_pool.session() as _db:
-                repo = _TR()
-                return await repo.get_recent(_db, limit=500)
-
-        try:
-            try:
-                _asyncio4.get_running_loop()
-                _loop_running4 = True
-            except RuntimeError:
-                _loop_running4 = False
-            if _loop_running4:
-                import concurrent.futures as _cf
-
-                with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
-                    rows = _ex.submit(_asyncio4.run, _fetch_all_trades()).result(timeout=10)
-            else:
-                rows = _asyncio4.run(_fetch_all_trades())
-        except Exception:
-            rows = _asyncio4.run(_fetch_all_trades())
+        rows = _read_default_pool_trades(limit=500)
 
         if rows:
             result = []

@@ -76,6 +76,35 @@ visible.
 Both decisions are recorded beside the affected entries in the register, so a
 reader of the allow-list sees the reason where the permission is granted.
 
+**2026-10-18 — `data_layer` may read `data_feed`, and only read it.** `data_layer/quotes.py`
+reads the state of an already-running ingestion singleton (`data_feed.multi_source_feed._feed_instance`)
+and never starts one, so a quote read has no side effect. The edge is recorded in the
+register with its review date rather than removed, because the seam that would remove
+it (a provider interface) would add machinery with no behaviour change. Any new
+`data_feed` import from `data_layer` should be read against this entry, not
+extended silently.
+
+**2026-10-18 — approval storage sits behind a contract owned by `core`.** Before this
+decision `core/ai_tool_permissions.py` imported `persistence`, so the core package
+depended on its own storage implementation. The contract now lives where it is
+consumed:
+
+- `core/ai_tool_permissions.py` defines the `ApprovalStore` protocol and
+  `ApprovalStorageError`. Core imports nothing from `persistence`.
+- `persistence/approval_store.py` (`DurableApprovalStore`) implements the protocol
+  and subclasses core's error, so `persistence -> core` is the only edge.
+- The composition roots inject the store: `ai/departments.permission_registry()`
+  (through `default_approval_store()`) and `api/superadmin/ai_operations.py`.
+- A `ToolPermissionRegistry` built **without** a store refuses every approval with
+  `ApprovalStorageError`. It does not fall back to process memory. A silent in-memory
+  default would let an approval granted in one worker be missing in another, and
+  would appear to work in tests while doing so.
+
+`migrations` is registered as a `persistence`-domain supporting package with no
+imports (it is SQL), and `ai`, `api` and `tests` gain the `persistence` edge because
+they compose or exercise it. The gate's `tests/unit/test_package_ownership_gate.py`
+pins the reverse: a `core -> persistence` import is a violation.
+
 ## What this gate does not cover
 
 - **Third-party edges.** Only registered repository packages are checked; that
@@ -91,3 +120,13 @@ reader of the allow-list sees the reason where the permission is granted.
   pins that, because a comment describing the boundary must not itself breach it.
 - **Whether the edge is a good idea.** The gate enforces that an edge was
   *decided*. The decision is this document's job.
+
+
+## 2026-10-17 — register existing migration and approval-store boundaries
+
+The package register now records the existing `migrations` and `persistence` directories because both contain `__init__.py` and are therefore in scope for the package gate. `migrations` contains schema scripts and has no repository-package imports. `persistence` contains the SQLite-backed `DurableApprovalStore` and has no repository-package imports; `core` uses it for durable, fail-closed approval records, and the relevant tests exercise that same boundary. The explicit `core -> persistence` and `tests -> persistence` edges describe those observed imports; they do not authorize arbitrary dependencies.
+
+`data_layer -> data_feed` is recorded for the existing quote read path in `data_layer/quotes.py`. That path only reads an already-running in-process feed instance and deliberately does not initialize or start ingestion as a side effect of a quote read. This register entry records that current code path; it is not permission to route execution-kit or live-trading authority through the quote service.
+
+
+The same register update records `core -> monitoring`: the pre-existing live-trading gate emits paper-clock and Sharpe-gate alerts when those qualification checks block. The alert calls are best-effort and exceptions are caught; the gate returns the blocked result independently, so monitoring availability cannot grant trading permission.

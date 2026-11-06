@@ -1,6 +1,6 @@
 route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_range	modal_drawer	form	export	column_config	saved_views	sorting	pagination	drilldown	detail_route	alerts_rules	runbook	approval	audit_trail	states	websocket_live	keyboard	benchmark	var_risk	stress	limits	liquidity	attribution	allocation	bulk	venue	tif	order_types	reduce_only	depth_ladder	notional_size
 *	NotFound	frontend/src/pages/NotFound.tsx	171	isAuth ? <NotFound /> : <Navigate to="/login" replace />													L26																						
-/	LandingPage	frontend/src/pages/LandingPage.tsx	1439					L377											L133				L214,275,276	L4,162,164			L94,133,1242							L131,742,1141					
+/	LandingPage	frontend/src/pages/LandingPage.tsx	1452					L377											L133				L214,275,276	L4,162,164			L94,133,1245							L131,742,1141					
 /*	AppShell																																						
 /2fa-setup	TwoFactorSetup	frontend/src/pages/TwoFactorSetup.tsx	566									L8,70,81											L152,153,333																
 /ab-testing	ABTesting	frontend/src/pages/ABTesting.tsx	236			L9,205		L124,128,132									L55						L62,179				L31,168												
@@ -15,10 +15,14 @@ route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_
 /ai-charts				<Navigate to="/ai-chart" replace />																																			
 /ai-core	AICore	frontend/src/pages/AICore.tsx	774		L508,571,616		L208,313,317	L70,396															L16,31,121	L240,245,250	L311														
 /ai-strategy	AIStrategyGenerator	frontend/src/pages/AIStrategyGenerator.tsx	525			L22,233	L97,223,235	L210,324,333	L61,88,149	L28							L82						L47,55,153				L36,402												
-/alerts	PriceAlerts	frontend/src/pages/PriceAlerts.tsx	433					L175,195,223									L80		L4,27,28				L83,97,213	L89,345															
+/alerting/fired/:eventId	AlertIncident	frontend/src/pages/AlertIncident.tsx	575					L554		L52,544,568									L79,83,98		L4,35		L27,48,65																
+/alerting/rules/:ruleId/incidents	AlertRuleIncidents	frontend/src/pages/AlertRuleIncidents.tsx	199		L158														L54,198				L28,52,57																
+/alerts	PriceAlerts	frontend/src/pages/PriceAlerts.tsx	440					L175,195,223									L80		L4,27,28				L83,97,213	L89,352															
+/alerts/:id	AlertDetail	frontend/src/pages/AlertDetail.tsx	275																L36,37,64				L26,74,75																
 /analytics	Hub	frontend/src/pages/Hub.tsx	144														L53																						
-/audit	AuditLog	frontend/src/pages/AuditLog.tsx	416		L17,305			L2,259,261				L5,222			L82,94,106	L310,315,317	L138					L166,222	L21,143,144	L15,149,191	L264,272														
+/audit	AuditLog	frontend/src/pages/AuditLog.tsx	421		L17,310			L2,264,266				L5,222			L82,94,106	L315,320,322	L138					L166,222	L21,143,144	L15,149,191	L269,277														
 /audit-log				<Navigate to="/audit" replace />																																			
+/audit-progress	AuditProgress	frontend/src/pages/AuditProgress.tsx	526		L278,318,360																		L30,122,123																
 /auto-heal	AutoHealDashboard	frontend/src/pages/AutoHealDashboard.tsx	611					L347,348		L142,195							L265						L116,122,191																
 /backtest				<Navigate to="/ai-strategy" replace />																																			
 /bot	BotOperations	frontend/src/pages/BotOperations.tsx	698					L259	L22,85,138														L49,238,257											L5,11,110					
@@ -28,22 +32,24 @@ route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_
 /community	Hub	frontend/src/pages/Hub.tsx	144														L53																						
 /copy-trading	CopyTrading	frontend/src/pages/CopyTrading.tsx	539				L153,225,280	L397							L141,192,193		L135						L137,404				L204,211					L2,27,31							
 /correlation	CorrelationDashboard	frontend/src/pages/CorrelationDashboard.tsx	311		L166	L125											L46						L49,78,81											L161					
-/dashboard	Dashboard	frontend/src/pages/Dashboard.tsx	1047		L331	L11,22,23		L214,394									L311,353,357	L353,357	L67,76,470				L24,317,397	L5,158	L354		L69,72,78					L825							
+/dashboard	Dashboard	frontend/src/pages/Dashboard.tsx	1066		L331	L11,22,23		L214,413									L311,355,359	L355,359	L67,76,489				L24,317,416	L5,158	L356,385		L69,72,78					L844							
 /docs	DocsPage	frontend/src/pages/DocsPage.tsx	440					L196,200																										L146,147					
 /elite	EliteDashboard	frontend/src/pages/EliteDashboard.tsx	571					L206,218,329	L314,337		L192,357						L498						L51,96,110											L353					
 /feed				<Navigate to="/signals" replace />																																			
 /forgot-password	ForgotPassword	frontend/src/pages/ForgotPassword.tsx	174								L74												L14,16,88																
 /geopolitical	GeopoliticalRiskPage	frontend/src/pages/GeopoliticalRiskPage.tsx	554			L16,373																	L234,280,282																
+/geospatial	Geospatial	frontend/src/pages/Geospatial.tsx	712		L333,379,578			L228,431,435															L37,157,158								L50,383,397								
 /home				<Navigate to="/dashboard" replace />																																			
 /indicators	CustomIndicators	frontend/src/pages/CustomIndicators.tsx	349			L15,85,90		L187,264,292															L132,133,159																
 /intelligence	AIIntelligence	frontend/src/pages/AIIntelligence.tsx	217			L73,97		L42,116,213		L213				L181,213									L19,93,101	L108,113,186		L151	L151,157							L157,160					
-/journal	TradeJournal	frontend/src/pages/TradeJournal.tsx	628			L22,558	L243	L194,329,521				L220,226					L108						L21,121,281				L557												
+/journal	TradeJournal	frontend/src/pages/TradeJournal.tsx	646			L22,576	L249	L200,335,539				L226,232					L114						L21,127,287				L575												
+/journal/:id	TradeDetail	frontend/src/pages/TradeDetail.tsx	269																				L21,79,80																
 /kyc	KYCPage	frontend/src/pages/KYCPage.tsx	499					L155,194													L25,43,82		L128,129,134																
-/landing	LandingPage	frontend/src/pages/LandingPage.tsx	1439					L377											L133				L214,275,276	L4,162,164			L94,133,1242							L131,742,1141					
+/landing	LandingPage	frontend/src/pages/LandingPage.tsx	1452					L377											L133				L214,275,276	L4,162,164			L94,133,1245							L131,742,1141					
 /leaderboard	Leaderboard	frontend/src/pages/Leaderboard.tsx	340		L233	L11,331		L95,113,118							L93,121,122		L76	L76					L9,91,161				L30,290												
 /login	Login	frontend/src/pages/Login.tsx	408					L327,328			L189						L74						L5,83,84											L5					
 /marketplace	Marketplace	frontend/src/pages/Marketplace.tsx	329					L180,212,254		L64,91,132	L64,69,283				L126,140,151		L116						L121,259				L17,58,102												
-/master-control	SuperAdminDashboard	frontend/src/pages/SuperAdminDashboard.tsx	597				L61,236,296	L339				L80											L167,202,206	L201,251	L99,100,133		L74	L74						L67,76,313					
+/master-control	SuperAdminDashboard	frontend/src/pages/SuperAdminDashboard.tsx	622				L63,245,246	L364				L82											L170,205,209	L204,275	L102,103,136		L76	L76						L69,78,337					
 /ml-ops	MLDashboard	frontend/src/pages/MLDashboard.tsx	252																				L31,187,188								L161								
 /mobile	MobilePage	frontend/src/pages/MobilePage.tsx	393					L208				L2,49											L17,56,59		L317														
 /news	NewsSentiment	frontend/src/pages/NewsSentiment.tsx	144																				L32,77,78																
@@ -52,16 +58,17 @@ route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_
 /observability	Observability	frontend/src/pages/Observability.tsx	273					L50,82,84															L48,131,132																
 /onboarding	Onboarding	frontend/src/pages/Onboarding.tsx	464														L324		L145								L170,171,355							L4,49,96					
 /operations	Hub	frontend/src/pages/Hub.tsx	144														L53																						
-/orders	Orders	frontend/src/pages/Orders.tsx	268		L198		L46,131,134			L16													L15,58,59											L98					
+/orders	Orders	frontend/src/pages/Orders.tsx	281		L198		L46,131,134			L16													L15,58,59											L98					
+/orders/:id	OrderDetail	frontend/src/pages/OrderDetail.tsx	265																				L23,83,84											L11,36,255					L71,72,223
 /pattern-detector	PatternDetector	frontend/src/pages/PatternDetector.tsx	486			L270		L231,261,285	L36,53,54								L193		L312,394				L203,204,331																
 /performance	Performance	frontend/src/pages/Performance.tsx	727		L602	L19,78,448	L407	L219,222,223				L349,351											L18,460,463	L301,316,327		L285,532,535	L32,41,132					L449							
 /pnl	PnLDashboard	frontend/src/pages/PnLDashboard.tsx	932		L752,827	L23,24,192		L532,535	L340			L547,553				L479							L539,540,591	L454,466,475	L124		L4,10,39							L57,862					
-/portfolio	Portfolio	frontend/src/pages/Portfolio.tsx	766		L362	L23,43,496		L234,249,258				L677,680					L237						L24,238,337	L7,246	L73,394		L184,199,501					L692,723							L613,615,616
+/portfolio	Portfolio	frontend/src/pages/Portfolio.tsx	817		L413	L23,43,547		L285,300,309				L728,731					L288						L24,289,388	L7,297	L101,445		L218,225,230					L743,774							L664,666,667
 /positions/:id	PositionDetail	frontend/src/pages/PositionDetail.tsx	332														L95						L30,98,119													L35,48,63			
 /pricing	PricingPage	frontend/src/pages/PricingPage.tsx	566		L229												L356						L362,448											L30,181,224					L328
 /privacy	PrivacyPolicy	frontend/src/pages/PrivacyPolicy.tsx	249																															L24,56					
-/profile	Profile	frontend/src/pages/Profile.tsx	380		L323												L31						L55,56,64																
-/profile/:id	Profile	frontend/src/pages/Profile.tsx	380		L323												L31						L55,56,64																
+/profile	Profile	frontend/src/pages/Profile.tsx	495		L438												L64						L88,89,107																
+/profile/:id	Profile	frontend/src/pages/Profile.tsx	495		L438												L64						L88,89,107																
 /prop-firm	PropFirmTracker	frontend/src/pages/PropFirmTracker.tsx	520			L16,17,69	L178,258,279	L267									L174						L181,256,305	L186,209			L2,26,27												
 /register	Register	frontend/src/pages/Register.tsx	540					L471			L299						L145						L7,164,166																
 /reliability	SystemReliability	frontend/src/pages/SystemReliability.tsx	83																																				
@@ -77,6 +84,7 @@ route	component	file_resolved	loc	navigate_target	table	chart	tabs	filters	time_
 /social				<Navigate to="/signals" replace />																																			
 /social-feed				<Navigate to="/signals" replace />																																			
 /status				<Navigate to="/system-status" replace />																																			
+/step-up	StepUpAuthorization	frontend/src/pages/StepUpAuthorization.tsx	1234		L913,960															L9	L975,996		L350,568,614											L1013					
 /strategy-builder	StrategyBuilder	frontend/src/pages/StrategyBuilder.tsx	174					L135,141	L7,9,37														L31,90,91																
 /sub-accounts	SubAccounts	frontend/src/pages/SubAccounts.tsx	632		L15,401,439			L416,474,514		L17,189,449					L76,89,97	L406,444	L182						L20,186,187											L28,81,83					
 /superadmin				<Navigate to="/master-control" replace />																																			

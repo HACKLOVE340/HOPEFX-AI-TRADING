@@ -32,7 +32,7 @@ try:
 
     SEABORN_AVAILABLE = True
 except ImportError:
-    sns = None  # type: ignore[assignment]
+    sns = None
     SEABORN_AVAILABLE = False
 
 # Optimization

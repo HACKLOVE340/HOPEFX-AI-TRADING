@@ -75,7 +75,13 @@ function makeFeedLive() {
     wsStatus: 'connected',
     feedStale: false,
     lastDataAt: Date.now(),
-    prices: { 'EUR/USD': TICK },
+    prices: {
+      'XAU/USD': {
+        symbol: 'XAU/USD', bid: 2300, ask: 2300.2, mid: 2300.1,
+        spread: 0.2, timestamp: Date.now(), change_pct: 0,
+      },
+      'EUR/USD': TICK,
+    },
   } as never);
 }
 

@@ -28,11 +28,13 @@ see more than an operator can.
 
 from __future__ import annotations
 
+import importlib
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +81,14 @@ _OPEN: dict[tuple[str, str], str] = {}
 #: recorded in memory and nothing is queued, which is correct for a dev box.
 _PROPOSAL_SINK: Callable[[dict[str, Any]], Any] | None = None
 
+# Process counters are measurements, not health claims.  They are read by the
+# telemetry layer and are also persisted in the runtime snapshot store.
+_RUN_COUNT = 0
+_FAILED_CHECKS = 0
+_LAST_RUN_AT: str | None = None
+_LAST_RUN_DURATION_MS: float | None = None
+_LAST_FIRED_COUNT = 0
+
 
 def set_proposal_sink(sink: Callable[[dict[str, Any]], Any] | None) -> None:
     global _PROPOSAL_SINK
@@ -98,6 +108,18 @@ def registered() -> list[tuple[str, str]]:
     return [(department, name) for department, checks in _WATCHERS.items() for name in checks]
 
 
+def stats() -> dict[str, Any]:
+    """Return observed watcher activity without turning no-run into zero health."""
+    return {
+        "run_count": _RUN_COUNT,
+        "failed_checks": _FAILED_CHECKS,
+        "last_run_at": _LAST_RUN_AT,
+        "last_run_duration_ms": _LAST_RUN_DURATION_MS,
+        "last_fired_count": _LAST_FIRED_COUNT,
+        "registered": len(registered()),
+    }
+
+
 def run_all() -> list[Observation]:
     """Run every watcher once. Returns what fired this pass.
 
@@ -105,6 +127,8 @@ def run_all() -> list[Observation]:
     must not blind the whole platform, and a watcher that has silently stopped
     watching is exactly the dead control this repository keeps finding.
     """
+    global _RUN_COUNT, _FAILED_CHECKS, _LAST_RUN_AT, _LAST_RUN_DURATION_MS, _LAST_FIRED_COUNT
+    started = time.perf_counter()
     fired: list[Observation] = []
     seen_this_pass: set[tuple[str, str]] = set()
 
@@ -113,6 +137,7 @@ def run_all() -> list[Observation]:
             try:
                 observation = check()
             except Exception:
+                _FAILED_CHECKS += 1
                 logger.exception(
                     "ai.awareness: watcher %s/%s failed — this department is not watching for it right now",
                     department,
@@ -130,6 +155,10 @@ def run_all() -> list[Observation]:
     for key in [k for k in _OPEN if k not in seen_this_pass]:
         _OPEN.pop(key, None)
 
+    _RUN_COUNT += 1
+    _LAST_RUN_AT = datetime.now(UTC).isoformat()
+    _LAST_RUN_DURATION_MS = round((time.perf_counter() - started) * 1000.0, 3)
+    _LAST_FIRED_COUNT = len(fired)
     return fired
 
 
@@ -233,18 +262,25 @@ def _raise_proposal(observation: Observation, *, escalated: bool) -> None:
 
 
 def _watch_broker_connection() -> Observation | None:
-    """Spec §4: broker disconnect detection."""
+    """Spec §4: broker disconnect detection.
+
+    Reads the live broker from app_state. Before this it called the status
+    check with no broker, which reports "unavailable" on every run, so a
+    connected venue raised a critical alarm forever. No broker configured still
+    raises: orders cannot be placed, and that is the finding.
+    """
+    from core.app_state import app_state
     from ai.departments import markets_execution
 
-    status = markets_execution.query_broker_status()
-    if status.get("available"):
+    status = markets_execution.query_broker_status(broker=getattr(app_state, "broker", None))
+    if status.get("available") and status.get("connected") is not False:
         return None
     return Observation(
         department="markets_execution",
         trigger="broker_unavailable",
         severity="critical",
         summary="The broker connection is not available. Orders cannot be placed or reconciled.",
-        detail={"reason": status.get("reason", "unknown")},
+        detail={"reason": status.get("reason", "disconnected" if status.get("available") else "unknown")},
     )
 
 
@@ -282,6 +318,23 @@ def _watch_regime_shift() -> Observation | None:
         severity="warning",
         summary=f"Market regime is {regime.get('regime')}; the production model was trained on a different one.",
         detail=dict(regime),
+    )
+
+
+def _watch_currency_exposure() -> Observation | None:
+    """Spec §4: live exposure vs rules, per base currency."""
+    from ai.departments import risk_compliance
+
+    status = risk_compliance.currency_exposure()
+    if not status.get("available") or not status.get("breaches"):
+        return None
+    breaches = list(status["breaches"])
+    return Observation(
+        department="risk_compliance",
+        trigger="currency_exposure_breached",
+        severity="critical",
+        summary=(f"Gross exposure to {', '.join(breaches)} is above {status['limit_pct']:.0%} of equity."),
+        detail={k: status[k] for k in ("groups", "breaches", "limit_pct", "equity")},
     )
 
 
@@ -574,11 +627,251 @@ def _watch_chat_lookups_refused() -> Observation | None:
     )
 
 
+def _watch_confidence_calibration() -> Observation | None:
+    """Research: an agent's stated confidence and its hit rate disagree.
+
+    Thresholds are the owner's, 2026-10-23: a 0.10 gap across at least 50 resolved
+    predictions in one confidence band. No flagged band returns None, which means
+    nothing was flagged. It does not mean the agent is calibrated.
+    """
+    from ai.core import calibration
+
+    flagged = calibration.gaps(min_resolved=50, min_gap=0.10)
+    if not flagged:
+        return None
+    worst = max(flagged, key=lambda g: abs(g["gap"]))
+    direction = "overconfident" if worst["gap"] < 0 else "underconfident"
+    return Observation(
+        department="research_intelligence",
+        trigger="confidence calibration",
+        severity="warning",
+        summary=(
+            f"{len(flagged)} confidence band(s) are miscalibrated; the widest is {worst['agent']} at "
+            f"{worst['stated']:.0%} stated, {worst['observed']:.0%} observed ({direction}, "
+            f"{worst['resolved']} resolved)."
+        ),
+        detail={"count": len(flagged), "bands": flagged[:10]},
+    )
+
+
+def _watch_orphaned_orders() -> Observation | None:
+    """Markets: the broker holds a position with no open DB row.
+
+    Reads the reconciler's mismatch state through the read-only accessor. When the
+    reconciler is not running, the check is unavailable, and that is reported as
+    such. It is not reported as clear.
+    """
+    from core.app_state import app_state
+
+    reconciler = getattr(app_state, "position_reconciler", None)
+    if reconciler is None:
+        return Observation(
+            department="markets_execution",
+            trigger="orphaned-order flagging",
+            severity="info",
+            summary="Orphaned-order check unavailable: the position reconciler is not running, so broker positions with no DB row are not being checked.",
+            detail={"available": False},
+        )
+    symbols = reconciler.broker_orphan_symbols()
+    if not symbols:
+        return None
+    return Observation(
+        department="markets_execution",
+        trigger="orphaned-order flagging",
+        severity="warning",
+        summary=f"The broker holds {len(symbols)} position(s) with no open DB row: {', '.join(symbols[:5])}. Manual review required.",
+        detail={"available": True, "symbols": symbols},
+    )
+
+
+#: Defaults chosen here, not provided by the owner. Confirm before relying on them.
+CHURN_WINDOW_DAYS = 30
+PAYMENT_GAP_HOURS = 24
+
+
+def _unavailable(department: str, trigger: str, why: str) -> Observation:
+    return Observation(
+        department=department,
+        trigger=trigger,
+        severity="info",
+        summary=f"{trigger.capitalize()} check unavailable: {why}. Nothing is reported as clear.",
+        detail={"available": False},
+    )
+
+
+def _watch_client_churn() -> Observation | None:
+    """Client operations: paid, active accounts with no new login session in the window.
+
+    Proxy, not a measured churn rate. A session row is written when a session is
+    created. If an existing session keeps working without a new row, an active paid
+    account can look inactive here. Counts only, no account identities.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from core.app_state import app_state
+
+    factory = getattr(app_state, "db_session_factory", None)
+    if factory is None:
+        return _unavailable("client_operations", "churn signals", "no database session factory")
+    try:
+        from sqlalchemy import select
+
+        from database.user_models import User, UserSession
+
+        # UserSession.created_at is a naive UTC column, so compare with a naive cutoff.
+        cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=CHURN_WINDOW_DAYS)
+        with factory() as session:
+            recent: Any = select(UserSession.user_id).where(cast(Any, UserSession.created_at >= cutoff))
+            count = (
+                session.query(User.id)
+                .filter(User.plan != "free", User.status == "active", ~User.id.in_(recent))
+                .count()
+            )
+    except Exception as exc:
+        return _unavailable("client_operations", "churn signals", f"query failed ({type(exc).__name__})")
+    if count == 0:
+        return None
+    return Observation(
+        department="client_operations",
+        trigger="churn signals",
+        severity="warning",
+        summary=(
+            f"{count} paid active account(s) have no new login session in {CHURN_WINDOW_DAYS} days. "
+            "Counts only; this is a proxy, not a measured churn rate."
+        ),
+        detail={"count": count, "window_days": CHURN_WINDOW_DAYS, "proxy": "no new session row"},
+    )
+
+
+def _watch_reconciliation_gaps() -> Observation | None:
+    """Client operations: crypto payments still pending or confirming after the window.
+
+    A payment that never leaves pending or confirming is one the books cannot close.
+    Counts only, no payment identities.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from core.app_state import app_state
+
+    factory = getattr(app_state, "db_session_factory", None)
+    if factory is None:
+        return _unavailable("client_operations", "reconciliation gaps", "no database session factory")
+    try:
+        from database.models import CryptoPayment
+
+        cutoff = datetime.now(UTC) - timedelta(hours=PAYMENT_GAP_HOURS)
+        with factory() as session:
+            count = (
+                session.query(CryptoPayment.id)
+                .filter(CryptoPayment.status.in_(["pending", "confirming"]), CryptoPayment.created_at < cutoff)
+                .count()
+            )
+    except Exception as exc:
+        return _unavailable("client_operations", "reconciliation gaps", f"query failed ({type(exc).__name__})")
+    if count == 0:
+        return None
+    return Observation(
+        department="client_operations",
+        trigger="reconciliation gaps",
+        severity="warning",
+        summary=(
+            f"{count} crypto payment(s) older than {PAYMENT_GAP_HOURS} hours are still pending or confirming. "
+            "Counts only."
+        ),
+        detail={"count": count, "window_hours": PAYMENT_GAP_HOURS},
+    )
+
+
+#: Public SEC Nigeria circulars feed. No credentials. Window is a default to confirm.
+REGULATORY_FEED_URL = "https://sec.gov.ng/feeds/circulars.rss"
+REGULATORY_WINDOW_DAYS = 14
+_FEED_TIMEOUT_SECONDS = 10
+_TITLES_SHOWN = 5
+
+
+def _read_regulatory_feed(url: str = REGULATORY_FEED_URL) -> bytes:
+    """Fetch the feed with a bounded timeout. Raises on any failure; callers report unavailable."""
+    import urllib.request
+
+    request = urllib.request.Request(url, headers={"User-Agent": "HOPEFX-awareness/1.0"})
+    with urllib.request.urlopen(request, timeout=_FEED_TIMEOUT_SECONDS) as response:
+        return response.read(2_000_000)
+
+
+def _entry_datetime(entry) -> datetime | None:
+    from datetime import UTC, datetime
+    from email.utils import parsedate_to_datetime
+
+    raw = entry.get("published") or entry.get("updated") or ""
+    if not raw:
+        return None
+    try:
+        parsed = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        try:
+            parsed = datetime.strptime(raw.strip(), "%B %d, %Y")
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def _watch_regulatory_changes(read=_read_regulatory_feed) -> Observation | None:
+    """Legal: circulars the regulator published in the window.
+
+    Titles and dates only. Feed links are not followed, because the published feed
+    carries localhost links. A feed that cannot be read is reported as unavailable,
+    never as "no changes".
+    """
+    from datetime import UTC, datetime, timedelta
+
+    try:
+        feedparser = importlib.import_module("feedparser")
+
+        parsed = feedparser.parse(read())
+        if getattr(parsed, "bozo", 0) and not parsed.entries:
+            raise ValueError("feed did not parse")
+    except Exception as exc:
+        return Observation(
+            department="legal",
+            trigger="regulatory changes",
+            severity="info",
+            summary=f"Regulatory changes check unavailable: the circulars feed could not be read ({type(exc).__name__}). Nothing is reported as clear.",
+            detail={"available": False},
+        )
+    cutoff = datetime.now(UTC) - timedelta(days=REGULATORY_WINDOW_DAYS)
+    recent = []
+    for entry in parsed.entries:
+        when = _entry_datetime(entry)
+        if when is not None and when >= cutoff:
+            recent.append(str(entry.get("title", "")).strip()[:160])
+    if not recent:
+        return None
+    return Observation(
+        department="legal",
+        trigger="regulatory changes",
+        severity="info",
+        summary=(
+            f"{len(recent)} SEC Nigeria circular(s) published in the last {REGULATORY_WINDOW_DAYS} days: "
+            + "; ".join(recent[:_TITLES_SHOWN])
+            + ("." if len(recent) <= _TITLES_SHOWN else f"; and {len(recent) - _TITLES_SHOWN} more.")
+        ),
+        detail={"available": True, "count": len(recent), "titles": recent[:20], "window_days": REGULATORY_WINDOW_DAYS},
+    )
+
+
 def install_default_watchers() -> None:
     """Register one watcher per department, for the triggers spec §4 names."""
     register("markets_execution", "broker_connection", _watch_broker_connection)
     register("risk_compliance", "drawdown", _watch_drawdown)
+    register("risk_compliance", "currency_exposure", _watch_currency_exposure)
     register("research_intelligence", "regime_shift", _watch_regime_shift)
+    register("research_intelligence", "confidence calibration", _watch_confidence_calibration)
+    register("markets_execution", "orphaned-order flagging", _watch_orphaned_orders)
+    register("client_operations", "churn signals", _watch_client_churn)
+    register("client_operations", "reconciliation gaps", _watch_reconciliation_gaps)
+    register("legal", "regulatory changes", _watch_regulatory_changes)
     register("platform_engineering", "broken_imports", _watch_broken_imports)
     # Cluster B (§11). Each department declares an awareness trigger, and a
     # department that declares one without registering a watcher notices
@@ -610,6 +903,7 @@ __all__ = [
     "install_default_watchers",
     "register",
     "registered",
+    "stats",
     "reset_for_testing",
     "run_all",
     "set_proposal_sink",

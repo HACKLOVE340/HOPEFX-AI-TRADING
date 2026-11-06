@@ -147,7 +147,7 @@ class NetEdgeRunner:
         combined_errors = list(engine.strategy_errors) + list(adapter.errors)
         result.metrics["strategy_error_count"] = len(combined_errors)
         if combined_errors:
-            result.metrics["strategy_error_examples"] = combined_errors[:5]
+            result.strategy_error_examples = combined_errors[:5]
         return result
 
     async def run_candidate(self, strategy_name: str) -> CandidateNetEdgeOutcome:

@@ -180,6 +180,7 @@ def _executable_body(func) -> str:
 
     tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
     node = tree.body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     if (
         node.body
         and isinstance(node.body[0], ast.Expr)

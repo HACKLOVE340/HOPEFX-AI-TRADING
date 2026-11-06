@@ -47,7 +47,7 @@ class FIAComplianceManager:
         self.kill_switch_active = False
         self.daily_pnl = 0.0
         self.orders_today = 0
-        self.positions_intraday = {}
+        self.positions_intraday: dict[str, float] = {}
         self.last_order_time = None
         self.message_count = 0
         self.message_window_start = datetime.now(UTC)
@@ -280,14 +280,32 @@ class FIAComplianceManager:
         """Prevent wash trades and self-matching"""
         order_side = order.get("side")
         order_price = order.get("price")
+        if order_side not in {"buy", "sell"} or not isinstance(order_price, int | float):
+            return RiskCheckResult(
+                status=RiskControlStatus.BLOCK,
+                rule="FIA_3.5_SELF_TRADE_PREVENTION",
+                message="Self-trade check refused an order with an invalid side or price",
+                timestamp=datetime.now(UTC),
+                metadata={"order": order},
+            )
 
         for resting in resting_orders:
-            # Check if opposing side
-            if resting.get("side") == order_side:
+            resting_side = resting.get("side")
+            resting_price = resting.get("price")
+            if resting_side not in {"buy", "sell"} or not isinstance(resting_price, int | float):
+                return RiskCheckResult(
+                    status=RiskControlStatus.BLOCK,
+                    rule="FIA_3.5_SELF_TRADE_PREVENTION",
+                    message="Self-trade check refused a malformed resting order",
+                    timestamp=datetime.now(UTC),
+                    metadata={"resting": resting},
+                )
+
+            # Only an opposing-side resting order can self-match.
+            if resting_side == order_side:
                 continue
 
             # Check if prices cross
-            resting_price = resting.get("price")
             if order_side == "buy" and order_price >= resting_price:
                 return RiskCheckResult(
                     status=RiskControlStatus.BLOCK,
@@ -322,23 +340,33 @@ class FIAComplianceManager:
         portfolio_state: dict,
     ) -> list[RiskCheckResult]:
         """Run all FIA compliance checks on an order"""
-        results = []
-
         # Check kill switch first
         kill_result = self.check_kill_switch(
             portfolio_state.get("daily_pnl", 0),
             portfolio_state.get("capital", 100000),
             self.config.get("daily_loss_limit", 0.03),
         )
-        results.append(kill_result)
+        results: list[RiskCheckResult] = [kill_result]
 
         if kill_result.status == RiskControlStatus.KILL_SWITCH:
             return results  # Stop all trading
 
+        symbol = order.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip():
+            results.append(
+                RiskCheckResult(
+                    status=RiskControlStatus.BLOCK,
+                    rule="FIA_ORDER_SYMBOL_REQUIRED",
+                    message="Order validation refused a missing or invalid symbol",
+                    timestamp=datetime.now(UTC),
+                )
+            )
+            return results
+
         # Run other checks
         checks = [
-            self.check_max_order_size(order.get("size", 0), order.get("symbol")),
-            self.check_intraday_position(order.get("symbol"), order.get("size", 0)),
+            self.check_max_order_size(order.get("size", 0), symbol),
+            self.check_intraday_position(symbol, order.get("size", 0)),
             self.check_price_tolerance(
                 order.get("price", 0),
                 market_data.get("mid", 0),

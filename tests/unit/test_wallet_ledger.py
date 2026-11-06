@@ -72,6 +72,18 @@ def test_ledger_write_failure_is_not_reported_as_success():
         def __exit__(self, *exc):
             return False
 
+        def query(self, _model):
+            return self
+
+        def filter_by(self, **_filters):
+            return self
+
+        def order_by(self, *_):
+            return self
+
+        def first(self):
+            return None
+
         def add(self, _row):
             raise RuntimeError("unique constraint violated")
 

@@ -78,9 +78,7 @@ class DeploymentEvidenceTests(unittest.TestCase):
             root = Path(directory)
             evidence = make_artifact(root)
             with self.assertRaises(module.EvidenceError):
-                module.validate_evidence(
-                    evidence, COMMIT, artifact_root=root, expected_digest="sha256:" + "c" * 64
-                )
+                module.validate_evidence(evidence, COMMIT, artifact_root=root, expected_digest="sha256:" + "c" * 64)
 
     def test_failed_test_conclusion_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -100,9 +98,7 @@ class DeploymentEvidenceTests(unittest.TestCase):
     def test_reference_cannot_escape_artifact_root(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            evidence = make_artifact(
-                root, **{"attestations.provenance.reference": "../outside.json"}
-            )
+            evidence = make_artifact(root, **{"attestations.provenance.reference": "../outside.json"})
             with self.assertRaises(module.EvidenceError):
                 module.validate_evidence(evidence, COMMIT, artifact_root=root)
 

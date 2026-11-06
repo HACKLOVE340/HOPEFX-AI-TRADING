@@ -194,7 +194,7 @@
   "component": "LandingPage",
   "file": "./pages/LandingPage",
   "navigate_target": "",
-  "loc": 1439,
+  "loc": 1452,
   "file_resolved": "frontend/src/pages/LandingPage.tsx",
   "features": {
    "table": {
@@ -325,7 +325,7 @@
     "lines": [
      94,
      133,
-     1242
+     1245
     ]
    },
    "stress": {
@@ -2659,12 +2659,420 @@
    "var_risk"
   ]
  },
+ "/alerting/fired/:eventId": {
+  "route": "/alerting/fired/:eventId",
+  "component": "AlertIncident",
+  "file": "./pages/AlertIncident",
+  "navigate_target": "",
+  "loc": 575,
+  "file_resolved": "frontend/src/pages/AlertIncident.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": false,
+    "lines": []
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": true,
+    "lines": [
+     554
+    ]
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": true,
+    "lines": [
+     52,
+     544,
+     568
+    ]
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": true,
+    "lines": [
+     79,
+     83,
+     98
+    ]
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": true,
+    "lines": [
+     4,
+     35
+    ]
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     27,
+     48,
+     65
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "filters",
+   "modal_drawer",
+   "alerts_rules",
+   "approval",
+   "states"
+  ]
+ },
+ "/alerting/rules/:ruleId/incidents": {
+  "route": "/alerting/rules/:ruleId/incidents",
+  "component": "AlertRuleIncidents",
+  "file": "./pages/AlertRuleIncidents",
+  "navigate_target": "",
+  "loc": 199,
+  "file_resolved": "frontend/src/pages/AlertRuleIncidents.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": true,
+    "lines": [
+     158
+    ]
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": true,
+    "lines": [
+     54,
+     198
+    ]
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     28,
+     52,
+     57
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "table",
+   "alerts_rules",
+   "states"
+  ]
+ },
  "/alerts": {
   "route": "/alerts",
   "component": "PriceAlerts",
   "file": "./pages/PriceAlerts",
   "navigate_target": "",
-  "loc": 433,
+  "loc": 440,
   "file_resolved": "frontend/src/pages/PriceAlerts.tsx",
   "features": {
    "table": {
@@ -2781,7 +3189,7 @@
     "present": true,
     "lines": [
      89,
-     345
+     352
     ]
    },
    "keyboard": {
@@ -2866,6 +3274,203 @@
    "alerts_rules",
    "states",
    "websocket_live"
+  ]
+ },
+ "/alerts/:id": {
+  "route": "/alerts/:id",
+  "component": "AlertDetail",
+  "file": "./pages/AlertDetail",
+  "navigate_target": "",
+  "loc": 275,
+  "file_resolved": "frontend/src/pages/AlertDetail.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": false,
+    "lines": []
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": true,
+    "lines": [
+     36,
+     37,
+     64
+    ]
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     26,
+     74,
+     75
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "alerts_rules",
+   "states"
   ]
  },
  "/analytics": {
@@ -3063,7 +3668,7 @@
   "component": "AuditLog",
   "file": "./pages/AuditLog",
   "navigate_target": "",
-  "loc": 416,
+  "loc": 421,
   "file_resolved": "frontend/src/pages/AuditLog.tsx",
   "features": {
    "table": {
@@ -3071,7 +3676,7 @@
     "present": true,
     "lines": [
      17,
-     305
+     310
     ]
    },
    "chart": {
@@ -3089,8 +3694,8 @@
     "present": true,
     "lines": [
      2,
-     259,
-     261
+     264,
+     266
     ]
    },
    "time_range": {
@@ -3139,9 +3744,9 @@
     "row": "B2.3",
     "present": true,
     "lines": [
-     310,
      315,
-     317
+     320,
+     322
     ]
    },
    "drilldown": {
@@ -3201,8 +3806,8 @@
     "row": "B1.9",
     "present": true,
     "lines": [
-     264,
-     272
+     269,
+     277
     ]
    },
    "benchmark": {
@@ -3297,6 +3902,203 @@
   "file_resolved": null,
   "features": {},
   "present": []
+ },
+ "/audit-progress": {
+  "route": "/audit-progress",
+  "component": "AuditProgress",
+  "file": "./pages/AuditProgress",
+  "navigate_target": "",
+  "loc": 526,
+  "file_resolved": "frontend/src/pages/AuditProgress.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": true,
+    "lines": [
+     278,
+     318,
+     360
+    ]
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": false,
+    "lines": []
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     30,
+     122,
+     123
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "table",
+   "states"
+  ]
  },
  "/auto-heal": {
   "route": "/auto-heal",
@@ -4944,7 +5746,7 @@
   "component": "Dashboard",
   "file": "./pages/Dashboard",
   "navigate_target": "",
-  "loc": 1047,
+  "loc": 1066,
   "file_resolved": "frontend/src/pages/Dashboard.tsx",
   "features": {
    "table": {
@@ -4973,7 +5775,7 @@
     "present": true,
     "lines": [
      214,
-     394
+     413
     ]
    },
    "time_range": {
@@ -5021,16 +5823,16 @@
     "present": true,
     "lines": [
      311,
-     353,
-     357
+     355,
+     359
     ]
    },
    "detail_route": {
     "row": "B4.2",
     "present": true,
     "lines": [
-     353,
-     357
+     355,
+     359
     ]
    },
    "alerts_rules": {
@@ -5039,7 +5841,7 @@
     "lines": [
      67,
      76,
-     470
+     489
     ]
    },
    "runbook": {
@@ -5063,7 +5865,7 @@
     "lines": [
      24,
      317,
-     397
+     416
     ]
    },
    "websocket_live": {
@@ -5078,7 +5880,8 @@
     "row": "B1.9",
     "present": true,
     "lines": [
-     354
+     356,
+     385
     ]
    },
    "benchmark": {
@@ -5119,7 +5922,7 @@
     "row": "B2.7",
     "present": true,
     "lines": [
-     825
+     844
     ]
    },
    "bulk": {
@@ -5978,6 +6781,213 @@
    "states"
   ]
  },
+ "/geospatial": {
+  "route": "/geospatial",
+  "component": "Geospatial",
+  "file": "./pages/Geospatial",
+  "navigate_target": "",
+  "loc": 712,
+  "file_resolved": "frontend/src/pages/Geospatial.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": true,
+    "lines": [
+     333,
+     379,
+     578
+    ]
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": true,
+    "lines": [
+     228,
+     431,
+     435
+    ]
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": false,
+    "lines": []
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     37,
+     157,
+     158
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": true,
+    "lines": [
+     50,
+     383,
+     397
+    ]
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "table",
+   "filters",
+   "states",
+   "attribution"
+  ]
+ },
  "/home": {
   "route": "/home",
   "component": null,
@@ -6418,7 +7428,7 @@
   "component": "TradeJournal",
   "file": "./pages/TradeJournal",
   "navigate_target": "",
-  "loc": 628,
+  "loc": 646,
   "file_resolved": "frontend/src/pages/TradeJournal.tsx",
   "features": {
    "table": {
@@ -6431,23 +7441,23 @@
     "present": true,
     "lines": [
      22,
-     558
+     576
     ]
    },
    "tabs": {
     "row": "B6.1",
     "present": true,
     "lines": [
-     243
+     249
     ]
    },
    "filters": {
     "row": "B4.1",
     "present": true,
     "lines": [
-     194,
-     329,
-     521
+     200,
+     335,
+     539
     ]
    },
    "time_range": {
@@ -6469,8 +7479,8 @@
     "row": "B4.4",
     "present": true,
     "lines": [
-     220,
-     226
+     226,
+     232
     ]
    },
    "column_config": {
@@ -6497,7 +7507,7 @@
     "row": "B4.2",
     "present": true,
     "lines": [
-     108
+     114
     ]
    },
    "detail_route": {
@@ -6530,8 +7540,8 @@
     "present": true,
     "lines": [
      21,
-     121,
-     281
+     127,
+     287
     ]
    },
    "websocket_live": {
@@ -6553,7 +7563,7 @@
     "row": "B3.1",
     "present": true,
     "lines": [
-     557
+     575
     ]
    },
    "stress": {
@@ -6625,6 +7635,198 @@
    "drilldown",
    "states",
    "var_risk"
+  ]
+ },
+ "/journal/:id": {
+  "route": "/journal/:id",
+  "component": "TradeDetail",
+  "file": "./pages/TradeDetail",
+  "navigate_target": "",
+  "loc": 269,
+  "file_resolved": "frontend/src/pages/TradeDetail.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": false,
+    "lines": []
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": false,
+    "lines": []
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     21,
+     79,
+     80
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": false,
+    "lines": []
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "states"
   ]
  },
  "/kyc": {
@@ -6833,7 +8035,7 @@
   "component": "LandingPage",
   "file": "./pages/LandingPage",
   "navigate_target": "",
-  "loc": 1439,
+  "loc": 1452,
   "file_resolved": "frontend/src/pages/LandingPage.tsx",
   "features": {
    "table": {
@@ -6964,7 +8166,7 @@
     "lines": [
      94,
      133,
-     1242
+     1245
     ]
    },
    "stress": {
@@ -7689,7 +8891,7 @@
   "component": "SuperAdminDashboard",
   "file": "./pages/SuperAdminDashboard",
   "navigate_target": "",
-  "loc": 597,
+  "loc": 622,
   "file_resolved": "frontend/src/pages/SuperAdminDashboard.tsx",
   "features": {
    "table": {
@@ -7706,16 +8908,16 @@
     "row": "B6.1",
     "present": true,
     "lines": [
-     61,
-     236,
-     296
+     63,
+     245,
+     246
     ]
    },
    "filters": {
     "row": "B4.1",
     "present": true,
     "lines": [
-     339
+     364
     ]
    },
    "time_range": {
@@ -7737,7 +8939,7 @@
     "row": "B4.4",
     "present": true,
     "lines": [
-     80
+     82
     ]
    },
    "column_config": {
@@ -7794,26 +8996,26 @@
     "row": "B6.5",
     "present": true,
     "lines": [
-     167,
-     202,
-     206
+     170,
+     205,
+     209
     ]
    },
    "websocket_live": {
     "row": "B6.2",
     "present": true,
     "lines": [
-     201,
-     251
+     204,
+     275
     ]
    },
    "keyboard": {
     "row": "B1.9",
     "present": true,
     "lines": [
-     99,
-     100,
-     133
+     102,
+     103,
+     136
     ]
    },
    "benchmark": {
@@ -7825,14 +9027,14 @@
     "row": "B3.1",
     "present": true,
     "lines": [
-     74
+     76
     ]
    },
    "stress": {
     "row": "B3.3",
     "present": true,
     "lines": [
-     74
+     76
     ]
    },
    "limits": {
@@ -7864,9 +9066,9 @@
     "row": "B2.2",
     "present": true,
     "lines": [
-     67,
-     76,
-     313
+     69,
+     78,
+     337
     ]
    },
    "tif": {
@@ -9485,7 +10687,7 @@
   "component": "Orders",
   "file": "./pages/Orders",
   "navigate_target": "",
-  "loc": 268,
+  "loc": 281,
   "file_resolved": "frontend/src/pages/Orders.tsx",
   "features": {
    "table": {
@@ -9684,6 +10886,208 @@
    "modal_drawer",
    "states",
    "venue"
+  ]
+ },
+ "/orders/:id": {
+  "route": "/orders/:id",
+  "component": "OrderDetail",
+  "file": "./pages/OrderDetail",
+  "navigate_target": "",
+  "loc": 265,
+  "file_resolved": "frontend/src/pages/OrderDetail.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": false,
+    "lines": []
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": false,
+    "lines": []
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": false,
+    "lines": []
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": false,
+    "lines": []
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     23,
+     83,
+     84
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": true,
+    "lines": [
+     11,
+     36,
+     255
+    ]
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": true,
+    "lines": [
+     71,
+     72,
+     223
+    ]
+   }
+  },
+  "present": [
+   "states",
+   "venue",
+   "notional_size"
   ]
  },
  "/pattern-detector": {
@@ -10365,14 +11769,14 @@
   "component": "Portfolio",
   "file": "./pages/Portfolio",
   "navigate_target": "",
-  "loc": 766,
+  "loc": 817,
   "file_resolved": "frontend/src/pages/Portfolio.tsx",
   "features": {
    "table": {
     "row": "B2.1",
     "present": true,
     "lines": [
-     362
+     413
     ]
    },
    "chart": {
@@ -10381,7 +11785,7 @@
     "lines": [
      23,
      43,
-     496
+     547
     ]
    },
    "tabs": {
@@ -10393,9 +11797,9 @@
     "row": "B4.1",
     "present": true,
     "lines": [
-     234,
-     249,
-     258
+     285,
+     300,
+     309
     ]
    },
    "time_range": {
@@ -10417,8 +11821,8 @@
     "row": "B4.4",
     "present": true,
     "lines": [
-     677,
-     680
+     728,
+     731
     ]
    },
    "column_config": {
@@ -10445,7 +11849,7 @@
     "row": "B4.2",
     "present": true,
     "lines": [
-     237
+     288
     ]
    },
    "detail_route": {
@@ -10478,8 +11882,8 @@
     "present": true,
     "lines": [
      24,
-     238,
-     337
+     289,
+     388
     ]
    },
    "websocket_live": {
@@ -10487,15 +11891,15 @@
     "present": true,
     "lines": [
      7,
-     246
+     297
     ]
    },
    "keyboard": {
     "row": "B1.9",
     "present": true,
     "lines": [
-     73,
-     394
+     101,
+     445
     ]
    },
    "benchmark": {
@@ -10507,9 +11911,9 @@
     "row": "B3.1",
     "present": true,
     "lines": [
-     184,
-     199,
-     501
+     218,
+     225,
+     230
     ]
    },
    "stress": {
@@ -10536,8 +11940,8 @@
     "row": "B2.7",
     "present": true,
     "lines": [
-     692,
-     723
+     743,
+     774
     ]
    },
    "bulk": {
@@ -10574,9 +11978,9 @@
     "row": "B1.9",
     "present": true,
     "lines": [
-     613,
-     615,
-     616
+     664,
+     666,
+     667
     ]
    }
   },
@@ -11195,14 +12599,14 @@
   "component": "Profile",
   "file": "./pages/Profile",
   "navigate_target": "",
-  "loc": 380,
+  "loc": 495,
   "file_resolved": "frontend/src/pages/Profile.tsx",
   "features": {
    "table": {
     "row": "B2.1",
     "present": true,
     "lines": [
-     323
+     438
     ]
    },
    "chart": {
@@ -11264,7 +12668,7 @@
     "row": "B4.2",
     "present": true,
     "lines": [
-     31
+     64
     ]
    },
    "detail_route": {
@@ -11296,9 +12700,9 @@
     "row": "B6.5",
     "present": true,
     "lines": [
-     55,
-     56,
-     64
+     88,
+     89,
+     107
     ]
    },
    "websocket_live": {
@@ -11393,14 +12797,14 @@
   "component": "Profile",
   "file": "./pages/Profile",
   "navigate_target": "",
-  "loc": 380,
+  "loc": 495,
   "file_resolved": "frontend/src/pages/Profile.tsx",
   "features": {
    "table": {
     "row": "B2.1",
     "present": true,
     "lines": [
-     323
+     438
     ]
    },
    "chart": {
@@ -11462,7 +12866,7 @@
     "row": "B4.2",
     "present": true,
     "lines": [
-     31
+     64
     ]
    },
    "detail_route": {
@@ -11494,9 +12898,9 @@
     "row": "B6.5",
     "present": true,
     "lines": [
-     55,
-     56,
-     64
+     88,
+     89,
+     107
     ]
    },
    "websocket_live": {
@@ -13897,6 +15301,212 @@
   "file_resolved": null,
   "features": {},
   "present": []
+ },
+ "/step-up": {
+  "route": "/step-up",
+  "component": "StepUpAuthorization",
+  "file": "./pages/StepUpAuthorization",
+  "navigate_target": "",
+  "loc": 1234,
+  "file_resolved": "frontend/src/pages/StepUpAuthorization.tsx",
+  "features": {
+   "table": {
+    "row": "B2.1",
+    "present": true,
+    "lines": [
+     913,
+     960
+    ]
+   },
+   "chart": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "tabs": {
+    "row": "B6.1",
+    "present": false,
+    "lines": []
+   },
+   "filters": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "time_range": {
+    "row": "B4.1",
+    "present": false,
+    "lines": []
+   },
+   "modal_drawer": {
+    "row": "B2.5",
+    "present": false,
+    "lines": []
+   },
+   "form": {
+    "row": "B1.7",
+    "present": false,
+    "lines": []
+   },
+   "export": {
+    "row": "B4.4",
+    "present": false,
+    "lines": []
+   },
+   "column_config": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "saved_views": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "sorting": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "pagination": {
+    "row": "B2.3",
+    "present": false,
+    "lines": []
+   },
+   "drilldown": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "detail_route": {
+    "row": "B4.2",
+    "present": false,
+    "lines": []
+   },
+   "alerts_rules": {
+    "row": "B4.3",
+    "present": false,
+    "lines": []
+   },
+   "runbook": {
+    "row": "B4.5",
+    "present": true,
+    "lines": [
+     9
+    ]
+   },
+   "approval": {
+    "row": "B5.2",
+    "present": true,
+    "lines": [
+     975,
+     996
+    ]
+   },
+   "audit_trail": {
+    "row": "B5.4",
+    "present": false,
+    "lines": []
+   },
+   "states": {
+    "row": "B6.5",
+    "present": true,
+    "lines": [
+     350,
+     568,
+     614
+    ]
+   },
+   "websocket_live": {
+    "row": "B6.2",
+    "present": false,
+    "lines": []
+   },
+   "keyboard": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   },
+   "benchmark": {
+    "row": "B3.5",
+    "present": false,
+    "lines": []
+   },
+   "var_risk": {
+    "row": "B3.1",
+    "present": false,
+    "lines": []
+   },
+   "stress": {
+    "row": "B3.3",
+    "present": false,
+    "lines": []
+   },
+   "limits": {
+    "row": "B3.2",
+    "present": false,
+    "lines": []
+   },
+   "liquidity": {
+    "row": "B3.6",
+    "present": false,
+    "lines": []
+   },
+   "attribution": {
+    "row": "B3.8",
+    "present": false,
+    "lines": []
+   },
+   "allocation": {
+    "row": "B2.7",
+    "present": false,
+    "lines": []
+   },
+   "bulk": {
+    "row": "B2.6",
+    "present": false,
+    "lines": []
+   },
+   "venue": {
+    "row": "B2.2",
+    "present": true,
+    "lines": [
+     1013
+    ]
+   },
+   "tif": {
+    "row": "B1.5",
+    "present": false,
+    "lines": []
+   },
+   "order_types": {
+    "row": "B1.4",
+    "present": false,
+    "lines": []
+   },
+   "reduce_only": {
+    "row": "B1.6",
+    "present": false,
+    "lines": []
+   },
+   "depth_ladder": {
+    "row": "B1.3",
+    "present": false,
+    "lines": []
+   },
+   "notional_size": {
+    "row": "B1.9",
+    "present": false,
+    "lines": []
+   }
+  },
+  "present": [
+   "table",
+   "runbook",
+   "approval",
+   "states",
+   "venue"
+  ]
  },
  "/strategy-builder": {
   "route": "/strategy-builder",

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from ai.capabilities.audit import InvocationAuditWriter
@@ -14,8 +16,13 @@ def test_high_impact_invocation_is_audited_before_the_fail_closed_refusal() -> N
     broker, adapter = _broker(ExecutionClass.HIGH_IMPACT)
     request = InvokeRequest(operation="lookup", arguments={"section": "purpose"})
     context = _context(confirmed=True, scope="lab:gold-sim", unattended=False)
-    records: list[dict] = []
-    writer = InvocationAuditWriter(sink=lambda entry: records.append(entry) or True)
+    records: list[dict[str, Any]] = []
+
+    def sink(entry: dict[str, Any]) -> bool:
+        records.append(entry)
+        return True
+
+    writer = InvocationAuditWriter(sink=sink)
 
     with pytest.raises(BrokerRefused, match="high_impact_unavailable"):
         broker.invoke_audited_enveloped(

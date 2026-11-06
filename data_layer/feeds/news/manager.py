@@ -192,7 +192,7 @@ class NewsFeedManager:
         return list(articles or [])
 
     @staticmethod
-    def _published_sort_key(article: Any):
+    def _published_sort_key(article: Any) -> tuple[bool, datetime]:
         """Order by publication time across adapters that disagree about tzinfo.
 
         FMP and NewsData return naive datetimes; Finnhub, AlphaVantage and
@@ -222,7 +222,7 @@ class NewsFeedManager:
             "id": getattr(article, "article_id", ""),
             "title": getattr(article, "headline", ""),
             "source": str(getattr(source, "value", source) or ""),
-            "published_at": published.isoformat() if hasattr(published, "isoformat") else "",
+            "published_at": published.isoformat() if published is not None and hasattr(published, "isoformat") else "",
             "url": getattr(article, "url", ""),
             "sentiment": getattr(article, "sentiment_label", "neutral"),
             "impact": _bucket_impact(getattr(article, "impact_score", 0.0)),

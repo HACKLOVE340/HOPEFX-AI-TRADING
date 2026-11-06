@@ -60,7 +60,7 @@ async def call_broker(method: Callable[..., Any], *args: Any, **kwargs: Any) -> 
     try:
         from brokers.paper_trading import PaperTradingBroker
     except Exception:  # pragma: no cover - import safety
-        PaperTradingBroker = ()  # type: ignore[assignment]
+        PaperTradingBroker = ()  # type: ignore[assignment,misc]
 
     if isinstance(owner, PaperTradingBroker):
         method_name = getattr(method, "__name__", "")

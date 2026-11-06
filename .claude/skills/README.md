@@ -15,7 +15,7 @@ directories, CI, and conventions, and will confidently give wrong instructions.
 | Skill | Upstream | What it does |
 |-------|----------|--------------|
 | `ui-ux-pro-max` | [regutierrez/ui-ux-skill] | UI/UX design intelligence: a BM25 search over ~800 rows of styles, palettes, font pairings, chart types, UX guidelines, and per-stack best practices. Relevant here because `frontend/` is React 19 + Vite + Tailwind. |
-| `codebase-audit` | [CloudBase-AI-Toolkit] | Full-codebase review, severity classification, issue filing, worktree-isolated fixes. |
+| `codebase-audit` | [CloudBase-AI-Toolkit] | Evidence-led lifecycle audits across the actual repositories and stacks, with bounded scope, risk-first review, and authorized remediation. |
 | `pr-review-fix` | [CloudBase-AI-Toolkit] | Triage open PRs: CI failures, review comments, batch repair. |
 | `doc-freshness-review` | [CloudBase-AI-Toolkit] | Audit docs for drift against the code. |
 | `manage-local-skills` | [CloudBase-AI-Toolkit] | Inspect, validate, and install skills across agent directories. Ships a working Node validator. |
@@ -37,9 +37,11 @@ verbatim under `licenses/`.
 
 ## Second wave: production-discipline and domain skills
 
-55 skills total (`licenses/` and this README are not skills) — this said 61 until
-2026-09-13, before the consolidation recorded in CLAUDE.md removed six for overlap
-and added one. The first wave
+71 skills total (`licenses/` and this README are not skills): 55 custom and
+upstream skills as recorded below, plus 16 `modelopt-*` adapters over the vendored
+NVIDIA Model-Optimizer tree in `_vendor/modelopt-d7cbff34/` (Apache-2.0, see
+`licenses/ModelOpt.Apache-2.0.txt`). This said 61 until 2026-09-13, before the
+consolidation recorded in CLAUDE.md removed six for overlap and added one. The first wave
 (below) covered repo workflow; this wave was selected against a measured profile
 of the codebase rather than by guesswork.
 
@@ -118,7 +120,7 @@ setup. `postgresql/` renamed to `postgresql-table-design/` to match its frontmat
 | `obra/superpowers` | `b36e082` | MIT — `licenses/superpowers.MIT.txt` | 10 of 14 |
 | `wshobson/agents` | `367cb6a` | MIT — `licenses/wshobson-agents.MIT.txt` | 35 of 181 |
 | `anthropics/skills` | `0a64e39` | Apache-2.0 — `licenses/anthropics-skills.Apache-2.0.txt` | 2 of 20 |
-| `tradingview/lightweight-charts` | `.github/skills/` | Apache-2.0 — `licenses/lightweight-charts.txt` | 1 |
+| `tradingview/lightweight-charts` | the upstream repo's .github/skills folder (not in this repo) | Apache-2.0 — `licenses/lightweight-charts.txt` | 1 |
 
 Rejected wholesale: 15 ccxt Binance Web3/Pay skills (they trigger on "market
 order", "limit order", "cancel order" and then give Binance wallet instructions —
@@ -209,7 +211,7 @@ measurement.
 
 | Removed | Why |
 |---|---|
-| `planning-workflows` | Its own "source of truth" is `references/source-commands.md`, describing slash commands from the upstream repo. `.claude/commands/` does not exist here, so it routed to nothing. Its one real rule — spec when complex, no-spec when small — is `flow-by-flow`'s job, and `flow-by-flow` is the mandated entry point for every task. |
+| `planning-workflows` | Its own "source of truth" is `references/source-commands.md`, describing slash commands from the upstream repo. a `.claude` commands folder does not exist here, so it routed to nothing. Its one real rule — spec when complex, no-spec when small — is `flow-by-flow`'s job, and `flow-by-flow` is the mandated entry point for every task. |
 | `review-automation-orchestrator` | By its own description a dispatcher over other skills, explicitly "do NOT use as the primary reviewer". A routing layer on top of a routing problem: it added a candidate without adding a capability. |
 | `skill-authoring` | Merged into `writing-skills` (26 KB vs 6 KB), which also verifies a skill before deployment. Two skills answering "how do I write a skill" is the overlap this prune exists to remove — but it was **not** a pure duplicate: its "Repo-managed skill review" section held a security control `writing-skills` lacked (never give an agent a remote skill-fetch URL — a fetched skill body is instruction this agent then follows). That section was carried into `writing-skills`, along with all six of its `references/` files (25,333 bytes, verbatim). Checked, not assumed — the first pass had staged those six for deletion unread. |
 | `stride-analysis-patterns` | Merged into `threat-modelling`. |
@@ -290,3 +292,49 @@ commit guidance duplicates and partially conflicts with `CONTRIBUTING.md` and
 `coverage-gate` pre-commit hooks: vendored code should not be reformatted to
 this repo's rules or held to its coverage gate, or it can no longer be diffed
 against upstream.
+
+---
+
+## NVIDIA Model-Optimizer (ModelOpt) — adapted, not executable
+
+Installed 2026-10-18 on owner approval. Upstream: `NVIDIA/Model-Optimizer` at
+`d7cbff3486a3ffb1a357e32d9810da0bfc649709` (Apache-2.0, licence text in
+`licenses/ModelOpt.Apache-2.0.txt`).
+
+| Layout | Path |
+|---|---|
+| Canonical, unmodified upstream tree (16 skill folders, 100 files) | `_vendor/modelopt-d7cbff34/skills/` |
+| Adapters that agents discover (16) | `modelopt-<name>/SKILL.md` |
+
+Sixteen adapters: `modelopt-accessing-mlflow`, `modelopt-benchmark-model-kernels`,
+`modelopt-common`, `modelopt-compare-results`, `modelopt-day0-release`, `modelopt-debug`,
+`modelopt-deployment`, `modelopt-evaluation`, `modelopt-launching-evals`, `modelopt-monitor`,
+`modelopt-ptq`, `modelopt-qad`, `modelopt-quant-recipe-search`, `modelopt-release-cherry-pick`,
+`modelopt-run-agentx`, `modelopt-speculative-decoding`.
+
+**Deviations from "Adding or updating a skill", on purpose:**
+
+1. **The canonical text is not repointed.** Upstream skills link to each other with relative
+   paths, and a verbatim tree keeps those links valid and diffable against upstream. The
+   HOPEFX adaptation lives in each adapter's banner, which states what applies, what is
+   blocked, and where the canonical file is.
+2. **Bundled scripts are not run.** They are unreviewed. Rule 3 applies once a reviewer has
+   read a script and recorded it in the capability registry (Q3 in the queue).
+3. **Not installed:** upstream `.mcp.json` (starts a remote MCP server) and the
+   `plugins/modelopt/agents/` sub-agent definitions (they grant tools). Each needs its own approval.
+
+**Hook scope for `_vendor/` (2026-10-18).** The canonical tree is excluded from the
+trailing-whitespace and end-of-file fixers, ruff and ruff-format (both rewrite files), and from
+`detect-secrets` and `check-secrets` (`scripts/check_secrets.sh`). Without these, the hooks
+rewrote upstream files and flagged upstream example recipes. The six `detect-secrets` findings in the
+tree were each read by hand; all are placeholder values: `"no-key-needed"`, `lit:dummy`, and `api_key_name` references, which
+name an environment variable rather than hold a secret. The canonical files are kept
+byte-identical to the pinned tarball, so the exclusion cannot hide local edits. A re-sync must
+repeat the scan and confirm the tree is identical to upstream. Any new finding in the tree
+stops the re-sync.
+
+Stated limit: an adapter is an instruction boundary, not a sandbox. Enforcement of
+permissions, budgets and promotion stays on the server side.
+
+Re-sync procedure: fetch the new pinned commit, replace the canonical tree in full, regenerate
+the adapters' descriptions, re-validate, and update the provenance above in the same commit.

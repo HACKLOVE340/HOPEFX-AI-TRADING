@@ -96,7 +96,17 @@ npm audit                            # confirm js-yaml + toolchain advisories cl
 
 ## Status
 
-- **Attempted in the headless environment (2026-06-27):** failed at `npm install`
-  with a peer-dependency conflict; reverted to keep the app on the working SDK 55
-  tree. Confirmed this upgrade requires Expo tooling + a device build.
-- **Next action:** run the procedure above in a real RN dev environment.
+- **2026-06-27:** attempted in the headless environment with a direct
+  `npm install` of the core packages. It failed with an eresolve conflict and was
+  reverted.
+- **2026-10-28: applied in code, device gate open.** The target is **Expo SDK
+  57.0.31**, not SDK 56. SDK 56.0.24 bundles a Hermes V1 build with a known memory
+  regression, and `expo-doctor` names SDK 57.0.9 or later as the fix. The versions
+  come from `expo@57.0.31`'s own `bundledNativeModules.json`, because
+  `api.expo.dev` (which `expo install` needs) is unreachable from the build
+  sandbox. Those pins supersede the matrix above. The results and the behaviour
+  changes to check on device are in `docs/SECURITY_DEPENDENCIES.md`.
+- **Still open, and required before this is considered done:** gate 3 (iOS and
+  Android build and boot on a simulator or device) and gate 4 (login, dashboard,
+  paper order on device). Run `npx expo-doctor` on a network-enabled machine to
+  clear its two network-only checks.

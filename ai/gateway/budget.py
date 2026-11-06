@@ -272,7 +272,7 @@ def _window() -> list[tuple[float, str, float]]:
     if _STORE is None:
         return list(_recent)
     try:
-        return [tuple(e) for e in _STORE.window_events(_monotonic() - VELOCITY_WINDOW_S)]  # type: ignore[misc]
+        return [tuple(e) for e in _STORE.window_events(_monotonic() - VELOCITY_WINDOW_S)]
     except Exception as exc:
         _store_failed("window_events", exc)
         return list(_recent)

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HOPEFX Mobile AI Assistant — Prototype for approval</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:#080c14; --surface:#0d1117; --surface2:#111827; --surface3:#1a2235;
+    --border:#1e2d45; --border2:#2a3f5f; --teal:#00d4aa; --teal-dim:rgba(0,212,170,.14);
+    --text:#e8eaf0; --secondary:#9ba3b5; --muted:#718098; --quiet:#5c6880;
+    --warn:#ffab00; --red:#ff4757; --green:#00e676; --blue:#40c4ff;
+    --radius:14px; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; background:#060910; color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  button,input,textarea { font:inherit }
+  button { color:inherit }
+  .workspace { max-width:1280px; margin:0 auto; padding:22px; display:grid; grid-template-columns:minmax(310px,430px) minmax(310px,1fr); gap:22px; align-items:start; }
+  .product-column { display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .prototype-tag { width:100%; max-width:430px; color:#f4c86a; border:1px solid rgba(255,171,0,.3); background:rgba(255,171,0,.08); padding:9px 12px; border-radius:10px; font-size:11px; letter-spacing:.02em; }
+  .frame { width:min(100%,390px); height:min(844px,calc(100vh - 95px)); min-height:650px; overflow:hidden; background:var(--bg); border:1px solid #233148; border-radius:30px; box-shadow:0 22px 70px #0009; display:flex; flex-direction:column; position:relative; }
+  .frame.large { width:min(100%,430px); height:min(932px,calc(100vh - 95px)); }
+  .frame.tablet { width:min(100%,768px); height:min(900px,calc(100vh - 95px)); border-radius:22px; }
+  .safe-top { height:env(safe-area-inset-top, 12px); min-height:12px; background:var(--bg); }
+  .status { height:28px; display:flex; align-items:center; justify-content:space-between; padding:0 20px; color:var(--secondary); font:11px var(--mono); }
+  .appbar { display:flex; align-items:center; gap:12px; padding:10px 18px 14px; border-bottom:1px solid var(--border); }
+  .back { border:0; background:transparent; color:var(--teal); padding:8px 4px; min-width:50px; text-align:left; cursor:pointer; }
+  .brand-dot { width:34px; height:34px; border:1px solid rgba(0,212,170,.35); border-radius:11px; background:var(--teal-dim); color:var(--teal); display:grid; place-items:center; font-weight:800; font-size:15px; }
+  .title-block { flex:1; min-width:0; }
+  .title { font-weight:750; font-size:16px; letter-spacing:-.2px; }
+  .subtitle { color:var(--muted); font-size:11px; margin-top:1px; }
+  .status-pill { display:flex; align-items:center; gap:6px; border:1px solid var(--border); padding:5px 8px; border-radius:99px; color:var(--secondary); font:10px var(--mono); white-space:nowrap; }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--warn); }
+  .demo-banner { margin:12px 14px 0; padding:8px 10px; border:1px solid rgba(255,171,0,.28); background:rgba(255,171,0,.07); border-radius:10px; color:#eecb80; font-size:10px; }
+  .conversation { flex:1; overflow:auto; padding:18px 14px 14px; display:flex; flex-direction:column; gap:14px; scroll-behavior:smooth; }
+  .welcome { margin:auto 0; padding:14px 7px 20px; }
+  .eyebrow { color:var(--teal); font:10px var(--mono); text-transform:uppercase; letter-spacing:.12em; }
+  .welcome h1 { font-size:25px; line-height:1.18; letter-spacing:-.8px; margin:9px 0 8px; }
+  .welcome p { color:var(--secondary); margin:0; max-width:330px; }
+  .scope { margin-top:16px; border:1px solid var(--border); background:linear-gradient(145deg,#0f1725,#0b111a); border-radius:12px; padding:12px; }
+  .scope-head { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; }
+  .scope-head .check { color:var(--teal); font-size:15px; }
+  .scope p { margin:5px 0 0; color:var(--muted); font-size:11px; }
+  .starter-title { color:var(--quiet); font:10px var(--mono); text-transform:uppercase; letter-spacing:.08em; margin:20px 0 8px; }
+  .starter { width:100%; display:flex; align-items:center; gap:10px; border:1px solid var(--border); background:#0d131e; border-radius:11px; padding:11px; margin:7px 0; text-align:left; cursor:pointer; }
+  .starter:hover,.starter:focus-visible { border-color:var(--teal); outline:none; }
+  .starter-icon { width:28px; height:28px; border-radius:8px; background:var(--surface3); color:var(--teal); display:grid; place-items:center; font-weight:700; flex:none; }
+  .starter-text { flex:1; font-size:12px; }
+  .arrow { color:var(--muted); }
+  .message { max-width:92%; animation:arrive .16s ease-out; }
+  .message.user { align-self:flex-end; background:#10312d; border:1px solid rgba(0,212,170,.17); border-radius:15px 15px 4px 15px; padding:11px 13px; }
+  .message.assistant { align-self:flex-start; width:100%; }
+  .message-label { color:var(--muted); font-size:10px; margin:0 0 5px 2px; }
+  .bubble { color:#dfe4ec; background:#101722; border:1px solid var(--border); border-radius:4px 15px 15px 15px; padding:12px 13px; }
+  .bubble p { margin:0 0 9px; }
+  .bubble p:last-child { margin-bottom:0; }
+  .tool-summary { border:1px solid #243a4d; background:#0c171f; border-radius:10px; padding:10px; margin-top:9px; }
+  .tool-title { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:700; font-size:11px; }
+  .read-only { color:var(--teal); font:9px var(--mono); border:1px solid rgba(0,212,170,.24); background:rgba(0,212,170,.07); border-radius:99px; padding:3px 6px; white-space:nowrap; }
+  .tool-row { border-top:1px solid #1a2a39; padding-top:8px; margin-top:8px; display:flex; justify-content:space-between; gap:10px; color:var(--secondary); font-size:10px; }
+  .tool-row b { color:var(--text); font-family:var(--mono); font-weight:600; }
+  .provenance { display:flex; flex-wrap:wrap; gap:6px; margin:9px 1px 0; }
+  .prov { color:#9aabc0; font:9px var(--mono); border:1px solid var(--border); border-radius:6px; padding:4px 6px; }
+  .notice { color:#eecb80; background:rgba(255,171,0,.07); border:1px solid rgba(255,171,0,.22); border-radius:9px; padding:9px 10px; font-size:10px; margin-top:9px; }
+  .offline { color:#f0c46d; background:rgba(255,171,0,.06); border:1px solid rgba(255,171,0,.22); border-radius:12px; padding:12px; }
+  .offline strong { display:block; margin-bottom:3px; }
+  .action-row { display:flex; align-items:center; gap:8px; margin-top:9px; }
+  .small-button { background:#0c151e; border:1px solid var(--border); border-radius:8px; padding:7px 9px; color:var(--secondary); font-size:10px; cursor:pointer; }
+  .small-button.primary { color:var(--teal); border-color:rgba(0,212,170,.35); }
+  .stream-line { width:78%; height:8px; border-radius:5px; background:linear-gradient(90deg,#172336,#21384b,#172336); background-size:200% 100%; animation:shimmer 1.1s linear infinite; margin:8px 0; }
+  .typing { display:flex; gap:4px; padding:9px 2px; }
+  .typing i { width:5px; height:5px; border-radius:50%; background:var(--teal); opacity:.6; animation:pulse .8s infinite alternate; }
+  .typing i:nth-child(2) { animation-delay:.2s; }.typing i:nth-child(3) { animation-delay:.4s; }
+  .composer-wrap { background:linear-gradient(180deg,rgba(8,12,20,0),var(--bg) 16%); padding:10px 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-top:1px solid rgba(30,45,69,.6); }
+  .composer { display:flex; align-items:flex-end; gap:8px; border:1px solid var(--border2); background:#0d131d; border-radius:14px; padding:8px; }
+  .composer:focus-within { border-color:rgba(0,212,170,.6); box-shadow:0 0 0 2px rgba(0,212,170,.08); }
+  .composer textarea { flex:1; min-height:38px; max-height:100px; resize:none; border:0; outline:0; background:transparent; color:var(--text); padding:9px 5px; font-size:13px; line-height:19px; }
+  .composer textarea::placeholder { color:#66748a; }
+  .send { width:39px; height:39px; flex:none; border:0; border-radius:11px; background:var(--teal); color:#06120f; font-size:16px; font-weight:800; cursor:pointer; }
+  .send:disabled { background:#173b36; color:#608b83; cursor:default; }
+  .stop { display:none; width:39px; height:39px; flex:none; border:1px solid rgba(255,71,87,.5); border-radius:11px; background:rgba(255,71,87,.11); color:#ff8790; cursor:pointer; }
+  .footnote { text-align:center; color:#637087; font-size:9px; margin-top:7px; }
+  .dev { border:1px solid var(--border); background:#0b1018; border-radius:16px; padding:18px; }
+  .dev h2 { margin:0 0 5px; font-size:18px; }
+  .dev-intro { color:var(--secondary); font-size:12px; margin:0 0 17px; }
+  .dev h3 { color:var(--teal); text-transform:uppercase; letter-spacing:.1em; font:10px var(--mono); margin:17px 0 8px; }
+  .design-brief { display:grid; grid-template-columns:74px 1fr; gap:5px 10px; font-size:11px; }
+  .design-brief dt { color:var(--muted); }.design-brief dd { margin:0; color:#c5cedc; }
+  .state-controls { display:flex; flex-wrap:wrap; gap:6px; }
+  .state-controls button,.viewport-controls button,.approval-controls button { border:1px solid var(--border2); background:#111a26; border-radius:8px; color:var(--secondary); padding:7px 9px; font-size:10px; cursor:pointer; }
+  .state-controls button:hover,.viewport-controls button:hover,.approval-controls button:hover { border-color:var(--teal); color:var(--text); }
+  .state-controls button[aria-pressed="true"] { color:var(--teal); border-color:var(--teal); background:var(--teal-dim); }
+  .annotation { border-left:2px solid var(--teal); padding:8px 10px; margin:8px 0; background:#0d1520; color:#b7c2d3; font-size:10px; }
+  .map { width:100%; border-collapse:collapse; font-size:10px; color:#b7c2d3; }
+  .map th,.map td { border-bottom:1px solid #1c2837; padding:6px 4px; text-align:left; vertical-align:top; }
+  .map th { color:var(--muted); font-weight:600; }
+  .approval { border:1px solid rgba(0,212,170,.28); border-radius:12px; background:rgba(0,212,170,.045); padding:12px; }
+  .approval label { display:block; color:var(--secondary); font-size:10px; margin:8px 0 4px; }
+  .approval textarea { width:100%; min-height:62px; resize:vertical; border:1px solid var(--border); border-radius:8px; background:#090e15; color:var(--text); padding:8px; }
+  .approval-controls { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .approval-controls button[data-choice="approve"] { color:var(--teal); }
+  .approval-controls button[data-choice="reject"] { color:#ff9299; }
+  .approval-state { min-height:18px; margin-top:8px; color:var(--teal); font-size:10px; }
+  .viewport-controls { display:flex; gap:6px; flex-wrap:wrap; }
+  .sr-note { color:#9ba3b5; font-size:10px; }
+  .hidden { display:none !important; }
+  @keyframes arrive { from { opacity:.4; transform:translateY(3px) } to { opacity:1; transform:translateY(0) } }
+  @keyframes shimmer { to { background-position:-200% 0 } }
+  @keyframes pulse { to { opacity:.2; transform:translateY(-2px) } }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; } }
+  body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
+  @media (max-width:760px) {
+    .workspace { display:flex; flex-direction:column; padding:10px; gap:14px; }
+    .product-column { width:100%; }
+    .prototype-tag { max-width:100%; }
+    .frame,.frame.large,.frame.tablet { width:min(100%,430px); height:min(860px,82vh); min-height:620px; border-radius:24px; }
+    .dev { width:100%; }
+  }
+</style>
+</head>
+<body>
+<main class="workspace">
+  <section class="product-column" aria-label="Proposed mobile app experience">
+    <div class="prototype-tag"><strong>READ-ONLY PROTOTYPE</strong> · Synthetic data only · No API, account, messages, audio, or trading actions are connected.</div>
+    <div class="frame" id="frame" aria-label="HOPEFX mobile assistant preview">
+      <div class="safe-top"></div>
+      <div class="status"><span>9:41</span><span>5G&nbsp;&nbsp; 100%</span></div>
+      <header class="appbar">
+        <button class="back" type="button" aria-label="Back to More" onclick="setScreen('empty')">‹ More</button>
+        <div class="brand-dot" aria-hidden="true">H</div>
+        <div class="title-block"><div class="title">AI Assistant</div><div class="subtitle">HOPEFX · grounded responses</div></div>
+        <div class="status-pill" aria-label="Prototype state: not connected"><i class="dot"></i><span>PREVIEW</span></div>
+      </header>
+      <div class="demo-banner" id="demoBanner" role="note">PROTOTYPE DATA — sample figures and timings below are invented to demonstrate layout.</div>
+      <section class="conversation" id="conversation" aria-label="Assistant conversation" aria-live="polite" aria-relevant="additions text">
+        <div class="welcome" id="welcome">
+          <div class="eyebrow">Your workspace, one conversation</div>
+          <h1>Ask. Verify.<br>Then decide.</h1>
+          <p>Ask about your account, risk, market context, or platform health. Each answer shows its source and limits.</p>
+          <div class="scope">
+            <div class="scope-head"><span class="check" aria-hidden="true">✓</span> Read-only lookups, as you</div>
+            <p>The assistant can retrieve your permitted account and platform facts. It cannot place, edit, or cancel trades from chat.</p>
+          </div>
+          <div class="starter-title">Try a grounded question</div>
+          <button class="starter" type="button" onclick="starter('Summarize my current risk and explain what needs attention.')"><span class="starter-icon" aria-hidden="true">R</span><span class="starter-text">Summarize my risk and what needs attention</span><span class="arrow" aria-hidden="true">›</span></button>
+          <button class="starter" type="button" onclick="starter('Check HOPEFX platform health and tell me what is degraded.')"><span class="starter-icon" aria-hidden="true">◉</span><span class="starter-text">Check platform health and degraded services</span><span class="arrow" aria-hidden="true">›</span></button>
+          <button class="starter" type="button" onclick="starter('Review recent XAUUSD market context and show the source freshness.')"><span class="starter-icon" aria-hidden="true">↗</span><span class="starter-text">Review XAUUSD market context and freshness</span><span class="arrow" aria-hidden="true">›</span></button>
+        </div>
+        <div id="messages" aria-label="Messages"></div>
+        <div id="liveArea"></div>
+      </section>
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea id="prompt" rows="1" maxlength="4096" aria-label="Message the HOPEFX assistant" placeholder="Ask about your account, risk, or platform…"></textarea>
+          <button class="send" id="send" type="button" aria-label="Send message" onclick="sendMessage()">↑</button>
+          <button class="stop" id="stop" type="button" aria-label="Stop response" onclick="stopResponse()">■</button>
+        </div>
+        <div class="footnote">Read-only assistant · financial decisions remain yours</div>
+      </div>
+    </div>
+  </section>
+  <aside class="dev" aria-label="Prototype review controls and design notes">
+    <h2>Mobile AI Assistant</h2>
+    <p class="dev-intro">Flow prototype for review. All controls are deterministic and local; nothing is sent to HOPEFX or a third party.</p>
+    <h3>Compact design brief</h3>
+    <dl class="design-brief">
+      <dt>Goal</dt><dd>Signed-in mobile user asks for account, risk, market, or platform facts and receives a fast, sourced answer.</dd>
+      <dt>Human</dt><dd>Trader; calm, precise, and in control of decisions.</dd>
+      <dt>Entry/exit</dt><dd>More → AI Assistant; back returns to More. Authentication remains required.</dd>
+      <dt>System</dt><dd>Expo app; existing dark HOPEFX tokens; full-height stack page preserves conversation context.</dd>
+      <dt>Signature</dt><dd>Evidence ribbon labels read-only tools, freshness, model/provider, and fallback notices.</dd>
+      <dt>Feedback</dt><dd>120–160 ms message entrance; no haptic on routine send. Warning intent for validation or interruption. Native haptics remain unverified.</dd>
+      <dt>Rejecting</dt><dd>Fake “live” indicators; any order/setting mutation from generic chat.</dd>
+      <dt>Variants</dt><dd>User/trader/admin keep the same own-account scope. iOS/Android use native navigation and auth; phone calling is a separate, provider-dependent phase.</dd>
+    </dl>
+    <h3>Choose a state (all mocked)</h3>
+    <div class="state-controls" role="group" aria-label="Set prototype state">
+      <button type="button" aria-pressed="true" onclick="setScreen('empty')">Empty</button>
+      <button type="button" aria-pressed="false" onclick="setScreen('success')">Success + sources</button>
+      <button type="button" aria-pressed="false" onclick="setScreen('stream')">Streaming</button>
+      <button type="button" aria-pressed="false" onclick="setScreen('offline')">Offline</button>
+      <button type="button" aria-pressed="false" onclick="setScreen('partial')">Interrupted</button>
+      <button type="button" aria-pressed="false" onclick="setScreen('auth')">Sign-in required</button>
+    </div>
+    <div class="annotation" id="annotation" aria-live="polite">Empty state: user can choose a prompt or type a question. No assistant history or account data is fabricated as live.</div>
+    <h3>Viewport and motion</h3>
+    <div class="viewport-controls" role="group" aria-label="Choose preview viewport">
+      <button type="button" onclick="setViewport('phone')">Compact phone</button>
+      <button type="button" onclick="setViewport('large')">Large phone</button>
+      <button type="button" onclick="setViewport('tablet')">Tablet</button>
+      <button type="button" id="motionButton" aria-pressed="false" onclick="toggleMotion()">Reduced motion: off</button>
+    </div>
+    <h3>State and transition map</h3>
+    <table class="map"><thead><tr><th>From → to</th><th>Guard / recovery</th></tr></thead><tbody>
+      <tr><td>More → empty</td><td>Authenticated route; show first-use prompt choices.</td></tr>
+      <tr><td>Empty → streaming</td><td>Non-empty message ≤4,096 chars; user may stop.</td></tr>
+      <tr><td>Streaming → success</td><td>NDJSON done event; show model/fallback, tools, freshness, and notices.</td></tr>
+      <tr><td>Streaming → partial/error</td><td>Connection drops after output; preserve partial answer and offer retry.</td></tr>
+      <tr><td>Any → offline</td><td>Network/provider unavailable; say no model answered, retry or leave.</td></tr>
+      <tr><td>Any → sign-in</td><td>Expired/invalid auth; return through the existing login flow.</td></tr>
+      <tr><td>Background → resume</td><td>Cancelled stream remains visibly partial; user can retry. No hidden resubmission.</td></tr>
+      <tr><td>Expiry</td><td>JWT refresh follows current API client; failed refresh requires sign-in. Server session eviction is shown honestly.</td></tr>
+      <tr><td>Trading mutation</td><td>N/A in chat: no order tools. User navigates to the existing Trade flow and its separate gates.</td></tr>
+      <tr><td>Phone call</td><td>Out of this flow; inbound first needs a selected/authorized telephony provider.</td></tr>
+    </tbody></table>
+    <h3>Motion, accessibility, and native notes</h3>
+    <p class="sr-note">Keyboard order: Back → conversation prompts/messages → composer → send/stop → navigation. Screen reader announces new streamed text politely and the final completion once; tool results use a labelled, collapsible read-only region. Focus stays in the composer after send and returns there after stop/retry. Reduced motion removes shimmer and transforms. No browser interaction proves iOS/Android haptics, native mic/call permissions, or device behavior.</p>
+    <div class="annotation">Production contract proposed: existing authenticated <code>POST /api/chat/stream</code> NDJSON endpoint; existing quota, per-user session, grounding, read-only tool loop, fallback, and attribution remain authoritative. No new trading authority.</div>
+    <h3>Approval / revision</h3>
+    <div class="approval">
+      <div class="sr-note">This local choice is for review only and is not transmitted.</div>
+      <label for="reviewNotes">Notes or requested changes</label>
+      <textarea id="reviewNotes" placeholder="What should change before production UI?" aria-label="Prototype review notes"></textarea>
+      <div class="approval-controls">
+        <button type="button" data-choice="approve" onclick="reviewChoice('Approved')">Approve this flow</button>
+        <button type="button" data-choice="revise" onclick="reviewChoice('Revise')">Request revisions</button>
+        <button type="button" data-choice="reject" onclick="reviewChoice('Rejected')">Reject</button>
+      </div>
+      <div class="approval-state" id="approvalState" role="status"></div>
+    </div>
+    <p class="sr-note">Prototype is throwaway and read-only. Approval is not permission to enable trading actions, place calls, install paid services, or publish a build.</p>
+  </aside>
+</main>
+<script>
+(() => {
+  const frame = document.getElementById('frame');
+  const conversation = document.getElementById('conversation');
+  const welcome = document.getElementById('welcome');
+  const messages = document.getElementById('messages');
+  const liveArea = document.getElementById('liveArea');
+  const prompt = document.getElementById('prompt');
+  const send = document.getElementById('send');
+  const stop = document.getElementById('stop');
+  const annotation = document.getElementById('annotation');
+  const sampleAssistant = '<div class="message assistant"><div class="message-label">HOPEFX Assistant · simulated</div><div class="bubble"><p>I checked the sample account snapshot and recent XAUUSD context. The demo account is within its configured margin threshold, but the market observation is marked stale, so I would not treat it as a current signal.</p><p>This is an explanation of sample data, not a trade recommendation. No order was placed.</p><div class="tool-summary"><div class="tool-title"><span>Evidence used · sample only</span><span class="read-only">READ ONLY</span></div><div class="tool-row"><span>Risk snapshot</span><b>DEMO · 12:04:18</b></div><div class="tool-row"><span>XAUUSD candles</span><b>STALE · 11:55:00</b></div><div class="tool-row"><span>Open positions</span><b>DEMO · 2 records</b></div></div><div class="provenance"><span class="prov">provider: mock</span><span class="prov">mode: simulated</span><span class="prov">grounded: sample</span></div><div class="notice">Prototype output only. In production, actual source freshness, provider/model, and fallback reason must be shown from the server response.</div></div></div>';
+  let timer = null;
+  let streamTimer = null;
+  const annotations = {
+    empty:'Empty state: user can choose a prompt or type a question. No assistant history or account data is fabricated as live.',
+    success:'Success: grounded answer displays read-only sources, freshness, mode, and limitations. The assistant cannot place an order.',
+    stream:'Streaming: early text can appear as it arrives; Stop cancels this local simulation and leaves a partial marker.',
+    offline:'Offline: clearly says that no model answered; retry is available and no sample is presented as live.',
+    partial:'Interrupted: preserve the partial response, explain interruption, and require an explicit retry—never auto-resubmit.',
+    auth:'Authentication required: no chat request is sent. Continue routes to the existing sign-in flow.'
+  };
+  function scrollBottom(){ conversation.scrollTop = conversation.scrollHeight; }
+  function setButtons(name){ document.querySelectorAll('.state-controls button').forEach(b => b.setAttribute('aria-pressed', String(b.textContent.toLowerCase().replaceAll(' + ','-').replaceAll(' ','-').includes(name)))); }
+  function assistantShell(text){ return '<div class="message assistant"><div class="message-label">HOPEFX Assistant · simulated</div><div class="bubble">'+text+'</div></div>'; }
+  window.setScreen = function(name){
+    clearTimeout(timer); clearInterval(streamTimer); timer=null; streamTimer=null;
+    liveArea.innerHTML=''; messages.innerHTML=''; welcome.classList.toggle('hidden', name!=='empty');
+    send.style.display='inline-grid'; stop.style.display='none'; send.disabled=false;
+    annotation.textContent=annotations[name] || annotations.empty;
+    document.querySelectorAll('.state-controls button').forEach(b=>b.setAttribute('aria-pressed','false'));
+    const stateButton = Array.from(document.querySelectorAll('.state-controls button')).find(b => ({'Empty':'empty','Success + sources':'success','Streaming':'stream','Offline':'offline','Interrupted':'partial','Sign-in required':'auth'}[b.textContent]===name));
+    if(stateButton) stateButton.setAttribute('aria-pressed','true');
+    if(name==='success') { messages.innerHTML='<div class="message user">Give me a verified risk snapshot and tell me what needs attention.</div>'+sampleAssistant; }
+    if(name==='stream') { welcome.classList.add('hidden'); messages.innerHTML='<div class="message user">Summarize my current risk.</div>'; streamDemo(); }
+    if(name==='offline') { welcome.classList.add('hidden'); messages.innerHTML='<div class="message user">Check my platform status.</div>'+assistantShell('<div class="offline"><strong>No model answered</strong>The assistant service is unavailable in this preview. Nothing was inferred from sample data.</div><div class="action-row"><button class="small-button primary" onclick="setScreen(\'stream\')">Retry (simulation)</button><button class="small-button" onclick="setScreen(\'empty\')">Return to chat</button></div>'); }
+    if(name==='partial') { welcome.classList.add('hidden'); messages.innerHTML='<div class="message user">Explain my risk and market context.</div>'+assistantShell('<p>The sample risk snapshot is available, but the stream stopped before I could verify market freshness…</p><div class="notice">Partial answer · connection interrupted. Treat this as incomplete.</div><div class="action-row"><button class="small-button primary" onclick="setScreen(\'stream\')">Retry explicitly</button><button class="small-button" onclick="setScreen(\'empty\')">Keep draft and leave</button></div>'); }
+    if(name==='auth') { welcome.classList.add('hidden'); messages.innerHTML=assistantShell('<div class="offline"><strong>Sign in to continue</strong>Your session could not be verified. No assistant request was sent.</div><div class="action-row"><button class="small-button primary" onclick="setScreen(\'empty\')">Return to sign-in flow (mock)</button><button class="small-button" onclick="setScreen(\'empty\')">Cancel</button></div>'); }
+    scrollBottom();
+  };
+  function streamDemo(){
+    send.style.display='none'; stop.style.display='inline-grid';
+    liveArea.innerHTML='<div class="message assistant"><div class="message-label">HOPEFX Assistant · simulated</div><div class="bubble" id="streamBubble"><div class="typing" aria-label="Assistant is checking sample sources"><i></i><i></i><i></i></div><span id="streamText"></span></div></div>';
+    const target='I checked the sample risk snapshot. The demo margin reading is within its example limit. The linked market data is stale, so I cannot verify a current signal from it. No order was placed.';
+    let i=0; const out=document.getElementById('streamText');
+    streamTimer=setInterval(()=>{ if(!out){clearInterval(streamTimer);return;} if(i===0) document.querySelector('.typing')?.remove(); out.textContent=target.slice(0,++i); if(i>=target.length){clearInterval(streamTimer);streamTimer=null;send.style.display='inline-grid';stop.style.display='none';document.getElementById('streamBubble').insertAdjacentHTML('beforeend','<div class="tool-summary"><div class="tool-title"><span>Evidence used · sample only</span><span class="read-only">READ ONLY</span></div><div class="tool-row"><span>risk_status</span><b>DEMO</b></div><div class="tool-row"><span>market_chart</span><b>STALE</b></div></div><div class="provenance"><span class="prov">provider: mock</span><span class="prov">mode: simulated</span><span class="prov">sample freshness only</span></div>');} scrollBottom(); },85);
+  }
+  window.starter = function(text){ prompt.value=text; prompt.focus(); };
+  window.sendMessage = function(){
+    const value=prompt.value.trim();
+    if(!value){ prompt.setAttribute('aria-invalid','true'); prompt.placeholder='Type a question first…'; prompt.focus(); return; }
+    prompt.removeAttribute('aria-invalid'); welcome.classList.add('hidden');
+    messages.innerHTML='<div class="message user"></div>'; messages.lastElementChild.textContent=value;
+    prompt.value=''; streamDemo(); scrollBottom();
+  };
+  window.stopResponse = function(){
+    clearInterval(streamTimer); streamTimer=null;
+    liveArea.innerHTML=assistantShell('<p>Response stopped. This partial text is not a complete answer.</p><div class="notice">Interrupted · no automatic retry.</div><div class="action-row"><button class="small-button primary" onclick="setScreen(\'stream\')">Retry explicitly</button><button class="small-button" onclick="setScreen(\'empty\')">Leave chat</button></div>');
+    send.style.display='inline-grid'; stop.style.display='none';
+    annotation.textContent=annotations.partial;
+    document.querySelectorAll('.state-controls button').forEach(b=>b.setAttribute('aria-pressed','false'));
+    const interrupted=Array.from(document.querySelectorAll('.state-controls button')).find(b=>b.textContent==='Interrupted');
+    if(interrupted) interrupted.setAttribute('aria-pressed','true');
+    scrollBottom();
+  };
+  window.setViewport = function(size){ frame.classList.remove('large','tablet'); if(size==='large') frame.classList.add('large'); if(size==='tablet') frame.classList.add('tablet'); };
+  window.toggleMotion = function(){ const active=document.body.classList.toggle('reduce-motion'); const b=document.getElementById('motionButton'); b.textContent='Reduced motion: '+(active?'on':'off'); b.setAttribute('aria-pressed',String(active)); };
+  window.reviewChoice = function(choice){ document.getElementById('approvalState').textContent=choice+' selected locally. Copy your notes into the review response; this prototype transmits nothing.'; };
+  prompt.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendMessage(); } });
+  document.getElementById('demoBanner').setAttribute('aria-label','Prototype warning: sample figures and timings are invented');
+  window.setScreen('empty');
+})();
+</script>
+</body>
+</html>

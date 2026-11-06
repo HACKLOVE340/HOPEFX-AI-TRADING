@@ -25,6 +25,7 @@ import { TransparencyScreen }     from '../screens/TransparencyScreen';
 import { PerformanceScreen }      from '../screens/PerformanceScreen';
 import { PortfolioScreen }        from '../screens/PortfolioScreen';
 import { NotificationsScreen }    from '../screens/NotificationsScreen';
+import { AssistantChatScreen }     from '../screens/AssistantChatScreen';
 import { COLORS, SPACING, RADIUS, TEXT } from '../utils/theme';
 
 export type MoreStackParamList = {
@@ -36,6 +37,7 @@ export type MoreStackParamList = {
   Performance: undefined;
   Portfolio: undefined;
   Notifications: undefined;
+  AssistantChat: undefined;
 };
 
 const Stack = createNativeStackNavigator<MoreStackParamList>();
@@ -51,6 +53,7 @@ interface MenuItem {
 }
 
 const MENU_ITEMS: MenuItem[] = [
+  { key: 'AssistantChat', icon: 'sparkles', label: 'AI Assistant', description: 'Grounded answers with read-only lookups', color: COLORS.accent },
   { key: 'NewsSentiment', icon: 'newspaper', label: 'News & Sentiment', description: 'Nuclear wordmap scoring & live news', color: COLORS.accent },
   { key: 'CopyTrading', icon: 'people', label: 'Copy Trading', description: 'Follow top traders automatically', color: '#6366f1' },
   { key: 'StrategyBuilder', icon: 'code-slash', label: 'Strategy Builder', description: 'Build & deploy trading strategies', color: '#10b981' },
@@ -64,8 +67,8 @@ function MoreHomeScreen() {
   const navigation = useNavigation<MoreNav>();
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: SPACING.lg }}>
         <View style={styles.header}>
           <Text style={styles.title}>More</Text>
           <Text style={styles.subtitle}>Additional features & tools</Text>
@@ -145,6 +148,11 @@ export function MoreNavigator() {
         name="Notifications"
         component={NotificationsScreen}
         options={{ title: 'Notifications' }}
+      />
+      <Stack.Screen
+        name="AssistantChat"
+        component={AssistantChatScreen}
+        options={{ title: 'AI Assistant', headerShown: false }}
       />
     </Stack.Navigator>
   );

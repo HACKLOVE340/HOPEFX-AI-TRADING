@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, HTTPException, status
 
@@ -91,7 +92,7 @@ def _exempt_roles() -> frozenset[str]:
     return frozenset(r.strip() for r in raw.split(",") if r.strip())
 
 
-def ai_quota(cost: int = 1, feature: str = "ai"):
+def ai_quota(cost: int = 1, feature: str = "ai") -> Callable[..., Awaitable[TokenPayload]]:
     """Return a dependency enforcing the per-user daily AI cap.
 
     Args:

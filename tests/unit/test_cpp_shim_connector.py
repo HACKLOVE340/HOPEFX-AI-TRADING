@@ -83,15 +83,13 @@ from brokers.base import AccountInfo, OrderSide, OrderStatus, OrderType
 # ---------------------------------------------------------------------------
 
 
-def _make_connector(**kwargs) -> CPPShimConnector:
-    defaults = dict(
+def _make_connector() -> CPPShimConnector:
+    return CPPShimConnector(
         cmd_addr="tcp://127.0.0.1:6555",
         resp_addr="tcp://127.0.0.1:6556",
         timeout_ms=100,
         latency_warn_us=1_000_000,  # very high so warnings don't fire in tests
     )
-    defaults.update(kwargs)
-    return CPPShimConnector(**defaults)
 
 
 def _connected_connector(pong_extra: dict | None = None) -> CPPShimConnector:

@@ -48,8 +48,8 @@ export function MetricTile({
   const body = (
     <>
       <div className="flex items-center gap-1">
-        {icon && <span className="text-slate-500">{icon}</span>}
-        <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
+        {icon && <span className="text-[var(--text-muted)]">{icon}</span>}
+        <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] truncate">
           {label}
         </span>
         {to && (
@@ -60,7 +60,7 @@ export function MetricTile({
             size={11}
             strokeWidth={2.5}
             aria-hidden
-            className="ml-auto shrink-0 text-slate-700 transition-colors duration-150 group-hover:text-slate-300 group-focus-visible:text-slate-300"
+            className="ml-auto shrink-0 text-[var(--text-faint)] transition-colors duration-150 group-hover:text-[var(--text)] group-focus-visible:text-[var(--text)]"
           />
         )}
       </div>
@@ -81,7 +81,7 @@ export function MetricTile({
         {value}
       </span>
       {sub && (
-        <span className="text-[10px] text-slate-600 font-mono tabular-nums">{sub}</span>
+        <span className="text-[10px] text-[var(--text-muted)] font-mono tabular-nums">{sub}</span>
       )}
     </>
   );
@@ -122,7 +122,7 @@ export function MetricTile({
         'min-h-[44px] justify-center',
         // Colour-only hover: a transform here would nudge every neighbouring
         // tile in the flex row on each mouse-over.
-        'transition-colors duration-150 hover:bg-slate-800/60',
+        'transition-colors duration-150 hover:bg-[var(--raised)]/60',
         // Keyboard users get the same affordance as mouse users.
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950',
       )}

@@ -143,7 +143,7 @@ class FREDFeed:
                 self._key_warned = True
             return pd.Series(dtype=float)
 
-        params = {
+        params: dict[str, str | int] = {
             "series_id": series_id,
             "observation_start": start,
             "file_type": "json",

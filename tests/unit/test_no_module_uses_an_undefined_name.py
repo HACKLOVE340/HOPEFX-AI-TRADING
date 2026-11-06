@@ -34,13 +34,20 @@ pytestmark = pytest.mark.unit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: Kept identical to the sweep run by hand while finding the defects above.
-EXCLUDES = (".venv", "node_modules", "static", "frontend", "audit-2026-10")
+#: What the sweep does not read. `frontend` and `audit-2026-10` were excluded
+#: while finding the defects above, on the grounds that neither is the production
+#: tree — and that was half right: they are not production, but `audit-2026-10/`
+#: holds the tools this audit runs (the route extractors, the harnesses, the
+#: injection controls), and a tool that raises on its own bad line is a defective
+#: tool. F-55 recorded the exclusion as "residue"; the residue is closed here, so
+#: the sweep now reads 19 more files and the class cannot hide in either tree.
+#: `static` stays: it is a build output, not a source tree.
+EXCLUDES = (".venv", "node_modules", "static")
 
-#: The measured population at the time of writing (2 502 files). A floor, not an
-#: equality: adding modules must not fail this test, but an exclude list that
-#: swallowed the tree would.
-MINIMUM_FILES_SCANNED = 2_000
+#: The measured population at the time of writing (2 502 files; 2 521 with the
+#: two trees above included). A floor, not an equality: adding modules must not
+#: fail this test, but an exclude list that swallowed the tree would.
+MINIMUM_FILES_SCANNED = 2_500
 
 
 def _ruff(*targets: str) -> subprocess.CompletedProcess[str]:
@@ -91,6 +98,36 @@ def test_no_module_uses_a_name_it_does_not_define() -> None:
     result = _ruff(".")
     findings = [line for line in result.stdout.splitlines() if "F821" in line]
     assert findings == [], "undefined names:\n" + "\n".join(findings)
+
+
+def test_the_audit_tools_are_inside_the_sweep_not_outside_it() -> None:
+    """F-55's residue: the two trees the sweep used to skip are read now.
+
+    Asserted as a property rather than trusted: the check is run over each tree
+    directly with no exclude list, so a future edit that put them back in
+    ``EXCLUDES`` fails here rather than silently narrowing the sweep — and the
+    population is asserted too, because a tree that exists but holds no Python
+    would make this pass for the wrong reason.
+    """
+    _require_ruff()
+    # the structural half: the scope itself, not just today's cleanliness. A
+    # docstring claiming the trees are inside the sweep while EXCLUDES skips them
+    # would be the exact defect this file exists to catch.
+    skipped = [tree for tree in ("audit-2026-10", "frontend") if tree in EXCLUDES]
+    assert skipped == [], f"the sweep is skipping {skipped} — the exclusion is back"
+    for tree in ("audit-2026-10", "frontend"):
+        result = subprocess.run(
+            [sys.executable, "-m", "ruff", "check", "--select", "F821", "--no-cache", "--exclude",
+             "node_modules,.venv", tree],
+            capture_output=True, text=True, cwd=str(REPO_ROOT), check=False,
+        )
+        findings = [line for line in result.stdout.splitlines() if "F821" in line]
+        assert findings == [], f"{tree} has undefined names:\n" + "\n".join(findings)
+    audit_python = [p for p in (REPO_ROOT / "audit-2026-10").rglob("*.py") if "node_modules" not in p.parts]
+    assert len(audit_python) >= 15, (
+        f"only {len(audit_python)} Python files found under audit-2026-10 — the population this control "
+        "asserts over has moved, so the check is not examining what it claims"
+    )
 
 
 def test_the_sweep_examines_the_whole_tree() -> None:

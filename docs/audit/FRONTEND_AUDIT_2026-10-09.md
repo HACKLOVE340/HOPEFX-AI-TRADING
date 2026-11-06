@@ -158,3 +158,13 @@ Rule for all of it: **nothing removed** — every extension is additive; the
 - The sweep regex can miss affordances passed through child components
   (Hub.tsx proved it). Every `display-only` row is therefore hand-verified
   before its fix lands; the debt file says "measure first, then read".
+
+## Hand-verification of the two rows the drilldown ratchet reported · 2026-10-30
+
+`python scripts/frontend_drilldown_ratchet.py --check` reported two files at baseline zero. Both were read before anything changed.
+
+**`pages/WorkspacePrototype.tsx` — false positive, and the measurement was wrong.** It rendered two `.map(` lists: a workspace tab bar (buttons with `onClick`) and a preview-mode radio group (inputs with `onChange`). The sweep counted `onClick`, `navigate(`, `<Link` and `<a href` but not `onChange`, so a fully interactive radio group read as inert and the file landed in the `thin` bucket at one affordance. The script now counts `onChange`, `onSubmit`, `<select` and `<details`, because a control the user can change extends what is on screen exactly as a click does. The file no longer appears.
+
+**`pages/superadmin/ImproveRoom3D.tsx` — verified summary, not missing drill-down.** It renders two lists: a `<mesh>` per section inside the WebGL canvas (decorative, `aria-hidden`), and a `<ul>` of `RoomSection` records. Each record carries four fields — `id`, `label`, `value`, `tone`, `detail` — and the row renders all of them, `detail` inline. `RoomSectionId` is a closed union of five ids, so the list cannot grow. There is nothing further to open, which is the one case the ratchet's question does not apply to. Banked as accepted debt rather than given an invented affordance.
+
+No affordance was added to either file. Adding a control to satisfy a counter would have made the number move and the product worse.

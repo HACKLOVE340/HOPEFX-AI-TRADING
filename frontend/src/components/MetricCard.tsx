@@ -55,7 +55,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 }) => {
   const deltaColor =
     deltaPositive === undefined
-      ? 'text-slate-400'
+      ? 'text-[var(--text-dim)]'
       : deltaPositive
       ? 'text-green-400'
       : 'text-red-400';
@@ -66,7 +66,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   const trendIcon =
     trend === 'up' ? '↑' : trend === 'down' ? '↓' : trend === 'flat' ? '→' : null;
   const trendColor =
-    trend === 'up' ? 'text-green-400' : trend === 'down' ? 'text-red-400' : 'text-slate-500';
+    trend === 'up' ? 'text-green-400' : trend === 'down' ? 'text-red-400' : 'text-[var(--text-muted)]';
 
   return (
     <div
@@ -81,13 +81,13 @@ export const MetricCard: React.FC<MetricCardProps> = ({
     >
       {/* Header row */}
       <div className="flex items-start justify-between gap-2">
-        <span className="text-slate-500 text-2xs sm:text-xs font-semibold uppercase tracking-wider leading-tight">
+        <span className="text-[var(--text-muted)] text-2xs sm:text-xs font-semibold uppercase tracking-wider leading-tight">
           {label}
         </span>
         {icon && (
           <div
             className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 ${
-              accentCls ? accentCls.iconBg : 'bg-terminal-raised text-slate-400'
+              accentCls ? accentCls.iconBg : 'bg-terminal-raised text-[var(--text-dim)]'
             }`}
           >
             {icon}
@@ -100,7 +100,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
         <div className="h-7 sm:h-8 rounded bg-terminal-raised animate-pulse mt-1 w-3/5" />
       ) : (
         <div className="flex items-baseline gap-2 mt-1 flex-wrap">
-          <span className="text-strong text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-none">
+          <span className="text-[var(--text-strong)] text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-none">
             {value}
           </span>
           {delta && (
@@ -116,7 +116,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 
       {/* Sub-label */}
       {subLabel && !loading && (
-        <span className="text-slate-600 text-2xs sm:text-xs mt-0.5 leading-tight">
+        <span className="text-[var(--text-muted)] text-2xs sm:text-xs mt-0.5 leading-tight">
           {subLabel}
         </span>
       )}

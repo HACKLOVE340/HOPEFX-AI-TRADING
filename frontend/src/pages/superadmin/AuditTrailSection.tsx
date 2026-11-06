@@ -186,7 +186,7 @@ const AuditTrailSection: React.FC = () => {
 
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Total Records" value={total.toLocaleString()} icon={<ClipboardList size={18} aria-hidden />} accent="var(--ai-model)" />
         <KpiTile label="Showing" value={filtered.length} icon={<Search size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="Categories" value={categories.length} icon={<Tag size={18} aria-hidden />} accent="var(--gain)" />
@@ -194,7 +194,7 @@ const AuditTrailSection: React.FC = () => {
       </div>
 
       {/* Main tab switcher */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-16)' }}>
         {(['compliance', 'system'] as const).map(t => (
           <button key={t} onClick={() => setMainTab(t)} style={{ background: mainTab === t ? 'var(--raised)' : 'transparent', border: `1px solid ${mainTab === t ? 'var(--text-muted)' : 'var(--raised)'}`, borderRadius: 8, color: mainTab === t ? 'var(--text-strong)' : 'var(--text-muted)', padding: '7px 16px', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
             {{ compliance: <><Link2 size="1em" aria-hidden="true" /> Compliance Audit Trail</>, system: <><ClipboardList size="1em" aria-hidden="true" /> System Audit Log</> }[t]}
@@ -207,8 +207,8 @@ const AuditTrailSection: React.FC = () => {
       {/* Compliance notice */}
       <div style={{
         background: 'rgba(167,139,250,0.05)', border: '1px solid #4c1d95',
-        borderRadius: 10, padding: '12px 16px', marginBottom: 16,
-        display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
+        borderRadius: 10, padding: '12px 16px', marginBottom: 'var(--space-16)',
+        display: 'flex', alignItems: 'center', gap: 'var(--space-10)', fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>
         <span style={{ fontSize: 'var(--fs-value)'}}><Lock size="1em" aria-hidden /></span>
         <span>
@@ -218,7 +218,7 @@ const AuditTrailSection: React.FC = () => {
       </div>
 
       {/* Controls */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-10)', marginBottom: 'var(--space-16)', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ flex: 1, minWidth: 200 }}>
           <Input
             label=""
@@ -248,7 +248,7 @@ const AuditTrailSection: React.FC = () => {
 
       <SectionCard title="Immutable Audit Trail" icon={<Link2 size={18} aria-hidden />} accent="var(--ai-model)" noPad>
         {filtered.length === 0 ? (
-          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 32 }}>No audit records match this filter</div>
+          <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-32)' }}>No audit records match this filter</div>
         ) : (
           <div>
             {filtered.map((r, i) => (
@@ -256,7 +256,7 @@ const AuditTrailSection: React.FC = () => {
                 <div
                   onClick={() => setExpanded(expanded === r.sequence ? null : r.sequence)}
                   style={{
-                    display: 'flex', alignItems: 'center', gap: 12,
+                    display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
                     padding: '10px 16px', cursor: 'pointer',
                     borderBottom: '1px solid var(--hairline)',
                     background: expanded === r.sequence ? '#0f1f35' : 'transparent',
@@ -300,21 +300,21 @@ const AuditTrailSection: React.FC = () => {
                 </div>
                 {expanded === r.sequence && (
                   <div style={{ background: '#050d1a', padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-10)' }}>
                       <div>
-                        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>FULL HASH CHAIN</div>
+                        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 'var(--space-4)' }}>FULL HASH CHAIN</div>
                         <div style={{ fontSize: 'var(--fs-label)', fontFamily: 'monospace', color: 'var(--ai-model)', wordBreak: 'break-all' }}>{r.hash_chain}</div>
                       </div>
                       {r.signature && (
                         <div>
-                          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>SIGNATURE</div>
+                          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 'var(--space-4)' }}>SIGNATURE</div>
                           <div style={{ fontSize: 'var(--fs-label)', fontFamily: 'monospace', color: 'var(--link)', wordBreak: 'break-all' }}>{r.signature}</div>
                         </div>
                       )}
                     </div>
                     {Object.keys(r.data ?? {}).length > 0 && (
                       <div>
-                        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 4 }}>DATA PAYLOAD</div>
+                        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 'var(--space-4)' }}>DATA PAYLOAD</div>
                         <pre style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', background: 'var(--surface)', padding: '8px 10px', borderRadius: 6, overflow: 'auto', margin: 0 }}>
                           {JSON.stringify(r.data, null, 2)}
                         </pre>
@@ -330,7 +330,7 @@ const AuditTrailSection: React.FC = () => {
 
       {/* Pagination */}
       {total > 100 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16, alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-12)', marginTop: 'var(--space-16)', alignItems: 'center' }}>
           <ActionBtn label="← Prev" onClick={() => load(page - 1)} accent="var(--text-muted)" size="sm" disabled={page <= 1} />
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Page {page} of {Math.ceil(total / 100)}</span>
           <ActionBtn label="Next →" onClick={() => load(page + 1)} accent="var(--text-muted)" size="sm" disabled={records.length < 100} />
@@ -342,7 +342,7 @@ const AuditTrailSection: React.FC = () => {
       {/* ── System Audit Log tab ── */}
       {mainTab === 'system' && (
         <>
-          <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-10)', marginBottom: 'var(--space-16)', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: 1, minWidth: 220 }}>
               <Input label="" placeholder="Search user, action, resource…" value={sysSearch} onChange={e => setSysSearch(e.target.value)} />
             </div>
@@ -402,7 +402,7 @@ const AuditTrailSection: React.FC = () => {
           </SectionCard>
 
           {sysTotal > 50 && (
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 16, alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-12)', marginTop: 'var(--space-16)', alignItems: 'center' }}>
               <ActionBtn label="← Prev" onClick={() => loadSysAudit(sysPage - 1)} accent="var(--text-muted)" size="sm" disabled={sysPage <= 1} />
               <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Page {sysPage} of {Math.ceil(sysTotal / 50)}</span>
               <ActionBtn label="Next →" onClick={() => loadSysAudit(sysPage + 1)} accent="var(--text-muted)" size="sm" disabled={sysEntries.length < 50} />

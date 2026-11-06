@@ -81,6 +81,7 @@ Environment variables
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import os
@@ -316,9 +317,12 @@ def require_fresh_training_data(args: argparse.Namespace) -> None:
         import pandas as pd
 
         frame = pd.read_csv(path)
-        date_col = next((c for c in ("Date", "date", "timestamp", "Timestamp") if c in frame.columns), None)
+        date_col = next(
+            (c for c in ("Date", "date", "timestamp_utc", "timestamp", "Timestamp") if c in frame.columns),
+            None,
+        )
         if date_col is None:
-            raise ValueError("no Date/date/timestamp column")
+            raise ValueError("no Date/date/timestamp_utc/timestamp column")
         dates = pd.to_datetime(frame[date_col], utc=True, errors="coerce").dropna()
         if dates.empty:
             raise ValueError("no parseable timestamps")
@@ -703,7 +707,7 @@ def verify_output_artifacts(args: argparse.Namespace) -> bool:
 
     if all_ok:
         try:
-            import joblib
+            joblib = importlib.import_module("joblib")
             import pandas as pd
 
             model = joblib.load(out_dir / "advanced_oos.pkl")

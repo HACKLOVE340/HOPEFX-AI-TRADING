@@ -19,6 +19,7 @@ Keeping factories here reduces startup_event() from ~428 lines to ~60 lines.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import math
 import os
@@ -27,16 +28,70 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import Any, cast
+
+from sqlalchemy import Table
 
 import secrets as _secrets_mod
 import contextlib
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
 
 # ── Environment / config ──────────────────────────────────────────────────────
+
+
+_PLACEHOLDER_PREFIX = (
+    "CHANGE_ME"  # healer: ignore — name of the .env template placeholder this check refuses, not a value
+)
+_TRUTHY = ("true", "1", "yes")
+
+
+_HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
+def production_env_problems(env: Mapping[str, str]) -> list[str]:
+    """Return every production configuration problem, or an empty list.
+
+    These are the checks ``security/production_config.py`` used to carry. That
+    module had no caller, so they were not enforced anywhere, and the owner
+    chose to port them here (decision 7, 2026-10-26). A problem here refuses
+    startup in production, the same as a missing JWT secret does.
+
+    * ``DEBUG`` must not be on.
+    * ``DATABASE_URL``, when set, must not point at localhost. The production
+      compose file builds it against the ``postgres`` service instead.
+    * ``API_BASE_URL``, when set, must be https.
+    * ``SECURITY_JWT_SECRET`` must be at least 32 characters and must not be
+      the ``CHANGE_ME`` template placeholder. The legacy ``JWT_SECRET_KEY`` alias
+      is not read here, because ``init_env`` reads only the canonical name.
+    """
+    problems: list[str] = []
+
+    if str(env.get("DEBUG", "false")).strip().lower() in _TRUTHY:
+        problems.append("DEBUG must be disabled in production")
+
+    db_url = env.get("DATABASE_URL", "") or ""
+    if db_url and ("localhost" in db_url or "127.0.0.1" in db_url):
+        problems.append("DATABASE_URL points at localhost; production must use the external database host")
+
+    api_url = env.get("API_BASE_URL", "") or ""
+    if api_url and not api_url.startswith("https://"):
+        problems.append("API_BASE_URL must use https in production")
+
+    jwt_secret = (env.get("SECURITY_JWT_SECRET", "") or "").strip()
+    if jwt_secret:
+        if len(jwt_secret) < 32:
+            problems.append(f"SECURITY_JWT_SECRET is too short ({len(jwt_secret)} characters); it needs 32 or more")
+        if jwt_secret.startswith(_PLACEHOLDER_PREFIX):
+            problems.append(
+                "SECURITY_JWT_SECRET still holds the CHANGE_ME template placeholder; replace it"
+            )  # healer: ignore — message text naming the placeholder
+
+    return problems
 
 
 async def init_env(s: Any) -> bool:
@@ -108,6 +163,14 @@ async def init_env(s: Any) -> bool:
             "Credentials encrypted in previous sessions cannot be decrypted after restart. "
             "Set CONFIG_ENCRYPTION_KEY in .env before deploying to production."
         )
+
+    # ── Production hardening checks (ported from security/production_config.py) ──
+    if is_production:
+        problems = production_env_problems(os.environ)
+        if problems:
+            for problem in problems:
+                logger.critical("STARTUP ABORTED: %s", problem)
+            sys.exit(1)
 
     # ── STRIPE_SECRET_KEY ─────────────────────────────────────────────────────
     stripe_key = os.getenv("STRIPE_SECRET_KEY", "")
@@ -281,14 +344,14 @@ class _ConfigDatabaseDefaults:
 class _ConfigNamespace:
     """Wrap a raw config dict as an attribute-accessible namespace."""
 
-    def __init__(self, d: dict) -> None:
+    def __init__(self, d: dict[str, Any]) -> None:
         for k, v in d.items():
             setattr(self, k, v)
         if not hasattr(self, "environment"):
             self.environment = os.getenv("APP_ENV", "development")
         self.database = _ConfigDatabaseDefaults()
         if not hasattr(self, "api_configs"):
-            self.api_configs: dict = {}
+            self.api_configs: dict[str, Any] = {}
 
 
 async def init_event_bus(s: Any) -> Any:
@@ -311,6 +374,24 @@ async def init_event_bus(s: Any) -> Any:
     return bus
 
 
+async def init_key_manager(s: Any) -> Any:
+    """
+    Attach the root-key manager that encrypts stored credentials (vault-backed).
+
+    Required component. When APP_ENV (or HOPEFX_ENV) is ``production``, a missing
+    or weak HOPEFX_MASTER_KEY raises SecurityError and startup stops. Elsewhere a
+    temporary key is used and a CRITICAL line is logged.
+    """
+    from security.key_manager import SecureConfigManager
+
+    manager = SecureConfigManager()
+    s.key_manager = manager.key_manager
+    from core.totp_secret_codec import register_key_manager
+
+    register_key_manager(manager.key_manager)
+    return manager.key_manager
+
+
 async def init_config(s: Any) -> Any:
     from config import initialize_config
 
@@ -320,7 +401,15 @@ async def init_config(s: Any) -> Any:
     return cfg
 
 
-def _schema_fallback_or_refuse(engine: Any, base: Any, exc: BaseException, *, what: str, current, head) -> Any:
+def _schema_fallback_or_refuse(
+    engine: Any,
+    base: Any,
+    exc: BaseException,
+    *,
+    what: str,
+    current: str | None,
+    head: str | None,
+) -> Any:
     """A migration could not bring the schema to head. Refuse, or — in dev/test only — create_all().
 
     Never stamps. Stamping head here is what this replaced: a PostgreSQL database
@@ -377,7 +466,7 @@ async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
     from database.schema_state import RUNBOOK, SchemaRefused, SchemaState, missing_head_objects
 
     try:
-        from alembic import command as alembic_command
+        alembic_command = importlib.import_module("alembic.command")
         from alembic.config import Config as AlembicConfig
         from alembic.runtime.migration import MigrationContext
         from alembic.script import ScriptDirectory
@@ -385,7 +474,8 @@ async def _migrate_or_refuse(engine: Any, conn_str: str, base: Any) -> Any:
         return _schema_fallback_or_refuse(engine, base, exc, what="alembic is not installed", current=None, head=None)
 
     alembic_cfg = AlembicConfig("alembic.ini")
-    alembic_cfg.set_main_option("sqlalchemy.url", conn_str)
+    # Escape "%" for ConfigParser interpolation (see alembic/env.py).
+    alembic_cfg.set_main_option("sqlalchemy.url", conn_str.replace("%", "%%"))
     current_rev = head_rev = None
     try:
         script = ScriptDirectory.from_config(alembic_cfg)
@@ -466,7 +556,7 @@ async def init_database(s: Any) -> Any:
     # Read from DatabaseSettings (config/settings.py) so all pool knobs are
     # controlled from one place.  Env-var overrides (DB_POOL_SIZE etc.) are
     # still honoured for backwards compatibility with existing deployments.
-    engine_kwargs: dict = {}
+    engine_kwargs: dict[str, Any] = {}
     if not is_sqlite:
         try:
             from config.settings import get_settings as _get_settings
@@ -559,9 +649,9 @@ def _enforce_redis_maxmemory(host: str, port: int, password: str | None = None) 
     block startup (the MarketDataCache has its own fallback logic).
     """
     try:
-        import redis as _redis_sync
-
-        r = _redis_sync.Redis(
+        redis_module: Any = importlib.import_module("redis")
+        redis_factory: Any = redis_module.Redis
+        r = redis_factory(
             host=host,
             port=port,
             password=password,
@@ -634,7 +724,7 @@ async def init_cache(s: Any) -> Any:
     # NOT an ``ssl.SSLContext`` object. Resolve the individual params here so
     # MarketDataCache wires the same TLS policy as cache/redis_client.py.
     # Falls back gracefully when config/settings.py is unavailable.
-    _tls_kwargs: dict = {}
+    _tls_kwargs: dict[str, Any] = {}
     try:
         from config.settings import get_settings as _get_settings
 
@@ -665,7 +755,7 @@ async def init_cache(s: Any) -> Any:
 
     # Pass TLS params when required; MarketDataCache forwards them to
     # redis.Redis(ssl=True, ssl_*=...) so the connection is encrypted end-to-end.
-    _cache_kwargs: dict = dict(
+    _cache_kwargs: dict[str, Any] = dict(
         host=host,
         port=port,
         db=db,
@@ -888,6 +978,51 @@ async def init_ai_awareness(s: Any) -> Any:
     return task
 
 
+async def init_durable_ai_telemetry(s: Any) -> Any:
+    """Persist real AI runtime measurements so they survive restarts."""
+    from ai import telemetry
+    from ai.awareness import watchers
+    from ai.telemetry import durable
+    from ai.tools.bus import get_default_bus
+    from api.admin import log_activity
+
+    interval_s = max(15.0, float(os.getenv("AI_TELEMETRY_INTERVAL_S", "60") or 60.0))
+
+    def _capture() -> bool:
+        try:
+            runner = None
+            try:
+                from ai.jobs.runner import get_runner
+
+                runner = get_runner()
+            except Exception as exc:
+                logger.debug("job runner unavailable for the telemetry snapshot: %s", exc)
+            watcher_stats = watchers.stats()
+            snapshot = telemetry.snapshot(
+                runner=runner,
+                tool_bus=get_default_bus(),
+                watcher_runs=watcher_stats["run_count"],
+            )
+            snapshot["watchers"] = watcher_stats
+            return durable.append_snapshot(snapshot, source="background_sampler")
+        except Exception:
+            logger.exception("durable AI telemetry capture failed; sampler continues")
+            return False
+
+    _capture()
+
+    async def _loop() -> None:
+        while True:
+            await asyncio.sleep(interval_s)
+            await asyncio.to_thread(_capture)
+
+    task = asyncio.create_task(_loop(), name="durable-ai-telemetry")
+    s.background_tasks.append(task)
+    s.ai_telemetry_sampler = task
+    log_activity(f"Durable AI telemetry sampler started — every {interval_s:.0f}s")
+    return task
+
+
 class _RiskNoticeWiring:
     """What `init_ai_risk_notices` installed, so it can be taken down again."""
 
@@ -928,7 +1063,7 @@ async def init_ai_risk_notices(s: Any) -> Any:
 
     notice = create_risk_threshold_notice(bus, proactive.post)
 
-    def _listener(event: dict) -> None:
+    def _listener(event: dict[str, Any]) -> None:
         if notice.publish(event):
             notice.drain()
 
@@ -938,7 +1073,7 @@ async def init_ai_risk_notices(s: Any) -> Any:
         loop = asyncio.get_running_loop()
         from api.ws_live import _manager as ws_manager
 
-        def _push(message: dict) -> None:
+        def _push(message: dict[str, Any]) -> None:
             if loop.is_closed():
                 return
             asyncio.run_coroutine_threadsafe(ws_manager.broadcast("alerts", message), loop)
@@ -985,11 +1120,13 @@ async def init_ai_triggered_tasks(s: Any) -> Any:
         operator="system",
     )
 
-    def _health_review(payload: dict[str, Any]):
+    def _health_review(
+        payload: Mapping[str, Any],
+    ) -> Callable[[Callable[[str], None]], dict[str, Any]]:
         safe_task_id = str(payload.get("task_id") or "")[:256]
         safe_message_id = str(payload.get("message_id") or "")[:256]
 
-        def _work(report):
+        def _work(report: Callable[[str], None]) -> dict[str, Any]:
             report("Reviewing the failed AI health sweep event.")
             return {
                 "kind": "health_sweep_review",
@@ -1342,11 +1479,13 @@ async def init_ai_departments(s: Any) -> Any:
     being the explicit human approval the registry also demands.
     """
     from ai.departments import build_tool_bus, implemented_actions
+    from ai.tools.bus import set_default_bus
     from api.admin import log_activity
 
     live_mode = (os.getenv("LIVE_TRADING_ENABLED", "") or "").strip().lower() in {"1", "true", "yes", "on"}
     bus = build_tool_bus(live_mode=live_mode)
     s.ai_tool_bus = bus
+    set_default_bus(bus)
 
     log_activity(
         f"AI departments ready — {len(implemented_actions())} actions registered on the tool bus, "
@@ -1597,16 +1736,18 @@ async def init_auth(s: Any) -> Any:
     # leave the auth service unregistered (which makes every login return
     # "503 Auth service not initialised"). checkfirst=True is idempotent.
     try:
-        User.__table__.create(s.db_engine, checkfirst=True)
-        UserSession.__table__.create(s.db_engine, checkfirst=True)
-        LoginAttempt.__table__.create(s.db_engine, checkfirst=True)
+        cast(Table, User.__table__).create(s.db_engine, checkfirst=True)
+        cast(Table, UserSession.__table__).create(s.db_engine, checkfirst=True)
+        cast(Table, LoginAttempt.__table__).create(s.db_engine, checkfirst=True)
     except Exception as exc:
         logger.warning("Auth table creation issue (continuing — tables may already exist): %s", exc)
 
     # Register the auth service NOW — before the optional column-sync and
     # bootstrap steps below — so login works even if one of those fails.
-    svc = AuthService(session_factory=s.db_session_factory)
-    set_auth_service(svc)
+    auth_service_factory: Any = AuthService
+    svc = auth_service_factory(session_factory=s.db_session_factory)
+    auth_service_registrar: Any = set_auth_service
+    auth_service_registrar(svc)
     log_activity("Auth Service initialized")
     logger.info(
         "Auth service ready (JWT secret: %d chars, DB tables: User/UserSession/LoginAttempt)",
@@ -1653,14 +1794,34 @@ async def init_auth(s: Any) -> Any:
     return svc
 
 
-def _ensure_bootstrap_users(session_factory) -> None:
+def _ensure_bootstrap_users(session_factory: Any) -> None:
     """
     Seed superadmin / admin / trader accounts from BOOTSTRAP_* env vars if
     they are absent from the database.  Safe to call on every startup —
     existing rows are left untouched.
+
+    "Left untouched" is now true. It was not: this function also **resynced the
+    password of every existing row** whose hash did not match the env var, and set
+    ``status=ACTIVE`` and ``is_email_verified=True`` while it was there. Consequences,
+    all observed live on 2026-10-14:
+
+    * ``scripts/create_superadmin.py --reset`` — the platform's own recovery path —
+      printed a new password, worked, and stopped working at the **next restart** (the
+      row's ``updated_at`` moved 4 s after boot, and the reset password got 401). A
+      documented rotation procedure that a reboot silently reverts is worse than none.
+    * ``BOOTSTRAP_*_PASSWORD`` in ``.env`` was therefore a standing root credential that
+      a password rotation could not revoke: whoever could read the environment could
+      log in as superadmin forever.
+    * A suspended account was resurrected on every boot (``status`` reset to ACTIVE),
+      and a deliberately demoted role was silently re-elevated to superadmin.
+
+    The env var's legitimate job is to seed an account that does not exist. Adopting it
+    over an existing account is an operator decision, so it now requires
+    ``BOOTSTRAP_RESYNC_EXISTING=true`` — logged loudly, refused in production, and never
+    implicit. Role and status are reported, not overwritten.
     """
     from database.user_models import User, UserRole, UserStatus
-    from auth.service import hash_password
+    from auth.jwt import hash_password
     import uuid as _uuid
 
     _seeds = [
@@ -1684,31 +1845,69 @@ def _ensure_bootstrap_users(session_factory) -> None:
         ),
     ]
 
+    # Adopting the env password over an existing account is opt-in, and never in
+    # production: that is the case where the environment file would outrank the
+    # account's own credential and a rotation could not revoke it.
+    _resync = os.getenv("BOOTSTRAP_RESYNC_EXISTING", "").strip().lower() in {"1", "true", "yes", "on"}
+    _env = os.getenv("APP_ENV", "development").strip().lower()
+    _is_production = _env in {"production", "prod"}
+
+    from auth.service import verify_password as _vp
+
     with session_factory() as session:
         for email, username, password, role in _seeds:
             if not password:
                 continue  # skip if password not configured
             existing = session.query(User).filter_by(email=email).first()
             if existing:
-                changed = False
-                # Ensure role is correct (may have been downgraded accidentally)
                 if existing.role != role:
-                    existing.role = role
-                    changed = True
-                    logger.info("Bootstrap user role corrected: %s -> %s", email, role)
-                # Sync password — if .env was regenerated the hash will be stale
-                from auth.service import verify_password as _vp
-
-                if not _vp(password, existing.hashed_password):
-                    existing.hashed_password = hash_password(password)
-                    existing.status = UserStatus.ACTIVE.value
-                    existing.is_email_verified = True
-                    changed = True
-                    logger.info("Bootstrap user password resynced: %s", email)
-                if changed:
-                    session.commit()
+                    # Reported, not corrected. A boot-time seed overwriting an operator's
+                    # role is a privilege change nobody asked for; the account keeps the
+                    # role it has and the mismatch is visible in the log.
+                    logger.warning(
+                        "Bootstrap user %s has role %s (seed says %s) — left alone. "
+                        "Change the role through the admin path if the seed is right.",
+                        email,
+                        existing.role,
+                        role,
+                    )
+                if _vp(password, existing.hashed_password):
+                    continue
+                if not _resync:
+                    # The stored password wins. This is the rotation-survives-restart
+                    # rule: `create_superadmin.py --reset` must not be undone by a boot.
+                    logger.warning(
+                        "Bootstrap user %s: the stored password does not match %s. Keeping the "
+                        "stored one — a rotation has to survive a restart. To adopt the env "
+                        "value on purpose, set BOOTSTRAP_RESYNC_EXISTING=true (refused in "
+                        "production); to rotate the account, use scripts/create_superadmin.py "
+                        "--reset.",
+                        email,
+                        "BOOTSTRAP_SUPERADMIN_PASSWORD" if role == UserRole.SUPERADMIN.value else "the seed password",
+                    )
+                    continue
+                if _is_production:
+                    logger.error(
+                        "Bootstrap user %s: BOOTSTRAP_RESYNC_EXISTING is set but APP_ENV=%s — "
+                        "refusing to overwrite an existing account's password from the "
+                        "environment. Rotate with scripts/create_superadmin.py --reset.",
+                        email,
+                        _env,
+                    )
+                    continue
+                existing.hashed_password = hash_password(password)
+                existing.status = UserStatus.ACTIVE.value
+                existing.is_email_verified = True
+                session.commit()
+                logger.warning(
+                    "Bootstrap user %s: password adopted from the environment at startup "
+                    "(BOOTSTRAP_RESYNC_EXISTING=true). This overwrites the account's previous "
+                    "credential — unset the flag to go back to rotation-survives-restart.",
+                    email,
+                )
                 continue
-            user = User(
+            user_factory: Any = User
+            user = user_factory(
                 id=str(_uuid.uuid4()),
                 email=email,
                 username=username,
@@ -2279,7 +2478,8 @@ async def init_price_engine(s: Any) -> Any:
             # inspect it; run() is launched as a background task.
             s.nuclear_streamer = streamer
             _t = asyncio.create_task(streamer.run(), name="nuclear_streamer")
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)
+            _t.add_done_callback(_HELD_TASKS.discard)
             logger.info(
                 "init_price_engine: NuclearStreamer started — symbol=%s finnhub=%s twelvedata=%s polygon=%s",
                 primary_symbol,
@@ -2313,7 +2513,8 @@ async def init_price_engine(s: Any) -> Any:
         },
         session_factory=getattr(s, "db_session_factory", None),
     )
-    await pe.start()
+    start_price_engine: Any = pe.start
+    await start_price_engine()
     if isinstance(s.broker, _PTB):
         s.broker.set_price_feed(pe)
     return pe
@@ -2445,7 +2646,7 @@ async def init_secrets_manager(s: Any) -> Any:
 
     # Register JWT rotation callback — updates the auth module's signing key
     @secrets.on_rotation
-    async def _on_jwt_rotation(changed_keys: set) -> None:
+    async def _on_jwt_rotation(changed_keys: set[str]) -> None:
         if "jwt_secret_key" not in changed_keys:
             return
         new_key = secrets.get("jwt_secret_key")
@@ -2462,7 +2663,7 @@ async def init_secrets_manager(s: Any) -> Any:
 
     # Register DB URL rotation callback
     @secrets.on_rotation
-    async def _on_db_rotation(changed_keys: set) -> None:
+    async def _on_db_rotation(changed_keys: set[str]) -> None:
         if "database_url" not in changed_keys and "db_password" not in changed_keys:
             return
         logger.warning(
@@ -2524,7 +2725,8 @@ async def init_event_store(s: Any) -> Any:
     from events.event_store import get_event_store
 
     es = get_event_store()
-    await es.start()
+    start_event_store: Any = es.start
+    await start_event_store()
     return es
 
 
@@ -2550,7 +2752,15 @@ async def init_position_manager(s: Any) -> Any:
     try:
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
-        redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL. With none configured, say so rather than
+        # dialling loopback: `_redis_url_explicit` is False here, so the handler
+        # below takes the "expected in dev" branch and the operator is not warned
+        # about a misconfiguration they do not have.
+        redis_url = redis_url_for_clients()
+        if not redis_url:
+            raise RuntimeError("REDIS_URL is not configured")
 
         def _new_async_client() -> Any:
             """A client bound to the loop that will use it.
@@ -2670,7 +2880,8 @@ async def init_hopefx_brain(s: Any) -> Any:
     position_tracker = getattr(s, "position_tracker", None)
     trade_executor = getattr(s, "trade_executor", None)
 
-    b.inject_components(
+    inject_components: Any = b.inject_components
+    inject_components(
         price_engine=price_engine,
         risk_manager=risk_manager,
         broker=broker,
@@ -2680,8 +2891,10 @@ async def init_hopefx_brain(s: Any) -> Any:
         trade_executor=trade_executor,
     )
 
-    await b.start()
-    asyncio.create_task(b.dominate(), name="hopefx-brain")
+    start_brain: Any = b.start
+    await start_brain()
+    dominate: Any = b.dominate
+    asyncio.create_task(dominate(), name="hopefx-brain")
     logger.info("HOPEFXBrain: started — dominate() loop running")
     return b
 
@@ -2689,7 +2902,8 @@ async def init_hopefx_brain(s: Any) -> Any:
 async def init_wallet(s: Any) -> Any:
     from payments.wallet import WalletManager
 
-    return WalletManager(session_factory=s.db_session_factory)
+    wallet_manager_factory: Any = WalletManager
+    return wallet_manager_factory(session_factory=s.db_session_factory)
 
 
 async def init_social(s: Any) -> bool:
@@ -2893,16 +3107,17 @@ async def init_inference_engine(s: Any) -> Any:
         from api.admin import log_activity
     except Exception:
 
-        def log_activity(msg: str) -> None:  # type: ignore[misc]
-            logger.info(msg)
+        def log_activity(message: str) -> None:
+            logger.info(message)
 
     try:
         from ml.inference_engine import get_inference_engine
 
         engine = get_inference_engine()
         # Warm up the predictor and calibrator lazy loaders
-        engine._get_predictor()
-        engine._load_calibrator()
+        warmable_engine: Any = engine
+        warmable_engine._get_predictor()
+        warmable_engine._load_calibrator()
 
         health = engine.health()
         s.inference_engine = engine
@@ -3005,12 +3220,12 @@ def _is_feature_enabled(flag_name: str, default: bool = False) -> bool:
         return default
 
 
-def _get_log_activity():
+def _get_log_activity() -> Callable[[str], None]:
     """Return log_activity from api.admin, falling back to logger.info."""
     try:
         from api.admin import log_activity
 
-        return log_activity
+        return cast(Callable[[str], None], log_activity)
     except Exception as _exc:
         logger.debug("_get_log_activity: api.admin unavailable, using logger.info: %s", _exc)
         return logger.info
@@ -3209,6 +3424,9 @@ async def init_reconciler(s: Any) -> Any:
         ws_manager=getattr(s, "ws_manager", None),
         interval_seconds=interval,
     )
+    # Exposed on app state so the awareness watcher can read orphan state without a
+    # second copy of the check. Set before start so an early cycle is visible.
+    s.position_reconciler = r
     await r.start()
     log_activity("Position reconciler started")
     return r
@@ -3217,9 +3435,10 @@ async def init_reconciler(s: Any) -> Any:
 async def init_telegram_bot(s: Any) -> Any:
     from notifications.telegram_bot import init_telegram_bot
 
-    bot = init_telegram_bot(s)
+    bot: Any = init_telegram_bot(s)
     if bot:
-        t = asyncio.create_task(bot.start())
+        start_bot: Any = bot.start
+        t = asyncio.create_task(start_bot())
         s.background_tasks.append(t)
         s.telegram_bot = bot
     return bot
@@ -3241,7 +3460,8 @@ async def init_mobile(s: Any, app: Any) -> Any:
 async def init_hyperopt(s: Any, app: Any) -> bool:
     from backtesting.hyperopt import create_hyperopt_router
 
-    app.include_router(create_hyperopt_router())
+    router_factory: Any = create_hyperopt_router
+    app.include_router(router_factory())
     return True
 
 
@@ -3421,10 +3641,12 @@ async def init_daily_online_learner(s: Any) -> Any:
         from api.admin import log_activity
     except Exception:
 
-        def log_activity(msg: str) -> None:  # type: ignore[misc]
-            logger.info(msg)
+        def log_activity(message: str) -> None:
+            logger.info(message)
 
-    symbols = [sym.strip() for sym in os.getenv("ML_SYMBOLS", "XAU_USD").split(",") if sym.strip()]
+    from ml.symbol_universe import training_symbols
+
+    symbols = training_symbols()
     persist = os.getenv("ONLINE_LEARNER_PERSIST", "true").lower() in ("true", "1")
     learner_dir = os.getenv("ONLINE_LEARNER_DIR", "ml/saved_models")
 
@@ -3544,7 +3766,7 @@ async def init_daily_online_learner(s: Any) -> Any:
 # Extracted from app.py startup_event() to keep app.py under 300 lines.
 
 
-def build_component_registry(app, feature_flags):
+def build_component_registry(app: Any, feature_flags: Any) -> Any:
     """
     Build and return a fully-configured ComponentRegistry.
 
@@ -3560,15 +3782,16 @@ def build_component_registry(app, feature_flags):
 
     registry = ComponentRegistry()
 
-    def _app(fn):
+    def _app(fn: Callable[..., Any]) -> Callable[..., Any]:
         return partial(fn, app=app)
 
-    def _app_flags(fn):
+    def _app_flags(fn: Callable[..., Any]) -> Callable[..., Any]:
         return partial(fn, app=app, flags=feature_flags)
 
     (
         registry.register("env_check", F.init_env, required=False)
         .register("config", F.init_config, required=True, deps=["env_check"])
+        .register("key_manager", F.init_key_manager, required=True, deps=["config"])
         .register("secrets", F.init_secrets_manager, required=False, deps=["config"])
         .register("database", F.init_database, required=True, deps=["config"])
         # auth_service starts immediately after the database: components run in
@@ -3969,6 +4192,12 @@ def build_component_registry(app, feature_flags):
             deps=["config"],
         )
         .register(
+            "durable_ai_telemetry",
+            F.init_durable_ai_telemetry,
+            required=False,
+            deps=["config", "telemetry"],
+        )
+        .register(
             "dynamic_strategy_registry",
             F.init_dynamic_strategy_registry,
             required=False,
@@ -4301,7 +4530,7 @@ async def init_chaos_controller(s: Any) -> Any | None:
         return None
 
 
-def _seed_drawdown_peak(risk, peak: float) -> None:
+def _seed_drawdown_peak(risk: Any, peak: float) -> None:
     """Raise the risk manager's high-water mark to ``peak`` before equity is set.
 
     Replays the peak as an equity observation, which is how the mark is
@@ -4321,7 +4550,7 @@ def _seed_drawdown_peak(risk, peak: float) -> None:
         )
 
 
-def restore_engine_state_after_promotion(engine, snapshot) -> list[str]:
+def restore_engine_state_after_promotion(engine: Any, snapshot: Any) -> list[str]:
     """Push a hot-standby snapshot back into the live engine. Returns what was restored.
 
     Two different classes are named ``HopeFXEngine``: the root ``hopefx_engine``
@@ -4466,7 +4695,7 @@ async def init_hot_standby(s: Any) -> Any | None:
             logger.warning("init_hot_standby: no Redis client available — hot-standby replication disabled")
             return None
 
-        async def _on_promote(snapshot) -> None:
+        async def _on_promote(snapshot: Any) -> None:
             """Restore engine state after standby promotion."""
             logger.warning(
                 "HOT-STANDBY PROMOTED: restoring %d positions equity=%.2f",
@@ -4512,8 +4741,8 @@ async def init_tick_feed(s: Any) -> Any:
         from api.admin import log_activity
     except Exception:
 
-        def log_activity(msg: str) -> None:
-            logger.info(msg)
+        def log_activity(message: str) -> None:
+            logger.info(message)
 
     try:
         from data.tick_feed import TickFeedManager
@@ -4527,7 +4756,7 @@ async def init_tick_feed(s: Any) -> Any:
         execution_engine_ref = getattr(s, "execution_engine", None)
 
         class _TickBridge:
-            async def on_tick(self, tick) -> None:
+            async def on_tick(self, tick: Any) -> None:
                 mid = tick.mid
                 # Update broker price table
                 if broker_ref is not None and hasattr(broker_ref, "update_market_price"):
@@ -4582,8 +4811,8 @@ async def init_multi_source_feed(s: Any) -> Any:
         from api.admin import log_activity
     except Exception:
 
-        def log_activity(msg: str) -> None:
-            logger.info(msg)
+        def log_activity(message: str) -> None:
+            logger.info(message)
 
     try:
         # Allow operator to restrict symbols via env var (comma-separated).
@@ -4695,8 +4924,8 @@ async def init_factor_engine(s: Any) -> Any:
         from api.admin import log_activity
     except Exception:
 
-        def log_activity(msg: str) -> None:
-            logger.info(msg)
+        def log_activity(message: str) -> None:
+            logger.info(message)
 
     try:
         from portfolio.factor_model import LiveFactorEngine
@@ -4734,8 +4963,8 @@ async def init_portfolio_rebalancer(s: Any) -> Any:
         from api.admin import log_activity
     except Exception:
 
-        def log_activity(msg: str) -> None:
-            logger.info(msg)
+        def log_activity(message: str) -> None:
+            logger.info(message)
 
     try:
         from portfolio.rebalancer import DynamicRebalancer
@@ -4777,7 +5006,7 @@ async def init_portfolio_rebalancer(s: Any) -> Any:
         return None
 
 
-def run_startup_stress_tests(risk_manager) -> None:
+def run_startup_stress_tests(risk_manager: Any) -> None:
     """
     Run standard stress scenarios against the risk manager at startup.
     Logs a WARNING for any scenario that projects >20% portfolio loss.
@@ -4787,7 +5016,7 @@ def run_startup_stress_tests(risk_manager) -> None:
 
         AdvancedRiskAnalytics()
 
-        scenarios = [
+        scenarios: list[dict[str, str | float]] = [
             {
                 "name": "2008 Financial Crisis",
                 "equity_shock": -0.38,
@@ -4807,7 +5036,11 @@ def run_startup_stress_tests(risk_manager) -> None:
         threshold = 0.20
 
         for scenario in scenarios:
-            projected_loss_pct = abs(scenario["equity_shock"])
+            shock = scenario["equity_shock"]
+            if not isinstance(shock, (int, float)):
+                logger.warning("Startup stress test skipped malformed scenario: %s", scenario.get("name"))
+                continue
+            projected_loss_pct = abs(float(shock))
             projected_loss = portfolio_value * projected_loss_pct
             if projected_loss_pct > threshold:
                 logger.warning(
@@ -4833,7 +5066,7 @@ def run_startup_stress_tests(risk_manager) -> None:
 # ---------------------------------------------------------------------------
 
 
-def get_broker_manager():
+def get_broker_manager() -> Any | None:
     """
     Return a ``BrokerManager`` instance backed by the active broker on
     ``app_state``, or ``None`` when no broker is configured.
@@ -4858,8 +5091,10 @@ def get_broker_manager():
         mgr = BrokerManager(primary_broker_name="primary")
         mgr.register("primary", broker)
         mgr.set_active("primary")
-        mgr._mcc_broker_ref = broker  # mark cache tag
-        app_state._mcc_broker_manager = mgr
+        cached_manager: Any = mgr
+        cached_manager._mcc_broker_ref = broker
+        state_with_manager: Any = app_state
+        state_with_manager._mcc_broker_manager = mgr
         return mgr
 
     except Exception as exc:
@@ -4867,7 +5102,7 @@ def get_broker_manager():
         return None
 
 
-def create_app_state():
+def create_app_state() -> Any:
     """
     Create and return a fresh AppState instance.
 
@@ -5132,7 +5367,7 @@ async def init_continuous_learning(s: Any) -> Any | None:
         # Sharing one instance also stops two pipelines from independently
         # running drift checks and promotions against the same models, which is
         # the worse failure the split was one step away from.
-        pipeline = get_continuous_learning_pipeline()
+        pipeline: Any = get_continuous_learning_pipeline()
         if inference_engine is not None:
             pipeline.inference_engine = inference_engine
         await pipeline.start(

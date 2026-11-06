@@ -287,7 +287,6 @@ The dashboard's 12 stat tiles are the right instinct with the wrong depth: each 
 ---
 
 ## Appendix — the 436 backend endpoints with no caller, by domain
-
 This is the raw material for the panels above: capability that exists, is tested by the platform's own
 suite, and cannot be reached from any page. Sorted by domain, largest first.
 

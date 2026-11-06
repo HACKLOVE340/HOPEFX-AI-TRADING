@@ -191,14 +191,14 @@ const SecurityInfraSection: React.FC = () => {
 
       <ActionBanner message={msg} ok={msgOk} onDismiss={() => setMsg('')} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Self-Healer" value={healer?.status ?? 'unknown'} icon={<Wrench size={18} aria-hidden />} accent={STATUS_COLOR(healer?.status ?? '')} />
         <KpiTile label="Tracked Files" value={healer?.tracked_files ?? 0} icon={<Folder size={18} aria-hidden />} accent='var(--focus)' />
         <KpiTile label="AV Threats" value={av?.threats_found ?? 0} icon={<Bug size={18} aria-hidden />} accent={av?.threats_found ? '#f87171' : '#22c55e'} />
         <KpiTile label="HSM Keys" value={hsm?.key_count ?? 0} icon={<KeyRound size={18} aria-hidden />} accent="var(--ai-model)" />
       </div>
 
-      <div style={{ display: 'flex', gap: 4, marginBottom: 16, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' }}>
         {(['healer', 'av', 'hsm', 'log', 'threat'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             background: tab === t ? 'var(--raised)' : 'transparent',
@@ -218,7 +218,7 @@ const SecurityInfraSection: React.FC = () => {
             actions={
               <ActionBtn label="Run Scan Now" onClick={() => triggerScan('integrity')} loading={busy === 'integrity'} accent="var(--gain)" size="sm" />
             }>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-16)' }}>
               {[
                 { label: 'Status',          value: healer.status,                    color: STATUS_COLOR(healer.status) },
                 { label: 'Tracked Files',   value: healer.tracked_files,             color: 'var(--focus)' },
@@ -229,17 +229,17 @@ const SecurityInfraSection: React.FC = () => {
               ].map(item => (
                 <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
-                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
+                  <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 'var(--space-4)' }}>{String(item.value)}</div>
                 </div>
               ))}
             </div>
             {healer.violations?.length > 0 && (
               <div>
-                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--loss)', marginBottom: 8 }}><AlertTriangle size="1em" aria-hidden /> Integrity Violations</div>
+                <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--loss)', marginBottom: 'var(--space-8)' }}><AlertTriangle size="1em" aria-hidden /> Integrity Violations</div>
                 {healer.violations.map((v, i) => (
-                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 6 }}>
+                  <div key={i} style={{ background: 'rgba(248,113,113,0.05)', border: '1px solid var(--loss)', borderRadius: 6, padding: '8px 12px', marginBottom: 'var(--space-6)' }}>
                     <div style={{ fontSize: 'var(--fs-body)', fontFamily: 'monospace', color: 'var(--loss)' }}>{v.file}</div>
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 2 }}>{v.reason} · {fmtDate(v.detected_at)}</div>
+                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', marginTop: 'var(--space-2)' }}>{v.reason} · {fmtDate(v.detected_at)}</div>
                   </div>
                 ))}
               </div>
@@ -254,7 +254,7 @@ const SecurityInfraSection: React.FC = () => {
           actions={
             <ActionBtn label="Run Full Scan" onClick={() => triggerScan('av')} loading={busy === 'av'} accent="var(--warn)" size="sm" />
           }>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-12)' }}>
             {[
               { label: 'Status',          value: av.status,                                    color: STATUS_COLOR(av.status) },
               { label: 'Last Scan',       value: fmtDate(av.last_scan),                        color: '#94a3b8' },
@@ -269,7 +269,7 @@ const SecurityInfraSection: React.FC = () => {
             ].map(item => (
               <div key={item.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px' }}>
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{item.label}</div>
-                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 4 }}>{String(item.value)}</div>
+                <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: item.color, marginTop: 'var(--space-4)' }}>{String(item.value)}</div>
               </div>
             ))}
           </div>
@@ -286,7 +286,7 @@ const SecurityInfraSection: React.FC = () => {
              optional chaining stays regardless. */
           subtitle={`${(hsm.hsm_type ?? hsm.type ?? 'unknown').toUpperCase()} HSM · ${hsm.initialized ? 'Initialized' : 'Not initialized'}`}>
           {(hsm.keys?.length ?? 0) === 0 ? (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No keys in vault</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' }}>No keys in vault</div>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>
               <thead>
@@ -327,12 +327,12 @@ const SecurityInfraSection: React.FC = () => {
       {tab === 'log' && (
         <SectionCard title="Security Infrastructure Log" icon={<ClipboardList size={18} aria-hidden />} accent="var(--text-muted)">
           {infraLog.length === 0 ? (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No log entries</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' }}>No log entries</div>
           ) : (
             infraLog.slice(0, 100).map((entry, i) => (
-              <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--hairline)', alignItems: 'flex-start' }}>
+              <div key={i} style={{ display: 'flex', gap: 'var(--space-12)', padding: '8px 0', borderBottom: '1px solid var(--hairline)', alignItems: 'flex-start' }}>
                 <div style={{
-                  width: 8, height: 8, borderRadius: '50%', marginTop: 5, flexShrink: 0,
+                  width: 8, height: 8, borderRadius: '50%', marginTop: 'var(--space-5)', flexShrink: 0,
                   background: entry.severity === 'critical' ? 'var(--loss)' : entry.severity === 'warning' ? 'var(--warn)' : 'var(--gain)',
                 }} />
                 <div style={{ flex: 1 }}>
@@ -361,7 +361,7 @@ const SecurityInfraSection: React.FC = () => {
           {threatLoading ? (
             <LoadingRows rows={4} />
           ) : threatIntel.length === 0 ? (
-            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 }}>No threat indicators loaded.</div>
+            <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' }}>No threat indicators loaded.</div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'}}>

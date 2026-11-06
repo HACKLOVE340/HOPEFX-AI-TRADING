@@ -23,6 +23,7 @@ import hmac
 import json
 import sys
 import time
+from typing import Any, cast
 
 import jwt
 import pytest
@@ -95,14 +96,25 @@ def _call(token: str):
     Import and call _get_current_user_id directly.
     Re-imports auth.router each call so the module picks up the current env.
     """
-    # Force fresh import so _get_secret() re-reads the env var
-    for key in list(sys.modules.keys()):
-        if key in ("auth.router", "auth.service", "auth"):
-            del sys.modules[key]
+    # Force fresh import so _get_secret() re-reads the env var. The originals are
+    # put back afterwards: a later test that already holds the original
+    # auth.router (the app's routes do) would otherwise see a second, unset copy
+    # of _auth_service and fail with 503 "Auth service not initialised".
+    names = ("auth.router", "auth.service", "auth")
+    originals = {name: sys.modules[name] for name in names if name in sys.modules}
+    for name in names:
+        sys.modules.pop(name, None)
+    try:
+        import auth.router as router_mod
 
-    import auth.router as router_mod
-
-    return router_mod._get_current_user_id(_FakeRequest(), _credentials(token))
+        return router_mod._get_current_user_id(cast(Any, _FakeRequest()), _credentials(token))
+    finally:
+        for name in names:
+            sys.modules.pop(name, None)
+        sys.modules.update(originals)
+        package = originals.get("auth")
+        if package is not None and "auth.router" in originals:
+            package.__dict__["router"] = originals["auth.router"]
 
 
 # ── Tests: server misconfiguration → 503 ─────────────────────────────────────

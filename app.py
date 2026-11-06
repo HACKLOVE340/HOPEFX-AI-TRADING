@@ -43,8 +43,15 @@ import logging
 import os
 import platform
 import sys
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any, cast
+
+_MiddlewareApp = Callable[
+    [Any, Callable[[], Awaitable[Any]], Callable[[Any], Awaitable[None]]],
+    Awaitable[None],
+]
 
 # ── Windows asyncio/Redis compatibility ───────────────────────────────────────
 # On Windows, Python 3.8+ defaults to ProactorEventLoop which is incompatible
@@ -139,6 +146,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRouter as _APIRouter
 from pydantic import BaseModel
+from starlette.types import ASGIApp as _TracingASGIApp
 from sqlalchemy.orm import Session
 
 # Add project root to path
@@ -184,6 +192,7 @@ from kill_switch import kill_switch as kill_switch
 _signals_router = _create_signals_router()
 
 # GraphQL — optional dependency
+_graphql_router: _APIRouter | None
 try:
     from api.graphql_schema import graphql_router as _graphql_router
 
@@ -477,7 +486,13 @@ except Exception as _otel_err:
 try:
     from api.tracing import TracingMiddleware as _TracingMiddleware
 
-    app.add_middleware(_TracingMiddleware)
+    def _tracing_middleware_factory(middleware_app: _MiddlewareApp) -> _MiddlewareApp:
+        return cast(
+            _MiddlewareApp,
+            _TracingMiddleware(cast(_TracingASGIApp, middleware_app)),
+        )
+
+    app.add_middleware(_tracing_middleware_factory)
     logger.info("TracingMiddleware registered — span buffer active")
 except Exception as _tm_err:
     logger.warning("TracingMiddleware registration failed: %s", _tm_err)
@@ -495,7 +510,7 @@ class ErrorResponse(BaseModel):
 
 
 # Dependency to get database session
-def get_db() -> Session:
+def get_db() -> Generator[Session, None, None]:
     """Get database session"""
     if not app_state.db_session_factory:
         raise HTTPException(
@@ -532,11 +547,14 @@ from api.professional_control_plane import mark_startup_component as _mark_contr
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """FastAPI lifespan handler — replaces deprecated @app.on_event."""
     # Re-validate environment on every startup/restart (catches config drift on
     # hot-reload or container restart without a full process exit).
     validate_environment(strict=True)
+    from ai.gateway.adapters import start_http_clients
+
+    start_http_clients()
     _mark_control_plane_component("configuration", "ready")
     _mark_control_plane_component("startup", "starting")
 
@@ -952,6 +970,21 @@ async def shutdown_event():
     """Cleanup on shutdown"""
     logger.info("Shutting down API server...")
 
+    # Stop the live WebSocket broadcasters FIRST: they hold EventBus
+    # subscriptions, and until this call existed nothing stopped them at all —
+    # they ran until the event loop was destroyed, and their restart policy
+    # cheerfully recreated a task after the loop had taken its cancellation
+    # snapshot. Bounded inside `stop_broadcasters()`; a task that will not stop is
+    # named and shutdown continues.
+    try:
+        from api.ws_live import stop_broadcasters
+
+        _stragglers = await stop_broadcasters()
+        if not _stragglers:
+            logger.info("[OK] Live WS broadcasters stopped")
+    except Exception as _ws_stop_err:
+        logger.warning("Live WS broadcasters stop error: %s", _ws_stop_err)
+
     # Cancel all tracked background tasks and wait for them to finish.
     # Guard against tasks created on a different event loop (e.g. TestClient teardown).
     tasks = getattr(app_state, "background_tasks", [])
@@ -1062,6 +1095,16 @@ async def shutdown_event():
         except Exception as _sv_err:
             logger.warning("Secrets Vault close error: %s", _sv_err)
 
+    # Close process-scoped model-provider pools only after the request-serving
+    # lifespan has stopped, so keep-alive sockets do not leak across shutdown.
+    try:
+        from ai.gateway.adapters import close_http_clients
+
+        close_http_clients()
+        logger.info("[OK] AI provider HTTP transports closed")
+    except Exception as _ai_transport_err:
+        logger.warning("AI provider transport shutdown error: %s", _ai_transport_err)
+
     # OpenTelemetry
     try:
         from tracing.opentelemetry_setup import shutdown_telemetry
@@ -1119,8 +1162,8 @@ register_page_routes(app)  # mounts React dashboard LAST
 # every other router and before the /api/v1/* alias loop. Its validation runs
 # here, after the last router is in place, because a citation must resolve
 # against the whole table and not a prefix of it.
-from api.evidence import PANEL_IDS as _PANEL_IDS  # noqa: E402
-from api.evidence import validate_registry as _validate_panel_registry  # noqa: E402
+from api.evidence import PANEL_IDS as _PANEL_IDS
+from api.evidence import validate_registry as _validate_panel_registry
 
 # Fails closed at assembly: a panel that cites an endpoint this platform does not
 # serve is a broken provenance claim, and shipping it as a 200 would defeat the

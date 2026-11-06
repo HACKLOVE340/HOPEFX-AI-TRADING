@@ -1,0 +1,155 @@
+{
+  "harness": "audit-2026-10/inject_f33_defects.py",
+  "suites": [
+    "tests/unit/test_readiness_follows_the_auth_store.py",
+    "tests/unit/test_the_revocation_store_uses_the_deployments_redis.py"
+  ],
+  "at": "2026-10-13T17:28:31.340187+00:00",
+  "worktree": "/tmp/f33-injection-worktree",
+  "injected": 12,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the readiness component stops being critical",
+      "expected": [
+        "test_readiness_goes_503_when_the_revocation_store_cannot_answer",
+        "test_the_component_is_critical_even_in_development",
+        "test_the_denied_state_and_the_readiness_state_are_the_same_state"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_readiness_goes_503_when_the_revocation_store_cannot_answer",
+        "test_the_component_is_critical_even_in_development",
+        "test_the_denied_state_and_the_readiness_state_are_the_same_state"
+      ]
+    },
+    {
+      "label": "the component is dropped from the readiness gather",
+      "expected": [
+        "test_readiness_goes_503_when_the_revocation_store_cannot_answer",
+        "test_readiness_reports_the_component_healthy_when_the_store_answers",
+        "test_the_component_is_critical_even_in_development"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_readiness_goes_503_when_the_revocation_store_cannot_answer",
+        "test_readiness_reports_the_component_healthy_when_the_store_answers",
+        "test_the_component_is_critical_even_in_development",
+        "test_the_denied_state_and_the_readiness_state_are_the_same_state"
+      ]
+    },
+    {
+      "label": "the probe reports reachable without asking the store",
+      "expected": [
+        "test_status_reports_false_when_the_client_is_connected_but_not_answering",
+        "test_status_reports_true_when_the_store_answers"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_status_reports_false_when_the_client_is_connected_but_not_answering",
+        "test_status_reports_true_when_the_store_answers"
+      ]
+    },
+    {
+      "label": "the probe stops naming the consequence",
+      "expected": [
+        "test_status_reports_false_when_the_store_cannot_be_reached"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_status_reports_false_when_the_store_cannot_be_reached",
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ]
+    },
+    {
+      "label": "the delegation answers from a constant",
+      "expected": [
+        "test_the_readiness_probe_delegates_to_the_live_blacklist"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_readiness_probe_delegates_to_the_live_blacklist"
+      ]
+    },
+    {
+      "label": "the 503 stops naming the dependency",
+      "expected": [
+        "test_the_503_a_client_receives_names_the_dependency"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_503_a_client_receives_names_the_dependency"
+      ]
+    },
+    {
+      "label": "the revocation check fails open",
+      "expected": [
+        "test_the_503_a_client_receives_names_the_dependency"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_503_a_client_receives_names_the_dependency",
+        "test_the_denied_state_and_the_readiness_state_are_the_same_state"
+      ]
+    },
+    {
+      "label": "the blacklist goes back to ignoring REDIS_URL",
+      "expected": [
+        "test_a_configured_redis_url_is_what_the_blacklist_opens",
+        "test_the_url_not_the_ambient_host_decides",
+        "test_the_password_is_injected_into_a_url_that_lacks_one"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_configured_redis_url_is_what_the_blacklist_opens",
+        "test_the_url_not_the_ambient_host_decides",
+        "test_the_password_is_injected_into_a_url_that_lacks_one",
+        "test_a_url_that_already_carries_a_credential_is_not_rewritten",
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ]
+    },
+    {
+      "label": "a broken REDIS_URL silently falls back to another server",
+      "expected": [
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unusable_url_fails_closed_and_does_not_try_another_server"
+      ]
+    },
+    {
+      "label": "the password is no longer injected into a URL that lacks one",
+      "expected": [
+        "test_the_password_is_injected_into_a_url_that_lacks_one"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_password_is_injected_into_a_url_that_lacks_one"
+      ]
+    },
+    {
+      "label": "the credential is logged in full",
+      "expected": [
+        "test_a_password_never_reaches_a_log_line"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_password_never_reaches_a_log_line"
+      ]
+    },
+    {
+      "label": "an empty REDIS_URL is treated as a configured one",
+      "expected": [
+        "test_an_empty_url_is_not_a_url"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_without_a_url_the_host_and_port_path_still_works",
+        "test_an_empty_url_is_not_a_url"
+      ]
+    }
+  ]
+}

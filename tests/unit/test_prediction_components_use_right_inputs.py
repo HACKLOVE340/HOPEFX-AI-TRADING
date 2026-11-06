@@ -169,7 +169,7 @@ def test_live_scorer_builds_extended_features_instead_of_zero_filling_them():
     model = _Model(names)
     p = AdvancedModelPredictor(cache=_NoCache())
     p._model = model
-    p._load = lambda: True  # type: ignore[method-assign]
+    p._load = lambda: True
     p.min_bars = 50
 
     p.predict_proba(ohlcv, symbol="TEST")
@@ -329,9 +329,9 @@ def test_inference_engine_abstains_when_the_scorer_did_not_score():
     )
     engine = InferenceEngine()
     engine._predictor = _SilentScorer()
-    engine._get_online_learner = lambda: _EagerOnlineLearner()  # type: ignore[method-assign]
-    engine._check_model_staleness = lambda: False  # type: ignore[method-assign]
-    engine._build_features = (  # type: ignore[method-assign]
+    engine._get_online_learner = lambda: _EagerOnlineLearner()
+    engine._check_model_staleness = lambda: False
+    engine._build_features = (
         lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f_a": [1.0], "f_b": [2.0]}, index=ohlcv.index[-1:])
     )
 

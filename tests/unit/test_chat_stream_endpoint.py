@@ -45,6 +45,42 @@ def _no_memory_writes(monkeypatch):
     monkeypatch.setattr("ai.assistant.workbench.conversation_message", lambda message, *_a, **_k: message)
 
 
+def test_feedback_links_to_exact_output_for_authenticated_tenant(client):
+    output_event_id = "00000000-0000-4000-8000-000000000001"
+    with patch("ai.assistant.service.record_component_experience_feedback", return_value="feedback-event") as record:
+        response = client.post(
+            "/api/chat/feedback",
+            json={"output_event_id": output_event_id, "label": "helpful"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"recorded": True, "feedback_event_id": "feedback-event"}
+    record.assert_called_once_with(
+        tenant_id="stream-user",
+        output_event_id=output_event_id,
+        label="helpful",
+    )
+
+
+def test_feedback_does_not_disclose_another_tenant_or_missing_output(client):
+    from ai.learning.experience_store import ExperienceValidationError
+
+    with patch(
+        "ai.assistant.service.record_component_experience_feedback",
+        side_effect=ExperienceValidationError("output event is not available"),
+    ):
+        response = client.post(
+            "/api/chat/feedback",
+            json={
+                "output_event_id": "00000000-0000-4000-8000-000000000002",
+                "label": "needs_correction",
+            },
+        )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Assistant answer was not found in this account."
+
+
 def test_offline_stream_when_no_model_can_answer(client):
     status = {"detail": "No AI key configured."}
     with (
@@ -136,4 +172,9 @@ def test_a_model_that_fails_after_speaking_reports_a_partial_error(client):
 
 def test_stream_rejects_an_empty_message(client):
     r = client.post("/api/chat/stream", json={"message": ""})
+    assert r.status_code == 422
+
+
+def test_stream_rejects_an_oversized_session_id(client):
+    r = client.post("/api/chat/stream", json={"message": "hello", "session_id": "s" * 129})
     assert r.status_code == 422

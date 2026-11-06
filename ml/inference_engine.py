@@ -471,7 +471,14 @@ class InferenceEngine:
         # is part of "active" rather than a separate diagnostic.
         self._drift_covered: int = 0
         self._drift_total: int = 0
-        self._drift_reason: str = "no_training_stats"
+        # Until the guard actually runs there is no diagnosis to report. This
+        # used to start at "no_training_stats", which is the reason for a
+        # MISSING artifact — so a freshly built engine with a perfectly good
+        # feature_stats.json reported that the file was absent, and an
+        # operator was sent to retrain a model that was fine. The buffer
+        # needs _DRIFT_WINDOW predictions before any z exists, and that
+        # interval is the normal state after every restart.
+        self._drift_reason: str = "not_measured"
         self._drift_coverage_warned: bool = False
         # Names of the live features with no training stats, so an operator can
         # see *which* are unwatched rather than only how many.
@@ -900,10 +907,24 @@ class InferenceEngine:
         — regenerate it by retraining. ``insufficient_coverage`` means the
         artifact is present but describes features the model no longer
         produces — the schema moved and the stats were not regenerated with it.
+        ``not_measured`` means the artifact is present and the guard has simply
+        not seen ``_DRIFT_WINDOW`` predictions yet — the normal state after every
+        restart. It used to be reported as ``no_training_stats``, which named
+        the wrong remedy.
         """
+        reason = self._drift_reason
+        if reason == "not_measured":
+            # "not measured" is not a diagnosis until we know whether the input
+            # actually exists. Resolve it here rather than guessing at
+            # construction time, so the answer describes the tree that is
+            # running rather than the one the object was built beside.
+            reason = "no_training_stats" if self._load_train_stats() is None else "not_measured"
+            self._drift_reason = reason
         return {
             "active": self.drift_guard_active(),
-            "reason": self._drift_reason,
+            "reason": reason,
+            "buffer": len(getattr(self, "_drift_buffer", ())),
+            "window": _DRIFT_WINDOW,
             "covered": self._drift_covered,
             "total": self._drift_total,
             "min_coverage": _DRIFT_MIN_COVERAGE,
@@ -1584,7 +1605,7 @@ class InferenceEngine:
         last_close = float(ohlcv["close"].iloc[-1]) if "close" in ohlcv.columns else 0.0
         base_result = {
             "direction": "neutral",
-            "probability": 0.5,
+            "probability": None,  # refused: absent, never 0.5
             "confidence": 0.0,
             "model_version": "fallback",
             "bars_used": len(ohlcv),
@@ -1667,7 +1688,7 @@ class InferenceEngine:
         # before it reaches the model. A NaN in features causes silent
         # prediction errors that are harder to detect than an explicit failure.
         try:
-            from data_layer.validation import validate_features as _vf
+            from data_layer.orchestrator import validate_features as _vf
 
             X = _vf(X, strict=True, label_col="y")
         except Exception as _val_exc:
@@ -1757,7 +1778,9 @@ class InferenceEngine:
 
         # Step 4: Model prediction
         predictor = self._get_predictor()
-        raw_prob = 0.5
+        # None until the predictor measures one. Without a measurement the engine
+        # abstains below; it never blends or calibrates a neutral 0.5 it did not measure.
+        raw_prob: float | None = None
         model_version = "fallback"
 
         if predictor is not None and predictor.is_available:
@@ -1810,6 +1833,11 @@ class InferenceEngine:
                     _ml_cb.record_failure(exc)
                 except Exception:  # nosec B110 — circuit breaker is non-fatal  # noqa: S110
                     pass
+                return _abstain(base_result, "predictor_failed", str(exc)[:120])
+
+        if raw_prob is None:
+            # No predictor, or it was unavailable: nothing was measured, so refuse.
+            return _abstain(base_result, "predictor_unavailable", "no measured probability")
 
         # Step 4b: Feature drift guard (deferred from step 3b — see S4-01).
         # Measure drift on the matrix the predictor actually scored, falling

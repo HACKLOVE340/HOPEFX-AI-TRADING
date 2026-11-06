@@ -52,7 +52,7 @@ export function EquityCurveChart() {
     if (!containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
-      layout:    { background: { color: '#060d18' }, textColor: tokenColor('--text-muted') },
+      layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
       grid:      { vertLines: { color: tokenColor('--surface') }, horzLines: { color: tokenColor('--surface') } },
       rightPriceScale: { borderColor: tokenColor('--border') },
       leftPriceScale:  { borderColor: tokenColor('--border'), visible: true, scaleMargins: { top: 0.8, bottom: 0 } },
@@ -195,7 +195,7 @@ export function EquityCurveChart() {
 
   // ── Range selector ─────────────────────────────────────────────────────────
   const rangeSelector = (
-    <div style={{ display: 'flex', gap: 2 }}>
+    <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
       {RANGES.map((r) => (
         <button
           key={r}
@@ -204,7 +204,7 @@ export function EquityCurveChart() {
             padding: '2px 7px', borderRadius: 4, fontSize: 'var(--fs-micro)', fontWeight: 700,
             fontFamily: 'monospace', cursor: 'pointer', letterSpacing: 0.5,
             border: `1px solid ${range === r ? tokenColor('--link') : 'var(--raised)'}`,
-            background: range === r ? 'rgba(59,130,246,0.15)' : 'transparent',
+            background: range === r ? 'rgb(var(--link-rgb) / 0.15)' : 'transparent',
             color: range === r ? 'var(--link)' : 'var(--text-muted)',
             transition: 'all 0.15s ease',
           }}
@@ -233,7 +233,7 @@ export function EquityCurveChart() {
   return (
     <Panel title="Equity Curve" headerRight={headerRight} noPad bodyClass="p-0">
       {rawCurve.length === 0 ? (
-        <div className="flex items-center justify-center h-full text-slate-600 text-sm">
+        <div className="flex items-center justify-center h-full text-[var(--text-muted)] text-sm">
           Awaiting equity data…
         </div>
       ) : (

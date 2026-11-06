@@ -103,20 +103,29 @@ class TestTradingExecution(unittest.TestCase):
     """Test the paper-trading execution path (no live broker required)."""
 
     def test_paper_broker_place_order_returns_order(self):
-        """PaperTradingBroker.place_order() returns an Order with an id."""
+        """PaperTradingBroker.place_order() returns an Order with an id.
+
+        Fills against the seeded `market_prices` table with no feed attached, so
+        it declares the offline/static-price mode `PAPER_RAISE_ON_STALE` gates.
+        That flag is fail-closed by default (F-132): a static-price fill is a
+        deliberate choice, never something a test gets by saying nothing.
+        """
         import asyncio
+        import os
+        from unittest.mock import patch
 
         from brokers.base import OrderSide, OrderType
         from brokers.paper_trading import PaperTradingBroker
 
-        broker = PaperTradingBroker({"symbol": "XAUUSD", "initial_balance": 10_000.0})
-        asyncio.run(broker.connect())
-        order = broker.place_order(
-            symbol="XAUUSD",
-            side=OrderSide.BUY,
-            order_type=OrderType.MARKET,
-            quantity=0.1,
-        )
+        with patch.dict(os.environ, {"PAPER_RAISE_ON_STALE": "false"}):
+            broker = PaperTradingBroker({"symbol": "XAUUSD", "initial_balance": 10_000.0})
+            asyncio.run(broker.connect())
+            order = broker.place_order(
+                symbol="XAUUSD",
+                side=OrderSide.BUY,
+                order_type=OrderType.MARKET,
+                quantity=0.1,
+            )
         assert order is not None
         assert order.id is not None
 

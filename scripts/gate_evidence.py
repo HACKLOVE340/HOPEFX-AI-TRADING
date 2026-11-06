@@ -313,6 +313,19 @@ def check(
             continue
         report.proven += 1
 
+    # Runtime-guard rows (controls discovery cannot see) were copied forward
+    # without ever being checked, so a broken reference in them passed. Resolve
+    # their evidence too. Unproven rows stay out of the count, as before.
+    discovered_ids = {gate.id for gate in gates}
+    for entry in entries:
+        if entry.id in discovered_ids or not entry.evidence:
+            continue
+        unresolved = missing_evidence(repo, entry.evidence)
+        if unresolved:
+            report.blocking.append(
+                f"{entry.id}: runtime-guard row cites evidence that does not resolve — " + "; ".join(unresolved)
+            )
+
     if report.unproven > baseline.unproven_count:
         report.blocking.append(
             f"gates without injection evidence rose to {report.unproven} "

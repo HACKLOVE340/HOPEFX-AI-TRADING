@@ -31,7 +31,7 @@ import socket
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends
 
@@ -56,7 +56,7 @@ def _check_cert_expiry(hostname: str, port: int = 443) -> dict[str, Any]:
         with ctx.wrap_socket(socket.socket(), server_hostname=hostname) as s:
             s.settimeout(5)
             s.connect((hostname, port))
-            cert = s.getpeercert()
+            cert = cast(dict[str, Any], s.getpeercert())
             not_after = datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
             days_left = (not_after - _utcnow()).days
             return {
@@ -103,36 +103,24 @@ async def get_self_healer_status(
                 status["heal_log"] = json.loads(log_raw)[:20]
     except Exception:  # nosec B110  # noqa: S110
         pass
-    # Try live auto-healer
-    try:
-        from resilience.self_healer import SelfHealer
-
-        if hasattr(SelfHealer, "_instance") and SelfHealer._instance:
-            sh = SelfHealer._instance
-            status["status"] = "active"
-            status["heals_today"] = getattr(sh, "heals_today", 0)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
     return status
 
 
 @router.post("/security-infra/self-healer/scan")
 async def trigger_self_healer_scan(
     user: TokenPayload = Depends(_require_superadmin),
-) -> dict:
+) -> dict[str, Any]:
     """Trigger an immediate self-healer integrity scan."""
-    result: dict[str, Any] = {"ok": True, "triggered_at": _utcnow().isoformat()}
+    result: dict[str, Any] = {"ok": False, "status": "unavailable", "triggered_at": _utcnow().isoformat()}
     try:
-        from resilience.self_healer import SelfHealer
+        from security.self_healer import get_healer
 
-        if hasattr(SelfHealer, "_instance") and SelfHealer._instance:
-            sh = SelfHealer._instance
-            if hasattr(sh, "run_scan"):
-                await sh.run_scan()
-                result["status"] = "scan_complete"
+        healer = get_healer()
+        await healer._scan_integrity()
+        result.update({"ok": True, "status": "scan_complete", "drift_events": len(healer._drift_events)})
     except Exception as exc:
         logger.warning("Self-healer scan: %s", exc)
-        result["note"] = "Self-healer not available"
+        result.update({"status": "error", "detail": safe_error(exc)})
     _log_superadmin_action(user, "self_healer_scan", {})
     return result
 

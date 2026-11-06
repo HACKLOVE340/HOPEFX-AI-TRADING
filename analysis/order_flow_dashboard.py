@@ -18,6 +18,7 @@ Provides a single get_complete_analysis() method for a full snapshot.
 
 import logging
 from datetime import datetime, timezone
+from typing import TypeVar
 
 UTC = timezone.utc
 
@@ -34,6 +35,23 @@ from data.depth_of_market import DepthOfMarketService, get_dom_service
 from data.time_and_sales import TimeAndSalesService, get_time_and_sales_service
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+def _require_service(service: T | None, name: str) -> T:
+    """Raise clearly when an optional dashboard service was not configured."""
+    if service is None:
+        raise RuntimeError(f"Order flow dashboard service is unavailable: {name}")
+    return service
+
+
+# OF-VOTER thresholds (ADR 0026). Pressure is a percentage of volume; the
+# oscillator is -100..+100. Changing either is a decision, recorded in that ADR.
+PRESSURE_LOOKBACK_MINUTES = 15
+PRESSURE_BULLISH_PCT = 60.0
+PRESSURE_BEARISH_PCT = 40.0
+OSCILLATOR_THRESHOLD = 20.0
 
 
 class OrderFlowDashboard:
@@ -120,7 +138,8 @@ class OrderFlowDashboard:
 
         # --- Base order flow ---
         try:
-            of_analysis = self._ofa.analyze(symbol, lookback_minutes=lookback_minutes)
+            ofa = _require_service(self._ofa, "base order flow")
+            of_analysis = ofa.analyze(symbol, lookback_minutes=lookback_minutes)
             of_dict = of_analysis.to_dict() if of_analysis else None
             result["order_flow"] = of_dict
             if of_dict:
@@ -131,8 +150,9 @@ class OrderFlowDashboard:
 
         # --- Institutional flow ---
         try:
-            signals = self._inst.analyze_flow(symbol, lookback_minutes=lookback_minutes)
-            smart = self._inst.get_smart_money_direction(symbol, lookback_minutes=lookback_minutes)
+            inst = _require_service(self._inst, "institutional flow")
+            signals = inst.analyze_flow(symbol, lookback_minutes=lookback_minutes)
+            smart = inst.get_smart_money_direction(symbol, lookback_minutes=lookback_minutes)
             inst_dict = {
                 "signals": [s.to_dict() for s in signals],
                 "smart_money_direction": smart.to_dict() if smart else None,
@@ -145,12 +165,13 @@ class OrderFlowDashboard:
 
         # --- Advanced metrics ---
         try:
-            aggression = self._adv.get_aggression_metrics(symbol, lookback_minutes=lookback_minutes)
-            clusters = self._adv.get_volume_clusters(symbol, lookback_minutes=lookback_minutes * 4)
-            divergence = self._adv.detect_delta_divergence(symbol, lookback_minutes=lookback_minutes)
-            oscillator = self._adv.get_order_flow_oscillator(symbol)
-            stacked = self._adv.get_stacked_imbalances(symbol, lookback_minutes=lookback_minutes)
-            pressure = self._adv.get_pressure_gauges(symbol)
+            adv = _require_service(self._adv, "advanced order flow")
+            aggression = adv.get_aggression_metrics(symbol, lookback_minutes=lookback_minutes)
+            clusters = adv.get_volume_clusters(symbol, lookback_minutes=lookback_minutes * 4)
+            divergence = adv.detect_delta_divergence(symbol, lookback_minutes=lookback_minutes)
+            oscillator = adv.get_order_flow_oscillator(symbol)
+            stacked = adv.get_stacked_imbalances(symbol, lookback_minutes=lookback_minutes)
+            pressure = adv.get_pressure_gauges(symbol)
 
             adv_dict = {
                 "aggression_metrics": aggression.to_dict() if aggression else None,
@@ -168,9 +189,10 @@ class OrderFlowDashboard:
 
         # --- Time & Sales ---
         try:
-            ts_stats = self._ts.get_trade_statistics(symbol, lookback_minutes=lookback_minutes)
-            velocity = self._ts.get_trade_velocity(symbol)
-            aggressor = self._ts.get_aggressor_stats(symbol, lookback_minutes=lookback_minutes)
+            ts = _require_service(self._ts, "time and sales")
+            ts_stats = ts.get_trade_statistics(symbol, lookback_minutes=lookback_minutes)
+            velocity = ts.get_trade_velocity(symbol)
+            aggressor = ts.get_aggressor_stats(symbol, lookback_minutes=lookback_minutes)
             ts_dict = {
                 "statistics": ts_stats,
                 "velocity": velocity.to_dict() if velocity else None,
@@ -183,7 +205,8 @@ class OrderFlowDashboard:
 
         # --- Depth of Market ---
         try:
-            dom_analysis = self._dom.get_order_book_analysis(symbol)
+            dom = _require_service(self._dom, "depth of market")
+            dom_analysis = dom.get_order_book_analysis(symbol)
             dom_dict = dom_analysis.to_dict() if dom_analysis else None
             result["dom"] = dom_dict
             result["order_book"] = dom_dict
@@ -279,7 +302,8 @@ class OrderFlowDashboard:
         Returns:
             Dict with support and resistance levels
         """
-        return self._ofa.get_key_levels(symbol)
+        ofa = _require_service(self._ofa, "base order flow")
+        return ofa.get_key_levels(symbol)
 
     # ================================================================
     # NEW METHODS
@@ -316,6 +340,15 @@ class OrderFlowDashboard:
                 self._ofa.add_trade(symbol, price, volume, side, timestamp)
             except Exception as exc:
                 logger.warning("Order flow add_trade error for %s: %s", symbol, exc)
+
+        # The advanced analyzer is a separate instance, and the directional vote
+        # reads it (OF-VOTER). Before this, nothing in the dashboard fed it, so
+        # its pressure and oscillator reads were always empty.
+        if self._adv is not None:
+            try:
+                self._adv.add_trade(symbol, price, volume, side, timestamp)
+            except Exception as exc:
+                logger.warning("Advanced order flow add_trade error for %s: %s", symbol, exc)
 
     # ----------------------------------------------------------------
     # `_summary_dom`, `_summary_order_flow`, `_summary_institutional` and
@@ -427,53 +460,52 @@ class OrderFlowDashboard:
     _advanced_vote_warned: bool = False
 
     def _bias_vote_advanced(self, symbol: str) -> str | None:
-        """Decline to vote: the advanced analyzer exposes no directional read.
+        """The advanced directional vote (OF-VOTER).
 
-        This used to call ``self._adv.analyze(symbol)``.
-        :class:`~analysis.advanced_order_flow.AdvancedOrderFlowAnalyzer` has no
-        ``analyze``. Its surface is ``get_aggression_metrics``,
-        ``get_pressure_gauges``, ``get_order_flow_oscillator``,
-        ``detect_delta_divergence``, ``get_stacked_imbalances``,
-        ``get_volume_clusters`` and ``get_volume_imbalance_by_level``.
+        Two reads of the same trade flow must agree before this votes:
 
-        So every call raised ``AttributeError`` into a handler that logged at
-        WARNING and returned ``None`` — one exception per invocation, and a vote
-        that was silently absent while :meth:`get_bias` read as a majority of
-        three. Two voters wearing three hats (OF-VOTER).
+        * **Pressure** — ``buy_pressure`` over the last 15 minutes. At or above
+          :data:`PRESSURE_BULLISH_PCT` it reads bullish; at or below
+          :data:`PRESSURE_BEARISH_PCT` (i.e. sellers at 60% or more) it reads
+          bearish.
+        * **Oscillator** — ``(buy - sell) / total`` over the last trades, in
+          -100..+100. Above :data:`OSCILLATOR_THRESHOLD` it reads bullish, below
+          its negative it reads bearish. The same ±20 the analyzer already uses
+          for its own ``signal`` field.
 
-        **Wiring it remains a quantitative decision and is not made here.**
-        Choosing which of those seven methods constitutes a bullish or bearish
-        read is a modelling choice; picking one to make the count come out right
-        would be inventing a signal, which is worse than declining to emit one.
-
-        What changes is honesty about the absence: the capability is checked and
-        the vote declined, so the gap is a stated condition rather than a
-        swallowed error, and :meth:`bias_with_quorum` reports that only two of
-        three voters answered.
+        If either read is missing (no ticks) or they disagree, the voter abstains
+        and returns None, so :meth:`bias_with_quorum` reports one fewer vote
+        rather than a split decided by a single read. The thresholds are a
+        modelling choice recorded in ADR 0026 and are reviewable there.
         """
         if self._adv is None:
             return None
-
-        reader = getattr(self._adv, "analyze", None)
-        if reader is None:
-            if not OrderFlowDashboard._advanced_vote_warned:
-                OrderFlowDashboard._advanced_vote_warned = True
-                logger.warning(
-                    "order flow bias: the advanced voter is not wired — %s exposes no "
-                    "directional read, so the bias is a majority of two, not three "
-                    "(OF-VOTER). get_summary reports this as bias_voters.",
-                    type(self._adv).__name__,
-                )
-            return None
-
         try:
-            analysis = reader(symbol)
+            pressure = self._adv.get_pressure_gauges(symbol, lookback_minutes=PRESSURE_LOOKBACK_MINUTES)
+            oscillator = self._adv.get_order_flow_oscillator(symbol)
         except Exception as exc:
             logger.warning("Advanced get_bias error for %s: %s", symbol, exc)
             return None
-        if analysis and getattr(analysis, "overall_bias", None) in ("bullish", "bearish"):
-            return analysis.overall_bias
-        return None
+        if pressure is None or oscillator is None:
+            return None
+
+        buy_pct = float(pressure["buy_pressure"])
+        if buy_pct >= PRESSURE_BULLISH_PCT:
+            pressure_read = "bullish"
+        elif buy_pct <= PRESSURE_BEARISH_PCT:
+            pressure_read = "bearish"
+        else:
+            return None
+
+        value = float(oscillator.value)
+        if value > OSCILLATOR_THRESHOLD:
+            oscillator_read = "bullish"
+        elif value < -OSCILLATOR_THRESHOLD:
+            oscillator_read = "bearish"
+        else:
+            return None
+
+        return pressure_read if pressure_read == oscillator_read else None
 
     def _bias_vote_institutional(self, symbol: str) -> str | None:
         """Return institutional bias vote or None."""
@@ -482,8 +514,8 @@ class OrderFlowDashboard:
         try:
             direction = self._inst.get_smart_money_direction(symbol)
             if direction is not None:
-                dir_str = direction.direction if hasattr(direction, "direction") else direction
-                if dir_str in ("bullish", "bearish"):
+                dir_str = getattr(direction, "direction", direction)
+                if isinstance(dir_str, str) and dir_str in ("bullish", "bearish"):
                     return dir_str
         except Exception as exc:
             logger.warning("Institutional get_bias error for %s: %s", symbol, exc)

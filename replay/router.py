@@ -42,6 +42,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
     class PlaceOrderRequest(BaseModel):
         side: str
         size: float
+        order_type: str = "MARKET"
         price: float | None = None
         stop_loss: float | None = None
         take_profit: float | None = None
@@ -208,7 +209,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
             session.state = ReplayState.FINISHED
             return {"session_id": session_id, "status": "completed", "current_bar": bar_idx}
         bar_idx += 1
-        session.current_bar_index = bar_idx  # type: ignore[attr-defined]
+        session.current_bar_index = bar_idx
         current_bar = bars[bar_idx]
         return {
             "session_id": session_id,
@@ -235,7 +236,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
         all_bars = engine.data_cache.get(data_key, [])
         bar_idx = getattr(session, "current_bar_index", 0)
         new_idx = min(bar_idx + max(1, bars), len(all_bars) - 1)
-        session.current_bar_index = new_idx  # type: ignore[attr-defined]
+        session.current_bar_index = new_idx
         if new_idx >= len(all_bars) - 1:
             from replay.models import ReplayState
 
@@ -258,12 +259,39 @@ def create_replay_router(engine: "ChartReplayEngine"):
 
     @router.post("/sessions/{session_id}/orders")
     async def place_order(session_id: str, req: PlaceOrderRequest):
-        """Place a practice order in the replay session."""
+        """Place a practice order in the replay session.
+
+        The order type is derived from the request rather than assumed. It used
+        to be left at MARKET whatever the caller sent, so a limit *price* was
+        accepted and ignored — the order filled at the bar's close — and the two
+        contradictions below were unanswerable: a MARKET order that names a limit
+        price, and a LIMIT order with no price. Each is now refused by name.
+        """
+        order_type = req.order_type.upper()
+        if order_type not in {"MARKET", "LIMIT"}:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Order type must be MARKET or LIMIT, not {req.order_type!r}",
+            )
+        if order_type == "MARKET" and req.price is not None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "A MARKET practice order fills at the replay bar's close; drop the price, or send "
+                    "order_type=LIMIT to have it filled at yours."
+                ),
+            )
+        if order_type == "LIMIT" and req.price is None:
+            raise HTTPException(status_code=400, detail="A LIMIT practice order needs the price it is limited to.")
+
         result = engine.place_practice_order(
             side=req.side,
             size=req.size,
+            order_type=order_type,
             price=req.price,
             session_id=session_id,
+            stop_loss=req.stop_loss,
+            take_profit=req.take_profit,
         )
         if result is None:
             raise HTTPException(status_code=400, detail="Could not place order")

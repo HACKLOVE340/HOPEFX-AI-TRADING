@@ -864,3 +864,23 @@ class TestFastAPIRouterEndpoints:
                 assert "current_exposure" in result
                 assert 0.0 <= result["current_exposure"] <= 1.0
                 break
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_set_max_risk_updates_the_canonical_risk_manager_limit(monkeypatch, tmp_path):
+    import risk.manager as risk_manager_module
+    from risk.manager import RiskConfig, RiskManager
+
+    manager = RiskManager(
+        config=RiskConfig(max_position_size_pct=0.05),
+        initial_balance=100_000.0,
+        halt_state_file=tmp_path / "risk_state.json",
+    )
+    monkeypatch.setattr(risk_manager_module, "risk_manager", manager)
+    orchestrator = _make_orch(tmp_path)
+
+    await orchestrator._propagate_to_risk_manager(0.25)
+
+    assert manager.config.max_position_size_pct == pytest.approx(0.005)
+    assert not hasattr(manager.config, "max_portfolio_risk")

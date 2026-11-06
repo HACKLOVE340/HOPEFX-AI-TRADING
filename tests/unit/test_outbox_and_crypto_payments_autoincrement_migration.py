@@ -63,7 +63,7 @@ def migrated_engine(tmp_path):
     db = tmp_path / "schema.db"
     url = f"sqlite:///{db}"
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
         command.upgrade(cfg, "head")

@@ -21,7 +21,7 @@ Usage
 
 The predictor requires at least 100 bars of OHLCV history to produce
 reliable features (rolling windows up to 60 bars + Hurst 40-bar window).
-Fewer bars return probability=0.5 (neutral) with a warning.
+Fewer bars return probability=None (refused, absent) with a warning.
 
 Feature cache
 -------------
@@ -121,10 +121,10 @@ class _FeatureCache:
             import redis as _redis_lib
 
             url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-            client = _redis_lib.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+            client = _redis_lib.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             client.ping()
             self._redis = client
-            logger.debug("Feature cache: Redis connected at %s", url)
+            logger.debug("Feature cache: Redis connected at %s", redact_redis_url(url))
         except Exception as exc:
             logger.debug("Feature cache: Redis unavailable (%s) — using in-memory LRU", exc)
 
@@ -267,6 +267,32 @@ class AdvancedModelPredictor:
 
     # ── Model loading ─────────────────────────────────────────────────────────
 
+    def _registered_digest_mismatch(self, registry) -> str | None:
+        """Return the reason if this exact file is a registered version whose bytes
+        no longer match its recorded SHA-256, else None.
+
+        Runs even when no version is active. A local environment may serve an
+        unregistered artifact, but a file that *is* registered must never load
+        with different bytes; that is tampering, not a dev convenience.
+        """
+        from ml.model_registry import CHECKSUM_MISMATCH_MARKER
+
+        target = self.model_path.resolve()
+        for name, entry in (registry._load().get("versions") or {}).items():
+            try:
+                artifact = registry._resolve_artifact(entry).resolve()
+            except Exception as exc:
+                # An unresolvable registry entry cannot be the file being loaded, so
+                # skipping it is correct; say so, rather than hiding the registry fault.
+                logger.warning("registry entry %s could not be resolved for integrity check: %s", name, exc)
+                continue
+            if artifact != target:
+                continue
+            ok, reason = registry.verify(name)
+            if not ok and CHECKSUM_MISMATCH_MARKER in reason:
+                return reason
+        return None
+
     def _verify_model_integrity(self) -> bool:
         """Bind serving bytes to the exact active registry version before load.
 
@@ -280,6 +306,10 @@ class AdvancedModelPredictor:
 
             registry = get_registry()
             active = registry.active_version()
+            mismatch = self._registered_digest_mismatch(registry)
+            if mismatch:
+                logger.error("REFUSING to load %s: %s", self.model_path, mismatch)
+                return False
             if not active:
                 # A pointer can name a record that must not serve — quarantined
                 # or retired — and `active_version()` refuses it on purpose.
@@ -488,9 +518,10 @@ class AdvancedModelPredictor:
         macro_df: pd.DataFrame | None = None,
         symbol: str = "XAUUSD",
         mtf_df: pd.DataFrame | None = None,
-    ) -> float:
+    ) -> float | None:
         """
-        Return the probability that the next bar closes higher (0–1).
+        Return the probability that the next bar closes higher (0–1), or None
+        when the model refused to score (absent, never a neutral 0.5).
 
         Parameters
         ----------
@@ -519,7 +550,7 @@ class AdvancedModelPredictor:
                 "AdvancedModelPredictor: refusing %s because serving timeframe cannot be measured",
                 symbol,
             )
-            return 0.5
+            return None  # refused: absent, never 0.5
         eligibility = active_model_eligibility(
             symbol,
             expected_path=self.model_path,
@@ -533,10 +564,10 @@ class AdvancedModelPredictor:
                 eligibility.code,
                 eligibility.reason,
             )
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         if not self._load():
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         # A0 fix #5: refuse a model trained on feature DEFINITIONS that have
         # since changed, before any column is built, aligned or zero-filled.
@@ -552,11 +583,11 @@ class AdvancedModelPredictor:
                 len(ohlcv),
                 self.min_bars,
             )
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         X = self._build_features(ohlcv, macro_df=macro_df, symbol=symbol)
         if X is None or X.empty:
-            return 0.5
+            return None  # refused: absent, never 0.5
 
         # Append MTF regime features when available (Phase 1 integration)
         if mtf_df is not None and not mtf_df.empty:
@@ -596,7 +627,7 @@ class AdvancedModelPredictor:
                         len(expected),
                         missing[:8],
                     )
-                    return 0.5
+                    return None  # refused: absent, never 0.5
                 X = X[expected]  # exact train-time order
 
             # Non-finite required inputs are also unmeasured. Coercing them to
@@ -610,7 +641,7 @@ class AdvancedModelPredictor:
                     symbol,
                     invalid_count,
                 )
-                return 0.5
+                return None  # refused: absent, never 0.5
             X = numeric_X
 
             # Resolve the positive-class column from the fitted estimator's
@@ -645,7 +676,7 @@ class AdvancedModelPredictor:
             return prob_up
         except Exception as exc:
             logger.warning("Model predict_proba failed: %s", exc)
-            return 0.5
+            return None  # refused: absent, never 0.5
 
     def predict_signal(
         self,
@@ -668,6 +699,17 @@ class AdvancedModelPredictor:
         """
         prob = self.predict_proba(ohlcv, macro_df=macro_df, symbol=symbol)
         last = ohlcv.iloc[-1]
+        last_close = float(last["close"]) if "close" in last.index else float(last.iloc[-1])
+
+        if prob is None:
+            return {
+                "direction": "neutral",
+                "probability": None,
+                "confidence": 0.0,
+                "model_version": self._version,
+                "bars_used": len(ohlcv),
+                "last_close": last_close,
+            }
 
         if prob >= threshold_long:
             direction = "long"
@@ -685,7 +727,7 @@ class AdvancedModelPredictor:
             "confidence": round(float(confidence), 4),
             "model_version": self._version,
             "bars_used": len(ohlcv),
-            "last_close": float(last["close"]) if "close" in last.index else float(last.iloc[-1]),
+            "last_close": last_close,
         }
 
 
@@ -742,6 +784,8 @@ import asyncio
 import threading
 from collections.abc import Callable
 from datetime import timezone
+from redis_url import redis_url_with_password
+from redis_url import redact_redis_url
 
 UTC = timezone.utc
 
@@ -906,7 +950,7 @@ class LiveInferenceLoop:
             # A safety filter that cannot run is not permission to trade.
             logger.error("LiveInferenceLoop: signal filter unavailable; blocking signal: %s", exc)
             signal["direction"] = "neutral"
-            signal["probability"] = 0.5
+            signal["probability"] = None  # refused: absent, never 0.5
             signal["confidence"] = 0.0
             signal["filtered"] = False
             signal["filter_reason"] = "filter_unavailable"
@@ -959,7 +1003,7 @@ class LiveInferenceLoop:
             )
             signal = {
                 "direction": "neutral",
-                "probability": 0.5,
+                "probability": None,  # refused: absent, never 0.5
                 "confidence": 0.0,
                 "model_version": eligibility.model or getattr(self._predictor, "version", "ineligible"),
                 "bars_used": len(ohlcv),
@@ -999,11 +1043,11 @@ class LiveInferenceLoop:
                 logger.warning("LiveInferenceLoop: callback error: %s", exc)
 
         logger.info(
-            "LiveInferenceLoop tick #%d: %s dir=%s prob=%.3f conf=%.3f filtered=%s",
+            "LiveInferenceLoop tick #%d: %s dir=%s prob=%s conf=%.3f filtered=%s",
             self._tick_count,
             self.symbol,
             signal.get("direction"),
-            signal.get("probability", 0.5),
+            (f"{signal['probability']:.3f}" if signal.get("probability") is not None else "unmeasured"),
             signal.get("confidence", 0.0),
             signal.get("filtered"),
         )

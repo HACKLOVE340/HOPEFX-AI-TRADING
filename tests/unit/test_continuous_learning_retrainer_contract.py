@@ -124,8 +124,10 @@ def test_registry_entry_gets_serving_timeframe_and_target_provenance(tmp_path):
 
 
 def test_continuous_challenger_artifact_is_stamped_with_current_feature_set(tmp_path, monkeypatch):
-    import joblib
+    import importlib
     import numpy as np
+
+    joblib = importlib.import_module("joblib")
 
     import ml.continuous_learning as cl
     import ml.features_extended as fe

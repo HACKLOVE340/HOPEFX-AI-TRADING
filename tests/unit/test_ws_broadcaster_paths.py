@@ -45,7 +45,7 @@ def captured(manager):
     async def bcast(channel, msg):
         out.append((channel, msg))
 
-    manager.broadcast = bcast  # type: ignore[method-assign]
+    manager.broadcast = bcast
     return out
 
 

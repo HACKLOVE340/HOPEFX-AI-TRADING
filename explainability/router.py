@@ -79,10 +79,17 @@ def create_explainability_router(explainer: "AIExplainer"):
     @router.post("/counterfactual")
     async def generate_counterfactual(req: CounterfactualRequest):
         """Generate a counterfactual explanation (what would need to change)."""
-        result = explainer.generate_counterfactual(req.explanation_id, req.target_prediction)
-        if result is None:
+        explanation = next(
+            (item for item in explainer.explanation_history if item.explanation_id == req.explanation_id),
+            None,
+        )
+        if explanation is None:
             raise HTTPException(status_code=404, detail=f"Explanation {req.explanation_id} not found")
-        return result
+        return explainer.generate_counterfactual(
+            explanation.features,
+            explanation.prediction_class,
+            req.target_prediction,
+        )
 
     @router.get("/explanation/{explanation_id}/chart")
     async def get_chart_data(explanation_id: str):

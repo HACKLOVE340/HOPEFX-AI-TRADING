@@ -73,11 +73,18 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
+
+class _LSTMPredictor(Protocol):
+    n_features: int
+
+    def predict(self, features: np.ndarray) -> np.ndarray: ...
+
 
 # ── Config ────────────────────────────────────────────────────────────────────
 LSTM_MODEL_PATH: Path = Path(os.getenv("LSTM_MODEL_PATH", "ml/saved_models/lstm_signal.pt"))
@@ -115,7 +122,7 @@ class LSTMSignalLayer:
         self._model_path = Path(model_path)
         self._seq_len = seq_len
         self._min_bars = max(min_bars, seq_len + 1)
-        self._predictor: object | None = None  # DeepPredictor, lazy-loaded
+        self._predictor: _LSTMPredictor | None = None  # DeepPredictor, lazy-loaded
         self._loaded: bool = False
         self._load_attempted: bool = False
         self._n_features: int = 0
@@ -212,7 +219,7 @@ class LSTMSignalLayer:
             logger.debug("Suppressed exception: %s", _exc)
         return {
             "direction": "neutral",
-            "probability": 0.5,
+            "probability": None,  # refused: absent, never 0.5
             "confidence": 0.0,
             "high_confidence": False,
             "abstain": True,
@@ -252,7 +259,7 @@ class LSTMSignalLayer:
         self._predict_count += 1
 
         # ── Model availability ────────────────────────────────────────────────
-        if not self._load():
+        if not self._load() or self._predictor is None:
             return self._neutral(ohlcv, reason="model_unavailable", t0=t0)
 
         # ── Sufficient bars ───────────────────────────────────────────────────

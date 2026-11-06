@@ -83,7 +83,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
         registry = getattr(app_state, "dynamic_strategy_registry", None)
         if registry is not None:
 
-            async def _on_strategy_reload(msg: dict) -> None:
+            async def _on_strategy_reload(msg: dict[str, Any]) -> None:
                 """Handle strategy reload requests from admin/superadmin."""
                 if msg.get("type") == "strategy_reload":
                     strategy_name = msg.get("strategy_name")
@@ -105,7 +105,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
         order_manager = getattr(app_state, "advanced_order_manager", None)
         if order_manager is not None:
 
-            async def _on_tick_for_orders(msg: dict) -> None:
+            async def _on_tick_for_orders(msg: dict[str, Any]) -> None:
                 """Feed tick prices to the advanced-order manager.
 
                 The manager's real interface is ``on_tick(message)`` — it records
@@ -133,7 +133,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
         cl_pipeline = getattr(app_state, "continuous_learning", None)
         if cl_pipeline is not None:
 
-            async def _on_order_for_learning(msg: dict) -> None:
+            async def _on_order_for_learning(msg: dict[str, Any]) -> None:
                 """Accumulate trade outcomes for continuous learning."""
                 if msg.get("type") in ("fill", "closed"):
                     await cl_pipeline.record_trade_outcome(msg)
@@ -151,7 +151,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
 
         tracer = get_tracer("hopefx.event_wiring")
 
-        async def _on_signal_for_telemetry(msg: dict) -> None:
+        async def _on_signal_for_telemetry(msg: dict[str, Any]) -> None:
             """Create a trace span for each generated signal."""
             with tracer.start_as_current_span("event.signal_generated") as span:
                 span.set_attribute("signal.symbol", msg.get("symbol", "unknown"))
@@ -160,7 +160,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
                 # Inject trace context into the message for downstream correlation
                 TraceContextPropagator.inject_context(msg)
 
-        async def _on_breach_for_telemetry(msg: dict) -> None:
+        async def _on_breach_for_telemetry(msg: dict[str, Any]) -> None:
             """Create a trace span for risk breaches."""
             with tracer.start_as_current_span("event.risk_breach") as span:
                 span.set_attribute("breach.type", msg.get("breach_type", "unknown"))
@@ -180,7 +180,7 @@ async def wire_roadmap_events(app_state: Any) -> list[str]:
         tenant_mgr = getattr(app_state, "tenant_isolation", None)
         if tenant_mgr is not None:
 
-            async def _on_tenant_event(msg: dict) -> None:
+            async def _on_tenant_event(msg: dict[str, Any]) -> None:
                 """Handle tenant provisioning/deprovisioning events."""
                 msg_type = msg.get("type")
                 tenant_id = msg.get("tenant_id")

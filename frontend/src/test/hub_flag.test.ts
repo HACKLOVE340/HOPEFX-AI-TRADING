@@ -1,10 +1,9 @@
 /**
- * The flag that decides what the AI Core page opens on.
+ * The AI Hub presence flag, read in isolation.
  *
- * Decision D2, revised: the presence lives inside the existing page rather than
- * beside it. A flag that only works in one position is not a flag, so both
- * positions are pinned here — and the "off" case matters more, because it is
- * what protects every operator who has not opted in.
+ * The flag gates the AI Core sidebar entry (visibleHubs). These tests pin how
+ * the value is parsed, so a typo cannot switch the gate on. The gate itself is
+ * tested in hub_flag_gates_sidebar.test.ts.
  */
 
 import { describe, it, expect, afterEach } from 'vitest';

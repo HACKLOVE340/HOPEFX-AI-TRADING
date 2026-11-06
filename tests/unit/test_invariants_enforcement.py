@@ -294,7 +294,7 @@ def test_reconciliation_pnl_identity(monkeypatch):
 def test_checker_error_fails_open_by_default(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
     # pnl tuple of the wrong arity raises inside the checker thunk.
-    r = enf.enforce_reconciliation(pnl=(1.0, 2.0))  # type: ignore[arg-type]
+    r = enf.enforce_reconciliation(pnl=(1.0, 2.0))
     assert r.allowed is True  # fail OPEN — do not take the desk down
     assert r.should_halt is False
     assert enf.status()["counters"]["checker_errors"] == 1
@@ -303,7 +303,7 @@ def test_checker_error_fails_open_by_default(monkeypatch):
 def test_checker_error_fails_closed_when_configured(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
     monkeypatch.setenv("HOPEFX_INVARIANT_FAIL_CLOSED", "1")
-    r = enf.enforce_reconciliation(pnl=(1.0, 2.0))  # type: ignore[arg-type]
+    r = enf.enforce_reconciliation(pnl=(1.0, 2.0))
     assert r.allowed is False  # explicit opt-in to fail CLOSED
     assert r.should_halt is True
 

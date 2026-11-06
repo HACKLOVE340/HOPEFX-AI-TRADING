@@ -9,6 +9,7 @@ import os
 import sys
 import types
 import uuid
+from pathlib import Path
 from dataclasses import dataclass
 
 import numpy as np
@@ -174,3 +175,84 @@ def _cme_fix_adapter_stub():
         sys.modules.pop("execution.fix_adapter", None)
     else:
         sys.modules["execution.fix_adapter"] = original
+
+
+@pytest.fixture(autouse=True)
+def _restore_position_manager_store():
+    """Put back the process-wide position manager's Redis store after each test.
+
+    Several tests assign ``position_manager._redis_store`` and did not restore
+    it. A later trade-executor test then resolved that leaked store, tried a
+    Redis socket that was never there, and refused its trade. Each test now
+    starts from whatever the singleton held before it, so no test sees another
+    test's store.
+    """
+    try:
+        from execution import position_manager as pm_module
+    except Exception:  # pragma: no cover - import failure is reported by the test itself
+        yield
+        return
+    manager = pm_module.position_manager
+    had_store = "_redis_store" in vars(manager)
+    saved = vars(manager).get("_redis_store")
+    yield
+    if had_store:
+        vars(manager)["_redis_store"] = saved
+    else:
+        vars(manager).pop("_redis_store", None)
+
+
+_PRODUCTION_MODEL_FILES = ("ml/saved_models/registry.json", "ml/saved_models/current.pkl")
+
+
+@pytest.fixture(autouse=True)
+def _production_model_registry_is_untouched(request):
+    """Fail the test that rewrites the committed model registry, and restore it.
+
+    The registry at ``ml/saved_models`` is a committed production artefact.
+    In one run a test promoted and rolled back models on the real files
+    (``registry.json`` and ``current.pkl`` changed in git). Tests must patch
+    ``get_registry``; if one does not, this guard names the test, restores the
+    committed bytes, and fails it, so the damage cannot reach the checkout
+    unnoticed.
+    """
+    root = Path(__file__).resolve().parents[2]
+    paths = [root / rel for rel in _PRODUCTION_MODEL_FILES]
+    before = {p: p.read_bytes() if p.exists() else None for p in paths}
+    yield
+    changed = []
+    for p in paths:
+        now = p.read_bytes() if p.exists() else None
+        if now != before[p]:
+            changed.append(p.name)
+            if before[p] is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(before[p])
+    if changed:
+        pytest.fail(
+            f"{request.node.nodeid} rewrote production model files {changed}; "
+            "they were restored. Patch ml.model_registry.get_registry in this test.",
+            pytrace=False,
+        )
+
+
+@pytest.fixture
+def plan_of_record(monkeypatch):
+    """Seed ``User.plan`` for the plan gate (owner decision A25.1, 2026-10-24).
+
+    ``require_plan`` reads the plan of record through
+    ``monetization.subscription._plan_of_record``. This fixture replaces that
+    lookup with a dict so tests can state a user's plan directly. Users not in
+    the dict are ``free``. Tests that need the real database read must not use
+    this fixture.
+    """
+    from monetization import subscription
+
+    table: dict[str, str] = {}
+    monkeypatch.setattr(
+        subscription,
+        "_plan_of_record",
+        lambda user_id: (table.get(user_id) or "free") if user_id else "free",
+    )
+    return table

@@ -259,7 +259,7 @@ Do not claim a gate passes from a test that never injects the removed guard. Use
 
 - [ ] **Step 4: Run documentation and focused gate checks**
 
-Run: `python scripts/docs_registry.py --check`, `python scripts/doc_metrics.py --check`, `python scripts/adr_checker.py`, and the exact focused tests.
+Run: `python scripts/docs_registry.py --check`, `python scripts/doc_metrics.py --check`, and the exact focused tests. (An ADR checker was planned here but has never existed in this repository, so no ADR check runs; do not cite one as passing.)
 
 - [ ] **Step 5: Commit**
 

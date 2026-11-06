@@ -75,7 +75,7 @@ class TestScoreMLConfidence:
     def test_missing_probability_defaults_to_neutral(self):
         score, details = ss._score_ml_confidence({}, "BUY")
         assert score == 0.0
-        assert details["raw_probability"] == 0.5
+        assert details["raw_probability"] is None
 
     def test_long_alias_is_treated_as_bullish(self):
         assert ss._score_ml_confidence({"probability": 0.8}, "long")[0] == pytest.approx(0.6)

@@ -21,11 +21,25 @@ foreground. Then classify:
 
 Usage: .venv/bin/python sample-ground.py <contrast.json> <shots_dir>
 """
-import json, os, sys
+import json
+import os
+import sys
 from collections import Counter
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+# WCAG 2.1 relative-luminance transfer function, same breakpoint as contrast-audit.py.
+SRGB_LINEAR_CUTOFF = 0.04045
+# A rect thinner than this cannot be sampled: the modal colour of a two-pixel box is
+# noise, not a ground.
+MIN_SAMPLABLE_PX = 2
+# A sampled ground within this many levels (0-255) of the computed one confirms the
+# computed-style failure; a foreground within 25 levels of its ground is text nobody
+# can read whatever the ratio says. Both are the method's stated tolerances.
+NEAR_GROUND_LEVELS = 24
+INDISTINGUISHABLE_LEVELS = 25
 
 
 def hex_to_rgb(h):
@@ -35,7 +49,7 @@ def hex_to_rgb(h):
 
 def lin(c):
     c /= 255
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return c / 12.92 if c <= SRGB_LINEAR_CUTOFF else ((c + 0.055) / 1.055) ** 2.4
 
 
 def lum(rgb):
@@ -49,16 +63,26 @@ def ratio(a, b):
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else "/tmp/c6q.json"
-    shots = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "colour", "shots")
-    d = json.load(open(src))
+    # The default input used to be /tmp/c6q.json: a file that exists on no machine
+    # after a reset, is named after nothing, and made this instrument unrunnable
+    # from the repository alone. The capture it wants is the one the committed
+    # browser probe writes, so that is the default, and a missing capture is named
+    # rather than raised as a FileNotFoundError nobody can act on.
+    args = sys.argv[1:]
+    src = args[0] if args else os.path.join(HERE, "colour", "contrast-rendered.json")
+    shots = args[1] if len(args) > 1 else os.path.join(HERE, "colour", "shots")
+    if not os.path.exists(src):
+        print(f"no capture at {src} — run browser/contrast-rendered.mjs, or pass a capture as the first argument")
+        return 2
+    with open(src, encoding="utf-8") as fh:
+        d = json.load(fh)
     out = []
     for p in d["pages"]:
         if not p.get("below_all"):
             continue
         shot = os.path.join(shots, p.get("screenshot") or "")
         if not os.path.exists(shot):
-            print("  (no screenshot for %s)" % p["route"])
+            print("  (no screenshot for {})".format(p["route"]))
             continue
         im = Image.open(shot).convert("RGB")
         W, H = im.size
@@ -70,7 +94,7 @@ def main():
             if not r:
                 continue
             x, y, w, h = r["x"], r["y"], r["w"], r["h"]
-            if x < 0 or y < 0 or x + w > W or y + h > H or w < 2 or h < 2:
+            if x < 0 or y < 0 or x + w > W or y + h > H or w < MIN_SAMPLABLE_PX or h < MIN_SAMPLABLE_PX:
                 cls["out-of-range"] += 1
                 continue
             c = Counter()
@@ -86,8 +110,8 @@ def main():
             sampled = ratio(fg, ground)
             floor = e.get("floor", 4.5)
             computed_bg = hex_to_rgb(e["bg"])
-            near = all(abs(ground[i] - computed_bg[i]) <= 24 for i in range(3))
-            within = all(abs(fg[i] - ground[i]) <= 25 for i in range(3))
+            near = all(abs(ground[i] - computed_bg[i]) <= NEAR_GROUND_LEVELS for i in range(3))
+            within = all(abs(fg[i] - ground[i]) <= INDISTINGUISHABLE_LEVELS for i in range(3))
             if within:
                 verdict = "indistinguishable"
             elif sampled >= floor:
@@ -96,17 +120,19 @@ def main():
                 verdict = "confirmed"
             cls[verdict] += 1
             rows.append({"text": e.get("text"), "fg": e["fg"], "computed_bg": e["bg"],
-                         "sampled_ground": "#%02x%02x%02x" % ground, "computed_ratio": e["ratio"],
+                         "sampled_ground": "#{:02x}{:02x}{:02x}".format(*ground), "computed_ratio": e["ratio"],
                          "sampled_ratio": round(sampled, 2), "verdict": verdict})
         out.append({"route": p["route"], "counts": dict(cls), "rows": rows})
         tot = sum(cls.values())
-        print("  %-14s %3d checked | confirmed %3d | resolved %3d | indistinguishable %3d | out-of-range %2d"
-              % (p["route"], tot, cls["confirmed"], cls["resolved"], cls["indistinguishable"], cls["out-of-range"]))
-    json.dump({"pages": out}, open(os.path.join(HERE, "colour", "ground-sampling.json"), "w"), indent=1)
+        print(f"  {p['route']:<14} {tot:3d} checked | confirmed {cls['confirmed']:3d} | "
+      f"resolved {cls['resolved']:3d} | indistinguishable {cls['indistinguishable']:3d} | "
+      f"out-of-range {cls['out-of-range']:2d}")
+    with open(os.path.join(HERE, "colour", "ground-sampling.json"), "w", encoding="utf-8") as fh:
+        json.dump({"pages": out}, fh, indent=1)
     tc = sum(sum(v for k, v in p["counts"].items() if k == "confirmed") for p in out)
     tr = sum(sum(v for k, v in p["counts"].items() if k == "resolved") for p in out)
     ti = sum(sum(v for k, v in p["counts"].items() if k == "indistinguishable") for p in out)
-    print("\nTOTAL confirmed %d | resolved-as-passing %d | indistinguishable %d" % (tc, tr, ti))
+    print(f'\nTOTAL confirmed {tc:d} | resolved-as-passing {tr:d} | indistinguishable {ti:d}')
     print("wrote colour/ground-sampling.json")
     return 0
 

@@ -24,7 +24,10 @@ The domain→route mapping used for the "hidden capability" column is an explici
 dictionary in this file, not a guess made at render time: where a route has no
 entry, the column says `—` rather than borrowing another page's endpoints.
 """
-import json, os, sys
+import json
+import os
+from pathlib import Path
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_MD = os.path.join(HERE, "spec", "SCORECARD.md")
@@ -160,44 +163,47 @@ def main():
           "is the explicit dictionary in the generator; a route without an entry shows `—` rather than "
           "borrowing another page's endpoints.",
           "",
-          "**Swept so far: %d of %d routes** — the rest are pending, not clean." % (len(swept), len(rows)),
-          "",
+          f'**Swept so far: {len(swept):d} of {len(rows):d} routes** — the rest are pending, not clean.'          "",
           "| Route | Class | Chars | Ctl | Lnk | Tab | API | Hidden | Clicked | In place | Away | No change | Skipped | Verdict |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
-        md.append("| `%s`%s | %s | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s | %s | %s |" % (
-            r["route"], "" if r["rendered"] == r["route"] else " →`%s`" % r["rendered"], r["class"], r["chars"],
-            r["controls"], r["links"], r["tabs"], r["api_calls"],
+        rendered = "" if r["rendered"] == r["route"] else " →`" + str(r["rendered"]) + "`"
+        cells = [
+            "`" + str(r["route"]) + "`" + rendered,
+            r["class"], r["chars"], r["controls"], r["links"], r["tabs"], r["api_calls"],
             r["hidden"] if r["hidden"] is not None else "—",
             r["clicked"] if r["clicked"] is not None else "—",
             r["inplace"] if r["inplace"] is not None else "—",
             r["away"] if r["away"] is not None else "—",
             r["noop"] if r["noop"] is not None else "—",
             r["skipped"] if r["skipped"] is not None else "—",
-            (r["verdict"] or "—").replace("|", "\\|")[:64]))
+            (r["verdict"] or "—").replace("|", "\\|")[:64],
+        ]
+        md.append("| " + " | ".join(str(cell) for cell in cells) + " |")
 
-    md += ["", "Totals over the mapped routes: **%d distinct endpoints** with no caller fall inside at least "
-               "one mapped route's domain (the per-route figures overlap and sum to %d, which double-counts a "
-               "shared domain such as `/api/portfolio`); %d of the %d routes in the inventory have a domain "
-               "mapping." % (tot_hidden, tot_hidden_sum, sum(1 for r in rows if r["hidden"] is not None), len(rows)), "",
+    mapped = sum(1 for r in rows if r["hidden"] is not None)
+    md += ["", f"Totals over the mapped routes: **{tot_hidden:d} distinct endpoints** with no caller fall inside at least "
+           f"one mapped route's domain (the per-route figures overlap and sum to {tot_hidden_sum:d}, which double-counts a "
+           f"shared domain such as `/api/portfolio`); {mapped:d} of the {len(rows):d} routes in the inventory have a domain "
+    "mapping.", "",
            "## Where the hidden capability sits", "",
            "| Route | Hidden endpoints in its domain | Examples |", "|---|---|---|"]
     for r in sorted([x for x in rows if x["hidden"]], key=lambda x: -x["hidden"]):
         hits = hidden(r["route"])[1][:3]
-        md.append("| `%s` | %d | %s |" % (r["route"], r["hidden"], ", ".join("`%s`" % h for h in hits)))
+        md.append(f"| `{r['route']}` | {r['hidden']} | {', '.join(f'`{h}`' for h in hits)} |")
     md.append("")
     md.append("Routes with no domain mapping (their capability is not counted here, which is a gap in this "
-              "table rather than a clean bill): %s." % ", ".join("`%s`" % r["route"] for r in rows if r["hidden"] is None))
+              "table rather than a clean bill): {}.".format(", ".join("`{}`".format(r["route"]) for r in rows if r["hidden"] is None)))
     md.append("")
 
-    open(OUT_MD, "w", encoding="utf-8").write("\n".join(md) + "\n")
+    Path(OUT_MD).write_text("\n".join(md) + "\n", encoding="utf-8")
     with open(OUT_TSV, "w", encoding="utf-8") as fh:
         cols = ["route", "rendered", "class", "chars", "controls", "links", "top_links", "tables", "canvases",
                 "tabs", "headings", "api_calls", "hidden", "clicked", "inplace", "away", "noop", "skipped"]
         fh.write("\t".join(cols) + "\n")
         for r in rows:
             fh.write("\t".join(str(r.get(c, "")) for c in cols) + "\n")
-    print("wrote %s — %d routes, %d swept, %d hidden endpoints mapped" % (OUT_MD, len(rows), len(swept), tot_hidden))
+    print(f"wrote {OUT_MD} — {len(rows)} routes, {len(swept)} swept, {tot_hidden} hidden endpoints mapped")
     return 0
 
 

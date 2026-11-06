@@ -326,11 +326,12 @@ class TestJwtSecretKey:
         os.environ["SECURITY_JWT_SECRET"] = secret
         try:
             spec = importlib.util.spec_from_file_location(f"auth_jwt_{id(secret)}", "auth/jwt.py")
+            assert spec is not None and spec.loader is not None
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             # Resolve SECRET_KEY while the env is still set so the lazy
             # __getattr__ reads the correct value.
-            mod._resolved_secret_key = mod.SECRET_KEY
+            mod.__dict__["_resolved_secret_key"] = mod.SECRET_KEY
             return mod
         finally:
             os.environ.clear()

@@ -32,6 +32,7 @@ import os
 import time
 import uuid
 from typing import Any
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -270,13 +271,13 @@ def build_from_env() -> RedisBudgetStore | None:
     if not url:
         return None
     try:
-        from redis import Redis
+        from redis.client import Redis
 
         from cache.redis_client import _enforce_tls, inject_redis_password
 
         url = _enforce_tls(url)
         url = inject_redis_password(url, os.getenv("REDIS_PASSWORD"))
-        client = Redis.from_url(url, socket_timeout=2.0, socket_connect_timeout=2.0)
+        client = Redis.from_url(redis_url_with_password(url), socket_timeout=2.0, socket_connect_timeout=2.0)
         # Proving it answers here rather than on the first charge: a store that
         # cannot be reached should decline to install, not install and then fail
         # loudly on every model call for the life of the process.

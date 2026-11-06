@@ -36,7 +36,14 @@ interface LineChartProps {
   legend?: boolean;
 }
 
-const DEFAULT_COLORS = [tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model')];
+// Resolved per use, not at import: a module-scope array freezes the palette
+// that happened to be live when the bundle evaluated, so a theme switch left
+// the series lines in the previous theme's colours until a remount. This feeds
+// a canvas renderer, so it must be a colour string — hence a function, not
+// `var()`.
+const defaultColors = (): string[] => [
+  tokenColor('--link'), tokenColor('--gain'), tokenColor('--warn'), tokenColor('--loss'), tokenColor('--ai-model'),
+];
 
 function toLineData(p: LinePoint): LineData {
   return { time: p.time as UTCTimestamp, value: p.value };
@@ -126,7 +133,7 @@ export const LineChart: React.FC<LineChartProps> = ({
 
     // Add new series
     series.forEach((s, i) => {
-      const color = s.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length] ?? tokenColor('--link');
+      const color = s.color ?? defaultColors()[i % defaultColors().length] ?? tokenColor('--link');
       const ls = chartRef.current!.addSeries(LineSeries, {
         color,
         lineWidth: 2,
@@ -148,9 +155,9 @@ export const LineChart: React.FC<LineChartProps> = ({
       {legend && series.length > 1 && (
         <div style={legendStyle}>
           {series.map((s, i) => (
-            <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-label)'}}>
+            <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', fontSize: 'var(--fs-label)'}}>
               <span style={{
-                background: s.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length],
+                background: s.color ?? defaultColors()[i % defaultColors().length],
                 borderRadius: 2,
                 display: 'inline-block',
                 height: 3,
@@ -167,10 +174,10 @@ export const LineChart: React.FC<LineChartProps> = ({
 
 const legendStyle: React.CSSProperties = {
   bottom: 8,
-  color: tokenColor('--text-dim'),
+  color: 'var(--text-dim)',
   display: 'flex',
   flexWrap: 'wrap',
-  gap: 12,
+  gap: 'var(--space-12)',
   left: 8,
   position: 'absolute',
 };

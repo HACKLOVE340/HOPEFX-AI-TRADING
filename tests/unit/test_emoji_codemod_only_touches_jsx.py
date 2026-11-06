@@ -36,7 +36,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from frontend_emoji_codemod import ICONS, outside_strings, rewrite
+from scripts.frontend_emoji_codemod import ICONS, outside_strings, rewrite
 
 
 def test_it_converts_a_glyph_in_jsx_children():
@@ -149,7 +149,7 @@ def test_it_adds_only_names_a_file_does_not_already_import():
     merging into the first without reading the second produced
     `Duplicate identifier 'Zap'`. Loud, caught by tsc, and caught here first.
     """
-    from frontend_emoji_codemod import _ensure_import
+    from scripts.frontend_emoji_codemod import _ensure_import
 
     src = (
         "import { SlidersHorizontal } from 'lucide-react';\n"
@@ -163,7 +163,7 @@ def test_it_adds_only_names_a_file_does_not_already_import():
 
 
 def test_it_adds_nothing_when_every_name_is_already_imported():
-    from frontend_emoji_codemod import _ensure_import
+    from scripts.frontend_emoji_codemod import _ensure_import
 
     src = "import { Zap } from 'lucide-react';\n"
     assert _ensure_import(src, {"Zap"}) == src
@@ -175,7 +175,7 @@ def test_it_sees_a_name_that_is_already_imported_under_an_alias():
     Reading only the left-hand name re-imported it, and `tsc` answered
     "Duplicate identifier 'MapIcon'" twice on one line.
     """
-    from frontend_emoji_codemod import _ensure_import
+    from scripts.frontend_emoji_codemod import _ensure_import
 
     src = "import { Map as MapIcon, Zap } from 'lucide-react';\n"
     assert _ensure_import(src, {"MapIcon"}) == src

@@ -140,7 +140,7 @@ class TestInferenceEnginePredict:
 
         engine = InferenceEngine()
         result = engine.predict(ohlcv_200)
-        assert 0.0 <= result["probability"] <= 1.0
+        assert result["probability"] is None or 0.0 <= result["probability"] <= 1.0
 
     def test_predict_latency_ms_positive(self, ohlcv_200):
         from ml.inference_engine import InferenceEngine

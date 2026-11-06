@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "simulation_only": false,
+  "status": "official-public-source-independently-reviewed",
+  "source": "Dukascopy historical export page and Coinbase Exchange API documentation",
+  "retrieved_at_utc": "2026-11-02T10:56:26Z",
+  "evidence_url_or_hash": [
+    {
+      "path": "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-historical.md",
+      "sha256": "a0211dd9341171463e03fad7413b3f26665933963621dfcf704704729aaa2b0b",
+      "bytes": 33921
+    },
+    {
+      "path": "data/dukascopy_cache/arena_paper_study/results-final/source-evidence/dukascopy-trading-breaks-calendar.md",
+      "sha256": "2b3325ed98063c1aa69fa29bced012e3564962a342d0a409bfbad51dee6b6192",
+      "bytes": 30541
+    }
+  ],
+  "verification_method": "Fetched the official public source pages independently, compared the captured files byte-for-byte with the committed evidence, and verified their SHA-256 hashes. This verifies source identity and content capture; it does not certify account-specific fees or execution fills.",
+  "independent_verification": true,
+  "independent_reviewer": "Manus AI independent source review",
+  "sources": [
+    "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+    "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+    "https://help.coinbase.com/exchange/trading-and-funding/exchange-fees"
+  ]
+}

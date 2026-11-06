@@ -25,7 +25,7 @@ try:
 
     HAS_TORCH = True
 except ImportError:
-    torch = None  # type: ignore[assignment]
+    torch = None
     HAS_TORCH = False
 
     class _FakeModule:
@@ -35,8 +35,8 @@ except ImportError:
     class nn:  # type: ignore[no-redef]
         Module = _FakeModule
 
-    DataLoader = None  # type: ignore[assignment,misc]
-    TensorDataset = None  # type: ignore[assignment,misc]
+    DataLoader = None
+    TensorDataset = None
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
@@ -495,8 +495,13 @@ class SklearnOnlineLearner:
                 return None
 
             window = bars.loc[:, list(_ONLINE_OHLCV_COLUMNS)].tail(_ONLINE_FEATURE_WINDOW_BARS)
-            # Forward-fill is causal; leading gaps become explicit zero values.
-            ohlcv_vals = window.ffill().fillna(0.0).values.astype(float)
+            # A gap in the first bar has no earlier value to carry forward. Filling
+            # it with 0.0 would invent a price of zero, so refuse the sample
+            # (AGENTS.md: unmeasured is absent, not zero). Interior gaps are
+            # forward-filled, which is causal.
+            if window.iloc[0].isna().any():
+                return None
+            ohlcv_vals = window.ffill().values.astype(float)
             flat = ohlcv_vals.flatten()
 
             # Log returns (last 20 bars)

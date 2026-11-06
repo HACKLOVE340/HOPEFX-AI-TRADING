@@ -21,7 +21,10 @@ Honesty rules encoded here:
   * verdicts say "not enough for an institutional <class> surface", which is a
     comparison against INSTITUTIONAL-BASELINE.md, not a bug claim.
 """
-import json, os, re, sys
+import json
+import os
+from pathlib import Path
+import re
 from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -154,19 +157,19 @@ ADD = {
 def load_meta():
     meta = {}
     if os.path.exists(ROUTES):
-        for i, ln in enumerate(open(ROUTES, encoding="utf-8")):
+        for i, ln in enumerate(Path(ROUTES).read_text(encoding="utf-8").splitlines()):
             if i == 0 or not ln.strip():
                 continue
             f = ln.rstrip("\n").split("\t")
             meta[f[0]] = {"gated": f[1] if len(f) > 1 else "",
-                          "element": f[2] if len(f) > 2 else "",
-                          "src_line": f[3] if len(f) > 3 else ""}
+                          "element": f[ELEMENT_COLUMN] if len(f) > ELEMENT_COLUMN else "",
+                          "src_line": f[SRC_LINE_COLUMN] if len(f) > SRC_LINE_COLUMN else ""}
     return meta
 
 def load_nav():
     nav = {}
     if os.path.exists(NAVCONF):
-        src = open(NAVCONF, encoding="utf-8").read()
+        src = Path(NAVCONF).read_text(encoding="utf-8")
         for path, group in re.findall(r"path:\s*'([^']+)'[^}]*?group:\s*'([a-z]+)'", src, re.S):
             nav[path] = group
     return nav
@@ -174,7 +177,7 @@ def load_nav():
 def load_links():
     if not os.path.exists(LINKS):
         return {}
-    d = json.load(open(LINKS, encoding="utf-8"))
+    d = json.loads(Path(LINKS).read_text(encoding="utf-8"))
     return {p["route"]: p for p in d.get("pages", []) if "route" in p}
 
 def measured_checks(cls, anat, link):
@@ -226,9 +229,29 @@ REQUIRED = {
  "other": ["B6.1", "B6.5"],
 }
 
+# routes.tsv columns: path, gated_key, element, src_line
+ELEMENT_COLUMN = 2
+SRC_LINE_COLUMN = 3
+# Two live surfaces on a page is thin; fewer than three in-page controls means the
+# page cannot be operated from itself. Same floors as analyze-anatomy.py, stated
+# here because this generator writes the verdict sentence that quotes them.
+THIN_LIVE_SURFACES = 2
+MIN_IN_PAGE_CONTROLS = 3
+
+
+# routes.tsv columns: path, gated_key, element, src_line
+ELEMENT_COLUMN = 2
+SRC_LINE_COLUMN = 3
+# Two live surfaces on a page is thin; fewer than three in-page controls means the
+# page cannot be operated from itself. Same floors as analyze-anatomy.py, stated
+# here because this generator writes the verdict sentence that quotes them.
+THIN_LIVE_SURFACES = 2
+MIN_IN_PAGE_CONTROLS = 3
+
+
 def verdict(cls, checks, required):
     """A short, data-grounded sentence. Never asserts more than was measured."""
-    chars = checks["content_chars"][1]
+    checks["content_chars"][1]
     live = checks["live_surfaces"][1]
     ctrl = checks["in_page_controls"][1]
     tabs = checks["tabs"][1]
@@ -236,21 +259,23 @@ def verdict(cls, checks, required):
     bits = []
     if live == 0:
         bits.append("no live data surface in the content area (0 tables, 0 canvases, 0 charts)")
-    elif live <= 2:
-        bits.append("%d live surface(s)" % live)
+    elif live <= THIN_LIVE_SURFACES:
+        bits.append(f"{live:d} live surface(s)")
     else:
-        bits.append("%d live surfaces" % live)
-    if ctrl < 3:
-        bits.append("only %d in-page control(s) — the page cannot be operated from itself" % ctrl)
+        bits.append(f"{live:d} live surfaces")
+    if ctrl < MIN_IN_PAGE_CONTROLS:
+        bits.append(f"only {ctrl:d} in-page control(s) — the page cannot be operated from itself")
     if tabs == 0:
         bits.append("no declared tabs")
     if states == "none":
         bits.append("no loading/empty/error/denied marker captured")
-    return ("Not enough for an institutional %s surface: " % cls) + "; ".join(bits) + "."
+    return (f"Not enough for an institutional {cls} surface: ") + "; ".join(bits) + "."
 
 def main():
-    data = json.load(open(ANAT, encoding="utf-8"))
-    meta = load_meta(); nav = load_nav(); links = load_links()
+    data = json.loads(Path(ANAT).read_text(encoding="utf-8"))
+    meta = load_meta()
+    nav = load_nav()
+    links = load_links()
     os.makedirs(OUT, exist_ok=True)
     pages, classcount = [], Counter()
 
@@ -281,8 +306,10 @@ def main():
         }
         pages.append(page)
 
-    json.dump({"generated_from": os.path.relpath(ANAT, HERE), "pages": pages},
-              open(os.path.join(OUT, "page-specs.json"), "w", encoding="utf-8"), indent=1)
+    Path(os.path.join(OUT, "page-specs.json")).write_text(
+        json.dumps({"generated_from": os.path.relpath(ANAT, HERE), "pages": pages}, indent=1),
+        encoding="utf-8",
+    )
 
     md = ["# Institutional page specification — measured, per page",
           "",
@@ -296,40 +323,38 @@ def main():
           "",
           "| Surface class | Pages |", "|---|---|"]
     for cls, n in sorted(classcount.items(), key=lambda kv: -kv[1]):
-        md.append("| %s | %d |" % (cls, n))
-    md += ["", "Total pages specified: %d" % len([p for p in pages if "measured" in p]), ""]
+        md.append(f"| {cls} | {n} |")
+    md += ["", f'Total pages specified: {len([p for p in pages if "measured" in p]):d}', ""]
 
     by_class = defaultdict(list)
     for p in pages:
         if "measured" in p:
             by_class[p["class"]].append(p)
     for cls in sorted(by_class):
-        md += ["", "## %s (%d pages)" % (cls, len(by_class[cls])), ""]
+        md += ["", f"## {cls} ({len(by_class[cls])} pages)", ""]
         for p in sorted(by_class[cls], key=lambda x: (x["measured"]["live_surfaces"][1], x["measured"]["content_chars"][1])):
             m = p["measured"]
-            md += ["### `%s`" % p["route"], ""]
-            md += ["- **Renders:** %s chars of content; %s live surface(s) (%s table(s)/%s row(s), %s canvas, %s chart); "
-                   "%s in-page control(s); %s form(s); %s declared tab(s); %s API call(s), %s failed."
-                   % (m["content_chars"][1], m["live_surfaces"][1], m["tables"][1], m["table_rows"][1],
+            md += ["### `{}`".format(p["route"]), ""]
+            md += ["- **Renders:** {} chars of content; {} live surface(s) ({} table(s)/{} row(s), {} canvas, {} chart); "
+                   "{} in-page control(s); {} form(s); {} declared tab(s); {} API call(s), {} failed.".format(m["content_chars"][1], m["live_surfaces"][1], m["tables"][1], m["table_rows"][1],
                       m["canvases"][1], m["charts"][1],
                       m["in_page_controls"][1], m["forms"][1], m["tabs"][1], m["api_calls"][1], m["api_failures"][1])]
             if "rendered_links" in m:
-                md += ["- **Links/controls (rendered, 12 s settle):** %s link(s) in content — %s to a detail route, %s top-level, %s external, %s in-page anchor; "
-                       "%s filter(s); %s panel(s); tabs: %s."
-                       % (m["rendered_links"][1], m["detail_links"][1], m["top_level_links"][1],
+                md += ["- **Links/controls (rendered, 12 s settle):** {} link(s) in content — {} to a detail route, {} top-level, {} external, {} in-page anchor; "
+                       "{} filter(s); {} panel(s); tabs: {}.".format(m["rendered_links"][1], m["detail_links"][1], m["top_level_links"][1],
                           m["external_links"][1], m["in_page_anchors"][1],
                           m["filters"][1], m["panels"][1], m["tab_labels"][1])]
-            md += ["- **States:** %s.%s" % (m["state_markers"][1], (" " + p["state_note"]) if p["state_note"] else ""),
+            md += ["- **States:** {}.{}".format(m["state_markers"][1], (" " + p["state_note"]) if p["state_note"] else ""),
                    "- **Baseline rows this surface must satisfy:** %s." % (", ".join(p["required_baseline_rows"]) or "—"),
-                   "- **Verdict:** %s" % p["verdict"],
+                   "- **Verdict:** {}".format(p["verdict"]),
                    "- **Add (proposed):**"]
             for a in p["additions"]:
-                md += ["  - `%s` %s" % (a["row"], a["add"])]
+                md += ["  - `{}` {}".format(a["row"], a["add"])]
             md += [""]
-    open(os.path.join(OUT, "INSTITUTIONAL-PAGE-SPEC.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
+    Path(os.path.join(OUT, "INSTITUTIONAL-PAGE-SPEC.md")).write_text("\n".join(md) + "\n", encoding="utf-8")
 
-    print("pages specified: %d (capture failures: %d)" % (len(pages) - classcount["capture_failed"], classcount["capture_failed"]))
-    print("by class: " + ", ".join("%s=%d" % kv for kv in sorted(classcount.items(), key=lambda kv: -kv[1])))
+    print(f'pages specified: {len(pages) - classcount["capture_failed"]:d} (capture failures: {classcount["capture_failed"]:d})')
+    print("by class: " + ", ".join(f"{kv[0]}={kv[1]}" for kv in sorted(classcount.items(), key=lambda kv: -kv[1])))
     print("wrote spec/page-specs.json and spec/INSTITUTIONAL-PAGE-SPEC.md")
 
 if __name__ == "__main__":

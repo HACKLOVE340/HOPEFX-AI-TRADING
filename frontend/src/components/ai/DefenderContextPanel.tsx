@@ -8,10 +8,10 @@ const REFERENCES = [
   { title: 'Diamond Model', detail: 'Correlate adversary, capability, infrastructure, and victim evidence without generating payloads or targeting systems.', href: '/audit' },
 ];
 
-export const DefenderContextPanel: React.FC = () => <div style={{ display: 'grid', gap: 10 }}>
-  <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}><Shield size={17} color="var(--accent)" aria-hidden /><strong style={{ color: 'var(--text-strong)' }}>Defensive reference library</strong></div>
+export const DefenderContextPanel: React.FC = () => <div style={{ display: 'grid', gap: 'var(--space-10)' }}>
+  <div style={{ display: 'flex', gap: 'var(--space-9)', alignItems: 'center' }}><Shield size={17} color="var(--accent)" aria-hidden /><strong style={{ color: 'var(--text-strong)' }}>Defensive reference library</strong></div>
   <p style={{ margin: 0, color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Grounding for triage, review, and human approval. These references describe defensive context; they are not operational instructions.</p>
-  <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>{REFERENCES.map((reference) => <a key={reference.title} href={reference.href} style={{ display: 'block', padding: 12, border: '1px solid var(--border)', borderRadius: 8, textDecoration: 'none' }}><div style={{ display: 'flex', gap: 7, alignItems: 'center', color: 'var(--accent)', fontWeight: 800 }}><BookOpen size={15} aria-hidden />{reference.title}<ExternalLink size={12} aria-hidden /></div><div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', lineHeight: 1.5, marginTop: 7 }}>{reference.detail}</div></a>)}</div>
+  <div style={{ display: 'grid', gap: 'var(--space-8)', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>{REFERENCES.map((reference) => <a key={reference.title} href={reference.href} style={{ display: 'block', padding: 'var(--space-12)', border: '1px solid var(--border)', borderRadius: 8, textDecoration: 'none' }}><div style={{ display: 'flex', gap: 'var(--space-7)', alignItems: 'center', color: 'var(--accent)', fontWeight: 800 }}><BookOpen size={15} aria-hidden />{reference.title}<ExternalLink size={12} aria-hidden /></div><div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', lineHeight: 1.5, marginTop: 'var(--space-7)' }}>{reference.detail}</div></a>)}</div>
 </div>;
 
 export default DefenderContextPanel;

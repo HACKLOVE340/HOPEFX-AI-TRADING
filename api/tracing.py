@@ -139,7 +139,7 @@ def _initialize_provider() -> None:
     # If tracing/setup.py already ran setup_tracing(), its provider is live.
     # Reuse it rather than creating a second one.
     try:
-        from tracing.setup import _tracer_provider as _setup_provider  # type: ignore[attr-defined]
+        from tracing.setup import _tracer_provider as _setup_provider
 
         if _setup_provider is not None:
             _provider_initialized = True
@@ -373,9 +373,9 @@ def _require_auth(
             headers={"WWW-Authenticate": "Bearer"},
         )
     try:
-        import jwt  # type: ignore[import]
+        import jwt
 
-        from auth.service import _get_secret  # type: ignore[import]
+        from auth.service import _get_secret
 
         secret = _get_secret()
         payload = jwt.decode(

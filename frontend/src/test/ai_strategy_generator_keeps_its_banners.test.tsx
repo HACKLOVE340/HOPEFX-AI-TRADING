@@ -73,13 +73,10 @@ describe('AIStrategyGenerator on the standard shell', () => {
     expect(screen.getByText('A/B Test')).toBeTruthy();
   });
 
-  it('shows the hand-picked footer exactly once', async () => {
+  it('shows no Where to next footer (removed 2026-10-21)', async () => {
     health.mockRejectedValue(new Error('x'));
     const { container } = wrap();
     await screen.findByText('AI Strategy Generator');
-    // The page rendered its own <RelatedPages> before the migration. Left in
-    // place beside the shell's derived footer, the reader gets two.
-    expect(container.querySelectorAll('nav[aria-label="Where to next"]').length).toBe(1);
-    expect(screen.getByText('Walk-forward')).toBeTruthy();
+    expect(container.querySelectorAll('nav[aria-label="Where to next"]').length).toBe(0);
   });
 });

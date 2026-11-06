@@ -88,3 +88,36 @@ def test_misspelled_allowed_edge_is_rejected(tmp_path: Path) -> None:
     register = root / "package_register.toml"
     register.write_text(register.read_text(encoding="utf-8").replace('["risk"]', '["riks"]'), encoding="utf-8")
     assert any("unknown import target riks" in error for error in check_repository(root))
+
+
+def test_core_never_imports_persistence_in_the_real_repository() -> None:
+    """Approval storage is injected into core, never imported by it.
+
+    `core` owns the ApprovalStore contract; `persistence` implements it. A
+    `core -> persistence` import would make the contract depend on its own
+    implementation, so this is pinned against the real register and source tree.
+    """
+    import ast
+    import tomllib
+
+    root = Path(__file__).resolve().parents[2]
+    assert check_repository(root) == []
+
+    register = tomllib.loads((root / "package_register.toml").read_text(encoding="utf-8"))
+    assert "persistence" not in register["package"]["core"]["imports"]
+
+    offenders: list[str] = []
+    for path in (root / "core").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            for name in names:
+                if name.split(".")[0] == "persistence" and isinstance(
+                    node, (ast.Import, ast.ImportFrom)
+                ):
+                    offenders.append(f"{path.relative_to(root).as_posix()}:{node.lineno}")
+    assert offenders == [], f"core imports persistence: {offenders}"

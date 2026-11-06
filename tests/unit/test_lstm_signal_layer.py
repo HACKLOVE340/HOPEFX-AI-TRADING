@@ -125,7 +125,7 @@ class TestNeutral:
         ohlcv = _make_ohlcv(50)
         result = layer._neutral(ohlcv, reason="test", t0=t0)
         assert result["direction"] == "neutral"
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None  # refused: absent, never 0.5
         assert result["abstain"] is True
         assert result["confidence"] == pytest.approx(0.0)
         assert "latency_ms" in result

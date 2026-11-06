@@ -25,7 +25,10 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from enum import Enum
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from fastapi import APIRouter
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +52,9 @@ SIGNAL_DISCLAIMER: str = (
     "afford to lose. Model out-of-sample accuracy is approximately 56.5% — signals "
     "may be incorrect. Always apply independent judgement before acting on any signal."
 )
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 def _with_disclaimer(response: dict) -> dict:
@@ -413,7 +419,8 @@ class RealTimeSignalService:
             try:
                 loop = _asyncio.get_running_loop()
                 _t = loop.create_task(_persist_signal())
-                _t.add_done_callback(lambda _: None)
+                _HELD_TASKS.add(_t)
+                _t.add_done_callback(_HELD_TASKS.discard)
             except RuntimeError:  # nosec B110
                 pass  # No running loop — skip async persist in sync context
         except Exception as _pe:
@@ -828,7 +835,10 @@ class RealTimeSignalService:
             )
 
             signal = TradingSignal(
-                id=f"eng_{payload.get('symbol', 'UNK')}_{int(datetime.now(UTC).timestamp())}",
+                # uuid, not a per-second timestamp: two engine signals in the same second
+                # for the same symbol used to share an id, and the second overwrote the
+                # first in active_signals, so only one stayed visible.
+                id=f"eng_{payload.get('symbol', 'UNK')}_{uuid.uuid4().hex}",
                 symbol=payload.get("symbol", "UNKNOWN"),
                 direction=direction,
                 strength=strength,
@@ -1267,10 +1277,11 @@ def _register_signal_alias_routes(router) -> None:
             pass
 
         try:
-            from data_layer.sentiment import get_sentiment
+            from data_layer.orchestrator import orchestrator as _data_layer
 
-            result = await get_sentiment(symbol)
-            return result
+            summary = _data_layer.get_sentiment_summary()
+            if summary is not None:
+                return summary
         except Exception:  # nosec B110 — fallback sentiment source unavailable; return neutral default  # noqa: S110
             pass
 
@@ -1330,7 +1341,7 @@ def _register_signal_alias_routes(router) -> None:
         return {"items": [], "count": 0}
 
 
-def create_signals_router():
+def create_signals_router() -> "APIRouter | None":
     """Build and return a FastAPI APIRouter with all signal endpoints."""
     try:
         from fastapi import APIRouter

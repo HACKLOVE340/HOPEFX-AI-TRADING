@@ -22,10 +22,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+stripe: Any
 try:
     import stripe
 except ImportError:
-    stripe = None  # type: ignore[assignment]
+    stripe = None
 
 
 from decimal import ROUND_HALF_UP as _ROUND_HALF_UP
@@ -344,7 +345,7 @@ class MarketplaceDatabase:
         cursor = conn.cursor()
 
         query = "SELECT * FROM strategies WHERE status = 'active' AND rating >= ?"
-        params = [min_rating]
+        params: list[str | float] = [min_rating]
 
         if category:
             query += " AND category = ?"
@@ -607,7 +608,10 @@ class SubscriptionManager:
         self.licenses = LicenseManager(db)
 
         if stripe_key:
-            stripe.api_key = stripe_key
+            if stripe is None:
+                logger.warning("Stripe key supplied but the Stripe SDK is unavailable")
+            else:
+                stripe.api_key = stripe_key
 
     def create_subscription(
         self,
@@ -920,16 +924,12 @@ class _StrategyListing:
     category: "StrategyCategory"
     price: _Decimal
     tags: list = field(default_factory=list)
-    status: "StrategyStatus" = None
+    status: "StrategyStatus" = field(default_factory=lambda: StrategyStatus.DRAFT)
     avg_rating: float = 0.0
     _reviews: list = field(default_factory=list)
     license_type: "StrategyLicenseType" = StrategyLicenseType.SUBSCRIPTION
     subscriber_count: int = 0
     performance: dict | None = None
-
-    def __post_init__(self):
-        if self.status is None:
-            self.status = StrategyStatus.DRAFT
 
     def submit_for_review(self):
         self.status = StrategyStatus.PENDING_REVIEW
@@ -1047,6 +1047,8 @@ class StrategyMarketplace:
             buyer_id and strategy_id and buyer_id in self._strategies and strategy_id not in self._strategies
         ):
             buyer_id, strategy_id = strategy_id, buyer_id
+        if not buyer_id or not strategy_id:
+            return None
         s = self._strategies.get(strategy_id)
         if not s:
             return None
@@ -1147,7 +1149,7 @@ class StrategyMarketplace:
         price=0,
         tags=None,
         creator_id: str | None = None,
-    ) -> dict:
+    ) -> _StrategyListing | dict[str, str]:
         """Accept either a StrategyListing object or keyword args."""
         # Resolve creator_id from positional arg or keyword
         if creator_id is None and listing_or_creator_id is not None:

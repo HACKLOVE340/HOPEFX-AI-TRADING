@@ -14,6 +14,7 @@ Advanced LSTM Neural Network for Price Prediction
 
 from __future__ import annotations
 
+import importlib
 import warnings
 from dataclasses import dataclass
 from typing import Any
@@ -25,16 +26,15 @@ from ml.model_artifact_integrity import record_artifact, verify_artifact as _ver
 warnings.filterwarnings("ignore")
 
 try:
-    from sklearn.preprocessing import MinMaxScaler
-    from tensorflow import keras
-    from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
-    from tensorflow.keras.layers import (
-        LSTM,
-        Dense,
-        Dropout,
-    )
-    from tensorflow.keras.models import Model, Sequential
-    from tensorflow.keras.optimizers import Adam
+    MinMaxScaler = importlib.import_module("sklearn.preprocessing").MinMaxScaler
+    keras = importlib.import_module("tensorflow.keras")
+    callbacks = importlib.import_module("tensorflow.keras.callbacks")
+    EarlyStopping, ReduceLROnPlateau = callbacks.EarlyStopping, callbacks.ReduceLROnPlateau
+    layers = importlib.import_module("tensorflow.keras.layers")
+    LSTM, Dense, Dropout = layers.LSTM, layers.Dense, layers.Dropout
+    models = importlib.import_module("tensorflow.keras.models")
+    Model, Sequential = models.Model, models.Sequential
+    Adam = importlib.import_module("tensorflow.keras.optimizers").Adam
 
     TENSORFLOW_AVAILABLE = True
 except ImportError:
@@ -42,9 +42,9 @@ except ImportError:
     # Provide stub so type annotations resolve at class-body parse time
     # when TensorFlow is absent.  The __init__ guard raises ImportError
     # before any method that uses these is called.
-    Model = Any  # type: ignore[assignment,misc]
-    Sequential = Any  # type: ignore[assignment,misc]
-    MinMaxScaler = Any  # type: ignore[assignment,misc]
+    Model = Any
+    Sequential = Any
+    MinMaxScaler = Any
 
 
 @dataclass
@@ -88,12 +88,12 @@ class LSTMPredictor:
         self.dropout_rate = dropout_rate
         self.learning_rate = learning_rate
 
-        self.model = None
+        self.model: Any = None
         self.scaler = MinMaxScaler(feature_range=(0, 1))
         self.price_scaler = MinMaxScaler(feature_range=(0, 1))
-        self.history = None
+        self.history: Any = None
 
-    def build_model(self, attention: bool = True) -> Model:
+    def build_model(self, attention: bool = True) -> Any:
         """
         Build LSTM model architecture
 
@@ -289,7 +289,7 @@ class LSTMPredictor:
         Returns:
             Validation results
         """
-        results = {"predictions": [], "actuals": [], "mae": [], "rmse": []}
+        results: dict[str, list[Any]] = {"predictions": [], "actuals": [], "mae": [], "rmse": []}
 
         for i in range(initial_train_size, len(data) - self.sequence_length, step_size):
             # Split data

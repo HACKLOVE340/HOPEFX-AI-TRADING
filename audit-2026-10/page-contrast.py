@@ -47,7 +47,10 @@ the failing combinations are on screen, not OCR-level proof of a specific label.
 
 Usage: .venv/bin/python page-contrast.py [shots_dir] [--json out.json]
 """
-import json, os, sys
+import json
+import os
+from pathlib import Path
+import sys
 from collections import Counter
 from PIL import Image
 
@@ -55,7 +58,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from importlib import util as _u
 spec = _u.spec_from_file_location("ca", os.path.join(HERE, "contrast-audit.py"))
-ca = _u.module_from_spec(spec); spec.loader.exec_module(ca)
+ca = _u.module_from_spec(spec)
+spec.loader.exec_module(ca)
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") \
     else os.path.join(HERE, "anatomy", "shots")
@@ -71,6 +75,12 @@ AA = 4.5
 # chosen per image from its own median luminance, and the script refuses to score
 # an image whose detected theme contradicts the palette it was scored with.
 
+# The median luminance that separates a light ground from a dark one. This is the
+# instrument's own threshold, stated once; the page screenshots it decides on are
+# labelled with the decision, never with a guess at the theme's name.
+LIGHT_MEDIAN_LUMINANCE = 0.5
+
+
 def detect_theme(cols):
     """Median-luminance test over the kept grounds: light page vs dark page."""
     lums = []
@@ -79,7 +89,7 @@ def detect_theme(cols):
         lums += [lum] * max(1, int(share * 1000))
     lums.sort()
     med = lums[len(lums) // 2] if lums else 0.0
-    return ("light" if med > 0.5 else "dark"), round(med, 3)
+    return ("light" if med > LIGHT_MEDIAN_LUMINANCE else "dark"), round(med, 3)
 
 
 def grounds(path):
@@ -103,13 +113,14 @@ def main():
     if "--grounds" not in sys.argv:
         return 2
     css = ca.re.sub(r"/\*.*?\*/", lambda m: ca.re.sub(r"[^\n]", " ", m.group(0)),
-                    open(os.path.join(HERE, "..", "frontend", "src", "index.css"), encoding="utf-8").read(),
+                    Path(os.path.join(HERE, "..", "frontend", "src", "index.css")).read_text(encoding="utf-8"),
                     flags=ca.re.S)
     blocks = ca.theme_blocks(css)
     pals = {("light" if "light" in sel else "dark" if "dark" in sel else "ai"): toks
             for sel, _line, toks in blocks}
     if "light" not in pals or "dark" not in pals:
-        print("expected light+dark palettes, got %s -- refusing to report" % sorted(pals)); return 2
+        print(f"expected light+dark palettes, got {sorted(pals)} -- refusing to report")
+        return 2
     shots = sorted(f for f in os.listdir(SHOTS) if f.endswith(".jpg"))
     grounds_only = "--grounds" in sys.argv
     out, worst = [], []
@@ -121,7 +132,7 @@ def main():
         fails = []
         for tok, hexv in ({} if grounds_only else tokens).items():
             for (r, g, b), share in cols:
-                bg = "#%02x%02x%02x" % (r, g, b)
+                bg = f"#{r:02x}{g:02x}{b:02x}"
                 try:
                     ratio = ca.ratio(hexv, bg)
                 except ValueError:
@@ -130,30 +141,33 @@ def main():
                     fails.append({"token": tok, "value": hexv, "ground": bg,
                                   "ratio": round(ratio, 2), "share": round(share, 3)})
         out.append({"shot": f, "detected_theme": theme, "median_luminance": med,
-                    "grounds": [{"rgb": "#%02x%02x%02x" % c, "share": round(s, 3)} for c, s in cols[:6]],
+                    "grounds": [{"rgb": "#{:02x}{:02x}{:02x}".format(*c), "share": round(s, 3)} for c, s in cols[:6]],
                     "failures": fails, "failure_count": len(fails)})
         if fails:
             worst.append((len(fails), f, fails[:3]))
-    json.dump({"theme_detection": "per-image median luminance", "step": STEP, "min_share": MIN_SHARE, "aa": AA, "pages": out},
-              open(os.path.join(HERE, "colour", "page-contrast.json"), "w"), indent=1)
+    Path(os.path.join(HERE, "colour", "page-contrast.json")).write_text(
+        json.dumps(
+            {"theme_detection": "per-image median luminance", "step": STEP, "min_share": MIN_SHARE, "aa": AA, "pages": out},
+            indent=1,
+        ),
+        encoding="utf-8",
+    )
     from collections import Counter as _C
     themes = _C(p["detected_theme"] for p in out)
-    print("pages sampled: %d   detected themes: %s" % (len(out), dict(themes)))
+    print(f'pages sampled: {len(out):d}   detected themes: {dict(themes)}')
     if grounds_only:
         for p in out[:6]:
-            print("  %-26s %-5s median lum %.2f  grounds: %s"
-                  % (p["shot"], p["detected_theme"], p["median_luminance"],
-                     ", ".join("%s(%d%%)" % (g["rgb"], int(g["share"] * 100)) for g in p["grounds"][:4])))
+            print(f"  {p['shot']:<26} {p['detected_theme']:<5} median lum {p['median_luminance']:.2f}  grounds: "
+      + ", ".join(f"{g['rgb']}({int(g['share'] * 100):d}%)" for g in p["grounds"][:4]))
         print("wrote colour/page-grounds.json (ground inventory only)")
         return 0
-    print("pages with at least one failing token/ground pair: %d" % len(worst))
+    print(f'pages with at least one failing token/ground pair: {len(worst):d}')
     worst.sort(reverse=True)
     for n, f, ex in worst[:10]:
-        print("  %-28s %3d failing pairs  e.g. %s %s on %s = %.2f (%s%% of screen)"
-              % (f, n, ex[0]["token"], ex[0]["value"], ex[0]["ground"], ex[0]["ratio"],
-                 int(ex[0]["share"] * 100)))
+        print(f"  {f:<28} {n:3d} failing pairs  e.g. {ex[0]['token']} {ex[0]['value']} on "
+      f"{ex[0]['ground']} = {ex[0]['ratio']:.2f} ({int(ex[0]['share'] * 100):d}% of screen)")
     tot = sum(p["failure_count"] for p in out)
-    print("total failing token x ground pairs across pages: %d" % tot)
+    print(f'total failing token x ground pairs across pages: {tot:d}')
     return 0
 
 if __name__ == "__main__":

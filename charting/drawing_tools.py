@@ -482,7 +482,7 @@ class DrawingToolkit:
 
     def draw_elliott_wave(
         self,
-        points: list[dict],
+        points: list[dict[str, Any]],
         wave_type: str = "impulse",
     ) -> Drawing:
         """

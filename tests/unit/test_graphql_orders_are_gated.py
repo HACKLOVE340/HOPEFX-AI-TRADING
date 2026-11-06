@@ -65,6 +65,18 @@ _MODIFY = 'mutation { modifyOrder(orderId: "abc", stopLoss: 1.0) { modified mess
 
 
 @pytest.fixture(autouse=True)
+def _in_process_revocation_store():
+    """Token revocation fails closed without Redis (decision 3). Without a store the
+    GraphQL context treats the valid token as unauthenticated, so every test here
+    would report "Authentication required" instead of the rule under test."""
+    from auth.service import _blacklist
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_blacklist):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _env(monkeypatch):
     monkeypatch.setenv("SECURITY_JWT_SECRET", "graphql-orders-test-secret-min-32-chars")
     monkeypatch.setenv("APP_ENV", "test")

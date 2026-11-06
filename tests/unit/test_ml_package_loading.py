@@ -336,8 +336,9 @@ class TestTryLoad:
 
     def test_a_tampered_file_is_never_unpickled(self, model_dir):
         """The integrity gate has to run before deserialisation, not after."""
-        import joblib
+        import importlib
 
+        joblib = importlib.import_module("joblib")
         path = model_dir / "m.pkl"
         joblib.dump({"a": 1}, path)
         _baseline(model_dir, **{"m.pkl": "0" * 64})
@@ -345,8 +346,9 @@ class TestTryLoad:
         assert ml_pkg._try_load(path) is None
 
     def test_a_valid_artifact_loads(self, model_dir):
-        import joblib
+        import importlib
 
+        joblib = importlib.import_module("joblib")
         path = model_dir / "m.pkl"
         joblib.dump({"marker": "value"}, path)
 

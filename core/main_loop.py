@@ -41,6 +41,7 @@ import pathlib
 import signal
 import sys
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 from pathlib import Path
@@ -79,7 +80,7 @@ class MainLoop:
         self._router = FIXRouter()
         self._fault = FaultGuard()
 
-        self._tasks: list[asyncio.Task] = []
+        self._tasks: list[asyncio.Task[Any]] = []
         self._shutdown_event = asyncio.Event()
         self._start_time: datetime | None = None
 

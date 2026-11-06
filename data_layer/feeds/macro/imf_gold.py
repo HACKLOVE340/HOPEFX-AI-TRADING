@@ -50,6 +50,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 import pandas as pd
@@ -90,7 +91,7 @@ class IMFGoldFeed:
         self._session: aiohttp.ClientSession | None = None
         self._running = False
         self._last_fetch: datetime | None = None
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[Any] | None = None
         # Suppress repeated offline warnings — log once per provider lifetime
         self._offline_warned: bool = False
 
@@ -322,7 +323,7 @@ class IMFGoldFeed:
             if self._running:
                 await self.fetch_and_inject(years=1)
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         return {
             "last_fetch": self._last_fetch.isoformat() if self._last_fetch else None,
             "running": self._running,

@@ -42,6 +42,7 @@ XAUUSD contract
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import os
 import time
@@ -57,18 +58,24 @@ from brokers.base import AccountInfo
 
 logger = logging.getLogger(__name__)
 
-# ib_insync — optional dependency
+# ib_insync — optional dependency. Resolve dynamically because the optional
+# broker package is not installed in the CI/type-check environment.
+IB: Any
+Commodity: Any
+Future: Any
+LimitOrder: Any
+MarketOrder: Any
+StopLimitOrder: Any
+StopOrder: Any
 try:
-    from ib_insync import (  # type: ignore[import]
-        IB,
-        Commodity,
-        Future,
-        LimitOrder,
-        MarketOrder,
-        StopLimitOrder,
-        StopOrder,
-    )
-
+    _ib_insync = importlib.import_module("ib_insync")
+    IB = _ib_insync.IB
+    Commodity = _ib_insync.Commodity
+    Future = _ib_insync.Future
+    LimitOrder = _ib_insync.LimitOrder
+    MarketOrder = _ib_insync.MarketOrder
+    StopLimitOrder = _ib_insync.StopLimitOrder
+    StopOrder = _ib_insync.StopOrder
     _IB_AVAILABLE = True
 except ImportError:
     _IB_AVAILABLE = False
@@ -346,11 +353,13 @@ class IBKRBroker:
                     "reason": f"ibkr_status:{status}",
                     "broker": "ibkr",
                 }
-        # Timeout — cancel the order
-        try:
-            self._ib.cancelOrder(trade.order)
-        except Exception as _exc:
-            logger.debug("Suppressed exception: %s", _exc)
+        # Timeout — request cancellation when the connection is still present.
+        ib = self._ib
+        if ib is not None:
+            try:
+                ib.cancelOrder(trade.order)
+            except Exception as _exc:
+                logger.debug("Suppressed exception: %s", _exc)
         return {"status": "rejected", "reason": "fill_timeout", "broker": "ibkr"}
 
     # ── Order cancellation ────────────────────────────────────────────────────

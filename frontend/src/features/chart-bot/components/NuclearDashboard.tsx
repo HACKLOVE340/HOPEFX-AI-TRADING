@@ -152,7 +152,7 @@ const NuclearDashboard = memo(() => {
       <div style={{
         display: 'flex', justifyContent: 'flex-end',
         padding: '4px 12px', borderBottom: '1px solid var(--surface)',
-        background: '#020408', gap: 8,
+        background: '#020408', gap: 'var(--space-8)',
       }}>
         <button
           onClick={handleExplainToggle}
@@ -162,7 +162,7 @@ const NuclearDashboard = memo(() => {
             border: `1px solid ${showExplainPanel ? 'var(--accent)' : 'var(--raised)'}`,
             color: showExplainPanel ? 'var(--ai-model)' : 'var(--text-muted)',
             fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'monospace',
-            display: 'flex', alignItems: 'center', gap: 6,
+            display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
           }}
         >
           <Brain size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> AI Explain Panel {showExplainPanel ? '◀ Hide' : '▶ Show'}
@@ -203,9 +203,9 @@ const s: Record<string, React.CSSProperties> = {
     position: 'relative',
   },
   wsBar: {
-    display: 'flex', alignItems: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
     padding: '4px 16px',
-    background: '#060d18',
+    background: 'var(--bg)',
     borderBottom: '1px solid var(--bg)',
     flexShrink: 0,
   },
@@ -221,7 +221,7 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginLeft: 'auto',
   },
   protectedBanner: {
-    display: 'flex', alignItems: 'center', gap: 10,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
     padding: '8px 20px',
     background: 'rgba(255,0,51,0.15)',
     borderBottom: '2px solid var(--loss)',

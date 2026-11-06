@@ -24,6 +24,8 @@ Enterprise-grade implementations with:
 - Payout management
 """
 
+from __future__ import annotations
+
 import hashlib
 import hmac
 import json
@@ -34,11 +36,23 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from enum import Enum
+from collections.abc import Callable
 from typing import Any
 
 import aiohttp
 
 logger = logging.getLogger(__name__)
+
+
+def _require_json_object(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        raise TypeError("Prop-firm API response must be a JSON object")
+    result: dict[str, Any] = {}
+    for key, value in data.items():
+        if not isinstance(key, str):
+            raise TypeError("Prop-firm API response object keys must be strings")
+        result[key] = value
+    return result
 
 
 def _parse_dt(ts: str) -> datetime:
@@ -158,18 +172,18 @@ class BasePropFirmBroker(ABC):
         secret_key: str,
         account_id: str,
         firm_type: PropFirmType,
-    ):
+    ) -> None:
         self.api_key = api_key
         self.secret_key = secret_key
         self.account_id = account_id
         self.firm_type = firm_type
         self.session: aiohttp.ClientSession | None = None
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> BasePropFirmBroker:
         self.session = aiohttp.ClientSession()
         return self
 
-    async def __aexit__(self, *args):
+    async def __aexit__(self, *args: Any) -> None:
         if self.session:
             await self.session.close()
 
@@ -246,7 +260,7 @@ class FTMOBroker(BasePropFirmBroker):
         self,
         method: str,
         endpoint: str,
-        data: dict | None = None,
+        data: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         """Generate FTMO API signature"""
         timestamp = str(int(datetime.now(UTC).timestamp() * 1000))
@@ -390,7 +404,7 @@ class FTMOBroker(BasePropFirmBroker):
                     error = await resp.json()
                     raise RuntimeError(f"Order placement failed: {error}")
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to place FTMO order: %s", e)
@@ -451,7 +465,7 @@ class FTMOBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to close FTMO trade: %s", e)
@@ -620,7 +634,7 @@ class The5ersBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to place The5ers order: %s", e)
@@ -687,7 +701,7 @@ class The5ersBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to close The5ers position: %s", e)
@@ -863,7 +877,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to place MyForexFunds order: %s", e)
@@ -924,7 +938,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to close MyForexFunds trade: %s", e)
@@ -1101,7 +1115,7 @@ class TopStepBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to place TopStep order: %s", e)
@@ -1162,7 +1176,7 @@ class TopStepBroker(BasePropFirmBroker):
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to close TopStep position: %s", e)
@@ -1219,7 +1233,7 @@ class TopStepBroker(BasePropFirmBroker):
 class PropFirmFactory:
     """Factory for creating prop firm broker instances"""
 
-    _brokers = {
+    _brokers: dict[PropFirmType, Callable[[str, str, str, bool], BasePropFirmBroker]] = {
         PropFirmType.FTMO: FTMOBroker,
         PropFirmType.THE5ERS: The5ersBroker,
         PropFirmType.MYFOREXFUNDS: MyForexFundsBroker,
@@ -1258,7 +1272,7 @@ class PropFirmFactory:
 # ============ USAGE EXAMPLE ============
 
 
-async def example_usage():
+async def example_usage() -> None:
     """Example usage of prop firm brokers"""
 
     # Create FTMO broker — credentials must come from environment variables.
@@ -1268,7 +1282,7 @@ async def example_usage():
     ftmo_api_key = _os.environ.get("FTMO_API_KEY")
     ftmo_secret_key = _os.environ.get("FTMO_SECRET_KEY")
     ftmo_account_id = _os.environ.get("FTMO_ACCOUNT_ID")
-    if not all([ftmo_api_key, ftmo_secret_key, ftmo_account_id]):
+    if ftmo_api_key is None or ftmo_secret_key is None or ftmo_account_id is None:
         raise ValueError("FTMO_API_KEY, FTMO_SECRET_KEY, and FTMO_ACCOUNT_ID environment variables must be set")
 
     async with PropFirmFactory.create_broker(

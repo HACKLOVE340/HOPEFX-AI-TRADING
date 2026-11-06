@@ -42,9 +42,9 @@ def _load(pages: Path, record: Path):
     spec.loader.exec_module(mod)
     # REPO too, not just PAGES: measure() keys its record by a path relative
     # to the repository root, and a tmp tree is not under it.
-    mod.REPO = pages.parent
-    mod.PAGES = pages
-    mod.RECORD = record
+    mod.__dict__["REPO"] = pages.parent
+    mod.__dict__["PAGES"] = pages
+    mod.__dict__["RECORD"] = record
     return mod
 
 
@@ -106,6 +106,20 @@ def test_a_file_that_is_not_routed_is_not_a_page(tree):
     measured = mod.measure()
     assert "pages/Panel.tsx" not in measured, "a file the router never mounts was counted as a page off the shell"
     assert sorted(measured) == ["pages/Alpha.tsx", "pages/Beta.tsx"], measured
+
+
+def test_dev_only_workspace_prototype_is_not_production_page_shell_debt(tmp_path: Path):
+    pages = tmp_path / "pages"
+    pages.mkdir()
+    prototype = pages / "WorkspacePrototype.tsx"
+    prototype.write_text(OFF_SHELL, encoding="utf-8")
+    _router(tmp_path, "const WorkspacePrototype = lazy(() => import('./pages/WorkspacePrototype'));\n")
+    mod = _load(pages, tmp_path / "record.json")
+
+    assert "WorkspacePrototype.tsx" in mod.EXEMPT
+    assert not mod._is_page(prototype, {"WorkspacePrototype"}, set())
+    app_source = (REPO_ROOT / "frontend" / "src" / "App.tsx").read_text(encoding="utf-8")
+    assert '_IS_DEV && <Route path="/workspace-prototype"' in app_source
 
 
 def test_a_page_reachable_signed_out_is_not_measured(tmp_path: Path):

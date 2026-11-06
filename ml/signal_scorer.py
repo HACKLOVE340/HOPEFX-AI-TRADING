@@ -153,7 +153,12 @@ def _score_ml_confidence(
     Returns a 0–1 score where 1.0 = maximum conviction, 0.5 = neutral.
     Direction mismatch returns a score below 0.5 (actively contradicting).
     """
-    prob: float = float(signal_payload.get("probability", 0.5))
+    raw_prob = signal_payload.get("probability")
+    if raw_prob is None:
+        # Unmeasured: no conviction. Scores 0.0 (the scorer's zero-conviction
+        # point), flagged, and the raw probability is reported as absent.
+        return 0.0, {"raw_probability": None, "unmeasured": True, "reason": "no measured probability"}
+    prob: float = float(raw_prob)
     model_version: str = signal_payload.get("model_version", "unknown")
 
     is_long = direction.upper() in ("BUY", "LONG")

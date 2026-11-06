@@ -177,7 +177,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
           }}>
             {/* Icon */}
             <div style={{
-              width: 44, height: 44, borderRadius: 12, marginBottom: 16,
+              width: 44, height: 44, borderRadius: 12, marginBottom: 'var(--space-16)',
               background: variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? '#431407' : 'var(--accent-soft)',
               border: `1px solid ${variant === 'danger' ? 'var(--loss)' : variant === 'warning' ? 'var(--warn)' : 'var(--accent)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-head)',
@@ -195,7 +195,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
               </p>
             )}
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: opts.description ? 0 : 24 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'flex-end', marginTop: opts.description ? 0 : 24 }}>
               <button
                 autoFocus
                 onClick={() => resolve(false)}

@@ -180,8 +180,9 @@ class TestSGDAdapter:
 
     def test_sklearn_unavailable_clf_is_none(self, monkeypatch):
         """When SGDClassifier import fails, _clf stays None."""
-        import sklearn.linear_model as slm
+        import importlib
 
+        slm = importlib.import_module("sklearn.linear_model")
         monkeypatch.setattr(slm, "SGDClassifier", MagicMock(side_effect=ImportError("no sklearn")))
         adapter = _SGDAdapter.__new__(_SGDAdapter)
         adapter.n_features = 10
@@ -427,11 +428,12 @@ class TestAdvancedPredictorProbabilityField:
         assert isinstance(result["probability"], float)
         assert 0.0 <= result["probability"] <= 1.0
 
-    def test_predict_returns_05_probability_when_unavailable(self, tmp_path):
+    def test_predict_returns_none_probability_when_unavailable(self, tmp_path):
         pred = _make_predictor(model_path=tmp_path / "nonexistent.pkl")
         ohlcv = _make_ohlcv(200)
         result = pred.predict(ohlcv)
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None  # refused: absent, never 0.5
+        assert result["abstain"] is True
 
 
 # ── AdvancedPredictor.update ──────────────────────────────────────────────────

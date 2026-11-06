@@ -682,3 +682,22 @@ class TestStatus:
             "feature_schema_hash",
             "last_observation_timestamp",
         }
+
+
+class TestLeadingGapsAreRefusedNotZeroFilled:
+    """A window whose first bar is unmeasured has no causal value to carry
+    forward. Zero-filling it invents a price of 0.0 (AGENTS.md: unmeasured is
+    absent, not zero), so the sample must be refused. Interior gaps are still
+    forward-filled, which is causal."""
+
+    def test_leading_nan_refuses_the_sample(self, learner):
+        bars = _bars()
+        # The feature window is the last 24 bars; its first bar is row -24.
+        bars.iloc[-24, bars.columns.get_loc("close")] = np.nan
+        assert learner._extract_features(bars) is None
+
+    def test_interior_gap_is_forward_filled_not_refused(self, learner):
+        bars = _bars()
+        bars.iloc[10, bars.columns.get_loc("close")] = np.nan
+        features = learner._extract_features(bars)
+        assert features is not None and np.all(np.isfinite(features))

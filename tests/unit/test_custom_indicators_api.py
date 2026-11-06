@@ -28,6 +28,7 @@ tests/unit/test_router_prefix_ownership.py.
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
 
@@ -40,11 +41,6 @@ os.environ.setdefault("SECURITY_JWT_SECRET", "unit-test-indicators-secret-key-32
 
 from api.auth import TokenPayload, get_current_user
 from api.custom_indicators import router as indicators_router
-from monetization.subscription import (
-    SubscriptionStatus,
-    SubscriptionTier,
-    subscription_manager,
-)
 
 # Custom indicators are a professional-tier feature and the router now enforces
 # that server-side (F4-01b) — it previously depended on `get_current_user`
@@ -56,14 +52,9 @@ _INDICATORS_USER = "test-indicators-user"
 
 
 @pytest.fixture(autouse=True)
-def _professional_subscription():
-    sub = subscription_manager.create_subscription(_INDICATORS_USER, SubscriptionTier.PROFESSIONAL, duration_days=30)
-    # create_subscription opens a paid tier PENDING; require_plan reads
-    # is_active(). Mirror activation.activate_paid_plan on a successful payment.
-    sub.status = SubscriptionStatus.ACTIVE
+def _professional_subscription(plan_of_record):
+    plan_of_record[_INDICATORS_USER] = "professional"
     yield
-    subscription_manager._user_subscriptions.pop(_INDICATORS_USER, None)
-    subscription_manager._subscriptions.pop(sub.subscription_id, None)
 
 
 def _make_app() -> tuple[FastAPI, dict[str, Any]]:
@@ -86,7 +77,7 @@ def store() -> dict[str, Any]:
 
 
 @pytest.fixture()
-def client(store: dict[str, Any]) -> TestClient:
+def client(store: dict[str, Any]) -> Generator[TestClient, None, None]:
     app = FastAPI()
     _user = TokenPayload(sub=_INDICATORS_USER, role="trader")
     app.dependency_overrides[get_current_user] = lambda: _user
@@ -300,3 +291,38 @@ class TestBuiltinIndicators:
         for ind in resp.json()["indicators"]:
             assert "type" in ind
             assert "name" in ind
+
+
+class TestPreviewIndicator:
+    def test_preview_reads_close_series_from_the_store_dataframe(self, client: TestClient, monkeypatch):
+        import pandas as pd
+
+        from brokers.ohlcv_store import OHLCVStore
+
+        def get_bars(self, symbol: str, bars: int, *, allow_partial: bool = True):
+            assert (symbol, bars, allow_partial) == ("XAUUSD", 10, True)
+            return pd.DataFrame({"close": [float(value) for value in range(100, 110)]})
+
+        monkeypatch.setattr(OHLCVStore, "get", get_bars)
+        response = client.post(
+            "/api/custom-indicators/preview",
+            json={"formula": "SMA(close, 2)", "symbol": "XAUUSD", "periods": 10},
+        )
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data[0] == {"index": 1, "value": 100.5}
+        assert data[-1] == {"index": 9, "value": 108.5}
+        assert response.json()["total"] == 9
+
+    def test_preview_refuses_empty_real_data(self, client: TestClient, monkeypatch):
+        from brokers.ohlcv_store import OHLCVStore
+
+        monkeypatch.setattr(OHLCVStore, "get", lambda self, symbol, bars: None)
+        response = client.post(
+            "/api/custom-indicators/preview",
+            json={"formula": "close", "symbol": "XAUUSD", "periods": 10},
+        )
+
+        assert response.status_code == 503
+        assert response.json()["detail"]["error"] == "ohlcv_unavailable"

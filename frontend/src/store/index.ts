@@ -622,7 +622,7 @@ export const useStore = create<AppStore>()(
 export const selectToken              = (s: AppStore) => s.token;
 export const selectUser               = (s: AppStore) => s.user;
 export const selectIsAuth             = (s: AppStore) => s.isAuthenticated;
-export const selectPrice              = (symbol: string) => (s: AppStore) => s.prices[symbol];
+export const selectPrice              = (symbol: string) => (s: AppStore) => s.prices?.[symbol];
 export const selectPriceHistory       = (symbol: string) => (s: AppStore) => s.priceHistory[symbol] ?? [];
 export const selectPositions          = (s: AppStore) => s.positions;
 export const selectSignals            = (s: AppStore) => s.signals;
@@ -675,7 +675,12 @@ export const selectKillSwitch         = (s: AppStore): boolean =>
  * was S10-02 and `PositionsTable` had already started the same drift here.
  */
 export const selectFeedLive           = (s: AppStore): boolean =>
-  s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null;
+  s.wsStatus === 'connected' && !s.feedStale && s.lastDataAt != null
+  // Missing live-state data is unknown, not healthy. The store normally
+  // initialises `prices`, but persisted or partially mocked state can omit it.
+  && s.prices?.['XAU/USD'] != null
+  && s.prices['XAU/USD'].paper_only !== true;
+
 // Derived from the macro slice — true when a high-impact event blackout is active.
 // Used by OrderEntryForm to disable order submission with a clear UI message.
 export const selectIsBlackout         = (s: AppStore) => s.macro?.is_blackout ?? false;

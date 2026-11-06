@@ -608,21 +608,21 @@ class LiveFactorEngine:
         end = pd.Timestamp.now(tz="UTC").normalize()
         start = end - pd.Timedelta(days=400)
 
+        def _download(ticker: str) -> pd.DataFrame:
+            return yf.download(
+                ticker,
+                start=start.strftime("%Y-%m-%d"),
+                end=end.strftime("%Y-%m-%d"),
+                progress=False,
+                auto_adjust=True,
+            )
+
         asset_returns: dict[str, pd.Series] = {}
         for sym in self.symbols:
             ticker = symbol_map.get(sym, sym)
             try:
                 loop = asyncio.get_running_loop()
-                data = await loop.run_in_executor(
-                    None,
-                    lambda t=ticker: yf.download(
-                        t,
-                        start=start.strftime("%Y-%m-%d"),
-                        end=end.strftime("%Y-%m-%d"),
-                        progress=False,
-                        auto_adjust=True,
-                    ),
-                )
+                data = await loop.run_in_executor(None, _download, ticker)
                 if not data.empty:
                     closes = data["Close"].squeeze()
                     asset_returns[sym] = closes.pct_change().dropna()

@@ -82,7 +82,7 @@
 /superadmin
 /reliability
 /system-reliability
-*
+/this-page-does-not-exist
 /
 /landing
 /login
@@ -94,4 +94,3 @@
 /terms
 /risk-disclosure
 /privacy
-/*

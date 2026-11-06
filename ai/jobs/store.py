@@ -54,6 +54,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -146,12 +147,15 @@ class JobRecord:
         progress = payload.get("progress") or []
         if not isinstance(progress, list):
             progress = []
+        correlation_id = payload.get("correlation_id")
+        if not isinstance(correlation_id, str):
+            correlation_id = ""
         return cls(
             id=payload["id"],
             operator=payload["operator"],
             prompt=payload["prompt"],
             state=payload["state"],
-            correlation_id=payload.get("correlation_id") if isinstance(payload.get("correlation_id"), str) else "",
+            correlation_id=correlation_id,
             result=payload.get("result"),
             error=payload.get("error") or "",
             progress=[str(p) for p in progress],
@@ -459,13 +463,15 @@ def build_from_env() -> RedisJobStore | None:
     if not url:
         return None
     try:
-        from redis import Redis
+        from redis.client import Redis
 
         from cache.redis_client import _enforce_tls, inject_redis_password
 
         url = _enforce_tls(url)
         url = inject_redis_password(url, os.getenv("REDIS_PASSWORD"))
-        client = Redis.from_url(url, socket_timeout=2.0, socket_connect_timeout=2.0, decode_responses=True)
+        client = Redis.from_url(
+            redis_url_with_password(url), socket_timeout=2.0, socket_connect_timeout=2.0, decode_responses=True
+        )
         client.ping()
         return RedisJobStore(client)
     except Exception as exc:

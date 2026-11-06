@@ -24,7 +24,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { RelatedPages } from '../RelatedPages';
+import { RelatedPages, SHOW_WHERE_TO_NEXT } from '../RelatedPages';
 import { RelatedSlotProvider } from './RelatedContext';
 import { relatedFor } from '../../lib/related';
 import { useDensityPref } from '../../lib/densityPref';
@@ -83,8 +83,8 @@ const COMFORTABLE = [
  * and why it stays dark in both themes.
  */
 const AI = [
-  '/ai-core', '/ai-assistant', '/ai-strategy', '/ai-chart', '/ai-charts',
-  '/ai-chart-dashboard', '/intelligence', '/nuclear', '/pattern-detector',
+  '/ai-core', '/ai-workspace',
+  '/intelligence', '/nuclear', '/pattern-detector',
   '/strategy-builder',
 ];
 
@@ -98,10 +98,10 @@ const AI = [
  */
 const NO_FOOTER = [
   '/login', '/register', '/forgot-password', '/reset-password', '/landing',
-  '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile',
+  '/onboarding', '/checkout', '/kyc', '/upgrade', '/2fa-setup', '/mobile-app',
 ];
 
-/** Longest prefix wins, so `/ai-strategy` is not caught by a bare `/ai`. */
+/** Longest prefix wins, so `/ai-workspace` is not caught by a bare `/ai`. */
 function match(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
@@ -166,7 +166,7 @@ export const PageSurface: React.FC<{ children: React.ReactNode }> = ({ children 
     [],
   );
 
-  const wantsFooter = !match(pathname, NO_FOOTER);
+  const wantsFooter = SHOW_WHERE_TO_NEXT && !match(pathname, NO_FOOTER);
   const fallback = useCallback(() => relatedFor(pathname), [pathname]);
   const links = claims === 0 && wantsFooter ? fallback() : [];
 
@@ -178,7 +178,30 @@ export const PageSurface: React.FC<{ children: React.ReactNode }> = ({ children 
       // acquire a palette nobody chose for it.
       {...(surface === 'ai' ? { 'data-surface': 'ai' } : {})}
       /* display:contents — the attributes inherit and the footer lands in the
-         page's own flow, but this wrapper adds no box, so nothing shifts. */
+         page's own flow, but this wrapper adds no box, so nothing shifts.
+                                                                        ──── F-100
+         That sentence is true, and for a while it cost a palette: an element
+         with `display: contents` generates no box, and an element with no box
+         paints nothing. So `data-surface="ai"` scoped the instrument palette's
+         ink and its `--bg` onto a subtree whose first PAINTED ground was `body`
+         — the THEME's ground, not the AI canvas (see `--ai-ground` in
+         index.css; the two values are written down in FINDINGS.md F-100, not
+         here, because this file is inside the colour ratchet and a hex in a
+         comment is debt the next contributor copies). Dark ink on the dark
+         theme's ground reads as intended by luck; on the light theme's it
+         rendered every AI page title at **1.05:1**, invisible.
+                                                                        ────
+         So the ground is NOT painted here. `index.css` paints it on the scroll
+         container the app already has, scoped by `:has(> [data-surface="ai"])`,
+         at full width and across the whole scrollable area — no element gains a
+         parent, so nothing can shift.
+
+         Adding a box here instead is the obvious move and it measured badly: a
+         box in this flex column changes the containing block for every
+         percentage height inside it, and `/ai-chart` (root `height: 100%`) grew
+         by 205px. `audit-2026-10/browser/ai-surface-ground.mjs` records the
+         rects; `page_surface_dresses_every_route.test.tsx` fails if a box comes
+         back. Keep this class as `contents` on both surfaces. */
       className="contents"
     >
       {/* The fallback below sits OUTSIDE this provider deliberately: it renders

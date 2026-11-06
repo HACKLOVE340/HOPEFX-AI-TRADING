@@ -53,8 +53,19 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
     <div
       className={cn(
         'flex flex-col gap-1.5 py-2.5 px-4 border-b border-[var(--border)] last:border-0 transition-colors',
-        isPast      && 'opacity-50',
-        isImminent  && 'bg-warn border-l-2 border-l-[#ffb800]',
+        // F-123: dimming a row to 50% dims its TEXT to 50% — the past-event
+        // rows measured 2.42:1 in light (a --loss value at half opacity on
+        // white). A row that has happened is recessed by its ground instead,
+        // and every ink keeps the ratio it was chosen for (>=4.8 both themes).
+        isPast      && 'bg-[color-mix(in_srgb,var(--text-muted)_5%,var(--surface))]',
+        // F-123: `bg-warn` is a solid fill, and it landed under the row's own
+        // inks — the time on its ground (1.00:1), the event name
+        // (1.70), the country and 'Gold Impact' (1.71). An emphasis wash
+        // belongs on the surface, and 8% keeps every ink the row uses above
+        // 4.5 (measured: text 13.1, dim 7.0, muted 4.8, faint 4.5 in dark;
+        // 14.4 / 6.9 / 5.6 / 5.0 in light). border-l-warn replaces the last
+        // hardcoded color on the panel.
+        isImminent  && 'bg-[color-mix(in_srgb,var(--warn)_6%,var(--surface))] border-l-2 border-l-warn',
       )}
     >
       {/* Top row: time + impact badge */}
@@ -63,19 +74,21 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
           <span
             className={cn(
               'font-mono tabular-nums text-[10px]',
-              isImminent ? 'text-warn font-semibold' : 'text-slate-500',
+              isImminent ? 'text-warn font-semibold' : 'text-[var(--text-muted)]',
             )}
           >
             {fmtDateTime(event.scheduled_at)}
           </span>
-          <span className="text-[9px] text-slate-700 uppercase">{event.country}</span>
+          <span className="text-[9px] text-[var(--text-faint)] uppercase">{event.country}</span>
         </div>
         <div className="flex items-center gap-2">
           {!isPast && event.impact === 'high' && onPlanTrade && (
             <button
               onClick={onPlanTrade}
               className="text-[9px] font-bold px-1.5 py-0.5 rounded"
-              style={{ background: 'rgba(255,184,0,0.12)', border: '1px solid rgba(255,184,0,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
+              // 6%, not 12%: the veil gate cannot see this element's parent from the
+              // line, so it holds it to the conservative page-ground cap for --warn.
+              style={{ background: 'color-mix(in srgb, var(--warn) 6%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', color: 'var(--warn)', cursor: 'pointer' }}
             >
               <Zap size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Plan
             </button>
@@ -85,24 +98,24 @@ function EventRow({ event, onPlanTrade }: { event: MacroEvent; onPlanTrade?: () 
       </div>
 
       {/* Event name */}
-      <p className="text-[11px] text-slate-200 font-medium leading-snug">{event.name}</p>
+      <p className="text-[11px] text-[var(--text-strong)] font-medium leading-snug">{event.name}</p>
 
       {/* Bottom row: gold impact + forecast/actual */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-[9px] text-slate-600 uppercase tracking-wider">Gold Impact</span>
+          <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Gold Impact</span>
           <ImpactBar score={event.gold_impact_score} impact={event.impact} />
         </div>
 
         <div className="flex items-center gap-3 text-[10px] font-mono">
           {event.forecast != null && (
-            <span className="text-slate-500">
-              F: <span className="text-slate-300">{event.forecast}</span>
+            <span className="text-[var(--text-muted)]">
+              F: <span className="text-[var(--text)]">{event.forecast}</span>
             </span>
           )}
           {event.actual != null && (
-            <span className="text-slate-500">
-              A: <span className="text-slate-200 font-semibold">{event.actual}</span>
+            <span className="text-[var(--text-muted)]">
+              A: <span className="text-[var(--text-strong)] font-semibold">{event.actual}</span>
             </span>
           )}
           {hasSurprise && (
@@ -134,7 +147,7 @@ export function MacroCalendar() {
         </span>
       )}
       <div className="flex items-center gap-1.5">
-        <span className="text-[9px] text-slate-600 uppercase tracking-wider">Impact</span>
+        <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Impact</span>
         <span
           className="font-mono tabular-nums text-xs font-semibold"
           style={{ color: impactColor(impactScore > 0.6 ? 'high' : impactScore > 0.3 ? 'medium' : 'low') }}
@@ -150,8 +163,8 @@ export function MacroCalendar() {
       <div className="flex flex-col h-full overflow-y-auto scrollbar-terminal">
         {/* Blackout banner */}
         {isBlackout && (
-          <div className="flex items-center gap-2 px-4 py-2 bg-loss border-b border-loss">
-            <span className="text-[10px] text-loss font-semibold">
+          <div className="flex items-center gap-2 px-4 py-2 bg-[var(--loss)] border-b border-[var(--loss)]">
+            <span className="text-[10px] text-[var(--on-danger)] font-semibold">
               Trading blackout window active — high-impact event imminent
             </span>
           </div>
@@ -165,10 +178,10 @@ export function MacroCalendar() {
               .slice(0, 6)
               .map(([key, val]) => (
                 <div key={key} className="flex flex-col items-center shrink-0">
-                  <span className="text-[9px] text-slate-600 uppercase tracking-wider">
+                  <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">
                     {key.replace('macro_', '').replace(/_/g, ' ')}
                   </span>
-                  <span className="font-mono tabular-nums text-[11px] text-slate-300">
+                  <span className="font-mono tabular-nums text-[11px] text-[var(--text)]">
                     {typeof val === 'number' ? val.toFixed(3) : String(val)}
                   </span>
                 </div>
@@ -178,7 +191,7 @@ export function MacroCalendar() {
 
         {/* Events list */}
         {events.length === 0 ? (
-          <div className="flex items-center justify-center h-24 text-slate-600 text-xs">
+          <div className="flex items-center justify-center h-24 text-[var(--text-muted)] text-xs">
             No upcoming events in next 24h
           </div>
         ) : (

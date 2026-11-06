@@ -36,11 +36,30 @@ stand-in are labelled `fakeredis TcpFakeServer`, never "Redis". Where a finding'
 weight depends on real Redis semantics — eviction, persistence across restarts,
 pub/sub ordering under load — this stand-in cannot support the claim, and the
 finding stays unverified rather than becoming verified by emulation.
+
+**`--requirepass` exists because a passwordless stand-in is not a stand-in for a
+configured deployment.** A generated development `.env` carries a random
+`REDIS_PASSWORD` — correct for the deployment, and it made every Redis-backed
+control in the running platform fail closed with "invalid username-password pair
+or user is disabled" while nothing was wrong with any of them: the emulated
+server refused `AUTH`, so the deployment's own credentials looked invalid. An
+emulation that cannot accept the credentials the deployment holds makes the
+fail-closed behaviour it triggers indistinguishable from a real fault, which is
+the same category of error as a fallback that hides an outage. Pass the
+deployment's password and the stand-in enforces exactly it:
+
+    .venv/bin/python audit-2026-10/redis_protocol_standin.py \
+        --requirepass "$(grep -m1 '^REDIS_PASSWORD=' .env | cut -d= -f2-)"
+
+With no `--requirepass` and no `REDIS_PASSWORD` in the environment it serves
+unauthenticated, as it always did; with one it refuses a wrong password with
+`WRONGPASS`, exactly as a real server would. It still binds loopback only.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 
@@ -50,7 +69,8 @@ DEFAULT_HOST = "127.0.0.1"
 
 def _require_fakeredis() -> object:
     try:
-        import fakeredis  # noqa: PLC0415 — the reason for the failure is the point
+        # Imported here, not at module scope: the ImportError is the message.
+        import fakeredis
     except ImportError as exc:  # pragma: no cover - depends on the environment
         print(
             "fakeredis is not installed, so there is no protocol stand-in to serve.\n"
@@ -79,16 +99,43 @@ def _port_is_free(host: str, port: int) -> bool:
     return True
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_server(host: str, port: int, requirepass: str = "") -> object:
+    """Construct the stand-in server, enforcing ``requirepass`` when one is given.
+
+    Split out of ``main`` so a control can exercise the credential behaviour on a
+    private port without touching the one the deployment talks to: the password
+    handling is the part that was wrong, and a test that cannot start the server
+    cannot fail for that reason.
+    """
+    fakeredis = _require_fakeredis()
+    server = fakeredis.TcpFakeServer((host, port))
+    if requirepass:
+        # fakeredis checks AUTH against `requirepass` in the server's config
+        # dict, which is where a real server keeps it too.
+        server.fake_server.config[b"requirepass"] = requirepass.encode()
+    return server
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line, split out so its defaults can be asserted, not assumed."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default=DEFAULT_HOST, help="always loopback; not configurable upward")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument(
+        "--requirepass",
+        default=os.environ.get("REDIS_PASSWORD", ""),
+        help="password clients must AUTH with; defaults to $REDIS_PASSWORD, empty means unauthenticated",
+    )
     parser.add_argument(
         "--check",
         action="store_true",
         help="report whether the port is free and fakeredis can serve, then exit",
     )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
 
     if args.host not in {"127.0.0.1", "localhost", "::1"}:
         print(
@@ -112,11 +159,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    server = fakeredis.TcpFakeServer((args.host, args.port))
+    server = build_server(args.host, args.port, requirepass=args.requirepass)
+    auth = "password required (AUTH as the deployment does)" if args.requirepass else "unauthenticated"
     print(
         f"fakeredis TcpFakeServer {getattr(fakeredis, '__version__', 'unknown')} serving the Redis "
-        f"protocol on {args.host}:{args.port} — an EMULATED server, not redis-server. Results that "
-        "depend on it must say so. Ctrl-C to stop.",
+        f"protocol on {args.host}:{args.port} — an EMULATED server, not redis-server, {auth}. "
+        "Results that depend on it must say so. Ctrl-C to stop.",
         flush=True,
     )
     try:

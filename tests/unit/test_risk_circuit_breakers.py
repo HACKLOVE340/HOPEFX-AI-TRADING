@@ -971,3 +971,12 @@ class TestDailyVsTotalDrawdownSeparation:
         assert "daily_drawdown" in status
         assert "total_drawdown" in status
         assert "day_open_balance" in status
+
+
+def test_pre_trade_check_refuses_missing_symbol():
+    cb = _make_cb()
+
+    allowed, reason = cb.pre_trade_check({"side": "buy", "size": 1.0, "price": 1900.0})
+
+    assert allowed is False
+    assert reason == "order symbol is missing or invalid"

@@ -18,13 +18,13 @@ Counted clicks per route are capped at ten by the probe, so the click list is a 
 
 | Measure | Count |
 |---|---|
-| Clicks measured | 15 |
-| Produced the result on the page | 2 |
-| Left the page | 8 |
-| No visible change | 5 |
+| Clicks measured | 55 |
+| Produced the result on the page | 27 |
+| Left the page | 20 |
+| No visible change | 8 |
 | Skipped (unresolved coverage) | 13 |
 
-Routes with a click test: 3 of 97.
+Routes with a click test: 7 of 97.
 
 ---
 
@@ -619,7 +619,13 @@ Additions the baseline asks for here: B6.1 Strategy header: status, capital allo
 
 _Links that appear more than once on the page: `/terminal` ×2, `/signals` ×2, `/pnl` ×2._
 
-**Click test:** not measured for this route (the sweep covers the 69-route priority list; this route is outside it).
+**Click test:** 10 controls clicked — **5 in place**, **4 away**, 1 no change; 0 skipped (17 of 72 enumerated controls eligible).
+
+Sent the user to: `/signals` ×2, `/terminal` ×1, `/pnl` ×1
+
+Produced a result here: ⊞, ⊞, Pause, ⊞, ⊞
+
+No visible change: Refresh
 
 **Is it enough? (institutional baseline B1–B6)** Not enough for an institutional strategy-ml surface: 1 live surface(s); no declared tabs.
 
@@ -1549,7 +1555,13 @@ Additions the baseline asks for here: B6.1 State the page's purpose, the data it
 
 _Links that appear more than once on the page: `/performance` ×8, `/journal` ×7, `/dashboard` ×2._
 
-**Click test:** not measured for this route (the sweep covers the 69-route priority list; this route is outside it).
+**Click test:** 10 controls clicked — **6 in place**, **3 away**, 1 no change; 0 skipped (46 of 107 enumerated controls eligible).
+
+Sent the user to: `/performance` ×3
+
+Produced a result here: Export CSV, 1D, 1W, 3M, 1Y, ALL
+
+No visible change: 1M
 
 **Is it enough? (institutional baseline B1–B6)** Not enough for an institutional portfolio-risk surface: 2 live surface(s); no declared tabs.
 
@@ -2333,7 +2345,13 @@ Additions the baseline asks for here: B6.1 Strategy header: status, capital allo
 **Links a user can click from this page** (5 captured):
 `Trading ticket Place an order` → `/trade`, `AI charts Model analysis on the ch` → `/ai-chart`, `Watchlist Instruments you follow` → `/watchlist`, `Trade journal What you did last ti` → `/journal`, `Risk calculator Size before you en` → `/risk-calculator`
 
-**Click test:** not measured for this route (the sweep covers the 69-route priority list; this route is outside it).
+**Click test:** 10 controls clicked — **7 in place**, **2 away**, 1 no change; 0 skipped (38 of 96 enumerated controls eligible).
+
+Sent the user to: `/journal` ×1, `/risk-calculator` ×1
+
+Produced a result here: 1m, 5m, 15m, 1h, 4h, 1d, ⊞
+
+No visible change: ▲ BuyB
 
 **Is it enough? (institutional baseline B1–B6)** Not enough for an institutional order-entry surface: 9 live surfaces; no declared tabs; no loading/empty/error/denied marker captured.
 
@@ -2385,7 +2403,11 @@ Additions the baseline asks for here: B6.4 Comparative context per metric (vs pr
 
 _Links that appear more than once on the page: `/dashboard` ×4, `/watchlist` ×3, `/portfolio` ×2, `/risk-calculator` ×2._
 
-**Click test:** not measured for this route (the sweep covers the 69-route priority list; this route is outside it).
+**Click test:** 10 controls clicked — **7 in place**, **3 away**, 0 no change; 0 skipped (33 of 88 enumerated controls eligible).
+
+Sent the user to: `/watchlist` ×1, `/portfolio` ×1, `/risk-calculator` ×1
+
+Produced a result here: XAU/USD No feed, XAG/USD No feed, XPT/USD No feed, EUR/USD No feed, GBP/USD No feed, USD/JPY No feed, USD/CHF No feed
 
 **Is it enough? (institutional baseline B1–B6)** Not enough for an institutional order-entry surface: 2 live surface(s); no declared tabs; no loading/empty/error/denied marker captured.
 

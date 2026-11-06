@@ -193,7 +193,7 @@ class AdvancedPatternDetector:
         self, high: np.ndarray, low: np.ndarray, close: np.ndarray, index: pd.Index
     ) -> list[PatternSignal]:
         """Detect Head & Shoulders patterns"""
-        patterns = []
+        patterns: list[PatternSignal] = []
 
         try:
             # Find local extrema
@@ -272,7 +272,7 @@ class AdvancedPatternDetector:
         self, high: np.ndarray, low: np.ndarray, close: np.ndarray, index: pd.Index
     ) -> list[PatternSignal]:
         """Detect Double Top/Bottom patterns"""
-        patterns = []
+        patterns: list[PatternSignal] = []
 
         try:
             peaks = argrelextrema(high, np.greater, order=5)[0]
@@ -681,7 +681,7 @@ class AdvancedPatternDetector:
         Detect Harmonic patterns (Gartley, Butterfly, Crab, Bat)
         Uses Fibonacci ratios
         """
-        patterns = []
+        patterns: list[PatternSignal] = []
 
         try:
             # Fibonacci ratios for harmonic patterns

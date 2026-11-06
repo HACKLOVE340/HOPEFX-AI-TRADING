@@ -78,7 +78,7 @@ const SystemSection: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading system settings…
     </div>
@@ -88,7 +88,7 @@ const SystemSection: React.FC = () => {
     <div>
       <SectionHeader icon={<Settings size={18} aria-hidden />} title="System" description="Platform-wide configuration. Changes affect all users." />
       <ErrorBanner message="Couldn't load the system configuration. Nothing has been changed — saving now would push default values, including disabling live trading, over the real settings." />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button variant="secondary" onClick={load}>Retry</Button>
       </div>
     </div>
@@ -102,11 +102,11 @@ const SystemSection: React.FC = () => {
       {healthErr && <ErrorBanner message={healthErr} onDismiss={() => setHealthErr('')} />}
       {healthData && (
         <Card>
-          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 14 }}>System Health</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10 }}>
+          <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-14)' }}>System Health</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 'var(--space-10)' }}>
             {Object.entries(healthData).slice(0, 6).map(([k, v]) => (
               <div key={k} style={{ background: 'var(--surface)', borderRadius: 8, padding: '10px 14px', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>{k.replace(/_/g, ' ')}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-4)' }}>{k.replace(/_/g, ' ')}</div>
                 <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>{String(v)}</div>
               </div>
             ))}
@@ -116,7 +116,7 @@ const SystemSection: React.FC = () => {
 
       {/* Trading engine */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>Trading Engine</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>Trading Engine</h3>
         <Toggle id="paper-trading" label="Enable paper trading" description="Allow users to trade with simulated funds." checked={form.enable_paper_trading} onChange={(v) => update({ enable_paper_trading: v })} />
         <Toggle id="live-trading" label="Enable live trading" description="Allow users to execute real-money trades." checked={form.enable_live_trading} onChange={(v) => update({ enable_live_trading: v })} />
         <Toggle id="maintenance" label="Maintenance mode" description="Block all trading and show a maintenance banner to users." checked={form.maintenance_mode} onChange={(v) => update({ maintenance_mode: v })} />
@@ -128,7 +128,7 @@ const SystemSection: React.FC = () => {
 
       {/* Performance */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>Performance</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>Performance</h3>
         <Field label="Data refresh interval (seconds)" description="How often the dashboard polls for new data.">
           <Input type="number" min={5} max={300} value={form.data_refresh_interval} onChange={(e) => update({ data_refresh_interval: Number(e.target.value) })} />
         </Field>
@@ -145,7 +145,7 @@ const SystemSection: React.FC = () => {
 
       {/* Logging */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 14 }}>Logging</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-14)' }}>Logging</h3>
         <Field label="Log level">
           <Select
             value={form.log_level}
@@ -162,7 +162,7 @@ const SystemSection: React.FC = () => {
 
       {/* Backup */}
       <Card>
-        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 4 }}>Backup</h3>
+        <h3 style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)', marginTop: 0, marginBottom: 'var(--space-4)' }}>Backup</h3>
         <Toggle id="backup-enabled" label="Automated backups" description="Automatically back up the database on schedule." checked={form.backup_enabled} onChange={(v) => update({ backup_enabled: v })} />
         {form.backup_enabled && (
           <>
@@ -180,7 +180,7 @@ const SystemSection: React.FC = () => {
             </Field>
           </>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginTop: 'var(--space-12)' }}>
           <Button variant="secondary" size="sm" onClick={triggerBackup} loading={backupRunning}>
             Run backup now
           </Button>

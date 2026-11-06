@@ -31,13 +31,15 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, cast
 
 UTC = timezone.utc
 
 #: How long an approval stays valid. Deliberately short.
 DEFAULT_TTL_S = 3_600
 MAX_TTL_S = 24 * 3_600
+
+ApprovalRecord = dict[str, Any]
 
 
 class ApprovalError(Exception):
@@ -68,7 +70,7 @@ def request_approval(
     requester: str,
     note: str = "",
     ttl_s: int = DEFAULT_TTL_S,
-) -> dict:
+) -> ApprovalRecord:
     """Create a ``pending`` approval. It authorises nothing on its own."""
     ttl = max(60, min(int(ttl_s), MAX_TTL_S))
     now = _now()
@@ -94,7 +96,7 @@ def request_approval(
     return record
 
 
-def _expire_if_stale(store: Any, record: dict) -> dict:
+def _expire_if_stale(store: Any, record: ApprovalRecord) -> ApprovalRecord:
     """Flip an approval to ``expired`` in place and persist it, if it is stale.
 
     Time passing is not itself an event, so nothing would ever write the
@@ -113,14 +115,14 @@ def _expire_if_stale(store: Any, record: dict) -> dict:
     return record
 
 
-def get_approval(store: Any, approval_id: str) -> dict | None:
+def get_approval(store: Any, approval_id: str) -> ApprovalRecord | None:
     for row in store.approvals():
         if row.get("id") == approval_id:
             return _expire_if_stale(store, row)
     return None
 
 
-def approve(store: Any, approval_id: str, approver: str, note: str = "") -> dict:
+def approve(store: Any, approval_id: str, approver: str, note: str = "") -> ApprovalRecord:
     """Second-person approval. The requester cannot approve their own request."""
     record = get_approval(store, approval_id)
     if record is None:
@@ -141,7 +143,7 @@ def approve(store: Any, approval_id: str, approver: str, note: str = "") -> dict
     return record
 
 
-def reject(store: Any, approval_id: str, actor: str, note: str = "") -> dict:
+def reject(store: Any, approval_id: str, actor: str, note: str = "") -> ApprovalRecord:
     """Explicit refusal, recorded so a request does not simply vanish."""
     record = get_approval(store, approval_id)
     if record is None:
@@ -159,7 +161,7 @@ def reject(store: Any, approval_id: str, actor: str, note: str = "") -> dict:
     return record
 
 
-def revoke(store: Any, approval_id: str, actor: str, reason: str) -> dict:
+def revoke(store: Any, approval_id: str, actor: str, reason: str) -> ApprovalRecord:
     """Withdraw an approval before use and persist the revocation reason.
 
     A consumed approval is immutable history and cannot be made to look
@@ -170,7 +172,7 @@ def revoke(store: Any, approval_id: str, actor: str, reason: str) -> dict:
     if not actor.strip() or not reason.strip():
         raise ApprovalError("Revocation requires a non-empty actor and reason.")
     try:
-        record = store.revoke_approval(approval_id, actor, reason)
+        record = cast(ApprovalRecord, store.revoke_approval(approval_id, actor, reason))
     except ApprovalError:
         raise
     except Exception as exc:
@@ -179,7 +181,7 @@ def revoke(store: Any, approval_id: str, actor: str, reason: str) -> dict:
     return record
 
 
-def usability(record: dict | None) -> tuple[bool, str]:
+def usability(record: ApprovalRecord | None) -> tuple[bool, str]:
     """``(True, "")`` when this approval may start exactly one run, else why not."""
     if record is None:
         return False, "Approval not found."
@@ -204,13 +206,15 @@ def usability(record: dict | None) -> tuple[bool, str]:
     return True, ""
 
 
-def consume(store: Any, approval_id: str, actor: str, run_id: str) -> dict:
+def consume(store: Any, approval_id: str, actor: str, run_id: str) -> ApprovalRecord:
     """Mark an approval used. Single-use: a second call refuses.
 
     Persisted before the scan sends its first packet, so a run that dies
     mid-flight cannot leave an approval that is still nominally valid.
     """
     record = get_approval(store, approval_id)
+    if record is None:
+        raise ApprovalError("Approval not found.")
     usable, reason = usability(record)
     if not usable:
         raise ApprovalError(reason)
@@ -225,6 +229,6 @@ def consume(store: Any, approval_id: str, actor: str, run_id: str) -> dict:
     return record
 
 
-def pending(store: Any) -> list[dict]:
+def pending(store: Any) -> list[ApprovalRecord]:
     """Approvals waiting for a second person."""
     return [r for r in (_expire_if_stale(store, row) for row in store.approvals()) if r.get("state") == "pending"]

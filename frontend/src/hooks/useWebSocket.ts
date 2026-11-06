@@ -10,7 +10,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
-import { authApi, tradingApi } from './useApi';
+import { tradingApi, refreshSessionOnce } from './useApi';
 import { getWsBase } from '../lib/utils';
 import type { PriceTick, Position, Signal, AccountMetrics, MicrostructureSnapshot } from '../types';
 import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert, AiJobUpdate } from '../store';
@@ -150,15 +150,14 @@ export function useWebSocket(enabled = true) {
           const sendAuth = async () => {
             let token = getState().token;
             if (!token) {
-              // ONE refresher per page (F-46). This handshake used to POST
-              // /api/auth/refresh itself, outside the deduplicated promise in
-              // useApi.ts, so a cold load with an expired token rotated twice:
-              // one caller got the pair, the other was answered 401 — which the
-              // REST interceptor treats as a definite rejection and ends the
-              // session with it. restoreSession() goes through the shared
-              // single-flight path and writes the new token into the store, so
-              // the socket and every pending REST call converge on one rotation.
-              token = await authApi.restoreSession();
+              try {
+                // Goes through the shared single-flight refresh. A second
+                // rotation from this socket would spend the same refresh token
+                // a concurrent request already spent, and the server would end
+                // the session.
+                const outcome = await refreshSessionOnce();
+                if (outcome.token) token = outcome.token;
+              } catch { /* refresh failed — WS will retry */ }
             }
             if (token && wsRef.current?.readyState === WebSocket.OPEN) {
               wsRef.current.send(JSON.stringify({ type: 'auth', token: `Bearer ${token}` }));
@@ -213,7 +212,9 @@ export function useWebSocket(enabled = true) {
         const tick: PriceTick = { ...raw, change_pct: computed_change_pct };
         setPrice(tick);
         // Clear the no-live-feed banner once real ticks arrive.
-        if (getState().noLiveFeed) setNoLiveFeed(false);
+        if (tick.paper_only || tick.source === 'paper_reference' || tick.source === 'simulated') {
+          setNoLiveFeed(true, 'Paper/testing reference — not a live market quote. Configure a spot provider for live XAUUSD.');
+        } else if (tick.symbol === 'XAU/USD' && getState().noLiveFeed) setNoLiveFeed(false);
         break;
       }
 
@@ -422,7 +423,14 @@ export function useWebSocket(enabled = true) {
           spread:     raw.ask - raw.bid,
           timestamp:  raw.timestamp ? raw.timestamp * 1000 : now,
           change_pct,
+          source: typeof rawAny['source'] === 'string' ? rawAny['source'] : undefined,
+          paper_only: rawAny['paper_only'] === true,
+          market_live: rawAny['market_live'] === true,
+          stale: rawAny['stale'] === true,
         });
+        if (symbol === 'XAU/USD' && rawAny['paper_only'] === true) {
+          getState().setNoLiveFeed(true, 'Paper reference — not live spot XAUUSD.');
+        }
       }
     } catch {
       // Non-fatal — WS reconnect will restore live data

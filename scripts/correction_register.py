@@ -1018,6 +1018,30 @@ def _p_f198() -> tuple[str, str]:
         return OPEN, f"the catch-all does not derive path ownership from the route table ({why})"
     if not hand_list_gone:
         return OPEN, "the hand-maintained prefix list is still what the catch-all consults"
+    # The /mobile collision is resolved by moving the PAGE, not the API mount:
+    # the page is declared at /mobile-app, a bare /mobile is a 308 to it
+    # registered ahead of the mount, and a test pins that behaviour. Measured
+    # from the source and the test file, not asserted.
+    router = _code("core/router_registry.py")
+    app_tsx = _code("frontend/src/App.tsx")
+    pinned = _code("tests/unit/test_every_spa_route_serves_the_app.py")
+    mobile_resolved = (
+        'url="/mobile-app"' in router
+        and 'path="/mobile-app"' in app_tsx
+        and "test_the_mobile_page_moved_and_bare_mobile_redirects" in pinned
+        and '"/mobile",\n' not in pinned
+    )
+    if proven and derived and hand_list_gone and mobile_resolved:
+        return FIXED, (
+            "the catch-all reads the route table instead of a hand-maintained prefix "
+            "list, so a path is the server's when something is registered at it, at "
+            "it + '/', or strictly below it, and the React router's otherwise, under a "
+            "floor of /api/ and /ws/. /kyc serves the SPA; /kyc/webhooks/sumsub still "
+            "reaches its handler. The /mobile collision is resolved by moving the PAGE "
+            "to /mobile-app: a bare /mobile is a 308 registered ahead of the mobile API "
+            "mount, which keeps /mobile/api/v2 unchanged for shipped clients; pinned by "
+            "test_the_mobile_page_moved_and_bare_mobile_redirects"
+        )
     return PARTIAL, (
         "the SHAPE is fixed: the catch-all reads the route table instead of a "
         "hand-maintained prefix list — a path is the server's when something is "
@@ -1105,6 +1129,7 @@ def _p_a8() -> tuple[str, str]:
     ``model_checksums`` and concluded FIXED from 21 hits — almost all of them
     prose describing the problem. Counting mentions is not measuring integrity.
     """
+    import hashlib
     import json
 
     d = ROOT / "ml" / "saved_models"
@@ -1312,6 +1337,17 @@ def _p_f159() -> tuple[str, str]:
 
 _F146_ADR = "docs/decisions/0019-drift-blocking-model-quality-blocking-and-the-z-threshold.md"
 
+
+def _decision_accepted(rel: str) -> bool:
+    """True when an ADR's own Status line says accepted (the F146 precedent)."""
+    return bool(re.search(r"(?m)^-\s*Status:\s*accepted\b", _read(rel)))
+
+
+_F147_ADR = "docs/decisions/0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen.md"
+_AFF_ADR = "docs/decisions/0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for.md"
+_F94_ADR = "docs/decisions/0025-position-sizing-does-not-depend-on-the-detected-regime.md"
+_OF_VOTER_ADR = "docs/decisions/0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree.md"
+
 # The surfaces that deploy this system. The code default is the fifth, and the
 # finding is that it disagrees with all four of these.
 _F146_SURFACES = (
@@ -1380,6 +1416,21 @@ def _p_f146() -> tuple[str, str]:
     adr = _read(_F146_ADR)
     accepted = bool(re.search(r"(?m)^-\s*Status:\s*accepted\b", adr))
 
+    # The guard reads its training distribution from this file. When the file is
+    # absent the guard never computes a z, so DRIFT_BLOCK cannot refuse anything
+    # whatever it is set to — the default is not the binding constraint. Nothing
+    # in the repository writes this file (test_drift_guard_has_a_writer.py), so
+    # this is the normal state rather than a local omission, and it is the first
+    # thing an operator deciding the default needs to know.
+    _stats = ROOT / "ml" / "saved_models" / "feature_stats.json"
+    _guard_can_run = _stats.exists()
+    _inert = (
+        ""
+        if _guard_can_run
+        else " The guard cannot fire at all: ml/saved_models/feature_stats.json is absent "
+        "and nothing writes it, so no z is ever computed and DRIFT_BLOCK has nothing to act on."
+    )
+
     if not accepted:
         detail = (
             f"the block path exists; code defaults DRIFT_BLOCK={str(drift_on).lower()}, "
@@ -1395,7 +1446,7 @@ def _p_f146() -> tuple[str, str]:
             OWNER,
             detail + ". ADR 0019 is proposed, not accepted — the decision is the owner's and the "
             "measured z is dominated by zero-filled features "
-            "(python scripts/drift_guard_report.py)",
+            "(python scripts/drift_guard_report.py)." + _inert,
         )
 
     # Accepted: the ADR's decision is now the requirement.
@@ -1753,7 +1804,12 @@ def _p_api_trading_role() -> tuple[str, str]:
         _critical_names = ast.literal_eval(_critical.group(1)) if _critical else None
     except (ValueError, SyntaxError):
         _critical_names = None
-    not_critical = bool(_critical_names) and "database" in _critical_names and "engine" not in _critical_names
+    not_critical = (
+        isinstance(_critical_names, list)
+        and bool(_critical_names)
+        and "database" in _critical_names
+        and "engine" not in _critical_names
+    )
     documented = "ENGINE_AUTOSTART" in (_read("CLAUDE.md") or "")
 
     if reports and not_critical and documented:
@@ -2365,6 +2421,12 @@ def _p_f94() -> tuple[str, str]:
         return OPEN, f"the unknown-regime multiplier is still applied: {multiplier[0]}"
     if not consumers:
         return OPEN, "nothing consumes a detected regime anywhere"
+    if _decision_accepted(_F94_ADR) and not multiplier and consumers:
+        return FIXED, (
+            "the 0.5x unknown-regime multiplier is gone from risk/, regime detection has consumers, "
+            "and sizing does not depend on the regime by the recorded decision in ADR 0025 "
+            "(accepted 2026-10-28)"
+        )
     return PARTIAL, (
         f"the 0.5x unknown-regime multiplier is gone from risk/, and {len(consumers)} "
         f"module(s) consume a regime (e.g. {consumers[0].split(':')[0]}), but "
@@ -2439,6 +2501,13 @@ def _p_f147() -> tuple[str, str]:
     # misleading answers are gone; order-flow analysis on live data does not
     # exist, because nothing subscribes a tick source. Calling that FIXED would
     # close a capability gap by fixing a truthfulness bug.
+    if refuses and says_ingesting and dash_refuses and one_instance and _decision_accepted(_F147_ADR):
+        return FIXED, (
+            "the endpoints refuse a symbol with no ingested ticks, /stats reports `ingesting`, "
+            "the dashboard derives no bias from nothing, and init_order_flow returns the analyzer "
+            "the router serves. No tick source is subscribed, and that is the recorded decision "
+            "in ADR 0023 (accepted 2026-10-28): the capability is absent by decision, not by defect"
+        )
     if refuses and says_ingesting and dash_refuses and one_instance:
         return PARTIAL, (
             "/delta, /levels and /footprint refuse a symbol with no ingested ticks, as "
@@ -2786,6 +2855,12 @@ def _p_tier_skip() -> tuple[str, str]:
             "an affiliate whose numbers already clear a higher tier is granted the next one up "
             "and earns the lower commission rate until the following conversion"
         )
+    if _decision_accepted(_AFF_ADR):
+        return FIXED, (
+            "the affiliate is granted one tier per conversion, the highest earned tier and the gap "
+            "are reported by highest_qualifying_level() and tiers_behind(), and the one-step policy "
+            "is the recorded decision in ADR 0024 (accepted 2026-10-28)"
+        )
     return PARTIAL, (
         "still one tier per conversion — a commercial decision, not closed here. But the "
         "shortfall is now legible rather than silent: highest_qualifying_level() reports the "
@@ -2796,43 +2871,47 @@ def _p_tier_skip() -> tuple[str, str]:
 
 
 def _p_of_voter() -> tuple[str, str]:
-    """One of the three bias voters cannot vote, and the count must say so.
+    """The advanced voter must be able to vote, and the count must say so.
 
-    PARTIAL is the honest ceiling here. Wiring the advanced voter to a real
-    signal is a quantitative decision — choosing which of the analyzer's seven
-    methods constitutes a bullish or bearish read is a modelling choice, and
-    picking one to make the count come out right would be inventing a signal.
-    What is fixable without that decision, and now is: the voter declines
-    knowingly instead of raising AttributeError into a WARNING handler on every
-    call, and `bias_with_quorum` / `get_summary` report how many of the three
-    declared voters actually answered — so a majority of two can no longer read
-    as a majority of three.
+    Repaired under ADR 0026. The vote reads pressure AND the oscillator and
+    votes only when both agree, so it abstains when they disagree. The
+    dashboard now feeds the advanced analyzer, which the old voter never saw.
     """
     dash = _code("analysis/order_flow_dashboard.py")
     adv = _code("analysis/advanced_order_flow.py")
     if not dash or not adv:
         return UNVERIFIED, "order-flow dashboard or advanced analyzer not found"
 
-    has_analyze = re.search(r"^\s{4}def analyze\(", adv, re.M) is not None
     blind_call = re.search(r"self\._adv\.analyze\(", dash) is not None
+    # Both reads are consulted, and the vote is cast only when they agree.
+    reads_both = (
+        "get_pressure_gauges(" in dash
+        and "get_order_flow_oscillator(" in dash
+        and "pressure_read == oscillator_read" in dash
+    )
+    feeds_adv = re.search(r"self\._adv\.add_trade\(", dash) is not None
     quorum = "bias_with_quorum" in dash and "bias_voters" in dash
+    decided = _decision_accepted(_OF_VOTER_ADR)
+    tests = _exists("tests/unit/test_order_flow_says_when_it_has_no_data.py")
 
-    if blind_call and not has_analyze:
+    if blind_call:
         return OPEN, (
-            "_bias_vote_advanced calls self._adv.analyze(), which AdvancedOrderFlowAnalyzer "
-            "does not define — every call raises AttributeError into a WARNING handler and "
-            "returns None, so the majority is decided by two voters wearing three hats"
+            "_bias_vote_advanced still calls self._adv.analyze(), which the analyzer does not "
+            "define, so the vote can never be cast"
         )
+    if not feeds_adv:
+        return OPEN, "the dashboard never feeds the advanced analyzer, so its reads are empty"
     if not quorum:
         return OPEN, "the bias is reported without the number of voters that produced it"
-    if has_analyze:
-        return FIXED, "the advanced analyzer exposes a directional read and all three voters can vote"
+    if reads_both and decided and tests:
+        return FIXED, (
+            "the advanced voter votes only when pressure (60/40 over 15 minutes) and the "
+            "oscillator (+/-20) agree, abstains otherwise, and the dashboard feeds the analyzer "
+            "it reads; the thresholds are recorded in ADR 0026 (accepted 2026-10-28), unbacktested"
+        )
     return PARTIAL, (
-        "the voter declines knowingly rather than raising on every call, and the bias now "
-        "carries its quorum (bias_voters / bias_voters_total), so a two-of-three majority "
-        "cannot read as three. The vote itself is still absent: wiring it means choosing "
-        "which of the analyzer's seven methods is a directional read, which is a "
-        "quantitative decision and not a wiring fix"
+        "the vote is wired and fed, but the thresholds are not yet recorded as an accepted "
+        "decision, so the probe will not close it"
     )
 
 
@@ -2915,6 +2994,18 @@ def _p_balance_source_split() -> tuple[str, str]:
     # The shown number comes from the ledger only if `balance` is assigned from it.
     derives_from_ledger = "balance = " in body and "wallet_manager.get_balance" in body.split("ledger_balance")[0]
 
+    # The ledger path exists, but only behind WITHDRAWAL_DEBITS_LEDGER (default off).
+    # Calling it FIXED would claim the shown number matches the refusal for every
+    # user today, which it does not: the ledger holds no seeded balances yet.
+    gated_on_flag = "_balance_from_ledger(" in body and "withdrawals_debit_ledger()" in body
+    if gated_on_flag:
+        return (
+            PARTIAL,
+            "with WITHDRAWAL_DEBITS_LEDGER on, the shown balance is the wallet ledger's subscription "
+            "figure, the same figure a withdrawal is checked against. The flag defaults off, and the "
+            "ledger holds no seeded balances, so enabling it needs reconciliation of existing balances "
+            "into the ledger. That writes money records and is approval-gated",
+        )
     if derives_from_ledger:
         return FIXED, "the shown balance is derived from the wallet ledger"
     if reports_split:
@@ -2962,96 +3053,107 @@ def _p_suite_does_not_rewrite_models() -> tuple[str, str]:
     return OPEN, "; ".join(missing)
 
 
-_SHIPPED_ARTIFACT = "advanced_oos.pkl"
+def _model_path(name: str) -> Path:
+    """Resolve a model artifact like ``ml.model_paths.model_dir`` does."""
+    configured = os.getenv("ML_MODEL_DIR", "").strip()
+    return (Path(configured) if configured else ROOT / "ml" / "saved_models") / name
 
 
-def _ml_runtime() -> tuple[object | None, str]:
-    """The ML runtime, or the reason it could not be imported.
+def _model_training_time(path: Path) -> tuple[float | None, str]:
+    """When the selected model was trained, and why if that is unknown.
 
-    Both model probes below read their evidence THROUGH this import rather than
-    through a local copy of the same logic, and that is a repair rather than a
-    preference. Until 2026-10-13 they kept their own `_model_path` /
-    `_model_training_time` / `_model_metadata` helpers — a second implementation
-    of "when was this model trained", reading `registry.json` directly and
-    preferring `validated_at` over `trained_at`. "Validated" is not "trained",
-    and the two differ by 87 days on the shipped artifact, so this file was
-    reporting a disagreement that the platform's own code (`ml.inference_engine.
-    _model_training_time`, which prefers `trained_at` and is bound to the active
-    registry entry) did not have. The register's prose had already been corrected
-    to describe the `trained_at` comparison while the code it describes went on
-    doing the old thing: a document claiming a fix the tree did not contain, in
-    the one file whose whole value is that its status column is measured. There
-    is now one implementation, and it is the one the platform trades on. When it
-    cannot be imported the probes report UNVERIFIED and say so, rather than
-    falling back to a second opinion nobody reviewed.
+    Mirrors ``ml.inference_engine._model_training_time``, which the engine uses
+    for its own staleness check. Only the registry's selected active or
+    authoritative entry is eligible. Matching historical entries are not:
+    taking the earliest of them measured an 86-day disagreement that the
+    engine never sees, and nothing else in the platform reads it.
     """
+    registry_path = _model_path("registry.json")
+    if not registry_path.exists():
+        return None, f"no provenance registry at {registry_path}"
     try:
-        import ml.inference_engine as ie
-
-        return ie, ""
-    except Exception as exc:  # pragma: no cover - exercised by the fallback test
-        return None, f"the ML runtime could not be imported ({type(exc).__name__}: {exc})"
-
-
-def _active_artifact(ie: object) -> tuple[Path | None, str]:
-    """The active artifact path, resolved by the runtime's own seam.
-
-    `_saved` is the function `InferenceEngine` itself uses to find
-    `advanced_oos.pkl`, so a probe that resolves the path any other way can
-    measure bytes the platform never loads. Existence goes through `_exists`,
-    which the probe's tests isolate.
-    """
-    try:
-        path = Path(ie._saved(_SHIPPED_ARTIFACT))  # type: ignore[attr-defined]
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        versions = registry["versions"]
+        if not isinstance(versions, dict):
+            raise TypeError("versions is not an object")
     except Exception as exc:
-        return None, f"the active artifact path could not be resolved ({type(exc).__name__}: {exc})"
-    if not _exists(str(path)):
-        return None, f"the active artifact is not on disk here ({path})"
-    return path, ""
+        return None, f"provenance registry is unreadable ({exc})"
+
+    try:
+        path.stat()
+        digest = hashlib.sha256()
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+        artifact_sha = digest.hexdigest()
+    except OSError as exc:
+        return None, f"the model artifact could not be read ({exc})"
+
+    selected = registry.get("authoritative_version") or registry.get("active_version")
+    entry = versions.get(selected) if isinstance(selected, str) else None
+    if not isinstance(entry, dict):
+        return None, "the provenance registry selects no active or authoritative version"
+    if entry.get("sha256") != artifact_sha:
+        return None, f"the selected registry entry does not match this artifact's sha256 {artifact_sha[:12]}…"
+    for field_name in ("trained_at", "registered_at"):
+        raw = entry.get(field_name)
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        try:
+            parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp(), ""
+    return None, "the selected registry entry records no usable trained_at/registered_at"
+
+
+def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
+    """Load the metadata JSON used by ``InferenceEngine._load_meta``."""
+    if not path.exists():
+        return {}, ""
+    try:
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return None, f"metadata is unreadable ({exc})"
+    if not isinstance(metadata, dict):
+        return None, "metadata is not an object"
+    return metadata, ""
 
 
 def _p_meta_registry_agree() -> tuple[str, str]:
-    """Do the meta file and the registry agree on when the model was TRAINED?
+    """Do the meta file and the registry agree on when the model was trained?
 
-    Only `trained_at` is evidence of training. `validated_at` is a different
-    fact and is deliberately not consulted — preferring it is what produced the
-    phantom 87-day disagreement, and a validation date cannot close a question
-    about when the bytes were trained. A missing or malformed `trained_at` is
-    UNVERIFIED, never agreement.
+    Measured from both records, not stated: they are the two places this repo
+    keeps a training date, and nothing had ever compared them.
     """
-    ie, why_import = _ml_runtime()
-    if ie is None:
-        return UNVERIFIED, why_import
     try:
-        path, why = _active_artifact(ie)
-        if path is None:
-            return UNVERIFIED, why
-        provenance, why = ie._model_training_time(path)  # type: ignore[attr-defined]
+        path = _model_path("advanced_oos.pkl")
+        if not path.exists():
+            return UNVERIFIED, "the active artifact is not on disk here"
+        provenance, why = _model_training_time(path)
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
-        meta = ie.InferenceEngine()._load_meta()  # type: ignore[attr-defined]
-        if not isinstance(meta, dict):
-            return UNVERIFIED, "the meta file is not a metadata object"
+        meta, why = _model_metadata(_model_path("advanced_oos_meta.json"))
+        if meta is None:
+            return UNVERIFIED, f"could not compare the two records ({why})"
+        # trained_at only. validated_at is when the model was checked, not when it
+        # was trained, and reading it first is the defect this probe exists to catch.
         raw = meta.get("trained_at")
         if not raw:
-            return UNVERIFIED, (
-                "the meta file states no trained_at timestamp — validation time is not training evidence"
-            )
+            return UNVERIFIED, "the meta file states no trained_at timestamp — validation time is not training evidence"
         try:
             meta_dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
         except (TypeError, ValueError) as exc:
             return UNVERIFIED, f"the meta trained_at timestamp is malformed ({type(exc).__name__})"
         if meta_dt.tzinfo is None:
             meta_dt = meta_dt.replace(tzinfo=timezone.utc)
-        gap_days = abs(meta_dt.timestamp() - provenance) / 86_400.0
+        meta_at = meta_dt.timestamp()
+        gap_days = abs(meta_at - provenance) / 86_400.0
         if gap_days <= 1.0:
-            return FIXED, (
-                f"the meta file's trained_at and the sha-bound registry agree to within {gap_days:.1f} day(s)"
-            )
-        return OWNER, (
-            f"the meta file's trained_at and the sha-bound registry disagree by {gap_days:.0f} days "
-            "about the same bytes"
-        )
+            return FIXED, f"the meta file and the registry agree to within {gap_days:.1f} day(s)"
+        return OWNER, (f"the meta file and the registry disagree by {gap_days:.0f} days about the same bytes")
     except Exception as exc:
         return UNVERIFIED, f"could not compare the two records ({type(exc).__name__}: {exc})"
 
@@ -3062,20 +3164,15 @@ def _p_shipped_model_age() -> tuple[str, str]:
     This probe reports OWNER work while the shipped artifact is past
     MODEL_MAX_AGE_DAYS. It is deliberately not satisfiable by editing a document
     — only by retraining and registering a model, or by the owner deciding the
-    limit should be different. The age comes from the runtime's own sha-bound
-    `_model_training_time`, the same call the platform's staleness gate makes —
-    see `_ml_runtime` for why a second reader of the same registry was removed.
+    limit should be different.
     """
-    ie, why_import = _ml_runtime()
-    if ie is None:
-        return UNVERIFIED, why_import
     try:
         import time as _time
 
-        path, why = _active_artifact(ie)
-        if path is None:
-            return UNVERIFIED, why
-        trained_at, why = ie._model_training_time(path)  # type: ignore[attr-defined]
+        path = _model_path("advanced_oos.pkl")
+        if not path.exists():
+            return UNVERIFIED, "the active artifact is not on disk here"
+        trained_at, why = _model_training_time(path)
         if trained_at is None:
             return OPEN, f"the shipped model has no usable provenance: {why}"
         age = (_time.time() - trained_at) / 86_400.0
@@ -3267,11 +3364,19 @@ def _p_refusal_not_failure() -> tuple[str, str]:
         return UNVERIFIED, "one of PresenceAnywhereMount.tsx / App.tsx / api/ai_core.py is not readable"
     if "<PresenceAnywhereMount />" not in app:
         return UNVERIFIED, "the mount moved — re-measure who renders it before trusting this row"
-    if '_VIEWER_ROLE = "admin"' not in core:
-        return UNVERIFIED, "ai_core's viewer role changed; the premise of this finding no longer holds"
+    # The viewer role is read, not assumed. It was "admin" when this probe was
+    # written and is now "superadmin"; every role other than that one is still
+    # refused with 403 by design, so the premise (a refusal is not an outage)
+    # holds for any role. The 403 handler is what the probe measures.
+    role = re.search(r'^_VIEWER_ROLE = "([a-z_]+)"', core, re.MULTILINE)
+    if role is None:
+        return UNVERIFIED, "ai_core does not declare _VIEWER_ROLE in the form this probe reads"
     if "response.status === 403" not in text:
         return OPEN, "every non-admin is told the platform failed, on every page, for a refusal by design"
-    return FIXED, "a 403 renders an empty surface; a timeout or 500 is still reported"
+    return (
+        FIXED,
+        f"a 403 renders an empty surface (viewer role is {role.group(1)!r}); a timeout or 500 is still reported",
+    )
 
 
 def _p_link_dup_key() -> tuple[str, str]:
@@ -3434,8 +3539,7 @@ def _p_density_cannot_reach() -> tuple[str, str]:
     # baseline — two definitions of one number drift at the first edit, which
     # is how the page-shell ratchet came to print "37 of 72" against a real
     # population of 63.
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from frontend_size_ratchet import count_split
+    from scripts.frontend_size_ratchet import count_split
 
     token_uses, literal_sizes, literal_space = count_split(ROOT)
 
@@ -3458,7 +3562,7 @@ def _p_docker_build_crashed_on_optional_peers() -> tuple[str, str]:
     that does either is a probe nobody runs. So this measures the fix, not the
     upstream bug: the flag being present and the test being bound to it.
     """
-    dockerfile = _read(ROOT / "Dockerfile")
+    dockerfile = _read("Dockerfile")
     if not dockerfile:
         return ("UNKNOWN", "Dockerfile is not present")
 
@@ -3467,7 +3571,7 @@ def _p_docker_build_crashed_on_optional_peers() -> tuple[str, str]:
         return ("UNKNOWN", "Dockerfile has no `RUN npm ci` line")
     has_flag = "--legacy-peer-deps" in m.group("flags")
 
-    test = _read(ROOT / "tests" / "unit" / "test_frontend_lockfile_installs_cleanly.py")
+    test = _read("tests/unit/test_frontend_lockfile_installs_cleanly.py")
     bound = "_dockerfile_npm_ci_flags()" in test
 
     if has_flag and bound:
@@ -3564,7 +3668,15 @@ FINDINGS: list[Finding] = [
         "reconciliation, not a wider tolerance and not a removed check: decide what is "
         "authoritative, and make `get_balance` read that, or seed the ledger from it. "
         "Deleting the docstring's promise instead would leave two numbers and no statement "
-        "that they disagree.",
+        "that they disagree. A second defect in the same split was found on the dev server "
+        "(2026-10-28): after a process restart, `WalletManager` held no wallet until the first "
+        "movement, so a user whose journal showed 40.00 was shown 0.00 with `balance_known: true` "
+        "and every withdrawal was refused 404 \"Wallet not found\". The restore ran only inside "
+        "`create_wallet`, which nothing called for an existing user. Fixed in "
+        "`payments/wallet.py::_restore_from_ledger` (used by get_wallet, get_balance, freeze and "
+        "unfreeze), pinned by `tests/unit/test_wallet_restored_after_restart.py`, which fails "
+        "without the fix. This does not change the status above: the shown balance is still "
+        "not measured against production.",
         "Assert that the value `/billing/balance` returns and the value a withdrawal is "
         "checked against come from the same source. It fails today at the point where one "
         "reads the broker and the other reads the ledger. Until then, "

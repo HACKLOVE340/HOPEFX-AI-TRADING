@@ -80,7 +80,10 @@ class TestSharpeProgressTrackerUpdate:
         s = t.update(0.01)
         assert s["n_trades"] == 1
         assert s["gate_passed"] is False
-        assert math.isinf(s["sharpe_se"])
+        # Unmeasured, not infinite. This dict is served over HTTP
+        # (POST /api/broker/stamp-oanda returns `clock.status()`), and json.dumps
+        # rejects infinity — an `inf` here was a live 500 (2026-10-14).
+        assert s["sharpe_se"] is None
 
     def test_two_trades_computes_sharpe(self):
         t = SharpeProgressTracker()
@@ -88,7 +91,8 @@ class TestSharpeProgressTrackerUpdate:
         s = t.update(-0.005)
         assert s["n_trades"] == 2
         assert isinstance(s["sharpe"], float)
-        assert not math.isinf(s["sharpe_se"])
+        # Two trades is enough to measure it; the number is what matters, not finiteness.
+        assert s["sharpe_se"] is not None and math.isfinite(s["sharpe_se"])
 
     def test_gate_not_passed_below_target_n(self):
         t = SharpeProgressTracker(target_n=600)
@@ -207,8 +211,33 @@ class TestSharpeGateCheck:
         se_large = _sharpe_se(600)
         assert se_large < se_small
 
-    def test_se_infinite_for_one_trade(self):
-        assert math.isinf(_sharpe_se(1))
+    def test_se_is_unmeasured_below_two_trades(self):
+        """None, not `inf`: an SE does not exist for one trade, and `inf` cannot be
+        serialised. core/live_trading_gate reads a missing SE as unmeasured and blocks."""
+        assert _sharpe_se(0) is None
+        assert _sharpe_se(1) is None
+
+    def test_the_served_snapshots_survive_json_at_every_trade_count(self):
+        """The defect this closes was a 500, so the control is the serialisation itself.
+
+        `SharpeProgressTracker.status()` and `sharpe_gate_check()` are both reachable
+        from HTTP responses; at 0/1/2 trades each must `json.dumps` cleanly, and the
+        gate must never read an unmeasured SE as a passing one.
+        """
+        import json
+
+        for n in (0, 1, 2):
+            tracker = SharpeProgressTracker()
+            for _ in range(n):
+                tracker.update(0.01)
+            json.dumps(tracker.status())  # raises ValueError on inf/nan
+
+        unmeasured = sharpe_gate_check(1)
+        assert unmeasured["se"] is None
+        assert unmeasured["credible"] is False
+        assert unmeasured["gate_passed"] is False
+        assert "unmeasured" in unmeasured["message"]
+        json.dumps(unmeasured)
 
     def test_result_keys_present(self):
         r = sharpe_gate_check(100)
@@ -251,7 +280,7 @@ class TestLSTMSignalLayerNoModel:
         result = self.layer.predict(ohlcv, symbol="XAUUSD")
         assert result["direction"] == "neutral"
         assert result["abstain"] is True
-        assert result["probability"] == 0.5
+        assert result["probability"] is None  # refused: absent, never 0.5
 
     def test_predict_returns_neutral_insufficient_bars(self):
         ohlcv = _make_ohlcv(5)  # fewer than min_bars=20
@@ -279,7 +308,7 @@ class TestLSTMSignalLayerNoModel:
     def test_predict_probability_in_range(self):
         ohlcv = _make_ohlcv(50)
         result = self.layer.predict(ohlcv, symbol="XAUUSD")
-        assert 0.0 <= result["probability"] <= 1.0
+        assert result["probability"] is None or 0.0 <= result["probability"] <= 1.0
 
     def test_predict_confidence_in_range(self):
         ohlcv = _make_ohlcv(50)

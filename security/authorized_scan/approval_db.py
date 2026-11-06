@@ -186,9 +186,7 @@ class ApprovalDatabase:
         try:
             with self._session() as session:
                 rows = session.query(self._record_model).order_by(self._record_model.requested_at).all()
-                revocations = {
-                    row.approval_id: row for row in session.query(self._revocation_model).all()
-                }
+                revocations = {row.approval_id: row for row in session.query(self._revocation_model).all()}
                 return [self._to_dict(row, revocations.get(row.approval_id)) for row in rows]
         except ApprovalStorageRefused:
             raise
@@ -202,10 +200,7 @@ class ApprovalDatabase:
         now = datetime.now(UTC)
         try:
             with self._session() as session, session.begin():
-                existing = {
-                    row.approval_id: row
-                    for row in session.query(self._record_model).all()
-                }
+                existing = {row.approval_id: row for row in session.query(self._record_model).all()}
                 for record in records:
                     approval_id = str(record["id"])
                     row = existing.pop(approval_id, None)

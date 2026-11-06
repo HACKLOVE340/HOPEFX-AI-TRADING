@@ -9,18 +9,23 @@ Identifies common single, dual, and multi-candlestick reversal and
 continuation patterns in OHLCV price data.
 """
 
+from __future__ import annotations
+
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 UTC = timezone.utc
 
 try:
-    import pandas as pd  # type: ignore[import]
+    import pandas as pd
 
     HAS_PANDAS = True
 except ImportError:
-    pd = None  # type: ignore[assignment]
     HAS_PANDAS = False
 
 logger = logging.getLogger(__name__)
@@ -617,7 +622,7 @@ class CandlestickPatternDetector:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _get_ohlc(self, df: "pd.DataFrame"):
+    def _get_ohlc(self, df: pd.DataFrame):
         """Extract OHLC lists from DataFrame; return None tuple on failure."""
         if not HAS_PANDAS:
             logger.warning("pandas is not available; DataFrame input cannot be processed.")
@@ -641,7 +646,7 @@ class CandlestickPatternDetector:
 
     def detect_patterns(
         self,
-        df: "pd.DataFrame",
+        df: pd.DataFrame,
         min_confidence: float = 0.5,
     ) -> list[CandlestickPattern]:
         """
@@ -670,7 +675,7 @@ class CandlestickPatternDetector:
 
         return [p for p in patterns if p.confidence >= min_confidence]
 
-    def detect_single_candle_patterns(self, df: "pd.DataFrame") -> list[CandlestickPattern]:
+    def detect_single_candle_patterns(self, df: pd.DataFrame) -> list[CandlestickPattern]:
         """
         Detect single-candle patterns (Doji, Hammer, Shooting Star, Marubozu).
 
@@ -720,7 +725,7 @@ class CandlestickPatternDetector:
 
         return patterns
 
-    def detect_two_candle_patterns(self, df: "pd.DataFrame") -> list[CandlestickPattern]:
+    def detect_two_candle_patterns(self, df: pd.DataFrame) -> list[CandlestickPattern]:
         """
         Detect two-candle patterns (Engulfing, Harami, Piercing/Dark Cloud).
 
@@ -750,7 +755,7 @@ class CandlestickPatternDetector:
 
         return patterns
 
-    def detect_three_candle_patterns(self, df: "pd.DataFrame") -> list[CandlestickPattern]:
+    def detect_three_candle_patterns(self, df: pd.DataFrame) -> list[CandlestickPattern]:
         """
         Detect three-candle patterns (Three Soldiers/Crows, Morning/Evening Star).
 
@@ -876,7 +881,7 @@ class CandlestickPatternDetector:
 
         return patterns
 
-    def detect_from_dataframe(self, df: "pd.DataFrame") -> list[CandlestickPattern]:
+    def detect_from_dataframe(self, df: pd.DataFrame) -> list[CandlestickPattern]:
         """
         Detect patterns from a pandas DataFrame.
 

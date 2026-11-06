@@ -233,3 +233,17 @@ class TestEmptyReport:
         assert r.requires_retrain is False
         assert r.live_samples == 25
         assert r.n_features_checked == 0
+
+
+def test_gaussian_fallback_is_deterministic_across_runs():
+    """No percentiles → Gaussian fallback must be seeded, so repeated runs agree.
+
+    Before the fix the fallback used np.random.default_rng() unseeded, so PSI and
+    KS p-values for the same live window differed between runs.
+    """
+    train = {"volume": {"mean": 10.0, "std": 2.0}}  # no "percentiles" key
+    live = pd.DataFrame({"volume": np.random.default_rng(7).normal(10.5, 2.0, 300)})
+    first = DriftMonitor(train).compute(live).features[0]
+    second = DriftMonitor(train).compute(live).features[0]
+    assert first.psi == second.psi
+    assert first.ks_pvalue == second.ks_pvalue

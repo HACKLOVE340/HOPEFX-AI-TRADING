@@ -327,6 +327,24 @@ def _remember(run: LoopRun) -> None:
                 "tool_calls": run.tool_calls,
                 "tools_called": list(run.tools_called),
                 "steps": [asdict(step) for step in run.steps],
+                "learning_signal": {
+                    "completed": run.completed,
+                    "stopped_reason": run.stopped_reason,
+                    "tool_calls": run.tool_calls,
+                    "observations": len(run.observations),
+                    "available_results": sum(
+                        1
+                        for observation in run.observations
+                        if isinstance(observation.get("value"), dict) and observation["value"].get("available") is True
+                    ),
+                    "unavailable_results": sum(
+                        1
+                        for observation in run.observations
+                        if not (
+                            isinstance(observation.get("value"), dict) and observation["value"].get("available") is True
+                        )
+                    ),
+                },
             },
         )
     except Exception:

@@ -428,7 +428,7 @@ class TestPerformancePlotter:
 
         # Temporarily hide matplotlib to force the except branch
         real_matplotlib = sys.modules.get("matplotlib.pyplot")
-        sys.modules["matplotlib.pyplot"] = None  # type: ignore
+        sys.modules["matplotlib.pyplot"] = None
         try:
             import backtesting.plots as plots_mod
 

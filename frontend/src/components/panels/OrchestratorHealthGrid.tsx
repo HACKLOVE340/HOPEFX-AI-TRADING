@@ -27,11 +27,14 @@ interface FeedHealth {
   macro_bridge?: Record<string, unknown>;
   cache_stats?:  Record<string, unknown>;
   dqe_health?:   Record<string, unknown>;
+  provider_configuration?: Record<string, unknown>;
 }
 
 /** Resolve whichever key the API sends for gold feed data. */
 function goldFeeds(d: FeedHealth): Record<string, unknown> {
-  return d.gold_feeds ?? d.gold_feed ?? {};
+  const gold = d.gold_feeds ?? d.gold_feed ?? {};
+  const feeds = (gold.feed_health ?? gold) as Record<string, unknown>;
+  return { ...feeds, ...d.provider_configuration };
 }
 
 // ── Status helpers ────────────────────────────────────────────────────────────
@@ -43,8 +46,8 @@ function statusColor(s: StatusLevel | string): string {
     case 'ok':       return 'var(--gain)';
     case 'degraded': return 'var(--warn)';
     case 'error':    return 'var(--loss)';
-    case 'offline':  return '#475569';
-    default:         return '#334155';
+    case 'offline':  return 'var(--text-dim)';
+    default:         return 'var(--border-strong)';
   }
 }
 
@@ -53,8 +56,8 @@ function statusBg(s: StatusLevel | string): string {
     case 'ok':       return 'bg-[var(--bull)]/10';
     case 'degraded': return 'bg-warn';
     case 'error':    return 'bg-[var(--bear)]/10';
-    case 'offline':  return 'bg-[var(--text-muted)]/10';
-    default:         return 'bg-[var(--border-strong)]/10';
+    case 'offline':  return 'bg-[var(--raised)]';
+    default:         return 'bg-[var(--raised)]';
   }
 }
 
@@ -90,7 +93,7 @@ function ComponentCell({
           className="w-1.5 h-1.5 rounded-full shrink-0"
           style={{ background: color, boxShadow: status === 'ok' ? `0 0 4px ${color}` : 'none' }}
         />
-        <span className="text-[10px] font-semibold text-slate-300 truncate capitalize">
+        <span className="text-[10px] font-semibold text-[var(--text)] truncate capitalize">
           {name.replace(/_/g, ' ')}
         </span>
       </div>
@@ -102,7 +105,7 @@ function ComponentCell({
           {status}
         </span>
         {latency != null && (
-          <span className="text-[9px] text-slate-600 tabular-nums">{latency.toFixed(0)}ms</span>
+          <span className="text-[9px] text-[var(--text-muted)] tabular-nums">{latency.toFixed(0)}ms</span>
         )}
       </div>
       {error && (
@@ -127,7 +130,7 @@ function FeedRow({ name, data }: { name: string; data: unknown }) {
         className="w-1.5 h-1.5 rounded-full shrink-0"
         style={{ background: color }}
       />
-      <span className="text-[10px] text-slate-300 flex-1 truncate capitalize">
+      <span className="text-[10px] text-[var(--text)] flex-1 truncate capitalize">
         {name.replace(/_/g, ' ')}
       </span>
       <span className="text-[9px] font-semibold uppercase" style={{ color }}>
@@ -160,7 +163,7 @@ function OverallBadge({ health }: { health: OrchestratorHealth }) {
         {s}
       </span>
       {uptime && (
-        <span className="text-[10px] text-slate-500">up {uptime}</span>
+        <span className="text-[10px] text-[var(--text-muted)]">up {uptime}</span>
       )}
       {health.quality_score != null && (
         <span className={cn(
@@ -215,7 +218,7 @@ function OrchestratorHealthGridInner() {
                 'px-3 py-1 rounded text-[11px] font-semibold border transition-colors capitalize',
                 tab === t
                   ? 'bg-accent-soft border-accent text-[var(--link)]'
-                  : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                  : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
               )}
             >
               {t}
@@ -233,7 +236,7 @@ function OrchestratorHealthGridInner() {
             {health && (
               <>
                 {Object.keys(health.components ?? {}).length === 0 ? (
-                  <div className="text-[11px] text-slate-500 text-center py-4">
+                  <div className="text-[11px] text-[var(--text-muted)] text-center py-4">
                     No component data available
                   </div>
                 ) : (
@@ -248,19 +251,19 @@ function OrchestratorHealthGridInner() {
                 {health.latest_tick && (
                   <div className="flex gap-3 px-2.5 py-2 rounded bg-[var(--surface)] border border-[var(--border)] text-[10px]">
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-slate-500">Symbol</span>
-                      <span className="text-slate-200 font-semibold">{health.latest_tick.symbol}</span>
+                      <span className="text-[var(--text-muted)]">Symbol</span>
+                      <span className="text-[var(--text-strong)] font-semibold">{health.latest_tick.symbol}</span>
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-slate-500">Mid</span>
-                      <span className="text-slate-200 tabular-nums">{health.latest_tick.mid?.toFixed(2)}</span>
+                      <span className="text-[var(--text-muted)]">Mid</span>
+                      <span className="text-[var(--text-strong)] tabular-nums">{health.latest_tick.mid?.toFixed(2)}</span>
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-slate-500">Source</span>
+                      <span className="text-[var(--text-muted)]">Source</span>
                       <span className="text-[var(--link)]">{health.latest_tick.source}</span>
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-slate-500">Quality</span>
+                      <span className="text-[var(--text-muted)]">Quality</span>
                       <span className="text-[var(--bull)]">{health.latest_tick.quality}</span>
                     </div>
                   </div>
@@ -282,7 +285,7 @@ function OrchestratorHealthGridInner() {
                 {/* Gold feeds */}
                 {Object.keys(goldFeeds(feedsQ.data)).length > 0 && (
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
                       Gold Feeds
                     </div>
                     <div className="flex flex-col gap-1">
@@ -296,7 +299,7 @@ function OrchestratorHealthGridInner() {
                 {/* News feeds */}
                 {Object.keys(feedsQ.data.news_feeds ?? {}).length > 0 && (
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
                       News Feeds
                     </div>
                     <div className="flex flex-col gap-1">
@@ -310,14 +313,14 @@ function OrchestratorHealthGridInner() {
                 {/* Cache stats */}
                 {Object.keys(feedsQ.data.cache_stats ?? {}).length > 0 && (
                   <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
                       Cache
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {Object.entries(feedsQ.data.cache_stats ?? {}).map(([k, v]) => (
                         <div key={k} className="flex justify-between px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)]">
-                          <span className="text-[10px] text-slate-500 capitalize">{k.replace(/_/g, ' ')}</span>
-                          <span className="text-[10px] text-slate-300 tabular-nums font-mono">
+                          <span className="text-[10px] text-[var(--text-muted)] capitalize">{k.replace(/_/g, ' ')}</span>
+                          <span className="text-[10px] text-[var(--text)] tabular-nums font-mono">
                             {typeof v === 'number' ? v.toLocaleString() : String(v)}
                           </span>
                         </div>
@@ -335,10 +338,10 @@ function OrchestratorHealthGridInner() {
           <Link to="/status" className="text-label font-semibold text-[var(--link)] no-underline">
             Full status report →
           </Link>
-          <Link to="/news" className="text-label text-slate-400 no-underline hover:text-[var(--link)]">
+          <Link to="/news" className="text-label text-[var(--text-dim)] no-underline hover:text-[var(--link)]">
             What the news feeds produce →
           </Link>
-          <Link to="/trade?symbol=XAU%2FUSD" className="text-label text-slate-400 no-underline hover:text-[var(--link)]">
+          <Link to="/trade?symbol=XAU%2FUSD" className="text-label text-[var(--text-dim)] no-underline hover:text-[var(--link)]">
             Trade the instrument these feeds price →
           </Link>
         </div>

@@ -32,11 +32,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
+
+logger = logging.getLogger(__name__)
 
 from .approval_db import ApprovalDatabase, ApprovalStorageRefused
 
@@ -99,6 +102,29 @@ def atomic_write_json(path: Path, payload: Any) -> None:
         raise
 
 
+class ScanStoreCorrupt(RuntimeError):
+    """A store file exists but does not parse. Refuse; never treat it as empty.
+
+    Treating it as empty and then writing would replace the file, so the
+    corrupt content (and any findings in it) would be lost without a trace.
+    """
+
+
+def read_json_strict(path: Path, default: Any) -> Any:
+    """Like ``read_json``, but a corrupt file raises ``ScanStoreCorrupt``.
+
+    A missing file is still the default: "nothing recorded yet" is a real state.
+    """
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError) as exc:
+        logger.error("scan store file %s is unreadable; refusing rather than treating it as empty: %s", path.name, exc)
+        raise ScanStoreCorrupt(f"{path.name} is corrupt or unreadable") from exc
+
+
 def read_json(path: Path, default: Any) -> Any:
     """Read *path*, returning *default* when it is missing or corrupt.
 
@@ -152,7 +178,7 @@ class ScanStore:
     # -- generic collections -------------------------------------------------
 
     def _read_list(self, key: str) -> list[dict]:
-        value = read_json(self._path(key), [])
+        value = read_json_strict(self._path(key), [])
         return value if isinstance(value, list) else []
 
     def _write_list(self, key: str, rows: Iterable[dict]) -> None:
@@ -209,7 +235,7 @@ class ScanStore:
         self._write_list("runs", rows)
 
     def schedule(self) -> dict:
-        value = read_json(self._path("schedule"), {})
+        value = read_json_strict(self._path("schedule"), {})
         return value if isinstance(value, dict) else {}
 
     def set_schedule(self, payload: dict) -> None:

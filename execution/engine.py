@@ -24,6 +24,7 @@ Design invariants:
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import math
 import os
@@ -1355,7 +1356,9 @@ class ExecutionEngine:
             TradeBlockedError,
         )
 
-        gate = PreTradeGate(self._risk)
+        # Open positions come from the position manager, so the currency-exposure
+        # check sees real holdings. Without a manager it falls back to the risk manager.
+        gate = PreTradeGate(self._risk, position_source=self._position_manager)
         gate_order = GateOrder(
             symbol=request.symbol,
             side=request.side,
@@ -1420,10 +1423,12 @@ class ExecutionEngine:
         # circuit breaker. If the broker has been failing, the breaker opens
         # and rejects the call immediately rather than blocking for a timeout.
         try:
-            from resilience.service_circuit_breakers import broker_breaker, CircuitBreakerOpenError as _CBOpen
+            breaker_module: Any = importlib.import_module("resilience.service_circuit_breakers")
+            broker_breaker: Any = breaker_module.broker_breaker
+            _CBOpen: type[BaseException] = breaker_module.CircuitBreakerOpenError
         except ImportError:
             broker_breaker = None
-            _CBOpen = None
+            _CBOpen = Exception
 
         async def _place_order_async():
             # Pass a stable client order id for idempotency to brokers that
@@ -1615,10 +1620,18 @@ class ExecutionEngine:
             from brokers.oanda_paper_clock import get_clock
 
             raw_pnl = (report.metadata or {}).get("realised_pnl")
-            measurements = (raw_pnl, report.average_price, report.filled_quantity)
-            if any(value is None or isinstance(value, bool) for value in measurements):
+            if (
+                raw_pnl is None
+                or isinstance(raw_pnl, bool)
+                or report.average_price is None
+                or isinstance(report.average_price, bool)
+                or report.filled_quantity is None
+                or isinstance(report.filled_quantity, bool)
+            ):
                 return
-            realised_pnl, price, quantity = map(float, measurements)
+            realised_pnl = float(raw_pnl)
+            price = float(report.average_price)
+            quantity = float(report.filled_quantity)
             if not all(math.isfinite(value) for value in (realised_pnl, price, quantity)):
                 return
             if price <= 0 or quantity <= 0:

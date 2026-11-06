@@ -112,12 +112,26 @@ GitHub → your repo → **Settings → Secrets and variables → Actions → Ne
 
 ## 4. First deploy
 
-Either push any commit to `main`, or trigger it manually:
+Either push to `main` (the deploy runs only after the CI run for that commit
+succeeds), or trigger it manually:
 GitHub → **Actions → Deploy to VPS → Run workflow**.
 
-The job SSHes in, `git reset --hard origin/main`, and runs `deployments/deploy.sh`
-which builds the images and starts the stack, then polls
+A manual run is refused unless you supply four values that bind it to evidence
+from a successful CI run: `verified_commit` (the 40-character `main` commit CI
+verified), `verified_run_id`, `verified_artifact_id` and
+`verified_artifact_digest`. The `verify-evidence` job checks them against the
+GitHub API before anything reaches the VPS. Manual dispatch cannot deploy an
+arbitrary branch or an unverified SHA.
+
+The job uses the protected `production-deploy` environment, SSHes in, fetches
+the verified commit, and runs `deployments/deploy.sh`, which builds the images
+and starts the stack, then polls
 `http://localhost:8000/api/health/live` until it's green.
+
+Before the checkout is reset, any local edits on the VPS are saved to
+`~/hopefx-server-drift/<UTC timestamp>/` as `tracked.patch` and
+`untracked.tar.gz`. Nothing is discarded silently. Ignored operator files such
+as `.env` are left in place.
 
 Watch it under the repo's **Actions** tab.
 

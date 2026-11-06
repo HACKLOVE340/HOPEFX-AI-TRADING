@@ -13,6 +13,8 @@ data sources (broker, db, orchestrator). Without wiring they operate in
 a safe degraded mode — no mocks, no synthetic data.
 """
 
+from typing import Any
+
 from .analytics import MobileAnalytics
 from .api import MobileAPI
 from .auth import MobileAuth
@@ -21,32 +23,32 @@ from .trading import MobileTradingEngine
 
 # Unwired singletons — callers should instantiate with app_state for production
 try:
-    mobile_api = MobileAPI()
+    mobile_api: MobileAPI | None = MobileAPI()
 except ImportError:
     mobile_api = None
 
 try:
-    mobile_auth = MobileAuth()
+    mobile_auth: MobileAuth | None = MobileAuth()
 except Exception:  # nosec B110 - singleton initialisation must not crash module load
     mobile_auth = None
 
 try:
-    push_notification_manager = PushNotificationManager()
+    push_notification_manager: PushNotificationManager | None = PushNotificationManager()
 except Exception:  # nosec B110 - singleton initialisation must not crash module load
     push_notification_manager = None
 
 try:
-    mobile_trading_engine = MobileTradingEngine()
+    mobile_trading_engine: MobileTradingEngine | None = MobileTradingEngine()
 except Exception:  # nosec B110 - singleton initialisation must not crash module load
     mobile_trading_engine = None
 
 try:
-    mobile_analytics = MobileAnalytics()
+    mobile_analytics: MobileAnalytics | None = MobileAnalytics()
 except Exception:  # nosec B110 - singleton initialisation must not crash module load
     mobile_analytics = None
 
 
-def create_wired_mobile(app_state: object) -> dict:
+def create_wired_mobile(app_state: object) -> dict[str, Any]:
     """
     Create fully-wired mobile service instances from a live app_state.
 

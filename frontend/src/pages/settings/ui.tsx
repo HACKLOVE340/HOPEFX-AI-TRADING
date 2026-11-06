@@ -40,7 +40,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
     <div>
       <div id={`${id}-label`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{label}</div>
       {description && (
-        <div id={`${id}-desc`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>{description}</div>
+        <div id={`${id}-desc`} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{description}</div>
       )}
     </div>
     <div
@@ -64,7 +64,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
       className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
-        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
+        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 'var(--space-16)',
         background: checked ? 'var(--gain)' : '#374151',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
@@ -107,11 +107,11 @@ interface FieldProps {
  * parsers may close the label early, which would undo the association.
  */
 export const Field: React.FC<FieldProps> = ({ label, description, children }) => (
-  <label style={{ display: 'block', marginBottom: 20 }}>
-    <span style={{ display: 'block', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+  <label style={{ display: 'block', marginBottom: 'var(--space-20)' }}>
+    <span style={{ display: 'block', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-dim)', marginBottom: 'var(--space-6)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
       {label}
     </span>
-    {description && <span style={{ display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 8, marginTop: 0 }}>{description}</span>}
+    {description && <span style={{ display: 'block', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-8)', marginTop: 0 }}>{description}</span>}
     {children}
   </label>
 );
@@ -183,7 +183,7 @@ export const Card: React.FC<CardProps> = ({ children, style, danger }) => (
   <div style={{
     background: 'var(--raised)',
     border: `1px solid ${danger ? 'var(--loss)' : 'var(--border-strong)'}`,
-    borderRadius: 12, padding: '20px 24px', marginBottom: 16,
+    borderRadius: 12, padding: '20px 24px', marginBottom: 'var(--space-16)',
     ...style,
   }}>
     {children}
@@ -205,12 +205,12 @@ interface SectionHeaderProps {
 export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, description, desc, icon }) => {
   const subtitle = description ?? desc;
   return (
-    <div style={{ marginBottom: 24 }}>
-      <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
+    <div style={{ marginBottom: 'var(--space-24)' }}>
+      <h2 style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
         {icon && <span style={{ fontSize: 'var(--fs-head)'}}>{icon}</span>}
         {title}
       </h2>
-      {subtitle && <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 6, marginBottom: 0 }}>{subtitle}</p>}
+      {subtitle && <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-6)', marginBottom: 0 }}>{subtitle}</p>}
     </div>
   );
 };
@@ -250,7 +250,7 @@ export const Button: React.FC<ButtonProps> = ({
         minHeight: size === 'lg' ? 52 : 44,
         borderRadius: 8, color: '#fff', cursor: disabled || loading ? 'not-allowed' : 'pointer',
         opacity: disabled || loading ? 0.6 : 1, transition: 'opacity 0.15s, transform 0.1s',
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-6)',
         ...style,
       }}
     >
@@ -282,7 +282,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
   }[status];
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5,
+      display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)',
       padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-body)', fontWeight: 600,
       background: colors.bg, border: `1px solid ${colors.border}`, color: colors.text,
     }}>
@@ -310,15 +310,15 @@ interface SaveBarProps {
 export const SaveBar: React.FC<SaveBarProps> = ({ onSave, saving, saved, error }) => (
   <div style={{
     display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
-    gap: 12, marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border)',
+    gap: 'var(--space-12)', marginTop: 'var(--space-24)', paddingTop: 'var(--space-20)', borderTop: '1px solid var(--border)',
   }}>
     {error && (
-      <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)' }}>
         <AlertTriangle size={14} strokeWidth={2} aria-hidden /> {error}
       </span>
     )}
     {saved && !saving && (
-      <span role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span role="status" style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)' }}>
         <Check size={14} strokeWidth={2.5} aria-hidden /> Saved
       </span>
     )}

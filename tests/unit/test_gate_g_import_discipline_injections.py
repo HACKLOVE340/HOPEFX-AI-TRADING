@@ -20,13 +20,14 @@ examined only `ast.ImportFrom`, so the plain `import x.y.z` form was never
 checked at all.
 
 Fixing both surfaced seven pre-existing violations across api/, ml/ and
-backtesting/. They are recorded in KNOWN_VIOLATIONS rather than fixed,
-because fixing them means deciding what data_layer's public surface
-actually is — owner decision A2 — not changing a gate.
+backtesting/. They were first recorded in KNOWN_VIOLATIONS; on 2026-10-18 they
+were fixed by re-exporting the helpers on data_layer.orchestrator, so the list
+is empty and the gate passes with no recorded debt.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess  # nosec B404 — runs the gate under test, fixed argument list
 import sys
@@ -167,11 +168,20 @@ class TestTheKnownViolationsEscapeHatchIsScoped:
     def _set_known(self, root: Path, entries: str) -> None:
         gate = root / "scripts" / "ci" / GATE.name
         src = gate.read_text(encoding="utf-8")
-        marker = "KNOWN_VIOLATIONS: frozenset[str] = frozenset("
-        assert marker in src, "KNOWN_VIOLATIONS declaration moved — this fixture no longer patches anything"
-        head, _, tail = src.partition(marker)
-        _, _, after = tail.partition("\n)")
-        patched = f"{head}KNOWN_VIOLATIONS: frozenset[str] = frozenset({entries}\n){after}"
+        # The declaration takes two forms: the one-line empty set the gate ships with
+        # (the debt is paid down), and the multi-line literal it had before. Patch whichever
+        # is present; the assertions below prove the patch applied.
+        empty_decl = re.compile(r"^KNOWN_VIOLATIONS: frozenset\[str\] = frozenset\(\{\}\)$", re.MULTILINE)
+        if empty_decl.search(src):
+            patched = empty_decl.sub(
+                lambda _m: f"KNOWN_VIOLATIONS: frozenset[str] = frozenset({entries})", src, count=1
+            )
+        else:
+            marker = "KNOWN_VIOLATIONS: frozenset[str] = frozenset("
+            assert marker in src, "KNOWN_VIOLATIONS declaration moved — this fixture no longer patches anything"
+            head, _, tail = src.partition(marker)
+            _, _, after = tail.partition("\n)")
+            patched = f"{head}KNOWN_VIOLATIONS: frozenset[str] = frozenset({entries}\n){after}"
         assert patched != src, "patch did not apply — it would prove nothing"
         gate.write_text(patched, encoding="utf-8")
 
@@ -237,9 +247,10 @@ class TestTheKnownViolationsEscapeHatchIsScoped:
 
 
 class TestTheRealRepositoryDebtIsRecorded:
-    def test_the_seven_known_violations_are_still_warnings_not_failures(self) -> None:
-        """The real gate against the real tree: seven pre-existing data_layer
-        imports are recorded debt, so the gate passes while naming them."""
+    def test_the_real_tree_has_no_recorded_debt_and_passes(self) -> None:
+        """The real gate against the real tree. Every former known violation is now
+        fixed, so the gate must pass with no WARN lines. The WARN path itself is
+        covered by the injection tests above, which patch KNOWN_VIOLATIONS."""
         result = subprocess.run(  # nosec B603 — fixed argument list, no shell
             [sys.executable, str(GATE)],
             capture_output=True,
@@ -248,5 +259,5 @@ class TestTheRealRepositoryDebtIsRecorded:
             cwd=REPO,
         )
         assert result.returncode == 0, f"the real tree has a NEW violation:\n{result.stdout}"
-        assert "WARN" in result.stdout
-        assert "data_layer.validation" in result.stdout
+        assert "WARN" not in result.stdout, f"recorded debt reappeared:\n{result.stdout}"
+        assert "no new legacy imports" in result.stdout

@@ -18,7 +18,8 @@ Exit codes:
 
 Checks performed
 ----------------
-1.  Python imports               — all data_layer modules import cleanly
+1.  Python imports               — all data_layer modules import importlib
+import cleanly
 2.  Types module                 — GoldTick, NewsArticle, MacroEvent instantiate
 3.  DataQualityEngine            — validates good/bad ticks correctly
 4.  DQE Mahalanobis + reset      — latency_report, reset_source
@@ -48,15 +49,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import os
 import sys
 import time
 import traceback
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
+import logging
+from typing import Any
 
 UTC = timezone.utc
-from typing import ClassVar
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -388,11 +391,11 @@ async def check_fred_reachable() -> ValidationResult:
 
 def check_redis() -> ValidationResult:
     try:
-        import redis as redis_lib
+        from redis.client import Redis
         from data_layer.cache.redis_store import DataLayerRedisStore
 
         url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-        client = redis_lib.from_url(url, socket_connect_timeout=2, socket_timeout=2)
+        client = Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)
         client.ping()
         store = DataLayerRedisStore(redis_client=client)
         store.set_tick("XAU_USD", {"mid": 1980.0, "epoch": time.time()})
@@ -514,7 +517,7 @@ def check_api_router() -> ValidationResult:
     try:
         from api.data_layer import router
 
-        routes = [r.path for r in router.routes]
+        routes = [path for route in router.routes if (path := getattr(route, "path", None)) is not None]
         assert len(routes) >= 8  # nosec B101
         return ValidationResult("API router", True, f"{len(routes)} endpoints registered")
     except Exception as exc:
@@ -582,9 +585,9 @@ def check_live_inference_wiring() -> ValidationResult:
 def check_vader_sentiment() -> ValidationResult:
     """Verify vaderSentiment is installed and the scorer uses it."""
     try:
-        from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+        sentiment_module = importlib.import_module("vaderSentiment.vaderSentiment")
 
-        sia = SentimentIntensityAnalyzer()
+        sia = sentiment_module.SentimentIntensityAnalyzer()
         scores = sia.polarity_scores("Gold hits record high on safe haven demand")
         assert "compound" in scores  # nosec B101
 
@@ -792,7 +795,7 @@ def check_dukascopy_timeframe_aliases() -> ValidationResult:
     try:
         from data_layer.replay.dukascopy import _parse_timeframe
 
-        cases = [
+        cases: list[tuple[int | str, int]] = [
             ("H1", 60),
             ("1h", 60),
             ("60", 60),
@@ -1102,7 +1105,7 @@ def check_orchestrator_subscribe_ticks() -> ValidationResult:
     try:
         from data_layer.orchestrator import orchestrator
 
-        received = []
+        received: list[Any] = []
         orchestrator.subscribe_ticks("_test_sub", received.append)
         assert "_test_sub" in orchestrator._tick_callbacks, "subscriber not registered"  # nosec B101
         orchestrator.unsubscribe_ticks("_test_sub")
@@ -1234,12 +1237,12 @@ async def run_all(verbose: bool = False) -> tuple[int, int]:
     logger.info(_head("HOPEFX Data Layer — Connection Validation"))
     logger.info(f"  Timestamp: {datetime.now(UTC).isoformat()}")
     logger.info(f"  Python:    {sys.version.split()[0]}")
-    logger.info()
+    logger.info("")
 
-    results: ClassVar[list[ValidationResult]] = []
+    results: list[ValidationResult] = []
 
     # Synchronous checks
-    sync_checks = [
+    sync_checks: list[Callable[[], ValidationResult]] = [
         check_imports,
         check_types,
         check_dqe,
@@ -1295,12 +1298,12 @@ async def run_all(verbose: bool = False) -> tuple[int, int]:
 
     # Async checks
     logger.info(_head("Async / network checks"))
-    async_checks = [check_fred_reachable]
-    for fn in async_checks:
+    async_checks: list[Callable[[], Awaitable[ValidationResult]]] = [check_fred_reachable]
+    for async_fn in async_checks:
         try:
-            r = await fn()
+            r = await async_fn()
         except Exception as exc:
-            r = ValidationResult(fn.__name__, False, str(exc), critical=False)
+            r = ValidationResult(async_fn.__name__, False, str(exc), critical=False)
         results.append(r)
         logger.info(f"  {r}")
 
@@ -1327,7 +1330,7 @@ async def run_all(verbose: bool = False) -> tuple[int, int]:
     return passed, critical
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Validate HOPEFX data layer connections")
     parser.add_argument("--verbose", "-v", action="store_true")
     parser.add_argument(

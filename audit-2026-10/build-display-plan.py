@@ -24,7 +24,11 @@ Benchmarks are cited by name from RESEARCH-notebook.md / INSTITUTIONAL-BASELINE.
 
 Output: spec/DISPLAY-PLAN.md
 """
-import json, os, re, sys
+import json
+import os
+from pathlib import Path
+import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "spec", "DISPLAY-PLAN.md")
@@ -524,20 +528,24 @@ def measured_line(route, A, L, S):
     if not a:
         return "_no capture for this route_"
     c = a.get("counts_content", {}) or {}
-    l = L.get(route) or {}
+    L.get(route) or {}
     api = a.get("api") or {}
-    return ("**Measured now** — %d content characters; %s in-page controls, %s links, %s tables (%s rows), "
-            "%s canvases, %s inputs, %s declared tabs; %d API calls in the capture; headings: %s.") % (
-        a.get("chars_innerText") or 0, c.get("buttons", "?"), c.get("links", "?"), c.get("tables", "?"),
-        c.get("table_rows", "?"), c.get("canvases", "?"), c.get("inputs", "?"), c.get("tabs_declared", "?"),
-        api.get("calls") if isinstance(api.get("calls"), int) else len(api.get("calls") or []),
-        "; ".join((a.get("headings") or [])[:6]) or "none",
+    chars = a.get("chars_innerText") or 0
+    calls = api.get("calls")
+    calls_n = calls if isinstance(calls, int) else len(calls or [])
+    heads = "; ".join((a.get("headings") or [])[:6]) or "none"
+    return (
+    f"**Measured now** — {chars:d} content characters; {c.get('buttons', '?')} in-page controls, "
+    f"{c.get('links', '?')} links, {c.get('tables', '?')} tables ({c.get('table_rows', '?')} rows), "
+    f"{c.get('canvases', '?')} canvases, {c.get('inputs', '?')} inputs, "
+    f"{c.get('tabs_declared', '?')} declared tabs; {calls_n:d} API calls in the capture; "
+    f"headings: {heads}."
     )
 
 
 def main():
     uncalled = set(load("backend_uncalled.json", []) or [])
-    un_core = {u.rstrip("/") for u in uncalled}
+    {u.rstrip("/") for u in uncalled}
     A, L, S = render_measurements()
 
     # Validate every endpoint a proposal cites against the AUTHORITATIVE inventory:
@@ -588,16 +596,16 @@ def main():
         "**The rule underneath all of it** comes from the brief: a page must be operable on its own, and a link means",
         "\"operate on that page\". A panel that only tells you a page exists is not a display. Where the platform",
         "already serves the data and the page does not show it, the endpoint is named so the gap is actionable —",
-        "%d backend endpoints currently have no caller at all." % len(uncalled),
+        f'{len(uncalled):d} backend endpoints currently have no caller at all.',
         "",
         "---",
         "",
     ]
 
     for prop in PROPOSALS:
-        L_out.append("## %s" % prop["title"])
+        L_out.append("## {}".format(prop["title"]))
         L_out.append("")
-        L_out.append("Routes: %s" % ", ".join("`%s`" % r for r in prop["routes"]))
+        L_out.append("Routes: {}".format(", ".join(f"`{r}`" for r in prop["routes"])))
         L_out.append("")
         L_out.append(measured_line(prop["measured_from"], A, L, S))
         L_out.append("")
@@ -610,8 +618,8 @@ def main():
         L_out.append("| Panel | What it displays | Controls | Drill-down (stays on the page) | Fed by |")
         L_out.append("|---|---|---|---|---|")
         for name, what, ctrl, drill, eps in prop["panels"]:
-            L_out.append("| **%s** | %s | %s | %s | %s |" % (
-                name, what, ctrl, drill, ", ".join("`%s`" % e for e in eps)))
+            L_out.append("| **{}** | {} | {} | {} | {} |".format(
+                name, what, ctrl, drill, ", ".join(f"`{e}`" for e in eps)))
         L_out.append("")
         for n in prop.get("notes", []):
             L_out.append("- " + n)
@@ -621,27 +629,27 @@ def main():
         L_out.append("")
 
     # Generated appendix: the uncalled inventory, grouped, so nothing is missed.
-    from collections import Counter, defaultdict
+    from collections import defaultdict
     groups = defaultdict(list)
     for p in sorted(uncalled):
         parts = [s for s in p.split("/") if s]
         key = parts[1] if len(parts) > 1 else parts[0]
         groups[key].append(p)
-    L_out += ["## Appendix — the %d backend endpoints with no caller, by domain" % len(uncalled), "",
+    L_out += [f'## Appendix — the {len(uncalled):d} backend endpoints with no caller, by domain'"",
               "This is the raw material for the panels above: capability that exists, is tested by the platform's own",
               "suite, and cannot be reached from any page. Sorted by domain, largest first.", "",
               "| Domain | Endpoints | Examples |", "|---|---|---|"]
     for k, v in sorted(groups.items(), key=lambda kv: -len(kv[1])):
-        ex = ", ".join("`%s`" % x for x in v[:4])
-        L_out.append("| `%s` | %d | %s |" % (k, len(v), ex))
+        ex = ", ".join(f"`{x}`" for x in v[:4])
+        L_out.append(f'| `{k}` | {len(v):d} | {ex} |')
     L_out.append("")
     L_out.append("Full list: `backend_uncalled.json` (F-36 has the method and the 1 062-endpoint denominator).")
     L_out.append("")
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    open(OUT, "w", encoding="utf-8").write("\n".join(L_out) + "\n")
-    print("wrote %s — %d proposals, %d panels, all endpoint citations validated"
-          % (OUT, len(PROPOSALS), sum(len(p["panels"]) for p in PROPOSALS)))
+    Path(OUT).write_text("\n".join(L_out) + "\n", encoding="utf-8")
+    print(f"wrote {OUT} — {len(PROPOSALS):d} proposals, "
+      f"{sum(len(p['panels']) for p in PROPOSALS):d} panels, all endpoint citations validated")
     return 0
 
 

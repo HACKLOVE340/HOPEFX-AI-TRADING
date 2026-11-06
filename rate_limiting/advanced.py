@@ -45,6 +45,7 @@ import time
 from collections import defaultdict, deque
 from collections.abc import Callable
 from utils.redaction import redact_url
+from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +192,7 @@ async def _get_redis():
     try:
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
-        client = aioredis.from_url(REDIS_URL, decode_responses=True, socket_timeout=1.0)
+        client = aioredis.from_url(redis_url_with_password(REDIS_URL), decode_responses=True, socket_timeout=1.0)
         await client.ping()
         _redis_client = client
         _redis_loop = running_loop

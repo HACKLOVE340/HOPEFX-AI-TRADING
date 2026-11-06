@@ -93,8 +93,9 @@ async def get_sentiment_for_symbol(symbol: str) -> dict[str, Any]:
         confidence = float(getattr(score_obj, "confidence", 0.0))
         label_raw = getattr(score_obj, "label", None)
 
-        if hasattr(label_raw, "value"):
-            label = str(label_raw.value)
+        label_value = getattr(label_raw, "value", None)
+        if label_value is not None:
+            label = str(label_value)
         elif label_raw is not None:
             label = str(label_raw)
         elif polarity >= 0.5:
@@ -118,8 +119,8 @@ async def get_sentiment_for_symbol(symbol: str) -> dict[str, Any]:
             try:
                 from news.geopolitical_risk import get_geopolitical_provider
 
-                provider = get_geopolitical_provider()
-                risk = await provider.get_risk_assessment()
+                geopolitical_provider = get_geopolitical_provider()
+                risk = await geopolitical_provider.get_risk_assessment()
                 # global_risk_score is 0–100; normalise to 0–1
                 raw_risk = float(getattr(risk, "global_risk_score", 0.0))
                 geo_score = round(raw_risk / 100.0, 4)
@@ -261,8 +262,8 @@ async def get_news_for_symbol(symbol: str, limit: int = 15) -> list[dict[str, An
             from news.providers import NewsAPIProvider
             from news.sentiment import FinancialSentimentAnalyzer
 
-            provider = NewsAPIProvider(api_key=api_key)
-            articles = provider.get_news(query=" OR ".join(terms[:2]), hours_back=24, page_size=limit)
+            newsapi_provider = NewsAPIProvider(api_key=api_key)
+            articles = newsapi_provider.get_news(query=" OR ".join(terms[:2]), hours_back=24, page_size=limit)
             analyzer = FinancialSentimentAnalyzer()
 
             for i, art in enumerate(articles[:limit]):

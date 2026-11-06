@@ -1,0 +1,344 @@
+{
+  "theme": "dark",
+  "base": "http://127.0.0.1:8000",
+  "when": "2026-10-15T01:54:28.387Z",
+  "blocked_mutations": [],
+  "page_errors": [],
+  "initial": {
+    "state": "ready",
+    "rows": [
+      {
+        "symbol": "XAUUSD",
+        "text": "XAUUSD▲ Long0.53,300.343,300.00——-$0.17-0.01%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2"
+      },
+      {
+        "symbol": "EURUSD",
+        "text": "EURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e"
+      }
+    ],
+    "status": "Showing 2 of 2 positions · all instruments · filters change this view only",
+    "sorts": [
+      {
+        "name": "P&L",
+        "direction": "ascending"
+      }
+    ],
+    "text": "Open Positions (2)Visible P&L-$0.21⊞Filter instrumentPosition stateAll openGainingLosingFlat P&LNo reported stopP&L unmeasuredPosition sideBoth sidesLong / buyShort / sellNot reportedReset filtersClose displayed (2)Showing 2 of 2 positions · all instruments · filters change this view onlySort the columns or filter this view. Close displayed affects only the reviewed positions.SymbolSideSizeEntryCurrentSLTPP&LOpenedActionsXAUUSD▲ Long0.53,300.343,300.00——-$0.17-0.01%Oct 14, 23:16InspectClose 50%CloseEURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%Close"
+  },
+  "control_ids_unique": true,
+  "sorted": {
+    "state": "ready",
+    "rows": [
+      {
+        "symbol": "EURUSD",
+        "text": "EURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e"
+      },
+      {
+        "symbol": "XAUUSD",
+        "text": "XAUUSD▲ Long0.53,300.343,300.00——-$0.17-0.01%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2"
+      }
+    ],
+    "status": "Showing 2 of 2 positions · all instruments · filters change this view only",
+    "sorts": [
+      {
+        "name": "P&L",
+        "direction": "descending"
+      }
+    ],
+    "text": "Open Positions (2)Visible P&L-$0.21⊞Filter instrumentPosition stateAll openGainingLosingFlat P&LNo reported stopP&L unmeasuredPosition sideBoth sidesLong / buyShort / sellNot reportedReset filtersClose displayed (2)Showing 2 of 2 positions · all instruments · filters change this view onlySort the columns or filter this view. Close displayed affects only the reviewed positions.SymbolSideSizeEntryCurrentSLTPP&LOpenedActionsEURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%CloseXAUUSD▲ Long0.53,300.343,300.00——-$0.17-0.01%Oct 14, 23:16InspectClose 50%Close"
+  },
+  "short_only": {
+    "state": "ready",
+    "rows": [
+      {
+        "symbol": "EURUSD",
+        "text": "EURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e"
+      }
+    ],
+    "status": "Showing 1 of 2 positions · all instruments · filters change this view only",
+    "sorts": [
+      {
+        "name": "P&L",
+        "direction": "descending"
+      }
+    ],
+    "text": "Open Positions (1)Visible P&L-$0.04⊞Filter instrumentPosition stateAll openGainingLosingFlat P&LNo reported stopP&L unmeasuredPosition sideBoth sidesLong / buyShort / sellNot reportedReset filtersClose displayed (1)Showing 1 of 2 positions · all instruments · filters change this view onlySort the columns or filter this view. Close displayed affects only the reviewed positions.SymbolSideSizeEntryCurrentSLTPP&LOpenedActionsEURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%Close"
+  },
+  "no_matches": {
+    "state": "no-matches",
+    "rows": [],
+    "status": "Showing 0 of 2 positions · all instruments · filters change this view only",
+    "sorts": [],
+    "text": "Open Positions⊞Filter instrumentPosition stateAll openGainingLosingFlat P&LNo reported stopP&L unmeasuredPosition sideBoth sidesLong / buyShort / sellNot reportedReset filtersShowing 0 of 2 positions · all instruments · filters change this view onlyNo matching positionsThe filters hide every position in this view. Your account has not been flattened.Clear filters"
+  },
+  "recovered": {
+    "state": "ready",
+    "rows": [
+      {
+        "symbol": "EURUSD",
+        "text": "EURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e"
+      },
+      {
+        "symbol": "XAUUSD",
+        "text": "XAUUSD▲ Long0.53,300.343,300.00——-$0.17-0.01%Oct 14, 23:16InspectClose 50%Close",
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2"
+      }
+    ],
+    "status": "Showing 2 of 2 positions · all instruments · filters change this view only",
+    "sorts": [
+      {
+        "name": "P&L",
+        "direction": "descending"
+      }
+    ],
+    "text": "Open Positions (2)Visible P&L-$0.21⊞Filter instrumentPosition stateAll openGainingLosingFlat P&LNo reported stopP&L unmeasuredPosition sideBoth sidesLong / buyShort / sellNot reportedReset filtersClose displayed (2)Showing 2 of 2 positions · all instruments · filters change this view onlySort the columns or filter this view. Close displayed affects only the reviewed positions.SymbolSideSizeEntryCurrentSLTPP&LOpenedActionsEURUSD▼ Short501.081.08——-$0.04-0.07%Oct 14, 23:16InspectClose 50%CloseXAUUSD▲ Long0.53,300.343,300.00——-$0.17-0.01%Oct 14, 23:16InspectClose 50%Close"
+  },
+  "review": {
+    "message": "Market-close 2 open positions (EURUSD, XAUUSD), realising a loss of -$0.21. This cannot be undone.CancelConfirm",
+    "focus": "Cancel",
+    "cancelled_with_focus_restored": true
+  },
+  "anatomy": {
+    "route": "/trade",
+    "path": "/trade",
+    "chars_innerText": 2932,
+    "counts_content": {
+      "buttons": 52,
+      "links": 18,
+      "inputs": 9,
+      "forms": 1,
+      "tables": 2,
+      "table_rows": 5,
+      "canvases": 0,
+      "charts": 2
+    },
+    "headings": [
+      "Trade",
+      "Where to next"
+    ],
+    "markers": {
+      "empty_state": false,
+      "loading": false,
+      "error_state": false,
+      "access_denied": false
+    },
+    "all_links": [
+      {
+        "href": "/dashboard",
+        "text": ""
+      },
+      {
+        "href": "/dashboard",
+        "text": "Dashboard"
+      },
+      {
+        "href": "/watchlist",
+        "text": "Watchlist"
+      },
+      {
+        "href": "/portfolio",
+        "text": "Portfolio"
+      },
+      {
+        "href": "/risk-calculator",
+        "text": "Risk Calc"
+      },
+      {
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+        "text": "Inspect"
+      },
+      {
+        "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e",
+        "text": "Inspect"
+      },
+      {
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+        "text": "Inspect"
+      },
+      {
+        "href": "/terminal",
+        "text": "Trading Terminal"
+      },
+      {
+        "href": "/dashboard",
+        "text": "Dashboard"
+      },
+      {
+        "href": "/watchlist",
+        "text": "Watchlist"
+      },
+      {
+        "href": "/risk-calculator",
+        "text": "Risk Calculator"
+      },
+      {
+        "href": "/journal",
+        "text": "Trade Journal"
+      },
+      {
+        "href": "/copy-trading",
+        "text": "Copy Trading"
+      },
+      {
+        "href": "/docs",
+        "text": "DocumentationReference for every endpoint, flag and setting."
+      },
+      {
+        "href": "/dashboard",
+        "text": "DashboardWhere the session starts: balance, open risk, and what moved while you were away."
+      },
+      {
+        "href": "/portfolio",
+        "text": "PortfolioEverything you are holding, what it is worth now, and what it has cost you."
+      },
+      {
+        "href": "/watchlist",
+        "text": "WatchlistThe instruments you are tracking, with the levels you said mattered."
+      }
+    ]
+  },
+  "empty_state_probe_passed": true,
+  "flow_anatomy": {
+    "route": "/trade",
+    "path": "/trade",
+    "chars_innerText": 2932,
+    "counts_content": {
+      "buttons": 52,
+      "links": 18,
+      "inputs": 9,
+      "forms": 1,
+      "tables": 2,
+      "table_rows": 5,
+      "canvases": 0,
+      "charts": 2
+    },
+    "headings": [
+      "Trade",
+      "Where to next"
+    ],
+    "markers": {
+      "empty_state": true,
+      "loading": false,
+      "error_state": false,
+      "access_denied": false
+    },
+    "all_links": [
+      {
+        "href": "/dashboard",
+        "text": ""
+      },
+      {
+        "href": "/dashboard",
+        "text": "Dashboard"
+      },
+      {
+        "href": "/watchlist",
+        "text": "Watchlist"
+      },
+      {
+        "href": "/portfolio",
+        "text": "Portfolio"
+      },
+      {
+        "href": "/risk-calculator",
+        "text": "Risk Calc"
+      },
+      {
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+        "text": "Inspect"
+      },
+      {
+        "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e",
+        "text": "Inspect"
+      },
+      {
+        "href": "/positions/78b8d0f9-0fed-4b5d-8273-9c8983a08ce2",
+        "text": "Inspect"
+      },
+      {
+        "href": "/terminal",
+        "text": "Trading Terminal"
+      },
+      {
+        "href": "/dashboard",
+        "text": "Dashboard"
+      },
+      {
+        "href": "/watchlist",
+        "text": "Watchlist"
+      },
+      {
+        "href": "/risk-calculator",
+        "text": "Risk Calculator"
+      },
+      {
+        "href": "/journal",
+        "text": "Trade Journal"
+      },
+      {
+        "href": "/copy-trading",
+        "text": "Copy Trading"
+      },
+      {
+        "href": "/docs",
+        "text": "DocumentationReference for every endpoint, flag and setting."
+      },
+      {
+        "href": "/dashboard",
+        "text": "DashboardWhere the session starts: balance, open risk, and what moved while you were away."
+      },
+      {
+        "href": "/portfolio",
+        "text": "PortfolioEverything you are holding, what it is worth now, and what it has cost you."
+      },
+      {
+        "href": "/watchlist",
+        "text": "WatchlistThe instruments you are tracking, with the levels you said mattered."
+      }
+    ],
+    "observation_method": "in-place empty-state and recovery probe, not a static happy-path capture",
+    "state_probe": "No-match filter reached and recovered in this read-only run"
+  },
+  "viewports": [
+    {
+      "viewport": 1600,
+      "document_width": 1594,
+      "viewport_width": 1600,
+      "no_page_overflow": true,
+      "minimum_filter_height": 44
+    },
+    {
+      "viewport": 1280,
+      "document_width": 1274,
+      "viewport_width": 1280,
+      "no_page_overflow": true,
+      "minimum_filter_height": 44
+    },
+    {
+      "viewport": 768,
+      "document_width": 762,
+      "viewport_width": 768,
+      "no_page_overflow": true,
+      "minimum_filter_height": 44
+    },
+    {
+      "viewport": 390,
+      "document_width": 384,
+      "viewport_width": 390,
+      "no_page_overflow": true,
+      "minimum_filter_height": 44
+    }
+  ],
+  "detail": {
+    "expected_symbol": "EURUSD",
+    "href": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e",
+    "resolved_path": "/positions/87bd8359-9884-47c8-8af1-8e5328ae611e",
+    "heading": "EURUSD"
+  }
+}

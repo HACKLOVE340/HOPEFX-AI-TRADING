@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import threading
 import time
@@ -12,8 +13,6 @@ import uuid
 
 import fakeredis
 import pytest
-from redis import Redis
-
 from ai.jobs.runner import JobRunner
 from ai.jobs.store import RedisJobStore
 
@@ -32,14 +31,15 @@ def test_shared_job_requirement_cannot_silently_fall_back_to_memory(monkeypatch)
 @pytest.fixture(params=["fakeredis", "redis"])
 def runners(request):
     if request.param == "redis":
+        redis_module = importlib.import_module("redis")
         socket = os.getenv("HOPEFX_TEST_REDIS_SOCKET")
         url = os.getenv("HOPEFX_TEST_REDIS_URL")
         if not socket and not url:
             pytest.skip("an isolated Redis test service is not configured")
         client = (
-            Redis(unix_socket_path=socket, decode_responses=True)
+            redis_module.Redis(unix_socket_path=socket, decode_responses=True)
             if socket
-            else Redis.from_url(url, decode_responses=True)
+            else redis_module.Redis.from_url(url, decode_responses=True)
         )
     else:
         client = fakeredis.FakeRedis(decode_responses=True)

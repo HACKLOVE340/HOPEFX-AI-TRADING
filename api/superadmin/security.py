@@ -4,6 +4,7 @@
 """SuperAdmin security sub-router."""
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
@@ -26,7 +27,7 @@ async def get_security_events(
     limit: int = Query(100, ge=1, le=500),
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    events = []
+    events: list[dict[str, Any]] = []
     try:
         from database.connection import SessionLocal
         from database.models import AuditLogEntry
@@ -142,7 +143,7 @@ async def unblock_ip(ip: str, user: TokenPayload = Depends(_require_superadmin))
 
 @router.get("/security/sessions")
 async def get_active_sessions(user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    sessions = []
+    sessions: list[dict[str, Any]] = []
     try:
         from database.connection import SessionLocal
         from database.user_models import UserSession, User

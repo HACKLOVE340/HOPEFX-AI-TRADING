@@ -8,6 +8,8 @@ Covers _FeatureCache, AdvancedModelPredictor, LiveInferenceLoop.
 
 from __future__ import annotations
 
+import logging
+
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -148,13 +150,28 @@ class TestFeatureCache:
         k2 = _FeatureCache_make_key("XAUUSD", "ts1")
         assert k1 == k2
 
-    def test_try_connect_handles_redis_unavailable(self):
+    def test_try_connect_handles_redis_unavailable(self, monkeypatch):
         from ml.live_inference import _FeatureCache
 
+        # F-33: "Redis is unavailable" has to mean a URL was configured and did not
+        # answer. Before this, an unset REDIS_URL reached here as a loopback default and
+        # the test could not tell the two apart.
+        monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
         cache = _FeatureCache()
         with patch.dict("sys.modules", {"redis": None}):
             cache._try_connect()
-        assert cache._connected is True  # connected flag set even on failure
+        assert cache._connected is True  # attempted: the hot path must not retry
+        assert cache._redis is None  # and there is no client
+
+    def test_no_url_configured_does_not_dial_at_all(self, monkeypatch):
+        """The negative control: unconfigured is not "unavailable", and it is not a call."""
+        from ml.live_inference import _FeatureCache
+
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        cache = _FeatureCache()
+        with patch("redis.from_url", side_effect=AssertionError("dialled an unconfigured Redis")):
+            cache._try_connect()
+        assert cache._redis is None
 
 
 def _FeatureCache_make_key(symbol, ts):
@@ -167,6 +184,19 @@ def _FeatureCache_make_key(symbol, ts):
 
 
 class TestAdvancedModelPredictor:
+    @pytest.fixture(autouse=True)
+    def _eligible_model(self):
+        """These tests exercise predict_proba's own gates, not the registry.
+
+        Without a registered active model the eligibility gate refuses first, so
+        every test passed on the old neutral 0.5 without reaching its branch. The
+        registry gate is patched here, explicitly, so each test reaches the branch
+        it names.
+        """
+        eligible = SimpleNamespace(allowed=True, code="ELIGIBLE", reason="test fixture", model="v1")
+        with patch("ml.model_eligibility.active_model_eligibility", return_value=eligible):
+            yield
+
     def _make(self, tmp_path, connected=False):
         from ml.live_inference import _FeatureCache, AdvancedModelPredictor
 
@@ -209,18 +239,18 @@ class TestAdvancedModelPredictor:
 
     def test_predict_proba_returns_half_when_model_missing(self, tmp_path):
         p = self._make(tmp_path)
-        assert p.predict_proba(_ohlcv(120)) == pytest.approx(0.5)
+        assert p.predict_proba(_ohlcv(120)) is None  # refused: absent, never 0.5
 
     def test_predict_proba_returns_half_when_insufficient_bars(self, tmp_path):
         p = self._make(tmp_path)
         p._model = MagicMock()
-        assert p.predict_proba(_ohlcv(5)) == pytest.approx(0.5)
+        assert p.predict_proba(_ohlcv(5)) is None  # refused: absent, never 0.5
 
     def test_predict_proba_returns_half_when_feature_build_fails(self, tmp_path):
         p = self._make(tmp_path)
         p._model = MagicMock()
         with patch.object(p, "_build_features", return_value=None):
-            assert p.predict_proba(_ohlcv(120)) == pytest.approx(0.5)
+            assert p.predict_proba(_ohlcv(120)) is None  # refused: absent, never 0.5
 
     def test_predict_proba_returns_float_on_success(self, tmp_path):
         p = self._make(tmp_path)
@@ -241,20 +271,27 @@ class TestAdvancedModelPredictor:
         X = pd.DataFrame(np.random.randn(1, 5), columns=[f"f{i}" for i in range(5)])
         with patch.object(p, "_build_features", return_value=X):
             result = p.predict_proba(_ohlcv(120))
-        assert result == pytest.approx(0.5)
+        assert result is None  # refused: absent, never 0.5
 
     def test_predict_proba_aligns_features_to_model(self, tmp_path):
+        """Extra columns are dropped; a missing required column is refused, never zero-filled."""
         p = self._make(tmp_path)
         mock_model = MagicMock()
         mock_model.classes_ = np.array([0, 1])
         mock_model.predict_proba.return_value = np.array([[0.4, 0.6]])
         mock_model.feature_names_in_ = np.array(["f0", "f1", "f2"])
         p._model = mock_model
-        # X has extra column "extra" and is missing "f2"
-        X = pd.DataFrame({"f0": [1.0], "f1": [2.0], "extra": [99.0]})
-        with patch.object(p, "_build_features", return_value=X):
+        # Extra column "extra" and missing "f2": refused, not scored with a zero.
+        X_missing = pd.DataFrame({"f0": [1.0], "f1": [2.0], "extra": [99.0]})
+        with patch.object(p, "_build_features", return_value=X_missing):
+            assert p.predict_proba(_ohlcv(120)) is None
+        # The same frame with "f2" present is scored; "extra" is dropped.
+        X_full = pd.DataFrame({"f0": [1.0], "f1": [2.0], "f2": [3.0], "extra": [99.0]})
+        with patch.object(p, "_build_features", return_value=X_full):
             result = p.predict_proba(_ohlcv(120))
         assert 0.0 <= result <= 1.0
+        scored = mock_model.predict_proba.call_args.args[0]
+        assert list(scored.columns) == ["f0", "f1", "f2"]
 
     def test_predict_proba_refuses_missing_required_features_instead_of_zero_filling(self, tmp_path):
         p = self._make(tmp_path)
@@ -271,7 +308,7 @@ class TestAdvancedModelPredictor:
         ):
             result = p.predict_proba(_ohlcv(120))
 
-        assert result == pytest.approx(0.5)
+        assert result is None  # refused: absent, never 0.5
         mock_model.predict_proba.assert_not_called()
         assert p.last_scored_features is None
 
@@ -290,7 +327,7 @@ class TestAdvancedModelPredictor:
         ):
             result = p.predict_proba(_ohlcv(120))
 
-        assert result == pytest.approx(0.5)
+        assert result is None  # refused: absent, never 0.5
         mock_model.predict_proba.assert_not_called()
         assert p.last_scored_features is None
 
@@ -347,7 +384,7 @@ class TestAdvancedModelPredictor:
         with patch.object(p, "_build_features", return_value=X):
             probability = p.predict_proba(_ohlcv(120))
 
-        assert probability == pytest.approx(0.5)
+        assert probability is None  # refused: absent, never 0.5
         assert p.last_scored_features is None
 
     def test_predict_proba_with_mtf_features(self, tmp_path):
@@ -455,6 +492,31 @@ class TestLiveInferenceLoop:
         loop._running = True
         loop.stop()
         assert loop._running is False
+
+    @pytest.mark.asyncio
+    async def test_tick_logs_a_refused_probability_as_unmeasured(self, caplog):
+        """A refused model has probability None. The tick log must say so, not raise in the formatter."""
+        loop = self._make_loop()
+        loop._predictor.predict_signal.return_value = {
+            "direction": "neutral",
+            "probability": None,
+            "confidence": 0.0,
+            "model_version": "none",
+            "bars_used": 120,
+            "last_close": 2000.0,
+        }
+        with (
+            patch.object(loop, "_fetch_ohlcv", return_value=_ohlcv(120)),
+            patch.object(loop, "_fetch_macro", AsyncMock(return_value=None)),
+            patch("ml.daily_aggregator.ensure_daily", side_effect=lambda frame, **_kw: frame),
+            patch("ml.live_inference.get_advanced_predictor", return_value=loop._predictor),
+            caplog.at_level(logging.INFO, logger="ml.live_inference"),
+        ):
+            await loop._tick()
+        messages = [r.getMessage() for r in caplog.records if "LiveInferenceLoop tick" in r.getMessage()]
+        assert messages, "the tick did not log"
+        assert "prob=unmeasured" in messages[-1]
+        assert not [r for r in caplog.records if "Logging error" in r.getMessage()]
 
     @pytest.mark.asyncio
     async def test_tick_skips_when_no_ohlcv(self):
@@ -612,7 +674,7 @@ class TestLiveInferenceLoop:
             result = loop._apply_signal_filter(signal, _ohlcv(120))
         assert result["filtered"] is False
         assert result["direction"] == "neutral"
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None  # refused: absent, never 0.5
         assert result["confidence"] == pytest.approx(0.0)
         assert result["filter_reason"] == "filter_unavailable"
         assert result["filter_gate"] == "signal_filter"

@@ -10,6 +10,7 @@ Run once; the resulting .ipynb renders on GitHub without needing a kernel.
 """
 
 import base64
+import importlib
 import json
 import logging
 from pathlib import Path
@@ -281,7 +282,7 @@ Image(ROOT / "examples" / "results" / "equity_curve.png", width=900)""",
 cells.append(md("## 6 · Feature Importance"))
 fi_lines = ""
 try:
-    import joblib as _joblib
+    _joblib = importlib.import_module("joblib")
 
     _bundle = _joblib.load(ROOT / "ml" / "saved_models" / "rf_xauusd.pkl")
     _clf = _bundle["model"]

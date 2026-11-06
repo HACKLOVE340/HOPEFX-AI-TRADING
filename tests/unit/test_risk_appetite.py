@@ -101,6 +101,19 @@ def test_enforce_risk_appetite_catches_breaches(monkeypatch):
     assert "XX" in msgs  # blocked jurisdiction
 
 
+def test_symbol_exposure_without_an_explicit_limit_is_not_accepted(monkeypatch):
+    monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    policy = {
+        **_GOOD_POLICY,
+        "limits": {key: value for key, value in _GOOD_POLICY["limits"].items() if key != "max_symbol_exposure_usd"},
+    }
+
+    result = enf.enforce_risk_appetite({"symbol_exposures": {"XAUUSD": 500_000}}, policy)
+
+    assert result.violations
+    assert any("missing or invalid" in violation.message for violation in result.violations)
+
+
 def test_enforce_risk_appetite_jurisdiction_not_allowed(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
     r = enf.enforce_risk_appetite({"jurisdiction": "CN"}, _GOOD_POLICY)  # not blocked, but not allowed

@@ -42,7 +42,7 @@ def migrated_engine(tmp_path):
     db = tmp_path / "schema.db"
     url = f"sqlite:///{db}"
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
         command.upgrade(cfg, "head")
@@ -97,7 +97,7 @@ def test_the_migration_refuses_to_run_over_existing_duplicates(tmp_path):
     db = tmp_path / "schema.db"
     url = f"sqlite:///{db}"
     cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
         # Stop one migration short of the one under test, seed a duplicate

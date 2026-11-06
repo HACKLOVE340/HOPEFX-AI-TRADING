@@ -163,13 +163,15 @@ class TestCompleteAnthropicBranch:
                     "usage": {"input_tokens": 3, "output_tokens": 5},
                 }
 
-        def _fake_post(url, *, headers, json, timeout):
+        # Provider calls go through the pooled httpx.Client (ai/gateway/adapters.py),
+        # so the fake replaces Client.post; it receives self as the first argument.
+        def _fake_post(self, url, *, headers, json, timeout):
             assert json["model"] and SECRET_KEY not in json["model"]
             assert headers["x-api-key"] == SECRET_KEY
             assert SECRET_KEY not in str(json), "the key reached the request body"
             return _FakeResp()
 
-        monkeypatch.setattr(adapters_mod.httpx, "post", _fake_post)
+        monkeypatch.setattr(adapters_mod.httpx.Client, "post", _fake_post)
 
         resp = client.post("/api/brain/complete", json={"prompt": "hi"})
 

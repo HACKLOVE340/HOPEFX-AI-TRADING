@@ -198,8 +198,8 @@ jobs:
         # --retries 5 --timeout 60: guard against transient PyPI connection timeouts.
         run: |
           python -m pip install --upgrade --retries 5 --timeout 60 pip
-          pip install --retries 5 --timeout 60 -r requirements-ci.txt
-          pip install --retries 5 --timeout 60 mypy pandas-stubs types-redis types-pyyaml
+          pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+          pip install --retries 5 --timeout 60 mypy pandas-stubs types-redis types-pyyaml types-aiofiles
 
       # Strict gate: only the two files already fully typed.
       # --follow-imports=silent: check only these two files strictly;
@@ -211,6 +211,155 @@ jobs:
             --strict \
             --ignore-missing-imports \
             --allow-untyped-decorators \
+            --follow-imports=silent \
+            --no-error-summary
+
+      - name: mypy strict - security scanners and test index
+        run: |
+          mypy security/authorized_scan/approvals.py security/authorized_scan/runner.py security/authorized_scan/anomalies.py security/code_analyzer.py security/test_scanner.py scripts/scan_git_history_for_secrets.py \
+            --strict \
+            --ignore-missing-imports \
+            --follow-imports=silent \
+            --no-error-summary
+
+      - name: mypy strict - capability registry and graph validation
+        run: |
+          mypy ai/hub/capabilities.py nocode/graph_validation.py \
+            --strict \
+            --ignore-missing-imports \
+            --follow-imports=silent \
+            --no-error-summary
+
+      - name: mypy strict - static audit scripts
+        run: |
+          mypy scripts/frontend_page_walk.py scripts/static_reference_audit.py \
+            --strict \
+            --ignore-missing-imports \
+            --follow-imports=silent \
+            --no-error-summary
+
+      # Strict slices for live data feeds, agent orchestration, broker adapters,
+      # and the Redis tick-writer regression suite while the backlog is reduced.
+      - name: mypy strict - feeds, orchestration, and broker connectors
+        run: |
+          mypy data_feed/ ai/agent/orchestrator.py \
+            data_layer/feeds/gold/base.py \
+            data_layer/feeds/gold/manager.py \
+            data_layer/feeds/gold/metals_dev.py \
+            data_layer/feeds/gold/yahoo.py \
+            data_layer/feeds/news/base.py \
+            data_layer/feeds/news/alpha_vantage.py \
+            data_layer/feeds/news/finnhub.py \
+            data_layer/feeds/news/fmp.py \
+            data_layer/feeds/news/manager.py \
+            data_layer/feeds/news/newsapi.py \
+            data_layer/feeds/news/newsdata.py \
+            data_layer/feeds/macro/yahoo_macro.py \
+            data_layer/feeds/macro/imf_gold.py \
+            data_layer/feeds/macro/cftc_cot.py \
+            data_layer/feeds/macro/wgc.py \
+            data_layer/feeds/macro/fred.py \
+            data_layer/feeds/macro/store_bridge.py \
+            data_layer/types.py \
+            data_layer/quotes.py \
+            data_layer/validation.py \
+            data_layer/cache/redis_store.py \
+            data_layer/quality/engine.py \
+            data_layer/calendar/engine.py \
+            data_layer/stream/publisher.py \
+            data_layer/tick_store.py \
+            data_layer/orchestrator.py \
+            data_layer/lineage/store.py \
+            data_layer/microstructure/engine.py \
+            data_layer/normalization/pipeline.py \
+            data_layer/replay/engine.py \
+            data_layer/replay/dukascopy.py \
+            data_layer/aggregator/ohlcv_builder.py \
+            data_layer/sentiment/scorer.py \
+            data_layer/sentiment/engine.py \
+            core/domain_enums.py \
+            core/exceptions.py \
+            core/app_state.py \
+            core/account_metrics.py \
+            core/analytics/realtime_heatmap.py \
+            core/totp_secret_codec.py \
+            core/email_service.py \
+            core/email_webhook.py \
+            core/prom_registry.py \
+            core/ai_tool_permissions.py \
+            core/ai_quota.py \
+            core/account_registry.py \
+            core/live_trading_gate.py \
+            core/roadmap_event_wiring.py \
+            core/self_healer.py \
+            core/secrets_manager.py \
+            core/types.py \
+            core/idempotency.py \
+            core/domain_models.py \
+            core/router_registry.py \
+            core/metrics.py \
+            core/strategy_engine.py \
+            core/outbox.py \
+            core/secrets_vault.py \
+            core/page_routes.py \
+            core/decision/HOPEFXDecisionEngine.py \
+            core/config_store.py \
+            core/position_reconciler.py \
+            core/startup_helpers.py \
+            core/risk/advanced_engine.py \
+            core/compat_router.py \
+            core/acceleration/gpu_engine.py \
+            core/health.py \
+            core/circuit_breaker.py \
+            core/main_loop.py \
+            core/component_registry.py \
+            core/regime_router.py \
+            core/tenancy.py \
+            charting/timeframes.py \
+            charting/__init__.py \
+            charting/chart_engine.py \
+            charting/templates.py \
+            charting/drawing_tools.py \
+            charting/indicators.py \
+            charting/nuclear_explainability.py \
+            charting/websocket_server.py \
+            charting/nuclear_ai_chart_engine.py \
+            strategies/base.py \
+            strategies/base_enhanced.py \
+            strategies/manager.py \
+            strategies/registry.py \
+            strategies/dynamic_registry.py \
+            strategies/strategy_brain.py \
+            strategies/ema_crossover.py \
+            strategies/mean_reversion.py \
+            strategies/breakout.py \
+            strategies/stochastic.py \
+            strategies/bollinger_bands.py \
+            strategies/macd_strategy.py \
+            strategies/rsi_strategy.py \
+            strategies/pullback_strategy.py \
+            strategies/ma_crossover.py \
+            brokers/prop_firms/myforexfunds.py \
+            brokers/prop_firms/the5ers.py \
+            brokers/prop_firms/topstep.py \
+            brokers/prop_firms/ftmo.py \
+            brokers/prop_firms/all_brokers.py \
+            utils/disaster_recovery.py \
+            tests/unit/test_redis_tick_writer.py \
+            tests/unit/test_gold_feed_base_types.py \
+            tests/unit/test_data_layer_redis_store_types.py \
+            data_layer/tests/validate_connections.py \
+            core/event_bus_legacy.py \
+            core/acceleration/__init__.py \
+            core/middleware.py \
+            core/strategy_orchestra.py \
+            core/arbitrage/cross_exchange.py \
+            core/mcc/master_control.py \
+            core/signal_engine.py \
+            core/event_bus.py \
+            core/startup_factories.py \
+            --strict \
+            --ignore-missing-imports \
             --follow-imports=silent \
             --no-error-summary
 
@@ -288,7 +437,7 @@ jobs:
         # --retries 5 --timeout 60: guard against transient PyPI connection timeouts.
         run: |
           python -m pip install --upgrade --retries 5 --timeout 60 pip
-          pip install --retries 5 --timeout 60 -r requirements-ci.txt
+          pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
 
       # Deterministic repository checks only: these assert the current Compose
       # defaults and keep the unaudited external runner unwired. They do not
@@ -394,7 +543,7 @@ jobs:
       # --disable=all --enable=W1300 ensures only this specific check runs.
       - name: pylint W1300 — bad-format-string gate
         run: |
-          pip install --retries 5 --timeout 60 "pylint>=3.2.0,<4.0.0"
+          pip install --retries 5 --timeout 60 "pylint>=4.0.9,<5.0.0"
           pylint \
             --disable=all \
             --enable=W1300 \

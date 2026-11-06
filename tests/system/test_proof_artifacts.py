@@ -145,24 +145,27 @@ def test_model_pkl_exists():
 
 
 def test_model_pkl_loads():
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     bundle = joblib.load(MODELS / "rf_xauusd.pkl")
     assert isinstance(bundle, dict), "rf_xauusd.pkl should be a dict bundle"
 
 
 def test_model_bundle_has_required_keys():
-    import joblib
+    import importlib
 
+    joblib = importlib.import_module("joblib")
     bundle = joblib.load(MODELS / "rf_xauusd.pkl")
     for key in ("model", "scaler", "features"):
         assert key in bundle, f"rf_xauusd.pkl missing key: {key}"
 
 
 def test_model_can_predict():
-    import joblib
+    import importlib
     import numpy as np
 
+    joblib = importlib.import_module("joblib")
     bundle = joblib.load(MODELS / "rf_xauusd.pkl")
     model = bundle["model"]
     scaler = bundle["scaler"]

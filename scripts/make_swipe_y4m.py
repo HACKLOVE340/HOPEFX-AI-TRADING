@@ -108,7 +108,7 @@ def _rgb_to_i420(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def build(dest: Path = DEST) -> Path:
     hand = Image.open(SOURCE).convert("RGB")
     scale = HAND_WIDTH / hand.width
-    hand = hand.resize((HAND_WIDTH, max(1, int(hand.height * scale))), Image.LANCZOS)
+    hand = hand.resize((HAND_WIDTH, max(1, int(hand.height * scale))), Image.Resampling.LANCZOS)
 
     travel = WIDTH - hand.width
     top = max(0, (HEIGHT - hand.height) // 2)

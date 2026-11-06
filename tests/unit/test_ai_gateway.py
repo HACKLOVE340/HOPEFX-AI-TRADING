@@ -11,6 +11,8 @@ the properties that make it worth having.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from ai.gateway import audit as audit_mod
@@ -166,8 +168,13 @@ def test_strict_request_withholds_answer_when_sink_does_not_acknowledge() -> Non
 
 
 def test_strict_request_returns_only_after_sink_acknowledges() -> None:
-    written = []
-    audit_mod.set_durable_sink(lambda entry: written.append(entry) or True)
+    written: list[dict[str, Any]] = []
+
+    def sink(entry: dict[str, Any]) -> bool:
+        written.append(entry)
+        return True
+
+    audit_mod.set_durable_sink(sink)
     client = GatewayClient(providers={"anthropic": _ok("answer")})
     response = client.call_sync(_request(require_durable_audit=True), operator="op-1")
     assert response.text == "answer"
@@ -180,7 +187,7 @@ def test_strict_stream_withholds_partial_output_until_audit_acknowledgment() -> 
 
     audit_mod.set_durable_sink(lambda _entry: None)
     client = GatewayClient(providers={"anthropic": _ok("answer")})
-    emitted = []
+    emitted: list[str] = []
     with pytest.raises(AuditPersistenceUnavailable):
         emitted.extend(client.stream_sync(_request(require_durable_audit=True), operator="op-1"))
     assert emitted == []

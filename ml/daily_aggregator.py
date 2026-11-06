@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any, cast
 
 import pandas as pd
 
@@ -129,9 +130,10 @@ def to_daily(
 
     try:
         # Ensure timezone-aware index for consistent resampling
-        if ohlcv.index.tz is None:
+        datetime_index = pd.DatetimeIndex(ohlcv.index)
+        if datetime_index.tz is None:
             ohlcv = ohlcv.copy()
-            ohlcv.index = ohlcv.index.tz_localize("UTC")
+            ohlcv.index = datetime_index.tz_localize("UTC")
 
         # Normalise column names to lowercase
         ohlcv = ohlcv.copy()
@@ -152,7 +154,7 @@ def to_daily(
         if "volume" in ohlcv.columns:
             agg["volume"] = "sum"
 
-        daily = ohlcv[list(agg.keys())].resample("1D").agg(agg).dropna(subset=["close"])
+        daily = ohlcv[list(agg.keys())].resample("1D").agg(cast(Any, agg)).dropna(subset=["close"])
 
         if len(daily) < min_bars:
             logger.debug(

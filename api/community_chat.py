@@ -64,9 +64,16 @@ _MEM_ONLINE: dict[str, float] = {}
 def _redis():
     try:
         import redis as _r
-        import os
 
-        c = _r.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=1, socket_timeout=1)
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL. A loopback default meant an unset REDIS_URL
+        # talked to whatever answered on localhost instead of falling through to the
+        # in-process rooms/messages below.
+        url = redis_url_for_clients()
+        if not url:
+            return None
+        c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
         c.ping()
         return c
     except Exception:

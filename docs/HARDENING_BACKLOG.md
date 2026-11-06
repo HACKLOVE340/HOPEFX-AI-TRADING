@@ -8354,3 +8354,23 @@ scanning pass; strict MyPy passes all four affected implementation modules. Fres
 independent spec/security and quality reviewers approved broker and KYC privacy
 changes. Local evidence resolves one reconstructed CI gate; complete repository
 CI acceptance is still unverified.
+
+## Bounded per-commit gate cost (2026-10-20)
+
+The per-module coverage gate for `ai/departments/__init__.py` timed out, so the
+commit could not pass. Measured cause: two repeated costs, not the module.
+
+- `check_broken_imports` (used by the awareness watcher `_watch_broken_imports`)
+  parsed every `.py` file in the repository on each call, about 6.6 s cold and
+  22 s per watcher run under test. It now caches each file's parsed imports under
+  its `(mtime_ns, ctime_ns, size)` fingerprint, prunes deleted files, and still
+  decides import resolution on every call. Warm scans take about 0.5 s. Output
+  matches the previous implementation exactly on the same tree.
+  Tests: `tests/unit/test_broken_imports_scan_is_bounded.py`.
+- `describe_app` (the AI Hub capability catalogue) rebuilt and re-registered every
+  router on each read, about 2.4 s each, 12 reads in one sweep. The fallback app is
+  now built once per process. Tests: `tests/unit/test_app_surface_build_is_bounded.py`.
+
+Result: the departments set measured 106 s under the gate's coverage run (was about
+179-184 s against a 180 s cap); module coverage 97.10%. The gate's time cap was not
+changed.

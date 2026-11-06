@@ -843,14 +843,14 @@ class TestComputeMlProbability:
         se._ML_AVAILABLE = False
         try:
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-            assert prob == pytest.approx(0.5)
+            assert prob is None
             assert ver == "none"
         finally:
             se._ML_AVAILABLE = original
 
     def test_returns_tuple(self):
         prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert isinstance(prob, float)
+        assert prob is None or isinstance(prob, float)
         assert isinstance(ver, str)
 
     def test_advanced_predictor_used_when_available(self):
@@ -869,7 +869,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine._apply_deep_ensemble_blend", side_effect=lambda p, *a: p),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert isinstance(prob, float)
+        assert prob is None or isinstance(prob, float)
 
     def test_basic_model_used_as_fallback(self):
         # Call _predict_basic directly to avoid patching complexity
@@ -892,7 +892,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine.get_model_version", return_value="none"),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert prob == pytest.approx(0.5)
+        assert prob is None
 
     def test_exception_returns_base_confidence(self):
         with (
@@ -900,7 +900,7 @@ class TestComputeMlProbability:
             patch("core.signal_engine.get_advanced_predictor", side_effect=RuntimeError("ml error")),
         ):
             prob, ver = se._compute_ml_probability(_make_data(), "XAUUSD", 0.65)
-        assert prob == pytest.approx(0.5)
+        assert prob is None
         assert ver == "none"
 
 
@@ -1562,23 +1562,23 @@ class TestPredictAdvanced:
         assert isinstance(prob, float)
 
     def test_resampling_returns_none_yields_neutral(self):
-        """ensure_daily returns None → insufficient bars → neutral 0.5."""
+        """ensure_daily returns None → insufficient bars → a refusal (None)."""
         adv = self._adv()
         mock_agg = MagicMock()
         mock_agg.needs_resampling.return_value = True
         mock_agg.ensure_daily.return_value = None
         with patch.dict("sys.modules", {"ml.daily_aggregator": mock_agg}):
             prob, ver = se._predict_advanced(adv, _make_data(), "XAUUSD", None)
-        assert prob == pytest.approx(0.5)
+        assert prob is None
         # An abstention scored by no model carries no model version ("none").
         assert ver == "none"
 
-    def test_resampling_module_unavailable_skips_gracefully(self):
-        """ImportError on daily_aggregator → resampling skipped, model still runs."""
+    def test_resampling_module_unavailable_refuses_instead_of_guessing(self):
+        """ImportError on daily_aggregator → the timeframe is unproven, so the prediction is refused."""
         adv = self._adv(prob=0.65)
         with patch.dict("sys.modules", {"ml.daily_aggregator": None}):
             prob, ver = self._with_base_patches(se._predict_advanced, adv, _make_data(), "XAUUSD", None)
-        assert isinstance(prob, float)
+        assert prob is None
 
     def test_resampling_exception_skips_gracefully(self):
         """Exception in needs_resampling → skipped, model still runs."""

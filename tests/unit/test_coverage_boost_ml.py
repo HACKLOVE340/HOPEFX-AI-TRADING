@@ -626,6 +626,7 @@ class TestRunTrainingLoadData:
 
         with (
             patch.object(rt, "load_h1_csv", return_value=None),
+            patch.object(rt, "load_committed_history", return_value=None),
             patch.object(rt, "fetch_ohlcv_yfinance", return_value=mock_df),
         ):
             result = rt.load_data("XAU_USD", csv_path=None, period="1y")

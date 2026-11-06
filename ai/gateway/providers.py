@@ -18,11 +18,14 @@ an unconfigured deployment diagnosable without anyone reading a secret.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Final
 
 #: Provider name -> the env vars any one of which credentials it. Ollama is
 from ai.gateway.vendors import OPENAI_COMPATIBLE as _VENDORS
+
+logger = logging.getLogger(__name__)
 
 #: credentialed by a base URL rather than a key: local inference has no vendor
 #: account, which is precisely why it is optional and never a primary leg.
@@ -41,6 +44,18 @@ CREDENTIAL_ENV: Final[dict[str, tuple[str, ...]]] = {
 
 def is_credentialed(provider: str) -> bool:
     """True when at least one of `provider`'s credential vars is set and non-empty."""
+    if provider == "ollama":
+        # Ollama is a local provider. Its default loopback endpoint needs no
+        # credential or OLLAMA_BASE_URL entry; readiness is the real evidence
+        # that the provider can answer.
+        try:
+            from ai.local_model import get_local_model_runtime
+
+            if get_local_model_runtime().is_ready():
+                return True
+        except Exception as exc:
+            # Not ready is the same answer as an error here, but the error is still logged.
+            logger.debug("local model readiness unavailable for %s: %s", provider, exc)
     return any(os.getenv(name, "").strip() for name in CREDENTIAL_ENV.get(provider, ()))
 
 

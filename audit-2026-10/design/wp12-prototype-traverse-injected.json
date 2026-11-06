@@ -1,349 +1,116 @@
 {
-  "prototype": "prototype-injected/alert-to-incident.html",
-  "at": "2026-10-13T05:13:57.546Z",
-  "requested_window": "1920x1080",
-  "actual_window": "1920x1080",
-  "stage_room_for": {
-    "desktop_1440": true
+  "harness": "audit-2026-10/browser/prototype-traverse.mjs",
+  "prototype": "docs/audit/prototypes/WP-12-alert-to-incident/alert-to-incident.html",
+  "at": "2026-10-14T00:39:04.374325+00:00",
+  "control_script": "audit-2026-10/browser/prototype-inject-defects.py",
+  "baseline": {
+    "verdict": "PASS",
+    "checks_run": 30
   },
-  "loaded": true,
-  "console_errors": [],
-  "page_errors": [],
-  "off_file_requests": [],
-  "scenes": [
+  "injections": [
     {
-      "scene": "list-measured",
-      "chars": 1078,
-      "nodes": 68,
-      "tables": 1,
-      "rows": 3,
-      "links": 0,
-      "buttons": 3,
-      "bad_token": "undefined",
-      "head": "Fired alerts Alerting \u00b7 superadmin \u00b7 scope applied: none Severity any critical warning Rule any Portfolio Drawdown > 10%",
-      "ok": false
-    },
-    {
-      "scene": "list-loading",
-      "chars": 280,
-      "nodes": 22,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 0,
-      "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin Loading is a designed state. Skeleton rows sit in the real column geometry, so nothin",
-      "ok": true
-    },
-    {
-      "scene": "list-empty",
-      "chars": 1078,
-      "nodes": 68,
-      "tables": 1,
-      "rows": 3,
-      "links": 0,
-      "buttons": 3,
-      "bad_token": "undefined",
-      "head": "Fired alerts Alerting \u00b7 superadmin \u00b7 scope applied: none Severity any critical warning Rule any Portfolio Drawdown > 10%",
-      "ok": false
-    },
-    {
-      "scene": "list-unavailable",
-      "chars": 869,
-      "nodes": 40,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 1,
-      "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin Severity any critical warning Rule any Portfolio Drawdown > 10% Kill Switch Activated",
-      "ok": true
-    },
-    {
-      "scene": "list-denied",
-      "chars": 569,
-      "nodes": 16,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 1,
-      "bad_token": null,
-      "head": "Fired alerts Alerting \u00b7 superadmin \u26d4 You do not have access to this surface Fired alerts are a superadmin view. Your acc",
-      "ok": true
-    },
-    {
-      "scene": "incident",
-      "chars": 2120,
-      "nodes": 88,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 4,
-      "bad_token": null,
-      "head": "Incident 1b88f6c5-ec83-4e43-890c-046e635530e2 \u00b7 id: stored \u00b7 opened 28m ago WHAT FIRED UNACKNOWLEDGED Severity \u25b2 critica",
-      "ok": true
-    },
-    {
-      "scene": "incident-rule-gone",
-      "chars": 2234,
-      "nodes": 80,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 4,
-      "bad_token": null,
-      "head": "Incident c3f1a902-77bd-4a76-8e2f-51b0d9aa4417 \u00b7 id: stored \u00b7 opened 1h 50m ago WHAT FIRED UNACKNOWLEDGED Severity \u25c6 warn",
-      "ok": true
-    },
-    {
-      "scene": "incident-disagree",
-      "chars": 2390,
-      "nodes": 97,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 4,
-      "bad_token": null,
-      "head": "Incident c3f1a902-77bd-4a76-8e2f-51b0d9aa4417 \u00b7 id: stored \u00b7 opened 1h 50m ago WHAT FIRED UNACKNOWLEDGED Severity \u25c6 warn",
-      "ok": true
-    },
-    {
-      "scene": "incident-unknown",
-      "chars": 553,
-      "nodes": 14,
-      "tables": 0,
-      "rows": 0,
-      "links": 0,
-      "buttons": 1,
-      "bad_token": null,
-      "head": "Incident not found Alerting \u00b7 superadmin \u26a0 No incident with that id The store was read \u2014 so this is a real absence, not ",
-      "ok": true
-    },
-    {
-      "scene": "incidents-of-rule",
-      "chars": 525,
-      "nodes": 35,
-      "tables": 1,
-      "rows": 1,
-      "links": 0,
-      "buttons": 2,
-      "bad_token": "undefined",
-      "head": "Portfolio Drawdown > 10% The reverse link \u2014 every incident this rule has produced Condition drawdown_pct > 0.10 Fire cou",
-      "ok": false
-    }
-  ],
-  "double_fire": {
-    "afterButton": 2,
-    "rowHadId": "1b88f6c5-ec83-4e43-890c-046e635530e2",
-    "buttonHadId": "1b88f6c5-ec83-4e43-890c-046e635530e2",
-    "rendersOnButtonClick": 2,
-    "rendersOnRowClick": 1
-  },
-  "export": {
-    "had_textarea": true,
-    "parsed": true,
-    "scenes_opened": [
-      "list-measured",
-      "list-loading",
-      "list-empty",
-      "list-unavailable",
-      "list-denied",
-      "incident",
-      "incident-rule-gone",
-      "incident-disagree",
-      "incident-unknown",
-      "incidents-of-rule"
-    ],
-    "scenes_not_opened_count": 0,
-    "verdict": "revise",
-    "has_viewport_density_role": true
-  },
-  "role_trader": {
-    "chars": 569,
-    "nodes": 16,
-    "tables": 0,
-    "rows": 0,
-    "links": 0,
-    "buttons": 1,
-    "bad_token": null,
-    "head": "Fired alerts Alerting \u00b7 superadmin \u26d4 You do not have access to this surface Fired alerts are a superadmin view. Your acc",
-    "mentions_refusal": true,
-    "shows_measured_zero": false
-  },
-  "densities": [
-    {
-      "density": "ultra",
-      "row_px": 32
-    },
-    {
-      "density": "promax",
-      "row_px": 40
-    },
-    {
-      "density": "comfortable",
-      "row_px": 52
-    }
-  ],
-  "viewports": [
-    {
-      "viewport": "375",
-      "stage": {
-        "declared": 375,
-        "stage": 375,
-        "narrowed": false,
-        "note": "stage 375 px \u2014 the frame is at its declared width.",
-        "note_warns": false
-      },
-      "main_width": 373,
-      "table_width": 461,
-      "scrolls": true,
-      "scroll_by": 103,
-      "overflowing": [
-        {
-          "tag": "TABLE",
-          "cls": "",
-          "past_right_edge": 103,
-          "width": 461,
-          "text": "Fired alerts SeverityRule Detail FiredIn"
-        },
-        {
-          "tag": "THEAD",
-          "cls": "",
-          "past_right_edge": 103,
-          "width": 461,
-          "text": "SeverityRule Detail FiredIncident"
-        },
-        {
-          "tag": "TR",
-          "cls": "",
-          "past_right_edge": 103,
-          "width": 461,
-          "text": "SeverityRule Detail FiredIncident"
-        },
-        {
-          "tag": "TH",
-          "cls": "num w-act",
-          "past_right_edge": 103,
-          "width": 85,
-          "text": "Incident"
-        },
-        {
-          "tag": "TBODY",
-          "cls": "",
-          "past_right_edge": 103,
-          "width": 461,
-          "text": "\u25b2critical Portfolio Drawdown > 10%ar_dra"
-        },
-        {
-          "tag": "TR",
-          "cls": "",
-          "past_right_edge": 103,
-          "width": 461,
-          "text": "\u25b2critical Portfolio Drawdown > 10%ar_dra"
-        }
+      "label": "row double-fire: the guard removed, so a button click renders twice",
+      "expected": [
+        "a row button click renders once"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "a row button click renders once"
+      ],
+      "failures": [
+        "a row button click renders once (renders=2)"
       ]
     },
     {
-      "viewport": "768",
-      "stage": {
-        "declared": 768,
-        "stage": 768,
-        "narrowed": false,
-        "note": "stage 768 px \u2014 the frame is at its declared width.",
-        "note_warns": false
-      },
-      "main_width": 766,
-      "table_width": 736,
-      "scrolls": false,
-      "scroll_by": 0,
-      "overflowing": []
+      "label": "wrapping rows: auto table layout, no nowrap/ellipsis",
+      "expected": [
+        "ultra rows are 28px",
+        "no viewport scrolls horizontally"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no viewport scrolls horizontally"
+      ],
+      "failures": [
+        "no viewport scrolls horizontally (375+620px,768+227px)"
+      ]
     },
     {
-      "viewport": "1440",
-      "stage": {
-        "declared": 1440,
-        "stage": 1440,
-        "narrowed": false,
-        "note": "stage 1440 px \u2014 the frame is at its declared width.",
-        "note_warns": false
-      },
-      "main_width": 1400,
-      "table_width": 1370,
-      "scrolls": false,
-      "scroll_by": 0,
-      "overflowing": []
+      "label": "the hard-coded scene list: the export claims every scene was opened",
+      "expected": [
+        "export reports the 3 scenes opened",
+        "export names the 7 not opened"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "export reports the 3 scenes opened",
+        "export names the 7 not opened"
+      ],
+      "failures": [
+        "export reports the 3 scenes opened (opened=10)",
+        "export names the 7 not opened (not_opened=0)"
+      ]
+    },
+    {
+      "label": "a leaked `undefined` in a cell (both tables share the template)",
+      "expected": [
+        "no scene renders an unmeasured value"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "no scene renders an unmeasured value",
+        "every scene has content"
+      ],
+      "failures": [
+        "no scene renders an unmeasured value (list-measured:undefined,list-empty:undefined,incidents-of-rule:undefined)",
+        "every scene has content (list-measured,list-empty,incidents-of-rule)"
+      ]
+    },
+    {
+      "label": "the responsive column rule removed, so the narrow viewport shows clipped columns",
+      "expected": [
+        "the narrow viewport hides the secondary columns"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the narrow viewport hides the secondary columns"
+      ],
+      "failures": [
+        "the narrow viewport hides the secondary columns ({\"viewport\":375,\"rule_present\":true,\"rule_display\":\"table-cell\",\"when_display\":\"table-cell\",\"main_width\":373,\"document_scrolls\":true})"
+      ]
+    },
+    {
+      "label": "two-line rows (the pre-fix grid): the secondary identifier back inside the row",
+      "expected": [
+        "ultra rows are 28px"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "ultra rows are 28px"
+      ],
+      "failures": [
+        "ultra rows are 28px (measured=32)"
+      ]
+    },
+    {
+      "label": "the pre-fix review opener: parked over the product frame",
+      "expected": [
+        "the review opener is hidden while the panel is open",
+        "the identity chip stays inside the product frame"
+      ],
+      "result": "CAUGHT",
+      "failed_checks": [
+        "the review opener is hidden while the panel is open",
+        "the review opener is reachable once the panel is collapsed"
+      ],
+      "failures": [
+        "the review opener is hidden while the panel is open (display=block over_frame=true)",
+        "the review opener is reachable once the panel is collapsed (display=flex over_frame=true panel=none)"
+      ]
     }
   ],
-  "chrome": {
-    "panel_open": {
-      "shell": {
-        "x": 240,
-        "right": 1680,
-        "w": 1440
-      },
-      "who": {
-        "x": 1526,
-        "right": 1665,
-        "w": 139
-      },
-      "who_inside_frame": true,
-      "toggle_display": "block",
-      "toggle": {
-        "x": 1445,
-        "right": 1568,
-        "w": 123
-      },
-      "toggle_over_frame": true,
-      "panel_display": "block"
-    },
-    "panel_collapsed": {
-      "shell": {
-        "x": 240,
-        "right": 1680,
-        "w": 1440
-      },
-      "who": {
-        "x": 1526,
-        "right": 1665,
-        "w": 139
-      },
-      "who_inside_frame": true,
-      "toggle_display": "flex",
-      "toggle": {
-        "x": 1445,
-        "right": 1568,
-        "w": 123
-      },
-      "toggle_over_frame": true,
-      "panel_display": "none"
-    }
-  },
-  "stage_readout": {
-    "narrowed": {
-      "declared": 1440,
-      "stage": 1200,
-      "narrowed": true,
-      "note_warns": true
-    },
-    "restored": {
-      "declared": 1440,
-      "stage": 1440,
-      "narrowed": false,
-      "note_warns": false
-    }
-  },
-  "checks_run": 28,
-  "failures": [
-    "no scene renders an unmeasured value (list-measured:undefined,list-empty:undefined,incidents-of-rule:undefined)",
-    "every scene has content (list-measured,list-empty,incidents-of-rule)",
-    "a row button click renders once (renders=2)",
-    "export reports the 3 scenes opened (opened=10)",
-    "export names the 7 not opened (not_opened=0)",
-    "ultra rows are 28px (measured=32)",
-    "the review opener is hidden while the panel is open (display=block over_frame=true)",
-    "the review opener is reachable once the panel is collapsed (display=flex over_frame=true panel=none)",
-    "no viewport scrolls horizontally (375+103px)"
-  ],
-  "verdict": "FAIL",
-  "control_script": "audit-2026-10/browser/prototype-inject-defects.py"
+  "survived": [],
+  "injected": 7,
+  "bad": 0,
+  "verdict": "PASS"
 }

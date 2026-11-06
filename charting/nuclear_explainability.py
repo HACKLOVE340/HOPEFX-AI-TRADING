@@ -38,8 +38,8 @@ Usage
 from __future__ import annotations
 
 from dataclasses import dataclass
-
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -145,8 +145,8 @@ class NuclearExplainabilityEngine:
         action: str,
         rl_action: int,
         rl_loaded: bool,
-        meta: dict,
-        risk_data: dict | None = None,
+        meta: dict[str, Any],
+        risk_data: dict[str, Any] | None = None,
         price: float = 0.0,
     ) -> ExplainResult:
         """
@@ -234,12 +234,12 @@ class NuclearExplainabilityEngine:
     def _build_feature_scores(
         self,
         severity: int,
-        matched_terms: list[dict],
+        matched_terms: list[dict[str, Any]],
         category_scores: dict[str, float],
         base_score: float,
         vol_factor: float,
         sentiment_factor: float,
-        risk_data: dict,
+        risk_data: dict[str, Any],
     ) -> list[FeatureScore]:
         scores: list[FeatureScore] = []
         total = max(base_score * vol_factor + sentiment_factor, 0.001)
@@ -322,12 +322,12 @@ class NuclearExplainabilityEngine:
         rl_action: int,
         rl_label: str,
         rl_loaded: bool,
-        matched_terms: list[dict],
+        matched_terms: list[dict[str, Any]],
         category_scores: dict[str, float],
         vol_factor: float,
         sentiment_factor: float,
         confidence: float,
-        risk_data: dict,
+        risk_data: dict[str, Any],
     ) -> list[str]:
         trace: list[str] = []
 
@@ -404,7 +404,7 @@ class NuclearExplainabilityEngine:
         self,
         severity: int,
         action: str,
-        risk_data: dict,
+        risk_data: dict[str, Any],
         price: float,
     ) -> str:
         cvar = risk_data.get("cvar_95", 0.0)
@@ -446,7 +446,7 @@ class NuclearExplainabilityEngine:
 
     # ── Serialise to dict (for JSON broadcast) ────────────────────────────────
 
-    def explain_to_dict(self, *args, **kwargs) -> dict:
+    def explain_to_dict(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         result = self.explain(*args, **kwargs)
         return {
             "summary": result.summary,

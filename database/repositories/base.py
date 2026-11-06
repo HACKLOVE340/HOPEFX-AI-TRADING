@@ -25,9 +25,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Generic, Sequence, Type, TypeVar
+from typing import Any, Generic, Sequence, Type, TypeVar, cast
 
 from sqlalchemy import func, inspect, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -183,7 +184,7 @@ class AsyncRepository(Generic[ModelT]):
         offset = (page - 1) * page_size
         paged_stmt = stmt.limit(page_size).offset(offset)
         rows_result = await session.execute(paged_stmt)
-        items = rows_result.scalars().all()
+        items: list[ModelT] = list(rows_result.scalars().all())
 
         return Page(items=items, total=total, page=page, page_size=page_size)
 
@@ -251,7 +252,9 @@ class AsyncRepository(Generic[ModelT]):
         update_columns: list[str] | None,
     ) -> int:
         mapper = inspect(self.model)
-        pk_names = [col.key for col in mapper.mapper.primary_key]  # type: ignore[attr-defined]
+        if mapper is None:
+            raise TypeError(f"Could not inspect repository model {self.model!r}")
+        pk_names = [col.key for col in mapper.primary_key]
 
         if conflict_columns is None:
             conflict_columns = pk_names
@@ -271,7 +274,7 @@ class AsyncRepository(Generic[ModelT]):
 
         result = await session.execute(stmt)
         await session.flush()
-        return result.rowcount
+        return cast(CursorResult[Any], result).rowcount
 
     async def _fallback_bulk_upsert(
         self,
@@ -280,7 +283,9 @@ class AsyncRepository(Generic[ModelT]):
     ) -> int:
         """Simple upsert fallback for non-PostgreSQL dialects."""
         mapper = inspect(self.model)
-        pk_names = [col.key for col in mapper.mapper.primary_key]  # type: ignore[attr-defined]
+        if mapper is None:
+            raise TypeError(f"Could not inspect repository model {self.model!r}")
+        pk_names = [col.key for col in mapper.primary_key]
         count = 0
         for row in rows:
             pk_vals = {k: row[k] for k in pk_names if k in row}

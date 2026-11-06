@@ -33,6 +33,7 @@ import os
 import time
 import uuid
 from datetime import timezone
+from typing import Any, Protocol, cast
 
 UTC = timezone.utc
 
@@ -48,6 +49,21 @@ from data_layer.types import FeedSource, GoldTick, TickQuality
 
 logger = logging.getLogger(__name__)
 
+
+class _GaugeMetric(Protocol):
+    def set(self, value: float) -> None: ...
+
+
+class _CounterMetric(Protocol):
+    def inc(self, amount: float = 1.0) -> None: ...
+
+
+class _RedisClient(Protocol):
+    def publish(self, channel: str, message: str) -> int: ...
+
+    def setex(self, name: str, time: int, value: str) -> bool: ...
+
+
 # Poll interval per source (seconds)
 _POLL_INTERVALS: dict[FeedSource, float] = {
     FeedSource.GOLDAPI: 5.0,
@@ -59,8 +75,8 @@ _POLL_INTERVALS: dict[FeedSource, float] = {
 }
 
 # Priority order for primary source selection (index 0 = highest priority).
-# Keyed providers rank above Yahoo when configured; Yahoo is the keyless
-# baseline that keeps prices flowing with no API key at all.
+# Yahoo remains a legacy diagnostic identity but cannot supply spot XAUUSD.
+# Only configured genuine spot providers may contribute to this consensus.
 _PRIORITY: list[FeedSource] = [
     FeedSource.GOLDAPI,
     FeedSource.METALS_DEV,
@@ -82,7 +98,7 @@ class GoldFeedManager:
         await manager.stop()
     """
 
-    def __init__(self, redis_client=None) -> None:
+    def __init__(self, redis_client: _RedisClient | None = None) -> None:
         self._feeds: dict[FeedSource, GoldFeedBase] = {
             FeedSource.GOLDAPI: GoldAPIFeed(),
             FeedSource.METALPRICEAPI: MetalpriceAPIFeed(),
@@ -94,35 +110,42 @@ class GoldFeedManager:
         self._latest: dict[FeedSource, GoldTick] = {}
         self._consensus_tick: GoldTick | None = None
         self._redis = redis_client
-        self._tasks: list[asyncio.Task] = []
+        self._tasks: list[asyncio.Task[None]] = []
         self._running = False
         self._lock = asyncio.Lock()
         self._tick_count: int = 0
         self._last_consensus_at: float = 0.0
         # Suppress repeated poll-error warnings per source — log once, then DEBUG.
-        self._poll_error_warned: set = set()
+        self._poll_error_warned: set[FeedSource] = set()
+        self._previous_circuit_states: dict[FeedSource, CircuitState] = {}
 
         # Prometheus
-        self._prom_consensus_price = None
-        self._prom_active_sources = None
-        self._prom_tick_rate = None
+        self._prom_consensus_price: _GaugeMetric | None = None
+        self._prom_active_sources: _GaugeMetric | None = None
+        self._prom_tick_rate: _CounterMetric | None = None
         self._init_prometheus()
 
     def _init_prometheus(self) -> None:
         try:
             from prometheus_client import REGISTRY, Counter, Gauge
 
-            def _gauge(name: str, doc: str):
+            def _gauge(name: str, doc: str) -> _GaugeMetric | None:
                 try:
                     return Gauge(name, doc)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    collector = REGISTRY._names_to_collectors.get(name)
+                    if collector is not None and callable(getattr(collector, "set", None)):
+                        return cast(_GaugeMetric, collector)
+                    return None
 
-            def _counter(name: str, doc: str):
+            def _counter(name: str, doc: str) -> _CounterMetric | None:
                 try:
                     return Counter(name, doc)
                 except ValueError:
-                    return REGISTRY._names_to_collectors.get(name)
+                    collector = REGISTRY._names_to_collectors.get(name)
+                    if collector is not None and callable(getattr(collector, "inc", None)):
+                        return cast(_CounterMetric, collector)
+                    return None
 
             self._prom_consensus_price = _gauge(
                 "hopefx_gold_consensus_price_usd",
@@ -239,14 +262,14 @@ class GoldFeedManager:
                         # from OPEN → CLOSED so a recovered feed isn't
                         # permanently penalised by its pre-outage error history.
                         if feed.circuit_state == CircuitState.CLOSED:
-                            prev_state = getattr(feed, "_prev_circuit_state", None)
+                            prev_state = self._previous_circuit_states.get(src)
                             if prev_state == CircuitState.HALF_OPEN:
                                 dqe.reset_source(src)
                                 logger.info(
                                     "GoldFeedManager: %s circuit recovered — DQE source state reset",
                                     src.value,
                                 )
-                        feed._prev_circuit_state = feed.circuit_state
+                        self._previous_circuit_states[src] = feed.circuit_state
 
             except asyncio.CancelledError:
                 break
@@ -382,7 +405,8 @@ class GoldFeedManager:
     # ── Redis pub/sub ─────────────────────────────────────────────────────────
 
     async def _publish_tick(self, tick: GoldTick) -> None:
-        if not self._redis:
+        redis_client = self._redis
+        if redis_client is None:
             return
         try:
             payload = {
@@ -403,18 +427,18 @@ class GoldFeedManager:
             # Publish to symbol-specific channel (hopefx:tick:XAU_USD)
             await loop.run_in_executor(
                 None,
-                lambda: self._redis.publish("hopefx:tick:XAU_USD", serialised),
+                lambda: redis_client.publish("hopefx:tick:XAU_USD", serialised),
             )
             # Also publish to the main CH_TICK channel (hopefx:tick) so that
             # ws_live.py broadcasters and strategy/engine.py receive gold ticks.
             await loop.run_in_executor(
                 None,
-                lambda: self._redis.publish("hopefx:tick", serialised),
+                lambda: redis_client.publish("hopefx:tick", serialised),
             )
             # Cache as latest tick (TTL 30s) for synchronous consumers
             await loop.run_in_executor(
                 None,
-                lambda: self._redis.setex("hopefx:dl:tick:XAU_USD", 30, serialised),
+                lambda: redis_client.setex("hopefx:dl:tick:XAU_USD", 30, serialised),
             )
         except Exception as exc:
             logger.debug("GoldFeedManager Redis publish error: %s", exc)
@@ -457,7 +481,7 @@ class GoldFeedManager:
     def active_sources(self) -> list[FeedSource]:
         return [src for src, tick in self._latest.items() if tick.quality != TickQuality.REJECTED and tick.is_valid()]
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         h = {
             "running": self._running,
             "tick_count": self._tick_count,

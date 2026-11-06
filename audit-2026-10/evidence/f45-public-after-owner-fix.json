@@ -1,0 +1,92 @@
+{
+  "measured_at": "2026-10-15T04:12:41.261768+00:00",
+  "closed_trade_rows": 0,
+  "cold": {
+    "status": 200,
+    "milliseconds": 67.1,
+    "body": {
+      "total_trades": 0,
+      "equity_samples": 291,
+      "win_rate": null,
+      "avg_return_pct": 0.0,
+      "sharpe": null,
+      "max_drawdown_pct": 0.0,
+      "start_date": "2026-10-14",
+      "note": "No closed trades on record, so the win rate is not measured (blank, not 0%). Equity curve contributes 291 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+    }
+  },
+  "warm_concurrent": [
+    {
+      "status": 200,
+      "milliseconds": 179.6,
+      "body": {
+        "total_trades": 0,
+        "equity_samples": 291,
+        "win_rate": null,
+        "avg_return_pct": 0.0,
+        "sharpe": null,
+        "max_drawdown_pct": 0.0,
+        "start_date": "2026-10-14",
+        "note": "No closed trades on record, so the win rate is not measured (blank, not 0%). Equity curve contributes 291 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+      }
+    },
+    {
+      "status": 200,
+      "milliseconds": 186.0,
+      "body": {
+        "total_trades": 0,
+        "equity_samples": 291,
+        "win_rate": null,
+        "avg_return_pct": 0.0,
+        "sharpe": null,
+        "max_drawdown_pct": 0.0,
+        "start_date": "2026-10-14",
+        "note": "No closed trades on record, so the win rate is not measured (blank, not 0%). Equity curve contributes 291 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+      }
+    },
+    {
+      "status": 200,
+      "milliseconds": 194.9,
+      "body": {
+        "total_trades": 0,
+        "equity_samples": 291,
+        "win_rate": null,
+        "avg_return_pct": 0.0,
+        "sharpe": null,
+        "max_drawdown_pct": 0.0,
+        "start_date": "2026-10-14",
+        "note": "No closed trades on record, so the win rate is not measured (blank, not 0%). Equity curve contributes 291 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+      }
+    },
+    {
+      "status": 200,
+      "milliseconds": 196.8,
+      "body": {
+        "total_trades": 0,
+        "equity_samples": 291,
+        "win_rate": null,
+        "avg_return_pct": 0.0,
+        "sharpe": null,
+        "max_drawdown_pct": 0.0,
+        "start_date": "2026-10-14",
+        "note": "No closed trades on record, so the win rate is not measured (blank, not 0%). Equity curve contributes 291 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+      }
+    },
+    {
+      "status": 200,
+      "milliseconds": 190.9,
+      "body": {
+        "total_trades": 0,
+        "equity_samples": 291,
+        "win_rate": null,
+        "avg_return_pct": 0.0,
+        "sharpe": null,
+        "max_drawdown_pct": 0.0,
+        "start_date": "2026-10-14",
+        "note": "No closed trades on record, so the win rate is not measured (blank, not 0%). Equity curve contributes 291 measured intervals (equity_samples), which are not trades. start_date is the first equity measurement, not the first trade. Sharpe shown only after 50+ data points."
+      }
+    }
+  ],
+  "aggregate": "uncapped SQL closed/finite/winner counts on the pool owner loop",
+  "mode": "isolated paper preview; read-only requests and SQLite count"
+}

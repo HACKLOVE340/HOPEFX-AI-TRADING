@@ -233,8 +233,10 @@ def _real_spawn(argv: list[str], env: dict[str, str], timeout_s: int, run: _Run,
     size = [0]
 
     def _reader() -> None:
-        assert proc.stdout is not None
-        for raw in iter(lambda: proc.stdout.read(4096), b""):
+        stdout = proc.stdout
+        if stdout is None:
+            return
+        for raw in iter(lambda: stdout.read(4096), b""):
             chunk = raw.decode(errors="replace")
             tail.append(chunk)
             size[0] += len(chunk)

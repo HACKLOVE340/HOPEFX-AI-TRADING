@@ -8,9 +8,9 @@ Source: `anatomy/superadmin.json` (97 of 97 routes captured at the time of this 
 | F2 | >=2 content headings | 8 of 96 |
 | F3 | >=3 in-page controls | 27 of 96 |
 | F5 | explicit loading/empty/error/denied state | 62 of 96 |
-| F4 | drill-down link to a detail route | **96 of 96** — no page links to a record (F-44; classified offline against `routes.tsv`) |
+| F4 | drill-down link to a detail route | pending — measured by the link/drill-down pass |
 
-Scores (of the 4 floors scored in this pass; F4 is a separate pass and fails on every page): 0/4 = 1 page, 1/4 = 5 pages, 2/4 = 31 pages, 3/4 = 42 pages, 4/4 = 17 pages
+Scores (of the 4 floors scored in this pass; F4 pending): 0/4 = 1 page, 1/4 = 5 pages, 2/4 = 31 pages, 3/4 = 42 pages, 4/4 = 17 pages
 
 ## Pages, weakest first
 

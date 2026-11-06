@@ -338,7 +338,13 @@ def _get_redis():
     try:
         import redis as _redis
 
-        url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL; no URL → no client (callers keep the
+        # on-disk outbox, which is the durable path anyway).
+        url = redis_url_for_clients()
+        if not url:
+            return None
         client = _redis.from_url(url, decode_responses=True, socket_timeout=2)
         client.ping()
         return client

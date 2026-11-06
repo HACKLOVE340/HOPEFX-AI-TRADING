@@ -27,6 +27,7 @@ import {
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { VIRTUALIZE_ABOVE, VirtualList } from './VirtualList';
 import { surfacePalette } from './a11yContrast';
+import { representationFor, describeChoice } from './representation';
 import { useContrastMode } from './useContrastMode';
 import {
   affordanceVisibility,
@@ -125,7 +126,7 @@ const RENDERERS: Record<string, React.FC<RendererProps>> = {
   table: ({ data }) => <Rows rows={data.rows ?? []} />,
   news: ({ data }) => <Headlines items={data.items ?? []} />,
   text: ({ surface, data }) => (
-    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.6, color: C.dim }}>
+    <p style={{ margin: 0, fontSize: 'var(--fs-body)', lineHeight: 1.6, color: C.dim }}>
       {data.body ?? surface.meaning}
     </p>
   ),
@@ -236,13 +237,21 @@ export interface SurfaceViewProps {
 export const SurfaceView: React.FC<SurfaceViewProps> = ({
   surface, span, descriptor, layoutStrategy, focused, spokenAbout = false, onClose, onPin, onDrill,
 }) => {
-  const Renderer = RENDERERS[surface.kind];
   const Table = TABLES[surface.kind];
   const [asTable, setAsTable] = React.useState(false);
   // Resolved here rather than inside each renderer, so "there is nothing to
   // show" is decided in ONE place and cannot be answered differently by a
   // sparkline and a table looking at the same absent feed.
   const data = surfaceData({ kind: surface.kind, key: surface.key, data: surface.data });
+
+  // §21: a kind this deployment cannot draw is not a dead end when the data
+  // itself says what it is. representationFor decides from the shape alone, so
+  // it is instant and works with every vendor unreachable. Only a kind that has
+  // a renderer is ever drawn, and the substitution is said aloud below.
+  const drawable = (RENDERED_KINDS as readonly string[]).includes(surface.kind);
+  const drawnAs = drawable ? surface.kind : (!data.empty ? representationFor(data) : null);
+  const Renderer = drawnAs ? RENDERERS[drawnAs] : undefined;
+  const substituted = drawnAs !== null && drawnAs !== surface.kind;
 
   // The panel-schema gate (describePanel) inspects the request payload, but
   // store-resolved surfaces (gold-chart reads priceHistory at render time)
@@ -322,8 +331,8 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
         gridColumn: `span ${span ?? surface.span}`,
         display: 'grid',
         gridTemplateRows: 'auto 1fr',
-        gap: 9,
-        padding: 12,
+        gap: 'var(--space-9)',
+        padding: 'var(--space-12)',
         borderRadius: 11,
         background: C.hull,
         border: `1px solid ${spokenAbout ? C.speak : focused ? C.core : C.edge}`,
@@ -359,7 +368,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
           {descriptor.a11y.description}
         </span>
       )}
-      <header style={{ display: 'flex', alignItems: 'flex-start', gap: 8, justifyContent: 'space-between' }}>
+      <header style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)', justifyContent: 'space-between' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ ...label, color: spokenAbout ? C.speak : C.quiet }}>
             {spokenAbout ? 'speaking about' : surface.kind.replace('_', ' ')}
@@ -378,7 +387,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
             {surface.meaning}
           </h3>
         </div>
-        <div style={{ display: 'flex', gap: 5, flex: '0 0 auto' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-5)', flex: '0 0 auto' }}>
           {Table && (
             <button
               type="button"
@@ -425,12 +434,19 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
         ) : asTable && Table ? (
           <Table data={data} />
         ) : (
-          <Renderer
-            surface={surface}
-            data={data}
-            affordance={markAffordance}
-            onDrill={onDrill ? (label) => onDrill(surface, label) : undefined}
-          />
+          <>
+            {substituted && (
+              <p style={{ margin: '0 0 8px', fontSize: 'var(--fs-micro)', color: C.quiet, lineHeight: 1.5 }}>
+                Drawn as a {drawnAs}, not a {surface.kind}: {describeChoice(data)}
+              </p>
+            )}
+            <Renderer
+              surface={surface}
+              data={data}
+              affordance={markAffordance}
+              onDrill={onDrill ? (label) => onDrill(surface, label) : undefined}
+            />
+          </>
         )}
       </div>
     </section>
@@ -458,7 +474,7 @@ const Sparkline: React.FC<{ points: number[] }> = ({ points }) => {
 const Bars: React.FC<{ values: number[] }> = ({ values }) => {
   const max = Math.max(...values, 1);
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 76 }} role="img" aria-label="Distribution">
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 'var(--space-3)', height: 76 }} role="img" aria-label="Distribution">
       {values.map((v, i) => (
         <div
           key={i}
@@ -476,7 +492,7 @@ const ROW_HEIGHT = 22;
 const LIST_HEIGHT = 220;
 
 const Row: React.FC<{ pair: [string, string] }> = ({ pair: [k, v] }) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, height: ROW_HEIGHT, alignItems: 'center' }}>
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-10)', height: ROW_HEIGHT, alignItems: 'center' }}>
     <span style={{ color: C.quiet }}>{k}</span>
     <span style={{ color: C.text, fontVariantNumeric: 'tabular-nums' }}>{v}</span>
   </div>
@@ -497,9 +513,9 @@ const Rows: React.FC<{ rows: [string, string][] }> = ({ rows }) => {
   if (rows.length === 0) return <Empty>Nothing to show.</Empty>;
   if (rows.length <= VIRTUALIZE_ABOVE) {
     return (
-      <dl style={{ margin: 0, display: 'grid', gap: 5, fontSize: 'var(--fs-body)'}}>
+      <dl style={{ margin: 0, display: 'grid', gap: 'var(--space-5)', fontSize: 'var(--fs-body)'}}>
         {rows.map(([k, v]) => (
-          <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+          <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-10)' }}>
             <dt style={{ color: C.quiet }}>{k}</dt>
             <dd style={{ margin: 0, color: C.text, fontVariantNumeric: 'tabular-nums' }}>{v}</dd>
           </div>
@@ -526,7 +542,7 @@ const Headlines: React.FC<{ items: string[] }> = ({ items }) => {
   if (items.length === 0) return <Empty>No headlines.</Empty>;
   if (items.length <= VIRTUALIZE_ABOVE) {
     return (
-      <ul style={{ margin: 0, paddingLeft: 15, display: 'grid', gap: 5, fontSize: 'var(--fs-body)', color: C.dim }}>
+      <ul style={{ margin: 0, paddingLeft: 'var(--space-15)', display: 'grid', gap: 'var(--space-5)', fontSize: 'var(--fs-body)', color: C.dim }}>
         {items.map((t) => (
           <li key={t}>{t}</li>
         ))}
@@ -559,7 +575,7 @@ const Prose: React.FC<{ body: string }> = ({ body }) =>
           key={i}
           // 65-75 characters is the readable measure; 1.6 is inside the
           // 1.5-1.75 band for body text.
-          style={{ margin: i === 0 ? 0 : '9px 0 0', fontSize: 12.5, lineHeight: 1.6, color: C.dim, maxWidth: '70ch' }}
+          style={{ margin: i === 0 ? 0 : '9px 0 0', fontSize: 'var(--fs-body)', lineHeight: 1.6, color: C.dim, maxWidth: '70ch' }}
         >
           {paragraph}
         </p>
@@ -608,7 +624,7 @@ const Code: React.FC<{ body: string }> = ({ body }) =>
  * to prevent.
  */
 const CameraConsent: React.FC = () => (
-  <div style={{ display: 'grid', gap: 6 }}>
+  <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
     <p style={{ margin: 0, fontSize: 'var(--fs-body)', lineHeight: 1.6, color: C.dim }}>
       The camera is off. Nothing is captured, streamed or stored until you grant camera consent, and
       granting it is an action you take — opening this panel is not one.

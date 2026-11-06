@@ -170,15 +170,15 @@ function FAQItem({ q, a }: { q: string; a: string }) {
         onClick={() => setOpen(v => !v)}
         className="w-full flex items-center justify-between px-5 py-4 text-left bg-terminal-surface hover:bg-terminal-raised transition-colors"
       >
-        <span className="text-sm font-semibold text-slate-200">{q}</span>
+        <span className="text-sm font-semibold text-[var(--text-strong)]">{q}</span>
         <ChevronRight
           size={16}
-          className={`text-slate-500 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
+          className={`text-[var(--text-muted)] shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
         />
       </button>
       {open && (
         <div className="px-5 py-4 bg-terminal-bg border-t border-terminal-border">
-          <p className="text-sm text-slate-400 leading-relaxed">{a}</p>
+          <p className="text-sm text-[var(--text-dim)] leading-relaxed">{a}</p>
         </div>
       )}
     </div>
@@ -220,7 +220,7 @@ const DocsPage: React.FC = () => {
         >
           <div style={{ maxWidth: 900, margin: '0 auto' }}>
             {/* Breadcrumb */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-20)' }}>
               <Link to="/home" style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
                 onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
@@ -229,7 +229,7 @@ const DocsPage: React.FC = () => {
               <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>Documentation</span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
               <div style={{
                 width: 40, height: 40, borderRadius: 10,
                 background: '#00d4ff18', border: '1px solid #00d4ff40',
@@ -248,9 +248,9 @@ const DocsPage: React.FC = () => {
             </p>
 
             {/* System status badge */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 28 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-28)' }}>
               <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
+                display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
                 background: '#00ff8810', border: '1px solid #00ff8830',
                 color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '4px 12px', borderRadius: 20,
@@ -291,8 +291,8 @@ const DocsPage: React.FC = () => {
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-          gap: 20,
-          marginBottom: 56,
+          gap: 'var(--space-20)',
+          marginBottom: 'var(--space-56)',
         }}>
           {filtered.map(section => (
             <div
@@ -305,7 +305,7 @@ const DocsPage: React.FC = () => {
               }}
             >
               {/* Section header */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-16)' }}>
                 <div style={{
                   width: 34, height: 34, borderRadius: 8,
                   background: `${section.color}18`,
@@ -329,7 +329,7 @@ const DocsPage: React.FC = () => {
                       target={entry.external ? '_blank' : undefined}
                       rel={entry.external ? 'noopener noreferrer' : undefined}
                       style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
+                        display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
                         color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none',
                         padding: '5px 0',
                         transition: 'color 0.15s',
@@ -351,19 +351,19 @@ const DocsPage: React.FC = () => {
         </div>
 
         {/* FAQ section */}
-        <div style={{ marginBottom: 56 }}>
+        <div style={{ marginBottom: 'var(--space-56)' }}>
           <h2 style={{
             fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)',
-            marginBottom: 20, letterSpacing: '-0.3px',
+            marginBottom: 'var(--space-20)', letterSpacing: '-0.3px',
           }}>
             Frequently Asked Questions
           </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
             {FAQ_ITEMS.map(item => (
               <FAQItem key={item.q} q={item.q} a={item.a} />
             ))}
           </div>
-          <p style={{ marginTop: 16, fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
+          <p style={{ marginTop: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--text-faint)' }}>
             More questions?{' '}
             <a
               href={`${GITHUB_BASE}/FAQ.md`}
@@ -377,7 +377,7 @@ const DocsPage: React.FC = () => {
         </div>
 
         {/* Quick navigation */}
-        <CrossLinkBar title="Quick Links" style={{ marginBottom: 32 }} links={[
+        <CrossLinkBar title="Quick Links" style={{ marginBottom: 'var(--space-32)' }} links={[
           { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
           { label: 'Trade',        href: '/trade',      icon: Zap, color: '#4ade80' },
           { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: '#f59e0b' },
@@ -389,14 +389,14 @@ const DocsPage: React.FC = () => {
         {/* Footer links */}
         <div style={{
           borderTop: '1px solid var(--border)',
-          paddingTop: 28,
+          paddingTop: 'var(--space-28)',
           display: 'flex',
           flexWrap: 'wrap',
-          gap: 16,
+          gap: 'var(--space-16)',
           alignItems: 'center',
           justifyContent: 'space-between',
         }}>
-          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-20)', flexWrap: 'wrap' }}>
             {[
               { label: 'Pricing', to: '/pricing' },
               { label: 'Terms',   to: '/terms' },
@@ -421,7 +421,7 @@ const DocsPage: React.FC = () => {
             target="_blank"
             rel="noopener noreferrer"
             style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
+              display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
               color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none',
             }}
             onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}

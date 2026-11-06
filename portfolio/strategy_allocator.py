@@ -56,9 +56,11 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
+
+FloatVector = np.ndarray[tuple[int], np.dtype[np.float64]]
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
@@ -366,7 +368,7 @@ class CorrelationMatrix:
 
         # Pearson correlation
         with np.errstate(invalid="ignore", divide="ignore"):
-            corr = np.corrcoef(matrix.T)
+            corr = np.atleast_2d(np.corrcoef(matrix.T)).astype(float, copy=False)
         corr = np.nan_to_num(corr, nan=0.0)
         np.fill_diagonal(corr, 1.0)
         return corr
@@ -396,9 +398,9 @@ class MeanVarianceOptimiser:
             return np.array([1.0])
 
         try:
-            from scipy.optimize import minimize
+            from scipy.optimize import LinearConstraint, minimize
 
-            def neg_objective(w: np.ndarray) -> float:
+            def neg_objective(w: FloatVector) -> float:
                 # Sharpe-weighted return
                 ret = float(np.dot(w, sharpes))
                 # Correlation penalty: penalise high pairwise correlations
@@ -409,9 +411,11 @@ class MeanVarianceOptimiser:
                             corr_penalty += w[i] * w[j] * abs(corr[i, j])
                 return -(ret - 2.0 * corr_penalty)
 
-            constraints = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}]
-            bounds = [(0.0, max_weight)] * n
-            w0 = np.ones(n) / n
+            constraints = [
+                LinearConstraint(np.ones((1, n), dtype=np.float64), lb=1.0, ub=1.0)
+            ]
+            bounds: list[tuple[float, float]] = [(0.0, max_weight)] * n
+            w0 = cast(FloatVector, np.ones(n, dtype=np.float64) / n)
 
             result = minimize(
                 neg_objective,

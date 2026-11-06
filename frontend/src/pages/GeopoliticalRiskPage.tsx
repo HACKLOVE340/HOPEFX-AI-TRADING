@@ -317,7 +317,7 @@ const GeopoliticalRiskPage: React.FC = () => {
           { label: 'Geopolitical Risk' },
         ]}
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <Link to="/research"
               style={{ background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Microscope size="1em" aria-hidden /> Research
@@ -357,7 +357,7 @@ const GeopoliticalRiskPage: React.FC = () => {
         </div>
       </div>
 
-      <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
+      <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-8)' }} links={[
         { label: 'Research',          href: '/research',    icon: Microscope, color: '#a78bfa' },
         { label: 'Correlation',       href: '/correlation', icon: Link2, color: 'var(--focus)' },
         { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: '#f97316' },
@@ -390,7 +390,7 @@ const s: Record<string, React.CSSProperties> = {
     fontFamily: 'monospace',
     color: 'var(--text)',
   },
-  pageHeader: { marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 },
+  pageHeader: { marginBottom: 'var(--space-24)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-12)' },
   pageTitle: {
     margin: 0,
     fontSize: 'var(--fs-head)',
@@ -403,7 +403,7 @@ const s: Record<string, React.CSSProperties> = {
   grid: {
     display: 'grid',
     gridTemplateColumns: 'minmax(260px, 320px) 1fr',
-    gap: 20,
+    gap: 'var(--space-20)',
     alignItems: 'start',
   },
   leftCol: { position: 'sticky' as const, top: 20 },
@@ -412,7 +412,7 @@ const s: Record<string, React.CSSProperties> = {
   wmCard: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 12,
+    gap: 'var(--space-12)',
     padding: '14px 16px',
     background: 'rgba(6,13,24,0.97)',
     border: '1px solid var(--raised)',
@@ -426,14 +426,14 @@ const s: Record<string, React.CSSProperties> = {
   },
   fallbackText: { margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-faint)', lineHeight: 1.6 },
 
-  wmHeader: { display: 'flex', flexDirection: 'column', gap: 4 },
+  wmHeader: { display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   wmTitleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   wmTitle: { fontSize: 'var(--fs-label)', fontWeight: 800, letterSpacing: 2, color: 'var(--text-muted)' },
   liveDot: { color: 'var(--gain)', fontSize: 'var(--fs-micro)', letterSpacing: 1, animation: 'pulse 2s infinite' },
   wmSubtitle: { margin: 0, fontSize: 'var(--fs-label)', color: 'var(--text-faint)' },
   wmExtLink: { fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none' },
 
-  groupRow: { display: 'flex', gap: 6 },
+  groupRow: { display: 'flex', gap: 'var(--space-6)' },
   groupBtn: {
     padding: '5px 14px',
     background: 'rgba(255,255,255,0.03)',
@@ -450,11 +450,11 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--focus)',
   },
 
-  tabRow: { display: 'flex', flexWrap: 'wrap' as const, gap: 5 },
+  tabRow: { display: 'flex', flexWrap: 'wrap' as const, gap: 'var(--space-5)' },
   tab: {
     display: 'flex',
     alignItems: 'center',
-    gap: 5,
+    gap: 'var(--space-5)',
     padding: '4px 10px',
     background: 'rgba(255,255,255,0.02)',
     border: '1px solid #1e3a5f',
@@ -490,7 +490,7 @@ const s: Record<string, React.CSSProperties> = {
     borderRadius: 6,
   },
 
-  layerSection: { display: 'flex', flexDirection: 'column', gap: 8 },
+  layerSection: { display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' },
   layerHeader: {
     display: 'flex',
     justifyContent: 'space-between',
@@ -502,7 +502,7 @@ const s: Record<string, React.CSSProperties> = {
     letterSpacing: 2,
     fontWeight: 700,
   },
-  layerActions: { display: 'flex', gap: 4 },
+  layerActions: { display: 'flex', gap: 'var(--space-4)' },
   layerActionBtn: {
     padding: '2px 8px',
     background: 'rgba(255,255,255,0.03)',
@@ -517,12 +517,12 @@ const s: Record<string, React.CSSProperties> = {
   layerGrid: {
     display: 'flex',
     flexWrap: 'wrap' as const,
-    gap: 5,
+    gap: 'var(--space-5)',
   },
   layerBtn: {
     display: 'flex',
     alignItems: 'center',
-    gap: 4,
+    gap: 'var(--space-4)',
     padding: '3px 9px',
     border: '1px solid',
     borderRadius: 4,
@@ -537,7 +537,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     flexWrap: 'wrap' as const,
-    gap: 6,
+    gap: 'var(--space-6)',
   },
   openBtn: {
     padding: '3px 10px',

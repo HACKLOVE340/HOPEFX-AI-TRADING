@@ -259,7 +259,7 @@ class ImpactPredictor:
 
         # Return category with highest score
         if scores:
-            max_category = max(scores, key=scores.get)
+            max_category = max(scores, key=lambda candidate: scores[candidate])
             if scores[max_category] > 0:
                 return max_category
 

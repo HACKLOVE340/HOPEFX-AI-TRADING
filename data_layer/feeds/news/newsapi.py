@@ -23,7 +23,6 @@ import uuid
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from typing import ClassVar
 
 from data_layer.feeds.news.base import NewsFeedBase
 from data_layer.types import NewsArticle, NewsSource
@@ -64,7 +63,7 @@ class NewsAPIFeed(NewsFeedBase):
         return await self._fetch_newsapi_org(limit)
 
     async def _fetch_newsapi_org(self, limit: int) -> list[NewsArticle]:
-        articles: ClassVar[list[NewsArticle]] = []
+        articles: list[NewsArticle] = []
         try:
             data = await self._get(
                 f"{_NEWSAPI_ORG_BASE}/everything",
@@ -118,7 +117,7 @@ class NewsAPIFeed(NewsFeedBase):
 
     async def _fetch_newsapi_ai(self, limit: int) -> list[NewsArticle]:
         """NewsAPI.ai uses EventRegistry API with richer entity extraction."""
-        articles: ClassVar[list[NewsArticle]] = []
+        articles: list[NewsArticle] = []
         try:
             data = await self._get(
                 f"{_NEWSAPI_AI_BASE}/article/getArticles",

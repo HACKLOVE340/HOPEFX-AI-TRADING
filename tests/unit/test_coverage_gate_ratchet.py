@@ -40,8 +40,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 
 
-@pytest.fixture(scope="module")
-def hook():
+def _load_hook():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("pre_commit_coverage", REPO / "scripts" / "pre_commit_coverage.py")
@@ -51,6 +50,45 @@ def hook():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(scope="module")
+def hook():
+    """The judge with NO tier-1 floors, so these tests measure the generic rule.
+
+    `risk/gatekeeper.py` is a real tier-1 module with a floor of 85 in
+    docs/COVERAGE_TIER1.json. Using it here without disabling the floors made
+    these tests about the repository's floor data instead of the judge.
+    """
+    module = _load_hook()
+    module._TIER1_PATH = REPO / "docs" / "__no_tier1_floors_for_unit_tests__.json"
+    return module
+
+
+@pytest.fixture(scope="module")
+def real_hook():
+    """The judge as the pre-commit hook runs it, reading the real floor file."""
+    return _load_hook()
+
+
+class TestTierOneFloors:
+    """A tier-1 floor raises the bar for its module and can never lower it."""
+
+    def test_the_real_floor_file_is_read(self, real_hook) -> None:
+        assert real_hook._threshold_for("risk/gatekeeper.py") == 85.0
+
+    def test_a_floor_never_lowers_the_global_threshold(self, real_hook) -> None:
+        assert real_hook._threshold_for("execution/engine.py") >= 80.0
+        # ml/train_advanced.py measures 82%, so it gets its tier-1 floor (81) rather than
+        # the bare 80% general threshold. Its floor must never be below the general threshold.
+        assert real_hook._threshold_for("ml/train_advanced.py") >= 80.0
+
+    def test_a_module_below_its_floor_is_recorded_and_blocks(self, real_hook) -> None:
+        assert real_hook._records_debt(84.0, "risk/gatekeeper.py")
+        assert not real_hook._judge(pathlib.Path("risk/gatekeeper.py"), TEST, 84.0, recorded=False).ok
+
+    def test_a_module_at_its_floor_passes(self, real_hook) -> None:
+        assert real_hook._judge(pathlib.Path("risk/gatekeeper.py"), TEST, 85.0, recorded=False).ok
 
 
 PATH = pathlib.Path("risk/gatekeeper.py")
@@ -196,10 +234,21 @@ class TestReadingTheOmitList:
 
         assert hook._coveragerc_omits(pathlib.Path("core/router_registry.py")) is False
 
-    def test_a_glob_entry_matches(self, hook) -> None:
+    def test_a_glob_entry_matches(self, hook, tmp_path) -> None:
         import pathlib
 
-        assert hook._coveragerc_omits(pathlib.Path("whitelabel/anything.py")) is True
+        cfg = tmp_path / "coveragerc"
+        cfg.write_text("[run]\nomit =\n    demo/*\n", encoding="utf-8")
+        assert hook._coveragerc_omits(pathlib.Path("demo/anything.py"), config=cfg) is True
+        assert hook._coveragerc_omits(pathlib.Path("other/anything.py"), config=cfg) is False
+
+    def test_the_whitelabel_package_is_measured_except_the_named_exclusions(self, hook) -> None:
+        """Explicit files, not a glob: the rest of whitelabel/ must stay in the gate."""
+        import pathlib
+
+        assert hook._coveragerc_omits(pathlib.Path("whitelabel/branding.py")) is True
+        assert hook._coveragerc_omits(pathlib.Path("whitelabel/tenant_isolation.py")) is True
+        assert hook._coveragerc_omits(pathlib.Path("whitelabel/anything.py")) is False
 
     def test_a_missing_config_is_not_an_exclusion(self, hook, tmp_path) -> None:
         """Fail toward measuring, not toward excusing."""

@@ -2,7 +2,8 @@
 
 Approval and revocation state is security-sensitive. The production scan store
 uses the canonical SQLAlchemy session (`database.connection.SessionLocal`) and
-the tables created by Alembic revision `d1e2f3a4b5c6`:
+the tables created by Alembic revision `d1e2f3a4b5c6`. Later revisions, currently
+`e2f3a4b5c6d7` (user session 2FA claim), build on top of it and do not remove these tables:
 
 - `approval_records` stores the complete state transition and expiry data.
 - `approval_revocations` stores one append-only revocation actor, timestamp,
@@ -35,7 +36,7 @@ Before starting the service, run the canonical migration:
 
 ```bash
 DATABASE_URL="$DATABASE_URL" alembic upgrade head
-DATABASE_URL="$DATABASE_URL" alembic current   # must report d1e2f3a4b5c6 (head)
+DATABASE_URL="$DATABASE_URL" alembic current   # must report e2f3a4b5c6d7 (head); d1e2f3a4b5c6 or later includes the approval tables
 ```
 
 A missing variable, non-PostgreSQL URL, absent/unwritable backup directory,

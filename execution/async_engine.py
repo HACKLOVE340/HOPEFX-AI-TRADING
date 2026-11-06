@@ -375,6 +375,13 @@ class AsyncExecutionEngine:
             order.metadata["reject_reason"] = "no_market_data"
             return
 
+        # A LIMIT order with no price cannot be compared with the market. Refuse it
+        # rather than raise TypeError from the comparison below.
+        if order.order_type == OrderType.LIMIT and order.price is None:
+            order.status = OrderStatus.REJECTED
+            order.metadata["reject_reason"] = "limit_without_price"
+            return
+
         # Determine fill price with realistic slippage
         base_price = market["ask"] if order.side == "buy" else market["bid"]
 
@@ -396,8 +403,11 @@ class AsyncExecutionEngine:
                 # Limit not hit - simulate partial fill probability
                 if self._rng.random() < 0.3:  # 30% chance of no fill
                     order.status = OrderStatus.SUBMITTED
+                    # Held in self._tasks: strong reference (asyncio keeps only weak
+                    # ones) and cancelled by shutdown() with the other engine tasks.
                     _t = asyncio.create_task(self._delayed_fill_simulation(order))
-                    _t.add_done_callback(lambda _: None)
+                    self._tasks.add(_t)
+                    _t.add_done_callback(self._tasks.discard)
                     return
                 fill_price = order.price
 

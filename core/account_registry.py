@@ -42,9 +42,16 @@ import asyncio
 import logging
 import math
 import os
-from typing import Any
+from typing import Any, Protocol
 
 logger = logging.getLogger(__name__)
+
+
+class _PriceTick(Protocol):
+    """Tick shape required by account price refreshes."""
+
+    symbol: str
+
 
 __all__ = [
     "AccountResolution",
@@ -215,13 +222,13 @@ class AccountRegistry:
             broker.set_price_feed(feed)
         if feed is not None and hasattr(feed, "register_price_callback"):
 
-            def on_tick(tick):
+            def on_tick(tick: _PriceTick) -> None:
                 if self._price_feed is feed:
                     self._on_price_tick(tick)
 
             feed.register_price_callback(on_tick)
 
-    def _on_price_tick(self, tick) -> None:
+    def _on_price_tick(self, tick: _PriceTick) -> None:
         """Refresh only accounts with existing exposure; never create orders to open."""
         symbol = str(tick.symbol).replace("/", "").replace("_", "").upper()
         for broker in list(self._brokers.values()):
@@ -271,11 +278,12 @@ class AccountRegistry:
             raise RuntimeError("paper broker connection refused: account restore incomplete")
         # Personal accounts must not treat a fixed seed as a live price.
         # Operators can explicitly enable offline/demo fills with false.
-        broker._raise_on_stale = os.getenv("PAPER_RAISE_ON_STALE", "true").lower() in (
-            "1",
-            "true",
-            "yes",
-        )
+        # Same reader as the broker's own constructor — this used to be a second
+        # literal with a different default, so the flag's effective value
+        # depended on which path built the broker (F-132).
+        from brokers.paper_trading import raise_on_stale_enabled
+
+        broker._raise_on_stale = raise_on_stale_enabled()
         from core.app_state import app_state
 
         broker.set_price_feed(getattr(app_state, "price_engine", None))

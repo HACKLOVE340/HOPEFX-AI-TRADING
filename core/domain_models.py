@@ -16,7 +16,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from core.domain_enums import (
     BrokerType,
@@ -45,14 +45,14 @@ class TickData(BaseModel):
 
     @field_validator("ask")
     @classmethod
-    def ask_above_bid(cls, v: Decimal, info) -> Decimal:
+    def ask_above_bid(cls, v: Decimal, info: ValidationInfo) -> Decimal:
         if "bid" in info.data and v <= info.data["bid"]:
             raise ValueError("Ask must be greater than bid")
         return v
 
     @field_validator("mid")
     @classmethod
-    def mid_is_midpoint(cls, v: Decimal, info) -> Decimal:
+    def mid_is_midpoint(cls, v: Decimal, info: ValidationInfo) -> Decimal:
         if "bid" in info.data and "ask" in info.data:
             expected = (info.data["bid"] + info.data["ask"]) / 2
             if abs(v - expected) > Decimal("0.00001"):
@@ -76,7 +76,7 @@ class OHLCV(BaseModel):
 
     @field_validator("high")
     @classmethod
-    def high_is_highest(cls, v: Decimal, info) -> Decimal:
+    def high_is_highest(cls, v: Decimal, info: ValidationInfo) -> Decimal:
         o, low, c = info.data.get("open"), info.data.get("low"), info.data.get("close")
         if o and v < o:
             raise ValueError("High must be >= open")
@@ -88,7 +88,7 @@ class OHLCV(BaseModel):
 
     @field_validator("low")
     @classmethod
-    def low_is_lowest(cls, v: Decimal, info) -> Decimal:
+    def low_is_lowest(cls, v: Decimal, info: ValidationInfo) -> Decimal:
         o, h, c = info.data.get("open"), info.data.get("high"), info.data.get("close")
         if o and v > o:
             raise ValueError("Low must be <= open")

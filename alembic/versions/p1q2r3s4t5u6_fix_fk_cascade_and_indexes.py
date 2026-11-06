@@ -47,13 +47,16 @@ def upgrade() -> None:
         constrained_columns: list[str],
         referred_table: str,
     ) -> set[str]:
-        return {
-            fk["name"]
-            for fk in sa.inspect(bind).get_foreign_keys(table)
-            if fk.get("name")
-            and fk.get("constrained_columns") == constrained_columns
-            and fk.get("referred_table") == referred_table
-        }
+        names: set[str] = set()
+        for foreign_key in sa.inspect(bind).get_foreign_keys(table):
+            name = foreign_key.get("name")
+            if (
+                name
+                and foreign_key.get("constrained_columns") == constrained_columns
+                and foreign_key.get("referred_table") == referred_table
+            ):
+                names.add(name)
+        return names
 
     # ── orders.account_id — add column + FK ──────────────────────────────────
     # SQLite does not support ADD CONSTRAINT; skip FK DDL on SQLite.

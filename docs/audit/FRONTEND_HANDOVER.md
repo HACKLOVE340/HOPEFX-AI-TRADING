@@ -602,3 +602,14 @@ Recorded because each cost real time and each is easy to repeat.
 | The size codemod | `scripts/frontend_size_codemod.py` |
 | The colour codemod | `scripts/frontend_token_codemod.py` |
 | The plan this came from | `docs/audit/plans/2026-09-15-frontend-ultra.md` |
+
+
+---
+
+## 2026-10-20 — spatial AI Hub on the current Arena line
+
+The user-approved spatial redesign lives in the existing Super Admin `/ai` Hub on branch `arena/eeb9ce1b-hopefx-ai-trading`, based on Arena tip `9975187`. The complete implementation, route/data boundaries, verification record and remaining work are in [`docs/ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md`](../ai/AI_HUB_SPATIAL_REDESIGN_HANDOVER.md). The five capsules and seven architecture destinations navigate to real app workspaces; the page remains read-only and retains the existing `/ai` guard.
+
+The prior caution “do not replace the procedural head with Three.js” remains valid for shared `PresenceCore` and trading-page surfaces. This is a page-scoped, lazy-loaded spatial scene; it does not replace the shared head. The 3D canvas is decorative/`aria-hidden`; semantic controls and drill-downs remain DOM-based. The visual background is a static concept image plus procedural orbital/citadel geometry, not a complete 3D city model.
+
+Preserve the exact D5 policy: the Hub endpoints remain Super Admin role-gated but not TOTP-gated by owner decision; the existing `api/superadmin/*` operations routes now enforce TOTP and keep the verified claim across refresh. `/ai-core` remains separately Admin/Super Admin. No deployment was performed.

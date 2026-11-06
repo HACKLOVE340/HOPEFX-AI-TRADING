@@ -383,7 +383,7 @@ async def trade_repo(async_db_session: AsyncSession):
     try:
         from database.repositories.trade_repository import TradeRepository
 
-        return TradeRepository(async_db_session)
+        return TradeRepository()
     except ImportError:
         pytest.skip("TradeRepository not available")
 
@@ -394,7 +394,7 @@ async def signal_repo(async_db_session: AsyncSession):
     try:
         from database.repositories.signal_repository import SignalRepository
 
-        return SignalRepository(async_db_session)
+        return SignalRepository()
     except ImportError:
         pytest.skip("SignalRepository not available")
 
@@ -405,7 +405,7 @@ async def position_repo(async_db_session: AsyncSession):
     try:
         from database.repositories.position_repository import PositionRepository
 
-        return PositionRepository(async_db_session)
+        return PositionRepository()
     except ImportError:
         pytest.skip("PositionRepository not available")
 
@@ -416,6 +416,6 @@ async def market_data_repo(async_db_session: AsyncSession):
     try:
         from database.repositories.market_data_repository import MarketDataRepository
 
-        return MarketDataRepository(async_db_session)
+        return MarketDataRepository()
     except ImportError:
         pytest.skip("MarketDataRepository not available")

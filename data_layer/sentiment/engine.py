@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib
 import logging
 import math
 import os
@@ -63,7 +64,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
-from typing import Any
+from typing import Any, Protocol
 
 from data_layer.feeds.news.alpha_vantage import AlphaVantageNewsFeed
 from data_layer.feeds.news.base import NewsFeedBase
@@ -105,6 +106,10 @@ _POLL_INTERVALS: dict[NewsSource, float] = {
 }
 
 
+class _LineageRecorder(Protocol):
+    def record_news(self, article: NewsArticle) -> None: ...
+
+
 class FinBERTScorer:
     """
     FinBERT-based financial sentiment scorer.
@@ -128,7 +133,7 @@ class FinBERTScorer:
             return
         self._load_attempted = True
         try:
-            from transformers import pipeline as hf_pipeline  # type: ignore[import]
+            hf_pipeline = importlib.import_module("transformers").pipeline
 
             self._pipeline = hf_pipeline(
                 "text-classification",
@@ -188,10 +193,10 @@ class FinBERTScorer:
     def _vader_fallback(text: str) -> float:
         """VADER fallback when FinBERT is unavailable."""
         try:
-            from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer  # type: ignore[import]
+            sentiment_module = importlib.import_module("vaderSentiment.vaderSentiment")
 
-            sia = SentimentIntensityAnalyzer()
-            return round(sia.polarity_scores(text)["compound"], 4)
+            sia = sentiment_module.SentimentIntensityAnalyzer()
+            return round(float(sia.polarity_scores(text)["compound"]), 4)
         except Exception:
             return 0.0
 
@@ -314,16 +319,16 @@ class NewsSentimentEngine:
         self._scorer: GoldSentimentScorer = gold_sentiment_scorer
         self._finbert: FinBERTScorer = FinBERTScorer()
         self._social: SocialMediaSentiment = SocialMediaSentiment()
-        self._articles: deque = deque(maxlen=_MAX_ARTICLE_HISTORY)
+        self._articles: deque[NewsArticle] = deque(maxlen=_MAX_ARTICLE_HISTORY)
         self._sentiment_ema: float = 0.0
         self._prev_ema: float = 0.0
         self._finbert_ema: float = 0.0
         self._regime: str = "neutral"  # "risk_on" | "risk_off" | "neutral"
         self._prev_regime: str = "neutral"
-        self._tasks: list[asyncio.Task] = []
+        self._tasks: list[asyncio.Task[None]] = []
         self._running = False
         self._redis = None
-        self._lineage = None
+        self._lineage: _LineageRecorder | None = None
         self._lock = asyncio.Lock()
         # Geopolitical risk provider — use the module-level singleton so all
         # consumers share one instance and _all_sources_warned fires only once.
@@ -350,13 +355,13 @@ class NewsSentimentEngine:
         try:
             from prometheus_client import REGISTRY, Counter, Gauge
 
-            def _gauge(name: str, doc: str):
+            def _gauge(name: str, doc: str) -> Any:
                 try:
                     return Gauge(name, doc)
                 except ValueError:
                     return REGISTRY._names_to_collectors.get(name)
 
-            def _counter(name: str, doc: str, labels=None):
+            def _counter(name: str, doc: str, labels: list[str] | None = None) -> Any:
                 try:
                     return Counter(name, doc, labels or [])
                 except ValueError:
@@ -880,7 +885,7 @@ class NewsSentimentEngine:
             # Build sentiment snapshot (same shape as orchestrator.get_sentiment_snapshot)
             features = self.get_ml_features()
             sentiment_features = {k: v for k, v in features.items() if k.startswith("news_")}
-            recent_articles: list[dict] = []
+            recent_articles: list[dict[str, Any]] = []
             try:
                 raw = self.get_recent_articles(hours=1.0, min_relevance=0.1)
                 recent_articles = [

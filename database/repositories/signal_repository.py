@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Sequence
+from typing import Any, Sequence, cast
 
 from sqlalchemy import and_, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,7 +42,7 @@ class SignalRepository(AsyncRepository[Signal]):
         limit: int = 50,
     ) -> Sequence[Signal]:
         """Return unexecuted signals, optionally filtered by symbol."""
-        conditions = [Signal.executed == False]
+        conditions: list[Any] = [Signal.executed == False]
         if symbol:
             conditions.append(Signal.symbol == symbol)
         stmt = select(Signal).where(and_(*conditions)).order_by(desc(Signal.generated_at)).limit(limit)
@@ -57,7 +57,7 @@ class SignalRepository(AsyncRepository[Signal]):
         limit: int = 100,
     ) -> Sequence[Signal]:
         """Return signals from a specific strategy."""
-        conditions = [Signal.strategy == strategy]
+        conditions: list[Any] = [Signal.strategy == strategy]
         if since:
             conditions.append(Signal.generated_at >= since)
         stmt = select(Signal).where(and_(*conditions)).order_by(desc(Signal.generated_at)).limit(limit)
@@ -93,7 +93,7 @@ class SignalRepository(AsyncRepository[Signal]):
         """
         from database.models import Trade
 
-        conditions = [Trade.user_id == user_id]
+        conditions: list[Any] = [Trade.user_id == user_id]
         if since:
             conditions.append(Signal.generated_at >= since)
         if executed is not None:
@@ -125,7 +125,7 @@ class SignalRepository(AsyncRepository[Signal]):
         from sqlalchemy import case, func as sa_func
         from database.models import Trade
 
-        conditions = [Signal.executed == True, Signal.trade_id.isnot(None)]
+        conditions: list[Any] = [Signal.executed == True, Signal.trade_id.isnot(None)]
         if strategy:
             conditions.append(Signal.strategy == strategy)
         if symbol:
@@ -174,9 +174,10 @@ class SignalRepository(AsyncRepository[Signal]):
         if signal is None:
             logger.warning("mark_executed: signal_id=%s not found", signal_id)
             return None
-        signal.executed = True
-        signal.trade_id = trade_id
-        signal.execution_time = executed_at or datetime.now(timezone.utc)
+        signal_row = cast(Any, signal)
+        signal_row.executed = True
+        signal_row.trade_id = trade_id
+        signal_row.execution_time = executed_at or datetime.now(timezone.utc)
         session.add(signal)
         await session.flush()
         await session.refresh(signal)

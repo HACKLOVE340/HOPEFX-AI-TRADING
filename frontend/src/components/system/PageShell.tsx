@@ -42,11 +42,11 @@
  * is the wrong thing to offer — a checkout, a confirmation, a KYC step.
  */
 
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { PageHeader, type PageTab } from '../PageHeader';
-import { RelatedPages, type RelatedLink } from '../RelatedPages';
+import { RelatedPages, SHOW_WHERE_TO_NEXT, type RelatedLink } from '../RelatedPages';
 import type { BreadcrumbItem } from '../Breadcrumb';
 import { relatedFor } from '../../lib/related';
 
@@ -131,6 +131,16 @@ export interface PageShellProps {
   className?: string;
 }
 
+/**
+ * True inside a PageShell that already draws the frame. A PageShell nested in it
+ * renders only its children: one header, one width, one "Where to next" footer.
+ *
+ * Set by pages that host other pages as tabs (AIWorkspace). Without this, a tab
+ * that is itself a page would draw a second header and a second footer in the
+ * middle of the first page.
+ */
+export const InsideShellContext = createContext(false);
+
 export const PageShell: React.FC<PageShellProps> = ({
   title,
   hero,
@@ -149,6 +159,7 @@ export const PageShell: React.FC<PageShellProps> = ({
   className = '',
 }) => {
   const { pathname } = useLocation();
+  const nested = useContext(InsideShellContext);
 
   // Development-only, and deliberately a warning rather than a thrown error or
   // a discriminated union: a page that gets this wrong should still render.
@@ -166,6 +177,8 @@ export const PageShell: React.FC<PageShellProps> = ({
       );
     }
   }
+
+  if (nested) return <>{children}</>;
 
   const links =
     related === false
@@ -203,7 +216,7 @@ export const PageShell: React.FC<PageShellProps> = ({
           rather than a margin each section remembers differently. */}
       <div className={`flex flex-col gap-grid${fills ? ' flex-1 min-h-0' : ''}`}>{children}</div>
 
-      {links.length > 0 && <RelatedPages links={links} />}
+      {SHOW_WHERE_TO_NEXT && links.length > 0 && <RelatedPages links={links} />}
     </div>
   );
 };

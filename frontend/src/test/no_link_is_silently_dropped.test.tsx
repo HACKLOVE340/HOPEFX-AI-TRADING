@@ -21,7 +21,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { CrossLinkBar } from '../components/CrossLinkBar';
-import { RelatedPages } from '../components/RelatedPages';
+import { RelatedPages, SHOW_WHERE_TO_NEXT } from '../components/RelatedPages';
 import { EmptyState } from '../components/EmptyState';
 import { SubPageGrid } from '../components/system/SubPageGrid';
 
@@ -51,6 +51,11 @@ describe('a list with two links to one destination survives a reorder', () => {
     ];
     const { rerender } = render(<MemoryRouter><RelatedPages title="Next" links={a} /></MemoryRouter>);
     rerender(<MemoryRouter><RelatedPages title="Next" links={[a[2]!, a[0]!, a[1]!]} /></MemoryRouter>);
+    // Where to next is switched off for every page (owner, 2026-10-21).
+    if (!SHOW_WHERE_TO_NEXT) {
+      expect(shown()).toHaveLength(0);
+      return;
+    }
     expect(shown().filter((t) => t.startsWith('Settings'))).toHaveLength(1);
     expect(shown().filter((t) => t.startsWith('API Keys'))).toHaveLength(1);
   });

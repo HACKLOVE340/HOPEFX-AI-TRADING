@@ -1,0 +1,35 @@
+=== Git baseline ===
+## arena/eeb9ce1b-hopefx-ai-trading
+?? artifacts/
+6dd78e2ecbc54089d578f65e97353e0c10a51da5
+commit=6dd78e2ecbc54089d578f65e97353e0c10a51da5
+parent=796cbfbf69dbc5c04ecdfa8b7cb19b89a3a2bf31
+subject=Type macro bridge retry test doubles
+=== Runtime tool versions ===
+Python 3.11.2
+v22.22.3
+10.9.8
+/bin/bash: line 1: psql: command not found
+/bin/bash: line 1: redis-server: command not found
+/bin/bash: line 1: docker: command not found
+/bin/bash: line 1: docker: command not found
+=== Executables ===
+/usr/bin/python
+/usr/local/bin/node
+/usr/local/bin/npm
+=== Repo entrypoint manifests ===
+./.github/workflows/docker-compose-smoke-test.yml
+./alembic.ini
+./dashboard/package.json
+./deployment/docker-compose.yml
+./deployments/docker-compose.caddy.yml
+./deployments/docker-compose.hostinger.yml
+./deployments/docker-compose.no-alerting.yml
+./docker-compose.lowlatency.yml
+./docker-compose.sentinel.yml
+./docker-compose.smoke.yml
+./docker-compose.yml
+./docker/docker-compose.yml
+./frontend/package.json
+./mobile-app/package.json
+./pyproject.toml

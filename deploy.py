@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import subprocess  # nosec B404 - list-form calls with fixed tool names; no shell=True, no user input
 import sys
 import time
@@ -45,10 +46,14 @@ K8S_NAMESPACES = {
 
 K8S_DEPLOYMENT = "hopefx-trading"
 
+# Health endpoints. Development matches deployments/deploy.sh. Staging and
+# production have no built-in host: the operator names them with
+# HOPEFX_STAGING_HEALTH_URL / HOPEFX_PRODUCTION_HEALTH_URL. An unset value
+# means no check is made for that environment, so nothing is called by default.
 HEALTH_ENDPOINTS = {
-    "development": "http://localhost:8000/health",
-    "staging": "http://staging.hopefx.ai/health",
-    "production": "http://app.hopefx.ai/health",
+    "development": "http://localhost:8000/api/health/live",
+    "staging": os.environ.get("HOPEFX_STAGING_HEALTH_URL", ""),
+    "production": os.environ.get("HOPEFX_PRODUCTION_HEALTH_URL", ""),
 }
 
 HEALTH_CHECK_RETRIES = 10
@@ -113,9 +118,17 @@ class DeploymentManager:
         import urllib.error
         import urllib.request
 
+        if self.dry_run:
+            logger.info("  [dry-run] health check skipped (no network calls)")
+            return True
+
         url = HEALTH_ENDPOINTS.get(environment, "")
         if not url:
-            logger.warning("No health endpoint for %s — skipping", environment)
+            logger.warning(
+                "No health endpoint for %s. Set HOPEFX_%s_HEALTH_URL to check it. Skipping.",
+                environment,
+                environment.upper(),
+            )
             return True
 
         logger.info(

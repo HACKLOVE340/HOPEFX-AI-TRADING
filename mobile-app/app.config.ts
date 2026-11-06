@@ -13,8 +13,6 @@
 
 import { ExpoConfig, ConfigContext } from 'expo/config';
 
-const ENV = process.env.APP_ENV ?? 'development';
-
 const API_URLS: Record<string, string> = {
   development: 'http://localhost:8000',
   staging:     'https://staging-api.hopefx.io',
@@ -27,6 +25,11 @@ const WS_URLS: Record<string, string> = {
   production:  'wss://api.hopefx.io',
 };
 
+const ENV = process.env.APP_ENV ?? 'development';
+if (!Object.prototype.hasOwnProperty.call(API_URLS, ENV)) {
+  throw new Error(`Unsupported APP_ENV "${ENV}". Use development, staging, or production.`);
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: ENV === 'production' ? 'HopeFX Trading' : `HopeFX (${ENV})`,
@@ -34,7 +37,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: '1.0.0',
   orientation: 'portrait',
   userInterfaceStyle: 'dark',
-  icon: './src/assets/icon.png',
+  icon: './assets/icon.png',
   assetBundlePatterns: ['**/*'],
   ios: {
     supportsTablet: true,
@@ -48,7 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     adaptiveIcon: {
-      foregroundImage: './src/assets/adaptive-icon.png',
+      foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0a0f1c',
     },
     package:
@@ -59,21 +62,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'VIBRATE',
       'USE_BIOMETRIC',
       'USE_FINGERPRINT',
+      'POST_NOTIFICATIONS',
     ],
   },
   web: {
-    favicon: './src/assets/favicon.png',
+    favicon: './assets/favicon.png',
     bundler: 'metro',
   },
   plugins: [
-    'expo-router',
     'expo-secure-store',
+    'expo-local-authentication',
     [
       // SDK 55 moved the splash screen out of the top-level config into the
       // expo-splash-screen plugin.
       'expo-splash-screen',
       {
-        image: './src/assets/splash.png',
+        image: './assets/splash.png',
         resizeMode: 'contain',
         backgroundColor: '#0a0f1c',
       },
@@ -81,7 +85,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-notifications',
       {
-        icon: './src/assets/notification-icon.png',
         color: '#00d4aa',
         sounds: [],
       },

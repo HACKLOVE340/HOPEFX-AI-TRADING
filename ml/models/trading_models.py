@@ -7,6 +7,7 @@
 Trading ML models — Random Forest, Gradient Boosting, Ensemble.
 """
 
+import importlib
 import logging
 
 import numpy as np
@@ -14,9 +15,11 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 try:
-    from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
-    from sklearn.preprocessing import StandardScaler
-
+    _ensemble = importlib.import_module("sklearn.ensemble")
+    _preprocessing = importlib.import_module("sklearn.preprocessing")
+    GradientBoostingClassifier = _ensemble.GradientBoostingClassifier
+    RandomForestClassifier = _ensemble.RandomForestClassifier
+    StandardScaler = _preprocessing.StandardScaler
     _SKLEARN_OK = True
 except ImportError:
     _SKLEARN_OK = False

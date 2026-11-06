@@ -302,3 +302,100 @@ class TestTheScanItself:
         plan = rot.build_plan(users_db, OLD_KEY_BYTES, NEW_KEY_BYTES)
         assert "will be re-encrypted" in plan.summary()
         assert "1 value(s)" in plan.summary()
+
+
+class TestEnableOnAnExistingDeployment:
+    """A deployment that has never had a key gets one with `--enable` (A21 item 3, 2026-10-22).
+
+    Adding DB_ENCRYPTION_KEY by hand to such a deployment makes stored plaintext
+    secrets unreadable: the app reads a value longer than the minimum ciphertext
+    length as ciphertext, fails to decrypt it, and returns None. Short values read
+    back unchanged, so the lockout depends on length. `--enable` encrypts every
+    stored value under the new key first, whatever its length.
+    """
+
+    # 56 base32 characters: long enough that the app decodes it as ciphertext and loses it.
+    LONG_SECRET = "JBSWY3DPEHPK3PXP" * 3 + "JBSWY3DP"  # pragma: allowlist secret
+    SHORT_SECRET = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+
+    def test_the_lockout_is_real_for_a_long_plaintext_secret(self, users_db, monkeypatch):
+        _insert_totp(users_db, "u1", self.LONG_SECRET)
+        monkeypatch.setenv("DB_ENCRYPTION_KEY", _b64(NEW_KEY_BYTES))
+        assert _read_through_the_app(users_db, "u1") is None
+
+    def test_a_short_plaintext_secret_still_reads_back_so_the_lockout_is_length_dependent(self, users_db, monkeypatch):
+        _insert_totp(users_db, "u1", self.SHORT_SECRET)
+        monkeypatch.setenv("DB_ENCRYPTION_KEY", _b64(NEW_KEY_BYTES))
+        assert _read_through_the_app(users_db, "u1") == self.SHORT_SECRET
+
+    @pytest.mark.parametrize("secret", ["LONG_SECRET", "SHORT_SECRET"])
+    def test_enable_encrypts_each_plaintext_value_and_the_app_reads_it_back(self, users_db, monkeypatch, secret):
+        rot = _rot()
+        value = getattr(self, secret)
+        _insert_totp(users_db, "u1", value)
+        _insert_totp(users_db, "u2", None)  # NULL is not a secret and is left alone
+
+        plan = rot.build_plan(users_db, None, NEW_KEY_BYTES, encrypt_plaintext=True)
+        assert [r.verdict for r in plan.rows] == [rot.CANDIDATE]
+        assert rot.apply_plan(users_db, plan) == 1
+        assert rot.verify_after(users_db, plan) == []
+
+        monkeypatch.setenv("DB_ENCRYPTION_KEY", _b64(NEW_KEY_BYTES))
+        assert _read_through_the_app(users_db, "u1") == value
+        assert _raw(users_db, "u1") != value
+
+    def test_without_enable_a_short_plaintext_is_only_reported(self, users_db):
+        rot = _rot()
+        _insert_totp(users_db, "u1", self.SHORT_SECRET)
+        plan = rot.build_plan(users_db, None, NEW_KEY_BYTES)
+        assert [r.verdict for r in plan.rows] == [rot.PLAINTEXT]
+        assert rot.apply_plan(users_db, plan) == 0
+        assert _raw(users_db, "u1") == self.SHORT_SECRET
+
+    def test_without_enable_a_long_plaintext_is_refused_not_guessed(self, users_db):
+        """Rotation has no way to tell a long plaintext from ciphertext, so it refuses."""
+        rot = _rot()
+        _insert_totp(users_db, "u1", self.LONG_SECRET)
+        plan = rot.build_plan(users_db, None, NEW_KEY_BYTES)
+        assert [r.verdict for r in plan.rows] == [rot.UNREADABLE]
+        assert rot.apply_plan(users_db, plan) == 0
+
+    def test_a_ciphertext_shaped_value_no_key_opens_stops_the_enable(self, users_db, monkeypatch):
+        rot = _rot()
+        stored = rot.encrypt_value(OTHER_KEY_BYTES, "not-a-base32-value-1234567890abcdefghijklmnop")
+        _insert_totp(users_db, "u1", stored)
+        monkeypatch.delenv("DB_ENCRYPTION_KEY", raising=False)
+        monkeypatch.setattr(rot, "_get_engine", lambda: users_db)
+        assert rot.main(["--new-key", _b64(NEW_KEY_BYTES), "--enable", "--apply"]) == 1
+        assert _raw(users_db, "u1") == stored
+
+    def test_enable_applied_through_main_then_a_second_run_is_a_no_op(self, users_db, monkeypatch, capsys):
+        rot = _rot()
+        _insert_totp(users_db, "u1", self.LONG_SECRET)
+        monkeypatch.delenv("DB_ENCRYPTION_KEY", raising=False)
+        monkeypatch.setattr(rot, "_get_engine", lambda: users_db)
+        assert rot.main(["--new-key", _b64(NEW_KEY_BYTES), "--enable", "--apply"]) == 0
+        capsys.readouterr()
+        assert rot.main(["--new-key", _b64(NEW_KEY_BYTES), "--enable"]) == 0
+        assert "Dry run: 0 value(s) would be re-encrypted" in capsys.readouterr().out
+        monkeypatch.setenv("DB_ENCRYPTION_KEY", _b64(NEW_KEY_BYTES))
+        assert _read_through_the_app(users_db, "u1") == self.LONG_SECRET
+
+    def test_is_base32_secret_separates_secrets_from_ciphertext(self):
+        rot = _rot()
+        assert rot.is_base32_secret(self.LONG_SECRET)
+        assert not rot.is_base32_secret(rot.encrypt_value(OLD_KEY_BYTES, self.LONG_SECRET))
+
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["--enable", "--old-key", _b64(OLD_KEY_BYTES)],
+            [],  # no --enable and no old key: refused, with a pointer to --enable
+        ],
+        ids=["enable_with_old_key", "rotate_without_old_key"],
+    )
+    def test_the_two_modes_refuse_each_others_inputs(self, users_db, monkeypatch, argv):
+        rot = _rot()
+        monkeypatch.delenv("DB_ENCRYPTION_KEY", raising=False)
+        monkeypatch.setattr(rot, "_get_engine", lambda: users_db)
+        assert rot.main(["--new-key", _b64(NEW_KEY_BYTES), *argv]) == 2

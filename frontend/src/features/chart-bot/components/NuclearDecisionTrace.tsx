@@ -23,7 +23,7 @@ interface FeatureScore {
 
 const ImportanceBar = memo(({ feature }: { feature: FeatureScore }) => {
   const pct   = Math.round(feature.importance * 100);
-  const color = feature.direction === 'bearish' ? '#ef4444'
+  const color = feature.direction === 'bearish' ? 'var(--bear)'
               : feature.direction === 'bullish' ? 'var(--gain)'
               : '#64748b';
   const [hovered, setHovered] = React.useState(false);
@@ -67,7 +67,7 @@ const DecisionTrace = memo(({ steps }: { steps: string[] }) => (
         >
           <span style={{
             ...s.traceText,
-            color: isDecision ? (isWarning ? 'var(--loss)' : '#86efac') : 'var(--text-dim)',
+            color: isDecision ? (isWarning ? 'var(--loss)' : 'var(--on-gain)') : 'var(--text-dim)',
             fontWeight: isDecision ? 700 : 400,
           }}>
             {step}
@@ -171,16 +171,16 @@ export default NuclearDecisionTrace;
 
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
-    display: 'flex', flexDirection: 'column', gap: 10,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-10)',
   },
   section: {
-    display: 'flex', flexDirection: 'column', gap: 6,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-6)',
   },
   sectionTitle: {
-    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 4,
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 2, fontWeight: 700, marginBottom: 'var(--space-4)',
   },
   featureRow: {
-    display: 'flex', alignItems: 'center', gap: 6,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
     position: 'relative', cursor: 'default',
   },
   featureName: {
@@ -199,31 +199,31 @@ const s: Record<string, React.CSSProperties> = {
   },
   tooltip: {
     position: 'absolute', bottom: '100%', left: 0, right: 0,
-    background: '#0f1f35', border: '1px solid var(--raised)',
+    background: 'var(--raised)', border: '1px solid var(--raised)',
     borderRadius: 4, padding: '6px 8px',
     fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', lineHeight: 1.5,
     zIndex: 10, pointerEvents: 'none',
     whiteSpace: 'normal',
   },
   traceList: {
-    display: 'flex', flexDirection: 'column', gap: 4,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-4)',
   },
   traceStep: {
     borderLeft: '2px solid',
-    paddingLeft: 8, paddingTop: 3, paddingBottom: 3,
+    paddingLeft: 'var(--space-8)', paddingTop: 'var(--space-3)', paddingBottom: 'var(--space-3)',
     transition: 'border-color 0.3s ease',
   },
   traceText: {
     fontSize: 'var(--fs-micro)', lineHeight: 1.6, fontFamily: 'monospace',
   },
   confGrid: {
-    display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6,
+    display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-6)',
   },
   confCell: {
-    display: 'flex', flexDirection: 'column', gap: 1,
+    display: 'flex', flexDirection: 'column', gap: 'var(--space-1)',
   },
   confLabel: {
-    fontSize: 8, color: 'var(--text-faint)', letterSpacing: 1, textTransform: 'capitalize',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', letterSpacing: 1, textTransform: 'capitalize',
   },
   confValue: {
     fontSize: 'var(--fs-body)', fontWeight: 700, fontFamily: 'monospace',

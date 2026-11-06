@@ -24,6 +24,7 @@ export type SuperAdminTab =
   | 'security'
   | 'logs'
   | 'feature-flags'
+  | 'self-improvement'
   // Institutional-grade additions
   | 'compliance'
   | 'risk-management'
@@ -242,22 +243,22 @@ export interface BrokerHealth {
   broker_id: string;
   name: string;
   type: string;
-  status: 'connected' | 'degraded' | 'disconnected';
-  latency_ms: number;
-  fill_rate_pct: number;
-  slippage_avg_pips: number;
-  orders_today: number;
-  uptime_pct: number;
-  last_heartbeat: string;
+  status: 'connected' | 'degraded' | 'disconnected' | 'unknown';
+  latency_ms: number | null;
+  fill_rate_pct: number | null;
+  slippage_avg_pips: number | null;
+  orders_today: number | null;
+  uptime_pct: number | null;
+  last_heartbeat: string | null;
 }
 
 export interface TCAMetric {
   broker_id: string;
   broker_name: string;
-  avg_slippage_pips: number;
-  fill_rate_pct: number;
-  rejection_rate_pct: number;
-  avg_execution_ms: number;
+  avg_slippage_pips: number | null;
+  fill_rate_pct: number | null;
+  rejection_rate_pct: number | null;
+  avg_execution_ms: number | null;
   total_orders: number;
   period: string;
 }

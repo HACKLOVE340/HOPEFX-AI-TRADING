@@ -33,7 +33,7 @@ quotes on.
 
 from __future__ import annotations
 
-import _pyio
+import importlib
 import importlib.util
 import os
 import pathlib
@@ -45,6 +45,7 @@ from pathlib import Path
 import pytest
 from dotenv import dotenv_values
 
+_pyio = importlib.import_module("_pyio")
 pytestmark = pytest.mark.unit
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +61,8 @@ PWSH = os.environ.get("HOPEFX_PWSH") or shutil.which("pwsh")
 
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load test module from {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
@@ -81,8 +84,11 @@ def _dev_env_at(tmp_path: Path, repo_dir: str) -> tuple[Path, str]:
 def _bash_sourced(env_file: Path, *names: str) -> dict[str, str]:
     """``set -a; source .env`` exactly as start.sh does, under its own ``set -euo pipefail``."""
     script = 'set -euo pipefail; set -a; source ./.env; set +a; for n in "$@"; do printf "%s=%s\\0" "$n" "${!n}"; done'
+    bash = BASH
+    if bash is None:
+        pytest.skip("bash is required for environment-source compatibility checks")
     proc = subprocess.run(  # nosec B603 -- fixed argv
-        [BASH, "-c", script, "bash", *names],
+        [bash, "-c", script, "bash", *names],
         cwd=env_file.parent,
         capture_output=True,
         timeout=30,

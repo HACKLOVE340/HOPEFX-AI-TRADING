@@ -366,8 +366,8 @@ class SignalEnsemble:
         Generate ensemble prediction
         """
         predictions = {}
-        total_weight = 0
-        weighted_sum = 0
+        total_weight = 0.0
+        weighted_sum = 0.0
 
         for name, model in self.models.items():
             try:
@@ -375,15 +375,19 @@ class SignalEnsemble:
                 pred = self._get_model_prediction(model, features)
                 predictions[name] = pred
 
+                if pred.get("probability") is None:
+                    # A refused model is excluded, not averaged in as 0.5.
+                    logger.info("Model %s refused (no measured probability); excluded from ensemble", name)
+                    continue
                 weight = self.weights.get(name, 1.0)
-                weighted_sum += pred["probability"] * weight
+                weighted_sum += float(pred["probability"]) * weight
                 total_weight += weight
 
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 logger.error("Model %s prediction error: %s", name, exc)
 
         if total_weight == 0:
-            return {"action": "hold", "confidence": 0, "probability": 0.5}
+            return {"action": "hold", "confidence": 0, "probability": None}  # refused: absent, never 0.5
 
         ensemble_prob = weighted_sum / total_weight
 

@@ -543,6 +543,12 @@ def _starved(cr):
     cr._tracked = lambda pat: []
     cr._glob = lambda pat: []
     cr._exists = lambda rel: False
+    # The provenance probes read the model directory directly, not through the
+    # tree readers above. Starve that too, or they measure the real artifact and
+    # report what they found, which is a real result but not a starved one.
+    import pathlib
+
+    cr._model_path = lambda name: pathlib.Path("/nonexistent/starved-model-dir") / name
     return cr
 
 
@@ -701,88 +707,83 @@ def test_the_splice_refuses_a_document_it_cannot_find_the_block_in():
         cr.splice("## 1. Only prose here\n\nnothing generated\n", "body")
 
 
+# ── training provenance: the probe measured on real files ───────────────────
+#
+# These fixtures write a real model directory and point the probe at it through
+# ML_MODEL_DIR, the same seam the probe reads. They used to patch the engine's
+# loaders, which the probe never calls, so the assertions were never reached.
+
+_PROV_TRAINED = "2026-06-26T22:30:43.543760+00:00"
+_PROV_OLD = "2026-04-01T05:24:23.051389+00:00"
+
+
+def _provenance_dir(tmp_path, monkeypatch, meta: dict, *, selected_trained: str = _PROV_TRAINED):
+    import hashlib
+    import json
+
+    import scripts.correction_register as cr
+
+    model = b"isolated provenance fixture"
+    (tmp_path / "advanced_oos.pkl").write_bytes(model)
+    sha = hashlib.sha256(model).hexdigest()
+    registry = {
+        "active_version": "v3",
+        "authoritative_version": "v3",
+        "versions": {
+            # The selected entry: the one the engine checks.
+            "v3": {"sha256": sha, "trained_at": selected_trained, "registered_at": selected_trained},
+            # A historical entry with the same bytes and an older date. It must not decide.
+            "v1": {"sha256": sha, "trained_at": _PROV_OLD, "registered_at": _PROV_OLD},
+        },
+    }
+    (tmp_path / "registry.json").write_text(json.dumps(registry))
+    (tmp_path / "advanced_oos_meta.json").write_text(json.dumps(meta))
+    monkeypatch.setenv("ML_MODEL_DIR", str(tmp_path))
+    return cr
+
+
 def test_validation_timestamp_alone_cannot_close_training_provenance_finding(tmp_path, monkeypatch):
     """A matching validation date is not evidence of when the model was trained."""
-    from datetime import datetime, timezone
+    cr = _provenance_dir(tmp_path, monkeypatch, {"validated_at": _PROV_TRAINED})
 
-    sys.path.insert(0, str(ROOT))
-    try:
-        import ml.inference_engine as ie
-        import scripts.correction_register as cr
+    status, evidence = cr._p_meta_registry_agree()
 
-        artifact = tmp_path / "advanced_oos.pkl"
-        artifact.write_bytes(b"isolated provenance fixture")
-        registry_time = datetime(2026, 6, 26, 22, 30, tzinfo=timezone.utc).timestamp()
-        monkeypatch.setattr(cr, "_exists", lambda _path: True)
-        monkeypatch.setattr(ie, "_saved", lambda _name: artifact)
-        monkeypatch.setattr(ie, "_model_training_time", lambda _path: (registry_time, ""))
-        monkeypatch.setattr(
-            ie.InferenceEngine,
-            "_load_meta",
-            lambda _self: {"validated_at": "2026-06-26T22:30:00+00:00"},
-        )
-
-        status, evidence = cr._p_meta_registry_agree()
-
-        assert status == cr.UNVERIFIED, f"validated_at was treated as trained_at: {status} — {evidence}"
-        assert "trained_at" in evidence
-    finally:
-        sys.path.remove(str(ROOT))
+    assert status == cr.UNVERIFIED, f"validated_at was treated as trained_at: {status} — {evidence}"
+    assert "trained_at" in evidence
 
 
 def test_training_provenance_probe_uses_trained_at_not_validation_time(tmp_path, monkeypatch):
-    """A disagreeing validation date must not override matching training evidence."""
-    from datetime import datetime, timezone
+    """A disagreeing validation date must not override matching training evidence.
 
-    sys.path.insert(0, str(ROOT))
-    try:
-        import ml.inference_engine as ie
-        import scripts.correction_register as cr
+    The historical v1 entry is older and has the same bytes. Only the selected
+    entry may decide, so this must agree rather than report a 3-month gap.
+    """
+    cr = _provenance_dir(
+        tmp_path,
+        monkeypatch,
+        {"trained_at": _PROV_TRAINED, "validated_at": "2025-01-01T00:00:00+00:00"},
+    )
 
-        artifact = tmp_path / "advanced_oos.pkl"
-        artifact.write_bytes(b"isolated provenance fixture")
-        registry_time = datetime(2026, 6, 26, 22, 30, tzinfo=timezone.utc).timestamp()
-        monkeypatch.setattr(cr, "_exists", lambda _path: True)
-        monkeypatch.setattr(ie, "_saved", lambda _name: artifact)
-        monkeypatch.setattr(ie, "_model_training_time", lambda _path: (registry_time, ""))
-        monkeypatch.setattr(
-            ie.InferenceEngine,
-            "_load_meta",
-            lambda _self: {
-                "trained_at": "2026-06-26T22:30:00+00:00",
-                "validated_at": "2025-01-01T00:00:00+00:00",
-            },
-        )
+    status, evidence = cr._p_meta_registry_agree()
 
-        status, evidence = cr._p_meta_registry_agree()
+    assert status == cr.FIXED, f"trained_at agreement was not measured: {status} — {evidence}"
+    assert "agree" in evidence
 
-        assert status == cr.FIXED, f"trained_at agreement was not measured: {status} — {evidence}"
-        assert "agree" in evidence
-    finally:
-        sys.path.remove(str(ROOT))
+
+def test_meta_disagreeing_with_the_selected_entry_is_owner_work(tmp_path, monkeypatch):
+    """A real disagreement with the selected entry is still measured, not hidden."""
+    cr = _provenance_dir(tmp_path, monkeypatch, {"trained_at": _PROV_OLD})
+
+    status, evidence = cr._p_meta_registry_agree()
+
+    assert status == cr.OWNER, f"a real disagreement was not measured: {status} — {evidence}"
 
 
 def test_malformed_training_timestamp_is_unverified(tmp_path, monkeypatch):
     """An invalid trained_at string is not accepted as provenance evidence."""
-    sys.path.insert(0, str(ROOT))
-    try:
-        import ml.inference_engine as ie
-        import scripts.correction_register as cr
+    cr = _provenance_dir(tmp_path, monkeypatch, {"trained_at": "not-a-timestamp"})
 
-        artifact = tmp_path / "advanced_oos.pkl"
-        artifact.write_bytes(b"isolated provenance fixture")
-        monkeypatch.setattr(cr, "_exists", lambda _path: True)
-        monkeypatch.setattr(ie, "_saved", lambda _name: artifact)
-        monkeypatch.setattr(ie, "_model_training_time", lambda _path: (1_782_509_400.0, ""))
-        monkeypatch.setattr(
-            ie.InferenceEngine,
-            "_load_meta",
-            lambda _self: {"trained_at": "not-a-timestamp", "validated_at": "2026-06-26T22:30:00Z"},
-        )
+    status, evidence = cr._p_meta_registry_agree()
 
-        status, evidence = cr._p_meta_registry_agree()
-
-        assert status == cr.UNVERIFIED, f"malformed trained_at was accepted: {status} — {evidence}"
-        assert "trained_at" in evidence
-    finally:
-        sys.path.remove(str(ROOT))
+    assert status == cr.UNVERIFIED, f"malformed trained_at was accepted: {status} — {evidence}"
+    assert "trained_at" in evidence

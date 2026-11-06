@@ -199,6 +199,11 @@ class ModelResponse:
     cache_age_s: float | None = None
     downgraded_from: str | None = None
     downgrade_reason: str | None = None
+    provider_call_ms: float | None = None
+    time_to_first_chunk_ms: float | None = None
+    generation_after_first_chunk_ms: float | None = None
+    output_tokens_per_second: float | None = None
+    execution_path: str = "buffered"
 
 
 class Provider(Protocol):
@@ -340,6 +345,7 @@ class GatewayClient:
 
             reservation = _hold_paid_attempt(operator, leg, request)
             billed = reservation.estimated_usd if reservation is not None else 0.0
+            provider_started = time.perf_counter()
             try:
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
@@ -349,9 +355,17 @@ class GatewayClient:
                 if request.images:
                     kwargs["images"] = request.images
                 result = provider.complete(**kwargs)
+                provider_call_ms = (time.perf_counter() - provider_started) * 1000
                 billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
             except ProviderError as exc:
-                attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
+                attempts.append(
+                    {
+                        "provider": leg.provider,
+                        "model": leg.model,
+                        "reason": exc.reason,
+                        "elapsed_ms": (time.perf_counter() - provider_started) * 1000,
+                    }
+                )
                 # Only a transport failure counts against the vendor. A refusal
                 # or a 400 means it answered, and marking a working vendor down
                 # for a malformed prompt would remove a leg the chain needs.
@@ -369,7 +383,14 @@ class GatewayClient:
                 self._audit(request, operator, attempts, None, None, started, 0.0, 0, 0)
                 raise
             except Exception as exc:  # an adapter bug must not look like a refusal
-                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "adapter_error"})
+                attempts.append(
+                    {
+                        "provider": leg.provider,
+                        "model": leg.model,
+                        "reason": "adapter_error",
+                        "elapsed_ms": (time.perf_counter() - provider_started) * 1000,
+                    }
+                )
                 breakers.record_outcome(leg.provider, reason="adapter_error")
                 logger.exception("ai.gateway: adapter raised for %s: %s", leg.provider, exc)
                 continue
@@ -396,11 +417,24 @@ class GatewayClient:
             cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
             tokens_in = int(getattr(result, "tokens_in", 0) or 0)
             tokens_out = int(getattr(result, "tokens_out", 0) or 0)
-            attempts.append({"provider": leg.provider, "model": leg.model, "reason": "served"})
+            attempts.append(
+                {"provider": leg.provider, "model": leg.model, "reason": "served", "elapsed_ms": provider_call_ms}
+            )
             breakers.record_outcome(leg.provider, reason=None)
             if reservation is None:
                 budget.charge(operator, cost)
-            self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
+            self._audit(
+                request,
+                operator,
+                attempts,
+                leg,
+                leg.model,
+                started,
+                cost,
+                tokens_in,
+                tokens_out,
+                timings={"execution_path": "buffered", "provider_call_ms": provider_call_ms},
+            )
             served = ModelResponse(
                 text=str(getattr(result, "text", "")),
                 provider=leg.provider,
@@ -412,6 +446,8 @@ class GatewayClient:
                 attempts=tuple(attempts),
                 downgraded_from=chain_legs[0].model if leg != chain_legs[0] else None,
                 downgrade_reason=attempts[0]["reason"] if leg != chain_legs[0] else None,
+                provider_call_ms=provider_call_ms,
+                execution_path="buffered",
             )
             self._cache_store(request, served, operator=operator)
             return served
@@ -577,6 +613,37 @@ class GatewayClient:
         # table rather than a second one.
         known_cost: float | None = None
         final_text = ""
+        provider_started: float | None = None
+        first_chunk_at: float | None = None
+        settled_timings: dict[str, Any] | None = None
+
+        def _timing_payload() -> dict[str, Any]:
+            now = time.perf_counter()
+            provider_ms = None if provider_started is None else (now - provider_started) * 1000
+            first_chunk_ms = (
+                None
+                if provider_started is None or first_chunk_at is None
+                else (first_chunk_at - provider_started) * 1000
+            )
+            generation_ms = None if first_chunk_at is None else max(0.0, (now - first_chunk_at) * 1000)
+            rate = None
+            if generation_ms is not None and generation_ms > 0 and tokens_out > 0:
+                rate = tokens_out * 1000 / generation_ms
+            return {
+                "execution_path": "streaming"
+                if getattr(provider, "supports_streaming", False)
+                else "buffered_fallback",
+                "provider_call_ms": provider_ms,
+                "time_to_first_chunk_ms": first_chunk_ms,
+                "generation_after_first_chunk_ms": generation_ms,
+                "output_tokens_per_second": rate,
+            }
+
+        def _attempt_payload(reason: str) -> dict[str, Any]:
+            item: dict[str, Any] = {"provider": leg.provider, "model": leg.model, "reason": reason}
+            if provider_started is not None:
+                item["elapsed_ms"] = (time.perf_counter() - provider_started) * 1000
+            return item
 
         def _settle(reason: str) -> None:
             """Record what happened, once, whatever the exit was.
@@ -604,16 +671,37 @@ class GatewayClient:
             through after that has genuinely paid two vendors — one record each
             is what makes that legible.
             """
-            nonlocal charged
+            nonlocal charged, settled_timings
             if charged:
                 return
             charged = True
             cost = known_cost if known_cost is not None else self._stream_cost(leg, tokens_in, tokens_out)
             if cost <= 0.0 and reason == "partial":
                 cost = float(request.estimated_usd or 0.0)
-            attempts.append({"provider": leg.provider, "model": leg.model, "reason": reason})
+            settled_timings = _timing_payload()
+            attempt = {"provider": leg.provider, "model": leg.model, "reason": reason}
+            already_timed = bool(
+                attempts
+                and attempts[-1].get("provider") == leg.provider
+                and attempts[-1].get("model") == leg.model
+                and "elapsed_ms" in attempts[-1]
+            )
+            if settled_timings["provider_call_ms"] is not None and not already_timed:
+                attempt["elapsed_ms"] = settled_timings["provider_call_ms"]
+            attempts.append(attempt)
             budget.settle(reservation, operator, cost)
-            self._audit(request, operator, attempts, leg, leg.model, started, cost, tokens_in, tokens_out)
+            self._audit(
+                request,
+                operator,
+                attempts,
+                leg,
+                leg.model,
+                started,
+                cost,
+                tokens_in,
+                tokens_out,
+                timings=settled_timings,
+            )
 
         try:
             # The adapter timeout gets only the time left in the request-wide
@@ -633,6 +721,7 @@ class GatewayClient:
                 }
                 if request.images:
                     kwargs["images"] = request.images
+                provider_started = time.perf_counter()
                 for chunk in provider.stream(**kwargs):
                     if deadline is not None and time.perf_counter() >= deadline:
                         raise ProviderError("timeout", provider=leg.provider, model=leg.model)
@@ -645,10 +734,14 @@ class GatewayClient:
                     # propagates rather than falling through to another vendor.
                     released = scanner.feed(text)
                     if released:
+                        if first_chunk_at is None:
+                            first_chunk_at = time.perf_counter()
                         spoke = True
                         yield released
                 tail = scanner.finish()
                 if tail:
+                    if first_chunk_at is None:
+                        first_chunk_at = time.perf_counter()
                     spoke = True
                     yield tail
                 final_text = scanner.text
@@ -664,6 +757,7 @@ class GatewayClient:
                 # asked a vision model about a picture it was never sent.
                 if request.images:
                     buffered["images"] = request.images
+                provider_started = time.perf_counter()
                 result = provider.complete(**buffered)
                 text = str(getattr(result, "text", ""))
                 scan_output(text)
@@ -680,14 +774,14 @@ class GatewayClient:
                 # Already partway through this vendor's answer. Continuing it
                 # with a different model would splice two opinions and present
                 # them as one, which is worse than an error.
-                attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
+                attempts.append(_attempt_payload(exc.reason))
                 logger.warning(
                     "ai.gateway: %s failed %d characters into a stream; not falling through",
                     leg.provider,
                     len(scanner.text),
                 )
                 raise
-            attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
+            attempts.append(_attempt_payload(exc.reason))
             if should_fall_through(exc.reason):
                 logger.info("ai.gateway: %s failed (%s); trying the next leg", leg.provider, exc.reason)
                 return False, True
@@ -695,11 +789,11 @@ class GatewayClient:
         except GuardrailViolation:
             # Never retried on a second vendor: asking another model the same
             # question is not a fix for the first one having leaked.
-            attempts.append({"provider": leg.provider, "model": leg.model, "reason": "guardrail_rejected"})
+            attempts.append(_attempt_payload("guardrail_rejected"))
             raise
         except Exception as exc:  # an adapter bug must not look like a refusal
             breakers.record_outcome(leg.provider, reason="adapter_error")
-            attempts.append({"provider": leg.provider, "model": leg.model, "reason": "adapter_error"})
+            attempts.append(_attempt_payload("adapter_error"))
             logger.exception("ai.gateway: adapter raised while streaming from %s: %s", leg.provider, exc)
             if spoke:
                 raise
@@ -721,6 +815,7 @@ class GatewayClient:
         if completed:
             # Only a whole answer is cached. A partial one would be served
             # complete to the next identical prompt.
+            timing = settled_timings or _timing_payload()
             response = ModelResponse(
                 text=final_text,
                 provider=leg.provider,
@@ -732,6 +827,11 @@ class GatewayClient:
                 attempts=tuple(attempts),
                 downgraded_from=primary_leg.model if primary_leg is not None and leg != primary_leg else None,
                 downgrade_reason=attempts[0]["reason"] if primary_leg is not None and leg != primary_leg else None,
+                provider_call_ms=timing["provider_call_ms"],
+                time_to_first_chunk_ms=timing["time_to_first_chunk_ms"],
+                generation_after_first_chunk_ms=timing["generation_after_first_chunk_ms"],
+                output_tokens_per_second=timing["output_tokens_per_second"],
+                execution_path=timing["execution_path"],
             )
             self._cache_store(request, response, operator=operator)
             if on_complete is not None:
@@ -777,17 +877,33 @@ class GatewayClient:
                 continue
             reservation = _hold_paid_attempt(operator, leg, texts=texts)
             billed = reservation.estimated_usd if reservation is not None else 0.0
+            provider_started = time.perf_counter()
             try:
                 result = embed(model=leg.model, texts=texts, timeout_s=timeout_s)
+                provider_call_ms = (time.perf_counter() - provider_started) * 1000
                 billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
             except ProviderError as exc:
-                attempts.append({"provider": leg.provider, "model": leg.model, "reason": exc.reason})
+                attempts.append(
+                    {
+                        "provider": leg.provider,
+                        "model": leg.model,
+                        "reason": exc.reason,
+                        "elapsed_ms": (time.perf_counter() - provider_started) * 1000,
+                    }
+                )
                 if should_fall_through(exc.reason):
                     continue
                 self._audit_embedding(fingerprint, operator, attempts, None, None, started, 0.0, 0)
                 raise
             except Exception as exc:
-                attempts.append({"provider": leg.provider, "model": leg.model, "reason": "adapter_error"})
+                attempts.append(
+                    {
+                        "provider": leg.provider,
+                        "model": leg.model,
+                        "reason": "adapter_error",
+                        "elapsed_ms": (time.perf_counter() - provider_started) * 1000,
+                    }
+                )
                 logger.exception("ai.gateway: embedding adapter raised for %s: %s", leg.provider, exc)
                 continue
             finally:
@@ -796,10 +912,22 @@ class GatewayClient:
 
             cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
             tokens_in = int(getattr(result, "tokens_in", 0) or 0)
-            attempts.append({"provider": leg.provider, "model": leg.model, "reason": "served"})
+            attempts.append(
+                {"provider": leg.provider, "model": leg.model, "reason": "served", "elapsed_ms": provider_call_ms}
+            )
             if reservation is None:
                 budget.charge(operator, cost)
-            self._audit_embedding(fingerprint, operator, attempts, leg, leg.model, started, cost, tokens_in)
+            self._audit_embedding(
+                fingerprint,
+                operator,
+                attempts,
+                leg,
+                leg.model,
+                started,
+                cost,
+                tokens_in,
+                timings={"execution_path": "embedding", "provider_call_ms": provider_call_ms},
+            )
             return result
 
         self._audit_embedding(fingerprint, operator, attempts, None, None, started, 0.0, 0)
@@ -816,6 +944,7 @@ class GatewayClient:
         started: float,
         cost: float,
         tokens_in: int,
+        timings: dict[str, Any] | None = None,
     ) -> None:
         self._record_audit(
             operator=operator,
@@ -828,6 +957,7 @@ class GatewayClient:
             cost_usd=cost,
             tokens_in=tokens_in,
             tokens_out=0,
+            timings=timings,
         )
 
     def call_structured(
@@ -924,6 +1054,11 @@ class GatewayClient:
             cost_usd=0.0,
             cached=True,
             cache_age_s=lookup.age_s,
+            provider_call_ms=None,
+            time_to_first_chunk_ms=None,
+            generation_after_first_chunk_ms=None,
+            output_tokens_per_second=None,
+            execution_path="cache",
             attempts=({"provider": hit.provider, "model": hit.model, "reason": "cache_hit"},),
         )
 
@@ -955,6 +1090,7 @@ class GatewayClient:
             cost_usd=0.0,
             tokens_in=0,
             tokens_out=0,
+            timings={"execution_path": "cache"},
             require_durable=request.require_durable_audit,
         )
 
@@ -969,6 +1105,7 @@ class GatewayClient:
         cost: float,
         tokens_in: int,
         tokens_out: int,
+        timings: dict[str, Any] | None = None,
     ) -> None:
         self._record_audit(
             operator=operator,
@@ -981,6 +1118,7 @@ class GatewayClient:
             cost_usd=cost,
             tokens_in=tokens_in,
             tokens_out=tokens_out,
+            timings=timings,
             require_durable=request.require_durable_audit,
         )
 

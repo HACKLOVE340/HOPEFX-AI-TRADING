@@ -125,7 +125,7 @@ function EquityCurveChart({ points }: { points: { t: number; v: number }[] }) {
         <path d={linePath} fill="none" stroke={color} strokeWidth={2} />
         <path d={ddPath} fill="none" stroke='var(--loss)' strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
       </svg>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, padding: '0 4px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-4)', padding: '0 4px' }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>
           {points[0] ? new Date(points[0].t * 1000).toLocaleDateString() : ''}
         </span>
@@ -158,8 +158,8 @@ function StatCard({
         {to && (
           <ChevronRight
             size={11} strokeWidth={2.5} aria-hidden
-            className="ml-auto text-slate-700 transition-colors duration-150
-                       group-hover:text-slate-300 group-focus-visible:text-slate-300"
+            className="ml-auto text-[var(--text-faint)] transition-colors duration-150
+                       group-hover:text-[var(--text)] group-focus-visible:text-[var(--text)]"
           />
         )}
       </div>
@@ -250,11 +250,11 @@ function TradeBreakdown({ trades }: { trades: Trade[] }) {
   ];
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 14, marginTop: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 'var(--space-14)', marginTop: 'var(--space-16)' }}>
       <div style={s.card}>
         <h3 style={s.cardTitle}>Trade Breakdown</h3>
         {rows.map(({ label, value, color }) => (
-          <div key={label} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+          <div key={label} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-6)' }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>{label}</span>
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color, fontFamily: 'monospace' }}>{value}</span>
           </div>
@@ -263,7 +263,7 @@ function TradeBreakdown({ trades }: { trades: Trade[] }) {
       <div style={s.card}>
         <h3 style={s.cardTitle}>By Symbol</h3>
         {symbolRows.map(([sym, { count, pnl }]) => (
-          <div key={sym} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <div key={sym} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-6)' }}>
             <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)', width: 72 }}>{sym}</span>
             <div style={{ flex: 1, height: 6, background: 'var(--surface)', borderRadius: 3, overflow: 'hidden' }}>
               <div style={{ height: '100%', borderRadius: 3, background: pnl >= 0 ? 'var(--bull)' : 'var(--bear)', width: `${Math.min(100, Math.abs(pnl) / maxAbsPnl * 100)}%` }} />
@@ -410,9 +410,9 @@ const Performance: React.FC = () => {
           { key: 'weekly',   label: 'Weekly',   icon: CalendarDays },
         ]}
       actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
             {/* Period toggle */}
-            <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: 2 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-2)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: 'var(--space-2)' }}>
               {(['weekly', 'monthly', 'yearly', 'all'] as Period[]).map((p) => (
                 <button
                   key={p}
@@ -421,7 +421,7 @@ const Performance: React.FC = () => {
                   className={`inline-flex min-h-[44px] items-center rounded px-3 text-[11px] font-semibold
                               cursor-pointer transition-colors duration-150 focus-visible:outline-none
                               focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset
-                              ${period === p ? 'bg-accent-soft text-[var(--link)]' : 'text-slate-600 hover:text-slate-300'}`}
+                              ${period === p ? 'bg-accent-soft text-[var(--link)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}
                 >
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
@@ -434,7 +434,7 @@ const Performance: React.FC = () => {
               disabled={publicQ.isFetching}
               aria-label="Refresh performance data"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
-                         font-semibold text-slate-300 ring-1 ring-inset ring-[var(--border)] cursor-pointer
+                         font-semibold text-[var(--text)] ring-1 ring-inset ring-[var(--border)] cursor-pointer
                          transition-colors duration-150 hover:bg-[#243447]
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -457,7 +457,7 @@ const Performance: React.FC = () => {
       {/* ── Overview ──────────────────────────────────────────────────────── */}
       {tab === 'overview' && (
         <>
-          {publicQ.isLoading && <div style={{ padding: 24 }}><PanelSkeleton rows={4} /></div>}
+          {publicQ.isLoading && <div style={{ padding: 'var(--space-24)' }}><PanelSkeleton rows={4} /></div>}
           {publicQ.isError && (
             <div style={s.errorBox}>
               {extractApiError(publicQ.error, 'Failed to load performance data')}
@@ -469,7 +469,7 @@ const Performance: React.FC = () => {
               title="No performance data yet"
               description="Make your first trade to start tracking equity curve, Sharpe ratio, win rate, and drawdown metrics."
               action={
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                   <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                     <Zap size="1em" aria-hidden /> Start Trading
                   </Link>
@@ -496,7 +496,7 @@ const Performance: React.FC = () => {
                 <StatCard label="Max Drawdown"  value={pub.max_drawdown_pct != null ? `${pub.max_drawdown_pct}%` : '—'} sub="Peak-to-trough" color='var(--loss)' to="/pnl" toHint="the drawdown curve" />
               </div>
               <div style={s.noteBox}>
-                <span style={{ color: 'var(--warn)', marginRight: 8 }}><Timer size="1em" aria-hidden /></span>
+                <span style={{ color: 'var(--warn)', marginRight: 'var(--space-8)' }}><Timer size="1em" aria-hidden /></span>
                 <strong style={{ color: 'var(--text-strong)' }}>Transparency: </strong>
                 {pub.note}
                 {/* Guarded against the '—' sentinel but not against the field
@@ -509,7 +509,7 @@ const Performance: React.FC = () => {
 
           {/* Equity curve */}
           <div style={s.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
               <h3 style={s.cardTitle}>Equity Curve</h3>
               {equityChange && (
                 <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: equityChange.pct >= 0 ? 'var(--bull)' : 'var(--bear)' }}>
@@ -519,21 +519,21 @@ const Performance: React.FC = () => {
             </div>
             {equityQ.isLoading && <PanelSkeleton rows={3} />}
             {equityQ.isError && (
-              <div style={{ textAlign: 'center', color: 'var(--loss)', padding: 40, fontSize: 'var(--fs-body)'}}>
+              <div style={{ textAlign: 'center', color: 'var(--loss)', padding: 'var(--space-40)', fontSize: 'var(--fs-body)'}}>
                 Failed to load equity curve — {extractApiError(equityQ.error, 'check your connection')}
               </div>
             )}
             {!equityQ.isLoading && !equityQ.isError && (equity.length > 1
               ? <EquityCurveChart points={equity} />
-              : <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 40, fontSize: 'var(--fs-body)'}}>No equity data yet</div>
+              : <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-40)', fontSize: 'var(--fs-body)'}}>No equity data yet</div>
             )}
           </div>
 
           {/* Benchmark comparison */}
           {pub && pub.avg_return_pct != null && (
             <div style={s.card}>
-              <h3 style={{ ...s.cardTitle, marginBottom: 16 }}>Benchmark Comparison — Annualised Return</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <h3 style={{ ...s.cardTitle, marginBottom: 'var(--space-16)' }}>Benchmark Comparison — Annualised Return</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
                 {/* Strategy row */}
                 {(() => {
                   const stratReturn = pub.avg_return_pct ?? 0;
@@ -541,7 +541,7 @@ const Performance: React.FC = () => {
                   const maxReturn   = Math.max(...allReturns.map(Math.abs), 1);
                   return (
                     <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
                         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--link)', width: 80, flexShrink: 0 }}>HOPEFX</span>
                         <div style={{ flex: 1, height: 8, background: 'var(--surface)', borderRadius: 4, overflow: 'hidden' }}>
                           <div style={{ height: '100%', borderRadius: 4, background: stratReturn >= 0 ? 'var(--bull)' : 'var(--bear)', width: `${Math.abs(stratReturn) / maxReturn * 100}%`, transition: 'width 0.6s ease' }} />
@@ -551,7 +551,7 @@ const Performance: React.FC = () => {
                         </span>
                       </div>
                       {Object.entries(BENCHMARKS).map(([name, ret]) => (
-                        <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
                           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', width: 80, flexShrink: 0 }}>{name}</span>
                           <div style={{ flex: 1, height: 6, background: 'var(--surface)', borderRadius: 4, overflow: 'hidden' }}>
                             <div style={{ height: '100%', borderRadius: 4, background: 'var(--text-muted)', width: `${Math.abs(ret) / maxReturn * 100}%` }} />
@@ -574,9 +574,9 @@ const Performance: React.FC = () => {
       {/* ── Trades ────────────────────────────────────────────────────────── */}
       {tab === 'trades' && (
         <div style={s.card}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)', flexWrap: 'wrap', gap: 'var(--space-8)' }}>
             <h3 style={s.cardTitle}>Trade History {tradesQ.data ? `(${filteredTrades.length})` : ''}</h3>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
               <input aria-label="Filter by symbol" type="text" placeholder="Filter by symbol…" value={tradeSymbol} onChange={(e) => setTradeSymbol(e.target.value)} style={s.filterInput} />
               <select value={tradeSide} onChange={(e) => setTradeSide(e.target.value)} style={s.filterInput}>
                 <option value="">All sides</option>
@@ -614,7 +614,7 @@ const Performance: React.FC = () => {
             </div>
           )}
           {!tradesQ.isLoading && filteredTrades.length === 0 && (
-            <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 40, fontSize: 'var(--fs-body)'}}>No trades found</div>
+            <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-40)', fontSize: 'var(--fs-body)'}}>No trades found</div>
           )}
         </div>
       )}
@@ -622,9 +622,9 @@ const Performance: React.FC = () => {
       {/* ── Weekly ────────────────────────────────────────────────────────── */}
       {tab === 'weekly' && (
         <div style={s.card}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
             <h3 style={s.cardTitle}>Weekly Performance Report</h3>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
               <button onClick={() => handleExport('csv')} disabled={exporting} style={s.refreshBtn}><ArrowDownToLine size="1em" aria-hidden /> Export CSV</button>
               <button onClick={() => handleExport('pdf')} disabled={exporting} style={s.refreshBtn}><ArrowDownToLine size="1em" aria-hidden /> Export PDF</button>
             </div>
@@ -660,17 +660,17 @@ const Performance: React.FC = () => {
             ];
             return (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 12, marginBottom: 20 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
                   {rows.map(({ label, value, positive }) => (
                     <div key={label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-                      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
+                      <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{label}</div>
                       <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: positive === undefined ? 'var(--text-strong)' : positive ? 'var(--gain)' : 'var(--loss)' }}>{value}</div>
                     </div>
                   ))}
                 </div>
                 {wr.ai_commentary && (
                   <div style={{ background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 8, padding: '12px 16px' }}>
-                    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', marginBottom: 6, fontWeight: 600 }}><Bot size="1em" aria-hidden /> AI Commentary</div>
+                    <div style={{ fontSize: 'var(--fs-body)', color: 'var(--link)', marginBottom: 'var(--space-6)', fontWeight: 600 }}><Bot size="1em" aria-hidden /> AI Commentary</div>
                     <p style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: 0, lineHeight: 1.6 }}>{String(wr.ai_commentary)}</p>
                   </div>
                 )}
@@ -684,7 +684,7 @@ const Performance: React.FC = () => {
         Raw data: <a href="/api/performance/public" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--warn)', fontFamily: 'monospace' }}>/api/performance/public</a> — no authentication required.
       </div>
 
-      <CrossLinkBar title="Related" style={{ marginTop: 24 }} links={[
+      <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-24)' }} links={[
         { label: 'P&L Dashboard', icon: Banknote,  href: '/pnl',           color: 'var(--focus)' },
         { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',     color: '#a78bfa' },
         { label: 'Trade Journal', icon: NotebookPen,   href: '/journal',       color: '#fbbf24' },
@@ -701,26 +701,26 @@ const Performance: React.FC = () => {
 
 const s: Record<string, React.CSSProperties> = {
   page:        { padding: 'clamp(12px,4vw,24px)', maxWidth: 1100, margin: '0 auto' },
-  header:      { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 },
+  header:      { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-24)', flexWrap: 'wrap', gap: 'var(--space-12)' },
   title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
   tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  errorBox:    { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 16 },
-  statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 },
+  errorBox:    { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 'var(--space-16)' },
+  statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' },
   statCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
-  statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.08em' },
+  statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-6)', textTransform: 'uppercase', letterSpacing: '0.08em' },
   statValue:   { fontSize: 'var(--fs-head)', fontWeight: 700 },
-  statSub:     { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 4 },
-  noteBox:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 20 },
-  card:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 16, marginBottom: 16 },
+  statSub:     { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' },
+  noteBox:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-20)' },
+  card:        { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: 'var(--space-16)', marginBottom: 'var(--space-16)' },
   cardTitle:   { fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 12px' },
   table:       { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)'},
   th:          { textAlign: 'left', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', fontWeight: 600, textTransform: 'uppercase', padding: '6px 10px', borderBottom: '1px solid var(--border-strong)' },
   td:          { padding: '8px 10px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'},
   filterInput: { background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', padding: '8px 10px', fontSize: 'var(--fs-value)', outline: 'none', width: '100%', maxWidth: 160, WebkitAppearance: 'none' },
-  apiNote:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 16 },
+  apiNote:     { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-16)' },
 };
 
 export default Performance;

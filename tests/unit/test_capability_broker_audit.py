@@ -173,3 +173,20 @@ def test_unexpected_broker_failure_records_the_actual_safe_error_class():
     assert rows[-1]["status"] == "failed"
     assert rows[-1]["error_class"] == "AttributeError"
     assert adapter.health_calls == adapter.invoke_calls == 0
+
+
+def test_unscoped_binding_cannot_equal_any_real_scope():
+    """An unscoped invocation must not share an authority binding with a scoped one.
+
+    The sentinel is used only when no scope is active. If the scope pattern could
+    produce it, an unscoped call and a call under a real scope of that name would
+    bind the same authority.
+    """
+    import re
+
+    from ai.capabilities.broker import UNSCOPED_BINDING
+    from ai.capabilities.broker import BrokerContext
+
+    scope_pattern = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,127}")
+    assert scope_pattern.fullmatch(UNSCOPED_BINDING) is None
+    assert BrokerContext(requester="r", context_id="c", allowed_actions=frozenset()).active_scope == ""
