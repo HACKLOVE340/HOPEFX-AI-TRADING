@@ -18,7 +18,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
@@ -60,15 +60,6 @@ def _read_json(path: Path, description: str) -> dict[str, Any]:
     return value
 
 
-def _canonical_symbols(symbols: Sequence[str]) -> tuple[str, ...]:
-    if isinstance(symbols, (str, bytes)):
-        raise ValueError("expected symbols must be a sequence")
-    result = tuple(symbol.strip() for symbol in symbols if isinstance(symbol, str) and symbol.strip())
-    if not result or len(set(result)) != len(result) or "XAUUSD" not in result:
-        raise ValueError("expected symbols must be unique, non-empty, and include XAUUSD")
-    return result
-
-
 def _candidate_files(candidate_dir: Path, symbol: str, root: Path) -> list[Path]:
     if candidate_dir.is_symlink() or not candidate_dir.is_dir():
         raise ValueError(f"{symbol} candidate directory is missing or symlinked")
@@ -105,14 +96,13 @@ def build_bundle_archive(
     run_id: str,
     source_commit: str,
     source_manifest: Path,
-    expected_symbols: Sequence[str] = INITIAL_SYMBOLS,
 ) -> dict[str, Any]:
     """Build a reproducible package; it does not sign, promote, or activate it."""
     if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
         raise ValueError("run ID must contain decimal digits only")
     if not isinstance(source_commit, str) or not _COMMIT.fullmatch(source_commit):
         raise ValueError("source commit must be a lowercase 40-character commit SHA")
-    symbols = _canonical_symbols(expected_symbols)
+    symbols = INITIAL_SYMBOLS
 
     root = Path(bundle_dir).resolve(strict=True)
     if not root.is_dir() or Path(bundle_dir).is_symlink():
@@ -246,9 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--source-commit", required=True)
     parser.add_argument("--source-manifest", type=Path, required=True)
-    parser.add_argument("--expected-symbols", default=",".join(INITIAL_SYMBOLS))
     args = parser.parse_args(argv)
-    symbols = tuple(item.strip() for item in args.expected_symbols.split(",") if item.strip())
     try:
         manifest = build_bundle_archive(
             args.bundle_dir,
@@ -256,7 +244,6 @@ def main(argv: list[str] | None = None) -> int:
             run_id=args.run_id,
             source_commit=args.source_commit,
             source_manifest=args.source_manifest,
-            expected_symbols=symbols,
         )
     except (FileExistsError, OSError, ValueError) as exc:
         print(f"Candidate bundle packaging BLOCKED: {exc}", file=sys.stderr)
