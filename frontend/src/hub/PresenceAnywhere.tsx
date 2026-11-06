@@ -207,6 +207,20 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
   }, []);
 
   const close = useCallback(() => setOpen(false), []);
+
+  /* When no corner was clear, the dock placed least-bad and something the
+     operator is using sits on top of this panel's lower part (the support
+     chat outranks it at z 1200 vs 40). The consumer move the dock's own
+     contract promises — "shrink or step aside" — is to keep every
+     interactive affordance inside the strip that survives: measured live at
+     1440x800, the collapsed panel's only expander ("Ask about this page")
+     rendered at the panel's bottom, underneath the chat — an operator could
+     dismiss the assistant but not expand it. When occluded and collapsed,
+     the expander renders in the header instead and the covered button is
+     not rendered at all. Deliberately a rendering change only: the dock
+     still computes against the full collapsed box, so the panel cannot
+     oscillate clear/occluded by shrinking itself out of the overlap. */
+  const occluded = dock.overlapping.length > 0;
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -334,6 +348,16 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
             <p className="text-xs text-[var(--text)]">{status}</p>
           )}
         </div>
+        {occluded && !open && (
+          <button
+            type="button"
+            aria-label="Open assistant"
+            onClick={() => setOpen(true)}
+            className={`rounded text-[var(--text-dim)] transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
+          >
+            <MessageSquare size={14} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Dismiss assistant"
@@ -348,7 +372,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
         </button>
       </div>
 
-      {!open && (
+      {!open && !occluded && (
         <button
           type="button"
           aria-label="Open assistant"

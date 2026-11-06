@@ -673,4 +673,35 @@ describe('the presence discloses when every corner is taken', () => {
     await screen.findByRole('complementary', { name: /assistant/i });
     expect(await screen.findByText(/could not find a clear corner/i)).toBeTruthy();
   });
+
+  it('keeps the expander inside the strip that survives the coverer', async () => {
+    // Measured live at 1440x800 with the support chat open: the collapsed
+    // panel's only expander ("Ask about this page") rendered at the panel's
+    // bottom, underneath the chat (z 1200 vs 40) — an operator could dismiss
+    // the assistant but not expand it.
+    reserveLane(SIDEBAR_LANE_FOR_TEST, { x: 0, y: 0, width: 224, height: VIEWPORT.height });
+    reserveLane(SUPPORT_PANEL_LANE, { x: 1040, y: 300, width: 380, height: 560 });
+    reserveLane('support-launcher', { x: 1364, y: 924, width: 56, height: 56 });
+
+    summonPresence('test: reachable expander');
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('complementary', { name: /assistant/i });
+
+    // The covered bottom button is not rendered at all; the expander lives
+    // in the header, beside the dismiss control, above the coverer's edge.
+    expect(screen.queryByText(/ask about this page/i)).toBeNull();
+    const expander = screen.getByRole('button', { name: /open assistant/i });
+
+    // And it works: the assistant expands from the reachable affordance.
+    await act(async () => {
+      expander.click();
+    });
+    expect(await screen.findByText(/what I can read here/i)).toBeTruthy();
+  });
 });
