@@ -441,6 +441,17 @@ are reached; that runner/account execution condition remains external runtime
 evidence, not a model-training failure, and must not be reported as a completed
 retrain.
 
+**Multi-instrument candidate pipeline — 2026-11-06.** Both full-retrain
+workflows now refresh and verify the eight approved D1 histories in
+`data/approved_sources/manifest.json`, train isolated six-year candidates with
+two-year OOS windows, and bind candidate metadata to the approved-source and
+artifact SHA-256 values. The workflow retains candidates for review and checks
+the complete set; it does not register or activate models. This is training
+coverage, not a measured edge or promotion result. Per-symbol atomic registry
+activation, authenticated trade evidence and P&L reconciliation, persistent VPS
+storage outside the deployment checkout, deploy serialization, and verified
+serving reload remain open. No live-trading setting or active model was changed.
+
 ## Order-control exception repair — 2026-10-05
 
 Issue #329 is repaired in the proposed change, pending review and full CI.

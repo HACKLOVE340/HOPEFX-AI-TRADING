@@ -509,11 +509,23 @@ python ml/train_advanced.py --smoke
 # Full retrain with OOS evaluation (takes 10–60 min depending on hardware)
 python ml/train_advanced.py --years 50 --oos-years 4 --stacking
 
+# Isolated candidate bundle from the currently approved multi-instrument D1 exports
+python scripts/retrain_model_bundle.py \
+  --manifest data/approved_sources/manifest.json \
+  --output-dir /tmp/hopefx-candidate-bundle \
+  --years 6 --oos-years 2 --stacking
+
 # Multi-symbol backtest to verify generalisation
 python backtest/multi_symbol_backtest.py --years 10 --oos-frac 0.3
 ```
 
-After retraining:
+The bundle command requires exactly the eight D1 symbols currently approved in
+`data/approved_sources/manifest.json`, verifies each source hash, OHLCV rows,
+history span and freshness, then writes one candidate per symbol outside the
+serving model directory. It does **not** register or promote candidates; the
+existing trade-evidence and P&L reconciliation gates remain mandatory.
+
+For the standalone `ml/train_advanced.py` flow:
 - New model is saved to `ml/saved_models/advanced_oos.pkl`
 - Metadata is written to `ml/saved_models/advanced_oos_meta.json`
 - **Update `ARCHITECTURE.md`** — ML Model Facts table — with the new OOS

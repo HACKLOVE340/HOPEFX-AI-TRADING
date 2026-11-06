@@ -10,6 +10,17 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-06-multi-symbol-model-promotion-design.md`
 
+## Execution status (2026-11-06)
+
+Implemented so far: approved-source and digest validation, isolated six-year /
+two-year-OOS candidates for the eight approved symbols, candidate artifact
+integrity checks, bundle completeness gating, and workflow artifact upload.
+This stops at candidate readiness. Symbol-aware atomic registry promotion,
+candidate-bound trade evidence and fresh P&L reconciliation, persistent VPS
+storage/activation, authenticated artifact provenance at activation, deploy
+locking, and serving reload verification are not implemented. Do not treat the
+remaining unchecked tasks as completed or infer successful promotion.
+
 ## Global Constraints
 
 - The initial bundle contains the eight symbols with daily exports recorded in `data/approved_sources/manifest.json`; it does not claim that every member of `ml/symbol_universe.py` has approved input data.

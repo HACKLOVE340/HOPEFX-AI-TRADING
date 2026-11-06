@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -31,6 +32,11 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from ml.oos_skill import skill_over_base_rate_check
+from scripts.ci.model_bundle import (
+    INITIAL_SYMBOLS,
+    approved_daily_sources,
+    validate_candidate_bundle,
+)
 
 _REQUIRED_NUMERIC = (
     "oos_accuracy",
@@ -42,7 +48,11 @@ _REQUIRED_NUMERIC = (
 
 
 def _finite_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
 
 
 def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
@@ -61,6 +71,19 @@ def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
         return False, f"candidate metadata is unreadable: {exc}"
     if not isinstance(meta, dict):
         return False, "candidate metadata must be a JSON object"
+    artifact_digest = meta.get("artifact_sha256")
+    if not isinstance(artifact_digest, str) or len(artifact_digest) != 64:
+        return False, "candidate metadata is missing artifact_sha256"
+    try:
+        int(artifact_digest, 16)
+    except ValueError:
+        return False, "candidate metadata artifact_sha256 is malformed"
+    calculated_digest = hashlib.sha256()
+    with model_path.open("rb") as artifact_file:
+        for chunk in iter(lambda: artifact_file.read(1024 * 1024), b""):
+            calculated_digest.update(chunk)
+    if calculated_digest.hexdigest() != artifact_digest.lower():
+        return False, "candidate artifact SHA-256 mismatch"
 
     missing = [key for key in _REQUIRED_NUMERIC if key not in meta]
     if missing:
@@ -105,7 +128,8 @@ def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
     if age_days > max_age_days:
         return (
             False,
-            f"stale training data: data_end={data_end_date} age={age_days}d > MODEL_MAX_AGE_DAYS={max_age_days}",
+            f"stale training data: data_end={data_end_date} age={age_days}d "
+            f"> MODEL_MAX_AGE_DAYS={max_age_days}",
         )
 
     return (
@@ -114,16 +138,54 @@ def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
     )
 
 
+def evaluate_bundle(
+    bundle_dir: Path,
+    manifest_path: Path,
+    *,
+    expected_symbols: tuple[str, ...] = INITIAL_SYMBOLS,
+) -> tuple[bool, str]:
+    """Evaluate every candidate against its approved source and existing readiness gates."""
+    try:
+        sources = approved_daily_sources(manifest_path, expected_symbols=expected_symbols)
+    except (OSError, ValueError) as exc:
+        return False, f"approved source validation refused bundle: {exc}"
+    source_hashes = {symbol: source.sha256 for symbol, source in sources.items()}
+    complete, reason = validate_candidate_bundle(bundle_dir, expected_symbols, source_hashes)
+    if not complete:
+        return False, reason
+    for symbol in expected_symbols:
+        candidate_dir = Path(bundle_dir) / symbol.replace("/", "-")
+        passed, candidate_reason = evaluate_candidate(candidate_dir)
+        if not passed:
+            return False, f"{symbol} candidate refused: {candidate_reason}"
+    return True, f"all {len(expected_symbols)} candidates passed readiness gates"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--candidate-dir",
-        required=True,
-        help="Directory containing advanced_oos.pkl and advanced_oos_meta.json from this retrain run.",
+        help=(
+            "Directory containing advanced_oos.pkl and advanced_oos_meta.json "
+            "from this retrain run."
+        ),
+    )
+    mode.add_argument(
+        "--bundle-dir",
+        help="Root directory containing one isolated candidate directory per symbol.",
+    )
+    parser.add_argument(
+        "--manifest",
+        default=str(_REPO_ROOT / "data/approved_sources/manifest.json"),
+        help="Approved-source manifest used by multi-symbol bundle validation.",
     )
     args = parser.parse_args()
 
-    ok, reason = evaluate_candidate(Path(args.candidate_dir))
+    if args.bundle_dir:
+        ok, reason = evaluate_bundle(Path(args.bundle_dir), Path(args.manifest))
+    else:
+        ok, reason = evaluate_candidate(Path(args.candidate_dir))
     status = "PASSED" if ok else "BLOCKED"
     print(f"Candidate promotion-readiness gate {status} — {reason}")
     return 0 if ok else 1

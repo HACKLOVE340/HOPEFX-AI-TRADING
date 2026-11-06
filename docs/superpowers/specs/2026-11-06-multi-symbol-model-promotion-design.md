@@ -20,11 +20,13 @@ proof that all 14 have approved datasets. Unsupported symbols are excluded
 until approved, validated histories are available; the workflow must not silently
 substitute futures or Yahoo Finance data for spot instruments.
 
-## Current constraints
+## Current constraints and implementation status (2026-11-06)
 
-- The scheduled full-retrain workflows currently train a single XAUUSD
-  candidate and run `scripts/ci/gate_candidate_model.py`. That gate does not
-  register or promote candidates.
+- Both scheduled full-retrain workflows now validate the approved eight-symbol
+  daily source manifest, train isolated six-year candidates with two-year OOS
+  windows, and run source/artifact integrity and bundle-readiness checks.
+  Candidates are uploaded as artifacts; this implementation does not register
+  or promote them.
 - `ModelRegistry` currently serves one `active_version` through `current.pkl`.
   Merely storing multiple symbols in candidate metadata does not provide
   per-symbol model selection.
