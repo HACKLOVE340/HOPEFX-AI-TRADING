@@ -389,21 +389,54 @@ class MultiSourceTickFeed:
 
     # ── Source construction ───────────────────────────────────────────────────
 
-    def _build_sources(self) -> dict[str, Any]:
-        from .sources.alpha_vantage import AlphaVantageSource
-        from .sources.twelve_data import TwelveDataSource
-        from .sources.yfinance_source import YFinanceSource
+    def _resolved_keys(self) -> tuple[str, str]:
+        """(alpha_vantage, twelve_data) API keys, read from the environment now.
 
-        yf_cfg = self._cfg.get("yfinance", {})
+        Called at build time *and* whenever the feed checks whether it can price
+        anything, because a key set after startup used to be invisible forever:
+        the sources cached `api_key=""` at construction, `is_available` stayed
+        False, and an operator who configured a provider saw exactly nothing
+        change. That is the "I put the API key in and it still does not move"
+        report.
+        """
         av_cfg = self._cfg.get("alpha_vantage", {})
         td_cfg = self._cfg.get("twelve_data", {})
-
         av_key = (
             _resolve_env(av_cfg.get("api_key", ""))
             or os.getenv("ALPHA_VANTAGE_KEY", "")
             or os.getenv("ALPHA_VANTAGE_API_KEY", "")
         )
         td_key = _resolve_env(td_cfg.get("api_key", "")) or os.getenv("TWELVE_API_KEY", "")
+        return av_key, td_key
+
+    def refresh_sources_if_configured(self) -> bool:
+        """Rebuild the sources when a key appeared since they were built.
+
+        Returns True when the source set changed. The polling tasks consult this
+        before giving up on a symbol and periodically while running, so a
+        deployment can be brought to life by setting a key rather than by
+        restarting the process.
+        """
+        keys = self._resolved_keys()
+        if getattr(self, "_built_with_keys", None) == keys:
+            return False
+        self._built_with_keys = keys
+        if self._session is None:
+            return False
+        self._sources = self._build_sources()
+        logger.info(
+            "MultiSourceFeed: sources rebuilt after credential change — %s",
+            ", ".join(sorted(self._sources)) or "none",
+        )
+        return True
+
+    def _build_sources(self) -> dict[str, Any]:
+        from .sources.alpha_vantage import AlphaVantageSource
+        from .sources.twelve_data import TwelveDataSource
+        from .sources.yfinance_source import YFinanceSource
+
+        yf_cfg = self._cfg.get("yfinance", {})
+        av_key, td_key = self._resolved_keys()
 
         sources: dict[str, Any] = {}
         if self._source_enabled.get("yfinance", True):
@@ -424,6 +457,7 @@ class MultiSourceTickFeed:
                 session=self._session,
             )
 
+        self._built_with_keys = (av_key, td_key)
         self._warn_unusable_sources(av_key=av_key, td_key=td_key)
         return sources
 
@@ -693,13 +727,23 @@ class MultiSourceTickFeed:
         if not order:
             logger.warning(
                 "MultiSourceFeed[%s]: no configured source can price this symbol "
-                "(checked %s) — not polling. It will have no live price until a "
+                "(checked %s) — waiting for one. It will have no live price until a "
                 "source is configured for it: set ALPHA_VANTAGE_KEY or "
                 "TWELVE_API_KEY, or give it a ticker in config/multi_source_feed.yaml.",
                 symbol,
                 ", ".join(self._active_order) or "none",
             )
-            return
+            # Wait rather than exit: this task returning meant a key added later
+            # never started a poll for this symbol, so the fix required a restart
+            # nobody documented. Re-check the credentials and the source set
+            # every half minute; the moment one can price the symbol, poll it.
+            while self._running and not order:
+                await asyncio.sleep(30)
+                self.refresh_sources_if_configured()
+                order = self._serviceable_order(symbol, sym_cfg)
+            if not order or not self._running:
+                return
+            logger.info("MultiSourceFeed[%s]: source now configured (%s) — polling", symbol, ", ".join(order))
         if len(order) < len(self._active_order):
             logger.info(
                 "MultiSourceFeed[%s]: chain=%s (skipping %s — not configured for this symbol)",
@@ -867,6 +911,8 @@ class MultiSourceTickFeed:
         """Rotate stale symbols to the next healthy source every 15 s."""
         while self._running:
             await asyncio.sleep(15)
+            # A credential that appears after startup must not require a restart.
+            self.refresh_sources_if_configured()
             now = datetime.now(tz=UTC)
             for sym, state in self._states.items():
                 if state.last_update is None:

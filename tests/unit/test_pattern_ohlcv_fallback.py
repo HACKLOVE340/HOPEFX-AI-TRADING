@@ -37,7 +37,23 @@ def no_price_engine(monkeypatch):
     monkeypatch.setattr(app_state, "price_engine", None, raising=False)
 
 
-async def test_falls_back_to_yfinance_when_the_price_engine_has_nothing(monkeypatch, no_price_engine):
+@pytest.fixture
+def no_bundled_history(monkeypatch):
+    """Pretend this deployment has no approved export for the symbol.
+
+    The chain now reaches the bundled exports *before* yfinance: they are local,
+    years deep, and answer in milliseconds where Yahoo needs the network. These
+    tests are about the yfinance leg and the ticker lookup, so the cheaper leg is
+    removed rather than left to satisfy them first — otherwise they would pass
+    without ever exercising what they claim to test. The bundled leg has its own
+    file (`test_chart_history_comes_from_the_bundled_exports.py`).
+    """
+    from api import trading
+
+    monkeypatch.setattr(trading, "_bundled_history_bars", lambda *a, **k: [], raising=True)
+
+
+async def test_falls_back_to_yfinance_when_the_price_engine_has_nothing(monkeypatch, no_price_engine, no_bundled_history):
     from api import trading
 
     captured: dict = {}
@@ -64,7 +80,7 @@ async def test_falls_back_to_yfinance_when_the_price_engine_has_nothing(monkeypa
     assert {"timestamp", "open", "high", "low", "close", "volume"} <= set(bars[0])
 
 
-async def test_the_ticker_lookup_uses_the_compact_form(monkeypatch, no_price_engine):
+async def test_the_ticker_lookup_uses_the_compact_form(monkeypatch, no_price_engine, no_bundled_history):
     """OANDA-form in, compact-form lookup — otherwise every entry misses."""
     from api import trading
 
@@ -87,7 +103,7 @@ async def test_the_ticker_lookup_uses_the_compact_form(monkeypatch, no_price_eng
     assert seen.get("ticker") == trading._yf_ticker_map().get("EURUSD", "EURUSD")
 
 
-async def test_gold_falls_through_to_the_bundled_csv(monkeypatch, no_price_engine):
+async def test_gold_falls_through_to_the_bundled_csv(monkeypatch, no_price_engine, no_bundled_history):
     """The last real source, matching /ohlcv."""
     from api import trading
 
@@ -127,7 +143,7 @@ async def test_the_price_engine_still_wins_when_it_has_data(monkeypatch):
     assert bars[0]["source"] == "engine"
 
 
-async def test_placeholder_bars_from_the_engine_do_not_suppress_the_fallback(monkeypatch):
+async def test_placeholder_bars_from_the_engine_do_not_suppress_the_fallback(monkeypatch, no_bundled_history):
     """A flat run is the paper engine's placeholder, not analysable history.
 
     Returning it would let /patterns and /levels report findings drawn from a
@@ -148,7 +164,7 @@ async def test_placeholder_bars_from_the_engine_do_not_suppress_the_fallback(mon
     assert await trading._get_ohlcv_for_symbol("EUR_USD", "1h", 200) == []
 
 
-async def test_a_stalled_price_engine_does_not_hang_the_endpoint(monkeypatch):
+async def test_a_stalled_price_engine_does_not_hang_the_endpoint(monkeypatch, no_bundled_history):
     """/patterns and /levels must not hang on a stalled price engine.
 
     This used to pin the engine leg at exactly 25.0s. It now draws from one

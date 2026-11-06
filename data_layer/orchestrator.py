@@ -488,6 +488,10 @@ class MarketDataOrchestrator:
             # Non-fatal — lineage is an audit trail, not a trading dependency.
             logger.warning("MarketDataOrchestrator: lineage store error: %s", exc)
 
+        # Hard cap for any external feed's startup, so the orchestrator never
+        # blocks the HTTP server on an unreachable provider.
+        _FEED_TIMEOUT = float(os.getenv("ORCHESTRATOR_FEED_TIMEOUT_S", "15.0"))
+
         # 3. Gold feed manager
         try:
             self._gold_feed = GoldFeedManager(redis_client=self._redis)
@@ -495,6 +499,16 @@ class MarketDataOrchestrator:
             logger.info("MarketDataOrchestrator: GoldFeedManager started")
         except Exception as exc:
             logger.error("MarketDataOrchestrator: GoldFeedManager error: %s", exc)
+
+        # 3b. Multi-symbol tick feed — Twelve Data / Alpha Vantage / Yahoo
+        #
+        # This is the only feed that prices the rest of the universe. It was
+        # never instantiated: `get_multi_source_feed()` existed, `start()` existed,
+        # `data_layer.quotes.get_multisource_quote()` read its singleton — and
+        # nothing ever called it, so `_feed_instance` stayed None and seven of the
+        # eight symbols had no live price by construction. Gold had a manager;
+        # everything else had a configuration file and a dormant class.
+        await self._start_multi_feed(_FEED_TIMEOUT)
 
         # 4. News sentiment engine
         try:
@@ -512,11 +526,6 @@ class MarketDataOrchestrator:
         except Exception as exc:
             logger.warning("MarketDataOrchestrator: calendar engine error: %s", exc)
 
-        # Feed startup timeout — prevents blocking startup when external APIs
-        # are unreachable (CFTC, IMF, FRED, WGC, Yahoo).  Each feed has its
-        # own retry logic; the timeout here is a hard cap so the orchestrator
-        # never blocks the HTTP server from accepting connections.
-        _FEED_TIMEOUT = float(os.getenv("ORCHESTRATOR_FEED_TIMEOUT_S", "15.0"))
 
         # 6. FRED → MacroStore bridge
         # Timeouts on feeds 6-9 are expected in offline/dev environments.
@@ -598,6 +607,32 @@ class MarketDataOrchestrator:
 
         logger.info("MarketDataOrchestrator: all components started")
 
+    async def _start_multi_feed(self, timeout_s: float) -> bool:
+        """Start the multi-symbol tick feed; return whether it started.
+
+        Its own method because it is the step that was missing entirely: seven of
+        the eight symbols had a configured provider chain, a working feed class
+        and no caller. A test can point this at a fake feed and assert the
+        orchestrator actually starts one, which is not a property any amount of
+        reading the class would have caught.
+        """
+        try:
+            from data_feed.multi_source_feed import get_multi_source_feed
+
+            self._multi_feed = get_multi_source_feed()
+            await asyncio.wait_for(self._multi_feed.start(), timeout=timeout_s)
+            logger.info("MarketDataOrchestrator: multi-symbol tick feed started")
+            return True
+        except TimeoutError:
+            logger.warning(
+                "MarketDataOrchestrator: multi-symbol tick feed timed out after %.0fs — "
+                "non-gold symbols will have no live price until it connects",
+                timeout_s,
+            )
+        except Exception as exc:
+            logger.warning("MarketDataOrchestrator: multi-symbol tick feed error: %s", exc)
+        return False
+
     async def stop(self) -> None:
         """
         Gracefully stop all components in reverse startup order.
@@ -646,7 +681,14 @@ class MarketDataOrchestrator:
             except Exception as exc:
                 logger.debug("NewsSentimentEngine stop error: %s", exc)
 
-        # 4. Gold feed manager
+        # 4. Multi-symbol tick feed
+        if getattr(self, "_multi_feed", None) is not None:
+            try:
+                await self._multi_feed.stop()
+            except Exception as exc:
+                logger.debug("MultiSourceTickFeed stop error: %s", exc)
+
+        # 4b. Gold feed manager
         if self._gold_feed:
             try:
                 await self._gold_feed.stop()
@@ -1509,6 +1551,15 @@ class MarketDataOrchestrator:
         }
         if self._gold_feed:
             h["gold_feed"] = self._gold_feed.health()
+        if getattr(self, "_multi_feed", None) is not None:
+            try:
+                status = self._multi_feed.status()
+            except Exception as exc:  # a feed that cannot report is not healthy
+                status = {"running": False, "error": type(exc).__name__}
+            h["multi_source_feed"] = status
+            # One line an operator can act on, instead of reading eleven booleans.
+            fresh = [sym for sym, st in (status.get("symbols") or {}).items() if st.get("fresh")]
+            h["multi_source_feed"]["fresh_symbols"] = sorted(fresh)
         h["dqe"] = self._dqe.get_source_health()
         h["dqe_latency"] = self._dqe.latency_report()
         snap = self._micro.get_snapshot()

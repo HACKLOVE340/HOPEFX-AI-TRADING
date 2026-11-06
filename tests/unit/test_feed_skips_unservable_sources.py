@@ -274,27 +274,46 @@ async def test_a_symbol_no_source_can_price_is_not_polled(monkeypatch, tmp_path,
 
     It got no price before this fix either — it just burned three HTTP retries
     and a breaker cycle every two seconds to arrive at the same nothing.
+
+    The task now *waits* rather than returning. Returning was the bug behind "I
+    added the API key and it still does not move": the poll task for a symbol
+    with no configured source ended at startup, so nothing was left to notice a
+    key that appeared afterwards. Waiting is asserted here as the absence of a
+    finished task, not as a sleep.
     """
     feed = _feed(monkeypatch, tmp_path)
     feed._tick_writer = None
     feed._running = True
 
     with caplog.at_level(logging.WARNING, logger="data_feed.multi_source_feed"):
-        await asyncio.wait_for(feed._poll_symbol("XAUUSD"), timeout=2.0)
+        task = asyncio.create_task(feed._poll_symbol("XAUUSD"))
+        try:
+            await asyncio.sleep(0.1)
+            assert not task.done(), (
+                "the poll task exited for a symbol with no source; a key set later "
+                "would never start polling it"
+            )
+            state = feed._states["XAUUSD"]
+            assert state.fail_counts == dict.fromkeys(state.fail_counts, 0)
+            assert all(v is None for v in state.circuit_open_at.values())
 
-    state = feed._states["XAUUSD"]
-    assert state.fail_counts == dict.fromkeys(state.fail_counts, 0)
-    assert all(v is None for v in state.circuit_open_at.values())
-
-    msg = " ".join(r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
-    assert "XAUUSD" in msg
-    # The operator needs the remedy, not just the symptom.
-    assert "ALPHA_VANTAGE_KEY" in msg or "TWELVE_API_KEY" in msg
-    assert "multi_source_feed.yaml" in msg
+            msg = " ".join(r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
+            assert "XAUUSD" in msg
+            # The operator needs the remedy, not just the symptom.
+            assert "ALPHA_VANTAGE_KEY" in msg or "TWELVE_API_KEY" in msg
+            assert "multi_source_feed.yaml" in msg
+        finally:
+            feed._running = False
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_the_warning_is_logged_once_not_per_poll(monkeypatch, tmp_path, caplog):
-    """The defect being fixed is repetition; the fix must not repeat either."""
+    """The defect being fixed is repetition; the fix must not repeat either.
+
+    The task now waits for configuration, so "once" has to be measured over a
+    window in which the old code would have exited immediately.
+    """
     feed = _feed(monkeypatch, tmp_path)
     feed._tick_writer = None
     feed._running = True
@@ -303,7 +322,13 @@ async def test_the_warning_is_logged_once_not_per_poll(monkeypatch, tmp_path, ca
         # _build_sources() already logged the startup "no API key" warning; that
         # one is a different message and is covered by test_feed_missing_api_keys.
         caplog.clear()
-        await asyncio.wait_for(feed._poll_symbol("XAUUSD"), timeout=2.0)
+        task = asyncio.create_task(feed._poll_symbol("XAUUSD"))
+        try:
+            await asyncio.sleep(0.1)
+        finally:
+            feed._running = False
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     hits = [r for r in caplog.records if r.levelno >= logging.WARNING and "XAUUSD" in r.getMessage()]
     assert len(hits) == 1, f"logged {len(hits)}x for a condition that is true once"

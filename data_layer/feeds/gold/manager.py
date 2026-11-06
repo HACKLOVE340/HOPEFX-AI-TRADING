@@ -170,10 +170,14 @@ class GoldFeedManager:
         configured = [(src, feed) for src, feed in self._feeds.items() if feed.is_configured]
         if not configured:
             logger.info(
-                "GoldFeedManager: no gold feeds available — live gold prices unavailable. "
-                "The keyless Yahoo feed is the default; configure a keyed provider "
-                "(GOLDAPI_IO_KEY, METALS_DEV_KEY, etc.) only for higher-frequency data."
+                "GoldFeedManager: no gold feeds configured yet — live gold prices unavailable "
+                "until a key is set (GOLDAPI_IO_KEY, METALS_DEV_KEY, METALPRICEAPI_KEY, "
+                "METALS_API_KEY or COMMODITY_PRICE_API_KEY). Watching for one: this no "
+                "longer requires a restart."
             )
+            # Returning here meant a key added after startup produced no poll loop,
+            # no ticks and no error — the feed simply stayed silent for ever.
+            self._tasks.append(asyncio.create_task(self._await_configuration(), name="gold_feed_config_watch"))
             return
 
         for src, feed in configured:
@@ -221,6 +225,9 @@ class GoldFeedManager:
         while self._running:
             t0 = time.monotonic()
             try:
+                # Re-read the key before every poll: a credential that appears
+                # after startup must take effect without a restart.
+                feed.refresh_credentials()
                 # Skip if circuit is open
                 if feed.circuit_state == CircuitState.OPEN:
                     logger.debug("GoldFeedManager: %s circuit OPEN — skipping poll", src.value)
@@ -289,6 +296,28 @@ class GoldFeedManager:
             elapsed = time.monotonic() - t0
             sleep_s = max(0.1, interval - elapsed)
             await asyncio.sleep(sleep_s)
+
+    async def _await_configuration(self) -> None:
+        """Start feed loops the moment a provider key appears.
+
+        Runs only when nothing was configured at startup. Polls the environment
+        every ``GOLD_FEED_CONFIG_POLL_S`` seconds (default 30) and starts the
+        normal loop for each feed that becomes configured, so an operator can
+        add a key and watch the feed come up instead of restarting the process
+        and wondering whether the key was picked up.
+        """
+        interval = float(os.getenv("GOLD_FEED_CONFIG_POLL_S", "30.0"))
+        while self._running:
+            await asyncio.sleep(interval)
+            for src, feed in self._feeds.items():
+                if not feed.is_configured:
+                    continue
+                if any(task.get_name() == f"gold_feed_{src.value}" for task in self._tasks):
+                    continue
+                feed.refresh_credentials()
+                task = asyncio.create_task(self._poll_loop(src, feed), name=f"gold_feed_{src.value}")
+                self._tasks.append(task)
+                logger.info("GoldFeedManager: %s configured after startup — polling now", src.value)
 
     # ── Consensus ─────────────────────────────────────────────────────────────
 
