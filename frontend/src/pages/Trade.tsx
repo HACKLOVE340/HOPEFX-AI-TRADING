@@ -125,6 +125,9 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         <span className="text-[12px] text-[var(--text-muted)]">No feed</span>
       )}
 
+      {tick?.paper_only && (
+        <span className="text-[9px] text-amber-400 uppercase">Paper reference · not live</span>
+      )}
       {/* Bid / Ask / Spread row */}
       {tick && (
         <div className="flex gap-3 text-[10px] tabular-nums">

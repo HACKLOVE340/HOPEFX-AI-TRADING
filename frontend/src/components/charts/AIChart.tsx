@@ -270,10 +270,13 @@ export function AIChart({
         const newest = sorted.length > 0 ? sorted[sorted.length - 1] : undefined;
         lastBarTimeRef.current = newest ? toUTC(newest.timestamp) : null;
 
-        setBarNotice(assessBars(sorted.map((c) => ({
+        const qualityNotice = assessBars(sorted.map((c) => ({
           time: toUTC(c.timestamp),
           open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume,
-        }))).notice);
+        }))).notice;
+        const historyNote = newest && Date.now() / 1000 - toUTC(newest.timestamp) > 7 * 86400
+          ? `Historical data ends ${new Date(toUTC(newest.timestamp) * 1000).toISOString().slice(0, 10)} — not a current quote.` : null;
+        setBarNotice([historyNote, qualityNotice].filter(Boolean).join(' ') || null);
 
         candleRef.current!.setData(sorted.map((c) => ({
           time: toUTC(c.timestamp),
@@ -315,8 +318,13 @@ export function AIChart({
     // candle rather than creating a phantom future candle.
     const last = candles[candles.length - 1];
     if (!tick || !candleRef.current || !last) return;
+    // A demo seed is not a market observation. Nor may a current quote rewrite
+    // the last candle of a bundled CSV that ended months ago.
+    if (tick.paper_only || tick.source === 'simulated') return;
 
     const barTime = toUTC(last.timestamp);
+    const barSeconds: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800 };
+    if (tick.timestamp / 1000 - barTime > (barSeconds[timeframe] ?? 3600) * 2) return;
 
     // lightweight-charts throws "Cannot update oldest data" if the update is
     // older than the series' newest bar. That happens on a timeframe switch:
@@ -335,7 +343,7 @@ export function AIChart({
       low:   Math.min(last.low,  tick.bid),
       close: mid,
     });
-  }, [tick, candles]);
+  }, [tick, candles, timeframe]);
 
   // ── Apply AI overlays as price lines ─────────────────────────────────────
 
@@ -483,6 +491,11 @@ export function AIChart({
       )}
 
       {/* ── Chart ──────────────────────────────────────────────────── */}
+      {tick?.paper_only && (
+        <div role="status" className="px-3 py-1 text-[10px] text-amber-400">
+          Paper reference {fmtPrice(tick.mid)} — not live spot. Chart OHLC values are dated historical bars, not this reference.
+        </div>
+      )}
       <div className="relative" style={{ height }}>
         {(loading || analyzing) && (
           <div className="absolute inset-0 flex items-center justify-center bg-[var(--surface)]/90 z-10 pointer-events-none">

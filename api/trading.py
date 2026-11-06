@@ -608,6 +608,11 @@ class PriceQuote(BaseModel):
     ask: float
     last: float | None = None
     timestamp: float | None = None
+    source: str = "unknown"
+    market_live: bool = False
+    paper_only: bool = False
+    stale: bool = True
+    age_s: float | None = None
 
 
 class OHLCVBar(BaseModel):
@@ -617,6 +622,8 @@ class OHLCVBar(BaseModel):
     low: float
     close: float
     volume: float
+    source: str | None = None
+    historical_only: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -3678,134 +3685,22 @@ async def get_account(
 async def get_prices(
     user: TokenPayload = Depends(get_current_user),
 ):
-    """Get current bid/ask prices. Requires: any authenticated user."""
-    prices: dict = {}
+    """Canonical observed quotes or explicitly labelled paper references.
 
-    # Path 1: price engine available (preferred — has yfinance + broker fallback)
-    if app_state and app_state.price_engine:
-        for symbol in app_state.price_engine.symbols:
-            tick = app_state.price_engine.get_last_price(symbol)
-            if tick:
-                prices[symbol] = {
-                    "bid": tick.bid,
-                    "ask": tick.ask,
-                    "last": getattr(tick, "last_price", None) or tick.mid,
-                    "timestamp": tick.timestamp,
-                }
-        if prices:
-            return prices
+    Broker seeds are never re-stamped as current market observations.
+    """
+    from data_layer.quotes import get_display_quote
 
-    # Path 2: broker market_prices direct (price engine not yet started)
+    pe = getattr(app_state, "price_engine", None) if app_state else None
     broker = getattr(app_state, "broker", None) if app_state else None
-    market_prices = getattr(broker, "market_prices", {}) if broker else {}
-    if market_prices:
-        import time as _time
-
-        _spread_map = {
-            "XAUUSD": 0.30,
-            "XAGUSD": 0.03,
-            "EURUSD": 0.0001,
-            "GBPUSD": 0.0002,
-            "USDJPY": 0.02,
-            "BTCUSD": 10.0,
-        }
-        now = _time.time()
-        for sym, price in market_prices.items():
-            if price and price > 0:
-                spread = _spread_map.get(sym, price * 0.0002)
-                prices[sym] = {
-                    "bid": round(price - spread / 2, 5),
-                    "ask": round(price + spread / 2, 5),
-                    "last": round(price, 5),
-                    "timestamp": now,
-                }
-        return prices
-
-    # Path 3: yfinance real-time fallback (no broker required)
-    # Maps internal symbol → yfinance ticker. Only used when no broker/engine
-    # is running (API-only mode). Returns real market prices, not synthetic data.
-    # Tickers come from config/multi_source_feed.yaml so this path cannot drift
-    # from the feed config. Symbols configured with an empty ticker (spot metals
-    # and oil, whose Yahoo futures contracts are delisted) are dropped rather
-    # than substituted: the tracking ETFs quote a different number, and a
-    # plausible wrong price on XAUUSD is far more dangerous than no price.
-    _YF_MAP = {
-        sym: ticker
-        for sym, ticker in (
-            (s, _yf_ticker_map().get(s, ""))
-            for s in (
-                "XAUUSD",
-                "XAGUSD",
-                "EURUSD",
-                "GBPUSD",
-                "USDJPY",
-                "BTCUSD",
-                "ETHUSD",
-                "USDCAD",
-                "AUDUSD",
-                "USDCHF",
-                "NZDUSD",
-            )
-        )
-        if ticker
-    }
-    _SPREAD_MAP = {
-        "XAUUSD": 0.30,
-        "XAGUSD": 0.03,
-        "EURUSD": 0.0001,
-        "GBPUSD": 0.0002,
-        "USDJPY": 0.02,
-        "BTCUSD": 10.0,
-        "ETHUSD": 1.0,
-        "USDCAD": 0.0002,
-        "AUDUSD": 0.0001,
-        "USDCHF": 0.0001,
-        "NZDUSD": 0.0001,
-    }
-    try:
-        import time as _time
-        import yfinance as _yf
-
-        tickers = list(_YF_MAP.values())
-        if not tickers:
-            raise RuntimeError("no yfinance tickers configured for any quoted symbol")
-        data = await asyncio.wait_for(
-            asyncio.to_thread(_yf.download, tickers, period="1d", interval="1m", progress=False, auto_adjust=True),
-            timeout=10.0,
-        )
-        now = _time.time()
-        for sym, yf_ticker in _YF_MAP.items():
-            try:
-                if hasattr(data.columns, "levels"):
-                    close_col = ("Close", yf_ticker)
-                    if close_col in data.columns:
-                        series = data[close_col].dropna()
-                    else:
-                        continue
-                else:
-                    series = data["Close"].dropna()
-                if series.empty:
-                    continue
-                price = float(series.iloc[-1])
-                if price <= 0:
-                    continue
-                spread = _SPREAD_MAP.get(sym, price * 0.0002)
-                prices[sym] = {
-                    "bid": round(price - spread / 2, 5),
-                    "ask": round(price + spread / 2, 5),
-                    "last": round(price, 5),
-                    "timestamp": now,
-                }
-            except Exception:  # noqa: S112
-                continue
-        if prices:
-            return prices
-    except Exception as _yf_exc:
-        logger.warning("yfinance price fallback failed: %s", _yf_exc)
-
-    # All paths exhausted — return empty dict (not 503) so the frontend
-    # REST poll doesn't hang and can show the no_live_feed banner instead.
-    return {}
+    symbols = set(getattr(pe, "symbols", []))
+    symbols.update(_yf_ticker_map())
+    prices = {}
+    for symbol in symbols:
+        quote = get_display_quote(symbol, price_engine=pe, broker=broker)
+        if quote:
+            prices[symbol] = quote.to_dict()
+    return prices
 
 
 # Timeframes `_load_gold_history_csv` can actually serve. Kept beside it so the
@@ -4119,7 +4014,7 @@ async def get_ohlcv(
         csv_bars = _load_gold_history_csv(timeframe, limit)
         if csv_bars:
             logger.info("OHLCV gold CSV history: %s %s — %d bars", symbol, timeframe, len(csv_bars))
-            return csv_bars
+            return [{**bar, "source": "bundled_history", "historical_only": True} for bar in csv_bars]
 
     # All real data sources exhausted — return 503 so the frontend can display
     # a meaningful "data unavailable" state rather than rendering fake bars.

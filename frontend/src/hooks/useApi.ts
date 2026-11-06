@@ -743,6 +743,7 @@ export const performanceApi = {
 export const dataLayerApi = {
   health:         ()                   => api.get('/data-layer/health'),
   feedStatus:     ()                   => api.get('/data-layer/feed-status'),
+  providerConfiguration: ()           => api.get('/data-layer/provider-configuration'),
   tick:           (symbol = 'XAU_USD') => api.get('/data-layer/tick', { params: { symbol } }),
   sentiment:      ()                   => api.get('/data-layer/sentiment'),
   macro:          ()                   => api.get('/data-layer/macro'),
@@ -1834,18 +1835,18 @@ export const aiAssistantApi = {
    *  model on a CPU — and the backend caps a turn at CHAT_TIMEOUT_S (90 s by
    *  default), so the client allows that plus headroom. Images go to the
    *  vision chain; each is `{ media_type, data_b64 }`, at most four. */
-  send:         (message: string, sessionId?: string, images?: ChatImagePayload[], generationId?: string,
-                 signal?: AbortSignal, hubContext?: HubChatContext) =>
+  send:         (
+                  message: string,
+                  sessionId?: string,
+                  images?: ChatImagePayload[],
+                  generationId?: string,
+                  hubContext?: HubChatContext,
+                  signal?: AbortSignal,
+                ) =>
                   api.post(
                     '/chat',
                     { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
                       ...(generationId ? { generation_id: generationId } : {}),
-                      // Sent the same way `stream` sends it (`_streamChatRequest`
-                      // above), so the non-streaming path answers with the same
-                      // page context as the streaming one. It was passed as the
-                      // SIGNAL argument by AIChat before this, which made the
-                      // production build fail (TS2345) — and meant the
-                      // non-stream call had no cancellation at all.
                       ...(hubContext ? { hub_context: hubContext } : {}) },
                     { timeout: 130_000, signal },
                   ),

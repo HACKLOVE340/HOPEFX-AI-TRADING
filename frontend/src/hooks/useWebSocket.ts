@@ -213,7 +213,9 @@ export function useWebSocket(enabled = true) {
         const tick: PriceTick = { ...raw, change_pct: computed_change_pct };
         setPrice(tick);
         // Clear the no-live-feed banner once real ticks arrive.
-        if (getState().noLiveFeed) setNoLiveFeed(false);
+        if (tick.paper_only || tick.source === 'paper_reference' || tick.source === 'simulated') {
+          setNoLiveFeed(true, 'Paper/testing reference — not a live market quote. Configure a spot provider for live XAUUSD.');
+        } else if (tick.symbol === 'XAU/USD' && getState().noLiveFeed) setNoLiveFeed(false);
         break;
       }
 
@@ -422,7 +424,14 @@ export function useWebSocket(enabled = true) {
           spread:     raw.ask - raw.bid,
           timestamp:  raw.timestamp ? raw.timestamp * 1000 : now,
           change_pct,
+          source: typeof rawAny['source'] === 'string' ? rawAny['source'] : undefined,
+          paper_only: rawAny['paper_only'] === true,
+          market_live: rawAny['market_live'] === true,
+          stale: rawAny['stale'] === true,
         });
+        if (symbol === 'XAU/USD' && rawAny['paper_only'] === true) {
+          getState().setNoLiveFeed(true, 'Paper reference — not live spot XAUUSD.');
+        }
       }
     } catch {
       // Non-fatal — WS reconnect will restore live data

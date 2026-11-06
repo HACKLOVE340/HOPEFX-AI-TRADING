@@ -246,7 +246,7 @@ class TestMultiSourceTickFeedInit:
 
     def test_active_order_matches_fallback_order(self):
         feed = MultiSourceTickFeed(config_path=_CFG, symbols=["XAUUSD"])
-        assert feed._active_order == ["yfinance", "alpha_vantage", "twelve_data"]
+        assert feed._active_order == feed._cfg["fallback_order"]
 
     def test_not_running_initially(self):
         feed = MultiSourceTickFeed(config_path=_CFG, symbols=["XAUUSD"])
