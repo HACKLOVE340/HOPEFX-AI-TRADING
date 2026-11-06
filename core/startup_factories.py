@@ -2159,15 +2159,14 @@ async def _try_connect_factory_broker(broker_type: str, log_activity: Any) -> An
     place_market_order from the base adapter, so the live order router drives
     them uniformly. That sentence used to be the only thing standing behind the
     claim, and a docstring is not a control: measured across the 22 registered
-    names, 21 satisfy it and `oanda` -> `OANDAConnector` does not (its base is
-    `object`). Nothing reaches that one by a path calling place_market_order
-    today — startup dispatches oanda to `_try_connect_oanda`, which has always
-    checked — but the asymmetry was the defect: the one branch that verified was
-    the one broker anybody had looked at.
-
-    So the same check runs here, for every type. Refusing at startup is the
-    whole point: a deployment that cannot place an order should say so while
-    someone is watching the logs, not on the first live signal (F61/F107).
+    names, 21 satisfied it and `oanda` -> `OANDAConnector` did not (its base was
+    `object`) — the market-order adapter existed only on the async class, so
+    this check refused every `BROKER_TYPE=oanda` deployment at startup. Fixed
+    2026-11-06: `OANDAConnector` gained the adapter and `BrokerConnector` as its
+    base, and all 22 registered names now satisfy the interface. The check
+    stays: a future connector that cannot place an order must still be refused
+    here, while someone is watching the logs, not on the first live signal
+    (F61/F107).
     """
     try:
         from brokers.factory import BrokerFactory

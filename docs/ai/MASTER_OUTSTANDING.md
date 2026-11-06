@@ -457,6 +457,22 @@ at the chart picker's list, which happened to equal the gate. ADR 0046 anchors
 the gate to the broadcast set (equality enforced both directions), grows the
 default to twelve, and pins the three configured-but-unbroadcast indices by
 name instead of leaving them hidden in a regex that could not spell them.
+
+**"The adapter exists" was true of a class nothing in production constructs.**
+F61/F107's close-out tested `AsyncOANDAConnector`; `BrokerFactory` hands
+`BROKER_TYPE=oanda` the synchronous `OANDAConnector`, which had no
+`place_market_order` — so every OANDA deployment kept refusing at startup while
+the register recorded the adapter as written, and the concrete-connector
+autospec sweep never saw the class because its base was `object`, not
+`BrokerConnector`. Fixed 2026-11-06: the sync connector gained the adapter
+(same side refusal, same wire fields, same `MarketOrderResult`), `BrokerConnector`
+as its base swept it into the executor contract tests, and the factory's
+product — not an alias — is now what the tests pin, for all 22 registered
+broker names. The `known_gap = {"oanda"}` exemption fired and was removed the
+way its docstring promised. What remains of the finding is exactly what it
+says: venue evidence — one practice order through
+`scripts/record_venue_evidence.py oanda`, which needs OANDA practice
+credentials and nothing else.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the
