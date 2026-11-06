@@ -268,7 +268,7 @@ async def run_mutation_tests(
         runner = MutationTestRunner(modules=modules.split(","))
         request.app.state.mutation_runner = runner
 
-    async def _run_in_background():
+    async def _run_in_background() -> None:
         global _mutation_running, _last_mutation_report
         _mutation_running = True
         try:

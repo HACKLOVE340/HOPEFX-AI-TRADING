@@ -43,6 +43,7 @@ value. Path, method, mode, area, auth, and the docstring's first line.
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -319,6 +320,10 @@ def _bus_handlers() -> dict[int, str]:
         return {}
 
 
+_FRESH_APP: Any = None
+_FRESH_APP_LOCK = threading.Lock()
+
+
 def _build_app() -> Any:
     """A FastAPI instance with every router this deployment mounts.
 
@@ -336,27 +341,38 @@ def _build_app() -> Any:
     """
     import sys
 
+    global _FRESH_APP
+
     existing = getattr(sys.modules.get("app"), "app", None)
     if existing is not None and hasattr(existing, "routes"):
         return existing
 
-    from fastapi import FastAPI
+    # Built once per process. Registering every router costs about 2 s, and
+    # `describe_app` runs on each request for the catalogue, so rebuilding it on
+    # every call made each catalogue read cost seconds. A process's route table
+    # does not change after startup, so one build is the same answer.
+    with _FRESH_APP_LOCK:
+        if _FRESH_APP is not None:
+            return _FRESH_APP
 
-    from config.feature_flags import flags
-    from core.router_registry import register_routers
+        from fastapi import FastAPI
 
-    fresh = FastAPI()
-    try:
-        register_routers(fresh, flags)
-    except Exception:
-        # A partial catalogue is worth more than none, and silence here would be
-        # the failure mode this module exists to avoid — so it is logged loudly
-        # rather than swallowed.
-        logger.warning(
-            "ai.hub.app_surface: some routers did not mount; the catalogue is partial",
-            exc_info=True,
-        )
-    return fresh
+        from config.feature_flags import flags
+        from core.router_registry import register_routers
+
+        fresh = FastAPI()
+        try:
+            register_routers(fresh, flags)
+        except Exception:
+            # A partial catalogue is worth more than none, and silence here would be
+            # the failure mode this module exists to avoid — so it is logged loudly
+            # rather than swallowed.
+            logger.warning(
+                "ai.hub.app_surface: some routers did not mount; the catalogue is partial",
+                exc_info=True,
+            )
+        _FRESH_APP = fresh
+        return fresh
 
 
 def describe_app(app: Any = None) -> AppSurface:

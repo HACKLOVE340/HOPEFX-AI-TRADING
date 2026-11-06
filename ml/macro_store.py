@@ -55,7 +55,7 @@ import logging
 import os
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -175,12 +175,17 @@ class MacroStore:
         Accepts both tz-naive and tz-aware inputs.  Tz-aware values are
         converted to UTC; tz-naive values are assumed to be UTC.
         """
+        numeric_value = float(value)
+        if not np.isfinite(numeric_value):
+            raise ValueError("macro observation must be finite")
+
         raw = pd.Timestamp(as_of)
         ts = raw.tz_convert("UTC") if raw.tzinfo is not None else raw.tz_localize("UTC")
         if series_name not in self._series:
             self._series[series_name] = pd.Series(dtype=float, name=series_name)
-        self._series[series_name][ts] = float(value)
-        self._series[series_name] = self._series[series_name].sort_index()
+        current = self._series[series_name]
+        current.at[ts] = numeric_value
+        self._series[series_name] = current.sort_index()
         logger.debug("MacroStore.update: %s[%s] = %s", series_name, ts.date(), value)
 
     def load_defaults(self) -> None:
@@ -226,7 +231,7 @@ class MacroStore:
             return pd.DataFrame(index=ohlcv_h1.index)
 
         # Ensure hourly index is timezone-aware
-        idx = ohlcv_h1.index
+        idx = cast(pd.DatetimeIndex, ohlcv_h1.index)
         if idx.tz is None:
             idx = idx.tz_localize("UTC")
 
@@ -252,13 +257,14 @@ class MacroStore:
                 continue
 
             daily = self._series[name]
-            if daily.index.tz is None:
+            daily_index = cast(pd.DatetimeIndex, daily.index)
+            if daily_index.tz is None:
                 daily = daily.tz_localize("UTC")
 
             # Reindex to hourly then forward-fill only.
             # Leading NaNs (before the first daily observation) are filled
             # with 0.0 — never back-filled — to avoid look-ahead bias.
-            combined_idx = idx.union(daily.index)
+            combined_idx = idx.union(cast(pd.DatetimeIndex, daily.index))
             reindexed = daily.reindex(combined_idx).ffill()
             aligned = reindexed.reindex(idx).fillna(0.0)
 

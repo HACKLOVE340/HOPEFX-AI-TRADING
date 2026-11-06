@@ -9,8 +9,10 @@ import hashlib
 import json
 import logging
 import re as _re
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from pydantic import BaseModel
@@ -24,11 +26,12 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 _TEMPLATES_DIR = Path(__file__).parent.parent.parent / "templates"
 
-_require_superadmin = require_role("superadmin")
+# Role check only. Routes must not depend on this directly; see _require_superadmin.
+_require_superadmin_role = require_role("superadmin")
 
 
 def require_superadmin_2fa(
-    user: TokenPayload = Depends(_require_superadmin),
+    user: TokenPayload = Depends(_require_superadmin_role),
 ) -> TokenPayload:
     """FastAPI dependency: require superadmin role **and** a 2FA-verified token.
 
@@ -44,6 +47,14 @@ def require_superadmin_2fa(
             detail=("Superadmin nuclear operations require 2FA verification. Log in again with a valid TOTP code."),
         )
     return user
+
+
+# D5 (docs/ai/AI_HUB_DECISIONS.md, owner decision 2026-10-18): every existing
+# Super Admin route requires a TOTP-verified token, not only the role. The name
+# every route imports is bound here, so no route can keep the role-only check
+# by accident. The AI Hub endpoints are deliberately not on this path; they use
+# their own role gate in api/ai_core.py.
+_require_superadmin = require_superadmin_2fa
 
 
 # Report IDs must be UUID-format with an optional .json/.html/.csv extension.
@@ -65,7 +76,7 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
-def _audit_payload(row) -> dict:
+def _audit_payload(row: Any) -> dict[str, Any]:
     """Decode an ``AuditLogEntry``'s JSON payload.
 
     Five superadmin readers — AML alerts, sanctions hits, GDPR requests, the
@@ -126,7 +137,7 @@ def _safe_report_path(report_id: str) -> Path:
 # ── DB / config helpers ───────────────────────────────────────────────────────
 
 
-def _get_db():
+def _get_db() -> Iterator[Any]:
     """Yield a DB session, gracefully degrading if DB is unavailable."""
     try:
         from database.connection import get_db as _gdb
@@ -136,7 +147,7 @@ def _get_db():
         yield None
 
 
-def _get_config_store():
+def _get_config_store() -> Any:
     try:
         from core.config_store import config_store
 
@@ -161,7 +172,7 @@ def _log_superadmin_action(
     normalised to a string internally.
     """
     # Normalise user to a TokenPayload-like accessor
-    actor_id: str = user if isinstance(user, str) else user.sub  # type: ignore[assignment,union-attr]
+    actor_id: str = user if isinstance(user, str) else user.sub
     # Normalise detail to a string so the DB column always receives a str
     if isinstance(detail, str):
         detail_str = detail

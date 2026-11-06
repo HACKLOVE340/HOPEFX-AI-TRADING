@@ -19,9 +19,63 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Protocol
 
-from persistence.approval_store import ApprovalStorageError, DurableApprovalStore
+
+class ApprovalStorageError(RuntimeError):
+    """Any failure of the durable approval store.
+
+    Defined here, in the layer that consumes it, so `core` does not depend on the
+    `persistence` adapter. The adapter's errors subclass this one.
+    """
+
+
+class ApprovalStore(Protocol):
+    """The durable approval contract the registry needs. `persistence` implements it.
+
+    Core declares the shape and never constructs a store. The composition root
+    passes one in. Without one, every approval operation fails closed.
+    """
+
+    def issue(
+        self,
+        *,
+        ref: str,
+        action: str,
+        parameters_hash: str,
+        requester: str,
+        scope: str,
+        binding_hash: str,
+        expires_at: float,
+    ) -> None: ...
+
+    def is_active(
+        self,
+        *,
+        ref: str,
+        action: str,
+        parameters_hash: str,
+        requester: str,
+        scope: str,
+        binding_hash: str,
+        expires_at: float | None = None,
+        now: float | None = None,
+    ) -> bool: ...
+
+    def consume(
+        self,
+        *,
+        ref: str,
+        action: str,
+        parameters_hash: str,
+        requester: str,
+        scope: str,
+        binding_hash: str,
+        expires_at: float | None = None,
+        now: float | None = None,
+    ) -> bool: ...
+
+    def revoke(self, ref: str, *, revoked_by: str, now: float | None = None) -> bool: ...
 
 
 class ToolRisk(StrEnum):
@@ -185,6 +239,50 @@ def authorization_binding_hash(
     return hashlib.sha256(("hopefx-approval-v1:" + _canonical_json(payload)).encode("utf-8")).hexdigest()
 
 
+NO_ACTIVE_SCOPE = "<none>"
+"""Marker for "this invocation had no active scope", in the binding digest.
+
+A real active scope is validated against ``[A-Za-z][A-Za-z0-9_.:-]{0,127}``
+(``ai.capabilities.broker.BrokerContext.__post_init__``), so no scope a caller can
+carry ever begins with ``<``. The marker therefore cannot collide with one, which
+is what keeps "no scope" and "scope named X" in different domains.
+"""
+
+
+def audit_binding_hash(
+    action: str,
+    parameters: Mapping[str, Any],
+    requester: str,
+    scope: str | None,
+) -> str:
+    """The binding digest for an accountability record.
+
+    Different question, same digest. :func:`authorization_binding_hash` refuses an
+    empty scope **on purpose**: an approval is only meaningful bound to the
+    authority it was granted under, and the issuance path says so in its own words
+    ("approval scope is required"). An *audit* record has no such requirement —
+    a scope-less invocation is legitimate (``BrokerContext`` allows it, and the
+    capability gate refuses it only when the adapter's metadata demands a scope),
+    so the record's binding must exist rather than raise.
+
+    Measured 2026-10-13: without this, every scope-less invocation through
+    ``invoke_audited_enveloped`` died with ``ValueError: scope is required`` from
+    inside the accountability path — before any *started* record was written, so
+    the attempt left no trace and the caller saw an unhandled exception rather
+    than a refusal. 10 tests in ``tests/unit/test_capability_broker_audit.py``
+    failed on it, and the whole agent→broker audit route was unusable for any
+    context without an active scope.
+
+    Type strictness is kept: anything that is neither ``None`` nor text still
+    reaches :func:`authorization_binding_hash` and still raises ``TypeError``.
+    """
+    if scope is None or (isinstance(scope, str) and not scope.strip()):
+        marker: Any = NO_ACTIVE_SCOPE
+    else:
+        marker = scope
+    return authorization_binding_hash(action, parameters, requester, marker)
+
+
 @dataclass(frozen=True)
 class ToolPermission:
     tool_name: str
@@ -207,7 +305,7 @@ class ToolPermissionRegistry:
         permissions: Iterable[ToolPermission],
         version: str,
         *,
-        approval_store: DurableApprovalStore | None = None,
+        approval_store: ApprovalStore | None = None,
         approval_ttl_seconds: float = 300.0,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -223,7 +321,14 @@ class ToolPermissionRegistry:
             self._permissions[permission.tool_name] = permission
         self._clock = clock
         self._approval_ttl_seconds = approval_ttl_seconds
-        self._approval_store = approval_store or DurableApprovalStore.from_env(clock=clock)
+        # No default store. A registry with no durable store refuses every approval,
+        # because the approval must survive a restart and be shared by every worker.
+        self._approval_store: ApprovalStore | None = approval_store
+
+    def _store(self) -> ApprovalStore:
+        if self._approval_store is None:
+            raise ApprovalStorageError("no durable approval store is configured; approvals fail closed")
+        return self._approval_store
 
     @property
     def version(self) -> str:
@@ -261,7 +366,7 @@ class ToolPermissionRegistry:
             binding_hash=authorization_binding_hash(tool_name, parameters, requester, scope),
             expires_at=expires_at,
         )
-        self._approval_store.issue(
+        self._store().issue(
             ref=ref.ref,
             action=ref.action,
             parameters_hash=ref.parameters_hash,
@@ -275,7 +380,7 @@ class ToolPermissionRegistry:
     def revoke_approval(self, approval_ref: str, *, revoked_by: str) -> bool:
         """Durably revoke an approval; subsequent reviews fail closed."""
         try:
-            return self._approval_store.revoke(approval_ref, revoked_by=revoked_by)
+            return self._store().revoke(approval_ref, revoked_by=revoked_by)
         except ApprovalStorageError:
             return False
 
@@ -305,7 +410,7 @@ class ToolPermissionRegistry:
         ):
             return False
         try:
-            stored_binding_matches = self._approval_store.is_active(
+            stored_binding_matches = self._store().is_active(
                 ref=approval.ref,
                 action=tool_name,
                 parameters_hash=expected_params,
@@ -345,7 +450,7 @@ class ToolPermissionRegistry:
         ):
             return False
         try:
-            return self._approval_store.consume(
+            return self._store().consume(
                 ref=approval.ref,
                 action=tool_name,
                 parameters_hash=expected_params,
@@ -357,6 +462,10 @@ class ToolPermissionRegistry:
             )
         except (ApprovalStorageError, TypeError, ValueError):
             return False
+
+    def permission(self, tool_name: str) -> ToolPermission | None:
+        """The registered permission for `tool_name`, or None. Read-only."""
+        return self._permissions.get(tool_name)
 
     def approval_required(self, tool_name: str) -> bool:
         """Whether this registered tool needs a durable human approval."""
@@ -415,8 +524,10 @@ __all__ = [
     "ApprovalBinding",
     "ApprovalInvocationContext",
     "ApprovalRef",
+    "NO_ACTIVE_SCOPE",
     "ToolPermission",
     "ToolPermissionRegistry",
+    "audit_binding_hash",
     "ToolReview",
     "ToolRisk",
     "authorization_binding_hash",

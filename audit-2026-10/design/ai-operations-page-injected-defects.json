@@ -1,0 +1,263 @@
+{
+  "harness": "audit-2026-10/inject_ai_operations_page_defects.py",
+  "suite": "frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx",
+  "suite_as_vitest_names_it": "src/test/ai_operations_separates_approval_from_execution.test.tsx",
+  "browser_harness": "audit-2026-10/browser/ai-operations-render.mjs",
+  "target": [
+    "frontend/src/components/sidebar/navConfig.ts",
+    "frontend/src/pages/AIOperations.tsx"
+  ],
+  "at": "2026-10-14T04:15:58.625366+00:00",
+  "injected": 12,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "Execute is offered on a task that was only planned",
+      "expected": {
+        "vitest": [
+          "refuses to offer Execute on a task whose plan is only awaiting review"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 approval is not execution refuses to offer Execute on a task whose plan is only awaiting review"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the phrase no longer arms anything",
+      "expected": {
+        "vitest": [
+          "offers Execute only on an approved task, and keeps it disarmed until the phrase is typed"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 approval is not execution offers Execute only on an approved task, and keeps it disarmed until the phrase is typed"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "a refusal is caught and reported as success",
+      "expected": {
+        "vitest": [
+          "shows a refusal in the platform\u2019s own words instead of an empty table"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 approval is not execution shows a refusal in the platform\u2019s own words instead of an empty table"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "an observation is offered the change lifecycle",
+      "expected": {
+        "vitest": [
+          "offers triage for a noticed condition and no change lifecycle"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 one queue, two populations offers triage for a noticed condition and no change lifecycle"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the eval panel shows a score before any eval has run",
+      "expected": {
+        "vitest": [
+          "shows no score before an eval has been run, and the gate reason after"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 proposals, validation and the eval gate shows no score before an eval has been run, and the gate reason after"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the proposal form pre-fills the boilerplate rollback plan",
+      "expected": {
+        "vitest": [
+          "will not let a proposal be filed without a rollback plan of its own"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 proposals, validation and the eval gate will not let a proposal be filed without a rollback plan of its own"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "a route that no health check has ever touched is shown as healthy",
+      "expected": {
+        "vitest": [
+          "shows a recorded route as pending a health check rather than healthy"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 routing, disagreement and upgrades shows a recorded route as pending a health check rather than healthy"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "an unresolved disagreement is reported as a success",
+      "expected": {
+        "vitest": [
+          "renders an unresolved disagreement as unresolved"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 routing, disagreement and upgrades renders an unresolved disagreement as unresolved, with the server\u2019s own reason, not as a success"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the upgrade form submits with no compatibility check",
+      "expected": {
+        "vitest": [
+          "will not file an upgrade without a compatibility check and a migration plan"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "vitest": 1
+      },
+      "fired": {
+        "vitest": [
+          "AI Operations \u2014 routing, disagreement and upgrades will not file an upgrade without a compatibility check and a migration plan"
+        ]
+      },
+      "caught_by": [
+        "vitest"
+      ]
+    },
+    {
+      "label": "the model-routing panel is not rendered at all",
+      "expected": {
+        "browser": [
+          "the page renders every panel by name"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "browser": 1
+      },
+      "fired": {
+        "browser": [
+          "the page renders every panel by name \u2014 missing: Model routing"
+        ]
+      },
+      "caught_by": [
+        "browser"
+      ]
+    },
+    {
+      "label": "the page ships but is never added to the AI hub",
+      "expected": {
+        "browser": [
+          "the AI hub links the page"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "browser": 1
+      },
+      "fired": {
+        "browser": [
+          "the AI hub links the page \u2014 no anchor to /ai-operations after 15 s",
+          "the page becomes legible within 20 s of the click \u2014 title/panels never rendered",
+          "the click lands on the page and not on a guard \u2014 at http://127.0.0.1:8000/ai",
+          "the page renders every panel by name \u2014 missing: Supervisor tasks, Change proposals, Eval gate, What this deployment permits, Model routing, A disagreement between agents, Versioned upgrades",
+          "the page leads with its measurements \u2014 missing: Tasks awaiting review, Approved, not executed, Execution runs recorded, Proposed changes open, Observations awaiting triage, Model roles routed, Upgrades in the queue",
+          "an empty queue is described rather than implied"
+        ]
+      },
+      "caught_by": [
+        "browser"
+      ]
+    },
+    {
+      "label": "the queue stops labelling its two populations",
+      "expected": {
+        "browser": [
+          "every queued row is labelled with its population"
+        ]
+      },
+      "result": "CAUGHT",
+      "detector_exit_codes": {
+        "browser": 1
+      },
+      "fired": {
+        "browser": [
+          "every queued row is labelled with its population \u2014 28 row(s): 0 noticed, 0 proposed"
+        ]
+      },
+      "caught_by": [
+        "browser"
+      ]
+    }
+  ],
+  "note": "Each defect was injected on its own against a hash-verified backup and restored before the next; the tree was compared by hash after every restore. The bundle the running platform serves was rebuilt from the restored sources afterwards, and both detectors were re-run green."
+}

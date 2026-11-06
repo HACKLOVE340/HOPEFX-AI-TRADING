@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ml.leakage_safe_evaluation import EvaluationRefusal, evaluate_splits, load_fixture
 
 
+def _required_positive_int(value: object, *, field: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise EvaluationRefusal(f"{field} must be a positive integer")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path)
@@ -33,8 +39,10 @@ def main(argv: list[str] | None = None) -> int:
             feature_columns=fixture.get("feature_columns", ()),
             label_column=str(fixture.get("label_column") or ""),
             timestamp_column=str(fixture.get("timestamp_column") or ""),
-            bar_interval_seconds=fixture.get("bar_interval_seconds"),
-            target_horizon_bars=fixture.get("target_horizon_bars"),
+            bar_interval_seconds=_required_positive_int(
+                fixture.get("bar_interval_seconds"), field="bar_interval_seconds"
+            ),
+            target_horizon_bars=_required_positive_int(fixture.get("target_horizon_bars"), field="target_horizon_bars"),
             calibration_probabilities=fixture.get("calibration_probabilities", ()),
             candidate_probabilities=fixture.get("candidate_probabilities", ()),
             champion_probabilities=fixture.get("champion_probabilities", ()),

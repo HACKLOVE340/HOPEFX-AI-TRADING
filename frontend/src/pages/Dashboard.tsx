@@ -39,18 +39,20 @@ import {
   selectSentiment,
 } from '../store';
 import { mlApi, tradingApi } from '../hooks/useApi';
-import { extractApiError, fmtSpread } from '../lib/utils';
+import { extractApiError, fmtDateTime, fmtSpread } from '../lib/utils';
 import type { EquityPoint } from '../types';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const fmt = (n: number, d = 2) =>
+export const fmt = (n: number, d = 2) =>
   n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-const fmtUSD = (n: number) =>
-  (n >= 0 ? '+' : '') + n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+export const fmtUSD = (n: number) => {
+  const value = Object.is(n, -0) ? 0 : n;
+  return (value > 0 ? '+' : '') + value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+};
 
-const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+export const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
 
 /**
  * Statistical account fields are absent on a new account and before the first
@@ -61,7 +63,7 @@ const fmtPct = (n: number) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
  * `??` would be wrong here for the same reason: a fabricated zero Sharpe reads
  * as a real, terrible Sharpe.
  */
-const has = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n);
+export const has = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n);
 
 /**
  * Colour thresholds for the stat row, in the units the API actually sends.
@@ -82,7 +84,7 @@ const has = (n: number | undefined): n is number => typeof n === 'number' && Num
 export const WIN_RATE_GOOD_PCT = 55;   // 55% of closed trades profitable
 export const SHARPE_GOOD = 1.5;        // unitless ratio, sent as-is
 export const DRAWDOWN_WARN_PCT = 10;   // 10% peak-to-trough
-const orDash = (n: number | undefined, render: (v: number) => string) => (has(n) ? render(n) : '—');
+export const orDash = (n: number | undefined, render: (v: number) => string) => (has(n) ? render(n) : '—');
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
 
@@ -114,7 +116,7 @@ interface StatCardProps {
  * explains it — the trades behind a win rate, the curve behind a drawdown.
  * Without `to` it stays an inert div rather than an empty tab stop. F187.
  */
-const StatCard: React.FC<StatCardProps> = ({
+export const StatCard: React.FC<StatCardProps> = ({
   label, value, sub, positive, highlight, tier, to, toHint,
 }) => {
   const tone = positive === true ? 'gain' : positive === false ? 'loss' : undefined;
@@ -187,7 +189,7 @@ const TickerItem: React.FC<{ sym: string }> = ({ sym }) => {
         {tick ? fmtPct(tick.change_pct) : '—'}
       </span>
       {tick && (
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', marginTop: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', marginTop: 'var(--space-1)' }}>
           {fmt(tick.bid, decimals)} / {fmt(tick.ask, decimals)}
         </span>
       )}
@@ -195,9 +197,9 @@ const TickerItem: React.FC<{ sym: string }> = ({ sym }) => {
   );
 };
 
-const PriceTicker: React.FC = () => (
+export const PriceTicker: React.FC = () => (
   /* Outer div allows horizontal scroll on mobile without affecting the page */
-  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', marginBottom: 12 }}>
+  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', marginBottom: 'var(--space-12)' }}>
     <div style={{ ...s.ticker, minWidth: 'max-content' }}>
       {WATCHED_SYMBOLS.map((sym) => <TickerItem key={sym} sym={sym} />)}
     </div>
@@ -229,7 +231,7 @@ function toChartPoints(curve: EquityPoint[]): ChartPoint[] {
     }, []);
 }
 
-const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
+export const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const seriesRef    = useRef<ISeriesApi<'Area'> | null>(null);
@@ -306,7 +308,7 @@ const EquityChart: React.FC<{ data: EquityPoint[] }> = ({ data }) => {
 
 // ─── Positions table with real-time P&L flash highlights ─────────────────────
 
-const PositionsTable: React.FC = () => {
+export const PositionsTable: React.FC = () => {
   const positions = useStore(selectPositions);
   const navigate  = useNavigate();
   const flashColors = useFlashMap(
@@ -331,8 +333,10 @@ const PositionsTable: React.FC = () => {
       <table style={{ ...s.table, minWidth: 560 }}>
         <thead>
           <tr>
-            {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'Unreal. P&L', 'Opened'].map((h) => (
-              <th key={h} style={s.th}>{h}</th>
+            {['Symbol', 'Side', 'Size', 'Entry', 'Current', 'Unreal. P&L', 'Opened', ''].map((h, i) => (
+              <th key={h || `col-${i}`} style={s.th}>
+                {h || <span className="sr-only">Actions</span>}
+              </th>
             ))}
           </tr>
         </thead>
@@ -377,7 +381,24 @@ const PositionsTable: React.FC = () => {
                 {fmtUSD(p.unrealized_pnl)}
               </td>
               <td style={{ ...s.td, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
-                {new Date(p.opened_at).toLocaleString()}
+                {fmtDateTime(p.opened_at)}
+              </td>
+              {/* A real anchor, not only a click handler. The row already opened
+                  the position and stayed keyboard-operable, but `role="link"`
+                  with no `href` cannot be opened in a new tab, copied as a link,
+                  or seen by any link inventory — the audit's own pass recorded
+                  zero record-level links on this page while two rows rendered.
+                  The row handler is unchanged; this makes the destination
+                  addressable. Same pattern as PositionsTable's "Inspect". */}
+              <td style={s.td}>
+                <a
+                  href={`/positions/${encodeURIComponent(p.id)}`}
+                  aria-label={`Inspect position ${p.symbol}`}
+                  className="inline-flex items-center rounded border border-[var(--border-strong)] px-chip-x py-chip-y text-[var(--fs-body)] font-semibold text-[var(--text-dim)] hover:border-sky-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  Inspect
+                </a>
               </td>
             </tr>
           ))}
@@ -389,7 +410,7 @@ const PositionsTable: React.FC = () => {
 
 // ─── Signals panel ────────────────────────────────────────────────────────────
 
-const SignalsPanel: React.FC = () => {
+export const SignalsPanel: React.FC = () => {
   const signals = useStore(selectSignals);
   const active  = signals.filter((sig) => sig.status === 'active').slice(0, 6);
 
@@ -442,7 +463,7 @@ const SignalsPanel: React.FC = () => {
             <span style={s.signalKey}>Model</span>
             <span style={{ ...s.signalVal, color: 'var(--text-dim)' }}>{sig.model}</span>
           </div>
-          <div style={{ background: 'var(--raised)', borderRadius: 4, height: 4, marginTop: 8 }}>
+          <div style={{ background: 'var(--raised)', borderRadius: 4, height: 4, marginTop: 'var(--space-8)' }}>
             <div style={{ width: `${sig.confidence * 100}%`, height: 4, borderRadius: 4, background: sig.confidence > 0.75 ? 'var(--gain)' : sig.confidence > 0.55 ? 'var(--warn)' : 'var(--loss)', transition: 'width 0.4s ease' }} />
           </div>
         </div>
@@ -470,7 +491,7 @@ interface AccuracyResponse {
   thresholds?:   Record<string, number>;
 }
 
-const MlAccuracyCard: React.FC = () => {
+export const MlAccuracyCard: React.FC = () => {
   const [data, setData]   = useState<AccuracyResponse | null>(null);
   const [mlErr, setMlErr] = useState<string | null>(null);
 
@@ -491,7 +512,7 @@ const MlAccuracyCard: React.FC = () => {
   }
   if (!data) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
         <Spinner size="sm" /> Loading model metrics…
       </div>
     );
@@ -530,10 +551,10 @@ const MlAccuracyCard: React.FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-12)' }}>
         <div>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text)' }}>{data.model_id ?? 'Model'}</div>
-          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>
             {safeTotalSigs.toLocaleString()} signals · evaluated {evaluatedLabel}
           </div>
         </div>
@@ -559,9 +580,9 @@ const MlAccuracyCard: React.FC = () => {
         ))}
       </div>
       {data.note && (
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 10, fontStyle: 'italic' }}>{data.note}</div>
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-10)', fontStyle: 'italic' }}>{data.note}</div>
       )}
-      <div style={{ background: 'var(--sunken)', borderRadius: 4, height: 6, marginTop: 12 }}>
+      <div style={{ background: 'var(--sunken)', borderRadius: 4, height: 6, marginTop: 'var(--space-12)' }}>
         <div style={{
           width: `${Math.min(safeAccuracy * 100, 100)}%`, height: 6, borderRadius: 4,
           background: safeAccuracy >= 0.60 ? 'var(--gain)' : 'var(--warn)',
@@ -585,7 +606,7 @@ interface MarketRegime {
   description?: string;
 }
 
-const MarketRegimePanel: React.FC = () => {
+export const MarketRegimePanel: React.FC = () => {
   const [regime, setRegime] = useState<MarketRegime | null>(null);
   const [err, setErr]       = useState(false);
   // Whether the request has come back at all. Without it, a response that
@@ -606,7 +627,7 @@ const MarketRegimePanel: React.FC = () => {
   // that does not name a regime as no regime data.
   if (err || !regime?.regime) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
         {err || loaded ? 'Regime data unavailable.' : <><Spinner size="sm" /> Loading…</>}
       </div>
     );
@@ -618,26 +639,26 @@ const MarketRegimePanel: React.FC = () => {
     regime.regime === 'ranging'       ? tokenColor('--warn') : tokenColor('--text-dim');
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 16 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 'var(--space-16)' }}>
       <div>
-        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Regime</div>
+        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Regime</div>
         <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regimeColor }}>
           {regime.regime.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
         </div>
-        {regime.description && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{regime.description}</div>}
+        {regime.description && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{regime.description}</div>}
       </div>
       <div>
-        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Confidence</div>
+        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Confidence</div>
         <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' }}>{regime.confidence != null ? `${(regime.confidence * 100).toFixed(1)}%` : '—'}</div>
       </div>
       <div>
-        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Volatility</div>
+        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Volatility</div>
         <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regime.volatility === 'high' ? 'var(--loss)' : regime.volatility === 'medium' ? 'var(--warn)' : 'var(--gain)' }}>
           {regime.volatility ? regime.volatility.charAt(0).toUpperCase() + regime.volatility.slice(1) : '—'}
         </div>
       </div>
       <div>
-        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>Trend</div>
+        <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Trend</div>
         <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regime.trend === 'up' ? 'var(--gain)' : regime.trend === 'down' ? 'var(--loss)' : 'var(--text-dim)' }}>
           {regime.trend === 'up' ? '↑ Bullish' : regime.trend === 'down' ? '↓ Bearish' : '→ Neutral'}
         </div>
@@ -648,13 +669,13 @@ const MarketRegimePanel: React.FC = () => {
 
 // ─── Risk snapshot panel ──────────────────────────────────────────────────────
 
-const RiskSnapshotPanel: React.FC = () => {
+export const RiskSnapshotPanel: React.FC = () => {
   const risk = useStore(selectRiskSnapshot);
   const micro = useStore(selectMicrostructure);
   const sentiment = useStore(selectSentiment);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)' }}>
       {[
         {
           label: 'Daily Loss',
@@ -697,7 +718,7 @@ const RiskSnapshotPanel: React.FC = () => {
           border: `1px solid ${warn ? 'var(--loss)' : 'var(--raised)'}`,
           borderRadius: 8, padding: '10px 14px',
         }}>
-          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{label}</div>
+          <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>{label}</div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: warn ? 'var(--loss)' : 'var(--text-strong)' }}>{value}</div>
         </div>
       ))}
@@ -722,8 +743,8 @@ const QUICK_LINKS: { icon: LucideIcon; label: string; path: string }[] = [
   { icon: Rewind,     label: 'Replay',       path: '/replay'       },
 ];
 
-const QuickNav: React.FC = () => (
-  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+export const QuickNav: React.FC = () => (
+  <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
     {QUICK_LINKS.map(({ icon, label, path }) => (
       <Link
         key={path}
@@ -733,7 +754,7 @@ const QuickNav: React.FC = () => (
         style={{
           background: 'var(--sunken)', border: '1px solid var(--border-strong)', borderRadius: 8,
           minHeight: 44, padding: '0 14px', color: 'var(--text-dim)',
-          fontSize: 'var(--fs-body)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6,
+          fontSize: 'var(--fs-body)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
           textDecoration: 'none', cursor: 'pointer',
           transition: 'border-color 0.15s, color 0.15s',
         }}
@@ -754,7 +775,7 @@ const QuickNav: React.FC = () => (
 
 // ─── WS status badge ──────────────────────────────────────────────────────────
 
-const WsBadge: React.FC = () => {
+export const WsBadge: React.FC = () => {
   const status = useStore(selectWsStatus);
   // F1-02 / S9-01: this badge said "Live", in glowing green, for as long as the
   // socket was open — including while the server's broadcast loop was stalled
@@ -774,7 +795,7 @@ const WsBadge: React.FC = () => {
   const dot = stalled ? '#ffb800' : (colors[status] ?? tokenColor('--text-muted'));
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
       <span style={{
         width: 8, height: 8, borderRadius: '50%',
         background: dot,
@@ -814,7 +835,7 @@ const Dashboard: React.FC = () => {
               background: 'var(--accent)', border: '1px solid var(--accent-edge)', borderRadius: 8,
               color: 'var(--on-accent)', fontSize: 'var(--fs-body)', fontWeight: 700,
               minHeight: 44, padding: '0 18px', cursor: 'pointer',
-              textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6,
+              textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
             }}
           >
             <Zap size={15} strokeWidth={2} aria-hidden /> New trade
@@ -859,7 +880,7 @@ const Dashboard: React.FC = () => {
       <div style={s.card}>
         <div style={s.cardHeader}>
           <h2 style={s.cardTitle}>Live Equity Curve</h2>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'center' }}>
             {has(acc?.total_pnl) && (
               <span style={{ fontSize: 'var(--fs-body)', color: acc.total_pnl >= 0 ? 'var(--gain)' : 'var(--loss)', fontWeight: 600 }}>
                 {fmtUSD(acc.total_pnl)}
@@ -899,7 +920,7 @@ const Dashboard: React.FC = () => {
 
       <div style={s.twoCol}>
         <div style={s.card}>
-          <div style={{ ...s.cardHeader, marginBottom: 10 }}>
+          <div style={{ ...s.cardHeader, marginBottom: 'var(--space-10)' }}>
             <h2 style={s.cardTitle}>Open Positions</h2>
             <Link
               to="/portfolio"
@@ -914,7 +935,7 @@ const Dashboard: React.FC = () => {
           <PositionsTable />
         </div>
         <div style={s.card}>
-          <div style={{ ...s.cardHeader, marginBottom: 10 }}>
+          <div style={{ ...s.cardHeader, marginBottom: 'var(--space-10)' }}>
             <h2 style={s.cardTitle}>Active Signals</h2>
             <Link
               to="/ai-strategy"
@@ -932,7 +953,7 @@ const Dashboard: React.FC = () => {
 
       <div style={s.twoCol}>
         <div style={s.card}>
-          <div style={{ ...s.cardHeader, marginBottom: 12 }}>
+          <div style={{ ...s.cardHeader, marginBottom: 'var(--space-12)' }}>
             <h2 style={s.cardTitle}>Market Regime — XAU/USD</h2>
             <Link to="/ai-chart" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               AI Chart <ArrowRight size={12} strokeWidth={2} aria-hidden />
@@ -941,7 +962,7 @@ const Dashboard: React.FC = () => {
           <MarketRegimePanel />
         </div>
         <div style={s.card}>
-          <div style={{ ...s.cardHeader, marginBottom: 12 }}>
+          <div style={{ ...s.cardHeader, marginBottom: 'var(--space-12)' }}>
             <h2 style={s.cardTitle}>Risk Snapshot</h2>
             <Link to="/risk-calculator" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               Calculator <ArrowRight size={12} strokeWidth={2} aria-hidden />
@@ -952,7 +973,7 @@ const Dashboard: React.FC = () => {
       </div>
 
       <div style={s.card}>
-        <div style={{ ...s.cardHeader, marginBottom: 12 }}>
+        <div style={{ ...s.cardHeader, marginBottom: 'var(--space-12)' }}>
           <h2 style={s.cardTitle}>ML Model Accuracy</h2>
           <Link to="/performance" className="inline-flex min-h-[44px] items-center gap-1 text-[12px] text-accent no-underline cursor-pointer transition-colors duration-150 hover:text-[var(--link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
               Performance <ArrowRight size={12} strokeWidth={2} aria-hidden />
@@ -962,7 +983,7 @@ const Dashboard: React.FC = () => {
       </div>
 
       <div style={s.card}>
-        <h2 style={{ ...s.cardTitle, marginBottom: 12 }}>Quick Navigation</h2>
+        <h2 style={{ ...s.cardTitle, marginBottom: 'var(--space-12)' }}>Quick Navigation</h2>
         <QuickNav />
       </div>
 
@@ -986,15 +1007,15 @@ const Dashboard: React.FC = () => {
 const s: Record<string, React.CSSProperties> = {
   // Responsive page padding — overridden by media queries via className below
   page:       { padding: '12px', maxWidth: 1280, margin: '0 auto', width: '100%' },
-  header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-  heading:    { fontSize: 22, fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
+  header:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-16)' },
+  heading:    { fontSize: 'var(--fs-head)', fontWeight: 700, color: tokenColor('--text-strong'), margin: 0 },
   subheading: { fontSize: 13, color: tokenColor('--text-muted'), margin: '2px 0 0' },
 
   // Ticker: no overflow here — wrapper div handles scroll
   ticker:       { display: 'flex', gap: 0, background: tokenColor('--sunken'), borderRadius: 10, border: '1px solid #1e293b' },
   tickerItem:   { display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 110, padding: '10px 14px', borderRight: '1px solid #1e293b' },
   tickerSymbol: { fontSize: 10, color: tokenColor('--text-muted'), fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' },
-  tickerPrice:  { fontSize: 16, fontWeight: 700, color: tokenColor('--text-strong'), margin: '3px 0' },
+  tickerPrice:  { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong'), margin: '3px 0' },
   tickerChange: { fontSize: 12, fontWeight: 600 },
 
   // Stats row: see `.stat-row` in index.css. It is a class, not a style here,
@@ -1002,12 +1023,12 @@ const s: Record<string, React.CSSProperties> = {
   // container, and an inline style cannot carry a container query.
   statCard:          { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '10px 12px' },
   statCardHighlight: { border: '1px solid #3b82f6', boxShadow: '0 0 12px rgba(59,130,246,0.15)' },
-  statLabel:         { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
-  statValue:         { fontSize: 18, fontWeight: 700, color: tokenColor('--text-strong') },
-  statSub:           { fontSize: 11, color: tokenColor('--text-dim'), marginTop: 2 },
+  statLabel:         { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' },
+  statValue:         { fontSize: 'var(--fs-title)', fontWeight: 700, color: tokenColor('--text-strong') },
+  statSub:           { fontSize: 11, color: tokenColor('--text-dim'), marginTop: 'var(--space-2)' },
 
-  card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 12 },
-  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  card:       { background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 10, padding: '14px 14px', marginBottom: 'var(--space-12)' },
+  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' },
   // Rendered as <h2>. Every section title used to be a <span>, so the page
   // offered one landmark — the <h1> from PageHeader — and no way for a screen
   // reader to move between its seven regions (F173). `margin: 0` and the
@@ -1016,7 +1037,7 @@ const s: Record<string, React.CSSProperties> = {
   cardTitle:  { fontSize: 11, fontWeight: 600, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, margin: 0 },
 
   // twoCol: single column on mobile, 2 cols on sm+ — achieved via className
-  twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 12, marginBottom: 12 },
+  twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' },
 
   table: { width: '100%', borderCollapse: 'collapse' },
   th:    { textAlign: 'left', fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5, padding: '6px 8px', borderBottom: '1px solid #334155', whiteSpace: 'nowrap' },
@@ -1025,22 +1046,22 @@ const s: Record<string, React.CSSProperties> = {
   empty: { color: tokenColor('--text-muted'), fontSize: 13, margin: '8px 0' },
 
   // signalGrid: single col on mobile, 2 cols on sm+
-  signalGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 },
+  signalGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 'var(--space-10)' },
   signalCard:   { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
-  signalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  signalSymbol: { fontSize: 14, fontWeight: 700, color: tokenColor('--text') },
+  signalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-8)' },
+  signalSymbol: { fontSize: 'var(--fs-body)', fontWeight: 700, color: tokenColor('--text') },
   signalBadge:  { fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 4, letterSpacing: 0.5 },
-  signalRow:    { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 },
+  signalRow:    { display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-4)' },
   signalKey:    { fontSize: 11, color: tokenColor('--text-muted'), minWidth: 72 },
   signalVal:    { fontSize: 12, fontWeight: 600, color: tokenColor('--text') },
 
-  mlGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))', gap: 10 },
+  mlGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))', gap: 'var(--space-10)' },
   mlCard:    { background: tokenColor('--sunken'), border: '1px solid #1e293b', borderRadius: 8, padding: '12px 14px' },
-  mlName:    { fontSize: 13, fontWeight: 600, color: tokenColor('--text'), marginBottom: 10 },
-  mlMetrics: { display: 'flex', gap: 16 },
-  mlMetric:  { display: 'flex', flexDirection: 'column', gap: 2 },
+  mlName:    { fontSize: 13, fontWeight: 600, color: tokenColor('--text'), marginBottom: 'var(--space-10)' },
+  mlMetrics: { display: 'flex', gap: 'var(--space-16)' },
+  mlMetric:  { display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' },
   mlKey:     { fontSize: 10, color: tokenColor('--text-muted'), textTransform: 'uppercase', letterSpacing: 0.5 },
-  mlVal:     { fontSize: 16, fontWeight: 700, color: tokenColor('--text-strong') },
+  mlVal:     { fontSize: 'var(--fs-value)', fontWeight: 700, color: tokenColor('--text-strong') },
 };
 
 export default Dashboard;

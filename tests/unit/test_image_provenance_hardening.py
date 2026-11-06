@@ -64,10 +64,12 @@ def _assert_release_images_share_digest_template(text: str) -> None:
 
 
 def _assert_argocd_image_uses_digest_template(text: str) -> None:
+    # The Helm chart renders image.repository@image.digest (fail-closed on the
+    # digest), so ArgoCD must set those two parameters, not image.tag.
     assert "name: image.repository" in text
-    assert 'value: "hopefx/ai-trading@sha256"' in text
-    assert "name: image.tag" in text
-    assert 'value: "${HOPEFX_RELEASE_DIGEST}"' in text
+    assert 'value: "hopefx/ai-trading"' in text
+    assert "name: image.digest" in text
+    assert 'value: "sha256:${HOPEFX_RELEASE_DIGEST}"' in text
     assert 'value: "latest"' not in text
 
 
@@ -162,7 +164,7 @@ def test_registry_digest_divergence_is_rejected() -> None:
 def test_argocd_latest_override_injected_into_a_manifest_is_rejected() -> None:
     path = ROOT / "k8s" / "argocd-app.yaml"
     text = path.read_text(encoding="utf-8")
-    mutated = text.replace('value: "${HOPEFX_RELEASE_DIGEST}"', 'value: "latest"', 1)
+    mutated = text.replace('value: "sha256:${HOPEFX_RELEASE_DIGEST}"', 'value: "latest"', 1)
     assert mutated != text, "negative-test mutation did not apply"
     with pytest.raises(AssertionError, match="value"):
         _assert_argocd_image_uses_digest_template(mutated)

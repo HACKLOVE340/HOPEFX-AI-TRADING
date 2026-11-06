@@ -130,7 +130,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
           navigate by (audit F173). The visual treatment is unchanged. */}
       <h1 className="flex items-baseline gap-2 m-0 shrink-0">
         <span className="text-[13px] font-bold text-[var(--accent)] tracking-widest">HOPEFX</span>
-        <span className="text-[10px] font-normal text-slate-600">TERMINAL</span>
+        <span className="text-[10px] font-normal text-[var(--text-muted)]">TERMINAL</span>
       </h1>
 
       <div className="w-px h-4 bg-[var(--border)]" />
@@ -139,7 +139,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
       <select
         value={symbol}
         onChange={(e) => setSymbol(e.target.value)}
-        className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-slate-200 focus:outline-none focus:border-accent cursor-pointer"
+        className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer"
       >
         {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
@@ -147,11 +147,11 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
       {/* Live price */}
       {tick ? (
         <div className="flex items-center gap-3 text-[12px]">
-          <span className="text-slate-500">Bid</span>
+          <span className="text-[var(--text-muted)]">Bid</span>
           <span className="font-bold text-[var(--bear)] tabular-nums">{fmtPrice(tick.bid)}</span>
-          <span className="text-slate-500">Ask</span>
+          <span className="text-[var(--text-muted)]">Ask</span>
           <span className="font-bold text-[var(--bull)] tabular-nums">{fmtPrice(tick.ask)}</span>
-          <span className="text-slate-500">Spread</span>
+          <span className="text-[var(--text-muted)]">Spread</span>
           <span className="text-warn tabular-nums">{fmtPrice(tick.ask - tick.bid, 3)}</span>
           {tick.change_pct !== undefined && (
             <span className={cn('tabular-nums font-semibold', tick.change_pct >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
@@ -168,7 +168,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
           )}
         </div>
       ) : (
-        <span className="text-[11px] text-slate-600">Awaiting price…</span>
+        <span className="text-[11px] text-[var(--text-muted)]">Awaiting price…</span>
       )}
 
       <div className="w-px h-4 bg-[var(--border)]" />
@@ -183,7 +183,7 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
               'px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors',
               timeframe === tf
                 ? 'bg-accent-soft border-accent text-[var(--link)]'
-                : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
             )}
           >
             {tf}
@@ -196,19 +196,19 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
       {/* Account summary */}
       {account && (
         <div className="flex items-center gap-4 text-[11px]">
-          <span className="text-slate-500">Balance <span className="text-slate-300 font-semibold">${fmtPrice(account.balance)}</span></span>
-          <span className="text-slate-500">Equity <span className="text-slate-300 font-semibold">${fmtPrice(account.equity)}</span></span>
-          <span className="text-slate-500">P&L <span className={cn('font-semibold', (account.daily_pnl ?? 0) >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>{fmtPnl(account.daily_pnl)}</span></span>
+          <span className="text-[var(--text-muted)]">Balance <span className="text-[var(--text)] font-semibold">${fmtPrice(account.balance)}</span></span>
+          <span className="text-[var(--text-muted)]">Equity <span className="text-[var(--text)] font-semibold">${fmtPrice(account.equity)}</span></span>
+          <span className="text-[var(--text-muted)]">P&L <span className={cn('font-semibold', (account.daily_pnl ?? 0) >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>{fmtPnl(account.daily_pnl)}</span></span>
         </div>
       )}
 
       {/* Quick nav */}
       <button onClick={() => navigate('/journal')}
-        className="px-2 py-0.5 rounded text-[11px] font-semibold border border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)] hover:text-slate-300 transition-colors">
+        className="px-2 py-0.5 rounded text-[11px] font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)] transition-colors">
         <NotebookPen size="1em" aria-hidden /> Journal
       </button>
       <button onClick={() => navigate('/risk-calculator')}
-        className="px-2 py-0.5 rounded text-[11px] font-semibold border border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)] hover:text-slate-300 transition-colors">
+        className="px-2 py-0.5 rounded text-[11px] font-semibold border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)] transition-colors">
         <Shield size="1em" aria-hidden /> Risk Calc
       </button>
 
@@ -525,35 +525,35 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
       <div className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border)]">
         {stats && (
           <div className="flex items-center gap-4 text-[11px]">
-            <span className="text-slate-500">O <span className="text-slate-300 tabular-nums">{fmtPrice(stats.last.open)}</span></span>
-            <span className="text-slate-500">H <span className="text-[var(--bull)] tabular-nums">{fmtPrice(stats.last.high)}</span></span>
-            <span className="text-slate-500">L <span className="text-[var(--bear)] tabular-nums">{fmtPrice(stats.last.low)}</span></span>
-            <span className="text-slate-500">C <span className="text-slate-200 font-bold tabular-nums">{fmtPrice(stats.last.close)}</span></span>
+            <span className="text-[var(--text-muted)]">O <span className="text-[var(--text)] tabular-nums">{fmtPrice(stats.last.open)}</span></span>
+            <span className="text-[var(--text-muted)]">H <span className="text-[var(--bull)] tabular-nums">{fmtPrice(stats.last.high)}</span></span>
+            <span className="text-[var(--text-muted)]">L <span className="text-[var(--bear)] tabular-nums">{fmtPrice(stats.last.low)}</span></span>
+            <span className="text-[var(--text-muted)]">C <span className="text-[var(--text-strong)] font-bold tabular-nums">{fmtPrice(stats.last.close)}</span></span>
             <span className={cn('font-semibold tabular-nums', stats.chg >= 0 ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
               {stats.chg >= 0 ? '+' : ''}{stats.chg.toFixed(2)}%
             </span>
-            <span className="text-slate-600">20H: <span className="text-slate-400">{fmtPrice(stats.high20)}</span></span>
-            <span className="text-slate-600">20L: <span className="text-slate-400">{fmtPrice(stats.low20)}</span></span>
+            <span className="text-[var(--text-muted)]">20H: <span className="text-[var(--text-dim)]">{fmtPrice(stats.high20)}</span></span>
+            <span className="text-[var(--text-muted)]">20L: <span className="text-[var(--text-dim)]">{fmtPrice(stats.low20)}</span></span>
           </div>
         )}
         <div className="flex-1" />
-        <label className="flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer select-none">
+        <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
           <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-volume-label">Vol</span>
         </label>
-        <label className="flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer select-none">
+        <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
           <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-ma20-label">MA20</span>
         </label>
       </div>
       <div className="relative">
         {loading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#060d18]/80 z-10">
-            <span className="text-[11px] text-slate-500 animate-pulse">Loading chart…</span>
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--overlay)] z-10">
+            <span className="text-[11px] text-[var(--text-muted)] animate-pulse">Loading chart…</span>
           </div>
         )}
         {chartError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 bg-[#060d18]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 z-20 bg-[var(--surface)]">
             <span className="text-[var(--bear)] text-[12px]"><AlertTriangle size="1em" aria-hidden /> {chartError}</span>
-            <span className="text-slate-600 text-[10px]">Connect a market data feed or choose available history</span>
+            <span className="text-[var(--text-muted)] text-[10px]">Connect a market data feed or choose available history</span>
             {availableTimeframes.map((tf) => (
               <button key={tf} type="button" onClick={() => onSelectTimeframe(tf)}
                 className="text-[var(--link)] text-[11px] underline">Show {tf} history</button>
@@ -598,7 +598,7 @@ function TradeHistoryPanel({ symbol }: { symbol: string }) {
   if (isLoading) return <div className="p-4"><PanelSkeleton rows={5} /></div>;
   if (isError)   return <div className="p-4 text-[11px] text-[var(--bear)]">Failed to load trade history</div>;
   if (!data?.length) return (
-    <div className="flex items-center justify-center h-24 text-slate-600 text-[12px]">No closed trades yet</div>
+    <div className="flex items-center justify-center h-24 text-[var(--text-muted)] text-[12px]">No closed trades yet</div>
   );
 
   return (
@@ -607,7 +607,7 @@ function TradeHistoryPanel({ symbol }: { symbol: string }) {
         <thead>
           <tr className="border-b border-[var(--border)]">
             {['Symbol','Side','Size','Entry','Exit','P&L','Opened','Closed','Duration'].map((h) => (
-              <th key={h} className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">{h}</th>
+              <th key={h} className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] whitespace-nowrap">{h}</th>
             ))}
           </tr>
         </thead>
@@ -617,23 +617,23 @@ function TradeHistoryPanel({ symbol }: { symbol: string }) {
             const pnlPos = t.realized_pnl >= 0;
             return (
               <tr key={t.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
-                <td className="px-3 py-2 font-semibold text-slate-200">{t.symbol}</td>
+                <td className="px-3 py-2 font-semibold text-[var(--text-strong)]">{t.symbol}</td>
                 <td className="px-3 py-2">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{t.size}</td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(t.entry_price)}</td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(t.exit_price)}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{t.size}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{fmtPrice(t.entry_price)}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{fmtPrice(t.exit_price)}</td>
                 <td className="px-3 py-2">
                   <span className={cn('font-semibold tabular-nums', pnlPos ? 'text-[var(--bull)]' : 'text-[var(--bear)]')}>
                     {fmtPnl(t.realized_pnl)}
                   </span>
                 </td>
-                <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{fmtDateTime(t.opened_at)}</td>
-                <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{fmtDateTime(t.closed_at)}</td>
-                <td className="px-3 py-2 text-slate-500">{t.duration_minutes != null ? `${t.duration_minutes}m` : '—'}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)] whitespace-nowrap">{fmtDateTime(t.opened_at)}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)] whitespace-nowrap">{fmtDateTime(t.closed_at)}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)]">{t.duration_minutes != null ? `${t.duration_minutes}m` : '—'}</td>
               </tr>
             );
           })}
@@ -650,7 +650,7 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
   const filtered = signals.filter((sig) => sameSymbol(sig.symbol, symbol));
 
   if (!filtered.length) return (
-    <div className="flex items-center justify-center h-24 text-slate-600 text-[12px]">No signals for {symbol}</div>
+    <div className="flex items-center justify-center h-24 text-[var(--text-muted)] text-[12px]">No signals for {symbol}</div>
   );
 
   return (
@@ -659,7 +659,7 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
         <thead>
           <tr className="border-b border-[var(--border)]">
             {['Symbol','Direction','Confidence','Entry','SL','TP','R:R','Model','Status','Generated'].map((h) => (
-              <th key={h} className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">{h}</th>
+              <th key={h} className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] whitespace-nowrap">{h}</th>
             ))}
           </tr>
         </thead>
@@ -675,26 +675,26 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
             const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? '#ffb800' : '#ff6b35';
             return (
               <tr key={sig.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
-                <td className="px-3 py-2 font-semibold text-slate-200">{sig.symbol.replace('_','/')}</td>
+                <td className="px-3 py-2 font-semibold text-[var(--text-strong)]">{sig.symbol.replace('_','/')}</td>
                 <td className="px-3 py-2">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
                 <td className="px-3 py-2 tabular-nums font-semibold" style={{ color: confColor }}>{(sig.confidence * 100).toFixed(0)}%</td>
-                <td className="px-3 py-2 tabular-nums text-slate-300">{fmtPrice(sig.entry_price)}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text)]">{fmtPrice(sig.entry_price)}</td>
                 <td className="px-3 py-2 tabular-nums text-[var(--bear)]">{fmtPrice(sig.stop_loss)}</td>
                 <td className="px-3 py-2 tabular-nums text-[var(--bull)]">{fmtPrice(sig.take_profit)}</td>
-                <td className="px-3 py-2 tabular-nums text-slate-400">{rr != null ? `1:${rr.toFixed(1)}` : '—'}</td>
-                <td className="px-3 py-2 text-slate-500 font-mono truncate max-w-[100px]">{sig.model}</td>
+                <td className="px-3 py-2 tabular-nums text-[var(--text-dim)]">{rr != null ? `1:${rr.toFixed(1)}` : '—'}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)] font-mono truncate max-w-[100px]">{sig.model}</td>
                 <td className="px-3 py-2">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold',
                     sig.status === 'active' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' :
                     sig.status === 'triggered' ? 'bg-accent text-[var(--link)]' :
-                    'bg-[var(--border-strong)]/30 text-slate-500'
+                    'bg-[var(--border-strong)]/30 text-[var(--text-muted)]'
                   )}>{sig.status}</span>
                 </td>
-                <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{fmtRelative(sig.generated_at)}</td>
+                <td className="px-3 py-2 text-[var(--text-muted)] whitespace-nowrap">{fmtRelative(sig.generated_at)}</td>
               </tr>
             );
           })}
@@ -748,13 +748,13 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
           {data ? (
             <>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Regime</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Regime</span>
                 <span className="text-[13px] font-bold uppercase tracking-wider" style={{ color: regimeColor(data.regime) }}>
                   {data.regime}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Confidence</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
                 <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
                   {(data.confidence * 100).toFixed(0)}%
                 </span>
@@ -763,36 +763,36 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
                 <div className="h-full rounded-full transition-all duration-500" style={{ width: `${data.confidence * 100}%`, backgroundColor: regimeColor(data.regime) }} />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Volatility</span>
-                <span className="text-[11px] text-slate-300 font-semibold uppercase">{data.volatility}</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Volatility</span>
+                <span className="text-[11px] text-[var(--text)] font-semibold uppercase">{data.volatility}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Trend</span>
-                <span className="text-[11px] text-slate-300 font-semibold uppercase">{data.trend}</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Trend</span>
+                <span className="text-[11px] text-[var(--text)] font-semibold uppercase">{data.trend}</span>
               </div>
               {data.description && (
-                <p className="text-[10px] text-slate-500 leading-relaxed border-t border-[var(--border)] pt-2">{data.description}</p>
+                <p className="text-[10px] text-[var(--text-muted)] leading-relaxed border-t border-[var(--border)] pt-2">{data.description}</p>
               )}
             </>
           ) : (
-            <span className="text-[11px] text-slate-600">No regime data</span>
+            <span className="text-[11px] text-[var(--text-muted)]">No regime data</span>
           )}
 
           {brain && (
             <div className="border-t border-[var(--border)] pt-3 flex flex-col gap-2">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider">AI Brain</span>
+              <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">AI Brain</span>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Mode</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Mode</span>
                 <span className="text-[11px] font-semibold text-[var(--accent)] uppercase">{brain.mode}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Status</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Status</span>
                 <span className={cn('text-[11px] font-semibold uppercase', brain.status === 'active' ? 'text-[var(--bull)]' : 'text-warn')}>{brain.status}</span>
               </div>
               {brain.active_strategies?.length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-1">
                   {brain.active_strategies.slice(0, 3).map((s) => (
-                    <span key={s} className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[9px] text-slate-400 font-mono">{s}</span>
+                    <span key={s} className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[9px] text-[var(--text-dim)] font-mono">{s}</span>
                   ))}
                 </div>
               )}
@@ -839,14 +839,14 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
   const dirColor = result?.direction === 'long' ? 'var(--bull)' : result?.direction === 'short' ? 'var(--bear)' : '#ffb800';
 
   return (
-    <Panel title="AI Analysis" headerRight={lastRun ? <span className="text-[9px] text-slate-600">{lastRun}</span> : undefined}>
+    <Panel title="AI Analysis" headerRight={lastRun ? <span className="text-[9px] text-[var(--text-muted)]">{lastRun}</span> : undefined}>
       <div className="flex flex-col gap-3">
         <button
           onClick={runAnalysis}
           disabled={loading}
           className={cn(
             'w-full py-2 rounded text-[12px] font-bold border transition-colors',
-            'bg-accent-soft border-accent text-[var(--link)] hover:bg-[#1e3a5f]/80',
+            'bg-accent-soft border-accent text-[var(--link)] hover:bg-[var(--surface-hover)]',
             'disabled:opacity-40 disabled:cursor-not-allowed',
           )}
         >
@@ -860,42 +860,42 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
         {result && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">Direction</span>
+              <span className="text-[11px] text-[var(--text-muted)]">Direction</span>
               <span className="text-[13px] font-bold uppercase" style={{ color: dirColor }}>{result.direction}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">Confidence</span>
+              <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
               <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
                 {(result.confidence * 100).toFixed(0)}%
               </span>
             </div>
             {result.stop_loss && (
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Stop Loss</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Stop Loss</span>
                 <span className="text-[11px] tabular-nums text-[var(--bear)]">{fmtPrice(result.stop_loss)}</span>
               </div>
             )}
             {result.take_profit && (
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Take Profit</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Take Profit</span>
                 <span className="text-[11px] tabular-nums text-[var(--bull)]">{fmtPrice(result.take_profit)}</span>
               </div>
             )}
             {result.regime && (
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-500">Regime</span>
-                <span className="text-[11px] text-slate-300 uppercase font-semibold">{result.regime}</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Regime</span>
+                <span className="text-[11px] text-[var(--text)] uppercase font-semibold">{result.regime}</span>
               </div>
             )}
             <div className="border-t border-[var(--border)] pt-2">
-              <p className="text-[10px] text-slate-400 leading-relaxed">{result.reasoning}</p>
+              <p className="text-[10px] text-[var(--text-dim)] leading-relaxed">{result.reasoning}</p>
             </div>
             {result.key_levels && result.key_levels.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="text-[9px] text-slate-600 uppercase tracking-wider">Key Levels</span>
+                <span className="text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Key Levels</span>
                 <div className="flex flex-wrap gap-1">
                   {result.key_levels.map((lvl) => (
-                    <span key={lvl} className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[10px] text-slate-400 tabular-nums font-mono">{fmtPrice(lvl)}</span>
+                    <span key={lvl} className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[10px] text-[var(--text-dim)] tabular-nums font-mono">{fmtPrice(lvl)}</span>
                   ))}
                 </div>
               </div>
@@ -966,7 +966,7 @@ function EmergencyStopButton() {
           : <><OctagonX size="1em" aria-hidden /> Emergency Stop</>}
       </button>
       {confirming && (
-        <button onClick={() => setConfirming(false)} className="text-[10px] text-slate-500 hover:text-slate-300 text-center">
+        <button onClick={() => setConfirming(false)} className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] text-center">
           Cancel
         </button>
       )}
@@ -1022,7 +1022,7 @@ function RightSidebar({ rightTab, setRightTab }: RightSidebarProps) {
               'px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors',
               rightTab === id
                 ? 'bg-accent-soft border-accent text-[var(--link)]'
-                : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
             )}
           >
             {label}
@@ -1060,7 +1060,7 @@ function TradingPage() {
   const tick     = prices[symbol];
 
   return (
-    <div className="flex flex-col bg-[#060d18] text-slate-200 overflow-x-hidden overflow-y-auto" style={{ flex: 1, minHeight: 0, height: 0 }}>
+    <div className="flex flex-col bg-[var(--surface)] text-[var(--text-strong)] overflow-x-hidden overflow-y-auto" style={{ flex: 1, minHeight: 0, height: 0 }}>
       <TopBar
         symbol={symbol} setSymbol={setSymbol}
         timeframe={timeframe} setTimeframe={setTimeframe}
@@ -1097,7 +1097,7 @@ function TradingPage() {
                     'px-3 py-1 rounded text-[11px] font-semibold border transition-colors capitalize',
                     activeTab === t
                       ? 'bg-accent-soft border-accent text-[var(--link)]'
-                      : 'bg-transparent border-[var(--border)] text-slate-500 hover:border-[var(--border-strong)]',
+                      : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
                   )}
                 >
                   {t}

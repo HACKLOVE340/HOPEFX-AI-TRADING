@@ -44,6 +44,8 @@ import sys
 from pathlib import Path
 from statistics import mean, stdev
 
+from ml.artifact_provenance import SIDECAR_DIGEST_FIELDS, digest_matches, sidecar_digest
+
 _SAVED = Path(__file__).parent / "saved_models"
 _REGISTRY = _SAVED / "registry.json"
 _SYMLINK = _SAVED / "current.pkl"
@@ -54,7 +56,12 @@ _REQUIRED_SHARPE = 1.0  # minimum credible Sharpe for production
 _REQUIRED_N = 600  # minimum OOS trades for credible Sharpe
 
 
-def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, dict]:
+def validate_trade_evidence(
+    path: Path,
+    model_sha256: str,
+    *,
+    expected_symbol: str | None = None,
+) -> tuple[bool, str, dict]:
     """Recompute the trade gate from an artifact-bound, cost-adjusted ledger.
 
     A summary, a classification bar count, or a claimed Sharpe never counts as
@@ -66,12 +73,28 @@ def validate_trade_evidence(path: Path, model_sha256: str) -> tuple[bool, str, d
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return False, f"trade evidence unavailable or invalid at {path}: {exc}", empty
+        return (
+            False,
+            f"trade evidence unavailable or invalid at {path}: {exc}. The file must be a JSON object "
+            "whose model_sha256 equals the active artifact's sha256",
+            empty,
+        )
     if not isinstance(data, dict) or data.get("model_sha256") != model_sha256:
         return False, "trade evidence model_sha256 does not match the active artifact", empty
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
+    if expected_symbol is not None:
+        canonical_expected = "".join(
+            char for char in expected_symbol.upper() if char.isascii() and char.isalnum()
+        )
+        canonical_observed = {
+            "".join(char for char in str(group.get("symbol", "")).upper() if char.isascii() and char.isalnum())
+            for group in symbols
+            if isinstance(group, dict)
+        }
+        if not canonical_expected or canonical_observed != {canonical_expected}:
+            return False, "trade evidence symbol set does not match the candidate instrument", empty
     returns: list[float] = []
     seen: set[tuple[str, str]] = set()
     for group in symbols:
@@ -127,8 +150,9 @@ def verify_live_evidence(model_path: Path, meta_path: Path, pointer_path: Path) 
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return False, f"model metadata unavailable: {exc}"
-    if meta.get("model_sha256") != digest:
-        return False, "advanced_oos_meta.json model_sha256 is missing or disagrees with active artifact"
+    recorded, why = digest_matches(meta, digest)
+    if not recorded:
+        return False, f"advanced_oos_meta.json does not record an artifact-bound digest: {why}"
     passed, reason, _metrics = validate_trade_evidence(meta_path.parent / "trade_evidence.json", digest)
     return passed, reason
 
@@ -238,9 +262,11 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         # A training summary with a valid classification holdout is useful for
         # paper CI but cannot certify live trade outcomes. Legacy `sha256` is
         # not an artifact-bound trade receipt: require the explicit new field.
-        model_sha = meta.get("model_sha256")
-        if (not ci_quarantine or model_sha is not None) and model_sha != reg_sha:
-            failures.append("advanced_oos_meta.json model_sha256 is missing or mismatches active artifact")
+        sidecar_sha, sidecar_why = sidecar_digest(meta)
+        sidecar_fields_present = any(field in meta for field in SIDECAR_DIGEST_FIELDS)
+        if (not ci_quarantine or sidecar_fields_present) and sidecar_sha != reg_sha:
+            detail = sidecar_why or f"the sidecar records {str(sidecar_sha)[:12]}…"
+            failures.append(f"advanced_oos_meta.json digest does not match the active artifact ({detail})")
 
         # oos_accuracy must not be null for the active production model
         if meta.get("oos_accuracy") is None:

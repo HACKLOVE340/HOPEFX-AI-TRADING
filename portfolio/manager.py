@@ -97,23 +97,23 @@ class PortfolioManager:
         best_weights: dict[str, float] = {}
         rng = np.random.default_rng(42)
         cov = np.nan_to_num(returns.cov().values, nan=0.0)
-        mu = np.nan_to_num(returns.mean().values, nan=0.0)
+        mean_vector = np.nan_to_num(np.asarray(returns.mean().to_numpy(dtype=float), dtype=float), nan=0.0)
 
         for _ in range(10_000):
             raw = rng.random(n)
             # Project onto the simplex with per-weight upper bound via
             # iterative clipping (guaranteed to converge in ≤ n iterations).
-            w = self._project_simplex_bounded(raw, max_weight)
+            weight_vector = self._project_simplex_bounded(raw, max_weight)
 
-            port_ret = float(np.nan_to_num(np.dot(w, mu), nan=0.0))
-            port_vol = float(np.sqrt(max(float(np.nan_to_num(w @ cov @ w, nan=0.0)), 0.0)))
+            port_ret = float(np.nan_to_num(np.dot(weight_vector, mean_vector), nan=0.0))
+            port_vol = float(np.sqrt(max(float(np.nan_to_num(weight_vector @ cov @ weight_vector, nan=0.0)), 0.0)))
             if port_vol == 0:
                 continue
             sharpe = port_ret / port_vol
 
             if sharpe > best_sharpe:
                 best_sharpe = sharpe
-                best_weights = {a: float(w[i]) for i, a in enumerate(assets)}
+                best_weights = {a: float(weight_vector[i]) for i, a in enumerate(assets)}
 
         return {"weights": best_weights, "expected_sharpe": best_sharpe}
 

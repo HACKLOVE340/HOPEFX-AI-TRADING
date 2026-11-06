@@ -104,6 +104,11 @@ Stale copy-pasted snippets are the most common failure. Map them directly:
 
 ## Routing map (problem → where to look)
 
+> The `website/docs/...`, `website/tutorials/...` and `from-v*-to-v*.md` paths below are
+> **upstream** lightweight-charts paths. They are not vendored in this repository. Read them
+> from the upstream checkout named in *Source lookup order* above.
+
+
 Use local typings first. The repo paths below exist only in the upstream `lightweight-charts` checkout; in a consumer app, translate them to the installed package typings or official docs.
 
 | Task | Canonical sources |

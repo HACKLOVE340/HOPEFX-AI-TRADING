@@ -10,7 +10,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
-import { tradingApi } from './useApi';
+import { tradingApi, refreshSessionOnce } from './useApi';
 import { getWsBase } from '../lib/utils';
 import type { PriceTick, Position, Signal, AccountMetrics, MicrostructureSnapshot } from '../types';
 import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert, AiJobUpdate } from '../store';
@@ -151,28 +151,12 @@ export function useWebSocket(enabled = true) {
             let token = getState().token;
             if (!token) {
               try {
-                // Cookie-blocked embeds never carry the refresh cookie —
-                // send the in-memory refresh token in the body as well.
-                const storedRefresh = getState().refreshToken;
-                const res = await fetch('/api/auth/refresh', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
-                });
-                if (res.ok) {
-                  const data = await res.json() as { access_token?: string; refresh_token?: string; user?: import('../types').User };
-                  if (data.refresh_token) getState().setRefreshToken(data.refresh_token);
-                  if (data.access_token) {
-                    // Refresh response may not include user — use persisted user from store.
-                    const existingUser = getState().user;
-                    const user = data.user ?? existingUser;
-                    if (user) {
-                      getState().setAuth(data.access_token, user);
-                    }
-                    token = data.access_token;
-                  }
-                }
+                // Goes through the shared single-flight refresh. A second
+                // rotation from this socket would spend the same refresh token
+                // a concurrent request already spent, and the server would end
+                // the session.
+                const outcome = await refreshSessionOnce();
+                if (outcome.token) token = outcome.token;
               } catch { /* refresh failed — WS will retry */ }
             }
             if (token && wsRef.current?.readyState === WebSocket.OPEN) {

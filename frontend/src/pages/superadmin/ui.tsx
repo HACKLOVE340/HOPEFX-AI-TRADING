@@ -1,5 +1,5 @@
 // superadmin/ui.tsx — shared UI primitives for all superadmin sections
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertTriangle, Inbox } from 'lucide-react';
 // ── KPI Tile ──────────────────────────────────────────────────────────────────
 
@@ -64,10 +64,10 @@ export const KpiTile: React.FC<KpiTileProps> = ({
       </div>
       {icon && <span style={{ fontSize: 'var(--fs-title)', opacity: 0.7 }}>{icon}</span>}
     </div>
-    <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 8, letterSpacing: '-0.02em' }}>
+    <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', marginTop: 'var(--space-8)', letterSpacing: '-0.02em' }}>
       {value}
     </div>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginTop: 'var(--space-4)' }}>
       {trend && trendValue && (
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 600,
@@ -108,7 +108,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
     border: '1px solid var(--border)',
     borderRadius: 14,
     overflow: 'hidden',
-    marginBottom: 20,
+    marginBottom: 'var(--space-20)',
   }}>
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -116,7 +116,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
       borderBottom: '1px solid var(--border)',
       background: 'var(--bg)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
         {icon && (
           <div style={{
             width: 32, height: 32, borderRadius: 8,
@@ -129,10 +129,10 @@ export const SectionCard: React.FC<SectionCardProps> = ({
         )}
         <div>
           <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>{title}</div>
-          {subtitle && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 1 }}>{subtitle}</div>}
+          {subtitle && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 'var(--space-1)' }}>{subtitle}</div>}
         </div>
       </div>
-      {actions && <div style={{ display: 'flex', gap: 8 }}>{actions}</div>}
+      {actions && <div style={{ display: 'flex', gap: 'var(--space-8)' }}>{actions}</div>}
     </div>
     <div style={noPad ? {} : { padding: '16px 20px' }}>{children}</div>
   </div>
@@ -164,7 +164,7 @@ export const StatusBadge: React.FC<{ status: string; size?: 'sm' | 'md' }> = ({ 
   const s = STATUS_COLORS[status.toLowerCase()] ?? { bg: '#1e293b', color: '#94a3b8' };
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5,
+      display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)',
       background: s.bg, color: s.color,
       border: `1px solid ${s.color}33`,
       borderRadius: 20,
@@ -249,7 +249,7 @@ export const ActionBtn: React.FC<ActionBtnProps> = ({
       onClick={onClick}
       disabled={disabled || loading}
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
         background: v.bg, color: v.color,
         border: `1px solid ${v.border}`,
         borderRadius: 7, cursor: disabled || loading ? 'not-allowed' : 'pointer',
@@ -293,7 +293,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
     {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
     <input
       {...rest}
@@ -315,7 +315,7 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
     {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
     <select
       {...rest}
@@ -372,7 +372,7 @@ export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onC
   }}>
     <div>
       <div id={labelId} style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 500 }}>{label}</div>
-      {description && <div id={descId} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 2 }}>{description}</div>}
+      {description && <div id={descId} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{description}</div>}
     </div>
     <div
       role="switch"
@@ -390,7 +390,7 @@ export const Toggle: React.FC<ToggleProps> = ({ label, description, checked, onC
       onClick={() => !disabled && onChange(!checked)}
       onKeyDown={e => !disabled && (e.key === 'Enter' || e.key === ' ') && onChange(!checked)}
       style={{
-        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 16,
+        width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 'var(--space-16)',
         background: checked ? accent : '#374151',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
@@ -424,7 +424,7 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; message: string }> =
   <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-faint)' }}>
     {/* No fontSize: the icon is an SVG sized by its own `size` prop, so a font
         size here reaches nothing — it was what sized the emoji this replaced. */}
-    <div style={{ marginBottom: 10 }}>{icon}</div>
+    <div style={{ marginBottom: 'var(--space-10)' }}>{icon}</div>
     <div style={{ fontSize: 'var(--fs-body)'}}>{message}</div>
   </div>
 );
@@ -433,7 +433,7 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; message: string }> =
 
 export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
   <div style={{ textAlign: 'center', padding: '32px 20px' }}>
-    <div style={{ marginBottom: 8 }}><AlertTriangle size={26} aria-hidden /></div>
+    <div style={{ marginBottom: 'var(--space-8)' }}><AlertTriangle size={26} aria-hidden /></div>
     <div style={{ fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: onRetry ? 16 : 0 }}>{message}</div>
     {onRetry && (
       <button onClick={onRetry} style={{
@@ -449,7 +449,7 @@ export const ErrorState: React.FC<{ message: string; onRetry?: () => void }> = (
 // ── Loading Rows ──────────────────────────────────────────────────────────────
 
 export const LoadingRows: React.FC<{ rows?: number }> = ({ rows = 5 }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
     {Array.from({ length: rows }).map((_, i) => (
       <div key={i} style={{
         height: 40, borderRadius: 6, background: 'var(--raised)',
@@ -500,10 +500,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       background: 'var(--surface)', border: `1px solid ${resolvedVariant === 'danger' ? 'var(--loss)' : 'var(--warn)'}`,
       borderRadius: 14, padding: '28px 32px', maxWidth: 420, width: '90%',
     }}>
-      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 10 }}>{title}</div>
+      <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-10)' }}>{title}</div>
       <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: children ? 16 : 24 }}>{message}</div>
-      {children && <div style={{ marginBottom: 24 }}>{children}</div>}
-      <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+      {children && <div style={{ marginBottom: 'var(--space-24)' }}>{children}</div>}
+      <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'flex-end' }}>
         <ActionBtn label="Cancel" onClick={onCancel} variant="ghost" />
         <ActionBtn label={confirmLabel} onClick={onConfirm} variant={resolvedVariant === 'danger' ? 'danger' : 'warning'} />
       </div>

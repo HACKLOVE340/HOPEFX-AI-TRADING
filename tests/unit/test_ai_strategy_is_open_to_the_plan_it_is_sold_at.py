@@ -63,18 +63,15 @@ def client(monkeypatch):
 
 @pytest.fixture
 def plans(monkeypatch):
-    """sub -> plan tier, read by require_plan through the subscription manager."""
+    """user -> plan, read by require_plan from User.plan (A25.1)."""
     from monetization import subscription
 
     table: dict[str, str] = {}
-
-    def _get(user_id):
-        tier = table.get(user_id)
-        if tier is None:
-            return None
-        return SimpleNamespace(tier=tier, is_active=lambda: True)
-
-    monkeypatch.setattr(subscription.subscription_manager, "get_user_subscription", _get)
+    monkeypatch.setattr(
+        subscription,
+        "_plan_of_record",
+        lambda user_id: (table.get(user_id) or "free") if user_id else "free",
+    )
     return table
 
 

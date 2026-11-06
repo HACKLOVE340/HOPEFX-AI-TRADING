@@ -180,7 +180,22 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"                 the guard cannot fire for the first {ie._DRIFT_WINDOW} predictions after any restart.")
     if not status.get("active"):
-        print("  -> DRIFT_BLOCK cannot act: the guard is not running. Fix coverage first.")
+        # The remedy differs by reason, and they are not interchangeable:
+        # retraining is wasted work when the guard is merely cold.
+        _advice = {
+            "not_measured": (
+                "the guard is cold, not broken — no prediction has been scored yet. "
+                "Run predictions through it and re-read."
+            ),
+            "no_training_stats": (
+                "the stats artifact is absent — regenerate it from the training pipeline."
+            ),
+            "insufficient_coverage": (
+                "the stats describe features the model no longer produces — the schema "
+                "moved and the stats must be regenerated with it."
+            ),
+        }.get(str(status.get("reason")), "the guard is not running.")
+        print(f"  -> DRIFT_BLOCK cannot act: {_advice}")
 
     if ranked:
         print()

@@ -258,7 +258,7 @@ _PROVIDERS = {
 def get_provider(name: str | None = None) -> _BaseProvider:
     import os
 
-    name = (name or os.getenv("TUTORIAL_VIDEO_PROVIDER", "narrated_slides")).lower()
+    name = (name or os.getenv("TUTORIAL_VIDEO_PROVIDER") or "narrated_slides").lower()
     cls = _PROVIDERS.get(name, NarratedSlidesProvider)
     return cls()
 

@@ -87,7 +87,9 @@ def _get_router() -> RegimeRouter | None:
     global _router
     if _router is None:
         try:
-            _router = RegimeRouter()
+            from strategies.manager import StrategyManager
+
+            _router = RegimeRouter(StrategyManager(preload_defaults=True))
         except Exception as exc:
             logger.debug("RegimeRouter init failed: %s", exc)
     return _router

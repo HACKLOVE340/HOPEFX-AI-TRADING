@@ -5,7 +5,7 @@
  * loading skeleton, granular error messages, and role-based post-login routing.
  *
  * Role landing pages:
- *   superadmin → /superadmin
+ *   superadmin → /ai-core (Presence startup)
  *   admin      → /audit
  *   trader     → /dashboard
  *   user       → /dashboard
@@ -110,9 +110,9 @@ const Login: React.FC = () => {
         (!isSuperAdminRoute && !isAdminRoute);
       if (canAccess) return requestedFrom;
     }
-    if (role === 'superadmin') return '/superadmin';
+    if (role === 'superadmin') return '/ai-core';
     if (role === 'admin')      return '/audit';
-    return '/dashboard';
+    return '/trading-terminal';
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -160,11 +160,11 @@ const Login: React.FC = () => {
     ...s.input,
     border: `1px solid ${
       error && !loading
-        ? (focusField === field ? '#ef4444' : '#7f1d1d')
-        : (focusField === field ? 'var(--link)' : '#334155')
+        ? 'var(--loss)'
+        : (focusField === field ? 'var(--link)' : 'var(--border-strong)')
     }`,
     boxShadow: focusField === field
-      ? (error && !loading ? '0 0 0 3px rgba(239,68,68,0.15)' : '0 0 0 3px rgba(59,130,246,0.15)')
+      ? '0 0 0 3px var(--accent-soft)'
       : 'none',
   });
 
@@ -180,7 +180,7 @@ const Login: React.FC = () => {
         <p style={s.tagline}>AI-Powered Trading Platform</p>
 
         {loading && !error ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-16)', marginTop: 'var(--space-8)' }}>
             <SkeletonField />
             <SkeletonField />
             <div style={shimBar('100%', 46)} />
@@ -209,7 +209,7 @@ const Login: React.FC = () => {
 
             {/* Password */}
             <div style={s.field}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-6)' }}>
                 <label style={s.label} htmlFor="password" id="password-label">Password</label>
                 <Link to="/forgot-password" style={s.forgotLink}>Forgot password?</Link>
               </div>
@@ -221,7 +221,7 @@ const Login: React.FC = () => {
                   onChange={(e) => { setPassword(e.target.value); setError(''); }}
                   onFocus={() => setFocusField('password')}
                   onBlur={() => setFocusField(null)}
-                  style={{ ...inputStyle('password'), paddingRight: 44 }}
+                  style={{ ...inputStyle('password'), paddingRight: 'var(--space-44)' }}
                   placeholder="••••••••"
                   autoComplete="current-password"
                   disabled={loading}
@@ -244,7 +244,7 @@ const Login: React.FC = () => {
             {showTotp && (
               <div style={s.field}>
                 <label style={s.label} htmlFor="totp" id="totp-label">
-                  <ShieldCheck size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />
+                  <ShieldCheck size={11} style={{ marginRight: 'var(--space-4)', verticalAlign: 'middle' }} />
                   Authenticator Code
                 </label>
                 <input
@@ -276,7 +276,7 @@ const Login: React.FC = () => {
             {/* Error */}
             {error && (
               <div style={s.error} role="alert" aria-live="assertive">
-                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} />
                 <span>{error}</span>
               </div>
             )}
@@ -316,42 +316,42 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: '#070b14',
+    background: 'var(--bg)',
     /* Enough padding so card never touches screen edges on any phone */
     padding: 'clamp(12px, 4vw, 24px)',
   },
   card: {
     position: 'relative',
     zIndex: 1,
-    background: 'rgba(20, 30, 48, 0.72)',
+    background: 'var(--surface)',
     backdropFilter: 'blur(14px)',
     WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(59,130,246,0.18)',
+    border: '1px solid var(--border-strong)',
     borderRadius: 16,
     /* Responsive padding: 20px on narrow phones, 36px on wider screens */
     padding: 'clamp(20px, 6vw, 40px) clamp(16px, 5vw, 36px)',
     width: '100%',
     maxWidth: 420,
-    boxShadow: '0 24px 70px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02) inset',
+    boxShadow: 'var(--e-3)',
   },
   logoLink: {
-    display: 'flex', alignItems: 'center', gap: 8,
-    justifyContent: 'center', textDecoration: 'none', marginBottom: 4,
+    display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
+    justifyContent: 'center', textDecoration: 'none', marginBottom: 'var(--space-4)',
   },
   logoIcon: {
     width: 28, height: 28, borderRadius: 8,
-    background: 'rgba(59,130,246,0.15)',
-    border: '1px solid rgba(59,130,246,0.3)',
+    background: 'var(--accent-soft)',
+    border: '1px solid var(--accent-edge)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     flexShrink: 0,
   },
   logo:    { fontSize: 'var(--fs-head)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: -0.5 },
   tagline: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', textAlign: 'center', margin: '4px 0 24px' },
-  form:    { display: 'flex', flexDirection: 'column', gap: 16 },
+  form:    { display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' },
   field:   { display: 'flex', flexDirection: 'column' },
   label: {
     fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-dim)',
-    textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6,
+    textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 'var(--space-6)',
   },
   input: {
     background: 'var(--surface)',
@@ -377,29 +377,29 @@ const s: Record<string, React.CSSProperties> = {
     touchAction: 'manipulation',
   },
   forgotLink: { fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none', fontWeight: 500, minHeight: 44, display: 'inline-flex', alignItems: 'center' },
-  totpHint:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 6 },
+  totpHint:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-6)' },
   error: {
-    display: 'flex', alignItems: 'flex-start', gap: 8,
-    background: 'rgba(248,113,113,0.08)',
-    border: '1px solid rgba(248,113,113,0.25)',
+    display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
+    background: 'var(--surface-hover)',
+    border: '1px solid var(--loss)',
     borderRadius: 8, padding: '10px 14px',
     fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   btn: {
-    background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-    color: '#fff', border: 'none', borderRadius: 8,
+    background: 'linear-gradient(135deg, var(--accent) 0%, var(--link) 100%)',
+    color: 'var(--accent-ink)', border: 'none', borderRadius: 8,
     padding: '14px', fontSize: 'var(--fs-value)', fontWeight: 700,
-    cursor: 'pointer', marginTop: 4,
+    cursor: 'pointer', marginTop: 'var(--space-4)',
     /* 48px min height for comfortable touch */
     minHeight: 48,
     transition: 'opacity 0.15s, transform 0.15s',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-8)',
     touchAction: 'manipulation',
     width: '100%',
   },
   footer: {
     display: 'flex', flexWrap: 'wrap', justifyContent: 'center',
-    gap: '8px 12px', marginTop: 24, fontSize: 'var(--fs-body)',
+    gap: '8px 12px', marginTop: 'var(--space-24)', fontSize: 'var(--fs-body)',
   },
   link: { color: 'var(--text-muted)', textDecoration: 'none', minHeight: 44, display: 'inline-flex', alignItems: 'center' },
 };

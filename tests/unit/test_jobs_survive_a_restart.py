@@ -150,7 +150,7 @@ class TestAnUnavailableStoreIsReportedNotHidden:
 
     def test_a_store_that_raises_never_takes_a_job_down_with_it(self) -> None:
         class _Broken(InMemoryJobStore):
-            def write(self, record: JobRecord) -> None:
+            def write(self, record: JobRecord) -> bool:
                 raise RuntimeError("redis is unreachable")
 
         runner = JobRunner(store=_Broken())

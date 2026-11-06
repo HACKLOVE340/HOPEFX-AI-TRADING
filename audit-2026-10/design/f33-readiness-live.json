@@ -1,0 +1,100 @@
+{
+  "harness": "audit-2026-10/f33_live_check.py",
+  "at": "2026-10-13T17:29:58.619925+00:00",
+  "duration_s": 1.3,
+  "environment": {
+    "instances": {
+      "--url-live": "REDIS_URL \u2192 the reachable store; REDIS_HOST/REDIS_PORT \u2192 a port nothing listens on",
+      "--url-dead": "REDIS_URL \u2192 the same dead port; REDIS_HOST/REDIS_PORT \u2192 the reachable store"
+    },
+    "why_this_pair": "each instance can only produce its result through the half of the repair it exercises: url-live is ready only if the URL is opened, url-dead refuses only if the host/port pair is ignored",
+    "both_instances": "STARTUP_GATE=false APP_ENV=development RATE_LIMIT_DEFAULT_ENABLED=false SQLite",
+    "emulated_redis_stand_in": "audit-2026-10/redis_protocol_standin.py (labelled; nothing in the app imports it)",
+    "limits": [
+      "single process; the url-dead instance also reports other REDIS_URL consumers down, which is the premise check `harness_premise_holds`, not a second finding",
+      "the stand-in answers the Redis protocol but has no INFO command",
+      "no credential is recorded here \u2014 only whether one was accepted"
+    ]
+  },
+  "url_live": {
+    "base": "http://127.0.0.1:8100",
+    "readiness": {
+      "http": 200,
+      "ready": true,
+      "failed_critical": [],
+      "redis": {
+        "status": "healthy",
+        "critical": false,
+        "detail": "PONG received"
+      },
+      "token_revocation": {
+        "status": "healthy",
+        "critical": true,
+        "detail": "store reachable"
+      }
+    },
+    "csrf_token_issued": true,
+    "login": {
+      "http": 200,
+      "issued_access_token": true,
+      "detail": null
+    },
+    "me": {
+      "http": 200,
+      "detail": null,
+      "role": "superadmin"
+    },
+    "refusal_names_the_store": null
+  },
+  "url_dead": {
+    "base": "http://127.0.0.1:8101",
+    "readiness": {
+      "http": 503,
+      "ready": false,
+      "failed_critical": [
+        "token_revocation"
+      ],
+      "redis": {
+        "status": "down",
+        "critical": false,
+        "detail": "Error 111 connecting to 127.0.0.1:6399. Connection refused."
+      },
+      "token_revocation": {
+        "status": "down",
+        "critical": true,
+        "detail": "token revocation store unreachable \u2014 authenticated requests are refused while revocation status is unknown"
+      }
+    },
+    "csrf_token_issued": true,
+    "login": {
+      "http": 200,
+      "issued_access_token": true,
+      "detail": null
+    },
+    "me": {
+      "http": 503,
+      "detail": "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused.",
+      "role": null
+    },
+    "refusal_names_the_store": true,
+    "refusal_detail": "Authentication service temporarily unavailable: the token-revocation store cannot be reached, so a token's revocation status cannot be verified. Requests that cannot verify revocation are refused."
+  },
+  "verdict": {
+    "url_live": {
+      "readiness_is_200": true,
+      "token_revocation_healthy": true,
+      "login_succeeds": true,
+      "me_is_ok": true
+    },
+    "url_dead": {
+      "harness_premise_holds": true,
+      "readiness_is_503": true,
+      "token_revocation_in_failed_critical": true,
+      "login_still_succeeds": true,
+      "me_is_503": true,
+      "refusal_names_the_store": true,
+      "no_fallback_to_the_reachable_host_port": true
+    }
+  },
+  "passed": true
+}

@@ -54,11 +54,11 @@ class MovingAverageCrossover(BaseStrategy):
         self.min_confidence = params.get("min_confidence", 0.6)
 
         # Internal state
-        self.price_history = []
-        self.fast_ma = None
-        self.slow_ma = None
-        self.prev_fast_ma = None
-        self.prev_slow_ma = None
+        self.price_history: list[float] = []
+        self.fast_ma: float | None = None
+        self.slow_ma: float | None = None
+        self.prev_fast_ma: float | None = None
+        self.prev_slow_ma: float | None = None
 
         logger.info("MA Crossover Strategy initialized: fast=%s, slow=%s", self.fast_period, self.slow_period)
 

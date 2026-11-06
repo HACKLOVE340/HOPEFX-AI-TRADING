@@ -33,12 +33,18 @@ acceptable.
 
 from __future__ import annotations
 
+import importlib
+
+# The package attribute ``data_layer.orchestrator`` is the MarketDataOrchestrator
+# instance, so a dotted monkeypatch string or ``import ... as`` would patch the
+# wrong object. The module itself is what production code's ``from ... import``
+# binds to, so the seam is the module object.
+_ORCH = importlib.import_module("data_layer.orchestrator")
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import data_layer.validation as validation_mod
 from data.real_time_price_engine import RealTimePriceEngine
 
 pytestmark = pytest.mark.unit
@@ -84,7 +90,7 @@ def _break_validation(monkeypatch, exc: Exception):
     def _boom(*_args, **_kwargs):
         raise exc
 
-    monkeypatch.setattr(validation_mod, "validate_ohlcv", _boom)
+    monkeypatch.setattr(_ORCH, "validate_ohlcv", _boom)
 
 
 # ── the fail-open ───────────────────────────────────────────────────────────
@@ -174,7 +180,7 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
         if not bars:
             return bars
         try:
-            return validation_mod.validate_ohlcv(bars, symbol=symbol)  # raises
+            return _ORCH.validate_ohlcv(bars, symbol=symbol)  # raises
         except Exception:
             return bars  # "validation is non-fatal for live feed"
 

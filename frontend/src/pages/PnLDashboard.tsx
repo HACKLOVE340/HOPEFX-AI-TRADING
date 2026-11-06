@@ -93,13 +93,17 @@ const PAGE_SIZE = 25;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// A summary field can arrive absent (an older server, a partial payload).
+// A missing figure renders as a dash rather than throwing the page away.
 function fmtUSD(n: number): string {
+  if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     style: 'currency', currency: 'USD', minimumFractionDigits: 2,
   });
 }
 
 function fmtNum(n: number, decimals = 2): string {
+  if (!Number.isFinite(n)) return '—';
   return n.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -139,13 +143,13 @@ function StatCard({
   const body = (
     <>
       <div className="flex items-center justify-between mb-3">
-        <span className="text-sm text-slate-400">{label}</span>
+        <span className="text-sm text-[var(--text-dim)]">{label}</span>
         <div className={`p-2 rounded-lg ${COLOR_CLASSES[color]}`}>
           <Icon className="w-4 h-4" aria-hidden />
         </div>
       </div>
-      <div className="text-2xl font-bold text-slate-100">{value}</div>
-      {sub && <div className="text-xs text-slate-500 mt-1">{sub}</div>}
+      <div className="text-2xl font-bold text-[var(--text-strong)]">{value}</div>
+      {sub && <div className="text-xs text-[var(--text-muted)] mt-1">{sub}</div>}
     </>
   );
 
@@ -237,7 +241,7 @@ function EquitySparkline({ data }: { data: { ts: string; v: number }[] }) {
   }, [data]);
 
   if (data.length < 2) return (
-    <div className="flex items-center justify-center h-32 text-slate-600 text-sm">Not enough data</div>
+    <div className="flex items-center justify-center h-32 text-[var(--text-muted)] text-sm">Not enough data</div>
   );
   return <div ref={containerRef} style={{ width: '100%', height: 128 }} />;
 }
@@ -301,7 +305,7 @@ function DrawdownChart({ data }: { data: { ts: string; dd: number }[] }) {
   }, [data]);
 
   if (data.length < 2) return (
-    <div className="flex items-center justify-center h-32 text-slate-600 text-sm">Not enough data</div>
+    <div className="flex items-center justify-center h-32 text-[var(--text-muted)] text-sm">Not enough data</div>
   );
   return <div ref={containerRef} style={{ width: '100%', height: 128 }} />;
 }
@@ -315,7 +319,7 @@ const LiveEquityBadge: React.FC<{ equity: number | undefined }> = ({ equity }) =
   return (
     <span
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 4,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
         padding: '2px 8px', borderRadius: 6, fontSize: 'var(--fs-label)', fontWeight: 700,
         background: flash !== 'transparent' ? flash : 'rgba(0,230,118,0.08)',
         color: 'var(--bull)', border: '1px solid rgba(0,230,118,0.2)',
@@ -331,7 +335,7 @@ const LiveEquityBadge: React.FC<{ equity: number | undefined }> = ({ equity }) =
 
 const TradeHistogram: React.FC<{ fills: FillEntry[] }> = ({ fills }) => {
   if (fills.length < 5) return (
-    <div className="flex items-center justify-center h-24 text-slate-600 text-xs">Need 5+ fills for histogram</div>
+    <div className="flex items-center justify-center h-24 text-[var(--text-muted)] text-xs">Need 5+ fills for histogram</div>
   );
 
   // Bin slippage_bps into buckets
@@ -356,7 +360,7 @@ const TradeHistogram: React.FC<{ fills: FillEntry[] }> = ({ fills }) => {
 
   return (
     <div>
-      <div className="text-[10px] text-slate-500 mb-1">Slippage Distribution (bps)</div>
+      <div className="text-[10px] text-[var(--text-muted)] mb-1">Slippage Distribution (bps)</div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 60 }}>
         {bins.map((b, i) => {
           const barH = (b.count / maxCount) * (H - 8);
@@ -373,7 +377,7 @@ const TradeHistogram: React.FC<{ fills: FillEntry[] }> = ({ fills }) => {
         })}
         <line x1={0} y1={H - 4} x2={W} y2={H - 4} stroke={tokenColor('--border')} strokeWidth={1} />
       </svg>
-      <div className="flex justify-between text-[9px] text-slate-600 mt-0.5">
+      <div className="flex justify-between text-[9px] text-[var(--text-muted)] mt-0.5">
         <span>{min.toFixed(1)} bps</span>
         <span>0</span>
         <span>{max.toFixed(1)} bps</span>
@@ -427,9 +431,9 @@ const ExecutionQualityPanel: React.FC<{ fills: FillEntry[] }> = ({ fills }) => {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
       {metrics.map(({ label, value, warn }) => (
-        <div key={label} className="flex flex-col gap-1 px-3 py-2.5 rounded-lg bg-[#0a0f1a] border border-[var(--border)]">
-          <span className="text-[10px] uppercase tracking-wider text-slate-500">{label}</span>
-          <span className={`text-[14px] font-bold tabular-nums ${warn ? 'text-[var(--bear)]' : 'text-slate-200'}`}>{value}</span>
+        <div key={label} className="flex flex-col gap-1 px-3 py-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
+          <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
+          <span className={`text-[14px] font-bold tabular-nums ${warn ? 'text-[var(--bear)]' : 'text-[var(--text-strong)]'}`}>{value}</span>
         </div>
       ))}
     </div>
@@ -470,7 +474,12 @@ const PnLDashboard: React.FC = () => {
   // ── Drawdown curve ─────────────────────────────────────────────────────────
   const drawdownQ = useQuery<DrawdownPoint[]>({
     queryKey:        ['pnl', 'drawdown-curve'],
-    queryFn:         async () => (await pnlApi.drawdownCurve()).data as DrawdownPoint[],
+    // A wrapped or empty payload must not reach the chart as a non-array: the
+    // render calls .filter on it, and one bad response blanked the whole page.
+    queryFn:         async () => {
+      const d = (await pnlApi.drawdownCurve()).data as unknown;
+      return Array.isArray(d) ? (d as DrawdownPoint[]) : [];
+    },
     enabled,
     refetchInterval: 60_000,
     staleTime:       30_000,
@@ -480,7 +489,14 @@ const PnLDashboard: React.FC = () => {
   const fillsQ = useQuery<FillEntry[]>({
     queryKey:        ['pnl', 'trade-log', page],
     queryFn:         async () =>
-      (await pnlApi.tradeLog({ limit: PAGE_SIZE, offset: page * PAGE_SIZE })).data as FillEntry[],
+      // A paged endpoint can answer {items: [...]} or an empty body; the
+      // render calls .map on this, so a non-array answer must not reach it.
+      (await (async () => {
+        const d = (await pnlApi.tradeLog({ limit: PAGE_SIZE, offset: page * PAGE_SIZE })).data as unknown;
+        if (Array.isArray(d)) return d as FillEntry[];
+        const items = (d as { items?: unknown })?.items;
+        return Array.isArray(items) ? (items as FillEntry[]) : [];
+      })()),
     enabled,
     refetchInterval: 30_000,
     staleTime:       15_000,
@@ -489,7 +505,10 @@ const PnLDashboard: React.FC = () => {
   // ── Open positions ─────────────────────────────────────────────────────────
   const positionsQ = useQuery<OpenPosition[]>({
     queryKey:        ['pnl', 'open-positions'],
-    queryFn:         async () => (await pnlApi.openPositions()).data as OpenPosition[],
+    queryFn:         async () => {
+      const d = (await pnlApi.openPositions()).data as unknown;
+      return Array.isArray(d) ? (d as OpenPosition[]) : [];
+    },
     enabled,
     refetchInterval: 10_000,
     staleTime:       5_000,
@@ -578,7 +597,7 @@ const PnLDashboard: React.FC = () => {
               onClick={() => void handleExport('csv')}
               disabled={exporting}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
-                         font-semibold text-slate-300 ring-1 ring-inset ring-[var(--border)] cursor-pointer
+                         font-semibold text-[var(--text)] ring-1 ring-inset ring-[var(--border)] cursor-pointer
                          transition-colors duration-150 hover:bg-[#243447]
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -591,7 +610,7 @@ const PnLDashboard: React.FC = () => {
               disabled={isLoading}
               aria-label={lastUpdated ? `Refresh — last updated ${lastUpdated}` : 'Refresh P&L data'}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[var(--border)] px-3.5
-                         text-xs text-slate-300 cursor-pointer transition-colors duration-150
+                         text-xs text-[var(--text)] cursor-pointer transition-colors duration-150
                          hover:bg-[#243447] disabled:cursor-not-allowed disabled:opacity-50
                          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
@@ -712,11 +731,11 @@ const PnLDashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)] p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold text-slate-200">Equity Curve</h3>
-            <span className="text-xs text-slate-500">Account currency</span>
+            <h3 className="font-semibold text-[var(--text-strong)]">Equity Curve</h3>
+            <span className="text-xs text-[var(--text-muted)]">Account currency</span>
           </div>
           {equityQ.isLoading && (
-            <div className="flex items-center justify-center h-32 text-slate-500 text-sm">Loading…</div>
+            <div className="flex items-center justify-center h-32 text-[var(--text-muted)] text-sm">Loading…</div>
           )}
           {equityQ.isError && (
             <div className="flex items-center justify-center h-32 text-red-400 text-sm">
@@ -727,11 +746,11 @@ const PnLDashboard: React.FC = () => {
         </div>
         <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)] p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold text-slate-200">Drawdown Curve</h3>
-            <span className="text-xs text-slate-500">% from peak equity</span>
+            <h3 className="font-semibold text-[var(--text-strong)]">Drawdown Curve</h3>
+            <span className="text-xs text-[var(--text-muted)]">% from peak equity</span>
           </div>
           {drawdownQ.isLoading && (
-            <div className="flex items-center justify-center h-32 text-slate-500 text-sm">Loading…</div>
+            <div className="flex items-center justify-center h-32 text-[var(--text-muted)] text-sm">Loading…</div>
           )}
           {drawdownQ.isError && (
             <div className="flex items-center justify-center h-32 text-red-400 text-sm">
@@ -746,12 +765,12 @@ const PnLDashboard: React.FC = () => {
       {positions.length > 0 && (
         <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)] overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--border)]">
-            <h3 className="font-semibold text-slate-200">Open Positions ({positions.length})</h3>
+            <h3 className="font-semibold text-[var(--text-strong)]">Open Positions ({positions.length})</h3>
           </div>
           <div className="overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
             <table className="w-full text-sm min-w-[640px]">
               <thead>
-                <tr className="text-xs text-slate-500 uppercase border-b border-[var(--border)]">
+                <tr className="text-xs text-[var(--text-muted)] uppercase border-b border-[var(--border)]">
                   {['Symbol', 'Direction', 'Qty', 'Entry', 'Current', 'Unrealised P&L', 'SL', 'TP', 'Opened'].map((h) => (
                     <th key={h} className="px-3 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>
                   ))}
@@ -765,7 +784,7 @@ const PnLDashboard: React.FC = () => {
                       <td className="px-4 py-3 font-mono text-amber-400">{pos.symbol}</td>
                       <td className="px-4 py-3">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                          side === null ? 'bg-slate-500/20 text-slate-400'
+                          side === null ? 'bg-[var(--text-muted)]/20 text-[var(--text-dim)]'
                             : side === 'long' ? 'bg-emerald-500/20 text-emerald-400'
                             : 'bg-red-500/20 text-red-400'
                         }`}>
@@ -776,15 +795,15 @@ const PnLDashboard: React.FC = () => {
                       <td className="px-4 py-3 font-mono">{fmtPrice(pos.entry_price, 4)}</td>
                       <td className="px-4 py-3 font-mono">{pos.current_price != null ? fmtPrice(pos.current_price, 4) : '—'}</td>
                       <td className={`px-4 py-3 font-mono font-semibold ${
-                        pos.unrealised_pnl == null ? 'text-slate-500'
+                        pos.unrealised_pnl == null ? 'text-[var(--text-muted)]'
                         : pos.unrealised_pnl >= 0  ? 'text-emerald-400'
                         : 'text-red-400'
                       }`}>
                         {pos.unrealised_pnl != null ? fmtUSD(pos.unrealised_pnl) : '—'}
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-400">{pos.stop_loss != null ? fmtPrice(pos.stop_loss, 4) : '—'}</td>
-                      <td className="px-4 py-3 font-mono text-slate-400">{pos.take_profit != null ? fmtPrice(pos.take_profit, 4) : '—'}</td>
-                      <td className="px-4 py-3 text-slate-500 text-xs">{fmtDateTime(pos.opened_at)}</td>
+                      <td className="px-4 py-3 font-mono text-[var(--text-dim)]">{pos.stop_loss != null ? fmtPrice(pos.stop_loss, 4) : '—'}</td>
+                      <td className="px-4 py-3 font-mono text-[var(--text-dim)]">{pos.take_profit != null ? fmtPrice(pos.take_profit, 4) : '—'}</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)] text-xs">{fmtDateTime(pos.opened_at)}</td>
                     </tr>
                   );
                 })}
@@ -798,23 +817,23 @@ const PnLDashboard: React.FC = () => {
       <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)] overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between">
           <div>
-            <h3 className="font-semibold text-slate-200">Auditable Trade Log</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h3 className="font-semibold text-[var(--text-strong)]">Auditable Trade Log</h3>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
               Every fill linked to lineage store — fill_id → signal → model version
             </p>
           </div>
-          <span className="text-xs text-slate-500">{totalFills} total fills</span>
+          <span className="text-xs text-[var(--text-muted)]">{totalFills} total fills</span>
         </div>
 
         {fills.length === 0 ? (
           <div className="px-5 py-12 text-center">
             {isLoading ? (
-              <span className="text-slate-500 text-sm">Loading trade log…</span>
+              <span className="text-[var(--text-muted)] text-sm">Loading trade log…</span>
             ) : (
               <div className="flex flex-col items-center gap-3">
                 <span className="text-3xl opacity-30"><ClipboardList size="1em" aria-hidden /></span>
-                <p className="text-slate-400 text-sm font-medium">No fills yet</p>
-                <p className="text-slate-600 text-xs max-w-xs">The trade log populates after your first executed order.</p>
+                <p className="text-[var(--text-dim)] text-sm font-medium">No fills yet</p>
+                <p className="text-[var(--text-muted)] text-xs max-w-xs">The trade log populates after your first executed order.</p>
                 <Link to="/trade" className="mt-1 px-4 py-2 bg-blue-600/20 border border-blue-500/30 text-blue-400 rounded-lg text-xs font-semibold hover:bg-blue-600/30 transition-colors" style={{ textDecoration: 'none' }}>
                   <Zap size="1em" aria-hidden /> Place First Trade
                 </Link>
@@ -826,7 +845,7 @@ const PnLDashboard: React.FC = () => {
             <div className="overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
               <table className="w-full text-sm min-w-[700px]">
                 <thead>
-                  <tr className="text-xs text-slate-500 uppercase border-b border-[var(--border)]">
+                  <tr className="text-xs text-[var(--text-muted)] uppercase border-b border-[var(--border)]">
                     {['Time', 'Symbol', 'Dir', 'Qty', 'Fill Price', 'Expected', 'Slippage', 'Latency', 'Broker', 'Fill ID'].map((h) => (
                       <th key={h} className="px-3 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>
                     ))}
@@ -835,13 +854,13 @@ const PnLDashboard: React.FC = () => {
                 <tbody>
                   {fills.map((f) => (
                     <tr key={f.fill_id} className="border-b border-[var(--border)]/50 hover:bg-[var(--border)]/30">
-                      <td className="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">
+                      <td className="px-4 py-3 text-[var(--text-dim)] text-xs whitespace-nowrap">
                         {fmtDateTime(f.filled_at)}
                       </td>
                       <td className="px-4 py-3 font-mono text-amber-400">{f.symbol}</td>
                       <td className="px-4 py-3">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                          positionSide(f) === null ? 'bg-slate-500/20 text-slate-400'
+                          positionSide(f) === null ? 'bg-[var(--text-muted)]/20 text-[var(--text-dim)]'
                             : positionSide(f) === 'long' ? 'bg-emerald-500/20 text-emerald-400'
                             : 'bg-red-500/20 text-red-400'
                         }`}>
@@ -850,18 +869,18 @@ const PnLDashboard: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 font-mono">{fmtNum(f.quantity, 4)}</td>
                       <td className="px-4 py-3 font-mono">{fmtPrice(f.fill_price, 4)}</td>
-                      <td className="px-4 py-3 font-mono text-slate-400">{fmtPrice(f.expected_price, 4)}</td>
+                      <td className="px-4 py-3 font-mono text-[var(--text-dim)]">{fmtPrice(f.expected_price, 4)}</td>
                       <td className={`px-4 py-3 font-mono text-xs ${
-                        Math.abs(f.slippage_bps) > 5 ? 'text-amber-400' : 'text-slate-400'
+                        Math.abs(f.slippage_bps) > 5 ? 'text-amber-400' : 'text-[var(--text-dim)]'
                       }`}>
                         {fmtNum(f.slippage_bps, 2)} bps
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-400">
+                      <td className="px-4 py-3 font-mono text-xs text-[var(--text-dim)]">
                         {fmtNum(f.latency_ms, 1)} ms
                       </td>
-                      <td className="px-4 py-3 text-slate-400 text-xs">{f.broker}</td>
+                      <td className="px-4 py-3 text-[var(--text-dim)] text-xs">{f.broker}</td>
                       <td
-                        className="px-4 py-3 font-mono text-xs text-slate-600 truncate max-w-[120px]"
+                        className="px-4 py-3 font-mono text-xs text-[var(--text-muted)] truncate max-w-[120px]"
                         title={f.fill_id}
                       >
                         {f.fill_id.slice(0, 12)}…
@@ -874,7 +893,7 @@ const PnLDashboard: React.FC = () => {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="px-5 py-3 border-t border-[var(--border)] flex items-center justify-between text-sm text-slate-400">
+              <div className="px-5 py-3 border-t border-[var(--border)] flex items-center justify-between text-sm text-[var(--text-dim)]">
                 <span>Page {page + 1} of {totalPages}</span>
                 <div className="flex gap-2">
                   <button
@@ -902,7 +921,7 @@ const PnLDashboard: React.FC = () => {
         {/* MAE/MFE analysis */}
         {fills.length > 0 && (
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <h3 className="text-[13px] font-semibold text-slate-200 mb-3">MAE / MFE Analysis</h3>
+            <h3 className="text-[13px] font-semibold text-[var(--text-strong)] mb-3">MAE / MFE Analysis</h3>
             <ExecutionQualityPanel fills={fills} />
           </div>
         )}
@@ -910,12 +929,12 @@ const PnLDashboard: React.FC = () => {
         {/* Trade distribution histogram */}
         {fills.length >= 5 && (
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <h3 className="text-[13px] font-semibold text-slate-200 mb-3">Trade Distribution</h3>
+            <h3 className="text-[13px] font-semibold text-[var(--text-strong)] mb-3">Trade Distribution</h3>
             <TradeHistogram fills={fills} />
           </div>
         )}
 
-        <CrossLinkBar title="Related" style={{ marginTop: 8 }} links={[
+        <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-8)' }} links={[
           { label: 'Performance', icon: BarChart3,    href: '/performance',     color: tokenColor('--gain') },
           { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',       color: tokenColor('--link') },
           { label: 'TCA', icon: BarChart3,            href: '/tca',             color: tokenColor('--ai-model') },

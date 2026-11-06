@@ -1375,56 +1375,11 @@ async def rl_train(
     req: RLTrainRequest,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """
-    Trigger PPO RL agent training on OANDA candles.
-    Runs synchronously (use a background task queue for production).
-    Requires: admin role.
-    """
-    try:
-        import asyncio
-
-        from ml.rl_agent import ForexTradingEnv, RLAgent
-
-        # Load candles from the data layer
-        df = _load_ohlcv_for_symbol(req.symbol, req.candles)
-        candles_list = df.to_dict("records")
-
-        split = int(len(candles_list) * req.train_split)
-        train_c = candles_list[:split]
-        test_c = candles_list[split:]
-
-        agent = RLAgent(model_name=f"hopefx_ppo_{req.symbol.lower()}")
-
-        train_env = ForexTradingEnv(train_c)
-        test_env = ForexTradingEnv(test_c)
-
-        # Run in thread pool to avoid blocking the event loop
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(
-            None,
-            lambda: agent.train(train_env, timesteps=req.timesteps, verbose=0),
-        )
-        metrics = await loop.run_in_executor(None, lambda: agent.evaluate(test_env))
-
-        return {
-            "status": "trained",
-            "symbol": req.symbol,
-            "timeframe": req.timeframe,
-            "train_candles": len(train_c),
-            "test_candles": len(test_c),
-            "timesteps": req.timesteps,
-            "model_path": agent.model_path,
-            "metrics": metrics,
-        }
-    except ImportError as exc:
-        logger.error("rl_train: missing RL dependencies: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="RL dependencies not installed — check server logs",
-        ) from None
-    except Exception as exc:
-        logger.error("rl_train failed: %s", exc)
-        raise HTTPException(status_code=500, detail="RL training failed — check server logs") from None
+    """Retired unsafe raw-bar trainer; shared OOF candidates require durable provenance."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Raw-bar RL training is disabled. Use the shared OOF candidate lifecycle with a persisted tenant dataset.",
+    )
 
 
 @router.post("/rl/walk-forward", tags=["ML Models"])
@@ -1432,44 +1387,11 @@ async def rl_walk_forward(
     req: RLWalkForwardRequest,
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
-    """
-    Run walk-forward evaluation of the PPO agent.
-    Returns per-fold metrics and aggregate stability score.
-    Requires: admin role.
-    """
-    try:
-        import asyncio
-        from dataclasses import asdict
-
-        from ml.rl_agent import walk_forward_eval
-
-        df = _load_ohlcv_for_symbol(req.symbol, req.candles)
-        candles_list = df.to_dict("records")
-
-        loop = asyncio.get_running_loop()
-        result = await loop.run_in_executor(
-            None,
-            lambda: walk_forward_eval(
-                candles=candles_list,
-                symbol=req.symbol,
-                timeframe=req.timeframe,
-                n_folds=req.n_folds,
-                timesteps_per_fold=req.timesteps_per_fold,
-                train_pct=req.train_pct,
-            ),
-        )
-
-        return asdict(result)
-
-    except ImportError as exc:
-        logger.error("rl_walk_forward: missing RL dependencies: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="RL dependencies not installed — check server logs",
-        ) from None
-    except Exception as exc:
-        logger.error("rl_walk_forward failed: %s", exc)
-        raise HTTPException(status_code=500, detail="RL walk-forward failed — check server logs") from None
+    """Retired raw-bar evaluator; candidates must use purged OOF/final-OOS evaluation."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Raw-bar RL walk-forward is disabled. Use the shared OOF candidate lifecycle with purged final-OOS evaluation.",
+    )
 
 
 def _relative_model_dir(path: str | Path) -> str:
@@ -2134,12 +2056,12 @@ async def cancel_training_job(job_id: str, _user: TokenPayload = Depends(require
 
 async def get_ml_status(user=None):
     """Return ML engine status summary (superadmin alias)."""
-    return await ml_engine_health(user=user)  # type: ignore[call-arg]
+    return await ml_engine_health(user=user)
 
 
 async def get_rl_status(user=None):
     """Return RL model status (superadmin alias)."""
-    return await rl_status(user=user)  # type: ignore[call-arg]
+    return await rl_status(user=user)
 
 
 async def control_rl_agent(action: str) -> dict:

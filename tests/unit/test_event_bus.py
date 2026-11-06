@@ -210,7 +210,8 @@ class TestRunSubscriber:
         The next message must still be delivered.
         """
         bus = EventBus()
-        bus._degraded = True  # use local fallback so no Redis needed
+        bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
         received: list[dict] = []
         call_count = [0]
@@ -251,6 +252,7 @@ class TestRunSubscriber:
         """run_subscriber must exit cleanly when cancelled."""
         bus = EventBus()
         bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
         task = asyncio.create_task(bus.run_subscriber(CH_TICK, lambda msg: None))
         await asyncio.sleep(0.01)
@@ -272,7 +274,8 @@ class TestSubscribeLocalFallbackIsolation:
         The next message must still be yielded.
         """
         bus = EventBus()
-        bus._degraded = True  # use local fallback
+        bus._degraded = True
+        bus._next_recover_at = float("inf")  # pinned: no reconnect to a live Redis
 
         received: list[dict] = []
         call_count = [0]

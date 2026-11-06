@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en" data-density="ultra" data-motion="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WP-07 step 3 — evidence inspector (review surface, not product UI)</title>
+<!--
+  Throwaway review surface for the evidence-inspector container decision.
+  Read-only, deterministic, self-contained: no server, no build, no network.
+  Delete or absorb after the verdict. See README.md in this directory for the
+  brief, the state and transition map, and the container decision under review.
+-->
+<style>
+:root{
+  /* copied from frontend/src/index.css — the surface must be judged in the palette it will ship in */
+  --ground:#0e1013; --surface:#14171b; --surface-hover:#1d2127; --border:#23272e; --hairline:#1b1f24;
+  --text:#e8eaed; --text-muted:#9aa3ad; --text-strong:#f7f8f9; --accent:#c9a96a;
+  --bull:#22c55e; --bear:#f43f5e; --warn:#eab308;
+  --row-ultra:28px; --row-promax:40px; --row-comfortable:52px; --row:var(--row-ultra);
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --fs:12px;
+}
+html[data-density="ultra"]{ --row:var(--row-ultra); --pad:4px 8px; --fs:12px; }
+html[data-density="promax"]{ --row:var(--row-promax); --pad:8px 10px; --fs:13.5px; }
+html[data-density="comfortable"]{ --row:var(--row-comfortable); --pad:12px 12px; --fs:15px; }
+html[data-motion="reduced"] *{ transition-duration:.001s !important; animation-duration:.001s !important; }
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground);color:var(--text);font-family:var(--font);font-size:var(--fs)}
+body{display:flex;min-height:100vh}
+.shell{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--ground);max-width:var(--stage,1440px);margin:0 auto;width:100%}
+header.top{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--hairline);background:var(--surface)}
+header.top strong{color:var(--text-strong);letter-spacing:.08em}
+.sub{color:var(--text-muted);font-size:11.5px}
+.pill{border:1px solid var(--border);border-radius:999px;padding:2px 8px;color:var(--text-muted);font-size:11px;white-space:nowrap}
+.pill.good{color:var(--bull);border-color:color-mix(in srgb,var(--bull) 40%,var(--border))}
+.pill.bad{color:var(--bear);border-color:color-mix(in srgb,var(--bear) 40%,var(--border))}
+.pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--border))}
+main{padding:12px 16px 28px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.crumbrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.crumb{color:var(--text-muted);font-size:11.5px}
+.crumb b{color:var(--text)}
+button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:5px 9px;cursor:pointer}
+button:hover{background:var(--surface-hover)}
+button.primary{background:color-mix(in srgb,var(--accent) 22%,var(--surface));border-color:color-mix(in srgb,var(--accent) 55%,var(--border));color:var(--text-strong)}
+button.ghost{background:transparent}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+.panel{border:1px solid var(--hairline);border-radius:12px;background:var(--surface);padding:10px 12px}
+.panel h3{margin:0 0 6px;font-size:12.5px;color:var(--text-strong);letter-spacing:.02em}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hint{color:var(--text-muted);font-size:11.5px;margin:4px 0 0}
+.mono{font-family:var(--mono);font-size:11.5px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{height:var(--row);padding:var(--pad);border-bottom:1px solid var(--hairline);text-align:left;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+th{color:var(--text-muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+tbody tr:hover{background:var(--surface-hover)}
+td.buy{color:var(--bull)} td.sell{color:var(--bear)}
+.dash{color:var(--text-muted)}
+/* the provenance spine: every figure carries its source */
+.figrow{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+.fig{min-width:150px;border:1px solid var(--hairline);border-radius:10px;background:var(--ground);padding:8px 10px;position:relative}
+.fig .k{color:var(--text-muted);font-size:11px}
+.fig .v{font-size:18px;color:var(--text-strong);font-variant-numeric:tabular-nums;margin-top:2px}
+.fig .v small{font-size:11px;color:var(--text-muted);margin-left:4px}
+.src{margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--text-muted);background:transparent;border:1px dashed var(--border);
+  border-radius:6px;padding:1px 6px;cursor:pointer}
+.src[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
+.src.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--border));border-style:solid}
+#pop{position:absolute;z-index:70;max-width:360px;border:1px solid var(--border);border-radius:10px;background:var(--surface);
+  box-shadow:0 12px 32px rgba(0,0,0,.5);padding:10px 12px;display:none}
+#pop[data-open="true"]{display:block}
+#pop h4{margin:0 0 6px;font-size:12px;color:var(--text-strong)}
+#pop dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0;font-size:11.5px}
+#pop dt{color:var(--text-muted)} #pop dd{margin:0;font-family:var(--mono);word-break:break-all}
+/* chain rail */
+.rail{display:flex;gap:6px;flex-wrap:wrap;align-items:center;border:1px solid var(--hairline);border-radius:12px;background:var(--surface);padding:8px 10px}
+.hop{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:4px 10px;background:var(--ground);
+  color:var(--text);cursor:pointer;font-size:11.5px}
+.hop[aria-selected="true"]{border-color:var(--accent);color:var(--text-strong);background:color-mix(in srgb,var(--accent) 14%,var(--ground))}
+.hop .dot{width:7px;height:7px;border-radius:50%;background:var(--text-muted)}
+.hop[data-state="measured"] .dot{background:var(--bull)}
+.hop[data-state="partial"] .dot{background:var(--warn)}
+.hop[data-state="not-recorded"] .dot{background:var(--warn)}
+.hop[data-state="na"] .dot{background:var(--text-muted)}
+.hop[data-state="unreadable"] .dot{background:var(--bear)}
+.hop[data-state="loading"] .dot{background:var(--text-muted)}
+.statechip{border-radius:6px;padding:1px 6px;font-size:10.5px;border:1px solid var(--border);color:var(--text-muted)}
+.statechip.measured{color:var(--bull);border-color:color-mix(in srgb,var(--bull) 35%,var(--border))}
+.statechip.partial{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,var(--border))}
+.statechip.not-recorded{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,var(--border))}
+.statechip.na{color:var(--text-muted)}
+.statechip.unreadable{color:var(--bear);border-color:color-mix(in srgb,var(--bear) 35%,var(--border))}
+.statechip.loading{color:var(--text-muted)}
+.notrecorded{border:1px solid color-mix(in srgb,var(--warn) 40%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--warn) 8%,var(--ground));padding:10px 12px}
+.gate{display:inline-block;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin:2px 4px 0 0;font-family:var(--mono);font-size:10.5px;color:var(--text-muted)}
+.empty{border:1px dashed var(--border);border-radius:10px;padding:12px;color:var(--text-muted)}
+.err{color:var(--bear);font-weight:500}
+.warnbox{border:1px solid color-mix(in srgb,var(--warn) 40%,var(--border));border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--warn) 6%,var(--ground))}
+.okbox{border:1px solid color-mix(in srgb,var(--bull) 35%,var(--border));border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--bull) 6%,var(--ground))}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text-muted)}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+/* drawer + plane */
+.plane{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.planepanel{border:1px solid var(--hairline);border-radius:12px;background:var(--surface);padding:10px 12px;min-height:120px}
+#drawer{position:absolute;right:0;top:0;bottom:0;width:min(560px,92%);border-left:1px solid var(--border);background:var(--surface);
+  box-shadow:-18px 0 40px rgba(0,0,0,.45);padding:12px 14px;overflow:auto;z-index:50;display:none;
+  transition:transform 220ms ease-out, opacity 220ms ease-out}
+#drawer[data-open="false"]{transform:translateX(16px);opacity:0}
+#drawer[data-open="true"]{display:block}
+.stagewrap{position:relative}
+#stageNote{margin:0 0 4px;font-size:11px;color:var(--text-muted)}
+#stageNote.warn{color:var(--warn)}
+.srnotes{font-size:11px;color:var(--text-muted)}
+.kbdhints{display:none}
+body.kbd .kbdhints{display:block}
+body.kbd .hop[aria-selected="true"]{outline:1px dashed var(--accent);outline-offset:2px}
+/* review rail — developer only, never product UI */
+aside#review{width:340px;flex:0 0 340px;border-left:1px solid var(--border);background:var(--surface);
+  display:flex;flex-direction:column;gap:10px;padding:12px;height:100vh;overflow:auto;font-size:11.5px}
+aside#review.collapsed{display:none}
+.scene-grid{display:grid;grid-template-columns:1fr;gap:2px}
+.scene-grid label{display:flex;gap:6px;align-items:baseline;padding:1px 0}
+.devbox{border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--ground)}
+.devbox h3{margin:0 0 6px;font-size:11.5px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase}
+table.coverage td{height:auto;white-space:normal;padding:3px 4px;border-bottom:1px solid var(--hairline)}
+textarea{width:100%;background:var(--ground);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px;font:inherit}
+#revToggle{display:none}
+body.rev-collapsed #revToggle{display:block;position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:60;
+  writing-mode:vertical-rl;letter-spacing:.06em;border-radius:10px 0 0 10px;padding:12px 7px}
+body.rev-collapsed .shell{padding-right:36px}
+dialog{border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);padding:0;max-width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+@media (max-width:1100px){ aside#review{position:fixed;right:0;top:0;z-index:55;box-shadow:-18px 0 40px rgba(0,0,0,.45)} }
+@media (max-width:760px){ .plane{grid-template-columns:1fr} header.top{flex-wrap:wrap} }
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <header class="top">
+    <strong>HOPEFX</strong>
+    <span class="sub" id="route">/orders/:id · superadmin view · WP-07 step 3 prototype</span>
+    <span style="flex:1"></span>
+    <span class="pill" id="clock">fixture time 2026-10-13T14:05Z</span>
+    <span class="pill" id="roleLabel">role: trader (account trader-1)</span>
+    <span class="pill" id="containerLabel">container: route</span>
+  </header>
+  <main id="main" tabindex="-1">
+    <noscript><p>This review surface needs JavaScript to render its scenes.</p></noscript>
+  </main>
+  <p class="srnotes" id="announce" role="status" aria-live="polite" style="padding:0 16px 10px"></p>
+</div>
+
+<button id="revToggle" type="button" aria-expanded="false" aria-controls="review">Review panel</button>
+
+<aside id="review" aria-label="Review surface">
+  <div class="spread">
+    <h2 style="margin:0;font-size:14px">Review</h2>
+    <button id="revCollapse" type="button" class="ghost">collapse</button>
+  </div>
+
+  <div class="devbox">
+    <h3>Developer controls — not product UI</h3>
+    <p class="hint">Deterministic: no timing luck, no network, no hidden gestures.</p>
+    <div class="scene-grid" role="radiogroup" aria-label="Scene" id="sceneGrid"></div>
+    <div class="row" style="margin-top:6px">
+      <span class="hint">role</span>
+      <label><input type="radio" name="role" value="trader" checked> trader</label>
+      <label><input type="radio" name="role" value="superadmin"> superadmin</label>
+    </div>
+    <div class="row">
+      <span class="hint">density</span>
+      <label><input type="radio" name="density" value="ultra" checked> ultra</label>
+      <label><input type="radio" name="density" value="promax"> promax</label>
+      <label><input type="radio" name="density" value="comfortable"> comfortable</label>
+    </div>
+    <div class="row">
+      <span class="hint">container</span>
+      <label><input type="radio" name="container" value="route" checked> route</label>
+      <label><input type="radio" name="container" value="drawer"> drawer</label>
+    </div>
+    <div class="row">
+      <span class="hint">viewport stage</span>
+      <label><input type="radio" name="vp" value="375"> 375</label>
+      <label><input type="radio" name="vp" value="768"> 768</label>
+      <label><input type="radio" name="vp" value="1440" checked> 1440</label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="rm"> reduced motion</label>
+      <label><input type="checkbox" id="kbd"> keyboard mode</label>
+    </div>
+    <p class="hint" id="stageNote">stage: 1440px</p>
+  </div>
+
+  <div class="devbox">
+    <h3>Pathway</h3>
+    <p class="hint" id="pathway">current: order hop · prior: blotter row · reachable: hops, source chips, return control</p>
+  </div>
+
+  <div class="devbox">
+    <h3>Mocks and proof boundary</h3>
+    <ul style="margin:0;padding-left:16px;color:var(--text-muted)">
+      <li>All fixtures are local and shaped from the endpoints' own field names.</li>
+      <li>The record's <b>risk decision</b> does not exist per order on the platform — scene 4 shows today's truth, scene 5 the proposed shape.</li>
+      <li>404, 503 and latency are injected on purpose so every refusal is reachable.</li>
+      <li><b>Not proven here:</b> the real store, real broker fills, real freshness, native haptics and gestures.</li>
+      <li><b>Not claimed:</b> that any of this renders in <span class="mono">frontend/src/</span> — nothing does until the verdict.</li>
+    </ul>
+  </div>
+
+  <div class="devbox">
+    <h3>Transition notes</h3>
+    <p class="hint" id="sceneNote"></p>
+    <p class="hint"><b>container:</b> <span id="noteContainer"></span></p>
+    <p class="hint"><b>motion:</b> <span id="noteMotion"></span></p>
+    <p class="hint"><b>feedback:</b> <span id="noteFeedback"></span></p>
+    <p class="hint"><b>keyboard / SR:</b> <span id="noteKbd"></span></p>
+  </div>
+
+  <div class="devbox">
+    <h3>State coverage</h3>
+    <table class="coverage"><tbody>
+      <tr><td>entry (blotter row)</td><td>scene 1</td></tr>
+      <tr><td>entry (plane peek)</td><td>scene 13</td></tr>
+      <tr><td>loading</td><td>scene 15</td></tr>
+      <tr><td>empty / N-A hop</td><td>scenes 3, 6</td></tr>
+      <tr><td>unavailable (503)</td><td>scene 14</td></tr>
+      <tr><td>permission (404, not-yours)</td><td>scene 14</td></tr>
+      <tr><td>validation</td><td>N/A: no input in this flow</td></tr>
+      <tr><td>offline / timeout</td><td>scene 15 (read in flight)</td></tr>
+      <tr><td>error / retry</td><td>scene 14 (retry named)</td></tr>
+      <tr><td>cancellation / back</td><td>scenes 11, 12, 13 (Esc)</td></tr>
+      <tr><td>interruption / resume</td><td>scene 13 (drawer reopened on the same hop)</td></tr>
+      <tr><td>expiry</td><td>N/A: no session, code or reservation in this flow</td></tr>
+      <tr><td>success</td><td>N/A: the flow completes no goal; it is a read</td></tr>
+      <tr><td>exits</td><td>scenes 11, 12, 14</td></tr>
+    </tbody></table>
+  </div>
+
+  <div class="devbox">
+    <h3>Verdict</h3>
+    <div class="row">
+      <button type="button" data-verdict="approve">approve</button>
+      <button type="button" data-verdict="revise" class="primary">revise</button>
+      <button type="button" data-verdict="reject">reject</button>
+    </div>
+    <p class="hint">The clause under review: route as the durable home, inline hops, popover provenance, drawer for a plane peek; and whether the pre-trade gate's decision is recorded per order.</p>
+    <textarea id="notes" rows="3" aria-label="Notes" placeholder="notes for the implementer"></textarea>
+    <div class="row"><button type="button" id="export">export verdict JSON</button><span class="hint" id="exportNote"></span></div>
+    <p class="hint" id="verdictEcho"></p>
+    <textarea id="verdictJSON" rows="6" readonly aria-label="Verdict JSON" style="display:none"></textarea>
+  </div>
+</aside>
+
+<div id="pop" role="dialog" aria-modal="false" aria-label="Source"></div>
+
+<script>
+/* ────────────────────────────────────────────────────────────────────────────
+   Fixtures. Shaped from the endpoints' own field names, nothing invented:
+   orders      GET /api/trading/orders/{order_id}          (step 2, 8bf3d85)
+   executions  GET /api/transparency/audit?order_id=       (transparency/engine.py)
+   trade       trades table: commission / swap / realized_pnl / risk_reward_ratio
+   provenance  GET /api/evidence/panels/{panel_id}         (WP-08, landed)
+   ──────────────────────────────────────────────────────────────────────────── */
+const GATES = ["kill_switch","daily_loss_limit","max_open_positions","notional_limit","margin_sufficiency","cvar_pre_trade"];
+const ALL_ORDERS = {
+  "o-8843":{order_id:"o-8843",symbol:"GBPUSD",side:"buy",quantity:2.0,filled_quantity:1.4,price:1.2713,
+            stop_price:1.2650,status:"partially_filled",created_at:"2026-10-13T13:52:41Z"},
+  "o-8829":{order_id:"o-8829",symbol:"USDJPY",side:"sell",quantity:1.0,filled_quantity:1.0,price:149.82,
+            stop_price:null,status:"filled",created_at:"2026-10-13T10:40:11Z"},
+  "o-8831":{order_id:"o-8831",symbol:"XAUUSD",side:"sell",quantity:0.2,filled_quantity:0,price:2651.40,
+            stop_price:null,status:"cancelled",created_at:"2026-10-13T11:02:30Z"},
+};
+const EXECUTIONS = {
+  "o-8843":[
+    {execution_id:"x-5501",order_id:"o-8843",symbol:"GBPUSD",side:"buy",requested_price:1.2713,executed_price:1.2710,
+     slippage:-0.0003,slippage_cost:-0.24,latency_ms:41,fill_ratio:0.4,timestamp:"2026-10-13T13:52:41Z",broker:"paper-lmax"},
+    {execution_id:"x-5502",order_id:"o-8843",symbol:"GBPUSD",side:"buy",requested_price:1.2713,executed_price:1.2716,
+     slippage:0.0003,slippage_cost:0.18,latency_ms:66,fill_ratio:0.3,timestamp:"2026-10-13T13:53:02Z",broker:"paper-currenex"},
+  ],
+  "o-8829":[
+    {execution_id:"x-5410",order_id:"o-8829",symbol:"USDJPY",side:"sell",requested_price:149.82,executed_price:149.82,
+     slippage:0.0,slippage_cost:0.0,latency_ms:38,fill_ratio:1.0,timestamp:"2026-10-13T10:40:12Z",broker:"paper-lmax"},
+  ],
+  "o-8831":[],
+};
+const TRADES = {
+  "o-8829":{trade_id:"t-7712",order_id:"o-8829",symbol:"USDJPY",side:"SELL",entry_time:"2026-10-13T10:40:12Z",
+            entry_price:149.82,entry_quantity:1.0,exit_time:"2026-10-13T12:31:55Z",exit_price:149.34,exit_quantity:1.0,
+            realized_pnl:61.40,commission:4.20,swap:-0.15,total_pnl:57.05,risk_reward_ratio:1.8},
+};
+const POSITIONS = {
+  "o-8829":{position_id:"p-3391",symbol:"USDJPY",side:"sell",quantity:1.0,entry_price:149.82,mark_price:149.34,
+            unrealized_pnl:48.00,state:"closed"},
+  "o-8843":{position_id:"p-3402",symbol:"GBPUSD",side:"buy",quantity:1.4,entry_price:1.2712,mark_price:1.2721,
+            unrealized_pnl:12.60,state:"open"},
+};
+const PANELS = {
+  "order-record":{panel_id:"order-record",title:"Order record",endpoints:["/api/trading/orders/{order_id}"],resolves:true,
+                  freshness:{state:null,basis:"this panel is fed by stored records, not the price feed — no per-record freshness probe exists, so no state is claimed"}},
+  "fills-costs":{panel_id:"fills-costs",title:"Fills and costs",endpoints:["/api/transparency/audit","/api/transparency/orders/{order_id}"],resolves:true,
+                  freshness:{state:null,basis:"stored execution records; no freshness probe"}},
+  "position-pnl":{panel_id:"position-pnl",title:"Position and P&L",endpoints:["/api/trading/positions/{position_id}"],resolves:true,
+                  freshness:{state:"live",basis:"the paper broker reports a mark per position",age_s:4}},
+  "ledger":{panel_id:"ledger",title:"Execution ledger",endpoints:["/api/transparency/audit?order_id="],resolves:true,
+                  freshness:{state:null,basis:"stored records; no freshness probe"}},
+};
+const FIXED_NOW = "2026-10-13T14:05:00Z";
+
+/* ── the chain model ──────────────────────────────────────────────────────── */
+/* States are a closed set. A hop the platform cannot answer is `not-recorded`
+   (with the reason and the obligation) or `na` (with the reason) — never 0.   */
+const HOP_STATES = ["measured","partial","not-recorded","na","unreadable","loading"];
+function chainFor(orderId){
+  const o = ALL_ORDERS[orderId];
+  if (!o) return null;
+  const xs = EXECUTIONS[orderId] || [];
+  const t  = TRADES[orderId] || null;
+  const filled = (o.filled_quantity || 0) > 0;
+  const hops = [
+    {key:"order",label:"Order",state:"measured",
+     note:"the record the row stood for, from the same collection the list serves"},
+    {key:"risk",label:"Risk decision",state:"not-recorded",
+     note:"the pre-trade gates ran at submission; their outcome was logged, not attached to this order"},
+    {key:"fills",label:"Fills",state: xs.length ? "measured" : "na",
+     note: xs.length ? xs.length + " execution record(s) in the audit trail"
+                     : "nothing filled, so no execution exists to record"},
+    {key:"costs",label:"Costs",state: !xs.length ? "na" : (t ? "measured" : "partial"),
+     note: !xs.length ? "nothing filled, so no cost was incurred"
+          : (t ? "slippage from the fills and commission from the closed trade"
+               : "slippage measured from the fills; commission is recorded on the trade, which has not closed")},
+    {key:"position",label:"Position / P&L",state: !filled ? "na" : (t ? "measured" : "partial"),
+     note: !filled ? "nothing filled, so no position exists" : (t ? "closed; realised P&L and R multiple measured"
+          : "open; unrealised P&L measured, realised P&L does not exist yet")},
+    {key:"ledger",label:"Ledger",state: xs.length ? "measured" : "na",
+     note: xs.length ? "the audit rows behind the numbers — and what they do not carry"
+                     : "no rows: nothing happened to this order after submission"},
+  ];
+  return {order:o, executions:xs, trade:t, position:POSITIONS[orderId] || null, hops};
+}
+function costRows(orderId){
+  const xs = EXECUTIONS[orderId] || [];
+  const t = TRADES[orderId];
+  const rows = xs.map(x=>({label:"slippage · " + x.broker,value:x.slippage_cost,
+                           source:{endpoint:"/api/transparency/audit?order_id=" + orderId,freshness:"measured"}}));
+  if (t){
+    rows.push({label:"commission · trade " + t.trade_id,value:t.commission,
+               source:{endpoint:"trades table · commission (via the closed trade)",freshness:"measured"}});
+    rows.push({label:"swap · trade " + t.trade_id,value:t.swap,
+               source:{endpoint:"trades table · swap (via the closed trade)",freshness:"measured"}});
+  } else if (xs.length){
+    rows.push({label:"commission",value:null,unmeasured:"the trade has not closed, so no commission is recorded yet",
+               source:{endpoint:"trades table · commission",freshness:"not recorded"}});
+  }
+  return rows;
+}
+const measuredTotal = (rows)=>rows.filter(r=>typeof r.value==="number").reduce((a,r)=>a+r.value,0);
+const unmeasuredCount = (rows)=>rows.filter(r=>typeof r.value!=="number").length;
+
+/* ── state ────────────────────────────────────────────────────────────────── */
+const state = {
+  scene:"chain-order-open", role:"trader", density:"ultra", vp:"1440", container:"route",
+  reducedMotion:false, keyboard:false, hop:"order", orderId:"o-8843", sourcePopover:null,
+  drawerOpen:false, verdict:null, notes:"", exportNote:"", announce:"", scenesOpened:new Set(),
+  returnFrom:"/orders?symbol=EURUSD&view=sv_9f3c1a77b2e4d508", returnRow:"o-8843",
+};
+/* The saved view is the store (WP-10's contract). The inspector renders its
+   columns and owns none of its own — one store, two readers. */
+const SAVED_VIEW = {view_id:"sv_9f3c1a77b2e4d508", name:"EURUSD buys",
+  columns:["order_id","symbol","side","quantity","filled_quantity","price","stop_price","status","created_at"]};
+const COLS = SAVED_VIEW.columns;
+const COL_LABEL = {order_id:"Order",symbol:"Symbol",side:"Side",quantity:"Qty",filled_quantity:"Filled",
+  price:"Price",stop_price:"Stop",status:"Status",created_at:"Created"};
+/** The one place a record cell is turned into text: absent is a dash, never a zero. */
+function cellFor(o,c){
+  if (c==="side") return `<td class="${esc(o.side)}">${esc(o.side)}</td>`;
+  if (c==="quantity") return `<td class="num">${o.quantity.toFixed(1)}</td>`;
+  if (c==="filled_quantity") return `<td class="num">${o.filled_quantity.toFixed(1)}</td>`;
+  if (c==="price"||c==="stop_price"){
+    const v = o[c];
+    return `<td class="num">${v===null||v===undefined?'<span class="dash">—</span>':fmtNum(v)}</td>`;
+  }
+  return `<td>${esc(o[c]===null?DASH:String(o[c]))}</td>`;
+}
+function headFor(cols){
+  return cols.map(c=>`<th${["quantity","filled_quantity","price","stop_price"].includes(c)?' class="num"':''} scope="col">${esc(COL_LABEL[c]||c)}</th>`).join("");
+}
+
+/* ── helpers ──────────────────────────────────────────────────────────────── */
+const esc = (s)=>String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const px = (n)=>n.toFixed(4);
+const DASH = "—";
+const fmtNum = (v,dp=4)=> (typeof v==="number" && Number.isFinite(v)) ? v.toFixed(dp) : DASH;
+const stateChip = (st)=>`<span class="statechip ${st}">${st==="not-recorded"?"not recorded":st==="na"?"n/a":st}</span>`;
+
+function fig(label,{value=null,text=null,unit="",raw=null,source=null,unmeasured=null,dp=4}={}){
+  // `value` is a number or null (absent); `text` is for a record's own string —
+  // a status is not a measurement and must not be rendered as one.
+  const shown = text!==null ? esc(text)
+    : value===null ? `<span class="dash">${DASH}</span>`
+    : esc(Number.isInteger(value)?String(value):value.toFixed(dp));
+  const isDash = text===null && value===null;
+  return `<div class="fig"><div class="k">${esc(label)}</div>
+    <div class="v">${isDash?'<span class="dash">'+DASH+'</span>':shown}${unit&&!isDash?`<small>${esc(unit)}</small>`:""}</div>
+    ${unmeasured?`<div class="hint">${esc(unmeasured)}</div>`:""}
+    ${source?`<button type="button" class="src ${source.freshness==="not recorded"?"warn":""}"
+        data-src='${esc(JSON.stringify({...source,figure:label,raw:raw??null}))}'
+        aria-expanded="${state.sourcePopover&&state.sourcePopover.endpoint===source.endpoint?"true":"false"}">source · ${esc(source.endpoint)}</button>`:""}
+  </div>`;
+}
+function popoverHTML(){
+  if (!state.sourcePopover) return "";
+  const p = state.sourcePopover;
+  const panel = PANELS[p.panel||"order-record"] || null;
+  return `<div style="padding:0"><h4>Source of “${esc(p.figure)}”</h4><dl>
+    <dt>endpoint</dt><dd>${esc(p.endpoint)}</dd>
+    <dt>panel</dt><dd>${esc(panel?panel.panel_id:"—")}</dd>
+    <dt>resolves</dt><dd>${panel?(panel.resolves?"yes — per-request resolution":"no"):"—"}</dd>
+    <dt>fetched</dt><dd>${esc(FIXED_NOW)}</dd>
+    <dt>freshness</dt><dd>${esc(p.freshness)}${panel&&panel.freshness.state===null?" · no state claimed":""}</dd>
+    ${p.raw?`<dt>record</dt><dd>${esc(p.raw)}</dd>`:""}
+  </dl>${panel&&panel.freshness.state===null?`<p class="hint">${esc(panel.freshness.basis)}</p>`:""}</div>`;
+}
+
+/* ── product chrome ───────────────────────────────────────────────────────── */
+function blotterChrome(){
+  return `<div class="spread">
+    <div class="row"><span class="pill">filter: symbol = EURUSD</span><span class="pill">view: EURUSD buys</span>
+      <span class="pill" id="viewPill">columns from saved view sv_9f3c1a77b2e4d508</span></div>
+    <div class="row"><button type="button" class="ghost">filters</button><button type="button" class="ghost">columns…</button></div>
+  </div>`;
+}
+function breadcrumb(from,row){
+  return `<div class="crumbrow"><span class="crumb">from <b>${esc(from)}</b> · row <b class="mono">${esc(row)}</b></span>
+    <span style="flex:1"></span>
+    <button type="button" id="returnBtn" class="ghost">back to the record you came from</button></div>`;
+}
+function rail(chain){
+  const idx = chain.hops.findIndex(h=>h.key===state.hop);
+  return `<div class="rail" role="tablist" aria-label="Evidence chain" data-active="${esc(state.hop)}">${
+    chain.hops.map((h,i)=>`<button class="hop" type="button" role="tab" data-hop="${h.key}" data-state="${h.state}" data-note="${esc(h.note)}" title="${esc(h.note)}"
+      aria-selected="${h.key===state.hop}" tabindex="${h.key===state.hop?0:-1}"><span class="dot"></span>${esc(h.label)}
+      <span class="statechip ${h.state}">${h.state==="not-recorded"?"not recorded":h.state==="na"?"n/a":h.state}</span></button>`).join("")}
+    <span style="flex:1"></span><span class="legend"><span><i style="background:var(--bull)"></i>measured</span>
+    <span><i style="background:var(--warn)"></i>partial / not recorded</span><span><i style="background:var(--beard,var(--bear))"></i>unreadable</span></span>
+  </div>`;
+}
+
+/* ── hop detail ───────────────────────────────────────────────────────────── */
+function hopPanel(chain){
+  const o = chain.order, xs = chain.executions, t = chain.trade, h = chain.hops.find(x=>x.key===state.hop);
+  const head = `<div class="spread"><h3 style="margin:0">${esc(h.label)}</h3>${stateChip(h.state)}</div>
+    <p class="hint">${esc(h.note)}</p>`;
+  if (h.key==="order"){
+    return `<div class="panel" role="tabpanel" aria-labelledby="hop-order">${head}
+      <div class="figrow">
+        ${fig("Ordered",{value:o.quantity,unit:o.symbol,dp:1,raw:px(o.price),source:{endpoint:"/api/trading/orders/"+o.order_id,freshness:"measured",panel:"order-record"}})}
+        ${fig("Filled",{value:o.filled_quantity,unit:"of "+o.quantity,dp:2,source:{endpoint:"/api/trading/orders/"+o.order_id,freshness:"measured",panel:"order-record"}})}
+        ${fig("Stop",{value:o.stop_price,unit:"",dp:4,unmeasured:o.stop_price===null?"the record carries no stop — shown as absent, not as a stop at zero":null,
+              source:{endpoint:"/api/trading/orders/"+o.order_id,freshness:"measured",panel:"order-record"}})}
+        ${fig("Status",{text:o.status,source:{endpoint:"/api/trading/orders/"+o.order_id,freshness:"measured",panel:"order-record"}})}
+      </div>
+      <table style="margin-top:8px"><thead><tr>${headFor(COLS)}</tr></thead>
+      <tbody><tr>${COLS.map(c=>cellFor(o,c)).join("")}</tr></tbody></table>
+      <p class="hint">The stop cell reads <span class="mono">—</span> when the record has none: an order without a stop is not an order with a stop at zero.</p>
+      </div>`;
+  }
+  if (h.key==="risk"){
+    return `<div class="panel" role="tabpanel" aria-labelledby="hop-risk">${head}
+      <div class="notrecorded">
+        <p style="margin:0 0 6px"><b>No risk decision is retrievable for <span class="mono">${esc(o.order_id)}</span>.</b></p>
+        <p class="hint">The pre-trade gates ran inside <span class="mono">POST /api/trading/orders</span> —
+        <span class="mono">_apply_risk_checks()</span> → the standard <span class="mono">RiskManager</span> check, then the
+        <span class="mono">CVaR</span> gate — and the outcome was logged. It was never attached to the order, so a
+        permitted order and a refused one leave the same shape of record.</p>
+        <p class="hint">Gates that participated:</p>
+        ${GATES.map(g=>`<span class="gate">${esc(g)}</span>`).join("")}
+        <p class="hint" style="margin-top:8px"><b>What this is not:</b> this is not a claim that no check ran, and not a
+        claim the order was permitted. It is the absence of a measurement, which is why no number appears on this hop.</p>
+        <p class="hint"><b>Obligation if the verdict approves it:</b> record the decision with the order at submission —
+        gate name, decision, reason, inputs hash, timestamp, and the operator’s identity — and expose the read.</p>
+      </div>
+      <p class="hint" style="margin-top:8px">The proposed shape is scene 5, labelled as proposed.</p></div>`;
+  }
+  if (h.key==="fills"){
+    if (!xs.length) return `<div class="panel" role="tabpanel">${head}
+      <div class="empty"><b>N/A — nothing filled.</b><p class="hint">The order was cancelled before any execution, so no fill exists to show. This is not an empty table: an empty table would suggest a read that returned nothing.</p></div></div>`;
+    return `<div class="panel" role="tabpanel">${head}
+      <table><thead><tr><th>Execution</th><th>Broker</th><th class="num">Requested</th><th class="num">Executed</th>
+      <th class="num">Slippage</th><th class="num">Cost</th><th class="num">Latency</th><th class="num">Fill ratio</th><th>At</th></tr></thead>
+      <tbody>${xs.map(x=>`<tr><td class="mono">${esc(x.execution_id)}</td><td>${esc(x.broker)}</td>
+        <td class="num">${fmtNum(x.requested_price)}</td><td class="num">${fmtNum(x.executed_price)}</td>
+        <td class="num ${x.slippage<0?"sell":x.slippage>0?"buy":""}">${fmtNum(x.slippage,4)}</td>
+        <td class="num">${fmtNum(x.slippage_cost,2)}</td><td class="num">${x.latency_ms} ms</td>
+        <td class="num">${(x.fill_ratio*100).toFixed(0)}%</td><td class="mono">${esc(x.timestamp)}</td></tr>`).join("")}</tbody></table>
+      <p class="hint">Every column is a field the audit trail returns. It carries no commission per fill — commissions are recorded on the trade once it closes (see the costs hop).</p></div>`;
+  }
+  if (h.key==="costs"){
+    const rows = costRows(o.order_id);
+    if (!rows.length) return `<div class="panel" role="tabpanel">${head}
+      <div class="empty"><b>N/A — nothing filled, so no cost was incurred.</b></div></div>`;
+    const measured = measuredTotal(rows), unmeasured = unmeasuredCount(rows);
+    return `<div class="panel" role="tabpanel">${head}
+      <div class="figrow">
+        ${fig("Costs, measured rows only",{value:measured,unit:"",dp:2,source:{endpoint:"/api/transparency/audit?order_id="+o.order_id,freshness:"measured",panel:"fills-costs"}})}
+        ${fig("Rows unmeasured",{value:unmeasured,unit:unmeasured===1?"row":"rows",dp:0,
+              unmeasured:unmeasured?"the total above counts measured rows only — it is not a total of all costs":null,
+              source:{endpoint:"trades table · commission",freshness:unmeasured?"not recorded":"measured",panel:"fills-costs"}})}
+        ${t?fig("Realised P&L",{value:t.realized_pnl,unit:"",dp:2,source:{endpoint:"trades table · realized_pnl",freshness:"measured",panel:"position-pnl"}}):""}
+      </div>
+      <table style="margin-top:8px"><thead><tr><th>Contribution</th><th class="num">Value</th><th>Source</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td>${esc(r.label)}</td>
+        <td class="num">${typeof r.value==="number"?fmtNum(r.value,2):'<span class="dash">'+DASH+'</span>'}</td>
+        <td class="hint" style="white-space:normal">${typeof r.value==="number"?esc(r.source.endpoint):esc(r.unmeasured)}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+  if (h.key==="position"){
+    const p = chain.position;
+    if (!p) return `<div class="panel" role="tabpanel">${head}
+      <div class="empty"><b>N/A — nothing filled, so no position exists.</b><p class="hint">A position row of zeros would be a measurement of nothing. The absent position is named instead.</p></div></div>`;
+    return `<div class="panel" role="tabpanel">${head}
+      <div class="figrow">
+        ${fig("Quantity",{value:p.quantity,unit:p.symbol,dp:2,source:{endpoint:"/api/trading/positions/"+p.position_id,freshness:"live",panel:"position-pnl"}})}
+        ${fig("Entry",{value:p.entry_price,unit:"",dp:4,source:{endpoint:"/api/trading/positions/"+p.position_id,freshness:"live",panel:"position-pnl"}})}
+        ${fig("Mark",{value:p.mark_price,unit:"",dp:4,source:{endpoint:"/api/trading/positions/"+p.position_id,freshness:"live",panel:"position-pnl"}})}
+        ${t?fig("Realised P&L",{value:t.realized_pnl,unit:"",dp:2,source:{endpoint:"trades table · realized_pnl",freshness:"measured",panel:"position-pnl"}})
+           :fig("Unrealised P&L",{value:p.unrealized_pnl,unit:"",dp:2,source:{endpoint:"/api/trading/positions/"+p.position_id,freshness:"live",panel:"position-pnl"}})}
+        ${t?fig("R multiple",{value:t.risk_reward_ratio,unit:"",dp:1,source:{endpoint:"trades table · risk_reward_ratio",freshness:"measured",panel:"position-pnl"}}):""}
+      </div>
+      ${!t?`<p class="hint">Realised P&L does not exist yet: the position is open. It is not shown as zero.</p>`:""}</div>`;
+  }
+  /* ledger */
+  if (!xs.length) return `<div class="panel" role="tabpanel">${head}
+    <div class="empty"><b>N/A — no rows.</b><p class="hint">Nothing happened to this order after submission, so there is no ledger to walk.</p></div></div>`;
+  return `<div class="panel" role="tabpanel">${head}
+    <table><thead><tr><th>#</th><th>Row</th><th>Actor</th><th>Outcome</th><th>At</th><th>Raw</th></tr></thead>
+    <tbody>${xs.map((x,i)=>`<tr><td class="num">${i+1}</td><td class="mono">${esc(x.execution_id)}</td>
+      <td>${esc(x.broker)}</td><td>filled ${(x.fill_ratio*100).toFixed(0)}% at ${fmtNum(x.executed_price)}</td>
+      <td class="mono">${esc(x.timestamp)}</td>
+      <td><button type="button" class="src" data-src='${esc(JSON.stringify({endpoint:"/api/transparency/audit?order_id="+o.order_id,
+          freshness:"measured",panel:"ledger",figure:"ledger row "+x.execution_id,
+          raw:JSON.stringify({execution_id:x.execution_id,order_id:x.order_id,fill_ratio:x.fill_ratio,slippage_cost:x.slippage_cost})}))}'
+          aria-expanded="false">record</button></td></tr>`).join("")}</tbody></table>
+    <p class="hint"><b>What the ledger does not carry:</b> the risk decision. ${xs.length} row(s) here describe execution;
+    none describes permission. A chain that ended here would be evidence of a fill and no evidence of why it was allowed.</p></div>`;
+}
+
+/* ── containers ───────────────────────────────────────────────────────────── */
+function chainBody(chain){
+  return `${rail(chain)}${hopPanel(chain)}
+    <div class="panel"><div class="spread"><h3 style="margin:0">Figures on this hop</h3>
+      <span class="hint">click a source chip — every figure must be able to say where it came from</span></div>
+      <p class="hint">The provenance spine is the point of the inspector: a figure without a source is not rendered at all.</p></div>`;
+}
+function routeView(chain){
+  return `${breadcrumb(state.returnFrom, state.returnRow)}${chainBody(chain)}`;
+}
+function planeView(chain){
+  return `<div class="stagewrap">
+    <div class="plane" aria-hidden="${state.drawerOpen}">
+      <div class="planepanel"><h3>Market</h3><p class="hint">EURUSD 1.0842 · GBPUSD 1.2713 · spread 0.4 pips</p></div>
+      <div class="planepanel"><h3>Execution</h3><p class="hint">2 working orders · 1 partially filled</p></div>
+      <div class="planepanel"><h3>Risk</h3><p class="hint">daily loss limit 1.2% used · CVaR 0.9%</p></div>
+      <div class="planepanel"><h3>Blotter</h3><p class="hint">row <b class="mono">${esc(state.returnRow)}</b> · <button type="button" id="peek" class="ghost">peek record</button></p></div>
+    </div>
+    <div id="drawer" role="dialog" aria-modal="false" aria-label="Record peek" data-open="${state.drawerOpen}">
+      <div class="spread"><h3 style="margin:0">Peek · ${esc(chain.order.order_id)}</h3>
+        <button type="button" id="closeDrawer" class="ghost">close (Esc)</button></div>
+      <p class="hint">Non-modal on purpose: the arrangement behind stays operable, so this is a read, not a mode.</p>
+      ${chainBody(chain)}
+    </div></div>`;
+}
+
+/* ── scenes ───────────────────────────────────────────────────────────────── */
+const scenes = {
+  "chain-order-open"(){ const c=chainFor("o-8843"); return chainBody(c); },
+  "chain-order-closed"(){ const c=chainFor("o-8829"); return chainBody(c); },
+  "chain-order-unfilled"(){ const c=chainFor("o-8831"); return chainBody(c); },
+  "hop-order"(){ const c=chainFor("o-8843"); return rail(c)+hopPanel(c); },
+  "hop-risk"(){ const c=chainFor("o-8843"); return rail(c)+hopPanel(c)+hopPanelRiskProposed(); },
+  "hop-risk-proposed"(){ const c=chainFor("o-8843"); return rail(c)+hopPanelRiskProposed(); },
+  "hop-fills"(){ const c=chainFor("o-8843"); return rail(c)+hopPanel(c); },
+  "hop-costs"(){ const c=chainFor("o-8843"); return rail(c)+hopPanel(c); },
+  "hop-position"(){ const c=chainFor("o-8829"); return rail(c)+hopPanel(c); },
+  "hop-ledger"(){ const c=chainFor("o-8843"); return rail(c)+hopPanel(c); },
+  "citation-source"(){ const c=chainFor("o-8843"); return rail(c)+hopPanel(c); },
+  "return-state"(){ const c=chainFor("o-8843"); return routeView(c); },
+  "focus-return"(){ return focusReturnView(); },
+  "peek-drawer"(){ const c=chainFor("o-8843"); return planeView(c); },
+  "refusals"(){ return refusalsView(); },
+  "loading"(){ return loadingView(); },
+  "density-breakpoints"(){ const c=chainFor("o-8829"); return rail(c)+hopPanel(c); },
+  "column-config-consumer"(){ const c=chainFor("o-8843"); return `${blotterChrome()}${blotterTable()}${columnNoteView()}`; },
+};
+function hopPanelRiskProposed(){
+  return `<div class="panel" style="margin-top:10px"><h3>Proposed shape — not in production, mock only</h3>
+    <p class="hint">If the verdict approves recording the decision per order, this is the shape it would take. Shown here so
+    the clause can be judged rather than discovered later.</p>
+    <table><thead><tr><th>Gate</th><th>Decision</th><th>Reason</th><th>Inputs hash</th><th>At</th></tr></thead><tbody>
+    ${[["kill_switch","permit","not engaged","9f1c…a04",0],["daily_loss_limit","permit","0.4% of 2.0% used","9f1c…a04",1],
+       ["max_open_positions","permit","2 of 5","9f1c…a04",2],["notional_limit","permit","8.4k of 250k","9f1c…a04",3],
+       ["margin_sufficiency","warn","free margin 12.1% above the floor","9f1c…a04",4],["cvar_pre_trade","permit","CVaR 0.9% below 3%","9f1c…a04",5]]
+      .map(([g,d,r,h])=>`<tr><td class="mono">${g}</td>
+        <td class="${d==="permit"?"buy":"sell"}">${d}</td><td class="hint" style="white-space:normal">${r}</td>
+        <td class="mono">${h}</td><td class="mono">${FIXED_NOW}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="hint">One gate <b>warned</b> while permitting — which is exactly the case a log line loses and a stored decision keeps.</p></div>`;
+}
+function focusReturnView(){
+  return `<div class="panel"><h3>Back on the blotter — the return trip</h3>
+    <p class="hint">Focus lands on the row's own Inspect link, and the live region announces where you came back to. Not
+    the top of the page: the reader left from a row and returns to that row.</p>
+    ${blotterTable(true)}
+    <p class="hint">Announcement: <span class="mono">back on orders, filtered to EURUSD, row o-8843 — focus is on the row's Inspect link</span></p></div>`;
+}
+function blotterTable(withFocus){
+  const rows = Object.values(ALL_ORDERS);
+  // the columns come from the saved view, not from this function
+  return `<table data-view="${SAVED_VIEW.view_id}"><thead><tr>${headFor(SAVED_VIEW.columns)}<th scope="col"></th></tr></thead>
+    <tbody>${rows.map(o=>`<tr data-order="${o.order_id}">${SAVED_VIEW.columns.map(c=>cellFor(o,c)).join("")}
+      <td><a href="#/orders/${o.order_id}?from=/orders%3Fsymbol%3DEURUSD" data-order="${o.order_id}"
+        ${withFocus&&o.order_id===state.returnRow?'class="returnfocus" tabindex="0"':""}>Inspect</a></td></tr>`).join("")}</tbody></table>`;
+}
+function columnNoteView(){
+  return `<div class="panel"><h3>Columns come from the saved view — one store, two readers</h3>
+    <p class="hint">The inspector does not own a column list. It renders the columns of the saved view
+    <span class="mono">${SAVED_VIEW.view_id}</span> “${SAVED_VIEW.name}” (WP-10's contract), so the blotter and the
+    inspector cannot disagree about what an order row shows. Adding a column here would create a second store for
+    the same question.</p>
+    <p class="hint">columns in canonical order: <span class="mono">${SAVED_VIEW.columns.join(" · ")}</span></p></div>`;
+}
+function refusalsView(){
+  return `<div class="plane" style="grid-template-columns:1fr 1fr">
+    <div class="panel"><h3>Another account's id</h3>
+      <p class="err" role="alert">404 — no order <span class="mono">o-9001</span> belongs to this account; that is not a claim it does not exist.</p>
+      <p class="hint">The id is useless to the caller either way, and a 403 would confirm it is real. Same convention as the
+      saved-view store and the record routes.</p>
+      <button type="button" class="ghost">back to my orders</button></div>
+    <div class="panel"><h3>The store cannot be read</h3>
+      <p class="warnbox" role="alert" style="margin:0"><b>503 — the order record could not be read; this is not a claim that
+      the order is absent.</b><span class="hint"> The read failed, so nothing is measured.</span></p>
+      <p class="hint">No hop is rendered as empty and no count is printed. Retry names its attempt.</p>
+      <div class="row"><button type="button" class="ghost">retry (attempt 2)</button><span class="hint">attempts are named, never silent</span></div></div></div>`;
+}
+function loadingView(){
+  const c = chainFor("o-8843");
+  const rail_ = `<div class="rail" role="tablist" aria-label="Evidence chain">${c.hops.map(h=>`<button class="hop" type="button" role="tab"
+      data-hop="${h.key}" data-state="loading" aria-selected="false" tabindex="-1"><span class="dot"></span>${esc(h.label)}
+      <span class="statechip loading">loading</span></button>`).join("")}</div>`;
+  return `${rail_}<div class="panel"><div class="spread"><h3 style="margin:0">Order record</h3>
+    <span class="hint" id="loadnote">read in flight — nothing is measured yet</span></div>
+    <table><thead><tr>${COLS.map(c2=>`<th>${esc(COL_LABEL[c2])}</th>`).join("")}</tr></thead>
+    <tbody>${Array.from({length:3}).map(()=>`<tr>${COLS.map(()=>'<td><span style="display:inline-block;width:48px;height:8px;background:var(--border);border-radius:4px"></span></td>').join("")}</tr>`).join("")}</tbody></table>
+    <p class="hint">Skeleton rows, and no figure carries a value — a spinner beside a zero claims the read already failed.</p></div>`;
+}
+
+/* ── render ───────────────────────────────────────────────────────────────── */
+const SCENE_ORDER = ["chain-order-open","chain-order-closed","chain-order-unfilled","hop-order","hop-risk","hop-risk-proposed",
+  "hop-fills","hop-costs","hop-position","hop-ledger","citation-source","return-state","focus-return","peek-drawer",
+  "refusals","loading","density-breakpoints","column-config-consumer"];
+const SCENE_HOP = {"hop-order":"order","hop-risk":"risk","hop-risk-proposed":"risk","hop-fills":"fills","hop-costs":"costs",
+  "hop-position":"position","hop-ledger":"ledger","citation-source":"order"};
+const SCENE_ORDER_ID = {"chain-order-closed":"o-8829","chain-order-unfilled":"o-8831","hop-position":"o-8829",
+  "column-config-consumer":"o-8843","density-breakpoints":"o-8829"};
+/* every scene states the hop it is about, so no scene can inherit the last one */
+const SCENE_HOP_DEFAULT = {hop:"order"};
+const SCENE_SETUP = {
+  "peek-drawer":()=>{ state.container="drawer"; state.drawerOpen=true; },
+  "refusals":()=>{ state.container="route"; state.drawerOpen=false; },
+  "loading":()=>{ state.container="route"; state.drawerOpen=false; },
+};
+const NOTES = {
+  "chain-order-open":{note:"The whole chain at a glance: one hop is not recorded and two are partial. The rail is the assertion; nothing on it is a zero.",
+    container:"route (page) · inline hop detail", motion:"none on load", feedback:"light haptic on opening the record", kbd:"Tab reaches the rail once; arrows move between hops"},
+  "hop-risk-proposed":{note:"The proposed record, labelled as proposed: six gates, one of which warned while permitting.",
+    container:"inline", motion:"160 ms max-height + opacity", feedback:"none", kbd:"the panel follows the hop in reading order"},
+  "peek-drawer":{note:"The same chain content in a non-modal drawer over the arrangement. Esc closes and focus returns to the opener; reopening keeps the hop.",
+    container:"drawer (non-modal)", motion:"220 ms translateX(16px) + opacity", feedback:"selection haptic", kbd:"no focus trap — Tab leaves the drawer into the plane"},
+  "refusals":{note:"404 and 503, side by side and deliberately different: one says the id is not yours, the other says the read failed.",
+    container:"in place", motion:"none", feedback:"warning haptic", kbd:"the alert is announced via role=alert"},
+  "loading":{note:"Loading: skeletons, no figures, and the rail says loading rather than measured.",
+    container:"in place", motion:"none", feedback:"none", kbd:"role=status announces the read is in flight"},
+  default:{note:"Every figure on this hop carries a source chip: endpoint, panel, resolves, fetched-at, freshness.",
+    container:"inline", motion:"160 ms max-height + opacity", feedback:"selection haptic on hop change", kbd:"roving tabindex on the rail; Enter opens the hop; the popover is Esc-closable"},
+};
+function applySettings(){
+  document.documentElement.dataset.density = state.density;
+  document.documentElement.dataset.motion = state.reducedMotion ? "reduced" : "full";
+  document.documentElement.style.setProperty("--stage", state.vp+"px");
+  document.body.classList.toggle("kbd", state.keyboard);
+  document.getElementById("roleLabel").textContent = `role: ${state.role} (account ${state.role==="trader"?"trader-1":"superadmin"})`;
+  document.getElementById("containerLabel").textContent = `container: ${state.container}`;
+  document.getElementById("route").textContent = `/orders/${state.orderId} · ${state.role} view · WP-07 step 3 prototype`;
+  const note = document.getElementById("stageNote");
+  // the room left for the frame: the window, minus the review rail while it is up.
+  // Measuring the shell itself would be measuring the thing the setting controls.
+  const rail = document.getElementById("review");
+  const railW = rail && getComputedStyle(rail).display !== "none" ? rail.getBoundingClientRect().width : 0;
+  const stageRoom = document.body.getBoundingClientRect().width - railW;
+  const enough = stageRoom >= Number(state.vp) - 2;
+  note.textContent = `stage: ${state.vp}px stage · ${Math.round(stageRoom)}px available${enough?"":" — narrower than the stage, layout reflows"}`;
+  note.classList.toggle("warn", !enough);
+}
+function render(){
+  applySettings();
+  const enteredScene = state.scene !== state.lastScene;
+  state.lastScene = state.scene;
+  state.orderId = SCENE_ORDER_ID[state.scene] || "o-8843";
+  if (enteredScene){
+    state.hop = SCENE_HOP[state.scene] || SCENE_HOP_DEFAULT.hop;
+    if (SCENE_SETUP[state.scene]) SCENE_SETUP[state.scene]();
+  }
+  const scene = scenes[state.scene];
+  const html = scene ? scene() : "<p>scene missing</p>";
+  document.getElementById("main").innerHTML = html;
+  const n = NOTES[state.scene] || NOTES.default;
+  document.getElementById("sceneNote").textContent = n.note;
+  document.getElementById("noteContainer").textContent = n.container;
+  document.getElementById("noteMotion").textContent = n.motion;
+  document.getElementById("noteFeedback").textContent = n.feedback;
+  document.getElementById("noteKbd").textContent = n.kbd;
+  document.getElementById("announce").textContent = state.announce;
+  const pop = document.getElementById("pop");
+  pop.innerHTML = popoverHTML();
+  pop.dataset.open = state.sourcePopover ? "true" : "false";
+  if (state.sourcePopover){ const a = document.querySelector('.src[aria-expanded="true"]'); if (a){
+    const r = a.getBoundingClientRect(); pop.style.left = Math.max(8, r.left) + "px";
+    pop.style.top = (r.bottom + window.scrollY + 6) + "px"; pop.style.position = "absolute"; } }
+  state.scenesOpened.add(state.scene);
+  bind();
+  if (state.refocusHop){
+    state.refocusHop = false;
+    document.querySelector(`.hop[data-hop="${state.hop}"]`)?.focus();
+  }
+}
+function bind(){
+  document.querySelectorAll(".hop").forEach(b=>b.addEventListener("click",()=>{
+    state.hop = b.dataset.hop;
+    state.refocusHop = true;          // the rail is rebuilt on every render; focus must not be lost with it
+    state.announce = `hop ${state.hop} selected`;
+    render();
+  }));
+  document.querySelectorAll(".src").forEach(b=>b.addEventListener("click",(e)=>{
+    e.stopPropagation();
+    if (!b.dataset.src) return;        // a control that only looks like a source chip is not one
+    const data = JSON.parse(b.dataset.src);
+    state.sourcePopover = state.sourcePopover && state.sourcePopover.endpoint===data.endpoint ? null : data;
+    state.announce = state.sourcePopover ? `source of ${data.figure}: ${data.endpoint}` : "source closed";
+    render();
+  }));
+  document.getElementById("peek")?.addEventListener("click",()=>{ state.drawerOpen=true; state.announce="record peek opened"; render(); });
+  document.getElementById("closeDrawer")?.addEventListener("click",()=>{ state.drawerOpen=false; state.announce="record peek closed"; render(); });
+  document.getElementById("returnBtn")?.addEventListener("click",()=>{
+    state.announce = `back on orders, filtered to EURUSD, row ${state.returnRow} — focus is on the row's Inspect link`;
+    state.scene = "focus-return"; render();
+    document.querySelector(".returnfocus")?.focus();
+  });
+  const raw = document.querySelector("#verdictJSON");
+  if (raw) raw.value = lastExport;
+}
+/* keyboard: roving tabindex + Esc */
+document.addEventListener("keydown",(e)=>{
+  if (e.key==="Escape"){
+    if (state.sourcePopover){ state.sourcePopover=null; state.announce="source closed"; render(); return; }
+    if (state.drawerOpen){ state.drawerOpen=false; state.announce="record peek closed"; render();
+      document.getElementById("revToggle").focus(); return; }
+  }
+  if (document.activeElement?.classList?.contains("hop")){
+    const hops = [...document.querySelectorAll(".hop")];
+    const i = hops.indexOf(document.activeElement);
+    let j = null;
+    if (e.key==="ArrowRight") j = Math.min(hops.length-1, i+1);
+    if (e.key==="ArrowLeft")  j = Math.max(0, i-1);
+    if (e.key==="Home") j = 0;
+    if (e.key==="End")  j = hops.length-1;
+    if (j!==null){ e.preventDefault(); hops[j].focus(); hops[j].click(); }
+    if ((e.key==="Enter"||e.key===" ") && i>=0){ e.preventDefault(); hops[i].click(); }
+  }
+});
+/* review-rail wiring */
+const grid = document.getElementById("sceneGrid");
+SCENE_ORDER.forEach((s,i)=>{
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="radio" name="scene" value="${s}" ${i===0?"checked":""}> ${i+1}. ${s}`;
+  grid.appendChild(l);
+});
+grid.addEventListener("change",(e)=>{ state.scene = e.target.value; state.sourcePopover=null; render(); });
+document.querySelectorAll('input[name="role"]').forEach(r=>r.addEventListener("change",()=>{ state.role=r.value; render(); }));
+document.querySelectorAll('input[name="density"]').forEach(r=>r.addEventListener("change",()=>{ state.density=r.value; render(); }));
+document.querySelectorAll('input[name="container"]').forEach(r=>r.addEventListener("change",()=>{
+  state.container=r.value; state.drawerOpen = r.value==="drawer"; render(); }));
+document.querySelectorAll('input[name="vp"]').forEach(r=>r.addEventListener("change",()=>{ state.vp=r.value; render(); }));
+document.getElementById("rm").addEventListener("change",(e)=>{ state.reducedMotion=e.target.checked; render(); });
+document.getElementById("kbd").addEventListener("change",(e)=>{ state.keyboard=e.target.checked; render(); });
+document.getElementById("revCollapse").addEventListener("click",()=>{
+  document.getElementById("review").classList.add("collapsed");
+  document.body.classList.add("rev-collapsed");
+  document.getElementById("revToggle").setAttribute("aria-expanded","false");
+});
+document.getElementById("revToggle").addEventListener("click",()=>{
+  document.body.classList.remove("rev-collapsed");
+  document.getElementById("review").classList.remove("collapsed");
+  document.getElementById("revToggle").setAttribute("aria-expanded","true");
+  document.getElementById("revCollapse").focus();
+});
+document.querySelectorAll('[data-verdict]').forEach(b=>b.addEventListener("click",()=>{
+  state.verdict = b.dataset.verdict;
+  document.getElementById("verdictEcho").textContent = `verdict: ${state.verdict}`;
+}));
+document.getElementById("notes").addEventListener("input",(e)=>{ state.notes = e.target.value; });
+let lastExport = "";
+document.getElementById("export").addEventListener("click",()=>{
+  const payload = verdictPayload();
+  lastExport = JSON.stringify(payload,null,2);
+  const ta = document.getElementById("verdictJSON");
+  ta.style.display="block"; ta.value = lastExport;
+  document.getElementById("exportNote").textContent =
+    `${payload.scenes_opened.length} of ${SCENE_ORDER.length} scenes opened`;
+});
+function verdictPayload(){
+  const opened = SCENE_ORDER.filter(s=>state.scenesOpened.has(s));
+  return {
+    prototype:"docs/audit/prototypes/WP-07-step3-inspector/evidence-inspector.html",
+    at:new Date().toISOString(), role:state.role, density:state.density, viewport:state.vp,
+    container:state.container, reduced_motion:state.reducedMotion, keyboard_mode:state.keyboard,
+    scene:state.scene, hop:state.hop, verdict:state.verdict, notes:state.notes,
+    scenes_opened:opened, scenes_not_opened_count:SCENE_ORDER.length-opened.length,
+    hops:chainFor(state.orderId)?.hops.map(h=>({key:h.key,state:h.state})),
+    clause_verdicts:{
+      container:"route durable + inline hops + popover provenance + drawer peek",
+      risk_decision_record:"proposed shape shown; recording the decision per order needs a decision",
+      column_config_owner:"WP-10's saved-view store; the inspector adds no columns",
+    },
+    mocks:["all fixtures local and deterministic","no network request is made",
+           "404/503/latency injected on purpose","proposed risk shape is not in production"],
+    not_claimed:["the real store's behaviour","real broker fills","native haptics or gestures",
+                 "that any of this renders in frontend/src/ before the verdict"],
+  };
+}
+render();
+</script>
+</body>
+</html>

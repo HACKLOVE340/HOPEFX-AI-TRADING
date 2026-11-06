@@ -59,7 +59,7 @@ interface Episode {
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function planColor(plan: Plan): string {
-  return PLAN_COLORS[plan] ?? '#475569';
+  return PLAN_COLORS[plan] ?? 'var(--text-faint)';
 }
 
 function levelColor(level: string): string {
@@ -108,7 +108,7 @@ const SECTION_LABEL = {
 
 /** The written lesson: headings, prose, bullet lists and the demo commands. */
 const Lesson: React.FC<{ blocks: LessonBlock[] }> = ({ blocks }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
     {blocks.map((b, i) => {
       if (b.kind === 'heading') {
         return b.level === 2 ? (
@@ -123,7 +123,7 @@ const Lesson: React.FC<{ blocks: LessonBlock[] }> = ({ blocks }) => (
       }
       if (b.kind === 'bullets') {
         return (
-          <ul key={i} style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <ul key={i} style={{ margin: 0, paddingLeft: 'var(--space-20)', display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
             {(b.items ?? []).map((item, j) => (
               <li key={j} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6 }}>
                 <Inline text={item} />
@@ -165,13 +165,13 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12,
         overflow: 'hidden', transition: 'border-color 0.15s, transform 0.15s',
       }}
-      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? '#334155' : 'var(--link)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+      onMouseEnter={(e) => { e.currentTarget.style.borderColor = ep.locked ? 'var(--border-strong)' : 'var(--link)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
       onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
     >
       {/* Thumbnail strip (text-based until artwork is uploaded) */}
       <div style={{
         position: 'relative', height: 116, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 14, background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
+        padding: 'var(--space-14)', background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
         borderBottom: '1px solid var(--border)',
       }}>
         <span style={{
@@ -201,8 +201,8 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
       </div>
 
       {/* Body */}
-      <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 'var(--space-8)', flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)', flex: 1, minWidth: 0 }}>
             {ep.title}
           </span>
@@ -210,7 +210,7 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', lineHeight: 1.5, margin: 0, flex: 1 }}>
           {ep.summary}
         </p>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', flexWrap: 'wrap', marginTop: 'var(--space-2)' }}>
           <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: levelColor(ep.level) }}>{ep.level}</span>
           <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>· {ep.duration_min} min</span>
           <span style={{ flex: 1 }} />
@@ -223,14 +223,14 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
               <Lock size="1em" aria-hidden /> {PLAN_LABELS[ep.plan]}
             </span>
           ) : ep.published ? (
-            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(74,222,128,0.12)', color: 'var(--gain)', border: '1px solid rgba(74,222,128,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', color: 'var(--gain)', border: '1px solid color-mix(in srgb, var(--gain) 35%, transparent)', textTransform: 'uppercase' }}>
               Watch
             </span>
           ) : ep.has_lesson ? (
             /* The script is written. Saying "Coming soon" over a finished lesson
                was the page's own defect: it had something to teach and showed a
                placeholder instead. */
-            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgba(96,165,250,0.12)', color: 'var(--link)', border: '1px solid rgba(96,165,250,0.35)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgb(var(--link-rgb) / 0.12)', color: 'var(--link)', border: '1px solid color-mix(in srgb, var(--link) 35%, transparent)', textTransform: 'uppercase' }}>
               <BookOpen size="1em" aria-hidden /> Read
             </span>
           ) : (
@@ -263,7 +263,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
     <Modal open onClose={onClose} maxWidth={760}>
       <div>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)', paddingBottom: 'var(--space-14)', borderBottom: '1px solid var(--border)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <span style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.08em' }}>
               EPISODE {ep.episode.toString().padStart(2, '0')} · {ep.level} · {ep.duration_min} min
@@ -279,9 +279,9 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
         </div>
 
         {/* Player or preview */}
-        <div style={{ paddingTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ paddingTop: 'var(--space-20)', display: 'flex', flexDirection: 'column', gap: 'var(--space-16)' }}>
           {ep.published && ep.video_url ? (
-            <div style={{ position: 'relative', paddingTop: '56.25%', background: '#000', borderRadius: 10, overflow: 'hidden' }}>
+            <div style={{ position: 'relative', paddingTop: '56.25%', background: 'rgba(0, 0, 0, .55)', borderRadius: 10, overflow: 'hidden' }}>
               <iframe
                 src={ep.video_url}
                 title={ep.title}
@@ -293,7 +293,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
           ) : hasLesson ? (
             /* The video is what is missing, not the content. Say which. */
             <div style={{
-              display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
+              display: 'flex', alignItems: 'center', gap: 'var(--space-8)', padding: '10px 12px',
               background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 8,
             }}>
               <Clapperboard size={14} aria-hidden />
@@ -313,7 +313,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
           ) : (
             <div style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              gap: 8, padding: '36px 20px', background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
+              gap: 'var(--space-8)', padding: '36px 20px', background: 'linear-gradient(135deg, var(--bg) 0%, #0d1f33 100%)',
               borderRadius: 10, border: '1px dashed var(--border)',
             }}>
               <span style={{ fontSize: 'var(--fs-hero)'}}><Clapperboard size="1em" aria-hidden /></span>
@@ -330,7 +330,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
           {hasLesson && (
             <div>
               <span style={SECTION_LABEL}>Lesson</span>
-              <div style={{ marginTop: 10 }}>
+              <div style={{ marginTop: 'var(--space-10)' }}>
                 <Lesson blocks={ep.lesson ?? []} />
               </div>
             </div>
@@ -339,7 +339,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
           {/* Timed outline of the video that will be produced from this lesson */}
           <div>
             <span style={SECTION_LABEL}>Chapters</span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 8 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-8)' }}>
               {(ep.chapters ?? []).map((c) => {
                 // Chapters arrive as "MM:SS Title". Splitting on the first space
                 // unconditionally meant a chapter without a leading timestamp
@@ -349,7 +349,7 @@ const EpisodeDetail: React.FC<{ ep: Episode; onClose: () => void; hydrating: boo
                 const time  = m ? m[1] : '';
                 const title = m ? m[2] : c.trim();
                 return (
-                  <div key={c} style={{ display: 'flex', gap: 12, padding: '6px 0', borderBottom: '1px solid #0f1a2a' }}>
+                  <div key={c} style={{ display: 'flex', gap: 'var(--space-12)', padding: '6px 0', borderBottom: '1px solid #0f1a2a' }}>
                     <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--link)', fontVariantNumeric: 'tabular-nums', minWidth: 44 }}>{time}</span>
                     <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{title}</span>
                   </div>
@@ -441,30 +441,33 @@ const Academy: React.FC = () => {
       breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Academy' }]}
       width="wide"
       badge={
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: `${PLAN_COLORS[userPlan]}18`, color: PLAN_COLORS[userPlan], border: `1px solid ${PLAN_COLORS[userPlan]}40`, letterSpacing: 1 }}>
+        // F-123: `${colour}18` is a hex-alpha suffix — it only works while the
+        // colour is a literal, and it silently drops the ground when the value
+        // is a token.
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10, background: `color-mix(in srgb, ${PLAN_COLORS[userPlan]} 10%, var(--surface))`, color: PLAN_COLORS[userPlan], border: `1px solid color-mix(in srgb, ${PLAN_COLORS[userPlan]} 35%, var(--surface))`, letterSpacing: 1 }}>
           {PLAN_LABELS[userPlan]}
         </span>
       }
     >
       <div style={{ flex: 1, minHeight: 0 }}>
         {loading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-48)', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
             Loading tutorials…
           </div>
         ) : error ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: 48 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-10)', padding: 'var(--space-48)' }}>
             <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)'}}><AlertTriangle size="1em" aria-hidden /> {error}</span>
             <button onClick={() => void load()} style={{ background: 'var(--border)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '6px 14px', cursor: 'pointer' }}>
               Retry
             </button>
           </div>
         ) : episodes.length === 0 ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48, color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-48)', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>
             No tutorials available yet.
           </div>
         ) : (
           <>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 12 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-12)' }}>
               {episodes.length} episodes ·{' '}
               {watchableCount > 0
                 ? `${watchableCount} available to watch now`
@@ -483,7 +486,7 @@ const Academy: React.FC = () => {
                 </>
               )}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 'var(--space-14)' }}>
               {episodes.map((ep) => (
                 <EpisodeCard key={ep.episode} ep={ep} onOpen={handleOpen} />
               ))}

@@ -21,6 +21,9 @@ Components:
 - Model versioning and storage
 """
 
+import importlib
+from typing import Any
+
 try:
     from .features import TechnicalFeatureEngineer
     from .models import BaseMLModel, LSTMPricePredictor, RandomForestTradingClassifier
@@ -40,7 +43,7 @@ except ImportError as _ml_import_err:
 
         _error_msg: str = _msg
 
-        def __init__(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        def __init__(self, *args, **kwargs):
             raise ImportError(self._error_msg)
 
     class TechnicalFeatureEngineer(_MissingMLClass):  # type: ignore[no-redef]
@@ -145,8 +148,7 @@ def _saved(name: str) -> _Path:
 
 # ── PyTorch availability check ────────────────────────────────────────────────
 try:
-    import torch as _torch  # noqa: F401
-
+    importlib.import_module("torch")
     _TORCH_AVAILABLE = True
 except ImportError:
     _TORCH_AVAILABLE = False
@@ -372,8 +374,7 @@ def load_artifact(path: _Path) -> ArtifactLoad:
         )
 
     try:
-        import joblib as _joblib
-
+        _joblib = importlib.import_module("joblib")
         return ArtifactLoad("loaded", _joblib.load(path))  # nosec B301 - integrity-checked above
     except Exception as _jl_exc:
         _ml_logger.debug("joblib.load failed for %s (%s) — trying pickle", path.name, _jl_exc)
@@ -571,6 +572,7 @@ class StackingEnsemblePredictor:
         else:
             X_in = X
 
+        model_input: Any = X_in
         if self._scaler is not None:
             try:
                 X_in = self._scaler.transform(X_in)
@@ -582,17 +584,18 @@ class StackingEnsemblePredictor:
                 _ml_logger.error("StackingEnsemblePredictor: scaler.transform failed: %s", exc)
                 raise RuntimeError("feature scaling failed; refusing to predict on an unscaled frame") from exc
 
+            model_input = X_in
             if imputed is not None and imputed.any():
                 # 0.0 in scaled space IS the training mean. Filling before the
                 # scaler ran instead sent every naturally-scaled feature to
                 # z = -mean/std — about -15 sigma for a price column (F145).
-                X_in = np.asarray(X_in, dtype=float)
-                X_in[imputed] = 0.0
+                model_input = np.asarray(X_in, dtype=float)
+                model_input[imputed] = 0.0
 
         base_probas = []
         for idx, m in enumerate(self._base_learners):
             try:
-                base_probas.append(m.predict_proba(X_in)[:, 1])
+                base_probas.append(m.predict_proba(model_input)[:, 1])
             except Exception as exc:
                 _ml_logger.warning(
                     "StackingEnsemblePredictor: base_learner[%d] (%s) predict_proba failed: %s "
@@ -601,7 +604,7 @@ class StackingEnsemblePredictor:
                     type(m).__name__,
                     exc,
                 )
-                n = X_in.shape[0] if hasattr(X_in, "shape") else len(X_in)
+                n = model_input.shape[0] if hasattr(model_input, "shape") else len(model_input)
                 base_probas.append(np.full(n, 0.5))
 
         meta_X = np.column_stack(base_probas)
@@ -1050,7 +1053,7 @@ def create_ml_router(feature_engineer: "TechnicalFeatureEngineer"):
         }
 
     @router.post("/retrain")
-    async def trigger_retrain(payload: dict = None):
+    async def trigger_retrain(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         """
         Trigger an async ML model retrain.  Returns immediately with a job id;
         training runs in a background thread so the HTTP response is not blocked.
@@ -1137,72 +1140,19 @@ def create_ml_router(feature_engineer: "TechnicalFeatureEngineer"):
             return {"status": "unavailable", "error": safe_error(exc)}
 
     @router.post("/rl/train")
-    async def trigger_rl_train(payload: dict = None):
-        """Trigger RL agent training in a background thread."""
-        import asyncio
-        import threading
-        import uuid
-
-        payload = payload or {}
-        job_id = str(uuid.uuid4())
-
-        def _run_rl_train():
-            try:
-                from ml.rl_agent import RLAgentTrainer
-
-                trainer = RLAgentTrainer()
-                asyncio.run(
-                    trainer.train(
-                        symbol=payload.get("symbol", "XAU_USD"),
-                        timeframe=payload.get("timeframe", "H1"),
-                        candles=int(payload.get("candles", 2000)),
-                        timesteps=int(payload.get("timesteps", 10_000)),
-                    )
-                )
-            except Exception as exc:
-                _ml_logger.warning("RL train background job failed: %s", exc)
-
-        threading.Thread(target=_run_rl_train, daemon=True).start()
-        return {"job_id": job_id, "status": "started", "message": "RL training started in background"}
+    async def trigger_rl_train(payload: dict[str, Any] | None = None) -> None:
+        """Fail closed: PPO fitting is available only through durable OOF candidates."""
+        raise HTTPException(
+            status_code=410,
+            detail="Raw-bar RL training is disabled. Use the shared OOF candidate lifecycle with a persisted tenant dataset.",
+        )
 
     @router.post("/rl/walk-forward")
-    async def trigger_rl_walk_forward(payload: dict = None):
-        """
-        Trigger RL walk-forward evaluation.
-
-        The endpoint fetches candles from the data layer and then runs
-        walk_forward_eval() in a background thread so the HTTP call returns
-        immediately.  Pass ``symbol`` and ``timeframe`` in the JSON body;
-        the data layer supplies the required candle history.
-        """
-        import threading
-        import uuid
-
-        payload = payload or {}
-        job_id = str(uuid.uuid4())
-        symbol = payload.get("symbol", "XAU_USD")
-        timeframe = payload.get("timeframe", "H1")
-        n_folds = int(payload.get("n_folds", 5))
-        timesteps_per_fold = int(payload.get("timesteps_per_fold", 50_000))
-
-        def _run_wf():
-            try:
-                from data_feed.oanda_feed import OandaDataFeed
-                from ml.rl_agent import walk_forward_eval
-
-                feed = OandaDataFeed()
-                candles = feed.fetch_candles(symbol=symbol, timeframe=timeframe, count=5000)
-                walk_forward_eval(
-                    candles=candles,
-                    symbol=symbol,
-                    timeframe=timeframe,
-                    n_folds=n_folds,
-                    timesteps_per_fold=timesteps_per_fold,
-                )
-            except Exception as exc:
-                _ml_logger.warning("RL walk-forward background job failed: %s", exc)
-
-        threading.Thread(target=_run_wf, daemon=True).start()
-        return {"job_id": job_id, "status": "started", "message": "Walk-forward evaluation started", "symbol": symbol}
+    async def trigger_rl_walk_forward(payload: dict[str, Any] | None = None) -> None:
+        """Fail closed: evaluation must consume the purged shared candidate lifecycle."""
+        raise HTTPException(
+            status_code=410,
+            detail="Raw-bar RL walk-forward is disabled. Use shared OOF training with a purged final-OOS holdout.",
+        )
 
     return router

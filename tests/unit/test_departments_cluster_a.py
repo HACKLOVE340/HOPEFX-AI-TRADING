@@ -58,8 +58,10 @@ def test_all_four_cluster_a_departments_are_declared():
     cluster_c = {"system_ops", "vision_ops", "memory_ops"}
     # The chat assistant's read-only tools (owner-approved roadmap, 2026-10-02).
     chat = {"assistant"}
+    # Cluster B, business operations (spec §4, owner-approved draft-only build).
+    business = {"design", "marketing_content", "social_comms", "corporate_finance", "legal", "client_operations"}
     assert cluster_a <= set(departments.DEPARTMENTS)
-    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat
+    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat | business
 
 
 @pytest.mark.parametrize(

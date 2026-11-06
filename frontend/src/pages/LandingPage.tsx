@@ -14,10 +14,10 @@ import React, {
   useMemo,
 } from 'react';
 
-import { motion, AnimatePresence, useInView, useMotionValue, useSpring } from 'framer-motion';
+import { motion, AnimatePresence, useInView } from 'framer-motion';
 import {
   TrendingUp, TrendingDown, Zap, Shield, BarChart2, Bell,
-  Globe, CreditCard, Users, ChevronRight, Check, Star,
+  Globe, CreditCard, ChevronRight, Check,
   ArrowRight, Activity, Brain, Lock, Cpu,
   Menu, X, ExternalLink, Eye, Newspaper,
 } from 'lucide-react';
@@ -67,13 +67,6 @@ interface Step {
   icon: React.ReactNode;
 }
 
-interface Testimonial {
-  stars: number;
-  text: string;
-  author: string;
-  role: string;
-  avatar: string;
-}
 
 // ── Static data ───────────────────────────────────────────────────────────────
 
@@ -91,7 +84,7 @@ const FEATURES: Feature[] = [
   {
     icon: <Shield size={22} />, accent: 'var(--gain)',
     title: 'Institutional Risk Mgmt',
-    desc: 'Per-trade position sizing, daily loss limits, max drawdown circuit breakers, and a kill switch — all configurable without code.',
+    desc: 'Per-trade position sizing, daily loss limits and max drawdown thresholds, configurable without code.',
   },
   {
     icon: <Activity size={22} />, accent: 'var(--warn)',
@@ -114,11 +107,6 @@ const FEATURES: Feature[] = [
     desc: 'Subscribe with Bitcoin, Ethereum, or USDT (TRC20/ERC20/BEP20). No card required.',
   },
   {
-    icon: <Users size={22} />, accent: '#ec4899',
-    title: 'Affiliate Program',
-    desc: 'Earn 10–25% recurring commissions by referring traders. Bronze to Platinum tiers.',
-  },
-  {
     icon: <Cpu size={22} />, accent: 'var(--accent)',
     title: 'Mobile Ready',
     desc: 'Responsive dashboard works on any device. Monitor positions and manage risk from anywhere.',
@@ -129,15 +117,9 @@ const FEATURES: Feature[] = [
 
 const STEPS: Step[] = [
   { n: 1, icon: <Lock size={18} />, title: 'Connect your broker', desc: 'Link your OANDA practice or live account. Start with paper trading — no real money at risk.' },
-  { n: 2, icon: <BarChart2 size={18} />, title: 'Choose a strategy', desc: 'Pick from 9 built-in strategies or browse the marketplace. Backtest before going live.' },
-  { n: 3, icon: <Shield size={18} />, title: 'Configure risk', desc: 'Set position size limits, daily loss caps, and drawdown thresholds. The kill switch activates automatically.' },
-  { n: 4, icon: <Zap size={18} />, title: 'Go live', desc: 'After 30 days of validated paper trading, activate live execution with one command.' },
-];
-
-const TESTIMONIALS: Testimonial[] = [
-  { stars: 5, avatar: 'AM', author: 'Alex M.', role: 'Prop trader, London', text: '"The macro feature integration is what sets HOPEFX apart. Having DXY and yield data feeding directly into the gold model is something I\'d normally build myself."' },
-  { stars: 5, avatar: 'SK', author: 'Sarah K.', role: 'Retail forex trader', text: '"Set up paper trading in under 10 minutes. The risk management defaults are sensible — I didn\'t have to tune anything to get started safely."' },
-  { stars: 4, avatar: 'JT', author: 'James T.', role: 'Quantitative analyst', text: '"The backtest PDF reports are a game changer for presenting results to my fund. Clean, professional, and generated in seconds."' },
+  { n: 2, icon: <BarChart2 size={18} />, title: 'Choose a strategy', desc: 'Pick a strategy from the catalogue or the marketplace, then backtest it before going live.' },
+  { n: 3, icon: <Shield size={18} />, title: 'Configure risk', desc: 'Set position size limits, daily loss caps, and drawdown thresholds before any order is sent.' },
+  { n: 4, icon: <Zap size={18} />, title: 'Go live', desc: 'Review your paper results, then decide whether to move to live execution.' },
 ];
 
 const NAV_LINKS = [
@@ -149,19 +131,6 @@ const NAV_LINKS = [
   ['/status',       'Status'],
   ['/docs',         'Docs'],
 ] as const;
-
-const HERO_STATS = [
-  { value: 9, suffix: '+', label: 'Built-in strategies' },
-  { value: 99.9, suffix: '%', label: 'Uptime SLA' },
-  { value: 50, suffix: 'ms', label: 'Signal latency', prefix: '<' },
-  { value: 1, suffix: '', label: 'OANDA integration', display: 'OANDA' },
-] as const;
-
-// ── Live ticker hook ──────────────────────────────────────────────────────────
-// Connects to /ws/public (no auth required) for real-time price ticks.
-// The Vite dev server proxies /ws → ws://localhost:8000 so the same URL works
-// in both dev (port 5173) and production (same origin).
-// Falls back to polling /api/data-layer/tick when WebSocket is unavailable.
 
 const PUBLIC_SYMBOLS = ['XAU_USD', 'EUR_USD', 'GBP_USD', 'USD_JPY', 'BTC_USD', 'XAG_USD'];
 
@@ -267,8 +236,8 @@ function useLiveTicker() {
 // ── Pricing plans hook ────────────────────────────────────────────────────────
 // Fetches the canonical plan catalogue from /api/pricing/plans (public, no auth).
 // The API returns price_usd_monthly (flat monthly fee) and price_usd_annual
-// (total annual cost). Per-month equivalent when billed annually = annual / 10
-// (2 months free ≈ 17% off, so 10 months paid).
+// (total annual cost). Per-month equivalent when billed annually = annual / 12
+// (annual total is billed up front; the monthly equivalent is annual / 12).
 
 function usePricingPlans(annual: boolean) {
   const [plans, setPlans] = useState<ApiPlan[]>([]);
@@ -307,39 +276,6 @@ function usePricingPlans(annual: boolean) {
 
   return { plans, loading, error };
 }
-
-// ── Animated counter ──────────────────────────────────────────────────────────
-
-function AnimatedCounter({
-  target, suffix = '', prefix = '', decimals = 0, display,
-}: {
-  target: number; suffix?: string; prefix?: string; decimals?: number; display?: string;
-}) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: '-60px' });
-  const mv = useMotionValue(0);
-  const spring = useSpring(mv, { stiffness: 60, damping: 20 });
-  const [rendered, setRendered] = useState('0');
-
-  useEffect(() => {
-    if (inView) mv.set(target);
-  }, [inView, mv, target]);
-
-  useEffect(() => {
-    return spring.on('change', (v) => {
-      if (display) { setRendered(display); return; }
-      setRendered(v.toFixed(decimals));
-    });
-  }, [spring, decimals, display]);
-
-  return (
-    <span ref={ref}>
-      {prefix}{rendered}{suffix}
-    </span>
-  );
-}
-
-// ── Scroll-reveal wrapper ─────────────────────────────────────────────────────
 
 const fadeUp = {
   hidden: { opacity: 0, y: 32 },
@@ -564,6 +500,19 @@ function Hero() {
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-[color-mix(in_srgb,var(--accent)_5%,transparent)] blur-3xl" />
         <div className="absolute top-1/2 left-1/4 w-[300px] h-[300px] rounded-full bg-[color-mix(in_srgb,var(--info)_5%,transparent)] blur-3xl" />
       </div>
+      {/* Premium depth layer: slow-floating gold and info glows (decorative) */}
+      <motion.div
+        aria-hidden
+        className="absolute pointer-events-none rounded-full blur-3xl bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] w-[420px] h-[420px] -top-24 -right-16"
+        animate={{ y: [0, 28, 0], x: [0, -14, 0] }}
+        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      <motion.div
+        aria-hidden
+        className="absolute pointer-events-none rounded-full blur-3xl bg-[color-mix(in_srgb,var(--info)_10%,transparent)] w-[360px] h-[360px] bottom-10 -left-20"
+        animate={{ y: [0, -24, 0], x: [0, 18, 0] }}
+        transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
+      />
 
       <div className="relative z-10 max-w-4xl mx-auto">
         {/* Badge */}
@@ -629,27 +578,58 @@ function Hero() {
           </a>
         </motion.div>
 
-        {/* Stats row */}
+        {/* Workspace preview — illustrative only, no live or invented figures */}
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.6, delay: 0.6 }}
-          className="grid grid-cols-2 sm:grid-cols-4 gap-6 max-w-2xl mx-auto"
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, delay: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-14 mx-auto max-w-4xl"
+          style={{ perspective: 1400 }}
         >
-          {HERO_STATS.map((stat) => (
-            <div key={stat.label} className="text-center">
-              <div className="text-3xl font-extrabold text-strong font-mono tabular-nums">
-                <AnimatedCounter
-                  target={stat.value}
-                  suffix={stat.suffix}
-                  prefix={'prefix' in stat ? stat.prefix : ''}
-                  decimals={stat.value % 1 !== 0 ? 1 : 0}
-                  display={'display' in stat ? stat.display : undefined}
-                />
-              </div>
-              <div className="text-xs text-muted mt-1">{stat.label}</div>
+          <div
+            className="relative text-left rounded-2xl border border-edge bg-[linear-gradient(160deg,color-mix(in_srgb,var(--surface)_92%,transparent),color-mix(in_srgb,var(--bg)_96%,transparent))] p-5 shadow-terminal backdrop-blur-sm"
+            style={{ transform: 'rotateX(6deg) rotateY(-3deg)', transformStyle: 'preserve-3d' }}
+            role="img"
+            aria-label="Illustrative preview of the trading workspace. Not live data and not your account."
+          >
+            {/* Premium sheen: a slow gold light sweep over the glass (decorative) */}
+            <motion.div
+              aria-hidden
+              className="absolute inset-0 rounded-2xl pointer-events-none overflow-hidden"
+              style={{ background: 'linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--accent) 16%, transparent) 50%, transparent 65%)' }}
+              initial={{ x: '-100%' }}
+              animate={{ x: '100%' }}
+              transition={{ duration: 6, repeat: Infinity, repeatDelay: 3, ease: 'easeInOut' }}
+            />
+            <div className="flex items-center justify-between text-xs text-muted mb-4">
+              <span>Workspace preview · illustrative</span>
+              <span className="text-2xs font-bold tracking-wide text-accent border border-accent rounded-full px-2.5 py-0.5">PAPER</span>
             </div>
-          ))}
+            <div className="grid grid-cols-3 gap-3 mb-3">
+              {['Equity', 'Open risk', 'Drawdown limit'].map((label) => (
+                <div key={label} className="rounded-xl bg-[var(--sunken)] border border-edge p-3">
+                  <div className="text-2xs text-faint">{label}</div>
+                  <div className="text-lg font-mono text-muted mt-1">—</div>
+                </div>
+              ))}
+            </div>
+            <div className="relative h-36 rounded-xl border border-edge bg-[var(--sunken)] overflow-hidden" aria-hidden="true">
+              <svg viewBox="0 0 600 170" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+                <defs>
+                  <linearGradient id="hero-curve-fill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0" stopColor="var(--accent)" stopOpacity="0.28" />
+                    <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,120 C60,110 90,80 140,92 S220,60 270,72 S350,40 400,58 S500,30 600,38 L600,170 L0,170Z" fill="url(#hero-curve-fill)" />
+                <path d="M0,120 C60,110 90,80 140,92 S220,60 270,72 S350,40 400,58 S500,30 600,38" fill="none" stroke="var(--accent)" strokeWidth="2" />
+              </svg>
+            </div>
+            <div className="flex justify-between text-2xs text-faint mt-3">
+              <span>Illustrative curve, not your account</span>
+              <span>Every trade shows its reason</span>
+            </div>
+          </div>
         </motion.div>
       </div>
 
@@ -780,14 +760,13 @@ function PricingSection() {
   /**
    * Display price per month.
    * Monthly billing: price_usd_monthly (e.g. 1800 → "$1,800")
-   * Annual billing:  price_usd_annual / 10 — 2 months free (≈17% off)
-   *                  (e.g. 12600 / 10 = 1260 → "$1,260/mo, billed $12,600/yr — save 17%")
+   * Annual billing:  price_usd_annual / 12 (e.g. 18000 / 12 = 1500 → "$1,500/mo, billed $18,000/yr")
    * Free tier:       always $0 → "Free"
    */
   const displayPrice = (plan: ApiPlan): string => {
     if (plan.price_usd_monthly === 0) return 'Free';
     const perMonth = annual && plan.price_usd_annual > 0
-      ? Math.round(plan.price_usd_annual / 10)
+      ? Math.round(plan.price_usd_annual / 12)
       : plan.price_usd_monthly;
     return `$${perMonth.toLocaleString()}`;
   };
@@ -803,7 +782,7 @@ function PricingSection() {
             Simple, transparent pricing
           </h2>
           <p className="text-dim text-base max-w-xl mb-8">
-            All plans include a 14-day free trial. No card required to start.
+            Start on the free paper plan. The Professional plan includes a 14-day free trial. No card required to start.
           </p>
         </Reveal>
 
@@ -840,7 +819,7 @@ function PricingSection() {
 
         {/* Skeleton while loading */}
         {loading && (
-          <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="rounded-2xl bg-surface border border-edge p-7 animate-pulse">
                 <div className="h-4 w-24 bg-edge rounded mb-4" />
@@ -858,7 +837,7 @@ function PricingSection() {
 
         {/* Plan cards */}
         {!loading && plans.length > 0 && (
-          <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
             {plans.map((plan, i) => {
               const featured = plan.badge === 'Most popular';
               return (
@@ -938,58 +917,6 @@ function PricingSection() {
   );
 }
 
-// ── Testimonials ──────────────────────────────────────────────────────────────
-
-function TestimonialsSection() {
-  return (
-    <section className="py-24 px-4 bg-[color-mix(in_srgb,var(--surface)_40%,transparent)]">
-      <div className="max-w-5xl mx-auto">
-        <Reveal>
-          <p className="text-xs font-bold text-accent uppercase tracking-widest mb-3">Testimonials</p>
-          <h2 className="text-4xl font-extrabold text-strong tracking-tight mb-14">
-            Trusted by traders worldwide
-          </h2>
-        </Reveal>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TESTIMONIALS.map((t, i) => (
-            <Reveal key={t.author} delay={i * 0.6}>
-              <motion.div
-                className="bg-surface border border-edge rounded-xl p-6 flex flex-col h-full"
-                whileHover={{ y: -3 }}
-                transition={{ duration: 0.2 }}
-              >
-                {/* Stars */}
-                <div className="flex gap-0.5 mb-4">
-                  {Array.from({ length: 5 }).map((_, si) => (
-                    <Star
-                      key={si}
-                      size={13}
-                      className={si < t.stars ? 'text-warn fill-neon-amber' : 'text-faint'}
-                    />
-                  ))}
-                </div>
-
-                <p className="text-sm text-ink leading-relaxed italic flex-1 mb-5">{t.text}</p>
-
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] flex items-center justify-center text-xs font-bold text-accent shrink-0">
-                    {t.avatar}
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-strong">{t.author}</div>
-                    <div className="text-xs text-muted">{t.role}</div>
-                  </div>
-                </div>
-              </motion.div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 // ── CTA Band ──────────────────────────────────────────────────────────────────
 
 function CTABand() {
@@ -1001,14 +928,14 @@ function CTABand() {
         <div className="relative max-w-3xl mx-auto text-center">
           <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
             <span className="w-1.5 h-1.5 rounded-full bg-warn animate-pulse-fast" />
-            Limited Elite spots available
+            Paper trading is free to start
           </div>
           <h2 className="text-4xl font-extrabold text-strong tracking-tight mb-4">
             Start trading smarter today
           </h2>
           <p className="text-dim text-base mb-8 max-w-xl mx-auto">
-            14-day free trial on all plans. No credit card required. Cancel anytime.
-            Paper trading is free forever.
+            Free paper plan. The Professional plan includes a 14-day free trial.
+            Check the plan details above before you connect a live account.
           </p>
           <div className="flex flex-col xs:flex-row flex-wrap items-center justify-center gap-3 w-full">
             <a
@@ -1229,91 +1156,6 @@ function SignalStrip() {
   );
 }
 
-// ── Live platform stats bar ───────────────────────────────────────────────────
-// Fetches real performance summary from /api/performance/public.
-// win_rate is returned as a percentage (e.g. 62.5) by the backend.
-
-interface PlatformStats {
-  total_trades?: number;
-  /** Win rate as a percentage 0–100 */
-  win_rate?: number | null;
-  avg_return_pct?: number | null;
-  sharpe?: number | null;
-  max_drawdown_pct?: number;
-  start_date?: string;
-  note?: string;
-}
-
-function usePlatformStats() {
-  const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch('/api/performance/public');
-        if (!res.ok || cancelled) { setError(true); return; }
-        const data = await res.json() as PlatformStats;
-        if (!cancelled) setStats(data);
-      } catch { if (!cancelled) setError(true); }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
-
-  return { stats, error };
-}
-
-function PlatformStatsBar() {
-  const { stats, error } = usePlatformStats();
-
-  // Skeleton while loading
-  if (!stats && !error) {
-    return (
-      <div className="w-full bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] border-b border-edge">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <span className="w-16 h-2.5 rounded bg-[color-mix(in_srgb,var(--border)_50%,transparent)] animate-pulse" />
-              <span className="w-10 h-2.5 rounded bg-[color-mix(in_srgb,var(--border)_40%,transparent)] animate-pulse" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // Hide bar entirely if the API is unavailable (don't show stale/empty data)
-  if (!stats) return null;
-
-  // win_rate from backend is already a percentage (e.g. 62.5), not 0–1
-  const items = [
-    { label: 'Total trades',  value: stats.total_trades != null ? stats.total_trades.toLocaleString() : '—' },
-    { label: 'Win rate',      value: stats.win_rate != null ? `${stats.win_rate.toFixed(1)}%` : '—' },
-    { label: 'Avg return',    value: stats.avg_return_pct != null ? `${stats.avg_return_pct > 0 ? '+' : ''}${stats.avg_return_pct.toFixed(2)}%` : '—' },
-    { label: 'Max drawdown',  value: stats.max_drawdown_pct != null ? `${stats.max_drawdown_pct.toFixed(1)}%` : '—' },
-    ...(stats.sharpe != null ? [{ label: 'Sharpe', value: stats.sharpe.toFixed(2) }] : []),
-  ];
-
-  return (
-    <div className="w-full bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] border-b border-edge">
-      <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-        {items.map(item => (
-          <div key={item.label} className="flex items-center gap-2">
-            <span className="text-xs text-muted">{item.label}</span>
-            <span className="text-xs font-mono font-bold text-strong tabular-nums">{item.value}</span>
-          </div>
-        ))}
-        <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-bull animate-pulse-fast" />
-          <span className="text-2xs text-muted">Live data</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Main LandingPage ──────────────────────────────────────────────────────────
 
 // ── Referral capture ──────────────────────────────────────────────────────────
@@ -1405,7 +1247,6 @@ const LandingPage: React.FC = () => {
       {/* Live ticker — top of page, below nav */}
       <div className="pt-16">
         <TickerBar ticks={ticks} />
-        <PlatformStatsBar />
       </div>
 
       {/* Hero */}
@@ -1422,9 +1263,6 @@ const LandingPage: React.FC = () => {
 
       {/* Pricing */}
       <PricingSection />
-
-      {/* Testimonials */}
-      <TestimonialsSection />
 
       {/* CTA */}
       <CTABand />

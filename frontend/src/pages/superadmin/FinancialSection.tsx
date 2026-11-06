@@ -66,13 +66,13 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '11px 16px', borderRadius: 8, marginBottom: 12,
+      padding: '11px 16px', borderRadius: 8, marginBottom: 'var(--space-12)',
       background: isErr ? 'var(--loss)' : 'var(--gain)',
       color: isErr ? 'var(--loss)' : 'var(--gain)',
       fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? '#dc262633' : '#16a34a33'}`,
     }}>
       <span>{msg}</span>
-      <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-value)', marginLeft: 12 }}>×</button>
+      <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-value)', marginLeft: 'var(--space-12)' }}>×</button>
     </div>
   );
 };
@@ -216,7 +216,7 @@ const ChargebacksPanel: React.FC = () => {
                   <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDateShort(c.opened_at)}</td>
                   <td style={{ padding: '10px 12px' }}>
                     {c.status === 'open' || c.status === 'pending_evidence' ? (
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
                         <ActionBtn label="Won"  onClick={() => confirmAndUpdate(c, 'won')}  variant="success" size="sm" loading={busy === c.chargeback_id} />
                         <ActionBtn label="Lost" onClick={() => confirmAndUpdate(c, 'lost')} variant="danger"  size="sm" loading={busy === c.chargeback_id} />
                       </div>
@@ -306,7 +306,7 @@ const TaxReportsPanel: React.FC = () => {
     >
       {msg && <Flash msg={msg} ok={msgOk} onClear={() => setMsg('')} />}
       {creating && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginBottom: 16, padding: '14px 16px', background: '#0f1f35', borderRadius: 8, border: '1px solid #1e3a5f' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-end', marginBottom: 'var(--space-16)', padding: '14px 16px', background: '#0f1f35', borderRadius: 8, border: '1px solid #1e3a5f' }}>
           <Input label="Period (e.g. 2025-Q1)" value={newPeriod} onChange={e => setNewPeriod(e.target.value)} placeholder="2025-Q1" />
           <Input label="Jurisdiction" value={newJurisdiction} onChange={e => setNewJurisdiction(e.target.value)} placeholder="US-Federal" />
           <ActionBtn label="Create" onClick={create} variant="primary" loading={busy === 'create'} />
@@ -339,7 +339,7 @@ const TaxReportsPanel: React.FC = () => {
                     </span>
                   </td>
                   <td style={{ padding: '10px 12px' }}>
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-5)' }}>
                       {r.status === 'draft' && (
                         <ActionBtn label="File"  onClick={() => markStatus(r.report_id, 'filed')} variant="primary"  size="sm" loading={busy === r.report_id} />
                       )}
@@ -435,7 +435,7 @@ const ReconciliationPanel: React.FC = () => {
       accent="var(--ai-model)"
       subtitle={`${records.length} records · ${discrepancies.length} discrepancies · ${fmtMoney(totalDiscrepancy)} variance`}
       actions={
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
           <input
             type="month"
             value={period}
@@ -483,7 +483,7 @@ const ReconciliationPanel: React.FC = () => {
                   <td style={{ padding: '10px 12px', color: 'var(--text-muted)', fontSize: 'var(--fs-body)'}}>{fmtDateShort(r.created_at)}</td>
                   <td style={{ padding: '10px 12px', minWidth: 220 }}>
                     {r.status === 'discrepancy' && (
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-6)', alignItems: 'center' }}>
                         <input aria-label="Resolution notes"
                           placeholder="Resolution notes…"
                           value={notes[r.recon_id] ?? ''}
@@ -499,7 +499,7 @@ const ReconciliationPanel: React.FC = () => {
             </tbody>
           </table>
           {records.length === 0 && (
-            <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No reconciliation records. Click "Run Reconciliation" to generate.</div>
+            <div style={{ textAlign: 'center', padding: 'var(--space-28)', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No reconciliation records. Click "Run Reconciliation" to generate.</div>
           )}
         </div>
       )}
@@ -539,7 +539,7 @@ const AffiliatePanel: React.FC = () => {
     <SectionCard title="Affiliate Programme" icon={<Handshake size={18} aria-hidden />} accent="var(--gain)"
       subtitle={`${stats.active_affiliates} active / ${stats.total_affiliates} total affiliates`}>
       {/* KPI row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
         <KpiTile label="Total Affiliates"    value={stats.total_affiliates}                                           icon={<Users size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Active Affiliates"   value={stats.active_affiliates}                                          icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
         <KpiTile label="Commissions Paid"    value={fmtMoney(stats.total_commissions_paid, stats.currency)}           icon={<Send size={18} aria-hidden />} accent="var(--warn)" />
@@ -551,7 +551,7 @@ const AffiliatePanel: React.FC = () => {
       {/* Top affiliates */}
       {stats.top_affiliates && stats.top_affiliates.length > 0 && (
         <>
-          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
+          <div style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
             Top Affiliates
           </div>
           <div style={{ overflowX: 'auto' }}>
@@ -671,12 +671,12 @@ const RefundPolicyPanel: React.FC = () => {
     >
       <div
         style={{
-          display: 'flex', gap: 10, alignItems: 'flex-start',
-          padding: '12px 14px', marginBottom: 18,
+          display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-start',
+          padding: '12px 14px', marginBottom: 'var(--space-18)',
           background: '#f59e0b14', border: '1px solid #f59e0b3a', borderRadius: 10,
         }}
       >
-        <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
+        <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} aria-hidden="true" />
         <div style={{ fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.6 }}>
           Once a payout has settled a sale, the creator&rsquo;s share has left the platform.
           If that sale is then refunded, this setting decides where the money comes back from.
@@ -687,12 +687,12 @@ const RefundPolicyPanel: React.FC = () => {
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase',
-          color: 'var(--text-muted)', marginBottom: 10, padding: 0,
+          color: 'var(--text-muted)', marginBottom: 'var(--space-10)', padding: 0,
         }}>
           Recovery method
         </legend>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
           {options.map((opt, optIndex) => {
             const active = selected === opt.value;
             // The policy values come from the API, so they are not safe to
@@ -703,7 +703,7 @@ const RefundPolicyPanel: React.FC = () => {
               <label
                 key={opt.value}
                 style={{
-                  display: 'flex', gap: 12, alignItems: 'flex-start',
+                  display: 'flex', gap: 'var(--space-12)', alignItems: 'flex-start',
                   // 44px minimum target height — the whole row is the control,
                   // not just the radio dot.
                   minHeight: 44, padding: '14px 16px',
@@ -722,12 +722,12 @@ const RefundPolicyPanel: React.FC = () => {
                   disabled={busy}
                   onChange={() => setSelected(opt.value)}
                   style={{
-                    width: 18, height: 18, marginTop: 2, flexShrink: 0,
+                    width: 18, height: 18, marginTop: 'var(--space-2)', flexShrink: 0,
                     accentColor: 'var(--warn)', cursor: 'pointer',
                   }}
                 />
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
                     <span id={labelId} style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-strong)' }}>{opt.label}</span>
                     {opt.recommended === 'true' && (
                       <span style={{
@@ -741,7 +741,7 @@ const RefundPolicyPanel: React.FC = () => {
                     {isSaved && (
                       // Not colour alone: the word "Current" carries the meaning.
                       <span style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 4,
+                        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
                         fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
                         color: 'var(--link)', background: '#60a5fa1a', border: '1px solid #60a5fa3a',
                         borderRadius: 999, padding: '2px 8px',
@@ -750,7 +750,7 @@ const RefundPolicyPanel: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 'var(--space-4)', lineHeight: 1.6 }}>
                     {opt.description}
                   </div>
                 </div>
@@ -760,7 +760,7 @@ const RefundPolicyPanel: React.FC = () => {
         </div>
       </fieldset>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 18, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginTop: 'var(--space-18)', flexWrap: 'wrap' }}>
         <ActionBtn
           variant="primary"
           label={busy ? 'Saving…' : 'Save policy'}
@@ -866,13 +866,13 @@ const FinancialSection: React.FC = () => {
       )}
 
       {/* ── Tab bar ── */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 20, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, padding: 6, overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-20)', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, padding: 'var(--space-6)', overflowX: 'auto' }}>
         {FIN_TABS.map(t => (
           <button
             key={t.id}
             onClick={() => setActiveTab(t.id)}
             style={{
-              display: 'flex', alignItems: 'center', gap: 6,
+              display: 'flex', alignItems: 'center', gap: 'var(--space-6)',
               padding: '7px 14px', borderRadius: 7, border: 'none',
               background: activeTab === t.id ? '#0f1f35' : 'transparent',
               color: activeTab === t.id ? 'var(--text-strong)' : 'var(--text-muted)',
@@ -892,7 +892,7 @@ const FinancialSection: React.FC = () => {
       {activeTab === 'overview' && (
         <>
           {/* Period selector + export */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-16)' }}>
             <Select
               value={period}
               onChange={e => setPeriod(e.target.value)}
@@ -915,7 +915,7 @@ const FinancialSection: React.FC = () => {
               {/* Revenue KPIs */}
               {revenue && (
                 <>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12, marginBottom: 20 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
                     <KpiTile label="MRR"           value={fmtMoney(revenue.mrr, revenue.currency)}           icon={<TrendingUp size={18} aria-hidden />} accent="var(--gain)" />
                     <KpiTile label="ARR"           value={fmtMoney(revenue.arr, revenue.currency)}           icon={<Trophy size={18} aria-hidden />} accent='var(--link)' />
                     <KpiTile label="Revenue Today" value={fmtMoney(revenue.revenue_today, revenue.currency)} icon={<Banknote size={18} aria-hidden />} accent="var(--warn)" />
@@ -928,7 +928,7 @@ const FinancialSection: React.FC = () => {
 
                   {/* Subscription KPIs */}
                   {subStats && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12, marginBottom: 20 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' }}>
                       <KpiTile label="Active Subscriptions" value={subStats.total_active}    icon={<CheckCircle2 size={18} aria-hidden />} accent="var(--gain)" />
                       <KpiTile label="Trials"               value={subStats.trial_count}     icon={<FlaskConical size={18} aria-hidden />} accent='var(--link)' />
                       <KpiTile label="Expiring Soon"        value={subStats.expiring_soon}   icon={<Hourglass size={18} aria-hidden />} accent="var(--warn)" />
@@ -937,10 +937,10 @@ const FinancialSection: React.FC = () => {
                   )}
 
                   <SectionCard title="Revenue by Plan" icon={<CreditCard size={18} aria-hidden />} accent='var(--accent)'>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)' }}>
                       {Object.entries(revenue.plan_breakdown).map(([plan, amount]) => (
                         <div key={plan} style={{ background: 'var(--raised)', borderRadius: 8, padding: '14px 16px', borderLeft: `3px solid ${PLAN_COLORS[plan as Plan] ?? 'var(--text-muted)'}` }}>
-                          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 4 }}>{PLAN_LABELS[plan as Plan] ?? plan}</div>
+                          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>{PLAN_LABELS[plan as Plan] ?? plan}</div>
                           <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: PLAN_COLORS[plan as Plan] ?? 'var(--text-dim)' }}>{fmtMoney(amount, revenue.currency)}</div>
                         </div>
                       ))}
@@ -977,7 +977,7 @@ const FinancialSection: React.FC = () => {
                             {p.status === 'completed' && (
                               <>
                                 {refundTarget?.payment_id === p.payment_id ? (
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                  <div style={{ display: 'flex', gap: 'var(--space-6)', alignItems: 'center' }}>
                                     <input aria-label="Reason"
                                       placeholder="Reason…"
                                       value={refundReason}

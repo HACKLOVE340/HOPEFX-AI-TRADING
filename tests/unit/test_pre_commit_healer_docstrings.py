@@ -39,7 +39,7 @@ _ROOT = pathlib.Path(__file__).resolve().parents[2]
 def _healer():
     spec = importlib.util.spec_from_file_location("_healer", _ROOT / "scripts/pre_commit_healer.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     return module
 
 

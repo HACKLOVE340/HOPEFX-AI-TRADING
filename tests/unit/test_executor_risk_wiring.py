@@ -126,9 +126,7 @@ class TestOpenPositionAccounting:
         rm.mark_position_state_unknown("position notification failed after fill")
 
         with pytest.raises(TradeBlockedError, match="POSITION_STATE_UNKNOWN"):
-            PreTradeGate(rm).check(
-                GateOrder(symbol="XAU_USD", side="BUY", quantity=1.0, price=3300.0)
-            )
+            PreTradeGate(rm).check(GateOrder(symbol="XAU_USD", side="BUY", quantity=1.0, price=3300.0))
 
         rm.clear_position_state_unknown([{"symbol": "XAU_USD", "quantity": 1.0}])
         assert rm.position_state_unknown() == (False, "")

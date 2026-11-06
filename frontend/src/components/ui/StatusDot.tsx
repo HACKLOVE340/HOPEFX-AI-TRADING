@@ -37,12 +37,16 @@ export function StatusDot({ status, label, size = 'sm', className }: StatusDotPr
   const dim   = size === 'md' ? 'w-2.5 h-2.5' : 'w-1.5 h-1.5';
 
   return (
-    <span className={cn('inline-flex items-center gap-1.5', className)}>
-      <span className={cn('rounded-full shrink-0', dim, color, pulse && 'animate-pulse')} />
-      {label && (
-        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+    <span className={cn('inline-flex items-center gap-1.5', className)} title={label ? undefined : status}>
+      <span className={cn('rounded-full shrink-0', dim, color, pulse && 'animate-pulse')} aria-hidden="true" />
+      {label ? (
+        <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
           {label}
         </span>
+      ) : (
+        // Without a visible label the colour is the only sighted cue. The status name is
+        // still given to assistive tech, so the dot is never colour-only for a screen reader.
+        <span className="sr-only">{status}</span>
       )}
     </span>
   );

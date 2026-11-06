@@ -61,6 +61,7 @@ import ssl
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 import pandas as pd
@@ -75,7 +76,7 @@ try:
 
 except ImportError:  # certifi not installed — fall back to system CAs
 
-    def _ssl_context() -> ssl.SSLContext:  # type: ignore[misc]
+    def _ssl_context() -> ssl.SSLContext:
         return ssl.create_default_context()
 
 
@@ -128,7 +129,7 @@ class CFTCCOTFeed:
         self._session: aiohttp.ClientSession | None = None
         self._running = False
         self._last_fetch: datetime | None = None
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[Any] | None = None
 
     async def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -422,7 +423,7 @@ class CFTCCOTFeed:
             if self._running:
                 await self.fetch_and_inject(years=1)  # only fetch current year on refresh
 
-    def health(self) -> dict:
+    def health(self) -> dict[str, Any]:
         return {
             "last_fetch": self._last_fetch.isoformat() if self._last_fetch else None,
             "running": self._running,

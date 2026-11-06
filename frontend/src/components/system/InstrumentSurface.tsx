@@ -15,9 +15,8 @@
  * page that changes its typography as well as its colour stops reading as the
  * same product.
  *
- * It stays dark under both themes on purpose, the way Xcode, Logic and Final
- * Cut keep a dark working canvas in Light. This is where plotted output and
- * live inference are read.
+ * The instrument palette applies in the dark theme only. Under Light the page
+ * takes the light palette like every other page, so nothing stays dark.
  *
  * What it must never touch: --bull, --bear, --gain and --loss keep their
  * platform meanings here, and service health has its own --ok / --degraded /

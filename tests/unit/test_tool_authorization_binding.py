@@ -13,12 +13,14 @@ from core.ai_tool_permissions import (
     authorization_binding_hash,
     parameters_hash,
 )
+from persistence.approval_store import DurableApprovalStore
 
 
-def _registry() -> ToolPermissionRegistry:
+def _registry(tmp_path) -> ToolPermissionRegistry:
     return ToolPermissionRegistry(
         [ToolPermission("live.order", "1.0.0", ToolRisk.LIVE_TRADING, requires_approval=True)],
         version="permissions-test",
+        approval_store=DurableApprovalStore(tmp_path / "approvals.sqlite3"),
     )
 
 
@@ -39,12 +41,14 @@ def test_requires_approval_is_enforced_even_when_permission_risk_is_paper() -> N
     assert registry.review("paper.rebalance").reason_codes == ("human_approval_required",)
 
 
-def test_bare_boolean_approval_cannot_authorize_a_live_tool() -> None:
-    assert _registry().review("live.order", approved=True, live_mode=True).reason_codes == ("human_approval_required",)
+def test_bare_boolean_approval_cannot_authorize_a_live_tool(tmp_path) -> None:
+    assert _registry(tmp_path).review("live.order", approved=True, live_mode=True).reason_codes == (
+        "human_approval_required",
+    )
 
 
-def test_approval_is_bound_to_exact_action_parameters_requester_and_scope() -> None:
-    registry = _registry()
+def test_approval_is_bound_to_exact_action_parameters_requester_and_scope(tmp_path) -> None:
+    registry = _registry(tmp_path)
     approval = _approval(registry)
     common = {
         "approved": approval,
@@ -66,8 +70,8 @@ def test_approval_is_bound_to_exact_action_parameters_requester_and_scope() -> N
     )
 
 
-def test_bound_approval_does_not_enable_live_tool_when_live_mode_is_off() -> None:
-    registry = _registry()
+def test_bound_approval_does_not_enable_live_tool_when_live_mode_is_off(tmp_path) -> None:
+    registry = _registry(tmp_path)
     approval = _approval(registry)
     assert registry.review(
         "live.order",
@@ -79,8 +83,8 @@ def test_bound_approval_does_not_enable_live_tool_when_live_mode_is_off() -> Non
     ).reason_codes == ("live_tool_requires_live_mode",)
 
 
-def test_forged_or_replayed_shape_is_not_an_approval() -> None:
-    registry = _registry()
+def test_forged_or_replayed_shape_is_not_an_approval(tmp_path) -> None:
+    registry = _registry(tmp_path)
     approval = _approval(registry)
     forged = replace(
         approval,
@@ -116,8 +120,8 @@ def test_forged_or_replayed_shape_is_not_an_approval() -> None:
     ).reason_codes == ("approval_binding_mismatch",)
 
 
-def test_direct_review_rejects_every_altered_approval_metadata_field() -> None:
-    registry = _registry()
+def test_direct_review_rejects_every_altered_approval_metadata_field(tmp_path) -> None:
+    registry = _registry(tmp_path)
     approval = _approval(registry)
     common = {
         "approved": approval,
@@ -139,8 +143,8 @@ def test_direct_review_rejects_every_altered_approval_metadata_field() -> None:
         assert not registry.review("live.order", **{**common, "approved": forged}).allowed
 
 
-def test_blank_approval_scope_is_rejected_at_all_authority_boundaries() -> None:
-    registry = _registry()
+def test_blank_approval_scope_is_rejected_at_all_authority_boundaries(tmp_path) -> None:
+    registry = _registry(tmp_path)
     parameters = {"symbol": "XAUUSD", "quantity": 1.0}
 
     with pytest.raises(ValueError):
@@ -170,8 +174,8 @@ def test_blank_approval_scope_is_rejected_at_all_authority_boundaries() -> None:
     assert review.reason_codes == ("approval_binding_required",)
 
 
-def test_hashing_rejects_non_json_and_non_finite_parameter_values() -> None:
-    registry = _registry()
+def test_hashing_rejects_non_json_and_non_finite_parameter_values(tmp_path) -> None:
+    registry = _registry(tmp_path)
     with pytest.raises((TypeError, ValueError)):
         registry.issue_approval("live.order", parameters={"quantity": object()}, requester="op", scope="s")
     with pytest.raises(ValueError):
@@ -282,10 +286,10 @@ def test_tool_bus_live_mode_is_a_separate_gate_and_does_not_consume_on_refusal(t
     ), "a live-mode refusal must not spend a human approval"
 
 
-def test_duplicate_tool_registration_is_rejected():
+def test_duplicate_tool_registration_is_rejected(tmp_path):
     from ai.tools.bus import ToolBus
 
-    bus = ToolBus(_registry())
+    bus = ToolBus(_registry(tmp_path))
     bus.register("live.order", lambda **kwargs: kwargs)
     with pytest.raises(ValueError, match="duplicate tool registration"):
         bus.register("live.order", lambda **kwargs: kwargs)
@@ -318,8 +322,12 @@ def test_expired_approval_is_refused_and_never_replayed(tmp_path):
     )
     with pytest.raises(ToolDenied):
         bus.invoke(
-            "approved.test", operator="operator-1", allowed_actions={"approved.test"},
-            approved=approval, approval_context=binding, value=1
+            "approved.test",
+            operator="operator-1",
+            allowed_actions={"approved.test"},
+            approved=approval,
+            approval_context=binding,
+            value=1,
         )
     assert called == []
 

@@ -1,0 +1,69 @@
+{
+  "measured_at": "2026-10-15T01:58:03.644322+00:00",
+  "ui": {
+    "tests": 23,
+    "failures": 0,
+    "skipped": 0,
+    "cases": [
+      "the trade blotter is operable in place > sorts P&L both ways, with unmeasured rows last in either direction",
+      "the trade blotter is operable in place > provides a named sort button on every data column, never on Actions",
+      "the trade blotter is operable in place > filters losing positions and reports the denominator",
+      "the trade blotter is operable in place > normalises the broker side vocabulary rather than hiding sell positions",
+      "the trade blotter is operable in place > searches instrument spelling and preserves the symbol prop scope",
+      "the trade blotter is operable in place > treats zero filter results as a view, not as a flat account, and clears in place",
+      "the trade blotter is operable in place > lets a trader find the positions with no reported stop",
+      "the trade blotter is operable in place > labels a partial P&L sum instead of silently contributing zero for the missing mark",
+      "the trade blotter is operable in place > offers working exits from a confirmed empty book",
+      "the trade blotter is operable in place > preserves the distinction between unknown and empty and offers a status route",
+      "the trade blotter is operable in place > keeps last-received rows visible when the feed becomes stale",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > never invokes the account-wide close endpoint from a symbol-scoped table",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > closes exactly the symbol-scoped positions it described, never the whole account",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > honours the state filter in the reviewed close snapshot",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > does nothing on cancellation",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > cancels a review when the filter changes",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > refuses a reviewed batch if a position changed size before confirmation",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > refuses a batch if the feed becomes stale during the review",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > does not add a new position to a batch already reviewed",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > stops before the next send if the feed goes stale during a batch",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > stops before a later position whose size changes while the first close is in flight",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > does not clear the book when a partial-close recovery read has no positions list",
+      "a filtered view cannot broaden a destructive action \u2014 F-143 > keeps failed and unattempted rows after a partial batch outcome, with no auto-retry"
+    ]
+  },
+  "probe_and_register": {
+    "tests": 14,
+    "failures": 0,
+    "skipped": 0,
+    "cases": [
+      "test_the_current_scope_contract_is_measured",
+      "test_each_scope_regression_is_detected_on_a_copy[await tradingApi.closePosition(pos.id)-await tradingApi.closeAllPositions()]",
+      "test_each_scope_regression_is_detected_on_a_copy[positionBatchUnchanged(reviewed, current.positions)-true]",
+      "test_each_scope_regression_is_detected_on_a_copy[positionBatchUnchanged([pos], beforeSend.positions)-true]",
+      "test_each_scope_regression_is_detected_on_a_copy[setClosingAll(false);-setPositions([]); setClosingAll(false);]",
+      "test_an_absent_source_is_unverified_not_fixed[frontend/src/components/panels/PositionsTable.tsx]",
+      "test_an_absent_source_is_unverified_not_fixed[frontend/src/lib/positions.ts]",
+      "test_detail_capture_is_measured_not_left_pending",
+      "test_a_captured_page_with_no_record_links_really_is_false",
+      "test_absent_or_broken_capture_is_pending_not_zero",
+      "test_the_cli_joins_only_the_supplied_capture_and_keeps_the_four_floor_score",
+      "test_the_gate_passes_on_the_committed_register",
+      "test_a_wrong_headline_count_is_refused",
+      "test_no_probe_reports_fixed_when_it_scanned_nothing"
+    ]
+  },
+  "source_sha256": {
+    "frontend/src/components/panels/PositionsTable.tsx": "8a01a4a0e0770a16fe04e642cb318bf9fed69adea9562447349f22ebcc44490c",
+    "frontend/src/lib/positions.ts": "2b6fb8e3805f642ed553ee37dad7200906bb0e1c49e9999c632d1824dbb502f6"
+  },
+  "baseline_defect": "The symbol-scoped old handler invoked closeAllPositions; dedicated regression failed before repair.",
+  "mid_batch_defects": "Both a stale feed and a changed later position failed before adding per-send revalidation.",
+  "live_boundary": "Live walkthrough only sorts, filters, reviews, cancels and reads a record. Closing effects are mocked in the UI tests; no live-venue completion claimed.",
+  "full_frontend": {
+    "command": "npx vitest run --maxWorkers=2",
+    "definition_file": "frontend/package.json",
+    "files_passed": 267,
+    "tests_passed": 3623,
+    "exit_code": 0,
+    "summary": "Test Files  267 passed (267)\n      Tests  3623 passed (3623)\n   Start at  01:50:57\n   Duration  523.69s (transform 14.98s, setup 45.80s, import 66.98s, tests 514.30s, environment 353.58s)\n\n\nVITEST_EXIT=0"
+  }
+}

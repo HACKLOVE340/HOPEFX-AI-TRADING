@@ -64,11 +64,17 @@ export function useToast(): ToastContextValue {
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
+// F-105: `success` and `error` painted their text in the same token as their own
+// fill — invisible in every theme, and the linter found the two of them after a
+// token scan had already missed the file. All four variants now read the same
+// way: a palette ground, a hue border that carries the meaning, and the hue
+// itself as the ink. The two variants that used a dark literal fill (#431407,
+// #0c1a2e) said the same thing in a colour that could not follow the theme.
 const VARIANT_STYLES: Record<ToastVariant, { bg: string; border: string; icon: React.ReactNode; color: string }> = {
-  success: { bg: 'var(--gain)', border: '#166534', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
-  error:   { bg: 'var(--loss)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
-  warning: { bg: '#431407', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: '#fb923c' },
-  info:    { bg: '#0c1a2e', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
+  success: { bg: 'var(--raised)', border: 'var(--gain)', icon: <Check size={16} aria-hidden />, color: 'var(--gain)' },
+  error:   { bg: 'var(--raised)', border: 'var(--loss)', icon: <X size={16} aria-hidden />, color: 'var(--loss)' },
+  warning: { bg: 'var(--raised)', border: 'var(--warn)', icon: <AlertTriangle size={16} aria-hidden />, color: 'var(--warn)' },
+  info:    { bg: 'var(--raised)', border: 'var(--accent)', icon: <Info size={16} aria-hidden />, color: 'var(--link)' },
 };
 
 // ── Single toast item ─────────────────────────────────────────────────────────
@@ -102,7 +108,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
       role="alert"
       aria-live="polite"
       style={{
-        display: 'flex', alignItems: 'flex-start', gap: 10,
+        display: 'flex', alignItems: 'flex-start', gap: 'var(--space-10)',
         background: cfg.bg, border: `1px solid ${cfg.border}`,
         borderRadius: 10, padding: '12px 14px',
         boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
@@ -118,7 +124,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
         background: `${cfg.color}22`, border: `1px solid ${cfg.border}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 'var(--fs-label)', fontWeight: 900, color: cfg.color, marginTop: 1,
+        fontSize: 'var(--fs-label)', fontWeight: 900, color: cfg.color, marginTop: 'var(--space-1)',
       }}>
         {cfg.icon}
       </div>
@@ -132,7 +138,7 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
           <button
             onClick={() => { item.action!.onClick(); dismiss(); }}
             style={{
-              marginTop: 6, background: 'transparent', border: 'none',
+              marginTop: 'var(--space-6)', background: 'transparent', border: 'none',
               color: cfg.color, fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer',
               padding: 0, textDecoration: 'underline',
             }}
@@ -149,10 +155,10 @@ const ToastCard: React.FC<{ item: ToastItem; onRemove: (id: string) => void }> =
         style={{
           background: 'transparent', border: 'none', color: 'var(--text-faint)',
           cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '0 2px', flexShrink: 0,
-          lineHeight: 1, marginTop: 1,
+          lineHeight: 1, marginTop: 'var(--space-1)',
         }}
-        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#94a3b8'; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#475569'; }}
+        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
+        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-faint)'; }}
       >
         ×
       </button>
@@ -184,7 +190,7 @@ export const ToastContainer: React.FC = () => {
       aria-live="polite"
       style={{
         position: 'fixed', bottom: 24, right: 24, zIndex: APP_Z_INDEX.toast,
-        display: 'flex', flexDirection: 'column', gap: 10,
+        display: 'flex', flexDirection: 'column', gap: 'var(--space-10)',
         alignItems: 'flex-end', pointerEvents: 'none',
       }}
     >

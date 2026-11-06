@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import importlib
 from unittest.mock import patch
 
-import joblib
 import pytest
+
+joblib = importlib.import_module("joblib")
 
 pytestmark = pytest.mark.unit
 

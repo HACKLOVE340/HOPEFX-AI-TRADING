@@ -12,16 +12,23 @@ Usage:
     html = render_email("alert.html", symbol="XAUUSD", price="$2,345.60", ...)
 """
 
+from __future__ import annotations
+
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from jinja2 import Environment
 
 UTC = timezone.utc
-from pathlib import Path
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+_env: Environment | None = None
 
 try:
     from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -32,7 +39,7 @@ try:
     )
     JINJA2_AVAILABLE = True
 except ImportError:
-    _env = None  # type: ignore[assignment]
+    _env = None
     JINJA2_AVAILABLE = False
     logger.warning("jinja2 not installed — email HTML templates unavailable")
 

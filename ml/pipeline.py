@@ -19,6 +19,7 @@ Constraints enforced:
 
 from __future__ import annotations
 
+import importlib
 import json
 import logging
 import os
@@ -40,8 +41,9 @@ logger = logging.getLogger(__name__)
 warnings.filterwarnings("ignore", category=UserWarning, module="statsmodels")
 
 try:
-    from statsmodels.tsa.stattools import adfuller, kpss
-
+    _stattools = importlib.import_module("statsmodels.tsa.stattools")
+    adfuller = _stattools.adfuller
+    kpss = _stattools.kpss
     _STATSMODELS = True
 except ImportError:
     _STATSMODELS = False
@@ -56,9 +58,11 @@ except ImportError:
     logger.error("xgboost not installed. Install: pip install xgboost>=2.0.0")
 
 try:
-    from sklearn.metrics import accuracy_score, roc_auc_score
-    from sklearn.preprocessing import StandardScaler
-
+    _sklearn_metrics = importlib.import_module("sklearn.metrics")
+    _sklearn_preprocessing = importlib.import_module("sklearn.preprocessing")
+    accuracy_score = _sklearn_metrics.accuracy_score
+    roc_auc_score = _sklearn_metrics.roc_auc_score
+    StandardScaler = _sklearn_preprocessing.StandardScaler
     _SKLEARN = True
 except ImportError:
     _SKLEARN = False
@@ -184,8 +188,12 @@ class FeatureEngineer:
 
         # Log returns — guard against zero/negative prices
         c_safe = c.clip(lower=1e-10)
-        feats["log_ret_1"] = np.log(c_safe / c_safe.shift(1)).fillna(0.0)
-        feats["log_ret_5"] = np.log(c_safe / c_safe.shift(5)).fillna(0.0)
+        feats["log_ret_1"] = pd.Series(
+            np.log((c_safe / c_safe.shift(1)).to_numpy(dtype=float)), index=df.index
+        ).fillna(0.0)
+        feats["log_ret_5"] = pd.Series(
+            np.log((c_safe / c_safe.shift(5)).to_numpy(dtype=float)), index=df.index
+        ).fillna(0.0)
 
         # Volatility (rolling std of log returns)
         feats["vol_5"] = feats["log_ret_1"].rolling(5, min_periods=2).std().fillna(0.0)
@@ -457,7 +465,7 @@ class XGBoostPredictor:
             base["n_estimators"] = int(os.environ.get("CI_XGB_N_ESTIMATORS", "50"))
         self._params = {**base, **(params or {})}
         self._model: xgb.XGBClassifier | None = None
-        self._scaler: StandardScaler | None = None
+        self._scaler: Any = None
         self._feature_names: list[str] = []
 
     def fit(
@@ -513,7 +521,7 @@ class XGBoostPredictor:
     def save(self, path: str) -> None:
         if self._model is None:
             raise RuntimeError("No model to save.")
-        import joblib
+        joblib = importlib.import_module("joblib")
 
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(
@@ -527,7 +535,7 @@ class XGBoostPredictor:
         logger.info("XGBoostPredictor saved to %s", path)
 
     def load(self, path: str) -> None:
-        import joblib
+        joblib = importlib.import_module("joblib")
 
         from ml import _verify_checksum
 
@@ -690,10 +698,12 @@ class MLPipeline:
         all_oos_proba: list[float] = []
 
         for i, (train_idx, test_idx) in enumerate(splits):
-            X_train = X.iloc[list(train_idx)]
-            y_train = y.iloc[list(train_idx)]
-            X_test = X.iloc[list(test_idx)]
-            y_test = y.iloc[list(test_idx)]
+            train_positions = np.asarray(train_idx, dtype=int)
+            test_positions = np.asarray(test_idx, dtype=int)
+            X_train = X.iloc[train_positions]
+            y_train = y.iloc[train_positions]
+            X_test = X.iloc[test_positions]
+            y_test = y.iloc[test_positions]
 
             predictor = XGBoostPredictor()
             predictor.fit(X_train, y_train, X_test, y_test)

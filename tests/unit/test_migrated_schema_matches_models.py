@@ -71,7 +71,7 @@ def migration_run(tmp_path_factory):
     db = tmp_path_factory.mktemp("migrated") / "schema.db"
     cfg = Config("alembic.ini")
     url = f"sqlite:///{db}"
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     created: dict[str, sa.Table] = {}
     #: (table, column) -> the type each migration declared for it, last write
     #: wins. Populated by `create_table` (initial shape), `add_column` (a

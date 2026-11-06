@@ -1,0 +1,6 @@
+/trading
+/trade
+/portfolio
+/observability
+/pattern-detector
+/superadmin

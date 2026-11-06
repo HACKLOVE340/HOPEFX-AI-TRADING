@@ -184,7 +184,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
             minHeight: '100vh', display: 'flex', flexDirection: 'column',
             alignItems: 'center', justifyContent: 'center',
             background: 'var(--surface)', color: 'var(--text-strong)',
-            fontFamily: 'Inter, system-ui, sans-serif', gap: 12,
+            fontFamily: 'Inter, system-ui, sans-serif', gap: 'var(--space-12)',
           }}
         >
           <Lock size={40} strokeWidth={1.5} aria-hidden />

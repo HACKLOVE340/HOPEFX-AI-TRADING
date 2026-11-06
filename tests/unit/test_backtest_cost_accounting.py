@@ -5,14 +5,15 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import pytest
 
 from backtesting.engine_config import BacktestConfig, SimulatedBroker
 
 
-def _config(**overrides) -> BacktestConfig:
-    values = {
+def _config(**overrides: Any) -> BacktestConfig:
+    values: dict[str, Any] = {
         "start_date": datetime(2026, 1, 1),
         "end_date": datetime(2026, 1, 10),
         "symbols": ["XAUUSD"],

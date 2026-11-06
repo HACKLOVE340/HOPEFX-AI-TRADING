@@ -18,38 +18,40 @@ Author: HOPEFX Development Team
 """
 
 import abc
+import importlib
 import logging
 import xml.etree.ElementTree as _stdlib_ET  # used for Element type annotation only
+from typing import Any
 
+ET: Any = _stdlib_ET
 try:
-    import defusedxml.ElementTree as _ET  # type: ignore[import-untyped]
+    _ET: Any = importlib.import_module("defusedxml.ElementTree")
 
     ET = _ET
     # defusedxml wraps stdlib's parse/fromstring but does not re-export Element.
     # Alias it from stdlib so type annotations (ET.Element) resolve correctly.
     if not hasattr(ET, "Element"):
-        ET.Element = _stdlib_ET.Element  # type: ignore[attr-defined]
-        ET.ParseError = _stdlib_ET.ParseError  # type: ignore[attr-defined]
+        ET.Element = _stdlib_ET.Element
+        ET.ParseError = _stdlib_ET.ParseError
 except ImportError:
     # defusedxml not installed — fall back to stdlib; input is validated upstream
-    ET = _stdlib_ET  # type: ignore[assignment]
+    ET = _stdlib_ET
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any
-
 UTC = timezone.utc
 
 import requests
 
+feedparser: Any = None
 try:
-    import feedparser as _fp_module
+    _fp_module: Any = importlib.import_module("feedparser")
 
     _ = _fp_module.parse  # verify parse() is accessible (import may succeed but be broken)
     _FEEDPARSER_AVAILABLE = True
     feedparser = _fp_module
 except Exception:
-    feedparser = None  # type: ignore[assignment]
+    feedparser = None
     _FEEDPARSER_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
@@ -261,7 +263,7 @@ class NewsAPIProvider(NewsProvider):
             if from_date is None:
                 from_date = datetime.now(UTC) - timedelta(days=1)
 
-            params = {
+            params: dict[str, str | int | None] = {
                 "q": query,
                 "language": language,
                 "sortBy": sort_by,
@@ -348,7 +350,7 @@ class AlphaVantageNewsProvider(NewsProvider):
             List of NewsArticle objects
         """
         try:
-            params = {
+            params: dict[str, str | int | None] = {
                 "function": "NEWS_SENTIMENT",
                 "topics": topics,
                 "limit": limit,
@@ -553,7 +555,7 @@ class MultiSourceAggregator:
         alphavantage_key: str | None = None,
         use_rss: bool = True,
     ):
-        self.providers = []
+        self.providers: list[NewsProvider] = []
 
         if newsapi_key:
             self.providers.append(NewsAPIProvider(newsapi_key))

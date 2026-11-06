@@ -529,7 +529,7 @@ def _literal(node: ast.AST):
     if isinstance(node, ast.Constant):
         return node.value
     if isinstance(node, ast.Tuple | ast.List | ast.Set) and all(isinstance(e, ast.Constant) for e in node.elts):
-        return [e.value for e in node.elts]
+        return [e.value for e in node.elts if isinstance(e, ast.Constant)]
     return _UNDECIDABLE
 
 

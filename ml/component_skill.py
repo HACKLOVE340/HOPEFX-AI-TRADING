@@ -56,7 +56,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -220,6 +220,13 @@ class SkillLedger:
         return [self.weight(n).to_dict() | {"kind": self._entries[n].get("kind")} for n in self.names()]
 
 
+#: Shown whenever no verified model is active. Names the criterion, so an operator
+#: reading status sees why the model weighs 0 and what would change that.
+_NO_MODEL_REASON = (
+    "no registered model: weight stays 0 until an active, integrity-verified model's oos_auc_ci_low clears the bar"
+)
+
+
 def registry_model_weight(entry: Mapping[str, Any] | None, *, name: str | None = None) -> ComponentWeight:
     """Weight for a registered model, from the registry's own recorded OOS metrics.
 
@@ -227,8 +234,9 @@ def registry_model_weight(entry: Mapping[str, Any] | None, *, name: str | None =
     is bound to the bytes that were evaluated. ``None`` (no active model) → 0.
     """
     if not entry:
-        return ComponentWeight(name=name or "model", weight=0.0, passed=False, reason="no registered model")
-    metrics = entry.get("metrics") if isinstance(entry.get("metrics"), Mapping) else entry
+        return ComponentWeight(name=name or "model", weight=0.0, passed=False, reason=_NO_MODEL_REASON)
+    raw_metrics = entry.get("metrics")
+    metrics: Mapping[str, Any] = raw_metrics if isinstance(raw_metrics, Mapping) else entry
     w, passed, reason = skill_weight(metrics)
     return ComponentWeight(
         name=name or str(entry.get("name") or "model"),
@@ -249,7 +257,7 @@ def active_model_weight() -> ComponentWeight:
         registry = get_registry()
         entry = registry.active_version()
         if not entry:
-            return ComponentWeight(name="model", weight=0.0, passed=False, reason="no registered model")
+            return ComponentWeight(name="model", weight=0.0, passed=False, reason=_NO_MODEL_REASON)
 
         integrity_ok, integrity_reason = registry.verify_active()
         if not integrity_ok:
@@ -341,21 +349,20 @@ def aggregate(
     for name in sorted(set(votes) | set(weights)):
         p = votes.get(name)
         cw = weights.get(name) or ComponentWeight(name=name, weight=0.0, passed=False, reason=UNMEASURED)
-        valid = (
-            p is not None
-            and not isinstance(p, bool)
-            and isinstance(p, int | float)
-            and math.isfinite(float(p))
-            and 0.0 <= float(p) <= 1.0
-        )
+        numeric_vote: float | None = None
+        if isinstance(p, int | float) and not isinstance(p, bool):
+            candidate = float(p)
+            if math.isfinite(candidate) and 0.0 <= candidate <= 1.0:
+                numeric_vote = candidate
+        valid = numeric_vote is not None
         counted = bool(valid and cw.weight > 0.0)
-        if counted:
-            num += cw.weight * min(1.0, 2.0 * cw.weight) * (float(p) - 0.5)
+        if numeric_vote is not None and cw.weight > 0.0:
+            num += cw.weight * min(1.0, 2.0 * cw.weight) * (numeric_vote - 0.5)
             den += cw.weight
         rows.append(
             {
                 "component": name,
-                "vote": None if not valid else round(float(p), 4),
+                "vote": None if numeric_vote is None else round(numeric_vote, 4),
                 "weight": cw.weight,
                 "counted": counted,
                 "reason": cw.reason if cw.weight <= 0.0 else ("abstained" if not valid else cw.reason),

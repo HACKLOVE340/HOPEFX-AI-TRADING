@@ -31,6 +31,7 @@ MACRO_HISTORY_YEARS — years of history to fetch on first bootstrap (default: 5
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -63,7 +64,7 @@ _SERIES_MAP: dict[str, dict[str, str]] = {
 def _fetch_series(ticker: str, years: int = _HISTORY_YEARS) -> pd.DataFrame | None:
     """Fetch `years` of daily close data for `ticker` via yfinance."""
     try:
-        import yfinance as yf
+        yf = importlib.import_module("yfinance")
 
         end = datetime.now(UTC)
         start = end - timedelta(days=years * 365)

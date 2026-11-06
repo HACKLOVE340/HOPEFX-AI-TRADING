@@ -60,6 +60,8 @@ from ml.feature_set import FeatureSetMismatchError
 _NOT_REPORTED = object()
 from ml.model_paths import model_dir as _model_dir
 from ml.model_paths import packaged_model_dir as _packaged_model_dir
+from ml.artifact_provenance import recorded_digest_fields as _recorded_digest_fields
+from ml.artifact_provenance import sidecar_digest as _sidecar_digest
 
 # This used to be the packaged path computed from __file__, which ignored
 # ML_MODEL_DIR — so retrained artifacts were never the ones served.
@@ -403,9 +405,24 @@ def _model_training_time(model_path: Path) -> tuple[float | None, str]:
             metadata = json.loads(sidecar.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             return None, f"authoritative model metadata is unreadable ({exc})"
-        sidecar_digest = metadata.get("artifact_sha256")
-        if sidecar_digest is not None and sidecar_digest != digest:
+        recorded_digest, digest_why = _sidecar_digest(metadata)
+        if recorded_digest is not None and recorded_digest != digest:
             return None, "authoritative model metadata sha256 does not match the artifact"
+        if recorded_digest is None and _recorded_digest_fields(metadata):
+            # Two known fields that disagree are not an absence. A sidecar that
+            # contradicts itself about which artifact these metrics belong to cannot
+            # be used to date that artifact.
+            return None, f"authoritative model metadata contradicts itself about the artifact's digest: {digest_why}"
+        if recorded_digest is None:
+            # The check is skipped, because the freshness evidence in play is the
+            # *registry* entry, and that is already bound to the artifact's digest
+            # above (`entry["sha256"] != digest` refuses). The sidecar digest only
+            # guards against a sidecar contradicting that entry, so its absence does
+            # not grant unbound freshness. What changes here is that the absence is
+            # reported: before 2026-10-13 this reader asked only for
+            # `artifact_sha256`, so a sidecar carrying the canonical `model_sha256`
+            # was skipped silently — even when it contradicted the artifact.
+            logger.warning("Model sidecar records no artifact digest: %s", digest_why)
         for field_name in ("oos_accuracy", "oos_auc", "oos_p_value", "n_trades", "feature_count", "horizon"):
             registry_field = "target_horizon_bars" if field_name == "horizon" else field_name
             if (
@@ -454,7 +471,14 @@ class InferenceEngine:
         # is part of "active" rather than a separate diagnostic.
         self._drift_covered: int = 0
         self._drift_total: int = 0
-        self._drift_reason: str = "no_training_stats"
+        # Until the guard actually runs there is no diagnosis to report. This
+        # used to start at "no_training_stats", which is the reason for a
+        # MISSING artifact — so a freshly built engine with a perfectly good
+        # feature_stats.json reported that the file was absent, and an
+        # operator was sent to retrain a model that was fine. The buffer
+        # needs _DRIFT_WINDOW predictions before any z exists, and that
+        # interval is the normal state after every restart.
+        self._drift_reason: str = "not_measured"
         self._drift_coverage_warned: bool = False
         # Names of the live features with no training stats, so an operator can
         # see *which* are unwatched rather than only how many.
@@ -511,13 +535,15 @@ class InferenceEngine:
 
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
-    def _get_predictor(self):
+    def _get_predictor(self, symbol: str | None = None):
         if self._reload_failure_reason:
             return None
         try:
             from ml.live_inference import get_advanced_predictor
 
-            candidate = get_advanced_predictor()
+            candidate = get_advanced_predictor(symbol=symbol)
+            if symbol is not None:
+                return candidate
             if candidate is not self._predictor:
                 previous = self._predictor
                 if previous is not None:
@@ -534,6 +560,8 @@ class InferenceEngine:
                 )
         except Exception as exc:
             logger.debug("InferenceEngine: predictor unavailable: %s", exc)
+            if symbol is not None:
+                return None
         return self._predictor
 
     def _get_macro_df(self, ohlcv: pd.DataFrame) -> pd.DataFrame | None:
@@ -883,10 +911,24 @@ class InferenceEngine:
         — regenerate it by retraining. ``insufficient_coverage`` means the
         artifact is present but describes features the model no longer
         produces — the schema moved and the stats were not regenerated with it.
+        ``not_measured`` means the artifact is present and the guard has simply
+        not seen ``_DRIFT_WINDOW`` predictions yet — the normal state after every
+        restart. It used to be reported as ``no_training_stats``, which named
+        the wrong remedy.
         """
+        reason = self._drift_reason
+        if reason == "not_measured":
+            # "not measured" is not a diagnosis until we know whether the input
+            # actually exists. Resolve it here rather than guessing at
+            # construction time, so the answer describes the tree that is
+            # running rather than the one the object was built beside.
+            reason = "no_training_stats" if self._load_train_stats() is None else "not_measured"
+            self._drift_reason = reason
         return {
             "active": self.drift_guard_active(),
-            "reason": self._drift_reason,
+            "reason": reason,
+            "buffer": len(getattr(self, "_drift_buffer", ())),
+            "window": _DRIFT_WINDOW,
             "covered": self._drift_covered,
             "total": self._drift_total,
             "min_coverage": _DRIFT_MIN_COVERAGE,
@@ -984,7 +1026,7 @@ class InferenceEngine:
 
     # ── Stale model detection ─────────────────────────────────────────────────
 
-    def _check_model_staleness(self) -> bool:
+    def _check_model_staleness(self, model_path: Path | None = None) -> bool:
         """
         Return True when the active model was TRAINED more than
         MODEL_MAX_AGE_DAYS ago.
@@ -1008,7 +1050,7 @@ class InferenceEngine:
             self._model_provenance_reason = "the freshness check is disabled (MODEL_MAX_AGE_DAYS=0)"
             return False
 
-        model_path = self._active_model_path or (_saved("advanced_oos.pkl"))
+        model_path = model_path or self._active_model_path or (_saved("advanced_oos.pkl"))
         if not model_path.exists():
             # No model file — not stale (just unavailable; handled elsewhere)
             self._model_stale = False
@@ -1567,7 +1609,7 @@ class InferenceEngine:
         last_close = float(ohlcv["close"].iloc[-1]) if "close" in ohlcv.columns else 0.0
         base_result = {
             "direction": "neutral",
-            "probability": 0.5,
+            "probability": None,  # refused: absent, never 0.5
             "confidence": 0.0,
             "model_version": "fallback",
             "bars_used": len(ohlcv),
@@ -1650,7 +1692,7 @@ class InferenceEngine:
         # before it reaches the model. A NaN in features causes silent
         # prediction errors that are harder to detect than an explicit failure.
         try:
-            from data_layer.validation import validate_features as _vf
+            from data_layer.orchestrator import validate_features as _vf
 
             X = _vf(X, strict=True, label_col="y")
         except Exception as _val_exc:
@@ -1670,7 +1712,10 @@ class InferenceEngine:
         # gate catches this and blocks the trade.  This is the correct
         # production behaviour: a stale model is a known-bad state.
         # STALE_MODEL_BLOCK=false: degrade to neutral (legacy warn-only mode).
-        stale = self._check_model_staleness()
+        predictor = self._get_predictor(symbol=symbol)
+        stale = self._check_model_staleness(
+            model_path=Path(predictor.model_path) if predictor is not None else None
+        )
         if stale:
             base_result["latency_ms"] = (time.perf_counter() - t0) * 1000
             base_result["model_version"] = "stale"
@@ -1739,8 +1784,9 @@ class InferenceEngine:
             logger.debug("InferenceEngine: look-ahead guard check skipped: %s", _lag_exc)
 
         # Step 4: Model prediction
-        predictor = self._get_predictor()
-        raw_prob = 0.5
+        # None until the predictor measures one. Without a measurement the engine
+        # abstains below; it never blends or calibrates a neutral 0.5 it did not measure.
+        raw_prob: float | None = None
         model_version = "fallback"
 
         if predictor is not None and predictor.is_available:
@@ -1793,6 +1839,11 @@ class InferenceEngine:
                     _ml_cb.record_failure(exc)
                 except Exception:  # nosec B110 — circuit breaker is non-fatal  # noqa: S110
                     pass
+                return _abstain(base_result, "predictor_failed", str(exc)[:120])
+
+        if raw_prob is None:
+            # No predictor, or it was unavailable: nothing was measured, so refuse.
+            return _abstain(base_result, "predictor_unavailable", "no measured probability")
 
         # Step 4b: Feature drift guard (deferred from step 3b — see S4-01).
         # Measure drift on the matrix the predictor actually scored, falling

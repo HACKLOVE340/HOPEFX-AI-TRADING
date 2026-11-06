@@ -31,6 +31,8 @@ future `ml/pipeline.py` retrain from silently unservable into servable.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -92,7 +94,7 @@ def _allow_the_active_model(monkeypatch):
 
 
 def _predictor(model: _Model) -> AdvancedModelPredictor:
-    p = AdvancedModelPredictor(cache=_NoCache())
+    p = AdvancedModelPredictor(cache=cast(Any, _NoCache()))
     p._model = model
     p._load = lambda: True  # type: ignore[method-assign]
     p.min_bars = 50
@@ -175,7 +177,7 @@ def test_a_missing_required_feature_is_still_refused():
 
     prob = p.predict_proba(ohlcv, symbol="TEST")
 
-    assert prob == 0.5, "absent features are missing evidence, not zeros"
+    assert prob is None, "absent features are missing evidence, not zeros"
     assert not model.seen, "and the model is not scored on a manufactured input"
 
 
@@ -202,7 +204,7 @@ def test_the_refusal_comes_from_the_repair(monkeypatch):
     p = _predictor(model)
     prob = p.predict_proba(ohlcv, symbol="TEST")
 
-    assert prob == 0.5, "the scorer refuses — the model cannot be served at all"
+    assert prob is None, "the scorer refuses — the model cannot be served at all"
     assert not model.seen
 
     # With the repair, the same model is served.

@@ -19,15 +19,16 @@ does not change routes, authentication, authorization, or any permission.
 1. **The human owner/superadmin is the ultimate authority.** AI systems may
    observe, analyse, explain, and propose within existing policy, but they
    cannot grant themselves or anyone else permission.
-2. **AI Hub is the platform coordinator and primary interface.** It organises
-   platform context, capability discovery, evidence, and navigation for the
-   operator-facing experience.
+2. **AI Hub is the platform coordinator and primary interface, for the Super
+   Admin alone.** It organises platform context, capability discovery, evidence,
+   and navigation for the operator-facing experience. No other role reaches it,
+   on the server or in the UI (AI_HUB_DECISIONS D5).
 3. **AI Core is a backend capability, model, and evidence service.** It feeds
    the Hub with model routing, capability metadata, telemetry, and evidence;
    it is not the ultimate authority or the primary product interface.
-4. **AI Assistant is one conversational interface.** It is an AI Hub surface
-   backed by AI Core, alongside other Hub surfaces; it is not a separate
-   authority or a replacement for the Hub.
+4. **AI Assistant is one conversational interface.** It is a trader and user
+   surface at `/ai-assistant`, backed by AI Core. It is not part of the AI Hub
+   and is not a separate authority.
 
 The existing `/ai-core`, `/ai-assistant`, and Hub routes and their auth guards
 remain unchanged. This hierarchy describes responsibility and presentation,
@@ -81,6 +82,8 @@ inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
 | `core/startup_factories.py` | Component factory functions wired into FastAPI startup sequence |
 | `ml/inference_engine.py` | Live inference: feature build → stale check → drift check → predict |
 | `ml/train_advanced.py` | Offline training: XGBoost + LightGBM + RF + ET stacking, walk-forward CV |
+| `scripts/retrain_model_bundle.py` | Isolated six-year/two-year-OOS candidates for the exact approved D1 symbol set; validates source/artifact digests and never promotes |
+| `scripts/ci/package_model_bundle.py` | Deterministic, review-only bundle archive; explicitly unauthenticated and not eligible for activation. See `docs/runbooks/model-bundle-promotion.md` |
 | `ml/component_skill.py` | The one rule for how much any prediction component may influence a decision: its measured out-of-sample skill over the base rate (`ml.oos_skill`), **0 until it passes — never a constant, never a floor**. Weights come from `ml/component_skill_ledger.json` (strategies/agents, bound to source identity) or the model registry (`active_model_weight`). Used by `StrategyBrain`, `HOPEFXBrain`, `InferenceEngine`, the signal engine, `HOPEFXDecisionEngine` Phase 2 and the nuclear agent |
 | `scripts/measure_component_skill.py` | Writes that ledger by scoring every strategy on clean 2018–2026 daily XAUUSD (offline, ~50 s); `--check` verifies recorded weights match the rule and every strategy's source is unchanged since measurement (run by the test suite) |
 | `ml/cached_series.py` | The committed daily CSVs, loaded with their age and OHLC integrity attached. Returns `CachedSeries`, never a bare DataFrame — deliberately **not** wired into the live path, so cached history cannot satisfy a freshness check |
@@ -95,10 +98,15 @@ inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
 | `api/ai_core_actions.py` | Separately governed AI Core action surface: allowlisted gateway explanations, operator-scoped review tasks, human decision records, fixed read-only ToolBus calls, and presence capability status. No shell, broker, credential, or external-target action |
 | `ai/job_runner_client.py` · `api/ai_core_jobs.py` | Typed bridge to the private `hopefx-ai-job-runner`: signs fixed paper/local job manifests server-side, binds ownership to the operator, and exposes status/cancellation without exposing the runner secret or a terminal |
 | `ai/core/review_store.py` | Capped operator-scoped review-task persistence through the database key-value store with an explicit process-local fallback and durability flag |
+| `frontend/src/lib/positions.ts` · `frontend/src/components/panels/PositionsTable.tsx` | Shared position sorting/filtering/measurement and reviewed close scope. The panel uses only per-ID closes for a displayed batch, revalidates before every send and never clears failed/unattempted rows (audit F-143). |
 | `frontend/src/components/ai/GovernedActionPanel.tsx` | AI Core's bounded explanation/review/presence controls: model attribution, review decisions, read-only ToolBus action, opt-in speech/haptics, and local avatar-form selection |
 | `ai/ledger/outcomes.py` | Outcome and failure memory (Group 3 Ch 8) — attaches what actually happened to a stated prediction, and feeds `ai/core/calibration.py` the `resolve()` it never had |
 | `DEPLOYMENT.md` · `docs/LOCAL_DEVELOPMENT.md` | The deployment hub (one guide per target) and the macOS/Windows guide. `.env` generators: `scripts/bootstrap_dev.py` (local), `scripts/bootstrap_env.py` and `deployments/gen_env.sh` (server, held equal to `deployments/vps_bootstrap.sh` by `test_vps_env_generators_agree.py`). CI deploys via `.github/workflows/deploy.yml` → `deployments/deploy.sh` → `docker-compose.yml` |
 | `deployment/change_records.py` | Change records (Group 2 Ch 6) — generated from git, risk tier derived from paths. A `core`-tier change should carry an `Expected-Effect:` commit trailer. **Warns, does not block** (ADR 0012); `CHANGE_RECORD_ENFORCE=1` makes it block. `--report` measures the KPI |
+| `frontend/vendor/braces/PATCH.md` | Private, hash-attested build dependency patch and upstream compatibility corpus; not an upstream release. Registry npm audit does not assess local file contents, so CI also runs `npm run security:patches`. |
+| `scripts/ci/gate_dependency_audit_report.py` | Fails closed on missing/error/inconsistent audit evidence before applying the existing published-fix policy; retains unfixed entries explicitly. |
+| `scripts/refresh_security_lock.py` | Applies only an approved delta from a complete constrained resolution, preserving unrelated numerical pins and OS markers; atomic output and refusal tests. |
+| `api/performance.py::_on_default_pool_loop` · `database/async_connection.py::AsyncConnectionPool.owner_loop` | Synchronous performance readers schedule on the engine's owner loop, never a new worker loop; public closed-trade aggregates are uncapped and distinguish missing outcomes. |
 | `risk/manager.py` | Pre-trade gate, GARCH VaR, CVaR, Kelly sizing, kill switch, prop firm enforcement. `add_threshold_listener` lets observers hear the amber warning (60% of the drawdown limit, now evaluated on the production `update_equity` path) and any halt — after the decision, never part of it |
 | `execution/oms.py` | OMS: 9 order states, GTC/IOC/FOK/GTD/DAY, OCO/bracket |
 | `execution/smart_router.py` | Microstructure-aware broker routing with OFI alignment and circuit breakers |
@@ -126,6 +134,9 @@ inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
 | `ai/agent/runtime.py` | Production executor for reviewed read-only task graphs: graph-ready work runs in bounded parallel batches through ToolBus, lifecycle events go over AgentBus, and failed dependencies block downstream work |
 | `ai/bus/agent_bus.py` | Typed operator-scoped agent messaging with direct in-process delivery plus Redis cross-worker publish **and demand-driven receive**; one reader per operator with local subscribers, self-echo suppressed in degraded local fallback |
 | `ai/assistant/` | What every AI page shares on top of the gateway: `routing.py` (who would answer, and why not — from the gateway's own chain), `knowledge.py` (the platform reference sent with every chat turn: `platform_facts.md`, `platform_pages.json` derived by `scripts/ai_platform_catalogue.py`, live routing), `service.py` (the one chat path: routed, grounded, images, attribution) |
+| `ml/shared_learning.py` | Provenance-bound supervised OOF prediction events, uncertainty, exact training manifests, purged walk-forward partitions and candidate data lineage; see `docs/ai/SHARED_ML_RL_TRAINING.md` |
+| `ai/learning/experience_store.py` + `ai/learning/component_experience.py` | Tenant-scoped append-only manifests/events and decision-linked ML, RL, agent, LLM and offline-assistant outputs; explicit human labels become time-cutoff training examples, not shared optimizer state |
+| `ml/shared_candidate_serving.py` + `api/ml_ops.py` | Superadmin/2FA-reviewed, hash-verified and revocable PPO candidate serving; validates causal/fresh ML signals, stores the exact 38D state and suggestion under one decision lineage, and never submits orders |
 | `backtesting/strategy_dry_run.py` | The dry run no strategy code goes live without (§A24). Called by `strategies/dynamic_registry.py::register_strategy` BEFORE the in-process compile, on every registration route; compiles through the registry's own namespace in `ai/sandbox` and backtests with `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on held-out committed XAUUSD bars. Independent of `LLM_CODE_EXECUTION_ENABLED` |
 | `core/strategy_dry_run.py` | Composes that dry run with `ai.sandbox` and the `security` screen — `backtesting` may not import `ai`/`security` and `strategies` may not import `backtesting` (`package_register.toml`), so the registry calls this |
 | `ai/sandbox/runner.py` | The shared process sandbox for agent-authored code: scrubbed env, no network, rlimits, wall-clock kill. `cpu_seconds` / `address_space_bytes` raise a run's limits within fixed maxima (the backtesting engine hangs under the 512 MiB default) |

@@ -51,18 +51,23 @@ describe('confirmed AI surface hierarchy', () => {
     expect(flag).not.toMatch(/AI Core is the primary interface/i);
     expect(core).toMatch(/AI Hub is the primary interface/i);
     expect(core).toMatch(/AI Core remains the backend capability\/model\/evidence service/i);
-    expect(core).toMatch(/owner remains the ultimate authority/i);
-    expect(assistant).toMatch(/one conversational AI Hub surface, backed by AI Core/i);
+    // The owner's decision is recorded on the page (it was reworded in ee4b3c1;
+    // this asserts the decision record that replaced the old phrase).
+    expect(core).toMatch(/Owner decision 2026-10-18/i);
+    expect(assistant).toMatch(/one conversational assistant, backed by AI Core/i);
     expect(assistant).not.toMatch(/General AI Core assistant/i);
     expect(prompt).toMatch(/AI Assistant: a general-purpose intelligence interface/i);
-    expect(prompt).toMatch(/presented through the AI Hub and backed by AI Core/i);
+    expect(prompt).toMatch(/presented on the AI Assistant page and backed by AI Core/i);
+    expect(prompt).toMatch(/never direct a user to it/i);
     expect(presence).toMatch(/Hub presence is hosted as a tab on the existing AI Core route/i);
 
     const routes = read('frontend/src/App.tsx');
     expect(routes).toContain('path="/ai-core"');
     expect(routes).toContain('path="/ai-assistant"');
+    expect(routes).toContain('path="/ai-workspace"');
     expect(routes).toContain('path="/ai"');
-    expect(routes).toMatch(/path="\/ai-assistant"[\s\S]*AuthGuard/);
+    // The assistant is a tab on /ai-workspace; its gate is on that tab's element.
+    expect(routes).toMatch(/id: 'assistant'[^\n]*<AuthGuard><AIAssistant \/><\/AuthGuard>/);
     expect(routes).toMatch(/path="\/ai-core"[\s\S]*adminOnly/);
   });
 });

@@ -40,6 +40,18 @@ from core.ai_tool_permissions import ApprovalInvocationContext, ApprovalRef, Too
 logger = logging.getLogger(__name__)
 
 _AUDIT_LIMIT = 500
+_DEFAULT_BUS: ToolBus | None = None
+
+
+def set_default_bus(bus: ToolBus | None) -> None:
+    """Register the application bus used by read-only telemetry surfaces."""
+    global _DEFAULT_BUS
+    _DEFAULT_BUS = bus
+
+
+def get_default_bus() -> ToolBus | None:
+    """Return the live application bus, never a newly-created empty bus."""
+    return _DEFAULT_BUS
 
 
 class ToolDenied(PermissionError):
@@ -310,35 +322,49 @@ class ToolBus:
         }
         if not allowed:
             logger.warning("ai.tools: refused %s for %s (%s)", tool, operator, ", ".join(reason_codes))
+        # Only a consequential dispatch needs an acknowledged durable record.
+        # Refusals and read-only calls are explicitly low impact: best effort,
+        # but still present in the ring with an honest durability label.
+        high_impact = allowed and self._is_high_impact(tool)
+        call = {
+            "operator": operator,
+            "role": "tool",
+            "prompt": f"tool:{tool}",
+            "attempts": [{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
+            "served_by": "tool_bus" if allowed else None,
+            "model": None,
+            "latency_ms": 0.0,
+            "cost_usd": 0.0,
+            "tokens_in": 0,
+            "tokens_out": 0,
+        }
+        refused_for_durability = None
         try:
-            audit.record_call(
-                operator=operator,
-                role="tool",
-                prompt=f"tool:{tool}",
-                attempts=[{"provider": "tool_bus", "reason": ",".join(reason_codes)}],
-                served_by="tool_bus" if allowed else None,
-                model=None,
-                latency_ms=0.0,
-                cost_usd=0.0,
-                tokens_in=0,
-                tokens_out=0,
-                # A consequential action cannot execute successfully without
-                # an acknowledged durable audit. Refusals remain observable in
-                # the in-process record even when storage is unavailable.
-                require_durable=self._is_high_impact(tool) and allowed,
-            )
+            # A consequential action cannot execute successfully without an
+            # acknowledged durable audit. The named entry points make the impact
+            # class explicit, so no call falls through to the legacy default.
+            if high_impact:
+                audit.record_high_impact_call(**call)
+            else:
+                audit.record_low_impact_call(**call)
         except audit.AuditPersistenceUnavailable:
             logger.error(
-                "ai.tools: durable audit unavailable for %s; consequential dispatch refused",
+                "ai.tools: durable audit unavailable for %s",
                 tool,
             )
-            if allowed:
+            if allowed and high_impact:
+                # The dispatch did not happen, so the ring must not say it did.
+                # Record the refusal itself so the attempt stays visible.
+                refused = {**entry, "allowed": False, "reason_codes": [*reason_codes, "audit_not_durable"]}
+                with self._audit_lock:
+                    self._audit.append(refused)
+                    del self._audit[:-_AUDIT_LIMIT]
                 raise
+            refused_for_durability = "durable_audit_unavailable"
 
-        # A successful high-impact entry is added only after the durable audit
-        # acknowledgement. Otherwise a failed dispatch would remain visible as
-        # ``allowed=True`` in this process-local audit ring.
         with self._audit_lock:
+            if refused_for_durability is not None:
+                entry["dispatch"] = refused_for_durability
             self._audit.append(entry)
             del self._audit[:-_AUDIT_LIMIT]
 
@@ -362,4 +388,4 @@ class ToolBus:
         return risk in {"paper_trading", "live_trading", "irreversible"}
 
 
-__all__ = ["ToolBus", "ToolDenied", "ToolResult"]
+__all__ = ["ToolBus", "ToolDenied", "ToolResult", "get_default_bus", "set_default_bus"]

@@ -43,6 +43,7 @@ Usage
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import threading
 import time
@@ -50,6 +51,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
@@ -273,11 +275,11 @@ class ServiceCircuitBreaker:
             # Use the synchronous Redis client only — this method is called from
             # a sync context inside _set_state. Never await here.
             try:
-                import redis as _redis_sync
+                _redis_sync: Any = importlib.import_module("redis")
                 import os as _os
 
                 _rc = _redis_sync.from_url(
-                    _os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+                    redis_url_with_password(_os.getenv("REDIS_URL", "redis://localhost:6379/0")),
                     decode_responses=True,
                     socket_connect_timeout=2,
                 )

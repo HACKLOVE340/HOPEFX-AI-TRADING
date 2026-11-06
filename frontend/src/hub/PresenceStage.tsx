@@ -24,11 +24,18 @@
  * a way out that has to be discovered is not a way out.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
 import { PresenceCore } from './PresenceCore';
+import { PresenceReferenceCards } from './PresenceReferenceCards';
+import { PresencePicture } from './PresencePicture';
+
+// The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
+const LivePresence3D = lazy(() => import('./LivePresence3D'));
+// The moving background behind the presence. Also lazy, for the same reason.
+const AIHubThreeScene = lazy(() => import('./AIHubThreeScene'));
 import { useRovingFocus } from './useRovingFocus';
 import { sceneFrom, type Measurement } from './sceneFrom';
 import { appendPoint, pointingAt, recogniseGesture, type TrackPoint } from './gestures';
@@ -39,10 +46,11 @@ import type { Presence } from './presence';
 import type { Surface } from './workspace';
 import { place, type LayoutName } from './layout';
 import { positionOf, type Layer, type Position } from './spatial';
-import { singleProjection, type Projection, type Representation } from './projection';
+import { selectRenderer, singleProjection, type Projection, type Representation } from './projection';
 import { SurfaceView } from './SurfaceView';
 import { useViewportWidth } from './useViewportWidth';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { motionFor } from './a11yMotion';
 import { describePanel } from './panelSchema';
 import { geometryFor } from './layoutStrategy';
 import { CognitiveStream } from './cognitiveStream';
@@ -64,7 +72,7 @@ const C = {
 } as const;
 
 const label: React.CSSProperties = {
-  fontSize: 9.5,
+  fontSize: 'var(--fs-micro)',
   fontWeight: 800,
   letterSpacing: '.14em',
   textTransform: 'uppercase',
@@ -74,14 +82,14 @@ const label: React.CSSProperties = {
 const control: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 7,
+  gap: 'var(--space-7)',
   minHeight: 42,
   padding: '0 14px',
   borderRadius: 9,
   border: `1px solid ${C.edge2}`,
   background: 'linear-gradient(160deg, rgba(24,40,66,.9), rgba(18,30,51,.9))',
   color: C.text,
-  fontSize: 12.5,
+  fontSize: 'var(--fs-body)',
   fontWeight: 700,
   letterSpacing: '.04em',
   cursor: 'pointer',
@@ -94,6 +102,7 @@ export interface PresenceStageProps {
   listening: boolean;
   muted: boolean;
   sttSupported: boolean;
+  microphoneStatus?: string;
   transcript: readonly { who: 'ai' | 'user'; text: string; at: number; interrupted?: boolean }[];
   /**
    * How the plane is arranged (§8). The stage does not choose it — the panel
@@ -161,25 +170,47 @@ export interface PresenceStageProps {
   onPinSurface: (id: string) => void;
   /** §21 drill-down: a mark inside a panel was clicked. */
   onDrillSurface?: (surface: Surface, label: string) => void;
+  /** Opens one of the reference scene's named destinations. */
+  onOpenPath?: (path: string) => void;
+  /** Measured operator AI budget, shown only when the server returned it. */
+  aiBudget?: { headroomUsd: number; ceilingUsd: number } | null;
   onExit: () => void;
 }
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
-  presence, surfaces, focusedId, listening, muted, sttSupported, transcript, layout, spokenAbout = [],
+  presence, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
-  onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onExit,
+  onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onOpenPath, aiBudget, onExit,
 }) => {
   const [typed, setTyped] = useState('');
+  // Where the figure looks while a reference card is open. Null when none is.
+  const [cardGaze, setCardGaze] = useState<{ x: number; y: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
+  const exitRef = useRef<HTMLButtonElement>(null);
+
+  // The stage is a full-screen takeover. Move focus into it on entry and return
+  // focus to the invoking control on exit, rather than leaving keyboard users on
+  // a hidden sidebar/tab underneath the overlay.
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => exitRef.current?.focus());
+    return () => {
+      window.cancelAnimationFrame(frame);
+      previous?.focus();
+    };
+  }, []);
 
   // Escape leaves. A full-screen surface with no way out is a trap, and the
   // keyboard route matters more than the button for anyone not using a mouse.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onExit();
+      if (e.key !== 'Escape') return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.closest('[role="dialog"]') || target?.matches('input, textarea, select')) return;
+      onExit();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -235,6 +266,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * selected while outlining the one they had just swiped to.
    */
   const shownFocus = gestureFocus ?? focusedId;
+  const attentionId = spokenAbout[0] ?? shownFocus;
 
   const placements = useMemo(() => {
     const placed = place(surfaces, {
@@ -266,6 +298,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   const stacked = visible.filter((p) => p.collapsed);
   const hidden = placements.length - visible.length;
   const hasSurfaces = visible.length > 0;
+  // The default Presence tab is the owner-approved 16:9 HOPEFX scene. Keep
+  // the older procedural plane available for standalone tests and callers that
+  // do not provide navigation, but never stack both visual systems in the app.
+  const referenceArtwork = !hasSurfaces && Boolean(onOpenPath);
 
   // Multi-display permission is requested only by an operator action. Once
   // measured, secondary surfaces render through React portals into real popup
@@ -590,6 +626,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
    * disagree.
    */
   const budget = useFrameBudget({ reducedMotion });
+  // §27: the operator's preference and the measured fidelity are decided in one
+  // place, the lower of the two. Before this, the stage read fidelity alone and
+  // an operator who prefers reduced motion still got motion in the children.
+  const motion = motionFor({ prefersReduced: reducedMotion, fidelity: budget.fidelity });
 
   // The collapsed stack is a horizontal toolbar: one tab stop, arrows within.
   // Declaring the axis matters here — the plane scrolls vertically behind it,
@@ -640,22 +680,56 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
     };
     const frame = requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
     };
-  }, [onPositions, onScene, surfaces, layout, width]);
+  }, [onPositions, onScene, surfaces, layout, width, attentionId]);
+
+  // Three.js is fetched only where WebGL exists. Without it the 2D core draws alone.
+  // The 3D presence needs WebGL. selectRenderer is the one place that decides,
+  // so the stage and the renderer registry cannot disagree.
+  const [threeDReady] = useState(() => !selectRenderer('webgl').fellBack);
+  const presenceCore = (
+    <PresenceCore
+      presence={presence}
+      // §26. The heaviest thing on this screen is the animated canvas, so
+      // it is the first thing the frame budget takes away. Anything below
+      // full fidelity stops it — the presence still draws, it stops
+      // moving, which is what "pause or reduce animation under load"
+      // asks for. `nextFidelity` has already folded the reduced-motion
+      // preference in, so it is not re-applied here.
+      reducedMotion={motion.level !== 'full'}
+      size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+      representation={representation}
+      utterance={utterance}
+      speechProgress={speechProgress}
+      speaking={speaking}
+      // §7: the head turns toward the panel being discussed. Measured
+      // here, from the DOM, so an unlaid-out panel yields null and the
+      // head faces forward rather than pointing at the origin.
+      targetRect={(() => {
+        const id = spokenAbout[0];
+        if (!id || !planeRef.current) return null;
+        const el = planeRef.current.querySelector(`[data-surface-id="${id}"]`);
+        return el ? el.getBoundingClientRect() : null;
+      })()}
+    />
+  );
 
   return (
     <div
-      role="region"
+      role="dialog"
+      aria-modal="true"
       aria-label="AI presence"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 60,
         display: 'grid',
-        gridTemplateRows: 'auto 1fr auto',
+        gridTemplateRows: referenceArtwork ? '1fr' : 'auto 1fr auto',
         background: `
           radial-gradient(120% 80% at 50% 32%, rgba(115,167,255,.11), transparent 62%),
           radial-gradient(90% 60% at 50% 100%, rgba(66,211,146,.045), transparent 70%),
@@ -679,24 +753,24 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Edge rail — identity and link state, pushed to the border so the middle
           stays quiet. */}
-      <header
+      {!referenceArtwork && <header
         style={{
           position: 'relative',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 14,
+          gap: 'var(--space-14)',
           padding: '13px 18px',
           borderBottom: `1px solid ${C.edge}`,
           background: 'linear-gradient(180deg, rgba(16,26,44,.6), transparent)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', minWidth: 0 }}>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, letterSpacing: '.15em' }}>HOPEFX</span>
           {trail.length > 1 && (
             // §9 layer navigation. Rendered only when there is somewhere to go
             // back to — a breadcrumb trail of one is a label.
-            <nav aria-label="Breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <nav aria-label="Breadcrumbs" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-5)', minWidth: 0 }}>
               {trail.map((layer, i) => (
                 <React.Fragment key={`${layer.surfaceId ?? 'root'}-${i}`}>
                   {i > 0 && <span aria-hidden style={{ ...label, color: C.edge2 }}>/</span>}
@@ -725,14 +799,14 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             </nav>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-14)' }}>
           {modeName && (
             <span style={{ ...label, color: accent ?? C.quiet }}>
               <span>{modeName}</span>
               <span aria-hidden="true"> · {registerFor(presentationForm)}</span>
             </span>
           )}
-          <div role="group" aria-label="AI presentation form" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <div role="group" aria-label="AI presentation form" style={{ display: 'flex', gap: 'var(--space-4)', alignItems: 'center' }}>
             {PRESENTATION_FORMS.map((form) => {
               const Icon = form === 'robot' ? Bot : form === 'human' ? UserRound : Eye;
               return <button key={form} type="button" aria-label={PRESENTATION_FORM_LABEL[form]} aria-pressed={presentationForm === form} title={`${PRESENTATION_FORM_LABEL[form]} — same evidence, different register`} onClick={() => onPresentationForm?.(form)} style={{ ...control, minHeight: 32, padding: '0 8px', borderColor: presentationForm === form ? (accent ?? C.core) : C.edge2, background: presentationForm === form ? 'rgba(115,167,255,.14)' : 'transparent' }}><Icon size={13} aria-hidden /> <span style={{ display: 'none' }}>{PRESENTATION_FORM_LABEL[form]}</span></button>;
@@ -756,13 +830,40 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           )}
           <button
             type="button"
+            ref={exitRef}
             onClick={onExit}
             style={{ ...control, minHeight: 34, padding: '0 11px', fontSize: 'var(--fs-label)'}}
           >
-            <Minimize2 size={12} aria-hidden /> Exit <kbd style={{ ...label, marginLeft: 2 }}>esc</kbd>
+            <Minimize2 size={12} aria-hidden /> Exit <kbd style={{ ...label, marginLeft: 'var(--space-2)' }}>esc</kbd>
           </button>
         </div>
-      </header>
+      </header>}
+
+      {referenceArtwork && (
+        <button
+          type="button"
+          ref={exitRef}
+          onClick={onExit}
+          aria-label="Exit AI Core presence"
+          title="Exit AI Core presence"
+          style={{
+            position: 'absolute',
+            zIndex: 5,
+            top: 16,
+            right: 18,
+            minHeight: 36,
+            padding: '0 12px',
+            border: `1px solid ${C.edge2}`,
+            borderRadius: 8,
+            background: 'rgba(8,14,24,.62)',
+            color: C.text,
+            cursor: 'pointer',
+            backdropFilter: 'blur(8px)',
+          }}
+        >
+          <Minimize2 size={12} aria-hidden /> Exit
+        </button>
+      )}
 
       {/* The plane. Core centred when empty; core and surfaces side by side
           once anything has been summoned. */}
@@ -780,54 +881,81 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           track.current = null;
         }}
         style={{
+          // A stacking context, so the moving backdrop can sit behind the content
+          // and above the plane's own background.
           position: 'relative',
+          isolation: 'isolate',
           display: 'grid',
           gridTemplateColumns: hasSurfaces ? 'minmax(280px, 360px) 1fr' : '1fr',
-          gap: 22,
+          gap: 'var(--space-22)',
           alignItems: 'center',
-          padding: hasSurfaces ? '18px 20px' : '10px 20px',
+          padding: referenceArtwork ? 0 : (hasSurfaces ? '18px 20px' : '10px 20px'),
           minHeight: 0,
           overflow: 'hidden',
         }}
       >
+        {threeDReady && !referenceArtwork && (
+          <div style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }}>
+            <Suspense fallback={null}>
+              <AIHubThreeScene mode="world" reducedMotion={motion.level !== 'full'} />
+            </Suspense>
+          </div>
+        )}
+        {referenceArtwork && (
+          <div
+            aria-label="HOPEFX AI Core reference scene"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 0,
+              display: 'grid',
+              placeItems: 'center',
+              overflow: 'hidden',
+              pointerEvents: 'auto',
+            }}
+          >
+            <div style={{ width: 'min(100%, calc(100vh * 1.7778))', maxWidth: 1536 }}>
+              <PresencePicture
+                presence={presence}
+                aiBudget={aiBudget}
+                onOpen={(path) => onOpenPath?.(path)}
+              />
+            </div>
+          </div>
+        )}
+        {/* The procedural cards remain available to standalone stage callers;
+            the live app uses the single reference artwork above. */}
+        {!hasSurfaces && !referenceArtwork && <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />}
         <div
           style={{
+            position: 'relative',
+            zIndex: referenceArtwork ? 1 : undefined,
             display: 'grid',
             justifyItems:
               anchor === 'left' ? 'start' : anchor === 'right' || anchor === 'bottom_right' ? 'end' : 'center',
             alignContent: anchor === 'top_left' ? 'start' : anchor === 'bottom_right' ? 'end' : 'center',
-            gap: 14,
+            gap: 'var(--space-14)',
             minWidth: 0,
           }}
         >
-          <PresenceCore
-            presence={presence}
-            // §26. The heaviest thing on this screen is the animated canvas, so
-            // it is the first thing the frame budget takes away. Anything below
-            // full fidelity stops it — the presence still draws, it stops
-            // moving, which is what "pause or reduce animation under load"
-            // asks for. `nextFidelity` has already folded the reduced-motion
-            // preference in, so it is not re-applied here.
-            reducedMotion={budget.fidelity !== 'full'}
-            size={Math.round((hasSurfaces ? 220 : 300) * scale)}
-            representation={representation}
-            utterance={utterance}
-            speechProgress={speechProgress}
-            speaking={speaking}
-            // §7: the head turns toward the panel being discussed. Measured
-            // here, from the DOM, so an unlaid-out panel yields null and the
-            // head faces forward rather than pointing at the origin.
-            targetRect={(() => {
-              const id = spokenAbout[0];
-              if (!id || !planeRef.current) return null;
-              const el = planeRef.current.querySelector(`[data-surface-id="${id}"]`);
-              return el ? el.getBoundingClientRect() : null;
-            })()}
-          />
+          {!referenceArtwork && (threeDReady ? (
+            <Suspense fallback={presenceCore}>
+              <LivePresence3D
+                presence={presence}
+                reducedMotion={motion.level !== 'full'}
+                gaze={cardGaze}
+                size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+                onActivate={() => inputRef.current?.focus()}
+                fallback={presenceCore}
+              />
+            </Suspense>
+            ) : (
+              presenceCore
+          ))}
           {lastFew.length > 0 && (
             <ol
               aria-label="Recent conversation"
-              style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 4, maxWidth: '46ch' }}
+              style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 'var(--space-4)', maxWidth: '46ch' }}
             >
               {lastFew.map((line, i) => (
                 <li
@@ -847,8 +975,8 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           {(speaking || utterance || spokenAbout.length > 0) && (
             <aside aria-label="Current explanation" style={{ width: 'min(100%, 46ch)', border: `1px solid ${accent ?? C.edge2}`, borderRadius: 9, padding: '9px 11px', background: 'rgba(12,22,38,.72)', textAlign: 'left' }}>
               <div style={{ ...label, color: accent ?? C.core }}>Explaining now · {PRESENTATION_FORM_LABEL[presentationForm]}</div>
-              <div style={{ color: C.text, fontSize: 'var(--fs-label)', lineHeight: 1.45, marginTop: 4 }}>{utterance || 'The current measured state is being explained in the conversation.'}</div>
-              <div style={{ color: C.quiet, fontSize: 'var(--fs-micro)', marginTop: 5 }}>{spokenAbout.length ? `Focus target: ${spokenAbout.map((id) => surfaces.find((surface) => surface.id === id)?.meaning ?? id).join(', ')}` : 'No measured focus target yet.'}</div>
+              <div style={{ color: C.text, fontSize: 'var(--fs-label)', lineHeight: 1.45, marginTop: 'var(--space-4)' }}>{utterance || 'The current measured state is being explained in the conversation.'}</div>
+              <div style={{ color: C.quiet, fontSize: 'var(--fs-micro)', marginTop: 'var(--space-5)' }}>{spokenAbout.length ? `Focus target: ${spokenAbout.map((id) => surfaces.find((surface) => surface.id === id)?.meaning ?? id).join(', ')}` : 'No measured focus target yet.'}</div>
             </aside>
           )}
         </div>
@@ -859,11 +987,11 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(12, 1fr)',
-              gap: 12,
+              gap: 'var(--space-12)',
               alignContent: 'start',
               maxHeight: '100%',
               overflowY: 'auto',
-              paddingRight: 4,
+              paddingRight: 'var(--space-4)',
             }}
           >
             {stacked.length > 0 && (
@@ -883,7 +1011,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                   gridColumn: 'span 12',
                   display: 'flex',
                   flexWrap: 'wrap',
-                  gap: 6,
+                  gap: 'var(--space-6)',
                   alignItems: 'center',
                   padding: '8px 10px',
                   borderRadius: 9,
@@ -945,10 +1073,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             style={{
               minHeight: '100vh',
               boxSizing: 'border-box',
-              padding: 14,
+              padding: 'var(--space-14)',
               display: 'grid',
               gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-              gap: 12,
+              gap: 'var(--space-12)',
               alignContent: 'start',
               background: C.void,
               color: C.text,
@@ -961,7 +1089,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 borderBottom: '1px solid ' + C.edge,
-                paddingBottom: 10,
+                paddingBottom: 'var(--space-10)',
               }}
             >
               <strong>HOPEFX · {screenLabel}</strong>
@@ -989,7 +1117,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         );
       })}
 
-      {screenOn && (
+      {!referenceArtwork && screenOn && (
         <div
           aria-label="Selected screen source preview"
           style={{ padding: '0 18px 10px', borderTop: `1px solid ${C.edge}` }}
@@ -1006,12 +1134,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
-      <form
+      {!referenceArtwork && <form
         onSubmit={submit}
         style={{
           position: 'relative',
           display: 'flex',
-          gap: 9,
+          gap: 'var(--space-9)',
           flexWrap: 'wrap',
           alignItems: 'center',
           padding: '14px 18px 18px',
@@ -1100,12 +1228,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           <Monitor size="1em" aria-hidden /> {screenOn ? 'Screen on' : 'Screen'}
         </button>
-        {(screenReason || displayReason) && (
+        {(screenReason || displayReason || microphoneStatus) && (
           <span role="status" style={{ color: C.quiet, fontSize: 'var(--fs-label)' }}>
-            {[screenReason, displayReason].filter(Boolean).join(' · ')}
+            {[screenReason, displayReason, microphoneStatus].filter(Boolean).join(' · ')}
           </span>
         )}
-      </form>
+      </form>}
     </div>
   );
 };

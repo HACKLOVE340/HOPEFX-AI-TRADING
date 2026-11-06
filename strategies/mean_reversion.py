@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from strategies.base import BaseStrategy
+from strategies.base import BaseStrategy, StrategyConfig
 
 
 class MeanReversionStrategy(BaseStrategy):
@@ -33,7 +33,7 @@ class MeanReversionStrategy(BaseStrategy):
         self,
         name: str,
         symbol: str,
-        config,
+        config: StrategyConfig,
         period: int = 20,
         std_dev: float = 2.0,
     ):

@@ -157,9 +157,7 @@ def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -
 
             with factory() as session:
                 existing = (
-                    session.query(CalibrationObservation)
-                    .filter_by(agent=agent, prediction_key=key)
-                    .one_or_none()
+                    session.query(CalibrationObservation).filter_by(agent=agent, prediction_key=key).one_or_none()
                 )
                 if existing is not None:
                     return False
@@ -204,9 +202,7 @@ def resolve(agent: str, *, key: str, correct: bool) -> bool:
 
             with factory() as session:
                 prediction = (
-                    session.query(CalibrationObservation)
-                    .filter_by(agent=agent, prediction_key=key)
-                    .one_or_none()
+                    session.query(CalibrationObservation).filter_by(agent=agent, prediction_key=key).one_or_none()
                 )
                 if prediction is None or prediction.correct is not None:
                     return False
@@ -295,6 +291,42 @@ def summary() -> dict[str, Any]:
             }
             for agent, predictions in _HISTORY.items()
         }
+
+
+def gaps(*, min_resolved: int = 50, min_gap: float = 0.10) -> list[dict[str, Any]]:
+    """Read-only. Every agent's confidence band where the hit rate and the stated figure
+    differ by at least ``min_gap`` across at least ``min_resolved`` resolved predictions.
+
+    Bands are 0.1 wide. This reads the in-memory history only; durable rows are loaded
+    per agent by ``assess`` and are not enumerated here, so an agent that has not been
+    assessed since start-up is not reported.
+    """
+    with _LOCK:
+        snapshot = {agent: list(predictions.values()) for agent, predictions in _HISTORY.items()}
+    flagged: list[dict[str, Any]] = []
+    for agent, predictions in snapshot.items():
+        bands: dict[float, list[bool]] = {}
+        for p in predictions:
+            if p.correct is None:
+                continue
+            bands.setdefault(round(p.stated, 1), []).append(bool(p.correct))
+        for stated, outcomes in sorted(bands.items()):
+            resolved = len(outcomes)
+            if resolved < min_resolved:
+                continue
+            observed = sum(outcomes) / resolved
+            gap = observed - stated
+            if abs(gap) >= min_gap:
+                flagged.append(
+                    {
+                        "agent": agent,
+                        "stated": stated,
+                        "observed": round(observed, 4),
+                        "gap": round(gap, 4),
+                        "resolved": resolved,
+                    }
+                )
+    return flagged
 
 
 def reset_for_testing() -> None:

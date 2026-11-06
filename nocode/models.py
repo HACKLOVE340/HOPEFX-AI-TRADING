@@ -95,6 +95,7 @@ class Condition:
         """Evaluate the condition against current data."""
         left_value = self._get_value(self.left_indicator, data)
 
+        right_value: float | None
         if isinstance(self.right_indicator, int | float):
             right_value = self.right_indicator
         else:

@@ -40,6 +40,7 @@ Strategy (matches OOS evaluation exactly)
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import sys
@@ -188,7 +189,7 @@ def _rsi(close: pd.Series, period: int) -> pd.Series:
 
 def load_model():
     """Load advanced_oos.pkl and its feature scaler."""
-    import joblib
+    joblib = importlib.import_module("joblib")
 
     pkl = MODEL_DIR / "advanced_oos.pkl"
     scaler_path = MODEL_DIR / "feature_scaler.pkl"
@@ -482,7 +483,7 @@ def main() -> int:
     raw_df = load_ohlcv()
 
     if args.oos_only:
-        raw_df = raw_df.loc["2019-04-12":]
+        raw_df = raw_df.loc[pd.Timestamp("2019-04-12"):]
         logger.info("OOS-only mode: %d bars from 2019-04-12", len(raw_df))
 
     logger.info("Building feature matrix …")

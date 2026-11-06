@@ -44,8 +44,8 @@ spec:
     # Replace with your actual repo URL.
     repoURL: https://github.com/HACKLOVE340/HOPEFX-AI-TRADING.git
     # Pin each reviewed Argo release to an immutable Git commit. Update this
-    # value together with image.tag when a new verified release is approved.
-    targetRevision: bced13408e9ccbbe9982187f0329fe7cd37f52b7
+    # value together with image.digest when a new verified release is approved.
+    targetRevision: bced13408e9ccbbe9982187f0329fe7cd37f52b7  # pragma: allowlist secret
     path: helm/hopefx
     helm:
       # Override values at deploy time — do NOT commit secrets here.
@@ -57,13 +57,14 @@ spec:
       parameters:
         - name: replicaCount
           value: "2"
-        # The release artifact renders these two parameters from the verified
-        # digest shared by Docker Hub and GHCR. An unresolved marker is invalid
-        # for image pulls and therefore fails closed rather than using latest.
+        # The chart renders image.repository@image.digest and fails closed when
+        # the digest is missing or malformed. release.yml substitutes the digest
+        # it pushed and verified for Docker Hub and GHCR. An unresolved marker
+        # is never a valid digest, so it cannot fall back to latest.
         - name: image.repository
-          value: "hopefx/ai-trading@sha256"
-        - name: image.tag
-          value: "bced13408e9ccbbe9982187f0329fe7cd37f52b7"
+          value: "hopefx/ai-trading"
+        - name: image.digest
+          value: "sha256:${HOPEFX_RELEASE_DIGEST}"
         - name: env.TRADING_MODE
           value: "paper"
         - name: env.LOG_LEVEL

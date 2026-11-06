@@ -116,9 +116,10 @@ class ModelDriftTracker:
         """Return the current drift status for this model."""
         with self._lock:
             n_window = len(self._window)
-            n_ref = len(self._reference) if self._reference is not None else 0
+            reference = self._reference
+            n_ref = len(reference) if reference is not None else 0
             window_mean = float(np.mean(list(self._window))) if n_window > 0 else None
-            ref_mean = float(np.mean(self._reference)) if n_ref > 0 else None
+            ref_mean = float(np.mean(reference)) if reference is not None and n_ref > 0 else None
 
         report: dict[str, Any] = {
             "model": self.model_name,
@@ -184,14 +185,16 @@ class ModelDriftTracker:
         # nor FastAPI's jsonable_encoder can serialise it -- so the endpoint
         # 500s from the moment the KS test actually runs, which is exactly
         # when it has something to say.
-        drifted = bool(p_value < _DRIFT_P_THRESHOLD)
+        stat_value = float(np.asarray(stat, dtype=float))
+        p_value_scalar = float(np.asarray(p_value, dtype=float))
+        drifted = bool(p_value_scalar < _DRIFT_P_THRESHOLD)
         ts = datetime.now(UTC).isoformat()
         self._last_check_ts = ts
 
         result = {
             "method": "ks_2samp",
-            "ks_statistic": round(float(stat), 4),
-            "p_value": round(float(p_value), 4),
+            "ks_statistic": round(stat_value, 4),
+            "p_value": round(p_value_scalar, 4),
             "drifted": drifted,
             "checked_at": ts,
         }
@@ -248,6 +251,7 @@ class DriftDetectorService:
             filenames.append(alias)
 
         for filename in filenames:
+            candidate: Path | None = None
             if self._saved_model_dir is not None:
                 candidate = self._saved_model_dir / filename
                 if candidate.exists():

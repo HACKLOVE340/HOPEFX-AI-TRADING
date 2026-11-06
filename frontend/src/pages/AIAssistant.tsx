@@ -1,5 +1,7 @@
 /**
- * AI Assistant — one conversational AI Hub surface, backed by AI Core.
+ * AI Assistant — one conversational assistant, backed by AI Core. A trader and
+ * user surface at /ai-assistant; it is not part of the Super Admin's AI Hub
+ * (AI_HUB_DECISIONS D5).
  *
  * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the
  * gateway chain provided by AI Core — a hosted vendor or a local Ollama
@@ -46,11 +48,11 @@ const AIAssistant: React.FC = () => {
           { to: '/signals', label: 'Signal feed', hint: 'Live model output', icon: Radar },
           { to: '/docs', label: 'Documentation', hint: 'How the platform works', icon: BookOpen },
         ]}>
-      <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
         <Brain size={20} strokeWidth={1.75} aria-hidden />
         <div>
           <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: 0 }}>AI Assistant</h2>
-          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Conversational AI Hub interface — backed by AI Core with specialist trading intelligence</div>
+          <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Conversational assistant — backed by AI Core with specialist trading intelligence</div>
           <ModelRouteBadge />
         </div>
       </div>

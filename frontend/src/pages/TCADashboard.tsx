@@ -432,7 +432,7 @@ const TCADashboard: React.FC = () => {
         title="Transaction Cost Analysis"
         subtitle="Signal-price vs fill-price slippage across all brokers and sessions"
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 'var(--sp-4)', alignItems: 'center' }}>
             {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
             <button
               onClick={() => navigate('/pnl')}
@@ -448,7 +448,7 @@ const TCADashboard: React.FC = () => {
               <button style={pg.btnDanger} onClick={() => setFlushConfirm(true)}>Flush Records</button>
             )}
             {isAdmin && flushConfirm && (
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 'var(--pad-chip-x)', alignItems: 'center' }}>
                 <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-label)'}}>Confirm flush?</span>
                 <button
                   style={{ ...pg.btnDanger, opacity: flushMutation.isPending ? 0.6 : 1 }}
@@ -593,14 +593,14 @@ const TCADashboard: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {Object.entries(stats.by_session).map(([session, s]) => (
                 <div key={session} style={pg.sessionRow}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--pad-card)' }}>
                     <span style={sessionDot(session)} />
                     <span style={{ color: 'var(--text-strong)', fontSize: 'var(--fs-body)', fontWeight: 600, textTransform: 'capitalize' }}>
                       {session.replace('_', ' ')}
                     </span>
                     <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>{s.n_trades} trades</span>
                   </div>
-                  <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 'var(--sp-6)', alignItems: 'center' }}>
                     <span style={{ color: slippageColor(s.mean_slippage_bps), fontSize: 'var(--fs-body)', fontWeight: 600 }}>
                       {Number.isFinite(s.mean_slippage_bps) ? s.mean_slippage_bps.toFixed(2) : '—'} bps
                     </span>
@@ -615,7 +615,7 @@ const TCADashboard: React.FC = () => {
 
           {alerts.length > 0 && (
             <>
-              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 8 }}>
+              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 'var(--sp-4)' }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
                 <span style={{ ...pg.badge, background: '#ef444422', color: 'var(--loss)' }}>
                   {alerts.length}
@@ -625,8 +625,8 @@ const TCADashboard: React.FC = () => {
                 <div key={i} style={pg.alertRow}>
                   <div>
                     <span style={pg.brokerBadge}>{a.broker}</span>
-                    {a.symbol && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginLeft: 6 }}>{a.symbol}</span>}
-                    <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 2 }}>
+                    {a.symbol && <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)', marginLeft: 'var(--pad-chip-x)' }}>{a.symbol}</span>}
+                    <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-micro)', marginTop: 'var(--pad-chip-y)' }}>
                       {new Date(a.generated_at).toLocaleTimeString()} · {a.n_trades} trades
                     </div>
                   </div>
@@ -649,7 +649,7 @@ const TCADashboard: React.FC = () => {
       <div style={pg.panel}>
         <div style={pg.panelHdr}>
           <span style={pg.panelTitle}>Recent Fills</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', flexWrap: 'wrap' }}>
             {/* Filters */}
             <select style={pg.select} value={brokerFilter}  onChange={e => handleBrokerFilter(e.target.value)}>
               <option value="">All Brokers</option>
@@ -665,7 +665,7 @@ const TCADashboard: React.FC = () => {
             </select>
             <span style={pg.badge}>{filteredRecords.length} records</span>
             {/* Pagination */}
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 'var(--pad-row)', alignItems: 'center' }}>
               <button style={pg.pageBtn} onClick={() => setRecordsPage(p => Math.max(0, p - 1))} disabled={recordsPage === 0}>‹</button>
               <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', padding: '0 4px' }}>
                 {recordsPage + 1}/{totalPages}
@@ -676,7 +676,7 @@ const TCADashboard: React.FC = () => {
         </div>
 
         {filteredRecords.length === 0 ? (
-          <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--sp-5)' }}>
             <div style={{ fontSize: 36 }}><BarChart3 size="1em" aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>
               {records.length === 0 ? 'No fill records yet' : 'No records match the current filters'}
@@ -688,7 +688,7 @@ const TCADashboard: React.FC = () => {
             </div>
             {records.length === 0 && (
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 4 }}>
+                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--pad-row)' }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             )}
@@ -759,7 +759,7 @@ const TCADashboard: React.FC = () => {
 
 const pg: Record<string, React.CSSProperties> = {
   page: {
-    display: 'flex', flexDirection: 'column', gap: 16,
+    display: 'flex', flexDirection: 'column', gap: 'var(--sp-6)',
     padding: '20px 24px', maxWidth: 1600, margin: '0 auto',
   },
   btn: {
@@ -776,7 +776,7 @@ const pg: Record<string, React.CSSProperties> = {
   },
   alertBanner: {
     alignItems: 'center', background: '#ef444422', border: '1px solid #ef4444',
-    borderRadius: 8, color: tokenColor('--loss'), display: 'flex', gap: 12,
+    borderRadius: 8, color: tokenColor('--loss'), display: 'flex', gap: 'var(--sp-5)',
     justifyContent: 'space-between', padding: '10px 16px',
   },
   errorBanner: {
@@ -784,11 +784,11 @@ const pg: Record<string, React.CSSProperties> = {
     color: '#fdba74', fontSize: 12, padding: '10px 16px',
   },
   kpiGrid: {
-    display: 'grid', gap: 12,
+    display: 'grid', gap: 'var(--sp-5)',
     gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
   },
   twoCol: {
-    display: 'grid', gap: 16,
+    display: 'grid', gap: 'var(--sp-6)',
     gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))',
   },
   panel: {
@@ -799,7 +799,7 @@ const pg: Record<string, React.CSSProperties> = {
   panelHdr: {
     alignItems: 'center', borderBottom: '1px solid var(--border, #334155)',
     display: 'flex', justifyContent: 'space-between',
-    flexWrap: 'wrap', gap: 8, padding: '12px 16px',
+    flexWrap: 'wrap', gap: 'var(--sp-4)', padding: '12px 16px',
   },
   panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 13, fontWeight: 700 },
   badge: {
@@ -846,7 +846,7 @@ const pg: Record<string, React.CSSProperties> = {
   },
   pageBtn: {
     background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 14, lineHeight: 1,
+    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 'var(--fs-body)', lineHeight: 1,
     padding: '2px 8px',
   },
 };

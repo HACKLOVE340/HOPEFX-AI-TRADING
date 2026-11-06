@@ -43,13 +43,13 @@ class RiskAnalyzer:
         mean = np.mean(portfolio_returns)
         std = np.std(portfolio_returns)
         z_score = 1.645 if confidence_level == 0.95 else 2.326
-        return mean - z_score * std
+        return float(mean - z_score * std)
 
     def calculate_cvar(self, portfolio_returns: list[float], confidence_level: float = 0.95) -> float:
         """Calculate Conditional VaR (Expected Shortfall)"""
         var = self.calculate_var(portfolio_returns, confidence_level)
         tail_returns = [r for r in portfolio_returns if r <= var]
-        return np.mean(tail_returns) if tail_returns else var
+        return float(np.mean(tail_returns)) if tail_returns else float(var)
 
     def risk_attribution(self, portfolio_weights: np.ndarray, covariance_matrix: np.ndarray) -> dict:
         """Calculate risk attribution"""

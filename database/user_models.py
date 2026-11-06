@@ -33,6 +33,7 @@ def _utcnow() -> datetime:
 
 
 from sqlalchemy import (
+    text,
     Boolean,
     Column,
     DateTime,
@@ -41,8 +42,9 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database.models import Base
 from database.encryption import EncryptedString
@@ -84,7 +86,9 @@ class User(Base):
     password_reset_expires = Column(DateTime, nullable=True)
 
     # 2FA
-    totp_secret = Column(EncryptedString(64), nullable=True)  # AES-256-GCM encrypted TOTP secret
+    totp_secret: Mapped[str | None] = mapped_column(
+        EncryptedString(64), nullable=True
+    )  # AES-256-GCM encrypted TOTP secret
     totp_enabled = Column(Boolean, default=False)
 
     # KYC
@@ -163,8 +167,21 @@ class UserSession(Base):
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
     is_revoked = Column(Boolean, default=False)
+    # True when the session was created after a TOTP check. Refresh rotation
+    # copies it onto the new session and the access token, so 2FA-gated
+    # routes keep working after refresh and never gain the claim from one.
+    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Updated on each authenticated request to track real session activity.
     last_active_at = Column(DateTime, nullable=True)
+    # Whether *this session's* login completed a second factor (F-86).
+    #
+    # The claim has to live on the session, not only on the access token: a
+    # rotation replaces the token, and a session that proved a TOTP code keeps
+    # proving it for as long as the session lives. Non-nullable with a false
+    # default so a row written before this column existed — or by an older
+    # deployment during a rolling upgrade — reads as *not verified* rather than
+    # as null-means-verified (fail closed, and unmeasured is not a yes).
+    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("0"))
 
     user = relationship("User", back_populates="sessions")
 

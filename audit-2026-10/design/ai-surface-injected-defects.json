@@ -1,0 +1,81 @@
+{
+  "harness": "audit-2026-10/inject_ai_surface_defects.py",
+  "suite": "frontend/src/test/page_surface_dresses_every_route.test.tsx",
+  "suite_as_vitest_names_it": "src/test/page_surface_dresses_every_route.test.tsx",
+  "rule": "F-100: the AI ground is painted by the app scroll container, scoped to the routes that stamp the AI surface, from the one token the scope also reads for --bg; and no element gains a box.",
+  "target": [
+    "frontend/src/components/system/PageSurface.tsx",
+    "frontend/src/index.css"
+  ],
+  "at": "2026-10-14T06:06:09.134353+00:00",
+  "injected": 7,
+  "caught": 6,
+  "expected_green": 1,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "no ground painted at all \u2014 the scroller rule is gone",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "the scope's --bg goes back to a literal, so ground and ink can drift",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "the ground is painted from --bg, which outside the scope is the THEME's ground",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "the ground is painted on the scroller unconditionally, so all 87 routes go dark",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": [
+        "    \u001b[90m206|\u001b[39m   })\u001b[33m;\u001b[39m",
+        "    \u001b[90m207|\u001b[39m })\u001b[33m;\u001b[39m",
+        "",
+        "\u001b[31m\u001b[2m\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[2/2]\u23af\u001b[22m\u001b[39m"
+      ]
+    },
+    {
+      "label": "the light theme gets a DIFFERENT AI canvas, so the ground follows the theme",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "the AI surface gets a box in the flex column again (the variant that moved /ai-chart 205px)",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": []
+    },
+    {
+      "label": "a different AI ground value in BOTH themes \u2014 a palette change, NOT a defect (must stay green)",
+      "expected": "GREEN",
+      "result": "GREEN",
+      "verdict": "ok",
+      "named_the_rule": false,
+      "tail": []
+    }
+  ],
+  "note": "Each injection was applied alone against a hash-verified backup and restored before the next; the tree was compared by hash after every restore, and the suite was re-run green from the restored sources. One of the SEVEN must NOT be caught: a different --ai-ground value is a palette change, not a defect. The rendered half \u2014 that the painted ground equals the scope's own --bg on all ten AI routes, in both themes, at a passing ratio \u2014 is measured in a real browser by `audit-2026-10/browser/ai-surface-ground.mjs`."
+}

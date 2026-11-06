@@ -44,12 +44,12 @@ export function Panel({
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] shrink-0">
           <div className="flex items-center gap-2">
             {title && (
-              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-dim)]">
                 {title}
               </span>
             )}
             {subtitle && (
-              <span className="text-[10px] text-slate-600">{subtitle}</span>
+              <span className="text-[10px] text-[var(--text-muted)]">{subtitle}</span>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -66,7 +66,7 @@ export function Panel({
                   transition: 'color 0.15s ease',
                 }}
                 onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--focus)'; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = maximized ? 'var(--focus)' : '#334155'; }}
+                onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = maximized ? 'var(--focus)' : 'var(--text-muted)'; }}
               >
                 {maximized ? '⊡' : '⊞'}
               </button>

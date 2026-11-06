@@ -47,16 +47,18 @@ Usage
 
 from __future__ import annotations
 
+import importlib
 import logging
 import pickle  # nosec B403 - joblib tried first; pickle only for legacy fallback
 import threading
 from collections import deque
 from pathlib import Path
 
-import joblib
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import StandardScaler
+
+joblib = importlib.import_module("joblib")
+StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
 logger = logging.getLogger(__name__)
 
@@ -588,7 +590,7 @@ class OnlineEnsemble:
         xgb_prob = self.xgb.predict_proba(X)
         if self.deep is not None:
             try:
-                import torch
+                torch = importlib.import_module("torch")
 
                 X_arr = X.values.astype(np.float32)
                 # Deep model expects (batch, seq, features) — use last bar only
@@ -1007,7 +1009,7 @@ def get_online_learner(
                 online_weight=online_weight,
                 min_fills=min_fills,
                 adaptive_weights=adaptive_weights,
-                persist_path=persist_path,
+                persist_path=str(persist_path) if persist_path is not None else None,
             )
             _store_registry[key] = store
             logger.info("OnlineLearnerStore created for symbol=%s persist=%s", key, persist_path)

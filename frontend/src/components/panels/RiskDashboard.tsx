@@ -21,8 +21,8 @@ function KillSwitchBadge({ active }: { active: boolean }) {
       className={cn(
         'flex items-center gap-2 px-3 py-1.5 rounded border text-xs font-semibold uppercase tracking-wider',
         active
-          ? 'bg-[var(--bear)]/10 border-[var(--bear)]/30 text-[var(--bear)] animate-pulse'
-          : 'bg-[var(--bull)]/5 border-[var(--bull)]/20 text-[var(--bull)]',
+          ? 'bg-[var(--raised)] border-[var(--bear)]/30 text-[var(--bear)] animate-pulse'
+          : 'bg-[var(--raised)] border-[var(--bull)]/20 text-[var(--bull)]',
       )}
     >
       <span className={cn('w-1.5 h-1.5 rounded-full', active ? 'bg-[var(--bear)]' : 'bg-[var(--bull)]')} />
@@ -42,11 +42,11 @@ function SourceHealthRow({ name, health }: { name: string; health: Record<string
     <div className="flex items-center justify-between py-1.5 border-b border-[var(--border)] last:border-0">
       <div className="flex items-center gap-2">
         <StatusDot status={isAlive ? 'ok' : 'offline'} />
-        <span className="text-[11px] text-slate-300 font-mono">{name}</span>
+        <span className="text-[11px] text-[var(--text)] font-mono">{name}</span>
       </div>
       <div className="flex items-center gap-4">
         {latency != null && (
-          <span className="text-[10px] font-mono text-slate-500">
+          <span className="text-[10px] font-mono text-[var(--text-muted)]">
             {latency.toFixed(0)}ms
           </span>
         )}
@@ -90,7 +90,7 @@ export function RiskDashboard() {
         <button
           onClick={() => navigate('/risk-calculator')}
           className="text-[10px] font-bold px-2 py-0.5 rounded"
-          style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.3)', color: 'var(--warn)', cursor: 'pointer' }}
+          style={{ background: 'color-mix(in srgb, var(--warn) 10%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.3)', color: 'var(--warn)', cursor: 'pointer' }}
         >
           <Shield size={10} aria-hidden style={{ verticalAlign: '-1px' }} /> Calculator
         </button>
@@ -109,7 +109,7 @@ export function RiskDashboard() {
             {
               label: 'Balance',
               value: `$${fmtPrice(account?.balance)}`,
-              color: '#e2e8f0',
+              color: 'var(--text)',
             },
             {
               label: 'Equity',
@@ -119,12 +119,12 @@ export function RiskDashboard() {
             {
               label: 'Daily P&L',
               value: account ? fmtPctRaw(account.daily_pnl_pct) : '—',
-              color: account?.daily_pnl == null ? '#475569' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
+              color: account?.daily_pnl == null ? 'var(--text-faint)' : account.daily_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
             {
               label: 'Total P&L',
               value: account ? fmtPrice(account.total_pnl) : '—',
-              color: account?.total_pnl == null ? '#475569' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
+              color: account?.total_pnl == null ? 'var(--text-faint)' : account.total_pnl >= 0 ? 'var(--bull)' : 'var(--bear)',
             },
           ].map(({ label, value, color }) => (
             <div key={label} className="bg-[var(--surface)] px-2 py-3 min-w-0">
@@ -136,7 +136,7 @@ export function RiskDashboard() {
         {/* Margin level */}
         <div className="px-4 py-3 border-b border-[var(--border)]">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] text-slate-500 uppercase tracking-wider">Margin Level</span>
+            <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Margin Level</span>
             <span className="font-mono tabular-nums text-xs font-semibold" style={{ color: marginColor }}>
               {account ? fmtMarginLevel(marginLevel, account.margin_used) : '—'}
             </span>
@@ -151,8 +151,8 @@ export function RiskDashboard() {
             />
           </div>
           <div className="flex justify-between mt-1">
-            <span className="text-[9px] text-slate-700">0%</span>
-            <span className="text-[9px] text-slate-700">500%</span>
+            <span className="text-[9px] text-[var(--text-faint)]">0%</span>
+            <span className="text-[9px] text-[var(--text-faint)]">500%</span>
           </div>
         </div>
 
@@ -196,7 +196,7 @@ export function RiskDashboard() {
         {qualityScore != null && (
           <div className="px-4 py-3 border-b border-[var(--border)]">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider">Data Quality Score</span>
+              <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Data Quality Score</span>
               <span
                 className="font-mono tabular-nums text-xs font-semibold"
                 style={{ color: qualityScore > 0.8 ? 'var(--bull)' : qualityScore > 0.5 ? 'var(--warn)' : 'var(--loss)' }}
@@ -207,13 +207,13 @@ export function RiskDashboard() {
             <ConfidenceBar value={qualityScore} height="md" />
             {quality && (
               <div className="flex items-center gap-4 mt-2">
-                <span className="text-[9px] text-slate-600">
+                <span className="text-[9px] text-[var(--text-muted)]">
                   {quality.ticks_accepted}/{quality.ticks_received} accepted
                 </span>
-                <span className="text-[9px] text-slate-600">
+                <span className="text-[9px] text-[var(--text-muted)]">
                   {quality.active_sources.length} sources
                 </span>
-                <span className="text-[9px] text-slate-600">
+                <span className="text-[9px] text-[var(--text-muted)]">
                   Primary: {quality.primary_source}
                 </span>
               </div>
@@ -224,7 +224,7 @@ export function RiskDashboard() {
         {/* Feed source health */}
         {sourceHealth && Object.keys(sourceHealth).length > 0 && (
           <div className="px-4 py-3">
-            <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-2">
+            <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider block mb-2">
               Feed Sources
             </span>
             {Object.entries(sourceHealth).map(([name, h]) => (

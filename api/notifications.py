@@ -32,9 +32,15 @@ _PREFS_PREFIX = "hopefx:notif:prefs:"
 def _redis():
     try:
         import redis as _r
-        import os
 
-        c = _r.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), socket_connect_timeout=1, socket_timeout=1)
+        from cache.redis_client import redis_url_for_clients
+
+        # F-33: one source for the URL; with none configured the in-process store
+        # below is the whole store, rather than a loopback server nobody chose.
+        url = redis_url_for_clients()
+        if not url:
+            return None
+        c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
         c.ping()
         return c
     except Exception:

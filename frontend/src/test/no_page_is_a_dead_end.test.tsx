@@ -40,27 +40,24 @@ function at(path: string, children: React.ReactNode) {
 const footers = () => screen.queryAllByRole('navigation', { name: /where to next/i });
 
 describe('no page is a dead end', () => {
-  it('gives a bare page a derived footer', () => {
+  it('shows no derived footer on a bare page (Where to next removed, 2026-10-21)', () => {
     at('/tca', <p>a page with no links of its own</p>);
-    expect(footers()).toHaveLength(1);
+    expect(footers()).toHaveLength(0);
   });
 
-  it('does not give a page two footers when it has its own', () => {
+  it('shows no footer even when a page passes its own links (Where to next removed)', () => {
     at(
       '/tca',
       <RelatedPages
         links={[{ to: '/performance', label: 'Performance', hint: 'Returns over time.' }]}
       />,
     );
-    const found = footers();
-    expect(found).toHaveLength(1);
-    // And the one that survived is the page's own, not the derived fallback.
-    expect(found[0]!.querySelectorAll('a')).toHaveLength(1);
+    expect(footers()).toHaveLength(0);
   });
 
-  it('treats a footer with no links as no footer, because that is what it is', () => {
+  it('shows no footer with no links either', () => {
     at('/tca', <RelatedPages links={[]} />);
-    expect(footers()).toHaveLength(1);
+    expect(footers()).toHaveLength(0);
   });
 
   it('offers nothing where leaving would lose the user something', () => {

@@ -266,6 +266,14 @@ function _retryAfterMs(err: unknown): number | null {
   return Math.min(secs * 1000, 10_000);
 }
 
+/** The one refresh path for the whole app. Every caller that needs a fresh
+ *  access token goes through here so that concurrent callers share one
+ *  rotation. Rotating twice spends the same refresh token twice, and the
+ *  second spend is rejected, which ends the session. */
+export function refreshSessionOnce(): Promise<_RefreshOutcome> {
+  return _silentRefresh();
+}
+
 async function _silentRefresh(): Promise<_RefreshOutcome> {
   // Deduplicate: if a refresh is already in-flight, wait for it.
   if (_refreshPromise) return _refreshPromise;
@@ -504,6 +512,8 @@ export const tradingApi = {
   symbols:        ()              => api.get<SymbolSpec[]>('/trading/symbols'),
   signals:        ()              => api.get('/trading/signals'),
   account:        ()              => api.get('/trading/account'),
+  /** The limits the pre-trade gate enforces, and this account's current use of them. */
+  riskLimits:     ()              => api.get('/trading/risk-limits'),
   prices:         ()              => api.get<Record<string, { bid: number; ask: number; last: number; timestamp: number }>>('/trading/prices'),
   // OHLCV may fetch from yfinance — allow up to 30s before giving up
   ohlcv:          (symbol: string, timeframe = '1h', limit = 200) =>
@@ -517,6 +527,8 @@ export const tradingApi = {
   closeAllPositions: ()           => api.delete('/trading/positions'),
   orders:         (params?: { status?: string; limit?: number; offset?: number }) =>
     api.get('/trading/orders', { params }),
+  /** One order record. 404 covers both "does not exist" and "not yours". */
+  order:          (orderId: string)   => api.get(`/trading/orders/${encodeURIComponent(orderId)}`),
   trades:         (params?: { symbol?: string; limit?: number } | number) => {
     const limit  = typeof params === 'number' ? params : (params?.limit ?? 100);
     const symbol = typeof params === 'object' ? params?.symbol : undefined;
@@ -556,9 +568,12 @@ export const botApi = {
 // ── Backtesting ───────────────────────────────────────────────────────────────
 
 export const backtestApi = {
-  run:     (params: object) => api.post('/backtesting/run', params),
-  results: (id: string)     => api.get(`/backtesting/results/${id}`),
-  list:    ()               => api.get('/backtesting/list'),
+  run:        (params: object) => api.post('/backtesting/run', params),
+  results:    (id: string)     => api.get(`/backtesting/results/${id}`),
+  list:       ()               => api.get('/backtesting/list'),
+  // The strategies this deployment can actually build. Backed by the same registry that
+  // POST /run constructs from, so the list cannot advertise a name the run then refuses.
+  strategies: ()               => api.get('/backtesting/strategies'),
 };
 
 // ── ML ────────────────────────────────────────────────────────────────────────
@@ -621,11 +636,44 @@ export const supportApi = {
   say:       (id: string, body: string) => api.post(`/support/tickets/${id}/messages`, { body }),
 };
 
+export type AiCoreJobType = 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check';
+export type AiCoreRuntime = { configured: boolean; available: boolean };
+export type AiCoreTrustRoot = {
+  type: 'runner_commit_pinned_digest_allowlist';
+  version: 1;
+  allowlist_sha256: string;
+  runner_commit: string | null;
+};
+export type AiCoreExecutionKit = {
+  job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo';
+  kit_id: string;
+  source_revision: string;
+  source_tree_sha256: string;
+  handler_sha256: string;
+  contract_sha256: string;
+  artifact_name: string;
+  snapshot_id: string;
+  snapshot_sha256: string;
+  classification: string;
+  parameters: Record<string, number>;
+};
+
+export type AiCoreJobCatalog = {
+  jobs: unknown[];
+  runtime: AiCoreRuntime;
+  trust_root: AiCoreTrustRoot;
+  execution_kits: AiCoreExecutionKit[];
+};
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
+  /** One auditable evidence envelope for the immersive Presence surface. */
+  presence:     ()               => api.get('/ai-core/presence'),
   /** What this caller may do, as the server would decide it. */
   capabilities: ()               => api.get('/ai-core/capabilities'),
+  /** The department council: each read-only reading and one synthesis over them. */
+  council:      ()               => api.get('/ai-core/council'),
   /** The resolved chain per role, and which legs hold credentials. */
   chain:        ()               => api.get('/ai-core/chain'),
   /** Spend against the ceilings; scope depends on role. */
@@ -638,6 +686,10 @@ export const aiCoreApi = {
   evals:        ()               => api.get('/ai-core/evals'),
   /** Live, read-only defensive evidence envelope for the AI Core workspace. */
   defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+  /** Saved widget workspace layout (superadmin). Default and source are reported, never guessed. */
+  widgetLayout: () => api.get('/ai-core/widget-layout'),
+  saveWidgetLayout: (payload: { layout: string[]; sizes: Record<string, number> }) =>
+    api.put('/ai-core/widget-layout', payload),
   explanation:    (payload: { focus?: 'overall' | 'detectors' | 'capabilities' | 'unknowns'; task_id?: string }) =>
     api.post('/ai-core/explanation', payload),
   reviewTasks:   ()               => api.get('/ai-core/review-tasks'),
@@ -647,8 +699,10 @@ export const aiCoreApi = {
     api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
-  jobCatalog:     ()               => api.get('/ai-core/jobs/catalog'),
-  submitJob:      (payload: { job_type: 'report' | 'backtest' | 'walk_forward' | 'monte_carlo' | 'test_suite' | 'docs_check'; approval_ref: string; requested_by: string; profile?: 'smoke' | 'standard' | 'extended'; strategy_ref?: string | null }) => api.post('/ai-core/jobs', payload),
+  /** Local fixed-kit catalog and runner availability; never submit its identities from the browser. */
+  jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
+  /** Backend resolves kit identity and fixed parameters; browser sends only job, opaque reference and operator. */
+  submitJob:      (payload: { job_type: AiCoreJobType; approval_ref: string; requested_by: string }) => api.post('/ai-core/jobs', payload),
   getJob:         (jobId: string)  => api.get(`/ai-core/jobs/${jobId}`),
   cancelJob:      (jobId: string)  => api.post(`/ai-core/jobs/${jobId}/cancel`),
   /** Which models each vendor currently serves. `provider` narrows it to one. */
@@ -989,6 +1043,20 @@ export const superadminApi = {
   silenceAlert:      (ruleId: string, durationMin: number) =>
     api.post(`/superadmin/alerting/rules/${ruleId}/silence`, { duration_minutes: durationMin }),
   firedAlerts:       (params?: Record<string, string>) => api.get('/superadmin/alerting/fired', { params }),
+  // WP-12's read path: one incident, the rule behind it, and the fields the
+  // platform does not record about it. `unstated` is the backend's own list —
+  // the page renders it rather than re-deriving it, because a second derivation
+  // is a second answer.
+  alertIncident:     (eventId: string, params?: Record<string, string>) =>
+    api.get(`/superadmin/alerting/fired/${encodeURIComponent(eventId)}`, { params }),
+  // Acknowledge is a write, and it fails closed: a 503 here means nothing was
+  // recorded, and the pages say so instead of reporting success.
+  acknowledgeIncident: (eventId: string, params?: Record<string, string>) =>
+    api.post(`/superadmin/alerting/fired/${encodeURIComponent(eventId)}/acknowledge`, {}, { params }),
+  unacknowledgeIncident: (eventId: string, params?: Record<string, string>) =>
+    api.delete(`/superadmin/alerting/fired/${encodeURIComponent(eventId)}/acknowledge`, { params }),
+  ruleIncidents:     (ruleId: string, params?: Record<string, string>) =>
+    api.get(`/superadmin/alerting/rules/${encodeURIComponent(ruleId)}/incidents`, { params }),
   prometheusStatus:  ()                        => api.get('/superadmin/alerting/prometheus'),
 
   // ── Reporting ─────────────────────────────────────────────────────────────
@@ -1123,6 +1191,20 @@ export const replayApi = {
   stepSession:    (id: string)                 => api.post(`/replay/sessions/${id}/step`, {}),
   runSession:     (id: string, bars: number)   => api.post(`/replay/sessions/${id}/run`, { bars }),
   deleteSession:  (id: string)                 => api.delete(`/replay/sessions/${id}`),
+  // The engine's own transport. Distinct from `stepSession`/`runSession`, which
+  // advance the replay from this browser one call at a time: these start, hold,
+  // resume and stop the session's server-side loop, and set its speed.
+  play:           (id: string)                 => api.post(`/replay/sessions/${id}/play`, {}),
+  pause:          (id: string)                 => api.post(`/replay/sessions/${id}/pause`, {}),
+  resume:         (id: string)                 => api.post(`/replay/sessions/${id}/resume`, {}),
+  stop:           (id: string)                 => api.post(`/replay/sessions/${id}/stop`, {}),
+  setSpeed:       (id: string, speed: number)  => api.post(`/replay/sessions/${id}/speed`, { speed }),
+  /** A practice order inside the replay. Nothing here reaches a broker, and a
+   *  stop-loss or take-profit sent with it is recorded and reported as *not
+   *  enforced* — this engine has no trigger loop. */
+  placeOrder:     (id: string, body: { side: 'BUY' | 'SELL'; size: number; order_type?: 'MARKET' | 'LIMIT';
+                    price?: number | null; stop_loss?: number | null; take_profit?: number | null }) =>
+                    api.post(`/replay/sessions/${id}/orders`, body),
 };
 
 // ── Whitelabel ────────────────────────────────────────────────────────────────
@@ -1696,6 +1778,7 @@ export interface AIChatStreamEvent {
   notice?: string | null;
   images_seen?: boolean | null;
   tools?: unknown[];
+  experience_event_id?: string | null;
   message?: string;
   partial?: boolean;
 }
@@ -1834,12 +1917,15 @@ export const aiAssistantApi = {
   notices:      () => api.get('/chat/notices'),
   /** Mark proactive notices seen — for this user only. */
   noticesSeen:  (ids: string[]) => api.post('/chat/notices/seen', { ids }),
+  /** Attach a bounded helpfulness label to one exact durable assistant output. */
+  feedback:      (outputEventId: string, label: 'helpful' | 'needs_correction') =>
+                    api.post('/chat/feedback', { output_event_id: outputEventId, label }),
 };
 
 // ── Cloud Voice API (optional) ──────────────────────────────────────────────────
 // Backend: /api/voice/* — server-side TTS/STT behind a provider key. When no
-// provider is configured these return 503 and the frontend falls back to the
-// browser-native Web Speech API. See api/voice.py.
+// provider is configured these return 503; the frontend uses browser-native
+// speech where available and exposes no cloud-recording fallback. See api/voice.py.
 
 export const voiceApi = {
   /** Which cloud providers (if any) are configured. */
@@ -2033,4 +2119,466 @@ export const adminJobsApi = {
     api.post(`/admin/jobs/${id}/start`, options ? { options } : {}),
   run:    (runId: string)                      => api.get(`/admin/jobs/runs/${runId}`),
   cancel: (runId: string)                      => api.post(`/admin/jobs/runs/${runId}/cancel`),
+};
+
+// ── Devices: the operative surface (api/devices.py) ──────────────────────────
+// Reading is an admin privilege; submitting and cancelling are superadmin with a
+// 2FA-verified token and will answer 403 for anything less. The refusal detail is
+// the useful part of a 409: it names which gate fired and what is missing, so it
+// is surfaced to the caller rather than flattened into "request failed".
+
+export interface DeviceAdapterRow {
+  adapter_id: string;
+  adapter_version: string;
+  brand: string;
+  model: string;
+  transports: string[];
+  regions: string[];
+  certification: 'spec_only' | 'simulator_verified' | 'service_verified' | 'hardware_verified';
+  certification_evidence: string[];
+  firmware_proven: string[];
+  operations: {
+    operation: string;
+    authority: string;
+    requires_observation_to_complete: boolean;
+    reversible: boolean;
+    deadline_ms: number;
+    parameters: {
+      name: string; type: string; required: boolean;
+      choices: string[]; minimum: number | null; maximum: number | null; unit: string | null;
+    }[];
+  }[];
+  limitations: string[];
+}
+
+export interface DeviceInventory {
+  adapters: DeviceAdapterRow[];
+  counts: Record<string, number>;
+  note: string;
+}
+
+export interface OperativeCatalog {
+  executor: string;
+  configured: boolean;
+  reason: string | null;
+  runner_version: string | null;
+  job_types: { declared_by_the_runner_contract: string[]; offered_by_the_live_runner: string[] | null };
+  approval_required: boolean;
+  approval_note: string;
+  environment: string;
+  network: string;
+  remedy: string | null;
+}
+
+export interface DeviceActionRow {
+  action_id: string;
+  device_id: string;
+  operation: string;
+  state: string;
+  refusal: string | null;
+  refusal_reasons: string[];
+  /** Present once a job was accepted; what a cancellation is addressed to. */
+  job_id?: string | null;
+  proposed_at?: string;
+  history: { state: string; reason: string; at: string }[];
+  observations?: { metric: string; value: unknown; source: string }[];
+}
+
+/** The refusal detail a 409/503 carries, when there is one. */
+export interface OperativeRefusal {
+  action_id?: string;
+  state?: string;
+  statement?: string;
+  refusal?: string | null;
+  refusal_reasons?: string[];
+  outcome?: { state: string; notes?: string; error?: string; job_id?: string | null };
+  gates?: Record<string, unknown>;
+  job_type?: string;
+  approval_ref?: string;
+}
+
+// ── Geospatial: the map, place, imagery and location surface ─────────────────
+//
+// `api/geospatial.py`. The types here are the payload's own names; nothing is
+// renamed on the way in, so a field the backend renames shows up as a type error
+// rather than as a silently blank cell.
+
+/** A position as it was recorded — with the source it was reported from. */
+export interface GeoFix {
+  latitude: number;
+  longitude: number;
+  source: string;
+  observed_at: string;
+  age_seconds?: number;
+  accuracy_m: number | null;
+  accuracy_state?: string;
+  altitude_m?: number | null;
+  heading_deg?: number | null;
+  speed_mps?: number | null;
+  label?: string;
+  beyond_accuracy?: boolean;
+  note?: string;
+  /** Present on a recipient's copy of a shared fix. */
+  precision_reduction_m?: number;
+}
+
+export interface GeoLayer {
+  layer_id: string;
+  title: string;
+  kind: string;
+  provider: string;
+  configured: boolean;
+  live: boolean;
+  state: string;
+  reason?: string;
+  attribution?: { credit: string; terms: string; terms_url?: string; licence?: string } | null;
+  cost_per_1k_requests?: number | null;
+}
+
+export interface GeoSurface {
+  provider: { name: string; configured: boolean };
+  layers: { layers: GeoLayer[]; state: string; statement?: string };
+  live_overlays: Array<{ layer_id: string; state: string; value: number | null; statement: string }>;
+  terrain: { capability: string; state: string; statement: string; would_require?: string[] };
+  catalogue: { provider: string; configured: boolean; products_held: number };
+  location: {
+    enrolled_devices: string[];
+    devices_with_a_recorded_fix: string[];
+    emulated_source_offered: boolean;
+    provider_configured: boolean;
+  };
+  would_require: string[];
+  store: string;
+}
+
+export interface GeoLocation {
+  device_id: string;
+  state: 'unmeasured' | 'recorded';
+  fix: GeoFix | null;
+  fixes_recorded?: number;
+  refusal?: string;
+  statement?: string;
+  permission_hint?: string;
+  store?: string;
+}
+
+export interface GeoTrajectory {
+  device_id: string;
+  fix_count: number;
+  from?: string;
+  to?: string;
+  distance_km: number;
+  gaps: Array<{ from_at: string; to_at: string; seconds: number; distance_km: number }>;
+  statement: string;
+}
+
+export interface GeoShare {
+  share_id: string;
+  recipient: string;
+  device_ids: string[];
+  created_at: string;
+  expires_at: string | null;
+  revoked_at: string | null;
+  precision_reduction_m: number;
+  state: string;
+  recipient_preview?: Array<{
+    device_id: string;
+    has_fix: boolean;
+    allowed?: boolean;
+    reason?: string;
+    recipient_would_receive?: GeoFix;
+  }>;
+  store?: string;
+}
+
+export interface GeoWatch {
+  watch_id: string;
+  label: string;
+  device_ids: string[];
+  centre: { latitude: number; longitude: number };
+  radius_m: number;
+  enabled: boolean;
+  blocked_after_restart: boolean;
+  blocked_reason: string | null;
+  fired_count: number;
+  last_fired_at: string | null;
+}
+
+export const geospatialApi = {
+  surface: () => api.get<GeoSurface>('/geospatial/surface'),
+  layers:  () => api.get<{ layers: GeoLayer[]; state: string; statement?: string }>('/geospatial/layers'),
+
+  /** The projection is sent as repeated `project` params; axios would nest them. */
+  layerBudget: (monthlyRequestBudget: number, project: string[]) => {
+    const qs = new URLSearchParams();
+    qs.set('monthly_request_budget', String(monthlyRequestBudget));
+    project.forEach((entry) => qs.append('project', entry));
+    return api.get<{
+      live_layer_count: number; projected_requests: number; projected_cost: number | null;
+      cost_state: string; cost_note: string; cost_known_layers: string[]; cost_unknown_layers: string[];
+      state: string; over_budget_layers: string[]; statement: string;
+    }>(`/geospatial/layers/budget?${qs.toString()}`);
+  },
+
+  catalogue: (params: { bbox?: string; since?: string; until?: string; max_cloud_pct?: number; want_live?: boolean }) =>
+    api.get<{
+      state: string; provider: string; results: Array<Record<string, unknown>>;
+      statement?: string; would_require?: string | string[]; matched?: number;
+    }>('/geospatial/catalogue', { params }),
+
+  product: (productId: string, bands: string[]) =>
+    api.get(`/geospatial/catalogue/${encodeURIComponent(productId)}`, {
+      params: bands.length ? { bands: bands.join(',') } : {},
+    }),
+
+  compare: (before: string, after: string) =>
+    api.get('/geospatial/catalogue/compare', { params: { before, after } }),
+
+  places: (q: string, chosen?: string) =>
+    api.get<{ candidates: Array<Record<string, unknown>> | null; provider: string; provider_configured: boolean; statement?: string; ambiguous?: boolean }>(
+      '/geospatial/places', { params: { q, ...(chosen ? { chosen } : {}) } },
+    ),
+
+  location:   (deviceId: string) => api.get<GeoLocation>(`/geospatial/location/${encodeURIComponent(deviceId)}`),
+  trajectory: (deviceId: string) => api.get<GeoTrajectory>(`/geospatial/location/${encodeURIComponent(deviceId)}/trajectory`),
+  evidence:   (deviceId?: string) => api.get('/geospatial/evidence', { params: deviceId ? { device_id: deviceId } : {} }),
+
+  recordObservation: (deviceId: string, body: Record<string, unknown>) =>
+    api.post(`/geospatial/location/${encodeURIComponent(deviceId)}/observations`, body),
+
+  watches:       () => api.get<{ watches: GeoWatch[]; count: number; store: string }>('/geospatial/watches'),
+  watchCreate:   (body: { label: string; device_ids: string[]; latitude: number; longitude: number; radius_m: number }) =>
+    api.post('/geospatial/watches', body),
+  watchEvaluate: (watchId: string) => api.post(`/geospatial/watches/${encodeURIComponent(watchId)}/evaluate`, {}),
+
+  shares: () => api.get<{ shares: GeoShare[]; count: number; store: string }>('/geospatial/shares'),
+  shareCreate: (body: { recipient: string; device_ids: string[]; expires_in_seconds: number; precision_reduction_m: number }) =>
+    api.post<GeoShare>('/geospatial/shares', body),
+  shareRevoke: (shareId: string) => api.post(`/geospatial/shares/${encodeURIComponent(shareId)}/revoke`, {}),
+
+  followStart: (deviceId: string, body: { max_duration_seconds: number; max_fixes: number }) =>
+    api.post(`/geospatial/follow/${encodeURIComponent(deviceId)}/start`, body),
+  followStop: (deviceId: string, reason: string) =>
+    api.post(`/geospatial/follow/${encodeURIComponent(deviceId)}/stop`, {}, { params: { reason } }),
+};
+
+// ── Supervised agent operations (api/safe_agent_platform.py) ────────────────
+//
+// Fifteen of this module's write routes had no caller on any screen: a task
+// could be planned, approved and executed only by curl. The page that uses this
+// block is /ai-operations.
+//
+// The route shapes carry the platform's own distinctions, and the types keep
+// them rather than flattening them:
+//
+//   * `approved_for_restricted_execution` is not `executed` — approval records a
+//     human decision, execution is a separate gated call with a phrase the
+//     operator types;
+//   * `execute` and `rollback` and `models/route` require a **step-up**
+//     (superadmin + second factor). A 401/403 from them is the gate working, and
+//     the page says so instead of showing a generic failure;
+//   * validation returns the checks it made, each one an observation, so the
+//     verdict can be read rather than trusted.
+
+export interface SupervisorTaskRow {
+  id: string;
+  prompt: string;
+  requested_agents?: string[];
+  allow_external_read?: boolean;
+  status: string;
+  created_by?: string;
+  created_at?: string;
+  plan?: {
+    id: string; summary: string; steps: string[]; tools: string[]; external_sources: string[];
+    status: string; requires_approval?: boolean; side_effects?: string;
+  } | null;
+  approvals?: Array<Record<string, unknown>>;
+  delegation?: Record<string, unknown> | null;
+  events?: Array<{ type: string; actor?: string; at?: string; [k: string]: unknown }>;
+  last_execution?: {
+    id: string; mode: string; status: string; errors?: unknown[]; elapsed_s?: number;
+    deadline_s?: number; executed_by?: string; executed_at?: string;
+    tool_calls?: Record<string, unknown>; rollback_checkpoint?: string;
+  } | null;
+}
+
+export interface ModelRouteRow {
+  /** `reasoning` / `fast` / `vision` / `embedding`. */
+  role: string;
+  model_id: string;
+  /** Always `pending_health_check` when written: a route is a record, and
+   *  nothing has contacted the provider or measured anything. */
+  status: string;
+  reason?: string;
+  changed_by?: string;
+  changed_at?: string;
+  side_effects?: string;
+}
+
+/** One side of a weighed disagreement, with what it rests on. */
+export interface DebatePositionResult {
+  agent: string;
+  stance: string;
+  argument: string;
+  weight: number;
+  /** No evidence was given: recorded as unsupported, never scored at zero. */
+  unsupported: boolean;
+  /** Every source given has aged out of its window. */
+  all_stale: boolean;
+  evidence: Array<{
+    claim: string; source: string; quality: string; weight: number;
+    stale: boolean; unmeasured_age: string;
+  }>;
+}
+
+/** The outcome of `POST /supervisor/conflicts/resolve`. `outcome` is
+ *  `resolved` or `unresolved` — never `consensus`, because a resolved debate is
+ *  one where the evidence separated the sides, not one where everybody agreed. */
+export interface DebateResult {
+  subject: string;
+  outcome: string;
+  leading: string | null;
+  unresolved_reason: string;
+  at: string;
+  weights: Record<string, number>;
+  positions: DebatePositionResult[];
+}
+
+export interface ProposalRow {
+  id: string;
+  title: string;
+  /** `repair` / `upgrade` / `configuration` / `research` for a change somebody
+   *  prepared; `observation` for a condition `ai/awareness` raised. The page
+   *  offers different controls for the two, and the queue holds both. */
+  kind: string;
+  scope: string;
+  reason: string;
+  status: string;
+  /** A person for a change; `awareness:<department>` for an observation. */
+  created_by?: string;
+  created_at?: string;
+  /** Absent on an observation, deliberately: a notice does not go stale the way
+   *  a decision on a change does. */
+  expires_at?: string;
+  rollback_plan?: string;
+  /** Set when the quorum is not yet met — `pending` alone does not say whether
+   *  the platform is waiting on a second approver or on a superadmin. */
+  quorum_pending?: string;
+  checkpoints?: Array<Record<string, unknown>>;
+  validations?: Array<{
+    id: string; environment: string; status: string;
+    checks: Record<string, boolean>; validated_by?: string; validated_at?: string;
+  }>;
+  executions?: Array<Record<string, unknown>>;
+}
+
+export const safePlatformApi = {
+  overview: () => api.get<{
+    paper_mode: boolean; human_approval_required: boolean; pending_proposals: number;
+    agents: Array<Record<string, unknown>>; models: Array<Record<string, unknown>>;
+    capabilities: Record<string, boolean>;
+  }>('/safe-platform/overview'),
+
+  // ── supervisor tasks ────────────────────────────────────────────────────────
+  tasks: () => api.get<{ items: SupervisorTaskRow[]; side_effects: string }>('/safe-platform/supervisor/tasks'),
+  createTask: (body: { prompt: string; requested_agents?: string[]; allow_external_read?: boolean }) =>
+    api.post<{ task: SupervisorTaskRow; message: string }>('/safe-platform/supervisor/tasks', body),
+  planTask: (body: {
+    task_id: string; plan_summary: string; steps: string[]; tools?: string[];
+    external_sources?: string[]; requires_approval?: boolean;
+  }) => api.post<{ task: SupervisorTaskRow; plan: Record<string, unknown>; message: string }>(
+    '/safe-platform/supervisor/tasks/plan', body,
+  ),
+  approveTask: (taskId: string) =>
+    api.post<{ task: SupervisorTaskRow; message: string }>(
+      `/safe-platform/supervisor/tasks/${encodeURIComponent(taskId)}/approve`, {},
+    ),
+  executeTask: (body: { task_id: string; confirmation: string; mode: 'dry_run' | 'paper'; deadline_s?: number }) =>
+    api.post<{ task: SupervisorTaskRow; execution: Record<string, unknown>; message: string }>(
+      '/safe-platform/supervisor/tasks/execute', body,
+    ),
+  cancelTask: (taskId: string) =>
+    api.post<{ task: SupervisorTaskRow; message: string }>(
+      `/safe-platform/supervisor/tasks/${encodeURIComponent(taskId)}/cancel`, {},
+    ),
+  delegateTask: (body: { task_id: string; agent_ids: string[]; rationale: string }) =>
+    api.post<{ task: SupervisorTaskRow; delegation: Record<string, unknown>; message: string }>(
+      '/safe-platform/supervisor/tasks/delegate', body,
+    ),
+  requestResearch: (body: { task_id: string; query: string; sources: string[]; connector_id?: string }) =>
+    api.post<{ research: Record<string, unknown>; message: string }>('/safe-platform/research/request', body),
+
+  // ── change proposals ───────────────────────────────────────────────────────
+  proposals: () => api.get<{ items: ProposalRow[]; approval_required: boolean }>('/safe-platform/proposals'),
+  createProposal: (body: {
+    title: string; kind: 'repair' | 'upgrade' | 'configuration' | 'research'; scope: string;
+    reason: string; changes?: Record<string, unknown>; evidence_ids?: string[]; rollback_plan?: string;
+  }) => api.post<{ proposal: ProposalRow; message: string }>('/safe-platform/proposals', body),
+  decideProposal: (body: { proposal_id: string; decision: 'approve' | 'reject'; reason: string }) =>
+    api.post<{ approval: Record<string, unknown>; proposal: ProposalRow; message: string }>(
+      '/safe-platform/approvals', body,
+    ),
+  checkpointProposal: (proposalId: string) =>
+    api.post<{ checkpoint: Record<string, unknown>; message: string }>(
+      `/safe-platform/proposals/${encodeURIComponent(proposalId)}/checkpoint`, {},
+    ),
+  validateProposal: (body: { proposal_id: string; environment: 'sandbox' | 'paper' | 'canary' }) =>
+    api.post<{ validation: NonNullable<ProposalRow['validations']>[number]; message: string }>(
+      '/safe-platform/proposals/validate', body,
+    ),
+  executeProposal: (body: {
+    proposal_id: string; confirmation: string; environment: 'sandbox' | 'paper' | 'canary';
+  }) => api.post<{ proposal: ProposalRow; execution: Record<string, unknown>; message: string }>(
+    '/safe-platform/proposals/execute', body,
+  ),
+  rollbackProposal: (proposalId: string) =>
+    api.post<{ proposal: ProposalRow; message: string }>(
+      `/safe-platform/proposals/${encodeURIComponent(proposalId)}/rollback`, {},
+    ),
+
+  // ── evals and diagnostics ──────────────────────────────────────────────────
+  runEvals: () => api.post<{
+    score: number; total: number; passed: number; failed_case_ids: string[]; ran_at: string;
+    canary_promotion_allowed: boolean; gate_reason: string;
+  }>('/safe-platform/evals/run', {}),
+  diagnostics: () => api.get<{ runs: Array<Record<string, unknown>>; graph?: unknown }>(
+    '/safe-platform/diagnostics/graph',
+  ),
+  models: () => api.get<{ items: Array<Record<string, unknown>>; status: string; message: string }>(
+    '/safe-platform/models/health',
+  ),
+
+  // ── model routing · disagreement · upgrades ────────────────────────────────
+  // The last three writes on this router that had no caller anywhere in the
+  // front end (audit-2026-10/source/write-route-reachability.json).
+  modelRoutes: () => api.get<{ items: ModelRouteRow[]; status: string }>('/safe-platform/models/routes'),
+  routeModel: (body: { role: 'reasoning' | 'fast' | 'vision' | 'embedding'; model_id: string; reason: string }) =>
+    api.post<{ route: ModelRouteRow; message: string }>('/safe-platform/models/route', body),
+  resolveConflict: (body: {
+    subject: string;
+    positions: Array<{
+      agent: string; stance: string; argument: string;
+      evidence: Array<{ claim: string; source: string; quality: string }>;
+    }>;
+  }) => api.post<{ result: DebateResult; resolved_by: string; side_effects: string }>(
+    '/safe-platform/supervisor/conflicts/resolve', body,
+  ),
+  proposeUpgrade: (body: {
+    component: string; target: string; compatibility_checks: string[]; migration_plan: string;
+  }) => api.post<{ proposal: ProposalRow; message: string }>('/safe-platform/upgrades/propose', body),
+};
+
+export const devicesApi = {
+  inventory:        ()         => api.get<DeviceInventory>('/devices/inventory'),
+  operativeCatalog: ()         => api.get<OperativeCatalog>('/devices/operative/catalog'),
+  capability:       (deviceId: string) =>
+    api.get(`/devices/${encodeURIComponent(deviceId)}/capability`),
+  actions:          (limit = 50) => api.get<{ actions: DeviceActionRow[]; total: number; scope: string }>(
+    '/devices/actions', { params: { limit } },
+  ),
+  action:           (actionId: string) => api.get(`/devices/actions/${encodeURIComponent(actionId)}`),
+  ledger:           ()         => api.get('/devices/ledger/summary'),
+  submitJob:        (body: { job_type: string; approval_ref: string; profile?: string; years?: string; runs?: string }) =>
+    api.post('/devices/operative/jobs', body),
+  cancelJob:        (jobId: string) => api.post(`/devices/operative/jobs/${encodeURIComponent(jobId)}/cancel`, {}),
 };

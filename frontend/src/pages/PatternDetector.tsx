@@ -73,9 +73,9 @@ const fmtPrice = (n: number): string =>
   Number.isFinite(n) ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 
 function confidenceColor(c: number): string {
-  if (c >= 0.7) return '#4ade80';
-  if (c >= 0.5) return '#facc15';
-  return '#f87171';
+  if (c >= 0.7) return 'var(--gain)';
+  if (c >= 0.5) return 'var(--warn)';
+  return 'var(--loss)';
 }
 
 function riskReward(entry: number, target: number, stop: number): string {
@@ -97,22 +97,26 @@ interface PatternCardProps {
 const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) => {
   const bullish = pattern.direction === 'bullish';
   const neutral = pattern.direction === 'neutral';
-  const dirColor = neutral ? '#94a3b8' : bullish ? '#4ade80' : '#f87171';
+  // F-110: this was a ternary of literals — 'var(--gain)' / 'var(--loss)' — which is why
+  // neither the sweep nor its gate could see it: the hex is not the value of a
+  // `color` key, it is one branch of an expression. It is an ink ON A SOLID FILL
+  // (`background` below), so it takes the fill's own on-colour.
+  const dirInk = neutral ? 'var(--text-muted)' : bullish ? 'var(--on-gain)' : 'var(--on-danger)';
   const barColor = confidenceColor(pattern.confidence);
   const pct = Math.round(pattern.confidence * 100);
 
   return (
     <div style={s.card}>
       {/* Header row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-12)' }}>
         <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' }}>
           {formatPatternName(pattern.pattern_type)}
         </div>
         <span style={{
           fontSize: 'var(--fs-label)', fontWeight: 700, padding: '3px 8px', borderRadius: 20,
           background: neutral ? 'var(--raised)' : bullish ? 'var(--gain)' : 'var(--loss)',
-          color: dirColor,
-          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? '#166534' : 'var(--loss)'}`,
+          color: dirInk,
+          border: `1px solid ${neutral ? 'var(--border-strong)' : bullish ? 'var(--gain)' : 'var(--loss)'}`,
           textTransform: 'uppercase',
           letterSpacing: '0.05em',
         }}>
@@ -121,8 +125,8 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
       </div>
 
       {/* Confidence bar */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+      <div style={{ marginBottom: 'var(--space-16)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-5)' }}>
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>Confidence</span>
           <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: barColor }}>{pct}%</span>
         </div>
@@ -132,7 +136,7 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
       </div>
 
       {/* Price levels */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 8, marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-14)' }}>
         <div style={s.priceCell}>
           <span style={s.priceLabel}>Entry</span>
           <span style={{ ...s.priceVal, color: 'var(--text-strong)' }}>{fmtPrice(pattern.entry_price)}</span>
@@ -148,7 +152,7 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
       </div>
 
       {/* R:R + description */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-10)' }}>
         <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>R:R</span>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-strong)' }}>
           {riskReward(pattern.entry_price, pattern.target_price, pattern.stop_loss)}
@@ -159,7 +163,7 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
       </div>
 
       {pattern.description && (
-        <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 12 }}>
+        <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 'var(--space-12)' }}>
           {pattern.description}
         </p>
       )}
@@ -170,8 +174,11 @@ const PatternCard: React.FC<PatternCardProps> = ({ pattern, symbol, onTrade }) =
           style={{
             width: '100%', padding: '8px 0', borderRadius: 7, cursor: 'pointer', fontWeight: 700,
             fontSize: 'var(--fs-body)', fontFamily: 'inherit',
-            background: bullish ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)',
-            border: `1px solid ${bullish ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)'}`,
+            // F-105's measured rule, in the ternary form: a texture of the hue under
+            // its own ink cannot clear the floor at any alpha, so the ground is the
+            // neutral panel and the hue is carried by the ink and the edge.
+            background: 'var(--raised)',
+            border: `1px solid ${bullish ? 'var(--gain)' : 'var(--loss)'}`,
             color: bullish ? 'var(--gain)' : 'var(--loss)',
           }}
         >
@@ -265,7 +272,7 @@ const PatternDetector: React.FC = () => {
     <PageShell
       width="wide" title="Pattern Detector"
       subtitle="AI-powered chart pattern recognition for XAU/USD and major instruments"
-      actions={<><div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      actions={<><div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
           <button onClick={() => navigate('/ai-chart')} style={s.navBtn}>
             <Brain size="1em" aria-hidden /> AI Chart
           </button>
@@ -296,7 +303,7 @@ const PatternDetector: React.FC = () => {
           {/* Timeframe */}
           <div style={s.controlGroup}>
             <label style={s.controlLabel}>Timeframe</label>
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
               {TIMEFRAMES.map(tf => (
                 <button
                   key={tf}
@@ -342,12 +349,12 @@ const PatternDetector: React.FC = () => {
       {loading ? (
         <div style={s.center}>
           <div style={s.spinner} />
-          <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 12 }}>Scanning patterns…</span>
+          <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)', marginTop: 'var(--space-12)' }}>Scanning patterns…</span>
         </div>
       ) : error ? (
-        <div style={{ ...s.center, gap: 12 }}>
+        <div style={{ ...s.center, gap: 'var(--space-12)' }}>
           <span style={{ color: 'var(--loss)', fontSize: 'var(--fs-body)'}}><AlertTriangle size="1em" aria-hidden /> {error}</span>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <button onClick={scan} style={s.retryBtn}>Retry</button>
             {alternatives.map((tf) => (
               <button key={tf} onClick={() => setTimeframe(tf)} style={s.retryBtn}>
@@ -361,10 +368,10 @@ const PatternDetector: React.FC = () => {
           data.note ? (
             /* Detection never ran — say so, rather than reporting a clean negative. */
             <div style={s.center}>
-              <span style={{ fontSize: 32, marginBottom: 12 }}><TrendingDown size="1em" aria-hidden /></span>
+              <span style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><TrendingDown size="1em" aria-hidden /></span>
               <p style={{ color: 'var(--warn)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
                 Insufficient price history for{' '}
-                <strong style={{ color: '#fde68a' }}>{data.symbol}</strong> / {timeframe}
+                <strong style={{ color: 'var(--warn)' }}>{data.symbol}</strong> / {timeframe}
                 {typeof data.bars === 'number' ? ` — only ${data.bars} bar${data.bars === 1 ? '' : 's'}` : ''}.
               </p>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 460, lineHeight: 1.7 }}>
@@ -376,7 +383,7 @@ const PatternDetector: React.FC = () => {
                   this deployment and needs no feed:
                 </p>
               )}
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
                 <button onClick={scan} style={s.retryBtn}>Retry</button>
                 {alternatives.map((tf) => (
                   <button key={tf} onClick={() => setTimeframe(tf)} style={s.retryBtn}>
@@ -387,7 +394,7 @@ const PatternDetector: React.FC = () => {
             </div>
           ) : (
             <div style={s.center}>
-              <span style={{ fontSize: 32, marginBottom: 12 }}><Search size="1em" aria-hidden /></span>
+              <span style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><Search size="1em" aria-hidden /></span>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center', maxWidth: 420, lineHeight: 1.7 }}>
                 No patterns detected above{' '}
                 <strong style={{ color: 'var(--text-dim)' }}>{Math.round(minConf * 100)}%</strong>{' '}
@@ -397,7 +404,7 @@ const PatternDetector: React.FC = () => {
           )
         ) : (
           <div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 16 }}>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>
               Found <strong style={{ color: 'var(--text-dim)' }}>{data.count}</strong> pattern{data.count !== 1 ? 's' : ''} on{' '}
               <strong style={{ color: 'var(--text-dim)' }}>{data.symbol}</strong> / {timeframe}
             </div>
@@ -425,13 +432,13 @@ const PatternDetector: React.FC = () => {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const s: Record<string, React.CSSProperties> = {
-  page:    { minHeight: '100vh', background: 'var(--surface)', color: 'var(--text-strong)', fontFamily: "'Inter',system-ui,sans-serif", padding: 24 },
-  header:  { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, flexWrap: 'wrap', gap: 20 },
+  page:    { minHeight: '100vh', background: 'var(--surface)', color: 'var(--text-strong)', fontFamily: "'Inter',system-ui,sans-serif", padding: 'var(--space-24)' },
+  header:  { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-28)', flexWrap: 'wrap', gap: 'var(--space-20)' },
   title:   { fontSize: 'var(--fs-hero)', fontWeight: 700, margin: 0 },
-  subtitle:{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 4 },
+  subtitle:{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' },
 
-  controls: { display: 'flex', alignItems: 'flex-end', gap: 20, flexWrap: 'wrap' },
-  controlGroup: { display: 'flex', flexDirection: 'column', gap: 6 },
+  controls: { display: 'flex', alignItems: 'flex-end', gap: 'var(--space-20)', flexWrap: 'wrap' },
+  controlGroup: { display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' },
   controlLabel: { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', fontWeight: 600 },
 
   select: {
@@ -445,11 +452,11 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '5px 9px', cursor: 'pointer',
     fontWeight: 500,
   },
-  tfBtnActive: { background: 'var(--link)', border: '1px solid #3b82f6', color: '#fff' },
+  tfBtnActive: { background: 'var(--link)', border: '1px solid var(--info)', color: 'var(--accent-ink)' },
 
   scanBtn: {
     background: 'var(--link)', border: 'none', borderRadius: 8,
-    color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600,
+    color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600,
     padding: '9px 22px', cursor: 'pointer', whiteSpace: 'nowrap',
   },
   scanBtnDisabled: { opacity: 0.6, cursor: 'not-allowed' },
@@ -459,15 +466,15 @@ const s: Record<string, React.CSSProperties> = {
     color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 18px',
   },
 
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(320px,1fr))', gap: 20 },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(320px,1fr))', gap: 'var(--space-20)' },
 
-  card: { background: 'var(--raised)', borderRadius: 12, padding: 22, border: '1px solid var(--border-strong)' },
+  card: { background: 'var(--raised)', borderRadius: 12, padding: 'var(--space-22)', border: '1px solid var(--border-strong)' },
 
-  priceCell:  { background: 'var(--surface)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 },
+  priceCell:  { background: 'var(--surface)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   priceLabel: { fontSize: 'var(--fs-label)', color: 'var(--text-faint)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' },
   priceVal:   { fontSize: 'var(--fs-body)', fontWeight: 700 },
 
-  center: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 64, gap: 8 },
+  center: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-64)', gap: 'var(--space-8)' },
   spinner: {
     width: 32, height: 32,
     border: '3px solid var(--border-strong)',

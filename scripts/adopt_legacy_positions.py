@@ -79,6 +79,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from execution.redis_state import RedisStateStore, _balance_key
+from redis_url import redis_url_with_password
 
 UTC = timezone.utc
 
@@ -93,16 +94,16 @@ LEGACY_NAMESPACE_DEFAULT = "paper"
 def connect_redis(url: str | None = None):
     """Connect the same way PaperTradingBroker does, so this tool and the app
     always agree about which Redis holds the book."""
-    import redis as redis_lib
+    from redis.client import Redis
 
-    redis_url = (url or os.getenv("REDIS_URL", "")).strip() or "redis://localhost:6379/0"
+    redis_url = (url or os.getenv("REDIS_URL") or "").strip() or "redis://localhost:6379/0"
     password = os.getenv("REDIS_PASSWORD", "").strip()
     # Shared helper: the inline version raised ValueError on an empty or
     # schemeless REDIS_URL instead of degrading.
     from cache.redis_client import inject_redis_password
 
     redis_url = inject_redis_password(redis_url, password)
-    client = redis_lib.from_url(redis_url, decode_responses=True, socket_connect_timeout=5)
+    client = Redis.from_url(redis_url_with_password(redis_url), decode_responses=True, socket_connect_timeout=5)
     client.ping()
     return client
 

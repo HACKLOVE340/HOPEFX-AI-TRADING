@@ -1,0 +1,203 @@
+{
+  "role": "superadmin",
+  "base": "http://127.0.0.1:8000",
+  "settle_ms": 8000,
+  "forced_theme": "light",
+  "worst_frame": true,
+  "instrument": "computed styles, content-scoped, WCAG 2.1",
+  "pages": [
+    {
+      "route": "/notifications",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 26,
+      "ground_histogram": {
+        "#f4f2ee": 3,
+        "#7a5a17": 1,
+        "#e3e3e2": 2,
+        "#e7e2d7": 9,
+        "#ffffff": 11
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 0,
+        "hidden": 0,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 3,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 868,
+          "items": 26,
+          "unmeasured": 26
+        },
+        {
+          "y": 694,
+          "docH": 868,
+          "items": 26,
+          "unmeasured": 0
+        },
+        {
+          "y": 1388,
+          "docH": 868,
+          "items": 26,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_notifications.jpg"
+    },
+    {
+      "route": "/reliability",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 136,
+      "ground_histogram": {
+        "#f4f2ee": 14,
+        "#e2dbce": 1,
+        "#f9eeef": 1,
+        "#ecf4f0": 1,
+        "#ffffff": 44,
+        "#eee9dd": 13,
+        "#f1efea": 1,
+        "#e7e2d7": 1,
+        "#deece5": 42,
+        "#e0ede7": 14,
+        "#efebe0": 4
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 29,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 137
+        },
+        {
+          "y": 720,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 44
+        },
+        {
+          "y": 1440,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_reliability.jpg"
+    },
+    {
+      "route": "/system-reliability",
+      "theme": "light",
+      "surface": "(none)",
+      "measured": 136,
+      "ground_histogram": {
+        "#f4f2ee": 14,
+        "#e2dbce": 1,
+        "#f9eeef": 1,
+        "#ecf4f0": 1,
+        "#ffffff": 44,
+        "#eee9dd": 13,
+        "#f1efea": 1,
+        "#e7e2d7": 1,
+        "#deece5": 42,
+        "#e0ede7": 14,
+        "#efebe0": 4
+      },
+      "ground_contradictions": 0,
+      "ground_contradiction_sample": [],
+      "below": 0,
+      "below_live": 0,
+      "below_disabled_exempt": 0,
+      "below_over_image_unresolved": 0,
+      "unresolved_examples": [],
+      "skipped": {
+        "noText": 29,
+        "hidden": 1,
+        "canvasText": 0,
+        "overCanvas": 0,
+        "animating": 0,
+        "unrevealed": 0,
+        "noInk": 0,
+        "gradientText": 0
+      },
+      "bands": 4,
+      "band_log": [
+        {
+          "y": 0,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 137
+        },
+        {
+          "y": 720,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 44
+        },
+        {
+          "y": 1440,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 0
+        },
+        {
+          "y": 2160,
+          "docH": 1482,
+          "items": 137,
+          "unmeasured": 0
+        }
+      ],
+      "unrevealed_sample": [],
+      "examples": [],
+      "below_all": [],
+      "exempt_examples": [],
+      "screenshot": "_system-reliability.jpg"
+    }
+  ],
+  "finishedAt": "2026-10-14T16:23:24.570Z"
+}

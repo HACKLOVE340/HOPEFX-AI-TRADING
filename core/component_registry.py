@@ -79,7 +79,7 @@ class Component:
     """Registered component descriptor."""
 
     name: str
-    factory: Callable  # async def factory(app_state) -> Any
+    factory: Callable[[Any], Any]  # sync or async factory(app_state)
     required: bool = False  # if True, failure raises RuntimeError
     deps: list[str] = field(default_factory=list)
     # Populated after startup
@@ -105,7 +105,7 @@ class ComponentRegistry:
     def register(
         self,
         name: str,
-        factory: Callable,
+        factory: Callable[[Any], Any],
         required: bool = False,
         deps: list[str] | None = None,
     ) -> ComponentRegistry:

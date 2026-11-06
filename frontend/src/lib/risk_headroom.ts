@@ -102,3 +102,23 @@ export function deriveConstraints(
 
   return out;
 }
+
+/**
+ * How much of the nearest rule's allowance is still unspent, 0–1, for the AI
+ * presence. The nearest rule is the one with the most spent (the same rule
+ * `nearestConstraint` names on the risk bar), so the presence and the bar always
+ * agree.
+ *
+ * Returns null when there are no measured constraints. Null is "not measured"
+ * and must render as such: a full ring for an unknown is the decorative value the
+ * presence is built to refuse.
+ */
+export function remainingFraction(constraints: readonly { used: number }[]): number | null {
+  let worst: number | null = null;
+  for (const c of constraints) {
+    if (!Number.isFinite(c.used)) continue;
+    if (worst === null || c.used > worst) worst = c.used;
+  }
+  if (worst === null) return null;
+  return Math.min(1, Math.max(0, 1 - worst));
+}

@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from decimal import Decimal
+from typing import Literal
 
 import numpy as np
 
@@ -328,7 +329,7 @@ class PortfolioOptimizer:
         cov_matrix = np.nan_to_num(np.cov(returns_matrix_clean), nan=0.0)
 
         # Optimization: maximize Sharpe with volatility constraint
-        def negative_sharpe(weights):
+        def negative_sharpe(weights: np.ndarray[tuple[int], np.dtype[np.float64]]) -> float:
             port_return = float(np.nan_to_num(np.dot(weights, expected_returns), nan=0.0))
             port_vol = float(
                 np.sqrt(max(float(np.nan_to_num(np.dot(weights.T, np.dot(cov_matrix, weights)), nan=0.0)), 0.0))
@@ -340,18 +341,17 @@ class PortfolioOptimizer:
             return -(port_return / port_vol) if port_vol > 0 else 0
 
         # Constraints
-        constraints = [
-            {"type": "eq", "fun": lambda w: np.sum(w) - 1}  # Sum to 1
-        ]
-        bounds = [(0, 0.5) for _ in symbols]  # Max 50% in any position
+        from scipy.optimize import LinearConstraint, minimize
+
+        constraints = LinearConstraint(np.ones((1, len(symbols))), 1.0, 1.0)
+        bounds: list[tuple[float, float]] = [(0.0, 0.5) for _ in symbols]  # Max 50% in any position
+        method: Literal["SLSQP"] = "SLSQP"
 
         # Optimize
-        from scipy.optimize import minimize
-
         result = minimize(
             negative_sharpe,
             [1 / len(symbols)] * len(symbols),
-            method="SLSQP",
+            method=method,
             bounds=bounds,
             constraints=constraints,
         )

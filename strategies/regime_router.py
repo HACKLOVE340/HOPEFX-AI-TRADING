@@ -126,7 +126,7 @@ def detect_regime(df: pd.DataFrame, lookback: int = 50) -> tuple[str, float]:
             return REGIME_TRENDING_DOWN, min(adx / 50, 1.0)
 
     if vol_pct > 1.5:
-        return REGIME_HIGH_VOL, min(vol_pct / 3, 1.0)
+        return REGIME_HIGH_VOL, float(min(vol_pct / 3, 1.0))
 
     if vol_pct < 0.6:
         return REGIME_LOW_VOL, 0.7
@@ -328,21 +328,23 @@ class RegimeRouter:
             # Publish REGIME_CHANGE to the legacy in-process event bus so that
             # StrategyOrchestra._on_regime_change() can rebalance allocations.
             try:
-                from core.event_bus_legacy import DomainEvent as _DE
+                from core.event_bus import CH_SYSTEM
                 from core.strategy_orchestra import _get_shared_orchestra as _get_orch
 
                 orch = _get_orch()
                 if orch is not None:
                     import asyncio as _asyncio
 
-                    _event = _DE.create(
-                        "REGIME_CHANGE",
-                        "regime_router",
-                        {"regime": regime, "confidence": confidence, "timestamp": ts},
-                    )
+                    _event = {
+                        "type": "REGIME_CHANGE",
+                        "source": "regime_router",
+                        "regime": regime,
+                        "confidence": confidence,
+                        "timestamp": ts,
+                    }
                     try:
                         _loop = _asyncio.get_running_loop()
-                        _loop.create_task(orch.event_bus.publish(_event))
+                        _loop.create_task(orch.event_bus.publish(CH_SYSTEM, _event))
                     except RuntimeError:  # nosec B110 — no running loop in sync context; publish is non-fatal
                         pass  # no event loop in sync context
             except Exception as _re:

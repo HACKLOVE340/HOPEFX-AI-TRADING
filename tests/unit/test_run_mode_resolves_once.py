@@ -130,7 +130,7 @@ class TestTheResolutionExplainsItself:
 
         r = _resolve()
         with pytest.raises(dataclasses.FrozenInstanceError):
-            r.engine = "something else"  # type: ignore[misc]
+            r.engine = "something else"
 
 
 class TestRunPyUsesOneDecision:

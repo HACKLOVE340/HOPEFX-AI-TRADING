@@ -101,7 +101,7 @@ For every major UI/UX change, production implementation remains blocked until th
 
 ## Proof packs
 
-Save proof under the repository's established evidence location. If none exists, use `evidence/flows/Flow_XX/`.
+Save proof under the repository's established evidence location. If none exists, use `evidence/flows/<flow-id>/`.
 
 For UI flows:
 
@@ -161,6 +161,6 @@ The build is complete only when every in-scope flow has passing tests, real proo
 - Verified by real runtime proof
 - Not verified, with the exact reason
 
-Create `BUILD_VERIFICATION.json` from the build-evidence manifest schema in `templates/foundation-pack.md` and the target product's actual test, build, security, and runtime-proof commands. Every command must name a non-empty, project-owned `definition_file`, such as `package.json`, `Makefile`, `pyproject.toml`, or the invoked script. The definition must match the invoked script or a recognized project manifest. Resolve common wrappers before inline evaluation and reject trivial executables. Inspect every declared argv and definition file before execution because project-owned commands remain a trust boundary. The runtime-proof command must generate every declared evidence file during the verification run.
+Create `BUILD_VERIFICATION.json` from the build-evidence manifest schema in templates/foundation-pack.md (not shipped in this repo) and the target product's actual test, build, security, and runtime-proof commands. Every command must name a non-empty, project-owned `definition_file`, such as `package.json`, `Makefile`, `pyproject.toml`, or the invoked script. The definition must match the invoked script or a recognized project manifest. Resolve common wrappers before inline evaluation and reject trivial executables. Inspect every declared argv and definition file before execution because project-owned commands remain a trust boundary. The runtime-proof command must generate every declared evidence file during the verification run.
 
 Then perform Gate 3 (Build evidence) in `references/verification.md`. It captures `evidence/verification/command-transcript.json` with argv, definition files, exit codes, stdout, and stderr for review. Ensure project commands redact secrets before they print. A passing build-evidence gate proves only that project-linked commands passed and fresh declared evidence exists. It does not prove the commands are sufficient or the evidence is truthful. A separate reviewer must compare the implementation with the specification, inspect the transcript, and drive the runtime. Record `independent review` or `self-reviewed, lower assurance` in the final report.

@@ -202,3 +202,53 @@ class TestFailureMemoryAnswersFiveQuestions:
     def test_citing_a_decision_that_does_not_exist_is_refused(self) -> None:
         with pytest.raises(KeyError):
             outcomes.record_failure(**self.FIVE, decision_id="nope")
+
+
+class TestSharedModelProvenance:
+    @pytest.mark.parametrize("kind", ["ml", "rl", "llm", "agent"])
+    def test_provenance_survives_outcome_attachment(self, kind: str) -> None:
+        provenance = {
+            "kind": kind,
+            "provider": "test-provider",
+            "model": f"{kind}-model",
+            "model_version": "v1",
+        }
+        entry = a_decision(provenance=provenance)
+        outcomes.observe(entry.id, observed="validation passed", held=True)
+
+        stored = decisions.get(entry.id)
+        assert stored is not None
+        assert stored.provenance == provenance
+        assert stored.outcome["predicted"] == entry.prediction
+
+    def test_refusal_can_carry_provenance_without_becoming_outcome_eligible(self) -> None:
+        refusal = decisions.refuse(
+            actor="agent/test-model",
+            actor_kind="agent",
+            authority_tier="view",
+            context="assistant.chat.tool_plan",
+            options=("assistant.place_order",),
+            by="chat_tool_allowlist",
+            provenance={"kind": "llm", "provider": "test-provider", "model": "test-model"},
+        )
+
+        assert refusal.provenance["kind"] == "llm"
+        with pytest.raises(ValueError, match="refus"):
+            outcomes.observe(refusal.id, observed="not executed", held=False)
+
+    def test_secret_in_provenance_is_screened_before_durable_write(self, monkeypatch) -> None:
+        from ai.guardrails import output as guardrails
+
+        writes = []
+
+        class Backend:
+            def write(self, payload):
+                writes.append(payload)
+                return True
+
+        monkeypatch.setattr(guardrails, "_KNOWN", {"broker_token": "sk-live-abc123"}, raising=False)
+        monkeypatch.setattr(decisions, "_BACKEND", Backend())
+        with pytest.raises(guardrails.GuardrailViolation):
+            a_decision(provenance={"kind": "llm", "model": "sk-live-abc123"})
+
+        assert writes == []

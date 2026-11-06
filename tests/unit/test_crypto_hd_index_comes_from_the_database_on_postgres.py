@@ -42,6 +42,7 @@ import sys
 import textwrap
 import threading
 import uuid
+from typing import cast
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -185,7 +186,7 @@ def test_a_sqlite_upgrade_creates_no_sequence_and_changes_nothing(tmp_path):
 
 
 def _postgres_admin_url() -> str | None:
-    url = os.getenv("HOPEFX_TEST_POSTGRES_URL") or os.getenv("DATABASE_URL", "")
+    url = os.getenv("HOPEFX_TEST_POSTGRES_URL") or os.getenv("DATABASE_URL", "") or ""
     if not url.startswith("postgres"):
         return None
     return url.replace("postgresql+asyncpg://", "postgresql://").replace("postgres://", "postgresql://")
@@ -222,7 +223,7 @@ def _alembic(url: str, action: str, target: str) -> None:
 
     cfg = Config(str(REPO / "alembic.ini"))
     cfg.set_main_option("script_location", str(REPO / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", url)
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DATABASE_URL", url)
         getattr(command, action)(cfg, target)
@@ -241,8 +242,8 @@ def _schema_at_previous_head(url: str) -> sa.Engine:
     from database.models import Configuration, CryptoPayment
 
     engine = sa.create_engine(url)
-    CryptoPayment.__table__.create(engine)
-    Configuration.__table__.create(engine)
+    cast(sa.Table, CryptoPayment.__table__).create(engine)
+    cast(sa.Table, Configuration.__table__).create(engine)
     _alembic(url, "stamp", PREVIOUS_REVISION)
     return engine
 

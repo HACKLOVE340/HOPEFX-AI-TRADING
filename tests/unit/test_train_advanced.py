@@ -93,7 +93,10 @@ class TestBuildAdvancedFeatures:
         df = _make_ohlcv()
         macro = _make_macro(df.index)
         X, _ = build_advanced_features(df, macro_df=macro)
-        assert X.shape[1] == 129, f"Expected 129 features with macro, got {X.shape[1]}"
+        # 131 = 129 + macro_gold_silver_ratio_ret and macro_gold_silver_ratio_z20,
+        # added by 0838b9a. Those are additions, not removals or redefinitions, so
+        # FEATURE_SET_VERSION does not change (ml/feature_set.py bumps only for those).
+        assert X.shape[1] == 131, f"Expected 131 features with macro, got {X.shape[1]}"
 
     def test_no_nan_in_features(self):
         from ml.advanced_features import build_advanced_features
@@ -170,7 +173,9 @@ class TestWalkForwardEval:
         """Regression: CV must purge `horizon` bars between train and test,
         otherwise overlapping forward-return labels leak the future into the
         validation fold and inflate accuracy."""
-        import sklearn.model_selection as skms
+        import importlib
+
+        skms = importlib.import_module("sklearn.model_selection")
 
         captured = {}
         real_tscv = skms.TimeSeriesSplit

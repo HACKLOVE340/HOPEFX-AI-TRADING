@@ -41,6 +41,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 import pandas as pd
 
@@ -83,8 +84,14 @@ def clamp_frame(frame: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
         edits.append(
             {
                 "date": stamp.date().isoformat(),
-                "before": {"high": float(out.at[stamp, "high"]), "low": float(out.at[stamp, "low"])},
-                "after": {"high": float(new_high[stamp]), "low": float(new_low[stamp])},
+                "before": {
+                    "high": float(cast(float, out.at[stamp, "high"])),
+                    "low": float(cast(float, out.at[stamp, "low"])),
+                },
+                "after": {
+                    "high": float(cast(float, new_high[stamp])),
+                    "low": float(cast(float, new_low[stamp])),
+                },
             }
         )
     out["high"] = new_high

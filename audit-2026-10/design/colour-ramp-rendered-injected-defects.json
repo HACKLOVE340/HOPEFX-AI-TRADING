@@ -1,0 +1,33 @@
+{
+  "harness": "audit-2026-10/inject_ramp_render_defect.py",
+  "suite": "audit-2026-10/browser/theme-ramp-render.mjs",
+  "rule": "the built bundle resolves text-slate-* from the per-theme --slate-*-rgb variables, in both themes",
+  "target": [
+    "frontend/tailwind.config.ts"
+  ],
+  "at": "2026-10-14T05:28:44.334280+00:00",
+  "injected": 1,
+  "caught": 1,
+  "expected_green": 0,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "defects": [
+    {
+      "label": "slate: ramp \u2192 eleven fixed hex values, rebuilt, rendered",
+      "expected": "CAUGHT",
+      "result": "CAUGHT",
+      "verdict": "ok",
+      "named_the_rule": true,
+      "tail": [
+        "   dark: .text-slate-500 computed to #7a8087, not --text-muted #8d9399",
+        "   light: .text-slate-500 computed to #7a8087, not --text-muted #646058",
+        "   both themes computed .text-slate-100 to rgb(232, 230, 225) \u2014 the ramp is theme-blind again",
+        "   dark: slate-100=247 248 249 slate-500=141 147 153 slate-600=131 138 147 computed500=rgb(122, 128, 135)",
+        "   light: slate-100=18 17 16 slate-500=100 96 88 slate-600=108 104 96 computed500=rgb(122, 128, 135)",
+        "wrote /tmp/ramp-injection.json"
+      ]
+    }
+  ],
+  "note": "Unlike the source-level controls, this one has to build: the defect is only observable after Vite has compiled the config into the served CSS. The run asserts the injected build COMPILED (a build error is not the verdict this control claims), then that the harness refused it by name, then that the restored tree builds and renders green again \u2014 so the evidence ends with a working tree."
+}

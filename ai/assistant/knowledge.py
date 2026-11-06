@@ -162,6 +162,54 @@ class Section:
         return f"### {self.heading}\n{self.body}".strip()
 
 
+_SHARED_LEARNING_FACTS: Final[tuple[Section, ...]] = (
+    Section(
+        source=(
+            "code:ml/shared_learning.py, ml/rl_agent.py, ml/shared_serving.py, "
+            "api/ml_ops.py, core/signal_engine.py, ai/learning/experience_store.py"
+        ),
+        heading="Shared ML/RL learning lifecycle (code-backed)",
+        body=(
+            "Technical source/provenance: code: ml/shared_learning.py; code: ml/rl_agent.py; "
+            "code: ai/learning/experience_store.py; supporting contract: "
+            "docs/ai/SHARED_ML_RL_TRAINING.md. The supporting contract cannot override those "
+            "code-backed facts. The supervised ML models and PPO do not share raw optimizer weights. "
+            "They share provenance-backed market observations, ML predictions, and decision-linked "
+            "outcomes/transitions in a tenant-scoped durable store.\n\n"
+            "The lifecycle ingests ordered, timezone-aware OHLCV candles, builds point-in-time features "
+            "and mature labels, then uses expanding chronological folds. By default it has a 40% warmup, "
+            "five out-of-fold (OOF) blocks, and a final 20% suffix held out from fitting. A fold admits "
+            "only labels whose `label_end_at` is before the fold's first test timestamp, so overlapping or "
+            "not-yet-mature labels are purged. Fold predictions include feature-complete rows even when a "
+            "filtered target is missing; the separate final-OOS model is for the final suffix only. "
+            "Prediction probability, normalized binary entropy, model hash, fold, sample, manifest, and "
+            "availability timestamps are retained, and a prediction after bar `t` is aligned to the next "
+            "RL decision bar.\n\n"
+            "Persistence writes a content-addressed dataset manifest plus market-observation, label, and "
+            "ML-prediction events; PPO transitions carry the same dataset/sample/model provenance and a "
+            "stable decision identity. `RLAgentTrainer.train_shared_candidate` requires the exact persisted "
+            "tenant manifest, matching OHLCV snapshot hash, and complete ML-prediction events. It trains a "
+            "candidate-only PPO policy on purged OOF signals, then evaluates it once on the untouched final "
+            "OOS range; that final-OOS pass is evaluation-only. The result is "
+            "`promotion_state=candidate_requires_review` and `serving_state=not_serving`; training and "
+            "evaluation never activate it. Production activation requires the MLOps route, superadmin plus "
+            "verified 2FA, a written review of leakage/final-OOS/cost-risk/live-feed evidence, and a "
+            "compare-and-swap against the expected active candidate. The tenant/symbol/timeframe pointer "
+            "and immutable audit event update atomically; deactivation is separately reviewed and audited. "
+            "`SharedRLServingAdapter` verifies the PPO and bundled final-OOS classifier hashes and builds "
+            "the versioned 38-value state from the exact feature contract. It needs at least 100 valid bars; "
+            "short or missing symbol history refuses the advisory rather than padding or borrowing data. "
+            "The signal-engine hook is opt-in and routes tenant-specific advice only to a private sink; it "
+            "does not mutate global broadcasts, submit orders, or bypass risk and human approval. A separate "
+            "immutable-approval endpoint supports explicitly addressed API suggestions but does not set the "
+            "production pointer. This fact is also available to keyless `offline_text` without calling a "
+            "model or network. It describes lifecycle controls, not current run metrics, returns, live "
+            "readiness, or account state."
+        ),
+    ),
+)
+
+
 # ── sources ──────────────────────────────────────────────────────────────────
 
 
@@ -188,10 +236,10 @@ def _split_markdown(source: str, text: str) -> list[Section]:
 def curated_facts() -> tuple[Section, ...]:
     """The hand-checked facts, one section per subject."""
     try:
-        return tuple(_split_markdown("platform_facts", FACTS_PATH.read_text(encoding="utf-8")))
+        return tuple(_split_markdown("platform_facts", FACTS_PATH.read_text(encoding="utf-8"))) + _SHARED_LEARNING_FACTS
     except OSError as exc:
         logger.error("assistant knowledge: platform facts unreadable (%s); answering without them", exc)
-        return ()
+        return _SHARED_LEARNING_FACTS
 
 
 @lru_cache(maxsize=1)

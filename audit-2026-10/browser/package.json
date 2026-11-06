@@ -1,0 +1,10 @@
+{
+  "name": "hopefx-audit-browser-harness",
+  "private": true,
+  "type": "module",
+  "description": "Headless-browser probes for the HOPEFX UI audit. Audit tooling only; not part of the product build.",
+  "dependencies": {
+    "@sparticuz/chromium": "^138.0.0",
+    "puppeteer-core": "^24.0.0"
+  }
+}

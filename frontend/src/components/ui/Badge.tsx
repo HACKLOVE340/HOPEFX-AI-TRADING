@@ -15,24 +15,25 @@ interface BadgeProps {
   dot?:       boolean;
 }
 
+const GLASS = 'bg-[linear-gradient(180deg,color-mix(in_srgb,var(--raised)_92%,transparent),var(--sunken))] shadow-[inset_0_1px_0_var(--card-edge)]';
 const STYLES: Record<Variant, string> = {
-  bull:     'bg-[var(--bull)]/10 text-[var(--bull)] border-[var(--bull)]/20',
-  bear:     'bg-[var(--bear)]/10 text-[var(--bear)] border-[var(--bear)]/20',
-  neutral:  'bg-slate-800 text-slate-400 border-slate-700',
-  high:     'bg-loss text-loss border-loss',
-  medium:   'bg-warn text-warn border-warn',
-  low:      'bg-[var(--accent)]/10 text-[var(--accent)] border-[var(--accent)]/20',
-  active:   'bg-[var(--bull)]/10 text-[var(--bull)] border-[var(--bull)]/20',
-  expired:  'bg-slate-800 text-slate-500 border-slate-700',
-  default:  'bg-slate-800 text-slate-300 border-slate-700',
+  bull:     `${GLASS} text-[var(--bull)] border-[color-mix(in_srgb,var(--bull)_38%,transparent)]`,
+  bear:     `${GLASS} text-[var(--bear)] border-[color-mix(in_srgb,var(--bear)_38%,transparent)]`,
+  neutral:  `${GLASS} text-[var(--text-dim)] border-[var(--border)]`,
+  high:     `${GLASS} text-loss border-[color-mix(in_srgb,var(--loss)_38%,transparent)]`,
+  medium:   `${GLASS} text-warn border-[color-mix(in_srgb,var(--warn)_38%,transparent)]`,
+  low:      `${GLASS} text-[var(--accent)] border-[color-mix(in_srgb,var(--accent)_38%,transparent)]`,
+  active:   `${GLASS} text-[var(--bull)] border-[color-mix(in_srgb,var(--bull)_38%,transparent)]`,
+  expired:  `${GLASS} text-[var(--text-muted)] border-[var(--border)]`,
+  default:  `${GLASS} text-[var(--text)] border-[var(--border)]`,
 };
 
 export function Badge({ variant = 'default', children, className, dot }: BadgeProps) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold',
-        'uppercase tracking-wider border',
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold leading-4',
+        'uppercase tracking-wider border backdrop-blur-sm whitespace-nowrap',
         STYLES[variant],
         className,
       )}
@@ -44,7 +45,7 @@ export function Badge({ variant = 'default', children, className, dot }: BadgePr
           'bg-warn': variant === 'medium',
           'bg-loss': variant === 'high',
           'bg-[var(--accent)]': variant === 'low',
-          'bg-slate-500': variant === 'neutral' || variant === 'expired' || variant === 'default',
+          'bg-[var(--text-muted)]': variant === 'neutral' || variant === 'expired' || variant === 'default',
         })} />
       )}
       {children}

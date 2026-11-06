@@ -31,6 +31,7 @@ Impact score range:     0.0 (no impact) to 1.0 (maximum expected impact)
 
 from __future__ import annotations
 
+import importlib
 import logging
 import re
 
@@ -221,9 +222,9 @@ class GoldSentimentScorer:
 
     def _init_vader(self) -> None:
         try:
-            from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+            sentiment_module = importlib.import_module("vaderSentiment.vaderSentiment")
 
-            self._vader = SentimentIntensityAnalyzer()
+            self._vader = sentiment_module.SentimentIntensityAnalyzer()
             self._vader_available = True
             logger.info("GoldSentimentScorer: VADER loaded")
         except ImportError:
@@ -364,11 +365,24 @@ class GoldSentimentScorer:
         return self._vader_available
 
 
-def _replace(article: NewsArticle, **kwargs) -> NewsArticle:
-    """Return a new NewsArticle with updated fields (frozen dataclass workaround)."""
+def _replace(
+    article: NewsArticle,
+    *,
+    gold_relevance: float,
+    sentiment_score: float,
+    sentiment_label: str,
+    impact_score: float,
+) -> NewsArticle:
+    """Return a scored copy of a NewsArticle (frozen dataclass workaround)."""
     import dataclasses
 
-    return dataclasses.replace(article, **kwargs)
+    return dataclasses.replace(
+        article,
+        gold_relevance=gold_relevance,
+        sentiment_score=sentiment_score,
+        sentiment_label=sentiment_label,
+        impact_score=impact_score,
+    )
 
 
 # Module-level singleton

@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[2]
 def _alembic_config(url: str) -> Config:
     config = Config(str(REPO / "alembic.ini"))
     config.set_main_option("script_location", str(REPO / "alembic"))
-    config.set_main_option("sqlalchemy.url", url)
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     return config
 
 
@@ -48,7 +48,9 @@ def test_request_approve_consume_survives_new_store_instance(tmp_path: Path, mon
         assert approved["state"] == "approved"
 
         restarted = ScanStore(root=tmp_path / "other-json-state", session_factory=sessionmaker(bind=engine))
-        assert approvals.get_approval(restarted, requested["id"])["state"] == "approved"
+        persisted = approvals.get_approval(restarted, requested["id"])
+        assert persisted is not None
+        assert persisted["state"] == "approved"
         consumed = approvals.consume(restarted, requested["id"], "bob", "run-1")
         assert consumed["state"] == "consumed"
         assert not (store.root / "approvals.json").exists()

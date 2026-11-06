@@ -24,9 +24,10 @@ New in this version
 from __future__ import annotations
 
 import contextlib
+import importlib
+import io
 import json
 import logging
-import os
 import threading
 import time
 import uuid
@@ -37,8 +38,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 try:
-    import redis
-
+    redis: Any = importlib.import_module("redis")
     REDIS_AVAILABLE = True
 except ImportError:
     REDIS_AVAILABLE = False
@@ -66,10 +66,13 @@ def _deserialize(raw: bytes) -> Any:
     """Deserialize JSON bytes back to Python object."""
     payload = json.loads(raw.decode())
     t = payload.get("__type__")
+    # StringIO, not the bare string: pandas >= 2.1 reads a string as a file
+    # path, so a cached DataFrame came back as None and every market-data read
+    # silently missed. Found by tests/unit/test_redis_cache_manager.py.
     if t == "dataframe" and PANDAS_AVAILABLE:
-        return pd.read_json(payload["data"], orient="split")
+        return pd.read_json(io.StringIO(payload["data"]), orient="split")
     if t == "series" and PANDAS_AVAILABLE:
-        return pd.read_json(payload["data"], orient="split", typ="series")
+        return pd.read_json(io.StringIO(payload["data"]), orient="split", typ="series")
     return payload.get("data")
 
 
@@ -86,9 +89,20 @@ class RedisCacheManager:
         # non-default host/port, otherwise fall back to a dedicated pool so
         # that explicit host/port configs still work (e.g. multi-Redis setups).
 
-        default_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+        # F-33: the configured URL comes from the canonical resolver, and an
+        # unconfigured deployment ("" — the state this module's own docs call "no
+        # Redis") is not evidence that the shared pool points at loopback: a caller
+        # that asked for localhost still gets the shared pool, exactly as before,
+        # but a deployment whose REDIS_URL names another host no longer pretends
+        # that a "localhost:6379" default matched it.
+        from cache.redis_client import redis_url_for_clients
+
+        default_url = redis_url_for_clients()
         uses_defaults = (
-            host == "localhost" and port == self._DEFAULT_REDIS_PORT and db == 0 and "localhost:6379" in default_url
+            host == "localhost"
+            and port == self._DEFAULT_REDIS_PORT
+            and db == 0
+            and (not default_url or "localhost:6379" in default_url)
         )
         if uses_defaults:
             try:
@@ -741,7 +755,7 @@ class StreamConsumerGroup:
         try:
             length = self._client.xlen(self._stream)
             groups = self._client.xinfo_groups(self._stream)
-            group_info = next(
+            group_info: dict[str, Any] = next(
                 (g for g in groups if (g.get("name") or b"").decode() == self._group),
                 {},
             )

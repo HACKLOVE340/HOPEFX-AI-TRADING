@@ -55,10 +55,10 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
         style={{ background: color, color: 'var(--sunken)' }}>
         {trader.rank}
       </div>
-      <div className="text-base font-bold text-slate-100 text-center">{trader.name}</div>
-      {trader.country && <div className="text-xs text-slate-500">{trader.country}</div>}
+      <div className="text-base font-bold text-[var(--text-strong)] text-center">{trader.name}</div>
+      {trader.country && <div className="text-xs text-[var(--text-muted)]">{trader.country}</div>}
       <div className="text-2xl font-black text-green-400">{fmtPctRaw(trader.return, 1)}</div>
-      <div className="text-xs text-slate-500 text-center">
+      <div className="text-xs text-[var(--text-muted)] text-center">
         Sharpe {fmtRatio(trader.sharpe)} · {fInt(trader.followers)} followers
       </div>
       {trader.strategy_tag && (
@@ -74,7 +74,7 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
         </Link>
         {trader.user_id && (
           <Link to={`/profile/${trader.user_id}`}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold no-underline border border-terminal-border text-slate-400 hover:border-slate-500 transition-colors">
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold no-underline border border-terminal-border text-[var(--text-dim)] hover:border-slate-500 transition-colors">
             Profile
           </Link>
         )}
@@ -146,7 +146,7 @@ const Leaderboard: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all ${
                   period === p
                     ? 'bg-blue-500/20 border-blue-500 text-blue-400'
-                    : 'bg-transparent border-terminal-border text-slate-500 hover:border-slate-400'
+                    : 'bg-transparent border-terminal-border text-[var(--text-muted)] hover:border-slate-400'
                 }`}>
                 {p === 'all' ? 'All Time' : p.charAt(0).toUpperCase() + p.slice(1)}
               </button>
@@ -174,7 +174,7 @@ const Leaderboard: React.FC = () => {
           action={
             <div className="flex gap-2">
               <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-white text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading</Link>
-              <Link to="/copy-trading" className="px-4 py-2 bg-transparent border border-terminal-border rounded-lg text-slate-400 text-sm no-underline hover:border-slate-500 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
+              <Link to="/copy-trading" className="px-4 py-2 bg-transparent border border-terminal-border rounded-lg text-[var(--text-dim)] text-sm no-underline hover:border-slate-500 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
             </div>
           }
           links={[
@@ -202,24 +202,24 @@ const Leaderboard: React.FC = () => {
                 placeholder="Search trader…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="flex-1 min-w-0 bg-terminal-raised border border-terminal-border rounded-lg text-slate-100 px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors"
+                className="flex-1 min-w-0 bg-terminal-raised border border-terminal-border rounded-lg text-[var(--text-strong)] px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors"
               />
               {stratTags.length > 0 && (
                 <select value={stratFilter} onChange={e => setStratFilter(e.target.value)}
-                  className="bg-terminal-raised border border-terminal-border rounded-lg text-slate-100 px-3 py-2 text-sm outline-none focus:border-blue-500 cursor-pointer flex-shrink-0">
+                  className="bg-terminal-raised border border-terminal-border rounded-lg text-[var(--text-strong)] px-3 py-2 text-sm outline-none focus:border-blue-500 cursor-pointer flex-shrink-0">
                   <option value="">All strategies</option>
                   {stratTags.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
               )}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-slate-600">{sorted.length} traders · Sort:</span>
+              <span className="text-xs text-[var(--text-muted)]">{sorted.length} traders · Sort:</span>
               {(['return', 'sharpe', 'win_rate', 'followers'] as const).map((col) => (
                 <button key={col} onClick={() => setSortBy(col)}
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${
                     sortBy === col
                       ? 'bg-blue-500/20 border-blue-500 text-blue-400'
-                      : 'bg-transparent border-terminal-border text-slate-500 hover:border-slate-400'
+                      : 'bg-transparent border-terminal-border text-[var(--text-muted)] hover:border-slate-400'
                   }`}>
                   {col === 'win_rate' ? 'Win%' : col.charAt(0).toUpperCase() + col.slice(1)}
                 </button>
@@ -234,7 +234,7 @@ const Leaderboard: React.FC = () => {
               <thead>
                 <tr className="bg-terminal-bg">
                   {['Rank', 'Trader', 'Return', 'Sharpe', 'Win%', 'Max DD', 'Trades', 'Followers', 'Prize', ''].map((h) => (
-                    <th key={h} className="text-left text-slate-500 text-2xs font-semibold uppercase tracking-wider px-3 sm:px-4 py-3 whitespace-nowrap">{h}</th>
+                    <th key={h} className="text-left text-[var(--text-muted)] text-2xs font-semibold uppercase tracking-wider px-3 sm:px-4 py-3 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -253,7 +253,7 @@ const Leaderboard: React.FC = () => {
                                 style={{ color: MEDAL_COLORS[trader.rank] }}
                                 className="shrink-0"
                               />
-                            : <span className="text-slate-500 text-sm">#{trader.rank}</span>}
+                            : <span className="text-[var(--text-muted)] text-sm">#{trader.rank}</span>}
                           {/* A green ▲ used to appear for every trader in the top
                               five, which reads as "moved up" — nothing here
                               measures movement, and the API returns no previous
@@ -269,7 +269,7 @@ const Leaderboard: React.FC = () => {
                       </td>
                       <td className="px-3 sm:px-4 py-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-slate-100 text-sm whitespace-nowrap">{trader.name}</span>
+                          <span className="font-semibold text-[var(--text-strong)] text-sm whitespace-nowrap">{trader.name}</span>
                           {trader.verified && (
                             <BadgeCheck size={13} strokeWidth={2} aria-label="Verified trader"
                               className="text-blue-400 shrink-0" />
@@ -277,20 +277,20 @@ const Leaderboard: React.FC = () => {
                           {trader.rank === 1 && <span className="text-2xs px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/40 rounded text-amber-400 font-bold">TOP</span>}
                           {trader.strategy_tag && <span className="text-2xs px-1.5 py-0.5 bg-violet-500/10 border border-violet-500/30 rounded text-violet-400 hidden sm:inline">{trader.strategy_tag}</span>}
                         </div>
-                        {trader.country && <div className="text-2xs text-slate-600 mt-0.5">{trader.country}</div>}
+                        {trader.country && <div className="text-2xs text-[var(--text-muted)] mt-0.5">{trader.country}</div>}
                       </td>
                       <td className={`px-3 sm:px-4 py-3 font-semibold text-sm tabular-nums whitespace-nowrap ${trader.return >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                         {fmtPctRaw(trader.return, 1)}
                       </td>
-                      <td className="px-3 sm:px-4 py-3 text-slate-300 text-sm tabular-nums">{fmtRatio(trader.sharpe)}</td>
-                      <td className={`px-3 sm:px-4 py-3 text-sm tabular-nums ${(trader.win_rate ?? 0) >= 60 ? 'text-green-400' : 'text-slate-400'}`}>
+                      <td className="px-3 sm:px-4 py-3 text-[var(--text)] text-sm tabular-nums">{fmtRatio(trader.sharpe)}</td>
+                      <td className={`px-3 sm:px-4 py-3 text-sm tabular-nums ${(trader.win_rate ?? 0) >= 60 ? 'text-green-400' : 'text-[var(--text-dim)]'}`}>
                         {fPctPlain(trader.win_rate)}
                       </td>
                       <td className="px-3 sm:px-4 py-3 text-red-400 text-sm tabular-nums">
                         {fPctPlain(trader.max_drawdown)}
                       </td>
-                      <td className="px-3 sm:px-4 py-3 text-slate-400 text-sm tabular-nums">{fInt(trader.total_trades)}</td>
-                      <td className="px-3 sm:px-4 py-3 text-slate-400 text-sm tabular-nums">{fInt(trader.followers)}</td>
+                      <td className="px-3 sm:px-4 py-3 text-[var(--text-dim)] text-sm tabular-nums">{fInt(trader.total_trades)}</td>
+                      <td className="px-3 sm:px-4 py-3 text-[var(--text-dim)] text-sm tabular-nums">{fInt(trader.followers)}</td>
                       <td className="px-3 sm:px-4 py-3 text-amber-400 font-semibold text-sm whitespace-nowrap">{trader.prize}</td>
                       <td className="px-3 sm:px-4 py-3">
                         <div className="flex items-center gap-1.5">
@@ -300,7 +300,7 @@ const Leaderboard: React.FC = () => {
                           </Link>
                           {profileTo && (
                             <Link to={profileTo}
-                              className="bg-transparent border border-terminal-border rounded-md text-slate-500 text-xs px-2 py-1 no-underline hover:border-slate-400 hover:text-slate-300 transition-colors hidden sm:inline-block">
+                              className="bg-transparent border border-terminal-border rounded-md text-[var(--text-muted)] text-xs px-2 py-1 no-underline hover:border-slate-400 hover:text-[var(--text)] transition-colors hidden sm:inline-block">
                               Profile
                             </Link>
                           )}

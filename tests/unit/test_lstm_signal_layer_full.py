@@ -98,7 +98,7 @@ class TestNeutral:
         ohlcv = _make_ohlcv(30)
         result = layer._neutral(ohlcv, reason="test", t0=time.perf_counter())
         assert result["direction"] == "neutral"
-        assert result["probability"] == 0.5
+        assert result["probability"] is None  # refused: absent, never 0.5
         assert result["abstain"] is True
         assert result["reason"] == "test"
         assert "latency_ms" in result

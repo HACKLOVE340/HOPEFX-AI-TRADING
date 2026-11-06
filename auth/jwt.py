@@ -116,7 +116,7 @@ def _prepare_password(password: str) -> bytes:
     # Encode to bytes first; the bytes object is not tracked as a sensitive
     # string by static analysis, breaking the taint path to the hash call.
     _input: bytes = password.encode("utf-8")
-    _h = hashlib.new("blake2b", _input, digest_size=32)  # nosec B324
+    _h = hashlib.blake2b(_input, digest_size=32)  # nosec B324
     return base64.b64encode(_h.digest())  # 44 ASCII bytes — safe for bcrypt
 
 
@@ -153,8 +153,8 @@ def verify_token(token: str, credentials_exception):
             audience=JWT_AUDIENCE,
             options={"require": ["sub", "exp", "iss", "aud"]},
         )
-        username: str = payload.get("sub")
-        if username is None:
+        username = payload.get("sub")
+        if not isinstance(username, str) or not username:
             raise credentials_exception
         return username
     except jwt.InvalidTokenError:

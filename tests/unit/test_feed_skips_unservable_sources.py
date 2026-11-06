@@ -172,8 +172,9 @@ def test_the_chain_drops_yfinance_for_the_metals(monkeypatch, tmp_path):
     fx = feed._serviceable_order("EURUSD", feed._symbol_cfgs["EURUSD"])
 
     assert "yfinance" not in metals, "yfinance has no ticker for XAUUSD and must be skipped"
-    assert metals == ["alpha_vantage", "twelve_data"]
-    assert fx[0] == "yfinance", "EURUSD has a ticker — the chain is unchanged"
+    # Order follows the config fallback_order: twelve_data, then alpha_vantage.
+    assert metals == ["twelve_data", "alpha_vantage"]
+    assert fx[0] == "twelve_data" and "yfinance" in fx, "EURUSD has a ticker, so yfinance stays in the chain"
 
 
 def test_no_keys_leaves_the_metals_with_nothing(monkeypatch, tmp_path):
@@ -192,7 +193,7 @@ async def test_status_does_not_name_a_source_that_cannot_serve_the_symbol(monkey
     feed._tick_writer = None
     feed._running = True
 
-    assert feed._states["XAUUSD"].active_source == "yfinance", "precondition: the misleading default"
+    assert feed._states["XAUUSD"].active_source == "twelve_data", "precondition: the chain head, which can serve metals"
 
     task = asyncio.create_task(feed._poll_symbol("XAUUSD"))
     await asyncio.sleep(0)
@@ -201,7 +202,7 @@ async def test_status_does_not_name_a_source_that_cannot_serve_the_symbol(monkey
     await asyncio.gather(task, return_exceptions=True)
 
     assert feed._states["XAUUSD"].active_source != "yfinance"
-    assert feed._states["XAUUSD"].status()["active_source"] == "alpha_vantage"
+    assert feed._states["XAUUSD"].status()["active_source"] == "twelve_data"
 
 
 def test_an_adapter_without_can_serve_is_assumed_capable(monkeypatch, tmp_path):

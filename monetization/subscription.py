@@ -29,13 +29,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
-try:
-    from enum import StrEnum
-except ImportError:
-    from enum import Enum
-
-    class StrEnum(str, Enum):  # Python 3.10 compat
-        pass
+from enum import StrEnum
 
 
 UTC = timezone.utc
@@ -47,7 +41,7 @@ from .pricing import SubscriptionTier, pricing_manager
 # Optional Stripe import
 # ---------------------------------------------------------------------------
 try:
-    import stripe as _stripe  # type: ignore
+    import stripe as _stripe
 
     _STRIPE_AVAILABLE = True
 except ImportError:
@@ -990,11 +984,37 @@ def require_plan(minimum_plan: str):
 
     except ImportError:
         # auth module unavailable (unit-test environments without full stack)
-        async def _dependency(user=None):  # type: ignore[misc]
+        async def _dependency(user=None):
             _resolve_plan_and_raise(user, minimum_plan)
             return user
 
     return _dependency
+
+
+def _plan_of_record(user_id: str) -> str:
+    """Return the plan of record for a user: ``User.plan`` in the database.
+
+    Owner decision 2026-10-24 (A25.1): ``User.plan`` is authoritative. The
+    in-memory ``subscription_manager`` is not consulted here because it does
+    not survive a restart. Fails closed: a missing user, an empty plan, or an
+    unreadable database all resolve to ``"free"``.
+    """
+    if not user_id:
+        return "free"
+    try:
+        from database.connection import SessionLocal
+        from database.user_models import User
+
+        db = SessionLocal()
+        try:
+            row = db.query(User).filter(User.id == user_id).first()
+            plan = getattr(row, "plan", None) if row is not None else None
+            return str(plan).lower() if plan else "free"
+        finally:
+            db.close()
+    except Exception as exc:  # fail closed
+        logger.error("plan gate: could not read User.plan for %s: %s", user_id, exc)
+        return "free"
 
 
 def _resolve_plan_and_raise(user: Any, minimum_plan: str) -> None:
@@ -1009,12 +1029,7 @@ def _resolve_plan_and_raise(user: Any, minimum_plan: str) -> None:
         return
 
     user_id = getattr(user, "sub", "") if user else ""
-    current_plan = "free"
-    if user_id:
-        sub = subscription_manager.get_user_subscription(user_id)
-        if sub and sub.is_active():
-            tier = sub.tier
-            current_plan = tier.value if hasattr(tier, "value") else str(tier)
+    current_plan = _plan_of_record(user_id)
 
     if _plan_rank(current_plan) < _plan_rank(minimum_plan):
         from fastapi import HTTPException

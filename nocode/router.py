@@ -180,26 +180,12 @@ def create_nocode_router(builder: "NoCodeStrategyBuilder"):
         strategy_id: str,
         user: TokenPayload = Depends(require_role("trader")),
     ):
-        """Queue a backtest for a no-code strategy."""
-        strategy = _owned_strategy(strategy_id, user.sub)
-        try:
-            from backtesting.engine import BacktestEngine
-
-            engine = BacktestEngine()
-            result = engine.run_strategy_backtest(
-                strategy_id=strategy_id,
-                symbol=strategy.symbol,
-                timeframe=strategy.timeframe,
-            )
-            return result
-        except Exception as exc:
-            return {
-                "strategy_id": strategy_id,
-                "status": "pending",
-                "message": f"Backtest queued — engine unavailable: {exc}",
-                "symbol": strategy.symbol,
-                "timeframe": strategy.timeframe,
-            }
+        """Refuse backtests until the no-code runner is implemented."""
+        _owned_strategy(strategy_id, user.sub)
+        raise HTTPException(
+            status_code=501,
+            detail="No-code strategy backtesting is not implemented; no backtest was queued.",
+        )
 
     @router.get("/blocks")
     async def list_blocks():

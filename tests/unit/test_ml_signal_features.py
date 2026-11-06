@@ -404,7 +404,7 @@ def _features() -> FeatureVector:
 class TestSignalEnsemble:
     def test_an_empty_ensemble_holds_rather_than_guessing(self) -> None:
         result = SignalEnsemble().predict(_features())
-        assert result == {"action": "hold", "confidence": 0, "probability": 0.5}
+        assert result == {"action": "hold", "confidence": 0, "probability": None}
 
     def test_a_confident_buy(self) -> None:
         ensemble = SignalEnsemble()

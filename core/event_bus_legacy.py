@@ -16,18 +16,19 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, BinaryIO
+import importlib
 
 UTC = timezone.utc
-from pathlib import Path
 
+_lz4_frame: Any = None
+_msgpack: Any = None
 try:
-    import lz4.frame
-    import msgpack
-
+    _lz4_frame = importlib.import_module("lz4.frame")
+    _msgpack = importlib.import_module("msgpack")
     _COMPRESSION_AVAILABLE = True
 except ImportError:
-    lz4 = None  # type: ignore[assignment]
-    msgpack = None  # type: ignore[assignment]
     _COMPRESSION_AVAILABLE = False
 
 
@@ -42,7 +43,13 @@ class DomainEvent:
     priority: int = 5
 
     @classmethod
-    def create(cls, event_type: str, source: str, data: dict, priority: int = 5):
+    def create(
+        cls,
+        event_type: str,
+        source: str,
+        data: dict[str, Any],
+        priority: int = 5,
+    ) -> "DomainEvent":
         type_codes = {
             "PRICE_UPDATE": 1,
             "SIGNAL_GENERATED": 2,
@@ -56,9 +63,9 @@ class DomainEvent:
             "COMPOSITE_SIGNAL": 10,
             "HEARTBEAT": 11,
         }
-        if _COMPRESSION_AVAILABLE:
-            packed = msgpack.packb(data, use_bin_type=True)
-            payload = lz4.frame.compress(packed)
+        if _COMPRESSION_AVAILABLE and _msgpack is not None and _lz4_frame is not None:
+            packed = _msgpack.packb(data, use_bin_type=True)
+            payload = _lz4_frame.compress(packed)
         else:
             import json as _json
 
@@ -71,12 +78,21 @@ class DomainEvent:
             priority=priority,
         )
 
-    def decode(self) -> dict:
-        if _COMPRESSION_AVAILABLE:
-            return msgpack.unpackb(lz4.frame.decompress(self.payload), raw=False)
+    def decode(self) -> dict[str, Any]:
+        if _COMPRESSION_AVAILABLE and _msgpack is not None and _lz4_frame is not None:
+            unpacked: Any = _msgpack.unpackb(
+                _lz4_frame.decompress(self.payload),
+                raw=False,
+            )
+            if isinstance(unpacked, dict):
+                return unpacked
+            raise ValueError("Decoded event payload must be a dictionary")
         import json as _json
 
-        return _json.loads(self.payload.decode())
+        decoded: Any = _json.loads(self.payload.decode())
+        if isinstance(decoded, dict):
+            return decoded
+        raise ValueError("Decoded event payload must be a dictionary")
 
 
 class MemoryMappedEventStore:
@@ -86,30 +102,32 @@ class MemoryMappedEventStore:
         self,
         base_path: str = "data/events/",
         max_file_size: int = 1_073_741_824,
-    ):
+    ) -> None:
         self.base_path = base_path
         self.max_file_size = max_file_size
-        self.current_file = None
-        self.current_mmap = None
+        self.current_file: BinaryIO | None = None
+        self.current_mmap: mmap.mmap | None = None
         self.current_offset = 0
         self.file_counter = 0
         self._lock = threading.RLock()
-        self._index = defaultdict(list)
+        self._index: defaultdict[str, list[tuple[int, int]]] = defaultdict(list)
         self._sequence = 0
         Path(base_path).mkdir(parents=True, exist_ok=True)
         self._rotate_file()
 
-    def _rotate_file(self):
-        if self.current_mmap:
+    def _rotate_file(self) -> None:
+        if self.current_mmap is not None:
             self.current_mmap.flush()
             self.current_mmap.close()
-            self.current_file.close()
+            if self.current_file is not None:
+                self.current_file.close()
         filename = f"{self.base_path}events_{self.file_counter:06d}.bin"
         self.file_counter += 1
         with Path(filename).open("wb") as f:
             f.write(b"\x00" * self.max_file_size)
-        self.current_file = Path(filename).open("r+b")  # noqa: SIM115 — kept open for mmap lifetime
-        self.current_mmap = mmap.mmap(self.current_file.fileno(), self.max_file_size)
+        current_file = Path(filename).open("r+b")  # noqa: SIM115 — kept open for mmap lifetime
+        self.current_file = current_file
+        self.current_mmap = mmap.mmap(current_file.fileno(), self.max_file_size)
         self.current_offset = 0
 
     def append(self, event: DomainEvent) -> int:
@@ -130,8 +148,10 @@ class MemoryMappedEventStore:
 
             if self.current_offset + len(record) > self.max_file_size:
                 self._rotate_file()
-
-            self.current_mmap[self.current_offset : self.current_offset + len(record)] = record
+            current_mmap = self.current_mmap
+            if current_mmap is None:
+                raise RuntimeError("Event store mmap is not open")
+            current_mmap[self.current_offset : self.current_offset + len(record)] = record
             self.current_offset += len(record)
             self._index[event.source].append(
                 (self.file_counter - 1, self.current_offset - len(record)),
@@ -143,17 +163,17 @@ class MemoryMappedEventStore:
         source: str | None = None,
         event_type: int | None = None,
         limit: int = 1000,
-    ):
-        results = []
+    ) -> list[DomainEvent]:
+        results: list[DomainEvent] = []
         sources = [source] if source else list(self._index.keys())
         for src in sources:
             for file_num, offset in self._index[src][-limit:]:
                 event = self._read_at(file_num, offset)
-                if event and (not event_type or event.event_type == event_type):
+                if event is not None and (not event_type or event.event_type == event_type):
                     results.append(event)
         return sorted(results, key=lambda e: e.timestamp)[:limit]
 
-    def _read_at(self, file_num: int, offset: int):
+    def _read_at(self, file_num: int, offset: int) -> DomainEvent | None:
         filename = f"{self.base_path}events_{file_num:06d}.bin"
         if not Path(filename).exists():
             return None
@@ -179,14 +199,14 @@ class MemoryMappedEventStore:
 class EventBus:
     """Async event bus with priority routing"""
 
-    def __init__(self, store: MemoryMappedEventStore):
+    def __init__(self, store: MemoryMappedEventStore) -> None:
         self.store = store
-        self.subscribers = defaultdict(list)
-        self._queue = asyncio.PriorityQueue()
+        self.subscribers: defaultdict[int, list[Callable[[DomainEvent], None]]] = defaultdict(list)
+        self._queue: asyncio.PriorityQueue[tuple[int, int, DomainEvent]] = asyncio.PriorityQueue()
         self._running = False
-        self._metrics = {"published": 0, "delivered": 0, "dropped": 0}
+        self._metrics: dict[str, int] = {"published": 0, "delivered": 0, "dropped": 0}
 
-    def subscribe(self, event_type: str, handler: Callable[[DomainEvent], None]):
+    def subscribe(self, event_type: str, handler: Callable[[DomainEvent], None]) -> None:
         codes = {
             "PRICE_UPDATE": 1,
             "SIGNAL_GENERATED": 2,
@@ -202,12 +222,12 @@ class EventBus:
         }
         self.subscribers[codes.get(event_type, 99)].append(handler)
 
-    async def publish(self, event: DomainEvent):
+    async def publish(self, event: DomainEvent) -> None:
         self.store.append(event)
         self._metrics["published"] += 1
         await self._queue.put((event.priority, event.timestamp, event))
 
-    async def run(self):
+    async def run(self) -> None:
         self._running = True
         while self._running:
             try:
@@ -224,5 +244,5 @@ class EventBus:
             except TimeoutError:
                 continue
 
-    def get_metrics(self):
+    def get_metrics(self) -> dict[str, int]:
         return self._metrics.copy()

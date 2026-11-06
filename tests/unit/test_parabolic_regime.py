@@ -317,9 +317,11 @@ class TestStackingEnsemblePredictor:
 
     @pytest.fixture
     def predictor(self):
-        from sklearn.linear_model import LogisticRegression
-        from sklearn.preprocessing import StandardScaler
-        from sklearn.ensemble import RandomForestClassifier
+        import importlib
+
+        LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
+        StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
+        RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
 
         # Build a minimal stacking payload
         X = np.random.default_rng(0).standard_normal((100, 5))
@@ -418,10 +420,11 @@ class TestLoadFromRegistry:
             ml_module._SAVED = orig
 
     def test_loads_sklearn_estimator_format(self, tmp_path):
-        import joblib
+        import importlib
         import ml as ml_module
-        from sklearn.linear_model import LogisticRegression
 
+        joblib = importlib.import_module("joblib")
+        LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
         est = LogisticRegression().fit([[0], [1]], [0, 1])
         pkl_path = tmp_path / "test.pkl"
         joblib.dump(est, pkl_path)
@@ -442,10 +445,11 @@ class TestLoadFromRegistry:
             ml_module._CHECKSUM_FILE = orig_cs
 
     def test_loads_stacking_dict_format_as_wrapper(self, tmp_path):
-        import joblib
+        import importlib
         import ml as ml_module
-        from sklearn.linear_model import LogisticRegression
 
+        joblib = importlib.import_module("joblib")
+        LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
         lr = LogisticRegression().fit([[0, 0], [1, 1]], [0, 1])
         payload = {
             "base_learners": [lr],

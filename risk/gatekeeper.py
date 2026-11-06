@@ -74,6 +74,9 @@ DAILY_DD_LIMIT_PCT: float = _DAILY_DD_LIMIT
 # ── Gate result ───────────────────────────────────────────────────────────────
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 @dataclass
 class GateResult:
     passed: bool
@@ -271,7 +274,8 @@ class Gatekeeper:
             _MIN_CONFIDENCE,
         )
         _t = asyncio.create_task(self._breach_listener(), name="gatekeeper_breach_listener")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         await self._signal_consumer()
 
     async def stop(self) -> None:

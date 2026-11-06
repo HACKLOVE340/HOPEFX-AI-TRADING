@@ -232,7 +232,7 @@ class TestInitEnvProd:
 
     def test_no_exit_when_both_secrets_present_in_production(self, monkeypatch):
         monkeypatch.setenv("APP_ENV", "production")
-        monkeypatch.setenv("SECURITY_JWT_SECRET", "prod-jwt-secret-value-here")
+        monkeypatch.setenv("SECURITY_JWT_SECRET", "prod-jwt-secret-value-here-0123456789abcdef")
         monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "prod-enc-key-value-here")
 
         from core.startup_factories import init_env

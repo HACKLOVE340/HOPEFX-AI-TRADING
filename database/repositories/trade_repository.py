@@ -15,7 +15,7 @@ import logging
 from datetime import datetime
 from typing import Any, Sequence
 
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, case, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -154,6 +154,26 @@ class TradeRepository(AsyncRepository[Trade]):
         stmt = stmt.order_by(desc(Trade.entry_time)).limit(limit).offset(offset)
         result = await session.execute(stmt)
         return result.scalars().all()
+
+    async def closed_performance_counts(self, session: AsyncSession) -> tuple[int, int, int]:
+        """Closed rows, finite realised outcomes and winners — one uncapped aggregate.
+
+        A recent-trades page limit is not the total track record. Count in SQL
+        without materialising every ORM row, and do not make a missing/non-finite
+        outcome a measured loss or a denominator for a published win rate.
+        """
+        import sys
+
+        finite = Trade.realized_pnl.between(-sys.float_info.max, sys.float_info.max)
+        result = await session.execute(
+            select(
+                func.count(Trade.id),
+                func.coalesce(func.sum(case((finite, 1), else_=0)), 0),
+                func.coalesce(func.sum(case((and_(finite, Trade.realized_pnl > 0), 1), else_=0)), 0),
+            ).where(Trade.status == TradeStatus.CLOSED)
+        )
+        total, measured, wins = result.one()
+        return int(total), int(measured), int(wins)
 
     async def count_by_status(
         self,

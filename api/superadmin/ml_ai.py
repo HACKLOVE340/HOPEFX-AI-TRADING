@@ -6,6 +6,7 @@
 import logging
 import math
 import re
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -88,7 +89,7 @@ def _oos_accuracy_percent(raw: object) -> float | None:
     if raw is None or isinstance(raw, bool):
         return None
     try:
-        value = float(raw)
+        value = float(cast(Any, raw))
     except (TypeError, ValueError, OverflowError):
         logger.warning("OOS accuracy is unmeasured: invalid registry or engine value")
         return None
@@ -160,9 +161,15 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
                              on the drift scale, so a number alone cannot carry
                              "the monitor is down"; this field does.
       accuracy_baseline    — always-majority accuracy on the same OOS window
-                             (0–100), from the active registry entry; None when
-                             never recorded. See ``_base_rate_fields``.
+                             (0–100), from the registry's declared entry; None
+                             when never recorded. See ``_base_rate_fields``.
       beats_base_rate      — True / False / None (unmeasured).
+      accuracy_baseline_source — the registry entry the baseline was read from,
+                             so the figures name their model.
+      accuracy_baseline_state  — that entry's state. "quarantined" means the
+                             figures are on the record while the model may not
+                             serve; the baseline is shown without implying the
+                             model is trading.
     """
     result: dict = {
         "status": "unavailable",
@@ -174,16 +181,30 @@ async def get_ml_status(user: TokenPayload = Depends(_require_superadmin)) -> di
         "drift_score": None,
         "drift_state": "unmeasured",
         "accuracy_baseline": None,
+        "accuracy_baseline_source": None,
+        "accuracy_baseline_state": None,
         "beats_base_rate": None,
     }
 
-    # ── The accuracy's baseline, from the registry's active entry ─────────────
+    # ── The accuracy's baseline, from the registry's declared entry ───────────
     try:
         from ml.model_registry import get_registry
 
-        _base = _base_rate_fields(get_registry().active_version())
-        result["accuracy_baseline"] = _base["baseline_accuracy"]
-        result["beats_base_rate"] = _base["beats_base_rate"]
+        declared = get_registry().declared_identity()
+        if declared is None:
+            logger.warning("get_ml_status: the registry names no model identity; the baseline is unmeasured")
+        else:
+            declared_name, _declared_path, declared_entry = declared
+            _base = _base_rate_fields(declared_entry)
+            result["accuracy_baseline"] = _base["baseline_accuracy"]
+            result["beats_base_rate"] = _base["beats_base_rate"]
+            # The baseline belongs to a named record, and that record's state is
+            # what decides whether it may serve. Both travel with the figures so
+            # the tile cannot read as "this is what is trading" — a quarantined
+            # incumbent still has a baseline, and saying so is not the same as
+            # saying it is good enough to run.
+            result["accuracy_baseline_source"] = declared_name
+            result["accuracy_baseline_state"] = str(declared_entry.get("state") or "unknown")
     except Exception as exc:
         logger.warning("get_ml_status: registry unavailable for the accuracy baseline (%s)", exc)
 
@@ -247,7 +268,8 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
         registry = get_registry()
         versions = registry.list_versions()
-        active_version = registry._load().get("active_version")
+        declared = registry.declared_identity()
+        active_version = declared[0] if declared is not None else None
 
         # Pull live prediction counters from the inference engine if available
         predict_count_today = 0
@@ -369,14 +391,19 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
 @router.post("/ml/retrain/{model_name}")
 async def retrain_model(model_name: str, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    _log_superadmin_action(user, "retrain_model", model_name)
-    try:
-        from api.ml import trigger_retrain
+    """Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20).
 
-        await trigger_retrain(model_name)
-    except Exception as exc:
-        logger.debug("retrain %s: %s", model_name, exc)
-    return {"ok": True, "model": model_name, "status": "retrain_queued"}
+    The previous implementation called the FastAPI route ``api.ml.trigger_retrain``
+    directly, which raised a TypeError that was swallowed, and then reported
+    ``retrain_queued``. No job was created. Until a real, idempotent job runner
+    is approved, this route must not claim that anything was queued.
+    """
+    _log_superadmin_action(user, "retrain_model", model_name)
+    logger.warning("retrain_model %s refused: no per-model job runner is wired", model_name)
+    raise HTTPException(
+        status_code=501,
+        detail="Retrain is not available: no per-model training job is wired. No job was queued.",
+    )
 
 
 def _reload_registry_active_model() -> bool:
@@ -389,22 +416,51 @@ def _reload_registry_active_model() -> bool:
 
 @router.post("/ml/deploy")
 async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
+    """Promote one registered version and verify it is the active serving version.
+
+    ``model`` is the registry key (the listing's ``name``). ``version`` is the
+    label the operator reviewed: the listing's displayed label, which is the
+    first 8 characters of the artifact sha256, or "1.0" when none is recorded.
+    A mismatched label is refused, so the deploy cannot silently target an
+    artifact other than the one shown. Unknown keys are refused before any
+    mutation. Success is claimed only when the registry's active pointer equals
+    the requested key after promotion and the serving reload is verified (D-2).
+    """
     _log_superadmin_action(user, "deploy_model", f"{body.model}@{body.version}")
+    key = body.model.strip()
     try:
         from ml.model_registry import get_registry
 
         registry = get_registry()
-        registry.promote(body.model)
+        versions = registry._load().get("versions", {})
+        if not key or key not in versions:
+            raise HTTPException(status_code=404, detail="Requested version is not registered.")
+        shown_label = (versions[key].get("sha256") or "")[:8] or "1.0"
+        if body.version.strip() != shown_label:
+            raise HTTPException(
+                status_code=422,
+                detail="version does not match the registered version shown for this model.",
+            )
+        registry.promote(key)
+        # active_version() returns the entry (no name key) and None when the
+        # pointed-at entry is not in an active state, so verify both the pointer
+        # and the entry state.
+        pointer_ok = registry._load().get("active_version") == key
+        if not pointer_ok or registry.active_version() is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Promotion did not make the requested version active. Nothing was reported as deployed.",
+            )
         if not _reload_registry_active_model():
             raise HTTPException(
                 status_code=503,
                 detail="Registry promotion recorded, but serving reload was not verified.",
             )
-        return {"ok": True, "model": body.model, "version": body.version, "status": "deployed"}
+        return {"ok": True, "model": key, "version": shown_label, "status": "deployed"}
     except HTTPException:
         raise
     except Exception as exc:
-        logger.warning("deploy_model %s@%s failed: %s", body.model, body.version, exc)
+        logger.warning("deploy_model %s failed: %s", key, exc)
         raise HTTPException(status_code=500, detail="Deploy failed.") from exc
 
 
@@ -499,7 +555,7 @@ async def rl_agent_control(body: MLControlBody, user: TokenPayload = Depends(_re
 async def list_training_jobs(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Active and recent ML training jobs."""
     try:
-        from ml.training_manager import get_training_manager  # type: ignore[import]
+        from ml.training_manager import get_training_manager
 
         mgr = get_training_manager()
         return {"jobs": mgr.list_jobs()}
@@ -509,9 +565,9 @@ async def list_training_jobs(user: TokenPayload = Depends(_require_superadmin)) 
     try:
         from database.connection import get_db_manager
 
-        mgr = get_db_manager()
-        if mgr:
-            with mgr.session() as db:
+        db_manager = get_db_manager()
+        if db_manager:
+            with db_manager.session() as db:
                 from database.system_events import read_events
                 from ml.training_manager import _job_from_event
 
@@ -528,7 +584,7 @@ async def list_training_jobs(user: TokenPayload = Depends(_require_superadmin)) 
 async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Active A/B tests for ML models."""
     try:
-        from ml.ab_testing import get_ab_test_manager  # type: ignore[import]
+        from ml.ab_testing import get_ab_test_manager
 
         mgr = get_ab_test_manager()
         return {"tests": mgr.list_tests()}
@@ -537,9 +593,9 @@ async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> di
     try:
         from database.connection import get_db_manager
 
-        mgr = get_db_manager()
-        if mgr:
-            with mgr.session() as db:
+        db_manager = get_db_manager()
+        if db_manager:
+            with db_manager.session() as db:
                 from database.system_events import read_events
                 from ml.ab_testing import _test_from_event
 
@@ -556,7 +612,7 @@ async def list_ab_tests(user: TokenPayload = Depends(_require_superadmin)) -> di
 async def get_model_drift(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Model drift metrics for all deployed models."""
     try:
-        from ml.drift_detector import get_deployment_drift_report  # type: ignore[import]
+        from ml.drift_detector import get_deployment_drift_report
 
         return await get_deployment_drift_report()
     except Exception as exc:
@@ -583,7 +639,7 @@ async def get_model_explainability(
         raise HTTPException(status_code=400, detail="Invalid model name")
 
     try:
-        from ml.explainability import get_shap_values  # type: ignore[import]
+        from ml.explainability import get_shap_values
 
         return get_shap_values(model)
     except Exception:  # nosec B110  # noqa: S110

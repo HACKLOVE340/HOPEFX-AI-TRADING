@@ -61,6 +61,24 @@ def make_concrete(cls, **params):
     return s
 
 
+def test_macd_signal_refuses_a_missing_price() -> None:
+    from strategies.macd_strategy import MACDStrategy
+
+    strategy = make_concrete(MACDStrategy)
+    result = strategy.generate_signal(
+        {"macd": 0.5, "signal_line": 0.2, "prev_macd": 0.1, "prev_signal": 0.2, "price": None}
+    )
+    assert result is None
+
+
+def test_bollinger_signal_refuses_a_missing_previous_price() -> None:
+    from strategies.bollinger_bands import BollingerBandsStrategy
+
+    strategy = make_concrete(BollingerBandsStrategy)
+    result = strategy.generate_signal({"upper": 20.0, "lower": 10.0, "price": 5.0, "prev_price": None})
+    assert result is None
+
+
 def _df(prices, highs=None, lows=None, opens=None, volumes=None):
     n = len(prices)
     if highs is None:

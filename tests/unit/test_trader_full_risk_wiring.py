@@ -60,6 +60,7 @@ class TestTheRiskManagerGetsSomethingToMeasure:
 
         wrapper = trader_full.RiskManager(initial_balance=100_000.0)
         wrapper.setup()
+        assert wrapper._rm is not None
         assert wrapper._rm._state.account_equity == pytest.approx(100_000.0)
 
     def test_an_unavailable_orchestrator_is_loud_not_silent(self, monkeypatch, caplog) -> None:

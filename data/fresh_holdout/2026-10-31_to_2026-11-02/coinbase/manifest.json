@@ -1,0 +1,297 @@
+{
+  "approved_sources": {
+    "Coinbase Exchange": [
+      "BTC/USD",
+      "ETH/USD"
+    ],
+    "Dukascopy": [
+      "AUDUSD",
+      "EURUSD",
+      "GBPUSD",
+      "USDCHF",
+      "USDJPY",
+      "XAUUSD"
+    ]
+  },
+  "created_at_utc": "2026-11-03T08:44:11.570889+00:00",
+  "exports": [
+    {
+      "canonical_symbol": "BTC/USD",
+      "notes": "Daily public Exchange candles; paginated at the documented 300-candle limit.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/BTCUSD_D1.csv.gz",
+      "raw_path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/raw/BTCUSD_D1_raw.csv",
+      "raw_sha256": "fdaf2c7754656ec9b70587ea216736526106ad9d6f52d0d2038695d9255c616a",
+      "requested_end": "2026-11-02",
+      "requested_start": "2026-10-31",
+      "sha256": "f9c9f1b62a3eaf548f4e2f9a26d5903cd7dbc81d01e425819c931023f4eabe3b",
+      "source": "Coinbase Exchange",
+      "source_kind": "source",
+      "source_symbol": "BTC-USD",
+      "timeframe": "D1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-11-02T00:00:00+00:00",
+        "rows": 3,
+        "source_invalid_ohlc_rows_dropped": 0,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "BTC/USD",
+      "notes": "Hourly public Exchange candles; paginated at the documented 300-candle limit.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/BTCUSD_H1.csv.gz",
+      "raw_path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/raw/BTCUSD_H1_raw.csv",
+      "raw_sha256": "c4323f324dcaa53318bcd3bf29ee7e6d921ecc0a76a9c14d3e67be2ecc2211ed",
+      "requested_end": "2026-11-02",
+      "requested_start": "2026-10-31",
+      "sha256": "18946c60e4c2f4d12d42cbdc539d102e81f118da0eb781620b5d58925726f666",
+      "source": "Coinbase Exchange",
+      "source_kind": "source",
+      "source_symbol": "BTC-USD",
+      "timeframe": "H1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-11-02T23:00:00+00:00",
+        "rows": 72,
+        "source_invalid_ohlc_rows_dropped": 0,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "ETH/USD",
+      "notes": "Daily public Exchange candles; paginated at the documented 300-candle limit.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/ETHUSD_D1.csv.gz",
+      "raw_path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/raw/ETHUSD_D1_raw.csv",
+      "raw_sha256": "3b7f038feedf6c2239c718bf5340242abff513bd882bb87c75a1af10a3b699fb",
+      "requested_end": "2026-11-02",
+      "requested_start": "2026-10-31",
+      "sha256": "d247ab64f2314338f20f595c23d90357109877463742f99d4a9a9f868b81d0dc",
+      "source": "Coinbase Exchange",
+      "source_kind": "source",
+      "source_symbol": "ETH-USD",
+      "timeframe": "D1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-11-02T00:00:00+00:00",
+        "rows": 3,
+        "source_invalid_ohlc_rows_dropped": 0,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "ETH/USD",
+      "notes": "Hourly public Exchange candles; paginated at the documented 300-candle limit.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/ETHUSD_H1.csv.gz",
+      "raw_path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/raw/ETHUSD_H1_raw.csv",
+      "raw_sha256": "23afa7fe50eb8e97f482b0a8d32c0b684d221a81693b595f365b6085557e1a39",
+      "requested_end": "2026-11-02",
+      "requested_start": "2026-10-31",
+      "sha256": "a55f82a69389bd552a8caa25812d58816b59fb14e252286a03e3e1cc9ef7c171",
+      "source": "Coinbase Exchange",
+      "source_kind": "source",
+      "source_symbol": "ETH-USD",
+      "timeframe": "H1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-11-02T23:00:00+00:00",
+        "rows": 72,
+        "source_invalid_ohlc_rows_dropped": 0,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "BTC/USD",
+      "notes": "Derived deterministically from validated H1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/BTCUSD_H4.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "918520e4d4de0cdcb810ac554eb87c2ea54a42bb0f3900571701418577fb3b95",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "BTC-USD",
+      "timeframe": "H4",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-11-02T20:00:00+00:00",
+        "rows": 18,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "BTC/USD",
+      "notes": "Derived deterministically from validated D1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/BTCUSD_W1.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "c904c5981f851c4f72dc0d10f3a9f82de0adc767b2cac17a70239556c946952f",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "BTC-USD",
+      "timeframe": "W1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-30T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-10-30T00:00:00+00:00",
+        "rows": 1,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "BTC/USD",
+      "notes": "Derived deterministically from validated D1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/BTCUSD_MN1.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "a8981320d897cac36e8a7d27da3c72578147cfb01fd013f5160c52ce08ea61e8",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "BTC-USD",
+      "timeframe": "MN1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "rows": 1,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "BTC/USD",
+      "notes": "Derived deterministically from validated D1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/BTCUSD_Q1.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "ab5d2295a7b46ef98972794c1e05a2d24263a79793a4da13fdf14af2ab9e4a9f",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "BTC-USD",
+      "timeframe": "Q1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-09-30T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-09-30T00:00:00+00:00",
+        "rows": 1,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "ETH/USD",
+      "notes": "Derived deterministically from validated H1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/ETHUSD_H4.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "eebda1a881780006ab9e6d314634b23ec6f8ca56389807b2b8f0de608a3a6188",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "ETH-USD",
+      "timeframe": "H4",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-11-02T20:00:00+00:00",
+        "rows": 18,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "ETH/USD",
+      "notes": "Derived deterministically from validated D1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/ETHUSD_W1.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "9bf6a538718b3c9a1c366ed18b4efd471b27d06c3b721e2ac1982887740ec900",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "ETH-USD",
+      "timeframe": "W1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-30T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-10-30T00:00:00+00:00",
+        "rows": 1,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "ETH/USD",
+      "notes": "Derived deterministically from validated D1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/ETHUSD_MN1.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "1d40bcb4ca4b7fd8e5a94758cb000a9381e74d5ad55d91434eb551857efb7893",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "ETH-USD",
+      "timeframe": "MN1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-10-31T00:00:00+00:00",
+        "rows": 1,
+        "valid": true
+      }
+    },
+    {
+      "canonical_symbol": "ETH/USD",
+      "notes": "Derived deterministically from validated D1; not an independent source feed.",
+      "path": "data/fresh_holdout/2026-10-31_to_2026-11-02/coinbase/ohlcv/ETHUSD_Q1.csv.gz",
+      "requested_end": "2026-11-02",
+      "requested_start": null,
+      "sha256": "4da6edefa9d02d7620ae2e62c086885ad57c910c270f34930d7dcf8e3883e4cb",
+      "source": "Coinbase Exchange",
+      "source_kind": "derived",
+      "source_symbol": "ETH-USD",
+      "timeframe": "Q1",
+      "validation": {
+        "duplicate_timestamps": 0,
+        "errors": [],
+        "first_timestamp_utc": "2026-09-30T00:00:00+00:00",
+        "gap_count_conservative": 0,
+        "last_timestamp_utc": "2026-09-30T00:00:00+00:00",
+        "rows": 1,
+        "valid": true
+      }
+    }
+  ],
+  "requested_model_contract": {
+    "base_timeframe": "D1",
+    "daily_model_history_start": "2026-10-31",
+    "intraday_history_start": "2026-10-31",
+    "target_horizons_bars": [
+      1,
+      5
+    ]
+  },
+  "schema_version": 1,
+  "source_references": {
+    "coinbase_candles": "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+    "dukascopy": "https://www.dukascopy.com/swiss/english/marketwatch/historical/"
+  }
+}

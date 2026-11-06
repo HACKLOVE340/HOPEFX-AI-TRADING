@@ -11,12 +11,15 @@ FTMO (Forex Trader Mom) Integration
 - Risk limit enforcement
 """
 
+from __future__ import annotations
+
 import hashlib
 import hmac
 import json
 import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from types import TracebackType
 
 UTC = timezone.utc
 from enum import Enum
@@ -53,10 +56,21 @@ class FTMOMetrics:
     days_remaining: int
     phase_progress: float  # 0-1
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["phase"] = self.phase.value
         return data
+
+
+def _require_json_object(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        raise TypeError("FTMO API response must be a JSON object")
+    result: dict[str, Any] = {}
+    for key, value in data.items():
+        if not isinstance(key, str):
+            raise TypeError("FTMO API response object keys must be strings")
+        result[key] = value
+    return result
 
 
 class FTMOBroker:
@@ -70,7 +84,7 @@ class FTMOBroker:
         secret_key: str,
         account_id: str,
         sandbox: bool = False,
-    ):
+    ) -> None:
         """
         Initialize FTMO broker
 
@@ -93,11 +107,16 @@ class FTMOBroker:
         self._rate_limit_remaining = 1000
         self._rate_limit_reset = 0
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> FTMOBroker:
         self.session = aiohttp.ClientSession()
         return self
 
-    async def __aexit__(self, *args):
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         if self.session:
             await self.session.close()
 
@@ -105,7 +124,7 @@ class FTMOBroker:
         self,
         method: str,
         endpoint: str,
-        params: dict | None = None,
+        params: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         """Generate FTMO API signature"""
         timestamp = str(int(datetime.now(UTC).timestamp() * 1000))
@@ -229,8 +248,11 @@ class FTMOBroker:
         if metrics.remaining_daily_loss <= 0:
             raise ValueError("Daily loss limit exceeded")
 
-        # Calculate potential loss
-        potential_loss = quantity * abs(price - stop_loss) if stop_loss else 0
+        # Only validate a stop-loss risk when both prices are known. A stop on a
+        # market order without an execution price cannot be risk-checked safely.
+        if stop_loss is not None and price is None:
+            raise ValueError("Cannot validate daily loss without an order price and stop loss")
+        potential_loss = quantity * abs(price - stop_loss) if price is not None and stop_loss is not None else 0.0
 
         if potential_loss > metrics.remaining_daily_loss:
             raise ValueError(
@@ -262,7 +284,7 @@ class FTMOBroker:
                     error_data = await resp.json()
                     raise RuntimeError(f"Order placement failed: {error_data}")
 
-                return await resp.json()
+                return _require_json_object(await resp.json())
 
         except Exception as e:
             logger.error("Failed to place FTMO order: %s", e)
@@ -338,7 +360,7 @@ class FTMOBroker:
             ) as resp:
                 if resp.status not in [200, 201]:
                     raise RuntimeError(await resp.json())
-                return await resp.json()
+                return _require_json_object(await resp.json())
         except Exception as e:
             logger.error("Payout request failed: %s", e)
 

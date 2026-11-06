@@ -9,6 +9,7 @@ joblib.load and build_advanced_features are mocked — no real model file needed
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -180,8 +181,9 @@ class TestSGDAdapter:
 
     def test_sklearn_unavailable_clf_is_none(self, monkeypatch):
         """When SGDClassifier import fails, _clf stays None."""
-        import sklearn.linear_model as slm
+        import importlib
 
+        slm = importlib.import_module("sklearn.linear_model")
         monkeypatch.setattr(slm, "SGDClassifier", MagicMock(side_effect=ImportError("no sklearn")))
         adapter = _SGDAdapter.__new__(_SGDAdapter)
         adapter.n_features = 10
@@ -427,11 +429,12 @@ class TestAdvancedPredictorProbabilityField:
         assert isinstance(result["probability"], float)
         assert 0.0 <= result["probability"] <= 1.0
 
-    def test_predict_returns_05_probability_when_unavailable(self, tmp_path):
+    def test_predict_returns_none_probability_when_unavailable(self, tmp_path):
         pred = _make_predictor(model_path=tmp_path / "nonexistent.pkl")
         ohlcv = _make_ohlcv(200)
         result = pred.predict(ohlcv)
-        assert result["probability"] == pytest.approx(0.5)
+        assert result["probability"] is None  # refused: absent, never 0.5
+        assert result["abstain"] is True
 
 
 # ── AdvancedPredictor.update ──────────────────────────────────────────────────
@@ -504,6 +507,31 @@ class TestGetPredictor:
         p = get_predictor()
         assert isinstance(p, AdvancedPredictor)
         ap_mod._predictor = None
+
+    def test_symbol_lookup_uses_registry_model_without_global_fallback(self, monkeypatch, tmp_path):
+        from ml import model_registry
+
+        model_path = tmp_path / "eurusd.pkl"
+        registry = SimpleNamespace(
+            active_version_for_symbol=lambda symbol: (
+                {"name": "eurusd-v2", "sha256": "a" * 64} if symbol == "EURUSD" else None
+            ),
+            active_path_for_symbol=lambda symbol: model_path if symbol == "EURUSD" else None,
+        )
+        monkeypatch.setattr(model_registry, "get_registry", lambda: registry)
+        monkeypatch.setattr(ap_mod, "_symbol_predictors", {})
+        monkeypatch.setattr(ap_mod, "_SAVED", tmp_path)
+        default = AdvancedPredictor(model_path=tmp_path / "xauusd.pkl")
+        monkeypatch.setattr(ap_mod, "_predictor", default)
+
+        eurusd = get_predictor("EURUSD")
+        unknown = get_predictor("USDJPY")
+
+        assert eurusd._model_path == model_path
+        assert eurusd._version == "eurusd-v2"
+        assert unknown is not default
+        assert unknown._version.startswith("unmapped-symbol:")
+        assert unknown._model_path != default._model_path
 
 
 # ── HybridEnsemblePredictor ───────────────────────────────────────────────────

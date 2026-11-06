@@ -6,6 +6,23 @@
 
 **Source audit:** [`AI_CONCERNS_AUDIT.md`](../../../AI_CONCERNS_AUDIT.md).
 
+## Integration-only clarification — 2026-10-15
+
+The owner approved the four fixed execution kits and an **owner-approved
+detached-signature waiver** only. Trust is pinned to the exact lowercase
+40-hex runner build commit **and** the canonical allowlist SHA-256; source,
+handler, contract, normalized fixture provenance, HMAC/scope, typed inputs,
+revocation, limits, and artifact confinement remain mandatory. All kit inputs
+are the bundled `synthetic-demo-v1` fixture only, never real market data.
+
+The deployment/network discussion below is historical planning, **not current
+authorization**. This integration adds no runner service or network changes.
+`AI_JOB_RUNNER_URL`, `AI_JOB_RUNNER_SECRET`, and `AI_JOB_RUNNER_EXPECTED_COMMIT`
+remain blank by default, with only `${VAR:-}` app-service passthrough. Runtime
+remains **UNVERIFIED / unconfigured** and no deployment is authorized. See the
+[integration audit](../AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md) for the exact
+trust-root/digest pins and live-catalog fail-closed contract.
+
 ## Objective
 
 Remediate the AI, model-governance, execution-safety, and runner-isolation findings from the 2026-10-10 repository audit. Preserve the platform's existing fail-closed rules and the owner's fixed-job boundary. Do not enable live AI trading, train/promote a model, or deploy to a production VPS as part of this plan.

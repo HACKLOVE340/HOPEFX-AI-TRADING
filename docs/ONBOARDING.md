@@ -387,6 +387,7 @@ Drift monitoring requires ≥ 50 live inference ticks to build the comparison wi
 1. Generate a new value.
 2. Update the secret in your deployment platform (GitHub Secrets / AWS Secrets Manager / Vault).
 3. For `DB_ENCRYPTION_KEY`: existing encrypted rows use the old key.  Run `python scripts/rotate_db_encryption_key.py --old-key OLD --new-key NEW` to re-encrypt in place (script reads → decrypts with old key → encrypts with new key → writes back).
+   Adding `DB_ENCRYPTION_KEY` to a deployment that has never had one uses `--enable` instead of `--old-key`: `python scripts/rotate_db_encryption_key.py --new-key NEW --enable --apply --backup`. See `DEPLOYMENT.md` for why it must not be added by hand.
 
 ---
 

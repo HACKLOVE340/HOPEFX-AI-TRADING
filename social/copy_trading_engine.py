@@ -238,7 +238,7 @@ class AdvancedCopyTradingEngine:
             )
             return {f.follower_id: {"status": "blocked", "reason": "kill_switch_check_error"} for f in followers}
 
-        results = {}
+        results: dict[str, dict[str, Any]] = {}
 
         # Store signal
         self.active_signals[signal.signal_id] = signal

@@ -100,7 +100,7 @@ def _enforce_rate_limit(request: Request, limit_str: str) -> None:
             from slowapi.util import get_remote_address
 
             key = get_remote_address(request)
-            limiter.hit(limit_str, key)  # type: ignore[attr-defined]
+            limiter.hit(limit_str, key)
             return
         except Exception as exc:
             # Re-raise HTTP 429 from slowapi; swallow any other limiter error

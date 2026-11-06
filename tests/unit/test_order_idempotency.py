@@ -37,6 +37,7 @@ def _body_source(func) -> str:
     """Return a function's source with its docstring removed."""
     tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
     node = tree.body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     body = node.body
     if (
         body
@@ -78,6 +79,20 @@ class TestFirstUseThenReplay:
             "A retry must return the original order's response. Returning None "
             "here would let the caller place the same order twice (R-01)."
         )
+
+    def test_corrupt_completed_response_fails_closed(self):
+        """An invalid stored result must not turn a replay into a new order."""
+        import json
+
+        user_id, key = "u-corrupt-response", "key-1"
+        idem.begin(user_id, key, _BODY)
+        idem._overwrite(
+            idem._full_key(user_id, key),
+            json.dumps({"state": "done", "fp": idem._fingerprint(_BODY), "response": []}),
+        )
+
+        with pytest.raises(idem.IdempotencyConflict):
+            idem.begin(user_id, key, _BODY)
 
     def test_in_flight_replay_conflicts_rather_than_duplicating(self):
         """The first request has not finished, so there is no response to return."""

@@ -85,10 +85,12 @@ class OrderBook:
     @property
     def spread_pct(self) -> float | None:
         """Calculate spread as percentage of mid price."""
-        if self.best_bid and self.best_ask:
-            mid = (self.best_bid + self.best_ask) / 2
-            return round((self.spread / mid) * 100, 4) if mid > 0 else None
-        return None
+        bid = self.best_bid
+        ask = self.best_ask
+        if not bid or not ask:
+            return None
+        mid = (bid + ask) / 2
+        return round(((ask - bid) / mid) * 100, 4) if mid > 0 else None
 
     @property
     def mid_price(self) -> float | None:
@@ -110,8 +112,13 @@ class OrderBook:
         if total_volume == 0:
             return self.mid_price
 
+        bid_price = self.best_bid
+        ask_price = self.best_ask
+        if bid_price is None or ask_price is None:
+            return None
+
         # Weight by inverse of volume (larger volume = closer to that side)
-        weighted = (self.best_bid * ask_volume + self.best_ask * bid_volume) / total_volume
+        weighted = (bid_price * ask_volume + ask_price * bid_volume) / total_volume
         return round(weighted, 5)
 
     @property

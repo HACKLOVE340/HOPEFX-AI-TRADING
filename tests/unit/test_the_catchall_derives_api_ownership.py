@@ -33,6 +33,7 @@ the routers registered in the order production registers them.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 from fastapi import APIRouter, FastAPI
@@ -106,7 +107,8 @@ def test_the_derivation_can_see_routes_that_live_inside_included_routers(client:
     """
     from core.page_routes import server_namespaces
 
-    namespaces = server_namespaces(client.app)
+    app = cast(FastAPI, client.app)
+    namespaces = server_namespaces(app)
 
     assert "/api" in namespaces, "no /api/* route was seen — the route walk is dead, and everything below is vacuous"
     assert "/kyc" in namespaces, "the /kyc/* routes live inside an included router and were not seen"
@@ -126,8 +128,9 @@ def test_the_route_walk_agrees_with_iter_api_routes(client: TestClient):
     from core.page_routes import _iter_route_paths, _serves_the_spa
     from core.router_registry import iter_api_routes
 
-    derived = set(_iter_route_paths(client.app.routes))
-    registry = {r.path for r in iter_api_routes(client.app.routes) if not _serves_the_spa(r)}
+    app = cast(FastAPI, client.app)
+    derived = set(_iter_route_paths(app.routes))
+    registry = {r.path for r in iter_api_routes(app.routes) if not _serves_the_spa(r)}
 
     assert registry, "iter_api_routes found nothing — the comparison would be vacuous"
     assert not (registry - derived), (

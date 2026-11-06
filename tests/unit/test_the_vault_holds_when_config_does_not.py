@@ -202,7 +202,7 @@ def test_the_floor_is_immutable_at_the_python_level():
 
     assert isinstance(protected.FLOOR, tuple)
     with pytest.raises((AttributeError, TypeError)):
-        protected.FLOOR.append("x")  # type: ignore[attr-defined]
+        protected.FLOOR.append("x")
 
 
 # ── the repair sandbox refuses before it validates ────────────────────────────

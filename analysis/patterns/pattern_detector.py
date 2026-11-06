@@ -95,7 +95,7 @@ class AdvancedPatternDetector:
         Returns:
             List of detected patterns
         """
-        patterns = []
+        patterns: list[PatternSignal] = []
 
         # Price data
         high = df["high"].to_numpy()
@@ -123,7 +123,7 @@ class AdvancedPatternDetector:
         self, high: np.ndarray, low: np.ndarray, close: np.ndarray, index: pd.Index
     ) -> list[PatternSignal]:
         """Detect Head & Shoulders patterns"""
-        patterns = []
+        patterns: list[PatternSignal] = []
 
         # Find local extrema
         peaks = argrelextrema(high, np.greater, order=5)[0]

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { loadPresenceSources } from '../hub/presenceSources';
+import { loadAiCorePresenceEvidence, loadPresenceSources } from '../hub/presenceSources';
 
 const response = (body: unknown, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -40,5 +40,22 @@ describe('presence source measurements', () => {
     expect(result.feedReason).toMatch(/stale/);
     expect(result.riskHeadroom).toBeNull();
     expect(result.riskReason).toMatch(/request failed/);
+  });
+
+  it('accepts validated server-owned AI Core evidence for the Presence overlay', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response({
+      version: 1,
+      model_route: { status: 'healthy', value: { providers_reachable: ['ollama'] }, source: '/api/ai-core/chain', observed_at: 10, age_s: 0, ttl_s: 60, freshness: 'request-time', reason_codes: [] },
+      risk: { status: 'degraded', value: { headroom: 0.24 }, source: '/api/risk', observed_at: 10, age_s: 0, ttl_s: 60, freshness: 'request-time', reason_codes: ['risk_headroom_low'] },
+      market: { status: 'healthy', value: { freshness: 'healthy' }, source: '/api/data-layer/feed-status', observed_at: 10, age_s: 0, ttl_s: 60, freshness: 'request-time', reason_codes: [] },
+    }));
+    const result = await loadAiCorePresenceEvidence(fetcher as typeof fetch);
+    expect(result).toMatchObject({ feedStale: false, providersReachable: 1, riskHeadroom: 0.24, riskHttpStatus: 200 });
+    expect(result?.riskReason).toMatch(/risk_headroom_low/);
+  });
+
+  it('rejects malformed server evidence instead of fabricating a healthy reading', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response({ version: 1, risk: { status: 'healthy', value: { headroom: 2 } } }));
+    await expect(loadAiCorePresenceEvidence(fetcher as typeof fetch)).resolves.toBeNull();
   });
 });

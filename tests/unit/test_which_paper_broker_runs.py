@@ -3,8 +3,8 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Which paper-trading engine does the platform actually run?
 
-`brokers/__init__.py` defines a 623-line `PaperTradingBroker` at lines 280-902
-and then rebinds the name at line 1274:
+Historically `brokers/__init__.py` defined a 623-line `PaperTradingBroker` and
+then rebound the name, with this fallback:
 
     try:
         from brokers.paper_trading import PaperTradingBroker as _PTB
@@ -12,15 +12,12 @@ and then rebinds the name at line 1274:
     except Exception as _exc:
         logger.warning("PaperTradingBroker import failed: %s", _exc)
 
-So the local class is unreachable in normal operation — and is a silent
-fallback when that import fails. Two engines with different fill simulation,
-slippage, commission accounting and persistence, chosen by whether an import
-succeeded, announced once at WARNING.
+Decided 2026-10-24 (MASTER_OUTSTANDING §A6, owner): the local class is deleted
+and the import is unconditional. A failed standalone import is a startup error.
 
-**These tests are a tripwire, not an endorsement.** They record which engine
-runs today so that changing it is a decision somebody made rather than
-something that drifted. MASTER_OUTSTANDING §A6 is where the decision belongs;
-when it is taken, these come back and say what was chosen instead.
+**These tests are a tripwire.** They fail if the package again exposes a second
+engine or silently substitutes one. Changing that is a decision recorded in
+MASTER_OUTSTANDING §A6.
 """
 
 from __future__ import annotations
@@ -84,13 +81,12 @@ class TestNormally:
 
 
 class TestWhenTheStandaloneModuleCannotBeImported:
-    def test_a_different_engine_runs_and_the_only_notice_is_a_log_line(self) -> None:
-        """The finding, executed. Not a requirement — see the module docstring."""
-        brokers = _reimport_brokers_without("brokers.paper_trading")
+    def test_the_package_refuses_to_start_and_no_second_engine_runs(self) -> None:
+        """Decided 2026-10-24 (MASTER_OUTSTANDING §A6): delete the fallback and fail loudly.
 
-        assert brokers.PaperTradingBroker.__module__ == "brokers"
-        broker = brokers.create_broker("paper", {"initial_balance": 50_000})
-        assert type(broker).__module__ == "brokers"
-        # It does start and it does hold the balance, which is what makes the
-        # substitution quiet rather than obvious.
-        assert broker.balance == 50_000
+        The previous behaviour substituted a 623-line second engine at WARNING.
+        A broken standalone engine must now stop the import, so the operator
+        sees the failure instead of a different trading engine.
+        """
+        with pytest.raises(ImportError, match="simulated: brokers.paper_trading is broken"):
+            _reimport_brokers_without("brokers.paper_trading")

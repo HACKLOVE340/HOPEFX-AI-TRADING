@@ -320,6 +320,55 @@ class TestSharpeStatus:
         assert status["n_trades"] == 10
 
 
+class TestStatusIsSerialisable:
+    """`POST /api/broker/stamp-oanda` returns `clock.status()` — so status() is an HTTP body.
+
+    Found live 2026-10-14: a real stamp present and a tracker with zero trades made
+    `sharpe_progress.sharpe_se` an `inf`, `json.dumps` refused it, and the endpoint
+    answered **500** twice while the stamp itself had been written correctly. The
+    control is the serialisation, on the payload the route actually returns.
+    """
+
+    def _stamped_clock(self, tmp_path, tracker):
+        clock = _make_clock(tmp_path)
+        _write_stamp(
+            clock._stamp_path,
+            {
+                "started_utc": "2026-10-01T00:00:00+00:00",
+                "target_days": 30,
+                "broker": "oanda",
+                "account_id": "101-004-…",
+                "environment": "practice",
+                "live_gate_opens": "2026-10-31T00:00:00+00:00",
+                "verified_by_connection": True,
+            },
+        )
+        clock._sharpe_tracker = tracker
+        return clock
+
+    def test_status_with_a_fresh_tracker_is_json_serialisable(self, tmp_path):
+        import json
+
+        from ml.train_advanced import SharpeProgressTracker
+
+        clock = self._stamped_clock(tmp_path, SharpeProgressTracker())
+        payload = {"updated": False, "message": "already running", "clock": clock.status()}
+        text = json.dumps(payload)  # raises ValueError on inf/nan — that was the 500
+        assert '"sharpe_se": null' in text
+
+    def test_status_without_a_tracker_is_json_serialisable(self, tmp_path):
+        import json
+
+        clock = self._stamped_clock(tmp_path, None)
+        json.dumps({"clock": clock.status()})
+
+    def test_status_with_no_stamp_is_json_serialisable(self, tmp_path):
+        import json
+
+        clock = _make_clock(tmp_path)
+        json.dumps({"clock": clock.status()})
+
+
 # ── record_fill ───────────────────────────────────────────────────────────────
 
 
@@ -405,8 +454,13 @@ class TestUnverifiedStampIsIgnored:
         started = (datetime.now(UTC) - timedelta(days=31)).isoformat()
         _write_stamp(
             clock._stamp_path,
-            {"started_utc": started, "target_days": 30, "account_id": "101-001-…",
-             "environment": "practice", "verified_by_connection": True},
+            {
+                "started_utc": started,
+                "target_days": 30,
+                "account_id": "101-001-…",
+                "environment": "practice",
+                "verified_by_connection": True,
+            },
         )
         assert clock.is_complete() is True
 
@@ -429,8 +483,13 @@ class TestUnverifiedStampIsIgnored:
         started = (datetime.now(UTC) - timedelta(days=5)).isoformat()
         _write_stamp(
             clock._stamp_path,
-            {"started_utc": started, "target_days": 30, "account_id": "101-001-…",
-             "environment": "practice", "verified_by_connection": True},
+            {
+                "started_utc": started,
+                "target_days": 30,
+                "account_id": "101-001-…",
+                "environment": "practice",
+                "verified_by_connection": True,
+            },
         )
         assert clock.maybe_start(account_id="101-001-REAL") is False
         data = json.loads(clock._stamp_path.read_text(encoding="utf-8"))

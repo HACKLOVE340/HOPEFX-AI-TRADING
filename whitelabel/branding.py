@@ -131,7 +131,7 @@ class BrandTheme:
     @classmethod
     def from_dict(cls, data: dict[str, str]) -> BrandTheme:
         """Construct a BrandTheme from a dict, ignoring unknown keys."""
-        known = {f.name for f in cls.__dataclass_fields__.values()}  # type: ignore[attr-defined]
+        known = {f.name for f in cls.__dataclass_fields__.values()}
         filtered = {k: v for k, v in data.items() if k in known}
         return cls(**filtered)
 

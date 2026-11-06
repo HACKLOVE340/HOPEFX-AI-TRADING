@@ -200,7 +200,7 @@ const SocialFeed: React.FC = () => {
                         focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]
                         ${optedIn
                           ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/40 hover:bg-emerald-500/25'
-                          : 'text-slate-400 ring-1 ring-inset ring-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-slate-200'}`}
+                          : 'text-[var(--text-dim)] ring-1 ring-inset ring-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-strong)]'}`}
           >
             {optLoading
               ? 'Saving…'
@@ -212,7 +212,7 @@ const SocialFeed: React.FC = () => {
     >
 
       {/* Symbol filters */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap', marginBottom: 'var(--space-12)' }}>
         {SYMBOLS.map(sym => (
           <button
             key={sym}
@@ -259,14 +259,14 @@ const SocialFeed: React.FC = () => {
         {filteredItems.map(item => (
           <div key={item.signal_id} style={s.card}>
             <div style={s.cardTop}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
                 <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>
                   {item.direction}
                 </span>
                 <span style={s.symbol}>{item.symbol}</span>
                 <span style={s.confidence}>{Number.isFinite(item.confidence) ? (item.confidence * 100).toFixed(0) : '—'}% conf</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>by <strong style={{ color: 'var(--text-dim)' }}>{item.username}</strong></span>
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>{fmtTime(item.created_at)}</span>
               </div>
@@ -288,7 +288,7 @@ const SocialFeed: React.FC = () => {
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px]
                             cursor-pointer transition-colors duration-150 hover:bg-emerald-500/10
                             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500
-                            ${item.your_reaction === 'up' ? 'text-emerald-400' : 'text-slate-500'}`}
+                            ${item.your_reaction === 'up' ? 'text-emerald-400' : 'text-[var(--text-muted)]'}`}
               >
                 <ThumbsUp size={14} strokeWidth={1.75} aria-hidden /> {item.thumbs_up}
               </button>
@@ -299,7 +299,7 @@ const SocialFeed: React.FC = () => {
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px]
                             cursor-pointer transition-colors duration-150 hover:bg-red-500/10
                             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500
-                            ${item.your_reaction === 'down' ? 'text-red-400' : 'text-slate-500'}`}
+                            ${item.your_reaction === 'down' ? 'text-red-400' : 'text-[var(--text-muted)]'}`}
               >
                 <ThumbsDown size={14} strokeWidth={1.75} aria-hidden /> {item.thumbs_down}
               </button>
@@ -308,8 +308,8 @@ const SocialFeed: React.FC = () => {
                 aria-expanded={expanded === item.signal_id}
                 aria-label={`${expanded === item.signal_id ? 'Hide' : 'Show'} ${item.comment_count} comments`}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px]
-                           text-slate-500 cursor-pointer transition-colors duration-150
-                           hover:bg-[var(--surface-hover)] hover:text-slate-300 focus-visible:outline-none
+                           text-[var(--text-muted)] cursor-pointer transition-colors duration-150
+                           hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:outline-none
                            focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <MessageSquare size={14} strokeWidth={1.75} aria-hidden /> {item.comment_count}
@@ -337,12 +337,12 @@ const SocialFeed: React.FC = () => {
                 {(comments[item.signal_id] ?? []).map(c => (
                   <div key={c.comment_id} style={s.comment}>
                     <strong style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{c.username}</strong>
-                    <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginLeft: 8 }}>{fmtTime(c.created_at)}</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginLeft: 'var(--space-8)' }}>{fmtTime(c.created_at)}</span>
                     <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>{c.text}</p>
                   </div>
                 ))}
                 {user && (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-10)' }}>
                     <input aria-label="Add a comment"
                       value={commentText}
                       onChange={e => setCommentText(e.target.value)}
@@ -364,7 +364,7 @@ const SocialFeed: React.FC = () => {
       {loading && <div style={s.dim}>Loading signals…</div>}
 
       {!loading && hasMore && items.length > 0 && (
-        <div style={{ textAlign: 'center', marginTop: 20 }}>
+        <div style={{ textAlign: 'center', marginTop: 'var(--space-20)' }}>
           <button onClick={loadMore} style={s.loadMoreBtn}>Load more</button>
         </div>
       )}
@@ -394,30 +394,30 @@ const SocialFeed: React.FC = () => {
 
 const s: Record<string, React.CSSProperties> = {
   page:           { maxWidth: 800, margin: '0 auto', padding: '24px 16px', fontFamily: 'system-ui,-apple-system,sans-serif', color: 'var(--text-strong)', background: 'var(--surface)', minHeight: '100vh' },
-  header:         { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 },
+  header:         { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-24)' },
   title:          { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 4px' },
   subtitle:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   toggleBtn:      { border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px', transition: 'background 0.2s' },
-  errorBox:       { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 'var(--fs-body)', color: 'var(--loss)' },
-  empty:          { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 48 },
-  feed:           { display: 'flex', flexDirection: 'column', gap: 12 },
+  errorBox:       { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--loss)' },
+  empty:          { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-48)' },
+  feed:           { display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' },
   card:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
-  cardTop:        { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  cardTop:        { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-10)' },
   dirBadge:       { fontSize: 'var(--fs-label)', fontWeight: 700, padding: '2px 8px', borderRadius: 4 },
   symbol:         { fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text-strong)' },
   confidence:     { fontSize: 'var(--fs-label)', background: 'var(--accent-soft)', color: 'var(--link)', padding: '2px 8px', borderRadius: 10 },
-  metrics:        { display: 'flex', gap: 20, marginBottom: 10 },
+  metrics:        { display: 'flex', gap: 'var(--space-20)', marginBottom: 'var(--space-10)' },
   metric:         { fontSize: 'var(--fs-body)', color: 'var(--text-muted)' },
-  actions:        { display: 'flex', gap: 8 },
+  actions:        { display: 'flex', gap: 'var(--space-8)' },
   reactBtn:       { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 6, cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px' },
   commentToggle:  { background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '4px 10px', marginLeft: 'auto' },
-  commentsSection:{ borderTop: '1px solid var(--border-strong)', marginTop: 12, paddingTop: 12 },
+  commentsSection:{ borderTop: '1px solid var(--border-strong)', marginTop: 'var(--space-12)', paddingTop: 'var(--space-12)' },
   comment:        { padding: '6px 0', borderBottom: '1px solid var(--hairline)' },
   commentInput:   { flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' },
   commentBtn:     { background: 'var(--link)', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
-  dim:            { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 24 },
+  dim:            { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' },
   loadMoreBtn:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '10px 28px' },
-  infoBanner:     { marginTop: 24, background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)' },
+  infoBanner:     { marginTop: 'var(--space-24)', background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)' },
 };
 
 export default SocialFeed;

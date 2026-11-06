@@ -42,6 +42,7 @@ Tick normalization pipeline
 from __future__ import annotations
 
 import asyncio
+import importlib
 import json
 import logging
 import time
@@ -57,12 +58,15 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 
 try:
-    import aiohttp
+    aiohttp: Any = importlib.import_module("aiohttp")
 except ImportError:
-    aiohttp = None  # type: ignore[assignment]
+    aiohttp = None
 
 
 # ── Enumerations ──────────────────────────────────────────────────────────────
+
+
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
 class TradeSide(str, Enum):
@@ -532,9 +536,10 @@ class FeedHandler:
             return
 
         # Stage 2: normalization pipeline (spread, size, stale, outlier)
-        tick = self.normalizer.process(tick)
-        if tick is None:
+        normalized_tick = self.normalizer.process(tick)
+        if normalized_tick is None:
             return
+        tick = normalized_tick
 
         # Stage 3: trade classification (Lee-Ready)
         if tick.is_trade and tick.last_price > 0:
@@ -762,7 +767,8 @@ class ExchangeFeed:
 
         # Start receive loop
         _t = asyncio.create_task(self._receive_loop())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
 
     async def disconnect(self):
         """Close WebSocket and underlying HTTP session."""

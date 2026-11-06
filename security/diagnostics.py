@@ -1126,7 +1126,21 @@ class DiagnosticsEngine:
         try:
             import redis.asyncio as aioredis
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            # F-33: one source for the URL. No configuration is not a green check and
+            # not a loopback probe — it is a reported gap in the diagnostic itself.
+            url = redis_url_for_clients()
+            if not url:
+                return [
+                    DiagnosticResult(
+                        check_name="data_feeds_redis",
+                        status="warning",
+                        message="REDIS_URL is not configured — feed freshness cannot be checked",
+                        remediation="Set REDIS_URL so this check can measure the feed keys",
+                        duration_ms=(time.monotonic() - t0) * 1000,
+                    )
+                ]
             client = aioredis.from_url(url, decode_responses=True, socket_connect_timeout=3)
             try:
                 found_feeds: list[str] = []

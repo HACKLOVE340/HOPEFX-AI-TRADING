@@ -20,13 +20,14 @@ import os
 import sys
 import uuid
 import re
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from core.request_correlation import request_id
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,41 @@ logger = logging.getLogger(__name__)
 
 def _is_production() -> bool:
     return os.getenv("APP_ENV", "development").lower() == "production"
+
+
+def _frame_ancestors() -> str:
+    """Who may embed this app in a frame, from `HOPEFX_FRAME_ANCESTORS`.
+
+    Default `none`, which is what this deployment has always sent: no framing at
+    all. A hosted preview proxied in front of the app (an iframe in a review tool,
+    a cloud workspace) cannot render it under `none` at all — the frame comes up
+    blank and the console blames the browser — so the value is overridable
+    explicitly and by name. A wildcard is refused: an operator who wants framing
+    has to say who may frame, which is the whole point of the directive.
+
+    The value is a CSP source list: `https://*.example.com`, or several separated
+    by spaces. It is not free-form — a value containing `*` outside a host
+    wildcard, or any scheme other than http/https, is treated as unset rather
+    than passed through.
+    """
+    import os
+
+    raw = (os.getenv("HOPEFX_FRAME_ANCESTORS") or "none").strip()
+    if raw.lower() in {"", "none", "'none'"}:
+        return "'none'"
+    for token in raw.split():
+        if token in {"*", "'self'", "self"}:
+            return "'none'"
+        if not token.startswith(("https://", "http://")):
+            return "'none'"
+        host = token.split("://", 1)[1]
+        if "*" in host and not host.startswith("*."):
+            # A path wildcard (`https://a.example/*/b`) is not a named ancestor:
+            # it is a pattern, and the directive admits hosts.
+            return "'none'"
+        if host.count("*") > 1:
+            return "'none'"
+    return raw
 
 
 def _build_csp(allowed_origins: list[str]) -> str:
@@ -100,7 +136,7 @@ def _build_csp(allowed_origins: list[str]) -> str:
         f"media-src 'none'; "
         f"object-src 'none'; "
         f"frame-src 'none'; "
-        f"frame-ancestors 'none'; "
+        f"frame-ancestors {_frame_ancestors()}; "
         f"base-uri 'self'; "
         f"form-action 'self';"
     )
@@ -153,10 +189,10 @@ class BearerNormalizationMiddleware:
     without each endpoint having to know about the fallback header.
     """
 
-    def __init__(self, app):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in ("http", "websocket"):
             headers = list(scope.get("headers") or [])
             xat = None
@@ -278,9 +314,13 @@ def setup_security_headers(app: FastAPI) -> None:
     _allowed_origins: list[str] = getattr(app.state, "allowed_origins", [])
     _csp = _build_csp(_allowed_origins)
 
-    _STATIC_HEADERS: dict[str, str] = {
+    # X-Frame-Options cannot express more than one ancestor and cannot express a
+    # host wildcard, so it is sent only when nothing may frame the app — the
+    # default. When `HOPEFX_FRAME_ANCESTORS` names an ancestor, CSP
+    # `frame-ancestors` is the whole rule, and sending XFO:DENY alongside it
+    # would contradict it (browsers honour XFO first).
+    _static_headers: dict[str, str] = {
         "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
         "X-XSS-Protection": "1; mode=block",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         # Disable unused browser features and hardware APIs
@@ -299,14 +339,21 @@ def setup_security_headers(app: FastAPI) -> None:
         # Prevent other origins from embedding our resources
         "Cross-Origin-Resource-Policy": "same-origin",
     }
+    # Framing is refused outright unless an ancestor was named (§ `_frame_ancestors`).
+    if _frame_ancestors() == "'none'":
+        _static_headers["X-Frame-Options"] = "DENY"
     # HSTS only makes sense over TLS — skip in dev to avoid breaking http://
     if _is_production():
-        _STATIC_HEADERS["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+        _static_headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
 
     class _SecurityHeaders(BaseHTTPMiddleware):
-        _headers: ClassVar[dict[str, str]] = _STATIC_HEADERS
+        _headers: ClassVar[dict[str, str]] = _static_headers
 
-        async def dispatch(self, request: _Req, call_next):
+        async def dispatch(
+            self,
+            request: _Req,
+            call_next: RequestResponseEndpoint,
+        ) -> Response:
             # Generate or propagate a request ID for distributed tracing
             supplied = request.headers.get("X-Request-ID", "")
             req_id = supplied if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", supplied) else str(uuid.uuid4())
@@ -316,7 +363,19 @@ def setup_security_headers(app: FastAPI) -> None:
             finally:
                 request_id.reset(token)
 
+            path = request.url.path
             for header, value in self._headers.items():
+                # One exception, and it is narrower than the alternative. The
+                # audit's review documents (`/review/...`, served by
+                # `core/review_surfaces.py`) are self-contained single files whose
+                # inline script *is* the document, and this middleware overwrites
+                # every header it sets. Letting them bring their own policy keeps
+                # the application's own CSP exactly as strict as it was; the
+                # alternative — adding 'unsafe-inline' to the global policy —
+                # would have loosened it for the entire platform to make one
+                # review page work.
+                if header == "Content-Security-Policy" and path.startswith("/review/"):
+                    continue
                 response.headers[header] = value
 
             # Echo request ID so clients can correlate logs
@@ -324,7 +383,6 @@ def setup_security_headers(app: FastAPI) -> None:
 
             # Prevent API responses from being cached by proxies / browsers.
             # Static assets served by StaticFiles already set their own headers.
-            path = request.url.path
             if path.startswith("/api/") or path.startswith("/ws/"):
                 response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
                 response.headers["Pragma"] = "no-cache"
@@ -393,10 +451,10 @@ class BodySizeLimitMiddleware:
     the metering without ever taking the body away from the route.
     """
 
-    def __init__(self, app) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
@@ -420,7 +478,7 @@ class BodySizeLimitMiddleware:
         received = 0
         too_large = False
 
-        async def metered_receive() -> dict:
+        async def metered_receive() -> Message:
             nonlocal received, too_large
             message = await receive()
             if message.get("type") == "http.request":
@@ -435,7 +493,7 @@ class BodySizeLimitMiddleware:
         route_response_started = False
         replaced_with_413 = False
 
-        async def guarded_send(message) -> None:
+        async def guarded_send(message: Message) -> None:
             nonlocal route_response_started, replaced_with_413
             if replaced_with_413:
                 # Already answered 413; drop whatever the route still emits.
@@ -453,7 +511,7 @@ class BodySizeLimitMiddleware:
         await self.app(scope, metered_receive, guarded_send)
 
 
-async def _send_json(send, status: int, payload: dict) -> None:
+async def _send_json(send: Send, status: int, payload: dict[str, Any]) -> None:
     body = _json.dumps(payload).encode()
     await send(
         {
@@ -468,7 +526,7 @@ async def _send_json(send, status: int, payload: dict) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-async def _send_413(send) -> None:
+async def _send_413(send: Send) -> None:
     await _send_json(send, 413, {"detail": f"Request body exceeds {_MAX_BODY_BYTES} bytes"})
 
 
@@ -515,6 +573,77 @@ _RL_EXEMPT_PREFIXES: tuple[str, ...] = (
     "/api/kyc/webhooks",
 )
 
+#: Suffixes that are files on disk, not work the application does.
+#:
+#: The default limit is a *per-caller* budget expressed in **requests**, and a
+#: browser spends it on things nobody wants metered: one page load of the SPA
+#: pulls its JavaScript chunks, its stylesheets, the fonts and every image the
+#: screen shows. Measured on the review surface: `GET /review/` alone is ten
+#: frame images plus the page. With the limit at 120 per minute, an operator
+#: who opens a few pages quickly is throttled out of their own platform, and the
+#: symptom — a screen that half-loads, or a login that answers 429 — reads as a
+#: broken application, not as a rate limit. (The audit hit exactly that while
+#: driving the browser checks, which is why those runs disable the default limit
+#: by hand. This makes the exemption part of the product instead.)
+#:
+#: Only reachable outside `/api/`: a PNG an API route *generates* is real work and
+#: stays metered.
+_RL_EXEMPT_SUFFIXES: tuple[str, ...] = (
+    ".js",
+    ".mjs",
+    ".css",
+    ".map",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".ico",
+    ".webp",
+    ".avif",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".eot",
+)
+
+
+def _is_static_asset(path: str) -> bool:
+    """A file the application serves from disk rather than a route that acts.
+
+    Deliberately conservative: an unknown extension is metered, because metering
+    something cheap costs a caller a request while exempting something expensive
+    costs the platform its protection.
+    """
+    if path.startswith("/api/") or path.startswith("/ws"):
+        return False
+    lowered = path.lower()
+    return lowered.endswith(_RL_EXEMPT_SUFFIXES)
+
+
+def _record_rate_limit_attack(request: Request) -> None:
+    """Feed a rate-limit rejection into the security attack feed (A15).
+
+    Recorded only on the rejection path, which already returns a 429, so
+    successful requests pay nothing. The append is an in-process deque write;
+    a recorder failure must never change the response the caller receives.
+    """
+    try:
+        from security.monitor import record_attack
+
+        client = request.client
+        record_attack(
+            {
+                "event_type": "rate_limited",
+                "ip": client.host if client else None,
+                "method": request.method,
+                "path": request.url.path,
+            }
+        )
+    except Exception as exc:  # pragma: no cover - defensive, see docstring
+        logger.debug("Attack feed record failed: %s", exc)
+
 
 class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     """Apply GLOBAL_DEFAULT_RATE to every request not covered by a tighter limit.
@@ -534,7 +663,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
     outage than one that briefly stops counting, and the exemption is logged.
     """
 
-    def __init__(self, app, rate: str | None = None) -> None:
+    def __init__(self, app: ASGIApp, rate: str | None = None) -> None:
         super().__init__(app)
         from rate_limiting_configuration import GLOBAL_DEFAULT_RATE
 
@@ -561,9 +690,13 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
         # TRUSTED_PROXY_IPS — otherwise any client could forge its own key).
         return "default:ip:" + get_client_ip(request)
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         path = request.url.path
-        if request.method == "OPTIONS" or path.startswith(_RL_EXEMPT_PREFIXES):
+        if request.method == "OPTIONS" or path.startswith(_RL_EXEMPT_PREFIXES) or _is_static_asset(path):
             return await call_next(request)
 
         try:
@@ -576,6 +709,7 @@ class DefaultRateLimitMiddleware(BaseHTTPMiddleware):
 
         if not allowed:
             logger.info("Default rate limit exceeded: %s %s", request.method, path)
+            _record_rate_limit_attack(request)
             return JSONResponse(
                 status_code=429,
                 content={"detail": f"Rate limit exceeded ({self._rate_str})"},
@@ -674,7 +808,11 @@ class CSRFMiddleware(BaseHTTPMiddleware):
     _LOOPBACK_ADDRS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
     _INTERNAL_HEADER = "X-Internal-Health-Check"
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         if not _csrf_enabled():
             return await call_next(request)
 
@@ -800,7 +938,37 @@ _STARTUP_GATE_ALWAYS_ALLOW: tuple[str, ...] = (
 _STARTUP_GATE_FLOOR: tuple[str, ...] = ("/api", "/api/")
 
 
-def _server_claims_path(app, path: str) -> bool:
+def _with_v1_aliases(prefixes: tuple[str, ...]) -> tuple[str, ...]:
+    """Add the `/api/v1` form of each `/api/...` allow-listed prefix.
+
+    `/api/billing` and `/api/v1/billing` are one namespace served twice (the alias
+    loop in `core.router_registry`), so an allow-list naming only the v0 form
+    gates the v1 form for exactly the namespaces it exists to keep readable while
+    the engine warms up. Measured live during warm-up: `/api/superadmin/alerting/
+    rules` answered **200** while `/api/v1/superadmin/alerting/rules` answered
+    **503** `{"detail": "Server is starting up..."}` — and the entries that matter
+    most are the ones whose comments say why they are pre-init: *"billing/plans
+    must be readable before startup completes"*, *"the landing + /pricing pages
+    need it pre-init"*. Derived from the list rather than written out a second
+    time, so the two forms cannot drift apart.
+
+    This widens nothing that is not already open in the v0 form: the floor in
+    `_STARTUP_GATE_FLOOR` still holds every other `/api` path closed, and a v1
+    path whose v0 form is *not* allow-listed stays gated (asserted by test).
+    """
+    expanded = list(prefixes)
+    for prefix in prefixes:
+        if prefix.startswith("/api/") and not prefix.startswith("/api/v1/"):
+            expanded.append("/api/v1/" + prefix[len("/api/") :])
+    return tuple(expanded)
+
+
+#: What `dispatch` actually matches against: the listed prefixes and their v1
+#: aliases. Computed once at import.
+_STARTUP_GATE_ALLOW_EFFECTIVE: tuple[str, ...] = _with_v1_aliases(_STARTUP_GATE_ALWAYS_ALLOW)
+
+
+def _server_claims_path(app: Any, path: str) -> bool:
     """True when a server route owns *path* — so the startup gate should hold it.
 
     False means no registered route is under this path, i.e. it is a SPA
@@ -830,12 +998,16 @@ class StartupGateMiddleware(BaseHTTPMiddleware):
     don't run the full startup sequence).
     """
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         if os.getenv("STARTUP_GATE", "true").lower() in ("false", "0", "no"):
             return await call_next(request)
 
         path = request.url.path
-        if any(path.startswith(prefix) for prefix in _STARTUP_GATE_ALWAYS_ALLOW):
+        if any(path.startswith(prefix) for prefix in _STARTUP_GATE_ALLOW_EFFECTIVE):
             return await call_next(request)
 
         # Check app_state.initialized via app.state (set in startup_event)
@@ -917,7 +1089,11 @@ class SubscriptionPaywallMiddleware(BaseHTTPMiddleware):
     still log in and turn it off.
     """
 
-    async def dispatch(self, request: Request, call_next):  # type: ignore[override]
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
         if os.getenv("HOPEFX_PAYWALL_ENABLED", "false").lower() not in ("true", "1", "yes"):
             return await call_next(request)
 

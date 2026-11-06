@@ -123,6 +123,8 @@ def reset_paper_trading_gate(dry_run: bool = False) -> None:
         "paper_trading_gate",
         _ROOT / "research" / "pipeline" / "paper_trading_gate.py",
     )
+    if spec is None or spec.loader is None:
+        raise ImportError("could not load research.pipeline.paper_trading_gate")
     _mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(_mod)
     PaperTradingGate = _mod.PaperTradingGate

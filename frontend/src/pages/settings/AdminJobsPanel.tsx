@@ -77,9 +77,9 @@ const JobRow: React.FC<{ job: Job }> = ({ job }) => {
       <p style={{ margin: '6px 0 12px', fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
         {job.description} Timeout {Math.round(job.timeout_s / 60)} min.
       </p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-12)', alignItems: 'end' }}>
         {Object.entries(job.options).map(([name, values]) => (
-          <label key={name} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+          <label key={name} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
             {name}
             <select value={choice[name] ?? ''} disabled={active}
               onChange={(e) => setChoice({ ...choice, [name]: e.target.value })}
@@ -112,14 +112,14 @@ const JobRow: React.FC<{ job: Job }> = ({ job }) => {
         </p>
       )}
       {run && (
-        <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ marginTop: 'var(--space-12)' }}>
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-dim)', display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             {run.status === 'running' && <Loader2 size="1em" aria-hidden />}
             <span>Status: {run.status}</span>
             {run.exit_code !== null && <span>exit {run.exit_code}</span>}
           </div>
           <pre aria-label={`${job.title} output`} style={{
-            marginTop: 6, padding: 12, maxHeight: 280, overflow: 'auto', whiteSpace: 'pre-wrap',
+            marginTop: 'var(--space-6)', padding: 'var(--space-12)', maxHeight: 280, overflow: 'auto', whiteSpace: 'pre-wrap',
             background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8,
             fontFamily: 'var(--font-mono, monospace)', fontSize: 'var(--fs-label)', color: 'var(--text)',
           }}>{run.output_tail}</pre>

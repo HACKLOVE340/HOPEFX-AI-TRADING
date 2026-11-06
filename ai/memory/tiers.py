@@ -136,6 +136,12 @@ def _persist(entry: dict[str, Any], *, require_durable: bool = False) -> bool:
 _ENTRIES: dict[tuple[str, str], deque[dict[str, Any]]] = {}
 
 
+#: The record shape this module writes. The reader treats a row without a
+#: version as this one, so an entry written before the field existed stays
+#: readable rather than being read as "unknown provenance".
+MEMORY_ENTRY_VERSION = "memory-v1"
+
+
 def _bucket(operator: str, tier: str) -> deque[dict[str, Any]]:
     key = (operator, tier)
     if key not in _ENTRIES:
@@ -168,10 +174,18 @@ def remember(
     value: Any,
     source: str,
     session_id: str | None = None,
+    tenant_id: str | None = None,
+    scope: str | None = None,
+    version: str = "memory-v1",
     require_durable: bool = False,
     **extra: Any,
 ) -> dict[str, Any]:
-    """Store one thing at one tier, and return the stored entry."""
+    """Store one thing at one tier, and return the stored entry.
+
+    `tenant_id`, `scope` and `version` were validated and scanned here without
+    being parameters, so every call raised NameError. They are now parameters,
+    with the same defaults `recall()` applies, and they are stored on the entry.
+    """
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}; a typo must not open a memory nobody reads")
     if not operator.strip():
@@ -188,7 +202,7 @@ def remember(
         raise ValueError("tenant_id cannot be blank")
     if scope is not None and not scope.strip():
         raise ValueError("scope cannot be blank")
-    if not version.strip():
+    if version is not None and not version.strip():
         raise ValueError("version cannot be blank")
 
     if tier == "long_term":
@@ -210,7 +224,7 @@ def remember(
             "session_id": session_id,
             "tenant_id": tenant_id or operator,
             "scope": scope or f"{tier}:{session_id or 'operator'}",
-            "version": version,
+            "version": version or MEMORY_ENTRY_VERSION,
             "extra": extra,
         }
     )
@@ -223,8 +237,21 @@ def remember(
         "value": value,
         "source": source,
         "at": datetime.now(UTC).isoformat(),
+        # Provenance travels with the entry, so a reader does not have to infer
+        # it, and a digest of the value makes a later edit detectable. None of
+        # these can arrive through `extra`: they are named parameters above.
+        "tenant_id": tenant_id or operator,
+        "scope": scope or f"{tier}:{session_id or 'operator'}",
+        "version": version or MEMORY_ENTRY_VERSION,
+        "digest": content_digest(value),
         **extra,
     }
+    entry["tenant_id"] = tenant_id or operator
+    entry["scope"] = scope or f"{tier}:{session_id or 'operator'}"
+    entry["version"] = version
+    # The same content hash the evidence envelope verifies, so an entry can be
+    # checked against its value later without trusting the stored copy.
+    entry["digest"] = content_digest(value)
     if session_id is not None:
         entry["session_id"] = session_id
     if require_durable:
@@ -287,6 +314,12 @@ def _remember_approved_long_term(
         "at": datetime.now(UTC).isoformat(),
         "approved_by": approved_by,
         "approved_at": approved_at,
+        # Same provenance contract as remember(): tenant, scope, version and a
+        # content digest, so every tier entry is checkable the same way.
+        "tenant_id": operator,
+        "scope": "long_term:operator",
+        "version": "memory-v1",
+        "digest": content_digest(value),
     }
     if require_durable:
         _persist(entry, require_durable=True)
@@ -360,7 +393,7 @@ def evidence(
             tenant_id=str(row.get("tenant_id", tenant)),
             scope=str(row.get("scope", effective_scope)),
             source=storage_source,
-            version=str(row.get("version", "memory-v1")),
+            version=str(row.get("version", MEMORY_ENTRY_VERSION)),
             record_id=str(row["id"]),
             observed_at=str(row.get("at", "")),
         )

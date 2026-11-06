@@ -150,40 +150,44 @@ skips = [
 # Global defaults: non-strict for the annotation backlog.
 # Per-module overrides below enforce strict on the risk-critical packages.
 [tool.mypy]
-python_version = "3.12"
+# Check against the oldest supported runtime: CI supports Python 3.11 and 3.12.
+python_version = "3.11"
 # Prevents "HOPEFX-AI-TRADING is not a valid Python package name" when mypy
 # is invoked from the repo root — the directory name contains uppercase and
 # hyphens which are not valid Python identifiers.
 explicit_package_bases = true
-ignore_missing_imports = true
 warn_return_any = false
 warn_unused_ignores = true
 no_implicit_optional = true
-# Exclude generated, vendored, test-fixture directories, and root-level
-# legacy files that shadow canonical packages (e.g. execution.py vs execution/).
+# Exclude only generated build artifacts and virtual environments. All
+# repository source, including migrations and legacy compatibility modules,
+# stays in the typing check.
 exclude = [
-    "alembic/",
     "build/",
     "dist/",
-    "site/",
     "\\.venv/",
     "venv/",
-    "^execution\\.py$",
-    "^ml/features\\.py$",
-    "^ml/training\\.py$",
 ]
 
 # Strict gate: risk analytics (VaR, GARCH, ES)
 [[tool.mypy.overrides]]
 module = ["risk.analytics", "risk.advanced_analytics"]
-strict = true
+# Keep this strict slice scoped: the `strict = true` shortcut in a per-module
+# override leaks its flags into global options in supported mypy versions.
+# Spell out the per-module strict flags instead. `warn_redundant_casts` and
+# `strict_bytes` are not valid per-module options in mypy's config parser.
 warn_return_any = true
 disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 check_untyped_defs = true
 no_implicit_optional = true
 warn_unused_ignores = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
 allow_untyped_decorators = true
 
 # Strict gate: API layer

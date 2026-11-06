@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import unittest
+from typing import cast
 
+from brokers.base import BrokerConnector
 from brokers.manager import BrokerCapabilityError, BrokerManager
 
 
@@ -35,8 +37,8 @@ class TestBrokerOrderCapability(unittest.TestCase):
         for broker in (_OrderlessBroker(), _NoncallableBroker(), _UnimplementedBroker()):
             with self.subTest(broker=type(broker).__name__):
                 manager = BrokerManager(primary_broker_name="oanda")
-                manager.register("oanda", broker)
-                manager.register("paper", _OrderlessBroker())
+                manager.register("oanda", cast(BrokerConnector, broker))
+                manager.register("paper", cast(BrokerConnector, _OrderlessBroker()))
                 manager.set_active("oanda")
                 for _ in range(6):
                     try:
@@ -53,7 +55,7 @@ class TestBrokerOrderCapability(unittest.TestCase):
 
     def test_real_lookup_failure_still_counts_against_venue(self) -> None:
         manager = BrokerManager(primary_broker_name="oanda")
-        manager.register("oanda", _FailingBroker())
+        manager.register("oanda", cast(BrokerConnector, _FailingBroker()))
         manager.set_active("oanda")
         with self.assertRaisesRegex(OSError, "venue unavailable"):
             manager.get_order("123")

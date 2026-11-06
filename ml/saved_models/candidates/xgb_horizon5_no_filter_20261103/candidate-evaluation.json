@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "candidate_name": "xgb_horizon5_no_filter_20261103",
+  "status": "evaluated_not_promoted",
+  "promotion_decision": "blocked",
+  "decision_reasons": [
+    "OOS accuracy 0.5570 is below same-window majority baseline 0.5618",
+    "OOS AUC 0.4829 has 95% lower bound 0.4308, not above 0.5",
+    "OOS predicted-up rate 0.9823 indicates severe prior shift",
+    "account-specific execution evidence and authorized staging evidence remain absent"
+  ],
+  "training": {
+    "symbol": "XAUUSD",
+    "horizon_bars": 5,
+    "filtered_target": false,
+    "macro_features": false,
+    "data_source": "data/approved_sources/ohlcv/XAUUSD_D1_training.csv",
+    "oos_period": "2024-10-27 to 2026-10-25",
+    "oos_samples": 623,
+    "feature_count": 193
+  },
+  "metrics": {
+    "oos_accuracy": 0.557,
+    "oos_majority_baseline_accuracy": 0.5618,
+    "oos_balanced_accuracy": 0.4973,
+    "oos_auc": 0.4829,
+    "oos_auc_ci_low": 0.4308,
+    "oos_auc_ci_high": 0.5387,
+    "oos_p_value_vs_majority": 0.611838,
+    "oos_predicted_up_rate": 0.9823,
+    "oos_prior_shift": 0.4205,
+    "ece": 0.024515936819865396,
+    "brier": 0.247320987841461
+  },
+  "artifacts": {
+    "model_file": "advanced_oos.pkl",
+    "model_sha256": "5ea438176c09aa64f4d0657078e3458799af20d55f4c0740607b4a62bb839c47",
+    "source_run_directory": "/tmp/arena-no-filter-candidate"
+  },
+  "governance": "Comparator only. Do not register as active, do not alter the promotion gate, and do not treat simulation or test fixtures as account evidence."
+}

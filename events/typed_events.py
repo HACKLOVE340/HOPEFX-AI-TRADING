@@ -49,6 +49,9 @@ T = TypeVar("T", bound=BaseModel)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+_HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion
+
+
 class EventEnvelope(BaseModel, Generic[T]):
     """
     Generic typed event envelope.
@@ -126,7 +129,7 @@ class SignalEvent(BaseModel):
     symbol: str
     action: str  # 'BUY' | 'SELL' | 'HOLD'
     confidence: float  # 0.0 – 1.0
-    probability: float  # ML model probability
+    probability: float | None  # ML model probability; None = refused, never 0.5 (required, nullable)
     entry_price: float | None = None
     stop_loss: float | None = None
     take_profit: float | None = None
@@ -264,6 +267,7 @@ def publish_sync(envelope: EventEnvelope) -> None:
     try:
         loop = asyncio.get_running_loop()
         _t = loop.create_task(publish(envelope))
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
     except RuntimeError:
         asyncio.run(publish(envelope))

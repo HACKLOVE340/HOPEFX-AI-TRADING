@@ -27,6 +27,7 @@ measurement nobody made, feeding the optimiser that allocates capital.
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 import numpy as np
 import pytest
@@ -50,7 +51,7 @@ def optimiser():
     return MeanVarianceOptimiser()
 
 
-def _pod(name: str, history: list[float], sharpe: float = 2.0) -> StrategyPod:
+def _pod(name: str, history: list[float], sharpe: float = 2.0) -> Any:
     return StrategyPod(name=name, oos_sharpe=sharpe, oos_n=100, oos_se=0.1, return_history=history)
 
 

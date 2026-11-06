@@ -70,9 +70,9 @@ describe('PropFirmTracker on the standard shell', () => {
     expect(screen.getByText('Trade')).toBeTruthy();
   });
 
-  it('offers somewhere to go next', async () => {
+  it('shows no Where to next footer (removed 2026-10-21)', async () => {
     const { container } = wrap();
     await screen.findByText(/Prop Firm Challenge Tracker/i);
-    expect(container.querySelector('nav[aria-label="Where to next"]')).toBeTruthy();
+    expect(container.querySelector('nav[aria-label="Where to next"]')).toBeNull();
   });
 });

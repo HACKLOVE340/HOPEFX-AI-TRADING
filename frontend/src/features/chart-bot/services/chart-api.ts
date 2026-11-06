@@ -313,8 +313,44 @@ export async function fetchEquityCurve(days = 90): Promise<EquityPoint[]> {
     `/trading/equity-curve?days=${days}`
   );
   const raw = res.data;
-  if (Array.isArray(raw)) return raw;
-  return (raw as { data?: EquityPoint[] }).data ?? [];
+  const rows: unknown[] = Array.isArray(raw) ? raw : ((raw as { data?: unknown[] }).data ?? []);
+  return normaliseEquityPoints(rows);
+}
+
+/**
+ * The account curve endpoint returns performance-model points
+ * (`timestamp` ISO string, `equity`, `drawdown`, `balance`), while the chart
+ * reads `time` in seconds plus sharpe/sortino/drawdownAbs. Adapt here, and drop
+ * any row without a finite time: an undefined `time` makes the chart library
+ * throw ("reading 'year'") and blanks the whole panel.
+ */
+export function normaliseEquityPoints(rows: unknown[]): EquityPoint[] {
+  const out: EquityPoint[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const r = row as Record<string, unknown>;
+    let time: number;
+    if (typeof r.time === 'number') time = r.time;
+    else if (typeof r.timestamp === 'string') time = Math.floor(Date.parse(r.timestamp) / 1000);
+    else if (typeof r.timestamp === 'number') time = Math.floor(r.timestamp > 1e12 ? r.timestamp / 1000 : r.timestamp);
+    else continue;
+    const equity = Number(r.equity);
+    if (!Number.isFinite(time) || !Number.isFinite(equity)) continue;
+    const drawdown = Number.isFinite(Number(r.drawdown)) ? Number(r.drawdown) : 0;
+    const drawdownAbs = Number.isFinite(Number(r.drawdownAbs))
+      ? Number(r.drawdownAbs)
+      : Math.abs(drawdown) * equity;
+    out.push({
+      time,
+      equity,
+      drawdown,
+      drawdownAbs,
+      sharpe: Number.isFinite(Number(r.sharpe)) ? Number(r.sharpe) : 0,
+      sortino: Number.isFinite(Number(r.sortino)) ? Number(r.sortino) : 0,
+      annotation: typeof r.annotation === 'string' ? r.annotation : undefined,
+    });
+  }
+  return out.sort((a, b) => a.time - b.time);
 }
 
 // ─── Microstructure ───────────────────────────────────────────────────────────

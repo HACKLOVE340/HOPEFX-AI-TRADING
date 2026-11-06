@@ -66,7 +66,7 @@ import time
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TypedDict
 
 import pandas as pd
 
@@ -97,6 +97,17 @@ def _env_float(name: str, default: float) -> float:
         logger.warning("%s=%r is not a number — using %s", name, raw, default)
         return default
     return value if math.isfinite(value) else default
+
+
+class DryRunMetrics(TypedDict):
+    orders: int
+    closed_trades: int
+    total_return_pct: float
+    max_drawdown_pct: float
+    win_rate: float
+    sharpe: float | None
+    error_bars: int
+    bars: int
 
 
 @dataclass(frozen=True)
@@ -481,7 +492,7 @@ def run_dry_run(
             data=data,
         )
 
-    metrics = {
+    metrics: DryRunMetrics = {
         "orders": int(result["orders"]),
         "closed_trades": int(result["closed_trades"]),
         "total_return_pct": round(float(result["total_return"]) * 100, 4),

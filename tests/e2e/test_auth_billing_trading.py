@@ -109,7 +109,7 @@ def _build_test_app():
     try:
         import database.connection as _db_conn
 
-        _db_conn.SessionLocal = session_factory  # type: ignore[attr-defined]
+        _db_conn.SessionLocal = session_factory
     except Exception:
         pass
 
@@ -133,9 +133,15 @@ def app():
     """Return the FastAPI app with all services pre-wired for tests."""
     from api import trading
 
+    from auth.service import _blacklist
+    from tests.support.revocation_store import revocation_store_installed
+
     previous_state = trading.app_state
     try:
-        yield _build_test_app()
+        # Token revocation fails closed without Redis (decision 3). This file
+        # tests flows, not the outage path, so it gets the in-process store.
+        with revocation_store_installed(_blacklist):
+            yield _build_test_app()
     finally:
         trading.set_state(previous_state)
 

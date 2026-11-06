@@ -290,13 +290,11 @@ class RiskOrchestrator:
             from risk.manager import risk_manager
 
             if hasattr(risk_manager, "config"):
-                # RiskConfig.max_risk_per_trade is the primary lever
-                risk_manager.config.max_risk_per_trade = fraction * 0.02  # 2% base × fraction
-                risk_manager.config.max_portfolio_risk = fraction * 0.06  # 6% base × fraction
+                # RiskManager sizes from this canonical fractional field.
+                risk_manager.config.max_position_size_pct = fraction * 0.02  # 2% base × fraction
                 logger.debug(
-                    "RiskManager updated: max_risk_per_trade=%.4f max_portfolio_risk=%.4f",
-                    risk_manager.config.max_risk_per_trade,
-                    risk_manager.config.max_portfolio_risk,
+                    "RiskManager updated: max_position_size_pct=%.4f",
+                    risk_manager.config.max_position_size_pct,
                 )
         except Exception as exc:
             logger.warning("Could not propagate risk to RiskManager: %s", exc)
@@ -560,8 +558,6 @@ class RiskOrchestrator:
                 **data,
             }
         )
-        if len(self._history) > 200:
-            self._history.pop(0)
 
 
 # ── FastAPI router (optional) ─────────────────────────────────────────────────

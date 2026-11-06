@@ -2,7 +2,7 @@
  * A 403 from an admin-only endpoint is an answer, not an outage.
  *
  * `PresenceAnywhereMount` is mounted for EVERY authenticated user —
- * `{isAuth && <PresenceAnywhereMount />}` in App.tsx — and on mount it fetches
+ * `{isAuth && <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>   <PresenceAnywhereMount /> </QueryClientProvider>}` in App.tsx — and on mount it fetches
  * `/api/ai-core/capabilities/app`. That endpoint is `Depends(_viewer)`, and
  * `_VIEWER_ROLE = "admin"` (api/ai_core.py:51). So for every non-admin user, on
  * every page, the request is refused by design.
@@ -33,10 +33,20 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { summonPresence, dismissPresence } from '../hub/presenceSummons';
+import { useStore } from '../store';
+
+// The presence is the AI Hub, and the AI Hub is the Super Admin's alone (owner
+// decision 2026-10-18, AI_HUB_DECISIONS D5). These tests exercise the presence,
+// so they act as the Super Admin.
+const asSuperAdmin = () => useStore.setState({
+  isAuthenticated: true,
+  user: { id: 'u-owner', email: 'owner@example.test', role: 'superadmin', plan: 'enterprise' } as never,
+});
 
 const mountWith = async (init: { ok: boolean; status: number }) => {
   vi.stubGlobal(
@@ -49,7 +59,9 @@ const mountWith = async (init: { ok: boolean; status: number }) => {
   await act(async () => {
     render(
       <MemoryRouter>
-        <PresenceAnywhereMount />
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PresenceAnywhereMount />
+        </QueryClientProvider>
       </MemoryRouter>,
     );
   });
@@ -61,7 +73,13 @@ const mountWith = async (init: { ok: boolean; status: number }) => {
   expect(screen.getByText(/what i can read here/i)).toBeTruthy();
 };
 
-afterEach(() => { vi.unstubAllGlobals(); dismissPresence(); });
+beforeEach(() => asSuperAdmin());
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  dismissPresence();
+  useStore.setState({ isAuthenticated: false, user: null });
+});
 
 describe('the presence overlay tells a refusal from an outage', () => {
   it('says nothing is wrong when the platform refuses an admin-only surface', async () => {

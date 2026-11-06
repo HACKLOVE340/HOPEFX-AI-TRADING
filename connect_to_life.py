@@ -67,7 +67,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -104,6 +104,9 @@ CHECKPOINT_FILE: str = "state/connect_to_life_checkpoint.json"
 
 # Log message constant — used in multiple except blocks throughout this module
 _SUPPRESSED_EXC_MSG = "Suppressed exception: %s"
+
+# Strong references to fire-and-forget tasks; discarded on completion.
+_HELD_TASKS: set = set()
 
 # Nuclear supervisor — controls whether it is active
 NUCLEAR_SUPERVISOR_ENABLED: bool = os.environ.get("NUCLEAR_SUPERVISOR_ENABLED", "1") != "0"
@@ -300,7 +303,8 @@ class LifeSupervisor:
         # Start nuclear chart engine tick loop as a background task
         if self._chart_engine is not None:
             _t = asyncio.create_task(self._chart_engine.start(), name="nuclear-chart-engine")
-            _t.add_done_callback(lambda _: None)
+            _HELD_TASKS.add(_t)  # asyncio holds only weak refs; keep the task alive
+            _t.add_done_callback(_HELD_TASKS.discard)
             logger.info("NuclearAIChartEngine tick loop started")
 
         # Start HOPEFXBrain — 24/7 security engine (global_fortress)
@@ -471,8 +475,13 @@ class LifeSupervisor:
         heartbeat_ts = time.monotonic()
 
         while not self._shutdown_event.is_set():
-            if self._engine_task.done():
-                self._handle_engine_done()
+            engine_task = self._engine_task
+            if engine_task is None:
+                logger.error("Engine task is unavailable during supervision")
+                self._exit_code = 1
+                break
+            if engine_task.done():
+                self._handle_engine_done(engine_task)
                 break
 
             status = self._read_status()
@@ -491,9 +500,14 @@ class LifeSupervisor:
 
             await asyncio.sleep(POLL_INTERVAL)
 
-    def _handle_engine_done(self) -> None:
+    def _handle_engine_done(self, engine_task: asyncio.Task[Any] | None = None) -> None:
         """Handle an unexpectedly finished engine task."""
-        exc = self._engine_task.exception() if not self._engine_task.cancelled() else None
+        engine_task = engine_task or self._engine_task
+        if engine_task is None:
+            self._exit_code = 1
+            logger.error("Cannot inspect the engine task because it is unavailable")
+            return
+        exc = engine_task.exception() if not engine_task.cancelled() else None
         if exc:
             logger.critical("Engine task died with exception: %s", exc)
             self._exit_code = 1
@@ -603,7 +617,7 @@ class LifeSupervisor:
                 logger.warning("Engine stop error: %s", exc)
             finally:
                 self._engine_task.cancel()
-                with contextlib.suppress((asyncio.CancelledError, Exception)):
+                with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._engine_task
         logger.info("Engine stopped.")
 
@@ -642,7 +656,7 @@ class LifeSupervisor:
     async def _checkpoint(self) -> None:
         """Persist final status to disk for post-restart recovery."""
         status = self._read_status()
-        nuclear_state: ClassVar[dict] = {}
+        nuclear_state: dict[str, Any] = {}
         if self._nuclear_supervisor is not None:
             try:
                 nuclear_state = self._nuclear_supervisor.get_status()

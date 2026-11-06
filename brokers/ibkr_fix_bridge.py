@@ -55,7 +55,7 @@ from execution.fix_adapter import (
 
 # Optional Sentry
 try:
-    import sentry_sdk  # type: ignore[import]
+    import sentry_sdk
 
     _SENTRY = True
 except ImportError:

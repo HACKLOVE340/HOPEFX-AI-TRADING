@@ -24,10 +24,10 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
     style={{
       display: 'flex',
       alignItems: 'center',
-      gap: 4,
+      gap: 'var(--space-4)',
       fontSize: 'var(--fs-body)',
       color: 'var(--text-muted)',
-      marginBottom: 10,
+      marginBottom: 'var(--space-10)',
       flexWrap: 'wrap',
       ...style,
     }}
@@ -40,12 +40,12 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
         textDecoration: 'none',
         display: 'flex',
         alignItems: 'center',
-        gap: 3,
+        gap: 'var(--space-3)',
         transition: 'color 0.15s',
         lineHeight: 1,
       }}
-      onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-      onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+      onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+      onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
       title="Dashboard"
     >
       {/* Lucide, not the "house" glyph: it renders differently per OS and
@@ -57,7 +57,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
       const isLast = idx === items.length - 1;
       return (
         <React.Fragment key={idx}>
-          <ChevronRight size={11} strokeWidth={2} aria-hidden style={{ color: '#2d3f55', flexShrink: 0 }} />
+          <ChevronRight size={11} strokeWidth={2} aria-hidden style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
           {item.href && !isLast ? (
             <Link
               to={item.href}
@@ -72,11 +72,11 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
                 alignItems: 'center',
                 minHeight: 44,
                 cursor: 'pointer',
-                gap: 4,
+                gap: 'var(--space-4)',
                 transition: 'color 0.15s',
               }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = '#64748b'; }}
+              onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-faint)'; }}
+              onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
             >
               {item.icon && <span style={{ lineHeight: 1, fontSize: 'var(--fs-label)'}}>{item.icon}</span>}
               {item.label}
@@ -88,7 +88,7 @@ export const Breadcrumb: React.FC<BreadcrumbProps> = ({ items, style }) => (
                 fontWeight: isLast ? 500 : 400,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 4,
+                gap: 'var(--space-4)',
               }}
             >
               {item.icon && <span style={{ lineHeight: 1, fontSize: 'var(--fs-label)'}}>{item.icon}</span>}

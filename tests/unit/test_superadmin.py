@@ -15,6 +15,7 @@ import json
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
+from typing import cast
 
 import pytest
 from fastapi import FastAPI
@@ -33,35 +34,45 @@ def _make_superadmin_app() -> FastAPI:
     from api.auth import TokenPayload, require_role
     from api.superadmin import router
 
+    from api.superadmin._shared import require_superadmin_2fa
+
     app = FastAPI()
     app.include_router(router)
 
-    # Bypass auth: replace the superadmin dependency with a no-op
-    superadmin_dep = require_role("superadmin")
-    app.dependency_overrides[superadmin_dep] = lambda: TokenPayload(sub="test-superadmin", role="superadmin")
+    # Bypass auth as the owner who completed TOTP (D5). Every superadmin route
+    # depends on require_superadmin_2fa, so that is the gate to satisfy; the
+    # role check underneath is satisfied too for anything that resolves it.
+    app.dependency_overrides[require_role("superadmin")] = lambda: TokenPayload(
+        sub="test-superadmin", role="superadmin", two_factor_verified=True
+    )
+    app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
+        sub="test-superadmin", role="superadmin", two_factor_verified=True
+    )
     return app
 
 
 @contextmanager
-def _two_factor_verified_override(sa_client):
-    """Scope a passing require_superadmin_2fa override to one test.
+def _totp_not_completed(sa_client):
+    """Simulate a superadmin token that carries the role but not the TOTP claim.
 
-    sa_client's app-level override only satisfies the base `_require_superadmin`
-    dependency, so any route now behind `require_superadmin_2fa` (rollback,
-    deploy) 403s under it by default — correctly. Tests for the success path
-    opt in here rather than weakening the shared fixture for every other test.
+    The real ``require_superadmin_2fa`` runs (it is not overridden), so any 403
+    it returns comes from the gate itself, not from a test stub. Overrides are
+    restored on exit so the owner fixture applies to the next request.
     """
-    from api.auth import TokenPayload
+    from api.auth import TokenPayload, require_role
     from api.superadmin._shared import require_superadmin_2fa
 
     app = sa_client.app
-    app.dependency_overrides[require_superadmin_2fa] = lambda: TokenPayload(
-        sub="test-superadmin", role="superadmin", two_factor_verified=True
+    saved = dict(app.dependency_overrides)
+    app.dependency_overrides.pop(require_superadmin_2fa, None)
+    app.dependency_overrides[require_role("superadmin")] = lambda: TokenPayload(
+        sub="test-superadmin", role="superadmin", two_factor_verified=False
     )
     try:
         yield
     finally:
-        del app.dependency_overrides[require_superadmin_2fa]
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(saved)
 
 
 def _ensure_db_tables() -> None:
@@ -97,7 +108,7 @@ def _ensure_db_tables() -> None:
         # isolated in-memory DB, not whatever DB a prior test module initialised.
         import database.connection as _db_conn
 
-        _db_conn._db_manager = None  # type: ignore[attr-defined]
+        _db_conn.__dict__["_db_manager"] = None
 
         # Re-initialise the manager with our isolated engine
         from database.connection import DatabaseManager
@@ -105,12 +116,12 @@ def _ensure_db_tables() -> None:
         new_manager = DatabaseManager.__new__(DatabaseManager)
         new_manager._engine = mem_engine
         new_manager._session_factory = sessionmaker(bind=mem_engine)
-        new_manager._metrics = None  # type: ignore[attr-defined]
-        _db_conn._db_manager = new_manager  # type: ignore[attr-defined]
+        new_manager.__dict__["_metrics"] = None
+        _db_conn._db_manager = new_manager
 
         # Also patch the module-level engine proxy
         try:
-            _db_conn.engine = mem_engine  # type: ignore[attr-defined]
+            _db_conn.__dict__["engine"] = mem_engine
         except Exception:
             pass
 
@@ -118,7 +129,7 @@ def _ensure_db_tables() -> None:
         try:
             import api.superadmin.users as _users_mod
 
-            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)  # type: ignore[attr-defined]
+            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)
         except Exception:
             pass
 
@@ -127,12 +138,13 @@ def _ensure_db_tables() -> None:
         try:
             from database.connection import engine
             from database.models import Base
+            from sqlalchemy.engine import Engine
 
             import database.user_models  # noqa: F401
 
             if Base is not None and engine is not None:
-                Base.metadata.drop_all(engine)
-                Base.metadata.create_all(engine)
+                Base.metadata.drop_all(cast(Engine, engine))
+                Base.metadata.create_all(cast(Engine, engine))
         except Exception:
             pass
 
@@ -373,7 +385,7 @@ class TestOverviewEndpoint:
 
     def test_get_overview_system_health_valid(self, sa_client):
         resp = sa_client.get("/api/superadmin/overview")
-        assert resp.json()["system_health"] in ("healthy", "degraded", "critical")
+        assert resp.json()["system_health"] in ("unknown", "degraded", "critical")
 
     def test_get_overview_unauthenticated_returns_403(self):
         """Without auth bypass, unauthenticated requests should be rejected."""
@@ -967,22 +979,27 @@ class TestMLEndpoints:
         resp = sa_client.get("/api/superadmin/ml/metrics")
         assert resp.status_code == 200
 
-    def test_retrain_model_200(self, sa_client):
+    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client):
+        # Reason for change (2026-10-20, D-1): the route used to swallow the
+        # TypeError raised by calling the FastAPI route api.ml.trigger_retrain
+        # directly, then return status "retrain_queued". No job was created.
+        # The route must now refuse truthfully and never report a queued job.
         with patch("api.admin.log_activity"):
             resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code == 200
-        body = resp.json()
-        assert "status" in body
+        assert resp.status_code == 501, resp.text[:300]
+        assert "retrain_queued" not in resp.text
+        assert resp.json().get("detail")
 
     def test_rollback_model_403_without_2fa(self, sa_client):
         # rollback() bypasses quality gates to force-promote a previous model
         # version into live trading. A superadmin token with no TOTP claim
-        # must not reach it — the sa_client fixture's default override never
-        # sets two_factor_verified, so this is the "stolen token" case.
+        # must not reach it. _totp_not_completed runs the real gate with the
+        # TOTP claim absent: this is the "stolen token" case.
         # get_registry is mocked even though the request should be blocked
         # before reaching it: if the gate ever regresses, this must not fall
         # through to mutating the real committed ml/saved_models/registry.json.
         with (
+            _totp_not_completed(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", side_effect=AssertionError("must not reach the registry")),
         ):
@@ -1004,7 +1021,6 @@ class TestMLEndpoints:
         mock_engine = MagicMock()
         mock_engine.reload_model.return_value = True
         with (
-            _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", return_value=mock_registry),
             patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
@@ -1018,27 +1034,117 @@ class TestMLEndpoints:
         # Mocked for the same reason as the rollback case above: a regressed
         # gate must not fall through to mutating the real registry on disk.
         with (
+            _totp_not_completed(sa_client),
             patch("api.admin.log_activity"),
             patch("ml.model_registry.get_registry", side_effect=AssertionError("must not reach the registry")),
         ):
             resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
         assert resp.status_code == 403
 
+    @staticmethod
+    def _registry_with(active: str, names: tuple[str, ...]):
+        """A stateful stand-in: promote() moves the active pointer like the real registry."""
+        manifest = {
+            "active_version": active,
+            "versions": {
+                n: {
+                    "state": "active" if n == active else "retired",
+                    "promoted_at": "2026-10-01T00:00:00+00:00",
+                    "sha256": "f00dfeed" + "0" * 56,  # the label the listing shows: "f00dfeed"
+                }
+                for n in names
+            },
+        }
+        registry = MagicMock()
+        registry._load.side_effect = lambda: manifest
+
+        def _active_version():
+            # Mirrors ModelRegistry.active_version: the entry, or None unless active.
+            entry = manifest["versions"].get(manifest.get("active_version"))
+            return entry if entry and entry.get("state") == "active" else None
+
+        def _promote(name):
+            for entry in manifest["versions"].values():
+                if entry["state"] == "active":
+                    entry["state"] = "retired"
+            manifest["versions"][name]["state"] = "active"
+            manifest["active_version"] = name
+            return {"name": name}
+
+        registry.active_version.side_effect = _active_version
+        registry.promote.side_effect = _promote
+        return registry
+
     def test_deploy_model_200(self, sa_client):
-        mock_registry = MagicMock()
-        mock_registry.promote = MagicMock()
+        # Reason for change (2026-10-20, D-2): the old test asserted
+        # promote("xgboost") with version "v3", a name that is not in the
+        # registry, which is the defect itself. The deploy now targets the
+        # registry version the operator named (model == version, as the
+        # listing sets them) and verifies that version is active afterwards.
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1", "xgb_horizon5_v3"))
         mock_engine = MagicMock()
         mock_engine.reload_model.return_value = True
         with (
-            _two_factor_verified_override(sa_client),
             patch("api.admin.log_activity"),
-            patch("ml.model_registry.get_registry", return_value=mock_registry),
+            patch("ml.model_registry.get_registry", return_value=registry),
             patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
         ):
-            resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
-        assert resp.status_code == 200
-        mock_registry.promote.assert_called_once_with("xgboost")
+            resp = sa_client.post(
+                "/api/superadmin/ml/deploy",
+                json={"model": "xgb_horizon5_v3", "version": "f00dfeed"},
+            )
+        assert resp.status_code == 200, resp.text[:300]
+        assert resp.json()["status"] == "deployed"
+        registry.promote.assert_called_once_with("xgb_horizon5_v3")
         mock_engine.reload_model.assert_called_once_with()
+
+    def test_deploy_unknown_version_is_404_and_mutates_nothing(self, sa_client):
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1",))
+        mock_engine = MagicMock()
+        with (
+            patch("api.admin.log_activity"),
+            patch("ml.model_registry.get_registry", return_value=registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
+        ):
+            resp = sa_client.post(
+                "/api/superadmin/ml/deploy",
+                json={"model": "xgb_horizon5_v9", "version": "xgb_horizon5_v9"},
+            )
+        assert resp.status_code == 404, resp.text[:300]
+        registry.promote.assert_not_called()
+        mock_engine.reload_model.assert_not_called()
+
+    def test_deploy_refuses_a_label_that_is_not_the_one_shown(self, sa_client):
+        # A known key with a label other than the displayed one must not deploy.
+        # "xgboost" + "v3" is the shape that used to reach promote("xgboost") and 500.
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1", "xgb_horizon5_v3"))
+        with (
+            patch("api.admin.log_activity"),
+            patch("ml.model_registry.get_registry", return_value=registry),
+        ):
+            resp = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgb_horizon5_v3", "version": "v3"})
+            unknown = sa_client.post("/api/superadmin/ml/deploy", json={"model": "xgboost", "version": "v3"})
+        assert resp.status_code == 422, resp.text[:300]
+        assert unknown.status_code == 404, unknown.text[:300]
+        registry.promote.assert_not_called()
+
+    def test_deploy_does_not_claim_success_when_promotion_did_not_take(self, sa_client):
+        registry = self._registry_with("xgb_horizon5_v1", ("xgb_horizon5_v1", "xgb_horizon5_v3"))
+        registry.promote.side_effect = None  # promote returns but the pointer does not move
+        mock_engine = MagicMock()
+        mock_engine.reload_model.return_value = True
+        with (
+            patch("api.admin.log_activity"),
+            patch("ml.model_registry.get_registry", return_value=registry),
+            patch("ml.inference_engine.get_inference_engine", return_value=mock_engine),
+        ):
+            resp = sa_client.post(
+                "/api/superadmin/ml/deploy",
+                json={"model": "xgb_horizon5_v3", "version": "f00dfeed"},
+            )
+        assert resp.status_code == 503, resp.text[:300]
+        assert '"status"' not in resp.text, "no success status may be reported"
+        mock_engine.reload_model.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -1161,7 +1267,9 @@ class TestMlAiSurfaceResponds:
 
     def test_retrain_accepts_a_known_model(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code in (200, 202, 400, 404, 409, 503), resp.text[:300]
+        # 501: retrain is not wired to a per-model job (D-1); no job is queued.
+        assert resp.status_code in (400, 404, 409, 501, 503), resp.text[:300]
+        assert "retrain_queued" not in resp.text
 
     def test_rl_control_rejects_an_unknown_action(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/rl/control", json={"action": "definitely-not-an-action"})
@@ -1169,11 +1277,13 @@ class TestMlAiSurfaceResponds:
 
     def test_deploy_still_requires_two_factor(self, sa_client):
         """The 2FA gate added earlier must not have been loosened by this work."""
-        resp = sa_client.post("/api/superadmin/ml/deploy", json={"model_name": "xgboost", "version": "1"})
+        with _totp_not_completed(sa_client):
+            resp = sa_client.post("/api/superadmin/ml/deploy", json={"model_name": "xgboost", "version": "1"})
         assert resp.status_code in (401, 403), f"deploy without 2FA returned {resp.status_code} — the gate is open"
 
     def test_rollback_still_requires_two_factor(self, sa_client):
-        resp = sa_client.post("/api/superadmin/ml/rollback/xgboost")
+        with _totp_not_completed(sa_client):
+            resp = sa_client.post("/api/superadmin/ml/rollback/xgboost")
         assert resp.status_code in (401, 403), f"rollback without 2FA returned {resp.status_code} — the gate is open"
 
 

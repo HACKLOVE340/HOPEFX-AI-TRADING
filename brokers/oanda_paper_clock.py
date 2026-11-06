@@ -184,30 +184,25 @@ class OandaPaperClock:
             # A stamp with no connection marker (seed file, hand edit) is not
             # evidence of a running clock. Discard it, so the clock restarts on
             # this real connection. Conservative: the live gate cannot open early.
-            if not existing.get("requires_real_account", False) and not existing.get(
-                "verified_by_connection", False
-            ):
-                logger.warning(
-                    "OandaPaperClock: ignoring unverified stamp at %s; clock restarts on this connection",
-                    self._stamp_path,
-                )
-                existing = {}
-
-            # A stamp with no connection marker (seed file, hand edit) is not
-            # evidence of a running clock. Discard it, so the clock restarts on
-            # this real connection. Conservative: the live gate cannot open early.
             if not existing.get("requires_real_account", False) and not existing.get("verified_by_connection", False):
                 logger.warning(
                     "OandaPaperClock: ignoring unverified stamp at %s; clock restarts on this connection",
                     self._stamp_path,
                 )
+                # The discarded stamp's start time must not survive: the clock
+                # restarts now, on this connection.
                 existing = {}
+                started_utc_str = None
+                started_dt = datetime.now(UTC)
 
             # If a real account is already stamped, preserve the clock.
             if existing and not existing.get("requires_real_account", False):
+                # Name the account the existing stamp belongs to, masked the same
+                # way every other log line in this module masks it.
+                stored_account = self._masked_account_id(str(existing.get("account_id") or "?"))
                 logger.debug(
-                    "OandaPaperClock: already running (account=%s…), not overwriting",
-                    stored_account[:8],
+                    "OandaPaperClock: already running (account=%s), not overwriting",
+                    stored_account,
                 )
                 return False
 
@@ -463,9 +458,7 @@ class OandaPaperClock:
             }
         except Exception as exc:
             logger.warning("OandaPaperClock.status: read error: %s", exc)
-            return self._unmeasured_status(
-                f"qualification stamp is unreadable ({type(exc).__name__})"
-            )
+            return self._unmeasured_status(f"qualification stamp is unreadable ({type(exc).__name__})")
 
     def _unmeasured_status(self, reason: str) -> dict[str, Any]:
         """Return an explicit refusal state; unknown elapsed time is not zero."""

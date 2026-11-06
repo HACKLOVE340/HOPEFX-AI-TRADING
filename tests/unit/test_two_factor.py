@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 
 # ---------------------------------------------------------------------------
 # _base32_secret
@@ -249,6 +251,12 @@ class TestOtpauthUri:
 
 
 class TestPersistenceHelpers:
+    @pytest.fixture(autouse=True)
+    def _totp_encryption_key(self, monkeypatch):
+        """TOTP secrets are refused in plaintext (decision: fail closed). Tests
+        that persist or enrol a secret must set a key, as production does."""
+        monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "t" * 40)
+
     def test_set_and_get_secret(self):
         from api.two_factor import _set_secret, _get_secret
 

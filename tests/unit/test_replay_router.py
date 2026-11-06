@@ -41,6 +41,19 @@ def _make_auth_headers() -> dict[str, str]:
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _in_process_revocation_store():
+    """Token revocation fails closed without Redis (decision 3), so a valid token
+    is refused with 503 before the replay router runs. These tests exercise the
+    router, not the outage path, so they get the in-process store the same way
+    the auth e2e and GraphQL suites do."""
+    from auth.service import _blacklist
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_blacklist):
+        yield
+
+
 @pytest.fixture()
 def engine() -> ChartReplayEngine:
     """Fresh engine for each test."""

@@ -23,7 +23,7 @@ from typing import Any, Final, Literal, Protocol
 from uuid import uuid4
 
 from ai.capabilities.audit import InvocationAuditRecord, InvocationAuditWriter
-from core.ai_tool_permissions import authorization_binding_hash
+from core.ai_tool_permissions import audit_binding_hash
 
 from ai.capabilities.contracts import (
     AdapterDescription,
@@ -53,6 +53,14 @@ class BrokerRefused(RuntimeError):
         self.reason_code = reason_code
         self.detail = detail
         super().__init__(f"{reason_code}: {detail}")
+
+
+#: Binding scope for an invocation that has no active scope. An empty string is
+#: refused by ``authorization_binding_hash`` (approvals must name their scope),
+#: so an unscoped read still needs a deterministic binding. The value contains
+#: ``<``, which the active-scope pattern cannot produce, so it can never equal a
+#: real scope and two different authorities never share a binding.
+UNSCOPED_BINDING = "<unscoped>"
 
 
 @dataclass(frozen=True)
@@ -280,7 +288,7 @@ class CapabilityBroker:
 
         status = registered.status
         metadata = registered.metadata
-        health_state = "not_probed"
+        health_state: Literal["healthy", "unhealthy", "not_probed"] = "not_probed"
         health_reason_code = "not_probed"
         reason = status.reason
 
@@ -521,11 +529,15 @@ class CapabilityBroker:
         registered = self._adapters.get(adapter_id)
         schema = registered.schemas.get(request.operation) if registered is not None else None
         approved_fields = frozenset(field.name for field in schema.fields) if schema is not None else frozenset()
-        binding_hash = authorization_binding_hash(
+        # The record's binding, not an approval's: a scope-less invocation is
+        # legitimate here, and an accountability record that cannot be written
+        # for it is worse than one that names the absence. See
+        # `core.ai_tool_permissions.audit_binding_hash`.
+        binding_hash = audit_binding_hash(
             action_for(adapter_id, request.operation),
             request.arguments,
             context.requester,
-            context.active_scope,
+            context.active_scope or UNSCOPED_BINDING,
         )
         invocation_id = uuid4().hex
         try:

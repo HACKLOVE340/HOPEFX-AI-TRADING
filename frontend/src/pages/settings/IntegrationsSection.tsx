@@ -71,7 +71,7 @@ const IntegrationsSection: React.FC = () => {
   };
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', padding: 20 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', color: 'var(--text-muted)', padding: 'var(--space-20)' }}>
       <div style={{ width: 18, height: 18, border: '2px solid var(--border-strong)', borderTopColor: 'var(--link)', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Loading integrations…
     </div>
@@ -81,7 +81,7 @@ const IntegrationsSection: React.FC = () => {
     <div>
       <SectionHeader icon={<Plug size={18} aria-hidden />} title="Integrations" description="Connect external platforms, trading terminals, and automation tools." />
       <ErrorBanner message="Couldn't load your integration settings. Nothing has been changed — saving now would overwrite your stored credentials with blanks." />
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 'var(--space-14)' }}>
         <Button variant="secondary" onClick={load}>Retry</Button>
       </div>
     </div>
@@ -93,10 +93,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* TradingView */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>TradingView Webhooks</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>Receive alerts from TradingView Pine Script strategies.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>Receive alerts from TradingView Pine Script strategies.</div>
           </div>
           <Toggle id="tv-enabled" label="" checked={form.tradingview_enabled} onChange={(v) => update({ tradingview_enabled: v })} />
         </div>
@@ -120,10 +120,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* MT4 */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>MetaTrader 4</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>Connect via MT4 bridge for signal execution.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>Connect via MT4 bridge for signal execution.</div>
           </div>
           <Toggle id="mt4-enabled" label="" checked={form.mt4_enabled} onChange={(v) => update({ mt4_enabled: v })} />
         </div>
@@ -139,10 +139,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* MT5 */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>MetaTrader 5</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>Connect via MT5 bridge for signal execution.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>Connect via MT5 bridge for signal execution.</div>
           </div>
           <Toggle id="mt5-enabled" label="" checked={form.mt5_enabled} onChange={(v) => update({ mt5_enabled: v })} />
         </div>
@@ -158,10 +158,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* cTrader */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>cTrader Open API</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>OAuth2 connection to cTrader-compatible brokers.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>OAuth2 connection to cTrader-compatible brokers.</div>
           </div>
           <Toggle id="ctrader-enabled" label="" checked={form.ctrader_enabled} onChange={(v) => update({ ctrader_enabled: v })} />
         </div>
@@ -176,10 +176,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* Zapier */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>Zapier</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>Trigger Zaps on trade events.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>Trigger Zaps on trade events.</div>
           </div>
           <Toggle id="zapier-enabled" label="" checked={form.zapier_enabled} onChange={(v) => update({ zapier_enabled: v })} />
         </div>
@@ -193,10 +193,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* Google Sheets */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>Google Sheets</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>Auto-log trades to a Google Sheet.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>Auto-log trades to a Google Sheet.</div>
           </div>
           <Toggle id="sheets-enabled" label="" checked={form.google_sheets_enabled} onChange={(v) => update({ google_sheets_enabled: v })} />
         </div>
@@ -212,10 +212,10 @@ const IntegrationsSection: React.FC = () => {
 
       {/* Custom Webhook */}
       <Card>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
           <div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 700, color: 'var(--text)' }}>Custom Webhook</div>
-            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 2 }}>POST trade events to any HTTP endpoint.</div>
+            <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>POST trade events to any HTTP endpoint.</div>
           </div>
           <Toggle id="webhook-enabled" label="" checked={form.webhook_enabled} onChange={(v) => update({ webhook_enabled: v })} />
         </div>
@@ -226,7 +226,7 @@ const IntegrationsSection: React.FC = () => {
             <Field label="Signing Secret" description="HMAC-SHA256 signature added to X-HopeFX-Signature header.">
               <Input type="password" value={form.webhook_secret} onChange={(e) => update({ webhook_secret: e.target.value })} placeholder="••••••••" />
             </Field>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
               <Button variant="secondary" size="sm" onClick={testWebhook} loading={testingWebhook} disabled={!form.webhook_url}>
                 Send test event
               </Button>

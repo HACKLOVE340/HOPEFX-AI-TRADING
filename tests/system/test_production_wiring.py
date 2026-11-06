@@ -302,7 +302,7 @@ class TestInferenceEngine:
         df = _make_ohlcv(50)  # below _MIN_BARS=100
         result = engine.predict(df)
         assert result["direction"] == "neutral"
-        assert result["probability"] == 0.5
+        assert result["probability"] is None  # refused: absent, never 0.5
 
     def test_predict_direction_valid(self):
         from ml.inference_engine import InferenceEngine
@@ -311,7 +311,7 @@ class TestInferenceEngine:
         df = _make_ohlcv(150)
         result = engine.predict(df)
         assert result["direction"] in ("long", "short", "neutral")
-        assert 0.0 <= result["probability"] <= 1.0
+        assert result["probability"] is None or 0.0 <= result["probability"] <= 1.0
         assert 0.0 <= result["confidence"] <= 1.0
 
     def test_health_returns_expected_keys(self):

@@ -43,6 +43,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import math
@@ -59,7 +60,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts" / "research"))
 
-import a0_target_research as base
+from scripts.research import a0_target_research as base
 
 logger = logging.getLogger("a0_direction_research2")
 
@@ -705,19 +706,25 @@ def ensemble_features(close: pd.Series, feats: pd.DataFrame, rf: pd.DataFrame) -
 
 
 def l1_logit() -> Any:
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
+    linear_model = importlib.import_module("sklearn.linear_model")
+    pipeline = importlib.import_module("sklearn.pipeline")
+    preprocessing = importlib.import_module("sklearn.preprocessing")
 
-    return make_pipeline(StandardScaler(), LogisticRegression(C=0.05, l1_ratio=1.0, solver="saga", max_iter=5000))
+    return pipeline.make_pipeline(
+        preprocessing.StandardScaler(),
+        linear_model.LogisticRegression(C=0.05, l1_ratio=1.0, solver="saga", max_iter=5000),
+    )
 
 
 def l2_logit() -> Any:
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
+    linear_model = importlib.import_module("sklearn.linear_model")
+    pipeline = importlib.import_module("sklearn.pipeline")
+    preprocessing = importlib.import_module("sklearn.preprocessing")
 
-    return make_pipeline(StandardScaler(), LogisticRegression(C=0.05, max_iter=2000))
+    return pipeline.make_pipeline(
+        preprocessing.StandardScaler(),
+        linear_model.LogisticRegression(C=0.05, max_iter=2000),
+    )
 
 
 def run_ensemble(

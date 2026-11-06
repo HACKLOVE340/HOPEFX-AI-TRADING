@@ -221,7 +221,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
           setDismissed(false);
           writeDismissed(false);
         }}
-        className={`fixed bottom-4 right-4 z-40 rounded-full border border-white/15 bg-slate-900/90 px-3 text-xs text-slate-300 transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
+        className={`fixed bottom-4 right-4 z-40 rounded-full border border-white/15 bg-slate-900/90 px-3 text-xs text-[var(--text)] transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
       >
         Show assistant
       </button>
@@ -265,7 +265,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
         zIndex: 40,
         transition: dock.transition,
       }}
-      className="rounded-2xl border border-white/10 bg-slate-950/90 p-3 text-slate-200 shadow-xl backdrop-blur"
+      className="rounded-2xl border border-white/10 bg-slate-950/90 p-3 text-[var(--text-strong)] shadow-xl backdrop-blur"
     >
       <div className="flex items-start gap-2">
         <PresenceCore
@@ -310,7 +310,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
               {presence.reason}
             </p>
           ) : (
-            <p className="text-xs text-slate-300">{status}</p>
+            <p className="text-xs text-[var(--text)]">{status}</p>
           )}
         </div>
         <button
@@ -321,7 +321,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
             writeDismissed(true);
             setOpen(false);
           }}
-          className={`rounded text-slate-400 transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
+          className={`rounded text-[var(--text-dim)] transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
         >
           <X size={14} aria-hidden="true" />
         </button>
@@ -332,7 +332,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
           type="button"
           aria-label="Open assistant"
           onClick={() => setOpen(true)}
-          className={`mt-2 flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 px-2 text-xs text-slate-300 transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
+          className={`mt-2 flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 px-2 text-xs text-[var(--text)] transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
         >
           <MessageSquare size="1em" aria-hidden="true" /> Ask about this page
         </button>
@@ -341,15 +341,15 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
       {open && (
         <div className="mt-3 space-y-3 text-xs">
           <div>
-            <h3 className="mb-1 font-medium text-slate-400">What I can read here</h3>
+            <h3 className="mb-1 font-medium text-[var(--text-dim)]">What I can read here</h3>
             {surfaceState !== 'visible' || props.surfaceReason ? (
               <p className="text-amber-300/80">{surfaceMessage}</p>
             ) : caps.readable.length === 0 ? (
-              <p className="text-slate-400">Nothing on this page is exposed to me.</p>
+              <p className="text-[var(--text-dim)]">Nothing on this page is exposed to me.</p>
             ) : (
               <ul className="space-y-0.5">
                 {caps.readable.map((entry) => (
-                  <li key={entry.path} className="text-slate-300">
+                  <li key={entry.path} className="text-[var(--text)]">
                     {entry.summary || entry.path}
                   </li>
                 ))}
@@ -361,11 +361,11 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
             {/* A separate heading, deliberately. One merged list would read as
                 "the AI can do all of this", which is the misunderstanding
                 pageCapabilities exists to prevent. */}
-            <h3 className="mb-1 font-medium text-slate-400">What I can do here</h3>
+            <h3 className="mb-1 font-medium text-[var(--text-dim)]">What I can do here</h3>
             {surfaceState !== 'visible' ? (
-              <p className="text-slate-400">Actions are unavailable until the capability surface is known.</p>
+              <p className="text-[var(--text-dim)]">Actions are unavailable until the capability surface is known.</p>
             ) : caps.requestable.length === 0 ? (
-              <p className="text-slate-400">
+              <p className="text-[var(--text-dim)]">
                 Nothing it can do here — this page is read only for me.
                 {caps.unavailable.length > 0
                   ? ` ${caps.unavailable.length} action${caps.unavailable.length === 1 ? '' : 's'} exist and have no registered tool.`
@@ -374,7 +374,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
             ) : (
               <ul className="space-y-0.5">
                 {caps.requestable.map((entry) => (
-                  <li key={entry.path} className="text-slate-300">
+                  <li key={entry.path} className="text-[var(--text)]">
                     {entry.summary || entry.path}
                   </li>
                 ))}
@@ -391,7 +391,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
           <button
             type="button"
             onClick={close}
-            className={`rounded border border-white/10 px-2 text-slate-400 transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
+            className={`rounded border border-white/10 px-2 text-[var(--text-dim)] transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
           >
             Close
           </button>

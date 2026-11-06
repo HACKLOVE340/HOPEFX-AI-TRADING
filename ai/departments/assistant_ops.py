@@ -30,6 +30,8 @@ _SYMBOL = re.compile(r"^[A-Za-z]{3,6}[/_]?[A-Za-z]{3,6}$")
 _HTTP_ERROR = 400
 #: A timestamp larger than this is in milliseconds, not seconds (year 2286 in s).
 _MS_THRESHOLD = 10_000_000_000
+# Allow small upstream clock skew without calling a recent close future-dated.
+_FUTURE_TIMESTAMP_TOLERANCE_S = 60
 #: A change needs two closes.
 _MIN_CLOSES_FOR_CHANGE = 2
 
@@ -100,12 +102,33 @@ def internal_research(*, operator: str, query: str = "") -> dict[str, Any]:
     from ai.assistant.internal_research import search_internal_research
 
     if not str(operator or "").strip():
-        return {"available": False, "status": "unavailable", "reason": "signed_in_user_scope_required", "scope": "unavailable", "items": [], "sources": []}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "signed_in_user_scope_required",
+            "scope": "unavailable",
+            "items": [],
+            "sources": [],
+        }
     bound = caller_mod.current()
     if bound is None:
-        return {"available": False, "status": "unavailable", "reason": "signed_in_user_required", "scope": "unavailable", "items": [], "sources": []}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "signed_in_user_required",
+            "scope": "unavailable",
+            "items": [],
+            "sources": [],
+        }
     if bound.subject != operator:
-        return {"available": False, "status": "unavailable", "reason": "user_scope_mismatch", "scope": "unavailable", "items": [], "sources": []}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "user_scope_mismatch",
+            "scope": "unavailable",
+            "items": [],
+            "sources": [],
+        }
 
     from ai.departments.news_intelligence import fetch_headlines
     from ai.departments.research import fetch_market_news
@@ -162,8 +185,12 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         for bar in bars[-limit:]
         if isinstance(bar, dict)
     ]
+    if not clean:
+        return {**out, "available": False, "reason": "the endpoint returned no usable bars"}
     last_ts = _as_datetime(clean[-1]["timestamp"])
-    closes = [float(b["close"]) for b in clean if b.get("close") is not None]
+    closes = [float(close) for bar in clean if (close := bar.get("close")) is not None]
+    highs = [float(high) for bar in clean if (high := bar.get("high")) is not None]
+    lows = [float(low) for bar in clean if (low := bar.get("low")) is not None]
     age_s = (datetime.now(UTC) - last_ts).total_seconds() if last_ts else None
     summary = {
         "symbol": canonical,
@@ -174,10 +201,12 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         "change_pct": round((closes[-1] / closes[0] - 1) * 100, 3)
         if len(closes) >= _MIN_CLOSES_FOR_CHANGE and closes[0]
         else None,
-        "high": max(float(b["high"]) for b in clean),
-        "low": min(float(b["low"]) for b in clean),
+        "high": max(highs) if highs else None,
+        "low": min(lows) if lows else None,
         "as_of": last_ts.isoformat() if last_ts else None,
-        "stale": age_s is None or age_s > _STALE_AFTER_S[timeframe],
+        "stale": age_s is None
+        or age_s < -_FUTURE_TIMESTAMP_TOLERANCE_S
+        or age_s > _STALE_AFTER_S[timeframe],
     }
     return {**out, "summary": summary, "bars": clean}
 

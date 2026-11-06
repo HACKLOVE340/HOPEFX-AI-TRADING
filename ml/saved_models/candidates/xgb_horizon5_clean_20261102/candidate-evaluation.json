@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "candidate_id": "xgb_horizon5_clean_20261102",
+  "state": "candidate_requires_review",
+  "serving_state": "not_active",
+  "artifact": "advanced_oos.pkl",
+  "artifact_sha256": "77ef685e6e3a3d1fdccc5543853e707bd844fb55fc7a6cf5d21ef4e01d56053d",
+  "training": {
+    "source": "data/XAUUSD_40Y.csv",
+    "source_window_utc": "2020-11-04/2026-03-25",
+    "data_end": "2026-03-25",
+    "symbol": "XAUUSD",
+    "horizon_bars": 5,
+    "feature_count": 193,
+    "macro_features": false,
+    "training_worktree": "/tmp/arena-clean-candidate",
+    "training_commit": "ae801f83473b00a71688240014ace418fc4a3c3a",
+    "worktree_clean": true,
+    "contaminated_incumbent_used_as_training_data": false,
+    "contaminated_incumbent_role": "quarantined historical comparator only"
+  },
+  "independent_label_audit": {
+    "mismatches": 0,
+    "unknown_tail_rows": 5,
+    "formula": "(close[t+5]-open[t+1])/open[t+1]"
+  },
+  "oos": {
+    "rows": 461,
+    "period": "2024-03-19/2026-03-18",
+    "accuracy": 0.5206,
+    "majority_baseline_accuracy": 0.6508,
+    "auc": 0.481,
+    "auc_ci_low": 0.4075,
+    "p_value": 0.2009,
+    "ece": 0.1686559329354841,
+    "brier": 0.26198226491782073,
+    "sharpe_gate_passed": false
+  },
+  "promotion_decision": "not_promoted",
+  "refusal_reasons": [
+    "training data ends 2026-03-25 and is outside MODEL_MAX_AGE_DAYS=30",
+    "OOS accuracy is below same-window majority baseline",
+    "OOS p-value is not significant",
+    "AUC confidence lower bound is below 0.5",
+    "calibration ECE and Brier floors fail",
+    "trade-level Sharpe/P&L evidence is unmeasured"
+  ]
+}

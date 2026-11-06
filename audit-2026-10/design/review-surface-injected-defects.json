@@ -1,0 +1,157 @@
+{
+  "harness": "audit-2026-10/inject_review_surface_defects.py",
+  "frontend_injections": [
+    {
+      "label": "the page's guard is removed, so an object verdict reaches React",
+      "result": "CAUGHT",
+      "expected": "survives a run whose verdict arrives as an object",
+      "failed_tests": [
+        "survives a run whose verdict arrives as an object, and still shows it"
+      ],
+      "exit_code": 1
+    }
+  ],
+  "suite": "tests/unit/test_review_surfaces_are_served_in_the_app.py",
+  "at": "2026-10-14T00:46:31.268657+00:00",
+  "worktree": "/tmp/review-surface-injection-worktree",
+  "injected": 13,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the path allowlist accepts a dot segment",
+      "expected": [
+        "test_a_dot_segment_is_refused_even_when_it_resolves_inside",
+        "test_a_traversal_out_of_the_review_directories_is_refused"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_dot_segment_is_refused_even_when_it_resolves_inside[directory0-WP-10-saved-views/../WP-10-saved-views/saved-views.html-WP-10-saved-views/saved-views.html]",
+        "test_a_dot_segment_is_refused_even_when_it_resolves_inside[directory1-../design/reachability-injected-defects.json-reachability-injected-defects.json]"
+      ]
+    },
+    {
+      "label": "an evidence artifact is left naming a file that has been deleted",
+      "expected": [
+        "test_every_path_an_evidence_artifact_names_still_exists"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_every_path_an_evidence_artifact_names_still_exists"
+      ]
+    },
+    {
+      "label": "the register's rows are answered from a constant instead of the file",
+      "expected": [
+        "test_the_numbers_follow_the_artifact"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_summary_is_json_and_its_count_is_the_register_s_row_count",
+        "test_the_numbers_follow_the_artifact",
+        "test_a_missing_checkout_renders_an_empty_page_rather_than_crashing"
+      ]
+    },
+    {
+      "label": "a verdict the file states as a mapping is passed through unnormalised",
+      "expected": [
+        "test_no_value_the_page_renders_is_a_mapping",
+        "test_a_verdict_stated_as_a_mapping_is_served_as_readable_text"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_a_verdict_stated_as_a_mapping_is_served_as_readable_text"
+      ]
+    },
+    {
+      "label": "a verdict that states no check is called a pass",
+      "expected": [
+        "test_an_unstated_verdict_is_never_a_pass"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_an_unstated_verdict_is_never_a_pass"
+      ]
+    },
+    {
+      "label": "the review policy leaks onto every other path",
+      "expected": [
+        "test_the_review_pages_bring_their_own_policy"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "a surface link is built from the file name and no longer resolves",
+      "expected": [
+        "test_every_link_the_page_renders_resolves"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered"
+      ]
+    },
+    {
+      "label": "the review routes are mounted after the SPA catch-all",
+      "expected": [
+        "test_the_progress_page_is_served_by_the_assembled_app"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_progress_page_is_served_by_the_assembled_app",
+        "test_the_summary_is_json_and_its_count_is_the_register_s_row_count",
+        "test_every_link_the_page_renders_resolves",
+        "test_every_prototype_document_on_disk_is_offered",
+        "test_the_captured_frames_are_offered_as_images",
+        "test_the_evidence_json_is_served_parsable",
+        "test_a_verdict_stated_as_a_mapping_is_served_as_readable_text",
+        "test_no_value_the_page_renders_is_a_mapping",
+        "test_the_review_pages_bring_their_own_policy"
+      ]
+    },
+    {
+      "label": "prototype documents in a subdirectory are not offered",
+      "expected": [
+        "test_every_prototype_document_on_disk_is_offered"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_every_prototype_document_on_disk_is_offered"
+      ]
+    },
+    {
+      "label": "the captured frames are not offered at all",
+      "expected": [
+        "test_the_captured_frames_are_offered_as_images"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_captured_frames_are_offered_as_images"
+      ]
+    },
+    {
+      "label": "an evidence file is served truncated, so the raw link cannot be parsed",
+      "expected": [
+        "test_the_evidence_json_is_served_parsable"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_evidence_json_is_served_parsable"
+      ]
+    },
+    {
+      "label": "a file name, not a stated accounting, decides that a run was a control",
+      "expected": [
+        "test_only_a_stated_accounting_makes_a_run_a_control"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_only_a_stated_accounting_makes_a_run_a_control"
+      ]
+    }
+  ]
+}

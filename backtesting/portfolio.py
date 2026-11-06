@@ -118,7 +118,7 @@ class Portfolio:
 
     def _update_equity(self, current_prices: dict[str, float]):
         """Update total equity based on current prices."""
-        position_value = 0
+        position_value = 0.0
 
         for symbol, quantity in self.positions.items():
             if quantity != 0 and symbol in current_prices:

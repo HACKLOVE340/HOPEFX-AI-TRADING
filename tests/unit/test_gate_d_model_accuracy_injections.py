@@ -44,6 +44,11 @@ pytestmark = [pytest.mark.unit]
 REPO = Path(__file__).resolve().parents[2]
 GATE = REPO / "scripts" / "ci" / "gate_d_model_accuracy.py"
 VERIFY = REPO / "ml" / "verify_model.py"
+# The verifier reads the sidecar's digest through one declaration (`ml/artifact_provenance`)
+# so a mirror of the verifier is not a mirror of the repo without it. This is fixture
+# fidelity, not a test of that module — its own contract is in
+# tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py.
+PROVENANCE = REPO / "ml" / "artifact_provenance.py"
 
 _PKL_BYTES = b"not a real model, just bytes"
 
@@ -87,6 +92,7 @@ def mirror(tmp_path: Path) -> Path:
 
     shutil.copy2(GATE, root / "scripts" / "ci" / GATE.name)
     shutil.copy2(VERIFY, root / "ml" / "verify_model.py")
+    shutil.copy2(PROVENANCE, root / "ml" / "artifact_provenance.py")
     # The real ml/__init__.py pulls in the whole ML stack; the gate only needs
     # the package to be importable.
     (root / "ml" / "__init__.py").write_text("", encoding="utf-8")
@@ -326,4 +332,10 @@ class TestTheRealTreeStillPasses:
             [sys.executable, str(GATE)], capture_output=True, text=True, check=False, cwd=REPO
         )
         assert strict.returncode != 0
-        assert "model_sha256" in strict.stderr
+        # The strict form must fail on the *real* reason: this repository ships no
+        # `trade_evidence.json`, so there is no live ledger for the gate to verify.
+        # Before 2026-10-13 it failed earlier and for the wrong reason — it could not
+        # read the sidecar's digest, which was present and correct all along under the
+        # alias `artifact_sha256`. That was the defect this assertion had recorded.
+        assert "trade evidence unavailable" in strict.stderr
+        assert "does not record an artifact-bound digest" not in strict.stderr

@@ -155,6 +155,17 @@ def test_an_unparseable_timestamp_makes_the_chart_stale_not_fresh(bind):
     assert out["summary"]["as_of"] is None and out["summary"]["stale"] is True
 
 
+def test_missing_chart_extrema_remain_unknown(bind):
+    from ai.departments import assistant_ops
+
+    now = int(datetime.now(UTC).timestamp())
+    bars = [{"timestamp": now, "open": 1, "high": None, "low": None, "close": 1.5}] * 12
+    with bind(FakeCaller("u", {"/api/trading/ohlcv/XAUUSD": (200, bars)})):
+        out = assistant_ops.market_chart(operator="u", timeframe="1h")
+    assert out["available"] is True
+    assert out["summary"]["high"] is None and out["summary"]["low"] is None
+
+
 def test_a_fresh_chart_is_not_called_stale(bind):
     from ai.departments import assistant_ops
 

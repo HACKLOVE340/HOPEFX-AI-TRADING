@@ -43,6 +43,7 @@ arbitrarily profitable. These tests pin that it cannot.
 from __future__ import annotations
 
 import asyncio
+from typing import Any, cast
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -105,7 +106,7 @@ def _run(strategy, frame: pd.DataFrame):
         async def load_data(self, symbol, tf, start, end):
             return frame
 
-    engine.data_loader = _Loader()
+    engine.data_loader = cast(Any, _Loader())
     result = asyncio.run(engine.run())
 
     # Harness liveness, asserted before anything reads the strategy's counters.

@@ -1,0 +1,42 @@
+{
+  "harness": "audit-2026-10/inject_redis_standin_defects.py",
+  "suite": "tests/unit/test_the_emulated_redis_takes_the_deployments_password.py",
+  "at": "2026-10-13T23:37:16.495827+00:00",
+  "worktree": "/tmp/redis-standin-injection-worktree",
+  "injected": 3,
+  "survived": [],
+  "bad": 0,
+  "verdict": "PASS",
+  "injections": [
+    {
+      "label": "the stand-in never configures the password it was given",
+      "expected": [
+        "test_the_deployments_own_password_is_accepted"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_deployments_own_password_is_accepted"
+      ]
+    },
+    {
+      "label": "the --requirepass default stops reading the environment",
+      "expected": [
+        "test_the_requirepass_default_comes_from_the_environment"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_requirepass_default_comes_from_the_environment"
+      ]
+    },
+    {
+      "label": "the loopback guard reports success instead of refusing a public bind",
+      "expected": [
+        "test_the_standin_still_refuses_to_bind_anything_but_loopback"
+      ],
+      "result": "CAUGHT",
+      "failed_tests": [
+        "test_the_standin_still_refuses_to_bind_anything_but_loopback"
+      ]
+    }
+  ]
+}

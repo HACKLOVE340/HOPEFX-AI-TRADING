@@ -5,6 +5,7 @@ API process must issue and verify tokens with the same values. These tests keep
 both operator templates aligned with the canonical runtime defaults and prove
 that a missing or divergent claim is rejected by the contract check.
 """
+
 from __future__ import annotations
 
 import ast
@@ -72,8 +73,7 @@ def _assert_jwt_contract(assignments: dict[str, str], defaults: dict[str, str]) 
     assert not missing, "JWT claim settings missing from template: " + ", ".join(missing)
     for name in _JWT_CLAIMS:
         assert assignments[name] == defaults[name], (
-            f"{name}={assignments[name]!r} disagrees with auth/jwt.py default "
-            f"{defaults[name]!r}"
+            f"{name}={assignments[name]!r} disagrees with auth/jwt.py default {defaults[name]!r}"
         )
     assert assignments["JWT_ISSUER"] == assignments["JWT_AUDIENCE"], (
         "JWT_ISSUER and JWT_AUDIENCE must be consistent across token issuers and verifiers"

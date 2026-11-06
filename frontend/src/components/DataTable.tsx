@@ -145,7 +145,7 @@ export function DataTable<T>({
                     scope="col"
                     // Sort state must be announced, not just drawn (rubric a11y).
                     aria-sort={isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={`bg-terminal-raised border-b border-terminal-border text-slate-500 text-2xs font-semibold uppercase tracking-wider px-3 sm:px-4 py-0 sticky top-0 whitespace-nowrap select-none ${
+                    className={`bg-terminal-raised border-b border-terminal-border text-[var(--text-muted)] text-2xs font-semibold uppercase tracking-wider px-3 sm:px-4 py-0 sticky top-0 whitespace-nowrap select-none ${
                       col.hideOnMobile ? 'hidden sm:table-cell' : ''
                     }`}
                     style={{ textAlign: col.align ?? 'left', width: col.width }}
@@ -156,7 +156,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => handleSort(col)}
-                        className={`group inline-flex min-h-[44px] w-full items-center gap-1 py-2 cursor-pointer transition-colors duration-150 hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset ${
+                        className={`group inline-flex min-h-[44px] w-full items-center gap-1 py-2 cursor-pointer transition-colors duration-150 hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset ${
                           col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : 'justify-start'
                         }`}
                       >
@@ -165,7 +165,7 @@ export function DataTable<T>({
                           ? (sortDir === 'asc'
                               ? <ChevronUp size={12} strokeWidth={2.5} aria-hidden />
                               : <ChevronDown size={12} strokeWidth={2.5} aria-hidden />)
-                          : <ChevronsUpDown size={12} strokeWidth={2} aria-hidden className="text-slate-700 transition-colors group-hover:text-slate-500" />}
+                          : <ChevronsUpDown size={12} strokeWidth={2} aria-hidden className="text-[var(--text-faint)] transition-colors group-hover:text-[var(--text-muted)]" />}
                       </button>
                     ) : (
                       <span className="inline-flex min-h-[44px] items-center py-2">{col.header}</span>
@@ -204,7 +204,7 @@ export function DataTable<T>({
               <tr>
                 <td
                   colSpan={columns.length}
-                  className="px-4 py-8 text-center text-slate-500 text-sm"
+                  className="px-4 py-8 text-center text-[var(--text-muted)] text-sm"
                 >
                   {emptyMessage}
                 </td>
@@ -233,7 +233,7 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`text-slate-200 px-3 sm:px-4 py-2.5 align-middle whitespace-nowrap ${
+                      className={`text-[var(--text-strong)] px-3 sm:px-4 py-2.5 align-middle whitespace-nowrap ${
                         col.hideOnMobile ? 'hidden sm:table-cell' : ''
                       }`}
                       style={{ textAlign: col.align ?? 'left' }}
@@ -253,7 +253,7 @@ export function DataTable<T>({
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="flex items-center justify-between gap-2 border-t border-terminal-border px-3 py-2 flex-wrap">
-          <span className="text-slate-500 text-xs tabular-nums">
+          <span className="text-[var(--text-muted)] text-xs tabular-nums">
             {page * pageSize + 1}–{Math.min((page + 1) * pageSize, sorted.length)} of {sorted.length}
           </span>
           <div className="flex gap-1 flex-wrap">
@@ -261,7 +261,7 @@ export function DataTable<T>({
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
               aria-label="Previous page"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center bg-transparent border border-terminal-border rounded text-slate-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 hover:border-slate-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center bg-transparent border border-terminal-border rounded text-[var(--text-dim)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 hover:border-slate-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <ChevronLeft size={15} strokeWidth={2} aria-hidden />
             </button>
@@ -274,7 +274,7 @@ export function DataTable<T>({
                 className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center border rounded text-xs cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                   pg === page
                     ? 'bg-blue-600 border-blue-600 text-white'
-                    : 'bg-transparent border-terminal-border text-slate-400 hover:border-slate-500'
+                    : 'bg-transparent border-terminal-border text-[var(--text-dim)] hover:border-slate-500'
                 }`}
               >
                 {pg + 1}
@@ -284,7 +284,7 @@ export function DataTable<T>({
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
               disabled={page >= totalPages - 1}
               aria-label="Next page"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center bg-transparent border border-terminal-border rounded text-slate-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 hover:border-slate-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center bg-transparent border border-terminal-border rounded text-[var(--text-dim)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 hover:border-slate-500 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <ChevronRight size={15} strokeWidth={2} aria-hidden />
             </button>

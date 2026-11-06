@@ -32,7 +32,6 @@ from datetime import datetime, timedelta, timezone
 
 UTC = timezone.utc
 from pathlib import Path
-from typing import ClassVar
 
 import aiohttp
 import pandas as pd
@@ -49,7 +48,7 @@ _PRICE_FACTOR = 100_000.0  # Dukascopy stores price × 100000
 # Timeframe string → minutes mapping.
 # Accepts broker-style strings (H1, M5, D1), ISO-style (1h, 5m, 1d),
 # and plain integers as strings ("60", "5").
-_TF_ALIASES: dict = {
+_TF_ALIASES: dict[str, int] = {
     # Minutes
     "M1": 1,
     "1m": 1,
@@ -86,7 +85,7 @@ _TF_ALIASES: dict = {
 }
 
 
-def _parse_timeframe(tf) -> int:
+def _parse_timeframe(tf: int | str) -> int:
     """
     Convert a timeframe specifier to minutes.
 
@@ -263,7 +262,7 @@ class DukascopyFetcher:
         and UTC DatetimeIndex.
         """
         # Enumerate all hours in range
-        hours: ClassVar[list[datetime]] = []
+        hours: list[datetime] = []
         cur = start.replace(minute=0, second=0, microsecond=0, tzinfo=UTC)
         end_utc = end.replace(tzinfo=UTC) if end.tzinfo is None else end
 
@@ -307,7 +306,7 @@ class DukascopyFetcher:
         symbol: str,
         start: datetime,
         end: datetime,
-        timeframe_minutes=60,
+        timeframe_minutes: int | str = 60,
     ) -> pd.DataFrame:
         """
         Fetch and aggregate tick data into OHLCV bars.
@@ -328,11 +327,13 @@ class DukascopyFetcher:
         freq = f"{tf_min}min"
         mid = ticks["mid"] if "mid" in ticks.columns else (ticks["bid"] + ticks["ask"]) / 2
 
-        ohlcv = mid.resample(freq).agg(
-            open="first",
-            high="max",
-            low="min",
-            close="last",
+        ohlcv = pd.DataFrame(
+            {
+                "open": mid.resample(freq).first(),
+                "high": mid.resample(freq).max(),
+                "low": mid.resample(freq).min(),
+                "close": mid.resample(freq).last(),
+            }
         )
 
         # Volume: sum of bid_vol + ask_vol

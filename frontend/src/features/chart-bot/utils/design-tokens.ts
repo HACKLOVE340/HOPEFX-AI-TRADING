@@ -11,12 +11,12 @@ export const COLORS = {
   // Backgrounds — deep institutional blacks
   bg: {
     void:    'var(--sunken)',   // absolute darkest — chart canvas
-    base:    '#060d18',   // primary app background
-    surface: '#0a1628',   // card surfaces
-    elevated:'#0f1f35',   // elevated panels
-    overlay: '#162540',   // hover/active states
-    border:  '#1a2e4a',   // subtle borders
-    divider: '#1e3550',   // dividers
+    base:    'var(--bg)',   // primary app background
+    surface: 'var(--surface)',   // card surfaces
+    elevated:'var(--raised)',   // elevated panels
+    overlay: 'var(--surface-hover)',   // hover/active states
+    border:  'var(--border)',   // subtle borders
+    divider: 'var(--border)',   // dividers
   },
 
   // Neon signal accents — razor-sharp, high-contrast
@@ -63,9 +63,9 @@ export const COLORS = {
 
   // Text hierarchy
   text: {
-    primary:   '#f0f6ff',   // primary content
-    secondary: '#8ba3c7',   // secondary labels
-    muted:     '#4a6080',   // muted / disabled
+    primary:   'var(--text-strong)',   // primary content
+    secondary: 'var(--text-dim)',   // secondary labels
+    muted:     'var(--text-muted)',   // muted / disabled
     accent:    'var(--q-mine)',   // accent text
     gold:      '#f59e0b',   // gold price text
   },
@@ -276,3 +276,27 @@ export const CSS_VARS = `
     --cb-font-sans:  ${TYPOGRAPHY.fontFamily.sans};
   }
 `;
+
+/**
+ * Canvas libraries (lightweight-charts) cannot read `var(--token)`. Resolve a
+ * token reference to its computed colour; pass other colours through unchanged.
+ */
+import { tokenColor } from '../../../lib/tokenColor';
+export function canvasColor(c: string): string {
+  const token = /^var\((--[\w-]+)\)$/.exec(c)?.[1];
+  return token ? tokenColor(token) : c;
+}
+
+/**
+ * Canvas libraries need a number, not a `var(--token)`. Resolve a `var(--fs-*)`
+ * reference to its computed pixel size, so a size drawn on a canvas follows the
+ * density tier the way the DOM does. `fallback` is the promax value, used when
+ * there is no DOM (tests, SSR) or the token is not a length.
+ */
+export function canvasPx(v: string, fallback: number): number {
+  const token = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+  if (!token) return fallback;
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return fallback;
+  const n = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token).trim());
+  return Number.isFinite(n) ? n : fallback;
+}

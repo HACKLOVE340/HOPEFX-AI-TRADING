@@ -522,7 +522,7 @@ class ModelVerdict:
 
     direction: Literal["long", "short", "neutral"] = "neutral"
     confidence: float = 0.0
-    probability: float = 0.5
+    probability: float | None = None  # None = not measured, never 0.5
     model_version: str = "unavailable"
     bars_used: int = 0
     fallback: bool = True
@@ -604,7 +604,8 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
     verdict.available = True
     verdict.direction = str(result.get("direction", "neutral"))
     verdict.confidence = float(result.get("confidence", 0.0) or 0.0)
-    verdict.probability = float(result.get("probability", 0.5) or 0.5)
+    _raw_probability = result.get("probability")
+    verdict.probability = None if _raw_probability is None else float(_raw_probability)
     verdict.model_version = str(result.get("model_version", "unknown"))
     verdict.bars_used = int(result.get("bars_used", 0) or 0)
     verdict.fallback = bool(result.get("fallback", False))
@@ -624,10 +625,12 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
         logger.debug("chart_analysis: is_safe_to_trade unavailable: %s", exc)
     try:
         if not engine.drift_guard_active():
-            # Say which failure it is. "Not running" has two causes with
-            # opposite fixes: the stats artifact is absent (retrain to produce
-            # it), or it is present but describes a feature schema the model no
-            # longer produces (the stats are stale relative to the model).
+            # Say which failure it is. "Not running" has three causes with
+            # three different fixes: the stats artifact is absent (retrain to
+            # produce it); it is present but describes a feature schema the
+            # model no longer produces (the stats are stale relative to the
+            # model); or it is present and correct and the guard has not yet
+            # seen a full window of predictions (wait — nothing is wrong).
             status = engine.drift_status() if hasattr(engine, "drift_status") else {}
             reason = status.get("reason")
             if reason == "insufficient_coverage":
@@ -638,6 +641,15 @@ def run_model(bars: list[dict[str, float]], symbol: str, engine: Any | None) -> 
                 )
             elif reason == "no_training_stats":
                 detail = " — no training-stats artifact (ml/saved_models/feature_stats.json)"
+            elif reason == "not_measured":
+                # A third cause with a third fix: nothing is wrong, the guard
+                # just has not seen enough predictions yet. Saying "the
+                # artifact is missing" here sent the operator to retrain.
+                detail = (
+                    f" — only {status.get('buffer', 0)} of {status.get('window', 0)} "
+                    "predictions measured since start, and the guard needs a full "
+                    "window before it can compare"
+                )
             else:
                 detail = ""
             verdict.warnings.append(
@@ -730,7 +742,8 @@ def compose(
         action_confidence = model.confidence
         key_drivers.append(
             f"Model {model.model_version}: {model.direction} "
-            f"(p={model.probability:.3f}, calibrated {model.confidence * 100:.0f}%)"
+            f"(p={'unmeasured' if model.probability is None else format(model.probability, '.3f')}, "
+            f"calibrated {model.confidence * 100:.0f}%)"
         )
     elif regime.regime == REGIME_TRENDING_UP:
         action, action_confidence = "buy", min(regime.confidence, 0.6)

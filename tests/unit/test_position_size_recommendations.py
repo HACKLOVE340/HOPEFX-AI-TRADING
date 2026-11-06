@@ -1004,6 +1004,20 @@ class TestFactorScaleSize:
         result = rm.factor_scale_size(sizing, {"XAU_USD": 1.0})
         assert result.quantity == pytest.approx(1.0)
 
+    def test_halted_manager_returns_unapproved_zero_sizing(self):
+        rm = _make_rm(initial_balance=100_000.0)
+        rm._halt = True
+        sizing = self._make_sizing()
+
+        result = rm.factor_scale_size(sizing, {"XAU_USD": 1.0})
+
+        assert result.quantity == 0.0
+        assert result.notional_usd == 0.0
+        assert result.risk_usd == 0.0
+        assert result.approved is False
+        assert result.reason == "halted"
+        assert result.risk_approval_token == ""
+
     def test_returns_unchanged_on_exception(self):
         rm = _make_rm(initial_balance=100_000.0)
         sizing = self._make_sizing()

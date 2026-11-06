@@ -113,7 +113,8 @@ def _build_signal_embed(payload: dict[str, Any]) -> dict[str, Any]:
     symbol = payload.get("symbol", "UNKNOWN")
     direction = payload.get("direction", "NEUTRAL")
     confidence = float(payload.get("confidence", 0.0))
-    ml_prob = float(payload.get("probability", confidence))
+    raw_prob = payload.get("probability")
+    ml_prob = float(raw_prob) if raw_prob is not None else None
     model_ver = payload.get("model_version", "unknown")
     entry = payload.get("entry_price")
     sl = payload.get("stop_loss")
@@ -124,8 +125,13 @@ def _build_signal_embed(payload: dict[str, Any]) -> dict[str, Any]:
     rr = _rr_ratio(entry or 0, sl, tp)
 
     # Confidence bar (10 blocks)
-    filled = round(ml_prob * 10)
-    conf_bar = "█" * filled + "░" * (10 - filled)
+    if ml_prob is None:
+        conf_bar = "░" * 10
+        ml_text = "unmeasured"
+    else:
+        filled = round(ml_prob * 10)
+        conf_bar = "█" * filled + "░" * (10 - filled)
+        ml_text = f"{ml_prob * 100:.1f}%"
 
     fields: list[dict[str, Any]] = [
         {
@@ -136,7 +142,7 @@ def _build_signal_embed(payload: dict[str, Any]) -> dict[str, Any]:
         {"name": "Symbol", "value": f"`{symbol}`", "inline": True},
         {
             "name": "ML Confidence",
-            "value": f"`{conf_bar}` {ml_prob * 100:.1f}%",
+            "value": f"`{conf_bar}` {ml_text}",
             "inline": False,
         },
         {

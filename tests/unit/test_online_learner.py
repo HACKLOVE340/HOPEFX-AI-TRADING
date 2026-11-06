@@ -7,6 +7,7 @@ EWCRegularizer/OnlineLearner (torch-guarded), and get_online_learner().
 
 from __future__ import annotations
 
+import importlib
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -56,7 +57,7 @@ class TestInitModel:
         assert learner._scaler is not None
 
     def test_sklearn_unavailable_model_is_none(self, monkeypatch):
-        import sklearn.linear_model as slm
+        slm = importlib.import_module("sklearn.linear_model")
 
         monkeypatch.setattr(slm, "SGDClassifier", MagicMock(side_effect=ImportError("no sklearn")))
         learner = SklearnOnlineLearner.__new__(SklearnOnlineLearner)
@@ -345,7 +346,7 @@ class TestTorchComponents:
     @pytest.mark.skipif(not ol_mod.HAS_TORCH, reason="torch not installed")
     def test_ewc_compute_loss_no_fisher_returns_zero(self):
         torch = pytest.importorskip("torch")
-        from torch import nn as torch_nn
+        torch_nn = torch.nn
         from ml.online_learner import EWCRegularizer
 
         class TinyModel(torch_nn.Module):
@@ -389,7 +390,7 @@ class TestGetOnlineLearner:
 
     def test_singleton_loads_persisted_state(self, tmp_path):
         """If persist_path exists, get_online_learner loads it."""
-        import joblib
+        joblib = importlib.import_module("joblib")
 
         path = tmp_path / "learner.pkl"
         # Create and persist a learner

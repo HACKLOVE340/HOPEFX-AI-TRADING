@@ -37,7 +37,7 @@ const COLOR = {
   bad: 'var(--failed)',
   info: 'var(--link)',
   muted: '#70809a',
-  text: '#e7edf7',
+  text: 'var(--text)',
   dim: '#a7b5c9',
 } as const;
 
@@ -45,7 +45,7 @@ const panel: React.CSSProperties = {
   background: 'linear-gradient(145deg, rgba(16,25,42,.96), rgba(10,16,28,.96))',
   border: '1px solid #20304a',
   borderRadius: 12,
-  padding: 16,
+  padding: 'var(--space-16)',
 };
 
 const label: React.CSSProperties = {
@@ -54,9 +54,9 @@ const label: React.CSSProperties = {
 };
 
 const button: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 7, justifyContent: 'center',
+  display: 'inline-flex', alignItems: 'center', gap: 'var(--space-7)', justifyContent: 'center',
   minHeight: 44, padding: '0 14px', borderRadius: 8,
-  background: '#172740', border: '1px solid #2c4c7a', color: '#c9dcfb',
+  background: 'var(--raised)', border: '1px solid var(--border)', color: 'var(--text)',
   fontSize: 'var(--fs-body)', fontWeight: 800, cursor: 'pointer',
 };
 
@@ -108,7 +108,7 @@ const StateChip: React.FC<{ state: GenerationJob['state'] }> = ({ state }) => {
   return (
     <span
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 5,
+        display: 'inline-flex', alignItems: 'center', gap: 'var(--space-5)',
         color, fontSize: 'var(--fs-label)', fontWeight: 800, whiteSpace: 'nowrap',
       }}
     >
@@ -129,10 +129,10 @@ const JobPanel: React.FC<{ job: GenerationJob; onCancel: (id: string) => void; b
   const [sessionId] = useState(() => `workbench-${job.id}-${crypto.randomUUID()}`);
   return (
     <article
-      style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}
+      style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 'var(--space-10)', minWidth: 0 }}
       aria-label={`Generation: ${STATE[job.state].word}`}
     >
-      <header style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-10)', alignItems: 'flex-start' }}>
         <StateChip state={job.state} />
         <span style={{ ...label, whiteSpace: 'nowrap' }}>
           {job.elapsed_s > 0 ? `${job.elapsed_s.toFixed(1)}s` : '—'}
@@ -145,7 +145,7 @@ const JobPanel: React.FC<{ job: GenerationJob; onCancel: (id: string) => void; b
 
       {/* Progress, not a spinner. An operator can see which step it reached. */}
       {live && job.progress.length > 0 && (
-        <ol style={{ margin: 0, paddingLeft: 16, color: COLOR.muted, fontSize: 'var(--fs-label)', lineHeight: 1.6 }}>
+        <ol style={{ margin: 0, paddingLeft: 'var(--space-16)', color: COLOR.muted, fontSize: 'var(--fs-label)', lineHeight: 1.6 }}>
           {job.progress.map((note, i) => <li key={`${note}-${i}`}>{note}</li>)}
         </ol>
       )}
@@ -179,7 +179,7 @@ const JobPanel: React.FC<{ job: GenerationJob; onCancel: (id: string) => void; b
           aria-busy={live}
           style={{
             background: 'var(--surface)', border: '1px solid #1e2d44', borderRadius: 8,
-            padding: 10, color: COLOR.text, fontSize: 'var(--fs-body)', lineHeight: 1.6,
+            padding: 'var(--space-10)', color: COLOR.text, fontSize: 'var(--fs-body)', lineHeight: 1.6,
             maxHeight: 260, overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
             boxSizing: 'border-box',
           }}
@@ -199,13 +199,13 @@ const JobPanel: React.FC<{ job: GenerationJob; onCancel: (id: string) => void; b
           <div
             style={{
               background: 'var(--surface)', border: '1px solid #1e2d44', borderRadius: 8,
-              padding: 10, color: COLOR.text, fontSize: 'var(--fs-body)', lineHeight: 1.6,
+              padding: 'var(--space-10)', color: COLOR.text, fontSize: 'var(--fs-body)', lineHeight: 1.6,
               maxHeight: 260, overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
             }}
           >
             {job.result.text || 'The model returned an empty answer.'}
           </div>
-          <footer style={{ ...label, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <footer style={{ ...label, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-10)' }}>
             <span>{job.result.provider ?? 'unknown vendor'}</span>
             <span>{job.result.model ?? ''}</span>
             {/* Cost is shown per panel because four panels is four times the
@@ -327,14 +327,14 @@ export const GenerationWorkbench: React.FC = () => {
   const canSubmit = prompt.trim().length > 0 && !submit.isPending;
 
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-14)' }}>
       <p style={{ margin: 0, color: COLOR.dim, fontSize: 'var(--fs-body)' }}>
         Run several AI requests together, then reply to each completed answer.
         Workbench generates text; it has no terminal execution control.
       </p>
       {/* ── composer ── */}
-      <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-12)', flexWrap: 'wrap' }}>
           <div style={label}>Run several at once</div>
           {/* Show the measured capacity only after the scoped snapshot arrives. */}
           <div style={{ ...label, color: (running ?? 0) > 0 ? COLOR.info : COLOR.muted }}>
@@ -357,12 +357,12 @@ export const GenerationWorkbench: React.FC = () => {
             // overflow by 20px and scroll the page sideways on a narrow screen.
             width: '100%', boxSizing: 'border-box',
             resize: 'vertical', background: 'var(--surface)',
-            border: '1px solid #1e2d44', borderRadius: 8, padding: 10,
+            border: '1px solid #1e2d44', borderRadius: 8, padding: 'var(--space-10)',
             color: COLOR.text, fontSize: 'var(--fs-body)', lineHeight: 1.5, fontFamily: 'inherit',
           }}
         />
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', flexWrap: 'wrap', alignItems: 'center' }}>
           <label htmlFor="wb-role" style={{ ...label, color: COLOR.dim }}>Depth</label>
           <select
             id="wb-role"
@@ -403,7 +403,7 @@ export const GenerationWorkbench: React.FC = () => {
       )}
 
       {jobs.length === 0 ? (
-        <div style={{ ...panel, color: COLOR.muted, fontSize: 'var(--fs-body)', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ ...panel, color: COLOR.muted, fontSize: 'var(--fs-body)', display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
           <Play size={14} aria-hidden />
           Nothing running yet. Submit above — then submit again without waiting, and both run together.
         </div>
@@ -414,7 +414,7 @@ export const GenerationWorkbench: React.FC = () => {
             // Panels fill the row they are in; a single job does not stretch
             // across dead space and two do not sit alone in a three-up row.
             gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-            gap: 12,
+            gap: 'var(--space-12)',
             alignItems: 'start',
           }}
         >

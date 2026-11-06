@@ -46,7 +46,7 @@ def _serve_the_injected_predictor(monkeypatch):
     from ml.inference_engine import InferenceEngine
     from ml.model_eligibility import ModelEligibility
 
-    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self: self._predictor)
+    monkeypatch.setattr(InferenceEngine, "_get_predictor", lambda self, *args, **kwargs: self._predictor)
     # The committed artifact is correctly refused as LEAKAGE_CONTAMINATED, which
     # returns before scoring. Eligibility has its own tests
     # (test_model_live_eligibility); these tests are about what reaches the model.
@@ -92,11 +92,11 @@ def _predictor_with_fake_model():
     p = AdvancedModelPredictor()
     model = _FakeModel()
     p._model = model
-    p._load = lambda: True  # type: ignore[method-assign]
+    p._load = lambda: True
     p.min_bars = 1
     # The predictor's own builder — deliberately different from anything the
     # InferenceEngine would build, which is the whole point of S4-01.
-    p._build_features = lambda ohlcv, macro_df=None, symbol="XAUUSD": pd.DataFrame(  # type: ignore[method-assign]
+    p._build_features = lambda ohlcv, macro_df=None, symbol="XAUUSD": pd.DataFrame(
         {"f_a": [1.5], "f_b": [2.5], "f_unused": [9.9]}
     )
     return p, model
@@ -128,7 +128,7 @@ def test_recorded_matrix_is_cleared_when_scoring_does_not_happen():
 
     # Too few bars — returns neutral without scoring.
     p.min_bars = 100
-    assert p.predict_proba(pd.DataFrame({"close": [2350.0]})) == pytest.approx(0.5)
+    assert p.predict_proba(pd.DataFrame({"close": [2350.0]})) is None  # refused: absent, never 0.5
     assert p.last_scored_features is None, (
         "features from a previous call survived a prediction that never scored — "
         "the drift guard would check a stale vector"
@@ -169,7 +169,7 @@ def test_drift_buffer_receives_the_scored_features_not_the_engines_own():
 
     engine._drift_buffer.clear()
     # Pretend training stats exist so the guard actually runs.
-    engine._load_train_stats = lambda: {  # type: ignore[method-assign]
+    engine._load_train_stats = lambda: {
         "model_feat_1": {"mean": 1.0, "std": 1.0},
         "model_feat_2": {"mean": 2.0, "std": 1.0},
     }

@@ -1,7 +1,9 @@
 # ---------------------------------------------------------------------------
 # HOPEFX - docker-compose variant for Hostinger hPanel's YAML editor
 # ---------------------------------------------------------------------------
-# GENERATED from docker-compose.yml. Do not hand-edit - regenerate instead.
+# HAND-MAINTAINED variant of docker-compose.yml. There is no generator (A21 item 5,
+# decided 2026-10-22). When you change a service here, change docker-compose.yml too.
+# tests/unit/test_hostinger_compose_drift.py fails if the alerting variables drift.
 # For SSH + `docker compose` on a VPS use docker-compose.yml, NOT this file.
 #
 # Written for MAXIMUM schema compatibility, because panel validators are often
@@ -103,6 +105,7 @@ services:
       BRAIN_SEMANTIC_ENCODER: ${BRAIN_SEMANTIC_ENCODER:-false}
       AI_JOB_RUNNER_URL: ${AI_JOB_RUNNER_URL:-}
       AI_JOB_RUNNER_SECRET: ${AI_JOB_RUNNER_SECRET:-}
+      AI_JOB_RUNNER_EXPECTED_COMMIT: ${AI_JOB_RUNNER_EXPECTED_COMMIT:-}
       APP_BASE_URL: ${APP_BASE_URL:-https://localhost}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://${HOPEFX_DOMAIN:-localhost},https://www.${HOPEFX_DOMAIN:-localhost}}
     depends_on:
@@ -349,6 +352,7 @@ services:
       ALERTMANAGER_SMTP_HOST: ${ALERTMANAGER_SMTP_HOST:-localhost:587}
       ALERTMANAGER_SMTP_USERNAME: ${ALERTMANAGER_SMTP_USERNAME:-}
       ALERTMANAGER_SMTP_PASSWORD: ${ALERTMANAGER_SMTP_PASSWORD:-}
+      ALERTMANAGER_PAGERDUTY_KEY: ${ALERTMANAGER_PAGERDUTY_KEY:-}
     volumes:
     - alertmanager_data:/alertmanager
     depends_on:

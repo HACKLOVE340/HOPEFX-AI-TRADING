@@ -85,7 +85,7 @@ class PredictionResult:
     """Structured prediction with uncertainty estimates"""
 
     direction: int  # -1, 0, 1
-    probability: float
+    probability: float | None  # None = refused, never 0.5
     confidence: str  # 'high', 'medium', 'low'
     expected_return: float
     uncertainty: float  # Prediction variance
@@ -161,13 +161,20 @@ class RobustPredictor:
 
         # 1. Feature engineering and selection
         X_features = self._engineer_features(X)
+        # Feature engineering drops warm-up rows (rolling windows, lags). Labels,
+        # weights and regimes must be cut to the same rows, or every fit fails
+        # with an inconsistent-length error before any model is trained.
+        keep = X.index.get_indexer(X_features.index)
+        y = y.iloc[keep]
+        if sample_weights is not None:
+            sample_weights = np.asarray(sample_weights)[keep]
         self.selected_features = self._select_features(X_features, y)
         X_selected = X_features[self.selected_features]
 
         logger.info("Selected %s features", len(self.selected_features))
 
         # 2. Regime detection
-        regimes = self.regime_detector.detect(X)
+        regimes = np.asarray(self.regime_detector.detect(X))[keep]
         logger.info("Detected regimes: %s", pd.Series(regimes).value_counts().to_dict())
 
         # 3. Walk-forward validation with purging
@@ -187,6 +194,8 @@ class RobustPredictor:
 
         # 5. Train final models on all data (with embargo)
         X_train, y_train = self._apply_embargo(X_selected, y)
+        if sample_weights is not None:
+            sample_weights = np.asarray(sample_weights)[: len(X_train)]
         self._train_final_models(X_train, y_train, sample_weights)
 
         # 6. Feature stability check
@@ -235,7 +244,9 @@ class RobustPredictor:
             X_test = X.iloc[test_end:]
             y_test = y.iloc[test_end:]
 
-            if len(X_test) < self.config.min_test_samples:
+            # Fold 0 has no history before it (train_end == 0): there is nothing
+            # to train on, so the fold is skipped rather than fitted on zero rows.
+            if len(X_train) < 2 or len(X_test) < self.config.min_test_samples:
                 continue
 
             # Train ensemble for this fold
@@ -360,7 +371,7 @@ class RobustPredictor:
             logger.debug("RobustPredictor: HIGH_VOLATILITY regime — returning neutral")
             return PredictionResult(
                 direction=0,
-                probability=0.5,
+                probability=None,  # refused: absent, never 0.5
                 confidence="low",
                 expected_return=0.0,
                 uncertainty=1.0,
@@ -411,7 +422,7 @@ class RobustPredictor:
             # All models failed — return neutral
             return PredictionResult(
                 direction=0,
-                probability=0.5,
+                probability=None,  # refused: absent, never 0.5
                 confidence="low",
                 expected_return=0.0,
                 uncertainty=1.0,
@@ -628,7 +639,10 @@ class RobustPredictor:
             Regime.UNKNOWN: 0.0,
         }
 
-        return base_return * regime_multipliers.get(regime, 1.0) * (probability - 0.5) * 2
+        # The direction already carries the sign; the edge is its magnitude.
+        # Multiplying by the signed (probability - 0.5) flipped a bearish call
+        # to a positive expected return.
+        return base_return * regime_multipliers.get(regime, 1.0) * abs(probability - 0.5) * 2
 
     def _engineer_features(self, X: pd.DataFrame) -> pd.DataFrame:
         """

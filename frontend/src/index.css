@@ -4,6 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
+
 /* ─────────────────────────────────────────────────────────────────────────────
    BASE LAYER
 ───────────────────────────────────────────────────────────────────────────── */
@@ -41,12 +42,25 @@
    */
   :root,
   [data-theme="dark"] {
+    --ai-head-reference-glow: #c9a96a30;
     /* App layer contract; chart internals use their own local stacking context. */
     --z-mobile-backdrop: 30;
     --z-chrome:          40;
     --z-support:         1200;
     --bg:            #0e1013;
     --surface:       #14171b;
+    --card-gradient:
+      radial-gradient(120% 90% at 0% 0%, rgba(201, 169, 106, .075), transparent 55%),
+      radial-gradient(90% 70% at 100% 100%, rgba(59, 130, 246, .04), transparent 60%),
+      linear-gradient(180deg, #1d2128 0%, #0d0f13 100%);
+    --card-edge:       rgba(201, 169, 106, .17);
+    --card-edge-hover: rgba(201, 169, 106, .34);
+    --card-shadow:
+      inset 0 1px 0 rgba(233, 201, 140, .22),
+      inset 0 0 0 1px rgba(0, 0, 0, .25),
+      0 18px 40px -16px rgba(0, 0, 0, .8),
+      0 0 0 1px rgba(0, 0, 0, .35);
+
     --raised:        #1a1e24;
     --border:        #23272e;
     --text:          #e9eaec;
@@ -77,6 +91,7 @@
     --gain:          #2fbf71;
     --loss:          #e5484d;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
+    --warn-ink:      #f5a524;   /* dark page: the same amber is text-safe */
     /* Navigation row height. Pro-max on a mouse, thumb-sized on touch — the
        media query below raises it rather than the sidebar guessing which it
        has. A touch target is never traded away for density. */
@@ -147,6 +162,12 @@
     --ground-grid:   rgba(233, 234, 236, .04);
     --orb-blue:      rgba(59, 130, 246, .42);
     --orb-indigo:    rgba(99, 102, 241, .30);
+    /* Presence (AI Core hub) is blue-indigo. Trading pages keep the gold accent. */
+    --presence-hue:     #818cf8;
+    --presence-hue-hi:  #c7d2fe;
+    --presence-glass:   rgba(15, 18, 44, .62);
+    --presence-edge:    rgba(129, 140, 248, .30);
+    --presence-glow:    rgba(99, 102, 241, .22);
     --orb-cyan:      rgba(34, 211, 238, .26);
 
     /* The presence's hologram. Its own hue, deliberately unlike every tone in
@@ -176,7 +197,7 @@
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #6e7681;
+    --text-faint:    #7d8390;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -185,6 +206,7 @@
        to the P&L ramp should never silently repaint a provider's status, and
        a control plane going red should never read as a price falling. */
     --ok:            #42d392;
+    --ok-ink:            #6ee7a7;   /* dark page text-safe green; its own value so --ok stays unique (owner decision 2026-10-23) */
     --degraded:      #f5b84b;
     --failed:        #f36d78;
 
@@ -231,6 +253,34 @@
     --sp-6:  20px;
     --sp-7:  28px;
     --sp-8:  40px;
+    /* Fixed-px spacing scale (owner decision: spacing does not follow the density tier).
+       Each step is the literal px it names, in every tier, so adopting a token
+       changes no pixels. */
+    --space-1: 1px;
+    --space-2: 2px;
+    --space-3: 3px;
+    --space-4: 4px;
+    --space-5: 5px;
+    --space-6: 6px;
+    --space-7: 7px;
+    --space-8: 8px;
+    --space-9: 9px;
+    --space-10: 10px;
+    --space-12: 12px;
+    --space-14: 14px;
+    --space-16: 16px;
+    --space-18: 18px;
+    --space-20: 20px;
+    --space-22: 22px;
+    --space-24: 24px;
+    --space-28: 28px;
+    --space-30: 30px;
+    --space-32: 32px;
+    --space-40: 40px;
+    --space-44: 44px;
+    --space-48: 48px;
+    --space-56: 56px;
+    --space-64: 64px;
     --pad-card: 14px;   /* card and panel padding                           */
     --pad-row:   9px;   /* table row vertical padding                       */
     --gap-grid: 10px;   /* gap between sibling cards                        */
@@ -288,8 +338,11 @@
      meaning and gains contrast: #00e676 on white fails WCAG AA outright.
      ═══════════════════════════════════════════════════════════════════════ */
   :root[data-theme="light"] {
+    --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
     --surface:       #ffffff;
+    --card-edge:       rgba(168, 127, 47, .22);
+    --card-edge-hover: rgba(168, 127, 47, .40);
     --raised:        #ffffff;
     --sunken:        #eceae5;
     --border:        #dcd8d0;
@@ -300,7 +353,7 @@
     --text-strong:   #121110;
     --text-dim:      #57534a;
     --text-muted:    #6b675f;
-    --text-faint:    #7d786f;
+    --text-faint:    #716c64;
     --accent:        #8a6d2f;
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
@@ -324,6 +377,11 @@
     --ground-grid:   rgba(87, 83, 74, .05);
     --orb-blue:      rgba(59, 130, 246, .12);
     --orb-indigo:    rgba(99, 102, 241, .10);
+    --presence-hue:     #4f46e5;
+    --presence-hue-hi:  #3730a3;
+    --presence-glass:   rgba(255, 255, 255, .78);
+    --presence-edge:    rgba(79, 70, 229, .28);
+    --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
     /* Light theme: the same hologram against a pale ground needs to be darker,
@@ -346,6 +404,7 @@
     --gain:  #178a50;
     --loss:  #c6373c;
     --warn:  #9a7010;
+    --warn-ink: #7d5a0a;   /* text-safe amber on the light page (>=4.5:1); --warn is for marks */
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
        slate, done receded, urgent its own severity. */
@@ -362,6 +421,7 @@
 
     --ai-model: #6d43d6;
     --ok:       #0f8b5f;
+    --ok-ink:   #0a7048;   /* text-safe green on the light page (>=4.5:1); --ok is for marks */
     --degraded: #9a6206;
     --failed:   #c0303c;
 
@@ -412,7 +472,7 @@
     --text-strong:   #f7f8f9;
     --text-dim:      #a8adb5;
     --text-muted:    #7a8087;
-    --text-faint:    #6e7681;
+    --text-faint:    #7d8390;
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;
@@ -432,6 +492,38 @@
     --ai-grid:
       repeating-linear-gradient(to right,  var(--hairline) 0 1px, transparent 1px 32px),
       repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 32px);
+  }
+
+  /* Under the light theme the instrument palette steps aside: each token
+     inherits the light root value, so the AI pages read as light like the rest. */
+:root[data-theme="light"] [data-surface="ai"] {
+    --accent: inherit;
+    --accent-edge: inherit;
+    --accent-ink: inherit;
+    --accent-soft: inherit;
+    --ai-model: inherit;
+    --bg: inherit;
+    --border: inherit;
+    --border-strong: inherit;
+    --degraded: inherit;
+    --e-1: inherit;
+    --e-2: inherit;
+    --e-3: inherit;
+    --failed: inherit;
+    --focus: inherit;
+    --hairline: inherit;
+    --link: inherit;
+    --ok: inherit;
+    --raised: inherit;
+    --sunken: inherit;
+    --surface: inherit;
+    --surface-hover: inherit;
+    --text: inherit;
+    --text-dim: inherit;
+    --text-faint: inherit;
+    --text-muted: inherit;
+    --text-strong: inherit;
+    --ai-grid: inherit;
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1377,4 +1469,137 @@ a.stat-tile[data-tier="3"]:hover { background: var(--surface); }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-prototype="transparent-operator"] * { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PREMIUM CARD SURFACE (dark theme)
+   Every dashboard card, panel and stat tile gets the obsidian-and-gold treatment
+   from the approved reference: a layered dark gradient, a warm gold hairline,
+   an inner top highlight and a soft depth shadow. It changes colour, edge and
+   depth only; sizing and layout are untouched. Light theme keeps its flat
+   surfaces. Inputs, buttons and selects are excluded so controls stay legible.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root:not([data-theme="light"]) div[class*="bg-[var(--surface)]"]:not(input):not(select):not(textarea),
+:root:not([data-theme="light"]) section[class*="bg-[var(--surface)]"],
+:root:not([data-theme="light"]) article[class*="bg-[var(--surface)]"],
+:root:not([data-theme="light"]) aside[class*="bg-[var(--surface)]"],
+:root:not([data-theme="light"]) div[class*="bg-terminal-surface"],
+:root:not([data-theme="light"]) section[class*="bg-terminal-surface"],
+:root:not([data-theme="light"]) article[class*="bg-terminal-surface"],
+:root:not([data-theme="light"]) .panel,
+:root:not([data-theme="light"]) .card,
+:root:not([data-theme="light"]) .stat-tile {
+  /* Glass: translucent layers over a blurred backdrop, not a solid fill. */
+  background-image: linear-gradient(180deg, rgba(34, 37, 45, .56), rgba(14, 15, 19, .66));
+  background-color: rgba(18, 20, 25, .42);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-color: var(--card-edge);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .08), var(--card-shadow);
+  border-radius: 14px;
+}
+
+:root:not([data-theme="light"]) a.stat-tile:hover,
+:root:not([data-theme="light"]) div[class*="bg-[var(--surface)]"]:hover {
+  border-color: var(--card-edge-hover);
+}
+
+/* Headers inside premium cards keep the same hairline rhythm, warmed slightly. */
+:root:not([data-theme="light"]) .panel-header,
+:root:not([data-theme="light"]) .panel > div:first-child {
+  border-bottom-color: rgba(201, 169, 106, .10);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   GLASS CONTROLS AND LIGHT-THEME CARDS
+   Inputs, selects, textareas and buttons pick up the same obsidian-and-gold
+   glass as cards: a translucent gradient, a warm edge that brightens on focus,
+   and a soft inner highlight. Light theme gets matching glass cards on a
+   near-opaque base so text contrast is not reduced.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme="light"]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root:not([data-theme="light"]) select,
+:root:not([data-theme="light"]) textarea,
+:root:not([data-theme="light"]) .form-field {
+  background-image: linear-gradient(180deg, rgba(28, 31, 38, .92), rgba(12, 13, 17, .95));
+  border-color: rgba(201, 169, 106, .18);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .08);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 10px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+:root:not([data-theme="light"]) input:focus,
+:root:not([data-theme="light"]) select:focus,
+:root:not([data-theme="light"]) textarea:focus,
+:root:not([data-theme="light"]) .form-field:focus {
+  border-color: rgba(201, 169, 106, .55);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .14), 0 0 0 3px rgba(201, 169, 106, .10);
+  outline: none;
+}
+
+:root:not([data-theme="light"]) button:not([class*="bg-accent"]):not(.btn-primary):not([data-variant="primary"]):not([class*="rounded-full"]):not([role="tab"]):not([aria-selected]) {
+  background-image: linear-gradient(180deg, rgba(34, 37, 45, .85), rgba(16, 17, 22, .92));
+  border-color: rgba(201, 169, 106, .16);
+  box-shadow: inset 0 1px 0 rgba(233, 201, 140, .07);
+}
+
+/* Light theme: glass cards on a near-opaque base; contrast is preserved. */
+:root[data-theme="light"] div[class*="bg-[var(--surface)]"]:not(input):not(select):not(textarea),
+:root[data-theme="light"] section[class*="bg-[var(--surface)]"],
+:root[data-theme="light"] article[class*="bg-[var(--surface)]"],
+:root[data-theme="light"] .panel,
+:root[data-theme="light"] .card,
+:root[data-theme="light"] .stat-tile {
+  /* Glass on the light base: a white translucent sheet with a blurred backdrop. */
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .72), rgba(252, 250, 246, .62));
+  background-color: rgba(255, 255, 255, .45);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border-color: rgba(168, 127, 47, .26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 12px 28px -16px rgba(60, 45, 20, .28);
+  border-radius: 14px;
+}
+
+:root[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] .form-field {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(250, 248, 244, .96));
+  border-color: rgba(168, 127, 47, .28);
+  border-radius: 10px;
+}
+
+:root[data-theme="light"] input:focus,
+:root[data-theme="light"] select:focus,
+:root[data-theme="light"] textarea:focus,
+:root[data-theme="light"] .form-field:focus {
+  border-color: rgba(168, 127, 47, .7);
+  box-shadow: 0 0 0 3px rgba(168, 127, 47, .14);
+  outline: none;
+}
+
+/* ── Ambient backdrop ─────────────────────────────────────────────────────────
+   Soft gold and blue light behind the whole app. The glass cards blur what is
+   behind them, so with a flat page the glass reads as a plain card. This layer
+   gives the blur something to show. It is fixed, non-interactive and sits
+   beneath all content. Dark is the stronger version; light is quieter. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 18% 12%, rgba(201, 169, 106, .16), transparent 70%),
+    radial-gradient(38% 34% at 88% 78%, rgba(59, 130, 246, .10), transparent 70%),
+    radial-gradient(30% 28% at 62% 30%, rgba(201, 169, 106, .08), transparent 70%);
+}
+
+:root[data-theme="light"] body::before {
+  background:
+    radial-gradient(40% 35% at 18% 12%, rgba(168, 127, 47, .12), transparent 70%),
+    radial-gradient(38% 34% at 88% 78%, rgba(59, 130, 246, .07), transparent 70%);
 }

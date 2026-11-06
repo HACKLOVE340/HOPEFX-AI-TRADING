@@ -63,11 +63,9 @@ describe('a page may bring its own header', () => {
     expect(screen.getByTestId('body')).toBeTruthy();
   });
 
-  it('still derives the footer, so a hero page is not a dead end', () => {
+  it('shows no Where to next footer on a hero page (removed 2026-10-21)', () => {
     shell({ hero: <div>band</div> });
-    // relatedFor('/docs') derives links from navConfig; the shell renders them
-    // exactly as it does for every other page.
-    expect(screen.getByRole('navigation', { name: /where to next/i })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: /where to next/i })).toBeNull();
   });
 
   it('still honours the width the page asked for', () => {

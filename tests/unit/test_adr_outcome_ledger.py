@@ -52,8 +52,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REQUIRED = ("Expected", "Actual outcome", "Lessons")
 
 _spec = importlib.util.spec_from_file_location("_adr_under_test", ROOT / "scripts" / "adr.py")
+assert _spec is not None and _spec.loader is not None
 adr = importlib.util.module_from_spec(_spec)
-assert _spec.loader is not None
 # Registered before exec: `@dataclasses.dataclass` resolves annotations through
 # `sys.modules[cls.__module__]`, so a module executed outside it raises.
 sys.modules[_spec.name] = adr

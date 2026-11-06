@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HOPEFX AI Core Presence — Startup Preview</title>
+<style>
+  :root { --ink:#e9eeff; --muted:#9da9c6; --line:rgba(159,182,255,.24); --glass:rgba(10,15,31,.72); --violet:#a98cff; --cyan:#74d9ff; --green:#72e4a4; --amber:#ffd27a; --red:#ff858d; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; min-height:100%; background:#050711; color:var(--ink); font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { position:relative; width:1600px; height:900px; overflow:hidden; background:#050711; }
+  .scene { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.9; }
+  .veil { position:absolute; inset:0; background:linear-gradient(180deg, rgba(3,6,15,.18), rgba(3,6,15,.04) 48%, rgba(3,6,15,.70)); }
+  .topbar { position:absolute; top:28px; left:38px; right:38px; display:flex; align-items:center; justify-content:space-between; z-index:3; }
+  .brand { display:flex; gap:13px; align-items:center; letter-spacing:.28em; font-size:17px; font-weight:800; }
+  .mark { width:27px; height:27px; border:1px solid rgba(201,214,255,.7); transform:rotate(45deg); display:grid; place-items:center; box-shadow:0 0 22px rgba(129,144,255,.45); }
+  .mark:after { content:""; width:9px; height:9px; background:var(--violet); clip-path:polygon(0 0,100% 50%,0 100%); transform:rotate(-45deg); }
+  .eyebrow { color:#c5cae3; letter-spacing:.32em; font-size:11px; font-weight:700; text-transform:uppercase; }
+  .topstatus { display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:999px; padding:8px 13px; background:rgba(7,12,28,.58); color:#cbd6f6; font-size:11px; letter-spacing:.16em; text-transform:uppercase; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 12px var(--green); }
+  .hero { position:absolute; top:92px; left:50%; transform:translateX(-50%); text-align:center; z-index:2; }
+  .hero h1 { margin:0; font-size:13px; letter-spacing:.55em; text-transform:uppercase; font-weight:500; color:#d9def4; }
+  .hero p { margin:9px 0 0; color:#9ca9cc; font-size:11px; letter-spacing:.25em; text-transform:uppercase; }
+  .card { position:absolute; z-index:4; width:278px; min-height:134px; border:1px solid rgba(166,191,255,.35); border-radius:5px; padding:18px 18px 15px; background:linear-gradient(145deg, rgba(15,22,45,.82), rgba(5,10,23,.62)); box-shadow:0 14px 38px rgba(0,0,0,.3), inset 0 0 28px rgba(117,136,255,.05); backdrop-filter:blur(11px); }
+  .card h2 { margin:0; font-size:13px; letter-spacing:.25em; text-transform:uppercase; font-weight:600; }
+  .card .sub { margin-top:7px; color:#8795b7; font-size:9px; letter-spacing:.2em; text-transform:uppercase; }
+  .card .row { display:flex; justify-content:space-between; gap:15px; margin-top:18px; align-items:flex-end; }
+  .value { font-size:17px; font-weight:700; color:#f2f4ff; }
+  .meta { color:#94a4c8; font-size:9px; line-height:1.6; letter-spacing:.12em; text-transform:uppercase; text-align:right; }
+  .good { color:var(--green); } .info { color:var(--cyan); } .warn { color:var(--amber); } .bad { color:var(--red); }
+  .spark { width:104px; height:30px; opacity:.85; }
+  .spark path { fill:none; stroke:var(--cyan); stroke-width:1.4; }
+  .presence { left:256px; top:176px; }
+  .route { right:256px; top:176px; }
+  .agents { left:256px; bottom:190px; }
+  .risk { right:256px; bottom:190px; }
+  .market { left:50%; bottom:58px; transform:translateX(-50%); width:430px; min-height:120px; }
+  .market .row { margin-top:14px; }
+  .market .mountains { height:42px; width:170px; }
+  .market .mountains path { fill:rgba(164,141,255,.32); stroke:#a98cff; stroke-width:1.2; }
+  .foot { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); z-index:4; color:#aab5d0; font-size:10px; letter-spacing:.55em; text-transform:uppercase; white-space:nowrap; }
+  .corner { position:absolute; z-index:4; color:#7684a5; font-size:9px; line-height:1.8; letter-spacing:.28em; text-transform:uppercase; }
+  .corner.left { left:43px; bottom:48px; } .corner.right { right:43px; top:116px; text-align:right; }
+  .coreline { position:absolute; z-index:1; left:50%; top:135px; bottom:145px; width:1px; background:linear-gradient(transparent, rgba(156,183,255,.32), transparent); box-shadow:0 0 15px rgba(154,176,255,.25); }
+</style>
+</head>
+<body>
+<main aria-label="HOPEFX AI Core Presence startup preview">
+  <img class="scene" src="../../frontend/public/hub/ai-core-presence.webp" alt="Approved HOPEFX AI Core Presence command-room artwork" />
+  <div class="veil"></div><div class="coreline"></div>
+  <header class="topbar"><div class="brand"><span class="mark"></span><span>HOPEFX</span><span class="eyebrow">AI CORE</span></div><div class="topstatus"><span class="dot"></span> Presence online · live evidence</div></header>
+  <div class="hero"><h1>Adaptive Presence</h1><p>Intelligence alignment · action</p></div>
+  <section class="card presence"><h2>Presence</h2><div class="sub">Real-time state</div><div class="row"><div class="value good">ONLINE</div><svg class="spark" viewBox="0 0 104 30"><path d="M1 25 L15 23 L24 26 L36 12 L49 20 L61 5 L73 16 L85 11 L103 14"/></svg></div></section>
+  <section class="card route"><h2>Model route</h2><div class="sub">Orchestrate intelligence</div><div class="row"><div class="value info">BALANCED</div><div class="meta">Fast<br/>Deep<br/>Custom</div></div></section>
+  <section class="card agents"><h2>Agents</h2><div class="sub">Deploy & coordinate</div><div class="row"><div class="value info">READY</div><div class="meta">Specialized<br/>Collaborative<br/>Scalable</div></div></section>
+  <section class="card risk"><h2>Risk</h2><div class="sub">Monitor & mitigate</div><div class="row"><div class="value good">LOW</div><div class="meta">Measured account<br/>Kill switch armed</div></div></section>
+  <section class="card market"><h2>Market</h2><div class="sub">Sense & act</div><div class="row"><svg class="mountains" viewBox="0 0 170 42"><path d="M2 38 L20 28 L34 34 L51 17 L65 30 L78 11 L92 29 L108 21 L123 31 L141 14 L168 36 Z"/></svg><div class="meta"><span class="good">LIVE FEED</span><br/>Signals · opportunities<br/>Impact</div></div></section>
+  <div class="corner left">A more capable<br/>tomorrow</div><div class="corner right">Intelligence<br/>alignment<br/>action</div>
+  <div class="foot">AI HUB · SUMMON ANY WORKSPACE</div>
+</main>
+</body>
+</html>

@@ -30,7 +30,7 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECURITY_JWT_SECRET", "unit-test-voice-secret-key-32chars!!!!")
 
 from api.auth import TokenPayload, get_current_user
-from api.voice import router as voice_router
+from api.voice import _MAX_STT_BYTES, router as voice_router
 
 pytestmark = pytest.mark.unit
 
@@ -134,3 +134,13 @@ def test_stt_rejects_empty_upload(monkeypatch: pytest.MonkeyPatch, _no_keys: Non
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     r = _client().post("/api/voice/stt", files={"audio": ("a.webm", b"", "audio/webm")})
     assert r.status_code == 400
+
+
+def test_stt_rejects_oversized_upload_before_provider_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    oversized = b"x" * (_MAX_STT_BYTES + 1)
+    provider = AsyncMock()
+    with patch("httpx.AsyncClient.post", provider):
+        r = _client().post("/api/voice/stt", files={"audio": ("a.webm", oversized, "audio/webm")})
+    assert r.status_code == 413
+    provider.assert_not_awaited()
