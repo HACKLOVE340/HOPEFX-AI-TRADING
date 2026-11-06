@@ -404,6 +404,21 @@ bounded, credentials are read at poll time, the exports serve every symbol label
 shrug, and `api/ws_live` reads the feed's quote surface. Measured here with no keys, no Redis and
 no network: `start()` in 0.8 s, EURUSD 1h returning 300 bars to 2026-10-30, 5,000 bars spanning
 208 days, and `no_source_configured` naming the variable to set.
+
+**The client had four lists of its own.** Six symbols where the allowlist holds
+eight, so `AUDUSD` and `USDCHF` could be traded but not charted; `1m`/`5m`/`15m`
+offered on every candle surface although the exports hold no minutes, so three of
+six buttons were dead ends; `1w` and `1M` — the two that show years — absent; and a
+flat 300-bar request in the terminal, which is about a fortnight of an hourly
+series. `historical_only`, `as_of`, `diagnosis` and `history-coverage` were all
+produced by the server and read by nobody, so history drew under a live-styled
+price and four different reasons for a silent feed all read `STALLED`. The menus
+are now read from the deployment itself (`frontend/src/lib/chartCoverage.ts`, ADR
+0043), bundled bars carry `HISTORICAL · ends <date>`, and a missing tick names its
+reason code and the variable to set. Sub-hourly timeframes are marked rather than
+removed, because a deployment with an intraday provider does serve them. The
+health grid now lists the multi-symbol feed too, per symbol, which is where
+"nothing moves" was invisible.
 (2) **The component-skill ledger could not be re-measured at all**, and that predates the
 refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
 plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the

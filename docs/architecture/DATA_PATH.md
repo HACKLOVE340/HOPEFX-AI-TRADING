@@ -90,6 +90,7 @@ surfaces share it (`frontend/src/lib/chartCoverage.ts`, ADR 0043):
 | `historical_only` + `as_of` on each bar | `provenanceOf()` / `describeProvenance()` | `HISTORICAL · ends 2026-10-30 — not a live price` beside the candles |
 | `diagnosis.reason_code` / `reason` / `hint` on `/tick` | `FeedDiagnosisBanner` in the terminal | `XAU/USD — no live tick (no_source_configured) …` instead of a grey `STALLED` |
 | `available_timeframes` / `symbols_with_history` in a 503 | the chart's own switch buttons | "Show 1d history", and which symbols do have history |
+| `multi_source_feed` in `/api/data-layer/feeds` | `OrchestratorHealthGrid` (feeds tab) | a row per symbol: `live`, `412s old`, `waiting on yfinance`, `no source configured` |
 
 Sub-hourly timeframes are marked, not removed: the exports hold no minutes, but a
 deployment with an intraday provider does, and the client can tell those apart
