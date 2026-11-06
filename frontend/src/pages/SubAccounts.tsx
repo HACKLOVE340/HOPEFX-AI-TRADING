@@ -619,7 +619,7 @@ const s: Record<string, React.CSSProperties> = {
   formGrid: { display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' },
   label:    { color: 'var(--text-muted, var(--text-dim))', fontSize: 'var(--fs-body)', fontWeight: 600 },
   input: {
-    background: 'var(--surface-raised, #243044)', border: '1px solid var(--border, var(--border-strong))',
+    background: 'var(--surface-raised, var(--raised))', border: '1px solid var(--border, var(--border-strong))',
     borderRadius: 6, color: 'var(--text, var(--text-strong))', fontSize: 'var(--fs-body)', outline: 'none', padding: '8px 12px',
   },
   select: {
