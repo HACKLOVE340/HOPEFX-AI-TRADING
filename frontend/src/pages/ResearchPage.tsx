@@ -306,7 +306,7 @@ const ResearchPage: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No research notebooks yet</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create one to start AI-powered market analysis</div>
               <button onClick={() => navigate('/ai-strategy')}
-                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--gain) 13%, var(--surface))', border: '1px solid color-mix(in srgb, var(--gain) 14%, var(--surface))', borderRadius: 8, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <Bot size="1em" aria-hidden /> AI Strategy
               </button>
             </div>
@@ -363,7 +363,7 @@ const ResearchPage: React.FC = () => {
                 <button
                   onClick={() => deleteMut.mutate(selected.notebook_id)}
                   disabled={deleteMut.isPending}
-                  style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))',
+                  style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)', border: '1px solid color-mix(in srgb, var(--loss) 11%, var(--surface))',
                     borderRadius: 6, fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
                   Delete
                 </button>

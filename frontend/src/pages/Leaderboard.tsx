@@ -39,12 +39,12 @@ interface Trader {
 // Rank badges. Emoji medals render differently on every OS and cannot inherit
 // the colour map below; a single Lucide medal tinted per rank does (F170).
 const MEDAL_LABEL: Record<number, string> = { 1: 'First place', 2: 'Second place', 3: 'Third place' };
-const MEDAL_COLORS: Record<number, string> = { 1: '#eab308', 2: 'var(--text-dim)', 3: 'var(--warn)' };
+const MEDAL_COLORS: Record<number, string> = { 1: 'var(--warn)', 2: 'var(--text-dim)', 3: 'var(--warn)' };
 
 // ── Podium card ───────────────────────────────────────────────────────────────
 
 const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall }) => {
-  const color = MEDAL_COLORS[trader.rank] ?? '#334155';
+  const color = MEDAL_COLORS[trader.rank] ?? 'var(--border-strong)';
   const copyTo = trader.user_id
     ? `/copy-trading?trader=${trader.user_id}`
     : '/copy-trading';
@@ -62,7 +62,7 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
         Sharpe {fmtRatio(trader.sharpe)} · {fInt(trader.followers)} followers
       </div>
       {trader.strategy_tag && (
-        <span className="text-2xs px-2 py-0.5 rounded-full border border-violet-500/40 text-violet-400 bg-violet-500/10">
+        <span className="text-2xs px-2 py-0.5 rounded-full border border-[var(--ai-model)] text-[var(--ai-model)] bg-[var(--raised)]">
           {trader.strategy_tag}
         </span>
       )}
@@ -145,15 +145,15 @@ const Leaderboard: React.FC = () => {
               <button key={p} onClick={() => setPeriod(p)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all ${
                   period === p
-                    ? 'bg-blue-500/20 border-blue-500 text-blue-400'
+                    ? 'bg-[var(--raised)] border-[var(--link)] text-[var(--link)]'
                     : 'bg-transparent border-terminal-border text-[var(--text-muted)] hover:border-slate-400'
                 }`}>
                 {p === 'all' ? 'All Time' : p.charAt(0).toUpperCase() + p.slice(1)}
               </button>
             ))}
             <div className="w-px h-5 bg-terminal-border" />
-            <Link to="/copy-trading" className="px-3 py-1.5 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-xs font-semibold no-underline hover:bg-green-500/20 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
-            <Link to="/signals"      className="px-3 py-1.5 bg-violet-500/10 border border-violet-500/30 rounded-lg text-violet-400 text-xs font-semibold no-underline hover:bg-violet-500/20 transition-colors"><RadioTower size="1em" aria-hidden /> Signals</Link>
+            <Link to="/copy-trading" className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--gain)] rounded-lg text-[var(--gain)] text-xs font-semibold no-underline hover:bg-[var(--raised)] transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
+            <Link to="/signals"      className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--ai-model)] rounded-lg text-[var(--ai-model)] text-xs font-semibold no-underline hover:bg-[var(--raised)] transition-colors"><RadioTower size="1em" aria-hidden /> Signals</Link>
           </div>
         }
     >
@@ -165,7 +165,7 @@ const Leaderboard: React.FC = () => {
           ))}
         </div>
       ) : loadErr ? (
-        <div className="bg-red-950/40 border border-red-800 rounded-xl p-4 text-red-400 text-sm"><AlertTriangle size="1em" aria-hidden /> {loadErr}</div>
+        <div className="bg-[var(--raised)] border border-[var(--loss)] rounded-xl p-4 text-[var(--loss)] text-sm"><AlertTriangle size="1em" aria-hidden /> {loadErr}</div>
       ) : traders.length === 0 ? (
         <EmptyState
           icon={Trophy}
@@ -173,7 +173,7 @@ const Leaderboard: React.FC = () => {
           description="The leaderboard populates once traders have closed positions. Start trading to appear here."
           action={
             <div className="flex gap-2">
-              <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-white text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading</Link>
+              <Link to="/trade"        className="px-4 py-2 bg-blue-600 rounded-lg text-[var(--accent-ink)] text-sm font-semibold no-underline hover:bg-blue-500 transition-colors"><Zap size="1em" aria-hidden /> Start Trading</Link>
               <Link to="/copy-trading" className="px-4 py-2 bg-transparent border border-terminal-border rounded-lg text-[var(--text-dim)] text-sm no-underline hover:border-slate-500 transition-colors"><Repeat size="1em" aria-hidden /> Copy Trading</Link>
             </div>
           }
@@ -218,7 +218,7 @@ const Leaderboard: React.FC = () => {
                 <button key={col} onClick={() => setSortBy(col)}
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${
                     sortBy === col
-                      ? 'bg-blue-500/20 border-blue-500 text-blue-400'
+                      ? 'bg-[var(--raised)] border-[var(--link)] text-[var(--link)]'
                       : 'bg-transparent border-terminal-border text-[var(--text-muted)] hover:border-slate-400'
                   }`}>
                   {col === 'win_rate' ? 'Win%' : col.charAt(0).toUpperCase() + col.slice(1)}
@@ -274,8 +274,8 @@ const Leaderboard: React.FC = () => {
                             <BadgeCheck size={13} strokeWidth={2} aria-label="Verified trader"
                               className="text-blue-400 shrink-0" />
                           )}
-                          {trader.rank === 1 && <span className="text-2xs px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/40 rounded text-amber-400 font-bold">TOP</span>}
-                          {trader.strategy_tag && <span className="text-2xs px-1.5 py-0.5 bg-violet-500/10 border border-violet-500/30 rounded text-violet-400 hidden sm:inline">{trader.strategy_tag}</span>}
+                          {trader.rank === 1 && <span className="text-2xs px-1.5 py-0.5 bg-[var(--raised)] border border-[var(--warn)] rounded text-[var(--warn)] font-bold">TOP</span>}
+                          {trader.strategy_tag && <span className="text-2xs px-1.5 py-0.5 bg-[var(--raised)] border border-[var(--ai-model)] rounded text-[var(--ai-model)] hidden sm:inline">{trader.strategy_tag}</span>}
                         </div>
                         {trader.country && <div className="text-2xs text-[var(--text-muted)] mt-0.5">{trader.country}</div>}
                       </td>
@@ -295,7 +295,7 @@ const Leaderboard: React.FC = () => {
                       <td className="px-3 sm:px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <Link to={copyTo}
-                            className="bg-amber-500/12 border border-amber-500/40 rounded-md text-amber-400 text-xs font-bold px-2 sm:px-2.5 py-1 no-underline hover:bg-amber-500/20 transition-colors whitespace-nowrap">
+                            className="bg-[var(--raised)] border border-[var(--warn)] rounded-md text-[var(--warn)] text-xs font-bold px-2 sm:px-2.5 py-1 no-underline hover:bg-[var(--raised)] transition-colors whitespace-nowrap">
                             <Repeat size="1em" aria-hidden /> Copy
                           </Link>
                           {profileTo && (
@@ -317,12 +317,12 @@ const Leaderboard: React.FC = () => {
       )}
 
       <CrossLinkBar title="Related" className="mt-6" links={[
-        { label: 'Copy Trading', icon: Repeat, href: '/copy-trading', color: '#34d399' },
-        { label: 'Signal Feed', icon: RadioTower,  href: '/signals',      color: '#a78bfa' },
+        { label: 'Copy Trading', icon: Repeat, href: '/copy-trading', color: 'var(--gain)' },
+        { label: 'Signal Feed', icon: RadioTower,  href: '/signals',      color: 'var(--ai-model)' },
         { label: 'Marketplace', icon: ShoppingCart,  href: '/marketplace',  color: 'var(--focus)' },
-        { label: 'Affiliate', icon: Handshake,    href: '/affiliate',    color: '#4ade80' },
-        { label: 'Chat', icon: MessageSquare,         href: '/chat',         color: '#fbbf24' },
-        { label: 'Performance', icon: BarChart3,  href: '/performance',  color: '#f97316' },
+        { label: 'Affiliate', icon: Handshake,    href: '/affiliate',    color: 'var(--gain)' },
+        { label: 'Chat', icon: MessageSquare,         href: '/chat',         color: 'var(--warn)' },
+        { label: 'Performance', icon: BarChart3,  href: '/performance',  color: 'var(--degraded)' },
       ]}/>
       <RelatedPages
         links={[

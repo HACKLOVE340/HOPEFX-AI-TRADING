@@ -233,8 +233,33 @@ export function severityColor(severity: number): string {
   return NUCLEAR_COLORS.severity[Math.min(10, Math.max(0, severity))] ?? 'var(--gain)';
 }
 
+/**
+ * severityInk — the ink that reads on severityColor's fill, band for band.
+ * The literal ramp is bright in both palettes, so near-black ink clears
+ * 4.5:1 on every band but 8: #dc2626 is the one dark band and white is its
+ * only passing ink (4.83:1 vs 4.35 for black). The two var(--gain) bands
+ * take the theme's own gain ink, which follows the fill when the light
+ * theme turns it dark green.
+ */
+export function severityInk(severity: number): string {
+  switch (Math.min(10, Math.max(0, severity))) {
+    case 0:
+    case 1:
+      return 'var(--on-gain)';
+    case 8:
+      return '#fff';
+    default:
+      return '#000';
+  }
+}
+
 export function actionColor(action: NuclearAction): string {
   return NUCLEAR_COLORS.action[action] ?? 'var(--gain)';
+}
+
+/** The ink for actionColor's fill — the theme's gain ink on `normal`. */
+export function actionInk(action: NuclearAction): string {
+  return action === 'normal' ? 'var(--on-gain)' : '#000';
 }
 
 export function severityLabel(severity: number): string {

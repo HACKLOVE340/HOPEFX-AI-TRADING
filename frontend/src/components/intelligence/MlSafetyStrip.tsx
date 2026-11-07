@@ -21,9 +21,9 @@ const Pill: React.FC<{
   title?: string;
 }> = ({ label, value, tone, title }) => {
   const colors = {
-    ok:    { fg: 'var(--gain)', bg: 'var(--raised)',  bd: 'color-mix(in srgb, var(--gain) 14%, var(--surface))'  },
-    warn:  { fg: 'var(--warn)', bg: 'var(--raised)', bd: 'color-mix(in srgb, var(--warn) 14%, var(--surface))' },
-    bad:   { fg: 'var(--loss)', bg: 'var(--raised)',bd: 'color-mix(in srgb, var(--loss) 11%, var(--surface))'},
+    ok:    { fg: 'var(--gain)', bg: 'var(--raised)',  bd: 'color-mix(in srgb, var(--gain) 13%, var(--surface))'  },
+    warn:  { fg: 'var(--warn)', bg: 'var(--raised)', bd: 'color-mix(in srgb, var(--warn) 13%, var(--surface))' },
+    bad:   { fg: 'var(--loss)', bg: 'var(--raised)',bd: 'color-mix(in srgb, var(--loss) 10%, var(--surface))'},
     muted: { fg: 'var(--text-muted)', bg: 'var(--raised)',bd: 'var(--border-strong)'               },
   }[tone];
   return (

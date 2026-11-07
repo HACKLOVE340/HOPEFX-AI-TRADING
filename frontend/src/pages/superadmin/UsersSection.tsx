@@ -265,7 +265,7 @@ const UserDetailDrawer: React.FC<UserDetailDrawerProps> = ({ user: initialUser, 
         )}
 
         {msg && (
-          <div style={{ marginTop: 'var(--space-14)', padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
+          <div style={{ marginTop: 'var(--space-14)', padding: '10px 14px', borderRadius: 8, background: msg === 'Done' ? 'var(--gain)' : 'var(--loss)', color: msg === 'Done' ? 'var(--on-gain)' : 'var(--on-danger)', fontSize: 'var(--fs-body)', fontWeight: 600 }}>
             {msg === 'Done' ? <><CheckCircle2 size="1em" aria-hidden="true" /> Action completed successfully</> : <><XCircle size="1em" aria-hidden="true" /> {msg}</>}
           </div>
         )}
@@ -456,7 +456,7 @@ const UsersSection: React.FC = () => {
         {checkedIds.size > 0 && (
           <div style={{
             display: 'flex', alignItems: 'center', gap: 'var(--space-10)', flexWrap: 'wrap',
-            background: '#0f1f35', border: '1px solid #1e3a5f',
+            background: 'color-mix(in srgb, var(--info) 8%, var(--bg))', border: '1px solid #1e3a5f',
             borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-12)',
           }}>
             <span style={{ fontSize: 'var(--fs-body)', color: 'var(--focus)', fontWeight: 600 }}>

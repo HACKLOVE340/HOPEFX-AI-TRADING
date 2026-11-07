@@ -206,7 +206,7 @@ const AuditTrailSection: React.FC = () => {
         <>
       {/* Compliance notice */}
       <div style={{
-        background: 'rgba(167,139,250,0.05)', border: '1px solid #4c1d95',
+        background: 'color-mix(in srgb, var(--ai-model) 5%, var(--surface))', border: '1px solid color-mix(in srgb, var(--ai-model) 40%, transparent)',
         borderRadius: 10, padding: '12px 16px', marginBottom: 'var(--space-16)',
         display: 'flex', alignItems: 'center', gap: 'var(--space-10)', fontSize: 'var(--fs-body)', color: 'var(--ai-model)',
       }}>
@@ -299,7 +299,7 @@ const AuditTrailSection: React.FC = () => {
                   <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)' }}>{expanded === r.sequence ? '▲' : '▼'}</span>
                 </div>
                 {expanded === r.sequence && (
-                  <div style={{ background: '#050d1a', padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
+                  <div style={{ background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-12)', marginBottom: 'var(--space-10)' }}>
                       <div>
                         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', fontWeight: 600, marginBottom: 'var(--space-4)' }}>FULL HASH CHAIN</div>

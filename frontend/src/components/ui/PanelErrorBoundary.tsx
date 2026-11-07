@@ -47,7 +47,7 @@ export class PanelErrorBoundary extends Component<Props, State> {
         </p>
         <button
           onClick={this.reset}
-          className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded border border-[var(--border)] text-[var(--text-dim)] hover:text-[var(--text-strong)] hover:border-[#2d4a6b] transition-colors"
+          className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded border border-[var(--border)] text-[var(--text-dim)] hover:text-[var(--text-strong)] hover:border-edge-strong transition-colors"
         >
           Retry
         </button>

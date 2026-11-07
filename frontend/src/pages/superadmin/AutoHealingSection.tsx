@@ -112,12 +112,12 @@ interface TestRunResult {
 const TEST_CATEGORIES: TestCategory[] = [
   { key: 'unit',        label: 'Core Unit Tests',            description: 'Fast isolated unit tests for core modules', accent: 'var(--link)', icon: <Microscope size={16} aria-hidden /> },
   { key: 'api',         label: 'API & Endpoint Tests',       description: 'FastAPI route and schema validation tests',  accent: 'var(--accent)', icon: <Globe size={16} aria-hidden /> },
-  { key: 'broker',      label: 'Broker Integration Tests',   description: 'Broker connector and order routing tests',   accent: '#f59e0b', icon: <Landmark size={16} aria-hidden /> },
-  { key: 'risk',        label: 'Risk & Position Tests',      description: 'VaR, circuit breakers, position sizing',     accent: '#ef4444', icon: <Zap size={16} aria-hidden /> },
-  { key: 'ml',          label: 'ML Model & Signal Tests',    description: 'Model inference, drift, signal pipeline',    accent: '#a78bfa', icon: <Brain size={16} aria-hidden /> },
-  { key: 'security',    label: 'Security & Integrity Tests', description: 'Auth, JWT, self-healer, vault tests',        accent: '#f97316', icon: <Shield size={16} aria-hidden /> },
+  { key: 'broker',      label: 'Broker Integration Tests',   description: 'Broker connector and order routing tests',   accent: 'var(--warn)', icon: <Landmark size={16} aria-hidden /> },
+  { key: 'risk',        label: 'Risk & Position Tests',      description: 'VaR, circuit breakers, position sizing',     accent: 'var(--loss)', icon: <Zap size={16} aria-hidden /> },
+  { key: 'ml',          label: 'ML Model & Signal Tests',    description: 'Model inference, drift, signal pipeline',    accent: 'var(--ai-model)', icon: <Brain size={16} aria-hidden /> },
+  { key: 'security',    label: 'Security & Integrity Tests', description: 'Auth, JWT, self-healer, vault tests',        accent: 'var(--degraded)', icon: <Shield size={16} aria-hidden /> },
   { key: 'performance', label: 'Performance & Load Tests',   description: 'Latency, throughput, k6 load scenarios',     accent: 'var(--link)', icon: <BarChart3 size={16} aria-hidden /> },
-  { key: 'e2e',         label: 'End-to-End Trading Tests',   description: 'Full pipeline from signal to execution',     accent: '#22c55e', icon: <RefreshCw size={16} aria-hidden /> },
+  { key: 'e2e',         label: 'End-to-End Trading Tests',   description: 'Full pipeline from signal to execution',     accent: 'var(--gain)', icon: <RefreshCw size={16} aria-hidden /> },
 ];
 
 const STRATEGY_OPTIONS = [
@@ -181,9 +181,9 @@ const LiveStatusCard: React.FC<{
     : status.running ? 'running'
     : 'stopped';
 
-  const stateColor = healerState === 'running' ? '#4ade80'
-    : healerState === 'stopped' ? '#f87171'
-    : '#fbbf24';
+  const stateColor = healerState === 'running' ? 'var(--gain)'
+    : healerState === 'stopped' ? 'var(--loss)'
+    : 'var(--warn)';
 
   return (
     <div style={{
@@ -217,13 +217,13 @@ const LiveStatusCard: React.FC<{
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)' }}>
         {[
           { label: 'Baseline Files',    value: status ? String(status.baseline_files) : '—',   icon: <Folder size={16} aria-hidden />, accent: 'var(--link)' },
-          { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? '#f59e0b' : '#22c55e' },
-          { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: '#22c55e' },
-          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? '#ef4444' : '#475569' },
+          { label: 'Drift Events',      value: status ? String(status.drift_events) : '—',      icon: <AlertTriangle size={16} aria-hidden />, accent: status?.drift_events ? 'var(--warn)' : 'var(--gain)' },
+          { label: 'Patches Applied',   value: status ? String(status.patches_applied) : '—',   icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
+          { label: 'Patches Failed',    value: status ? String(status.patches_failed) : '—',    icon: <XCircle size={16} aria-hidden />, accent: status?.patches_failed ? 'var(--loss)' : 'var(--text-dim)' },
           { label: 'Tests Indexed',     value: testIndex ? String(testIndex.total) : '—',       icon: <FlaskConical size={16} aria-hidden />, accent: 'var(--accent)' },
           { label: 'Last Scan',         value: fmtAgo(status?.last_scan ?? null),               icon: <Clock size={16} aria-hidden />, accent: 'var(--link)' },
-          { label: 'Last Test Run',     value: fmtAgo(testIndex?.last_run ?? null),             icon: <Play size={16} aria-hidden />, accent: '#a78bfa' },
-          { label: 'Last Run Result',   value: testIndex?.last_run_passed != null ? `${testIndex.last_run_passed} passed · ${testIndex.last_run_failed ?? 0} failed` : '—', icon: <ClipboardList size={16} aria-hidden />, accent: testIndex?.last_run_failed ? '#ef4444' : '#22c55e' },
+          { label: 'Last Test Run',     value: fmtAgo(testIndex?.last_run ?? null),             icon: <Play size={16} aria-hidden />, accent: 'var(--ai-model)' },
+          { label: 'Last Run Result',   value: testIndex?.last_run_passed != null ? `${testIndex.last_run_passed} passed · ${testIndex.last_run_failed ?? 0} failed` : '—', icon: <ClipboardList size={16} aria-hidden />, accent: testIndex?.last_run_failed ? 'var(--loss)' : 'var(--gain)' },
         ].map(tile => (
           <KpiTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} accent={tile.accent} />
         ))}
@@ -444,7 +444,7 @@ const TestIntelligencePanel: React.FC<{
                           onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && onChange({ test_categories: { ...cfg.test_categories, [cat.key]: !enabled } })}
                           style={{
                             width: 36, height: 20, borderRadius: 10, flexShrink: 0,
-                            background: enabled ? cat.accent : '#374151',
+                            background: enabled ? cat.accent : 'var(--border-strong)',
                             position: 'relative', cursor: 'pointer', transition: 'background 0.2s',
                           }}
                         >
@@ -538,10 +538,10 @@ const TestIntelligencePanel: React.FC<{
 // ── Safety Gates Panel ────────────────────────────────────────────────────────
 
 const AGGRESSIVENESS_OPTS = [
-  { value: 'low',        label: 'Low — Read-only analysis, no auto-patch',         color: '#4ade80' },
-  { value: 'medium',     label: 'Medium — Patch safe files, skip critical paths',   color: '#fbbf24' },
-  { value: 'aggressive', label: 'Aggressive — Patch all tracked files',             color: '#f97316' },
-  { value: 'nuclear',    label: 'Nuclear — Full override, no approval gates',       color: '#ef4444' },
+  { value: 'low',        label: 'Low — Read-only analysis, no auto-patch',         color: 'var(--gain)' },
+  { value: 'medium',     label: 'Medium — Patch safe files, skip critical paths',   color: 'var(--warn)' },
+  { value: 'aggressive', label: 'Aggressive — Patch all tracked files',             color: 'var(--degraded)' },
+  { value: 'nuclear',    label: 'Nuclear — Full override, no approval gates',       color: 'var(--loss)' },
 ];
 
 const SafetyGatesPanel: React.FC<{
@@ -594,7 +594,7 @@ const SafetyGatesPanel: React.FC<{
                 {opt.value === 'nuclear' && active && (
                   <span style={{
                     marginLeft: 'auto', fontSize: 'var(--fs-micro)', fontWeight: 700,
-                    color: 'var(--loss)', background: 'var(--loss)',
+                    color: 'var(--loss)', background: 'var(--raised)',
                     border: '1px solid var(--loss)', borderRadius: 4, padding: '2px 7px',
                   }}><AlertTriangle size="1em" aria-hidden /> DANGEROUS</span>
                 )}
@@ -776,7 +776,7 @@ const PatchHistoryPanel: React.FC<{
           {patches.slice().reverse().map((p, i) => (
             <div key={i} style={{
               background: p.success ? '#052e1622' : '#450a0a22',
-              border: `1px solid ${p.success ? '#16a34a33' : '#dc262633'}`,
+              border: `1px solid ${p.success ? 'rgb(var(--gain-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
               borderRadius: 8, padding: '10px 14px',
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -801,7 +801,7 @@ const PatchHistoryPanel: React.FC<{
               {expandedDiff === i && p.diff && (
                 <pre style={{
                   marginTop: 'var(--space-10)', padding: '10px 12px', borderRadius: 6,
-                  background: '#020817', border: '1px solid var(--border)',
+                  background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', border: '1px solid var(--border)',
                   fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', overflowX: 'auto',
                   maxHeight: 300, lineHeight: 1.5,
                 }}>{p.diff}</pre>
@@ -863,14 +863,14 @@ const PendingApprovalPanel: React.FC<{
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
         {patches.map((p, i) => (
           <div key={i} style={{
-            background: '#1e1040', border: '1px solid #4c1d9533',
+            background: 'color-mix(in srgb, var(--ai-model) 7%, var(--bg))', border: '1px solid color-mix(in srgb, var(--ai-model) 20%, transparent)',
             borderRadius: 8, padding: '12px 14px',
             display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-12)',
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-4)' }}>
                 {p.category && (
-                  <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--ai-model)', background: '#2e1065', padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--ai-model)', background: 'color-mix(in srgb, var(--ai-model) 16%, var(--bg))', padding: '2px 7px', borderRadius: 4, textTransform: 'uppercase' }}>
                     {p.category}
                   </span>
                 )}
@@ -944,7 +944,7 @@ const TestRunPanel: React.FC<{
           {showOutput && (
             <pre style={{
               marginTop: 'var(--space-10)', padding: '12px 14px', borderRadius: 8,
-              background: '#020817', border: '1px solid var(--border)',
+              background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', border: '1px solid var(--border)',
               fontSize: 'var(--fs-micro)', color: 'var(--text-dim)', overflowX: 'auto',
               maxHeight: 400, lineHeight: 1.6, whiteSpace: 'pre-wrap',
             }}>{lastResult.output}</pre>
@@ -962,10 +962,10 @@ const TestRunPanel: React.FC<{
 type LiveTab = 'drift' | 'patches' | 'quarantine' | 'approval';
 
 const LIVE_TABS: { id: LiveTab; label: string; icon: React.ReactNode; accent: string }[] = [
-  { id: 'drift',     label: 'Drift Events',      icon: <AlertTriangle size={16} aria-hidden />, accent: '#f59e0b' },
-  { id: 'patches',   label: 'Patch History',      icon: <Wrench size={16} aria-hidden />, accent: '#22c55e' },
-  { id: 'quarantine',label: 'Quarantine',         icon: <ShieldCheck size={16} aria-hidden />, accent: '#f97316' },
-  { id: 'approval',  label: 'Pending Approval',   icon: <ClipboardList size={16} aria-hidden />, accent: '#a78bfa' },
+  { id: 'drift',     label: 'Drift Events',      icon: <AlertTriangle size={16} aria-hidden />, accent: 'var(--warn)' },
+  { id: 'patches',   label: 'Patch History',      icon: <Wrench size={16} aria-hidden />, accent: 'var(--gain)' },
+  { id: 'quarantine',label: 'Quarantine',         icon: <ShieldCheck size={16} aria-hidden />, accent: 'var(--degraded)' },
+  { id: 'approval',  label: 'Pending Approval',   icon: <ClipboardList size={16} aria-hidden />, accent: 'var(--ai-model)' },
 ];
 
 // ── Main Component ────────────────────────────────────────────────────────────
@@ -1245,8 +1245,8 @@ const AutoHealingSection: React.FC = () => {
 
       <style>{`
         @keyframes heal-pulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.4); }
-          50%       { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
+          0%, 100% { box-shadow: 0 0 0 0 rgb(var(--gain-rgb) / 0.4); }
+          50%       { box-shadow: 0 0 0 6px rgb(var(--gain-rgb) / 0); }
         }
       `}</style>
 
@@ -1345,7 +1345,7 @@ const AutoHealingSection: React.FC = () => {
         {/* Tab bar */}
         <div style={{
           display: 'flex', borderBottom: '1px solid var(--border)',
-          background: '#060f1e', overflowX: 'auto',
+          background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', overflowX: 'auto',
         }}>
           {LIVE_TABS.map(tab => {
             const active = activeTab === tab.id;
@@ -1369,7 +1369,7 @@ const AutoHealingSection: React.FC = () => {
                 <span>{tab.label}</span>
                 {badge != null && (
                   <span style={{
-                    background: 'var(--ai-model)', color: '#0f0a1e',
+                    background: 'var(--ai-model)', color: 'var(--accent-ink)',
                     borderRadius: 10, fontSize: 'var(--fs-micro)', fontWeight: 800,
                     padding: '1px 6px', minWidth: 18, textAlign: 'center',
                   }}>{badge}</span>
@@ -1446,7 +1446,7 @@ const AutoHealingSection: React.FC = () => {
         <div style={{
           marginTop: 'var(--space-12)', padding: '12px 16px', borderRadius: 8,
           background: msgType === 'ok' ? 'var(--gain)' : 'var(--loss)',
-          color: msgType === 'ok' ? 'var(--gain)' : 'var(--loss)',
+          color: msgType === 'ok' ? 'var(--on-gain)' : 'var(--on-danger)',
           border: `1px solid ${msgType === 'ok' ? 'var(--gain)' : 'var(--loss)'}`,
           fontSize: 'var(--fs-body)', fontWeight: 600,
         }}>{msg}</div>

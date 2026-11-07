@@ -236,11 +236,11 @@ const AuditLog: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             <button onClick={() => navigate('/security')}
-              style={{ padding: '6px 13px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.35)', borderRadius: 7, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Shield size="1em" aria-hidden /> Security
             </button>
             <button onClick={() => navigate('/auto-heal')}
-              style={{ padding: '6px 13px', background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '6px 13px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 7, color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Wrench size="1em" aria-hidden /> Auto-Heal
             </button>
             <button
@@ -367,7 +367,7 @@ const s: Record<string, React.CSSProperties> = {
     background: 'var(--link)',
     border: 'none',
     borderRadius: 6,
-    color: '#fff',
+    color: 'var(--accent-ink)',
     cursor: 'pointer',
     fontSize: 'var(--fs-body)',
     fontWeight: 600,

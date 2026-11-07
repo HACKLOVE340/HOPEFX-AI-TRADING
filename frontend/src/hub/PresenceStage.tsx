@@ -67,7 +67,7 @@ const C = {
   hull: 'rgba(14,23,40,.82)',
   edge: '#1e2d47',
   edge2: '#2b3d5c',
-  text: '#e7edf7',
+  text: 'var(--text)',
   dim: '#a7b5c9',
   quiet: '#70809a',
   core: 'var(--link)',
@@ -652,7 +652,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       screenStreamRef.current = stream;
       if (screenVideoRef.current) {
         screenVideoRef.current.srcObject = stream;
-        void screenVideoRef.current.play().catch(() => undefined);
+        // The preview is the operator's own just-granted capture, but a refused
+        // play() fires no error event — the rejected promise is the only signal
+        // the stage will ever get, so it is shown, not swallowed.
+        void screenVideoRef.current.play().catch((err: unknown) => {
+          setScreenReason(`Screen preview refused to play (${err instanceof DOMException ? err.name : String(err)}).`);
+        });
       }
       for (const track of stream.getTracks()) {
         track.addEventListener?.('ended', stopScreenShare, { once: true });
@@ -668,7 +673,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   useEffect(() => {
     if (!screenOn || !screenVideoRef.current || !screenStreamRef.current) return;
     screenVideoRef.current.srcObject = screenStreamRef.current;
-    void screenVideoRef.current.play().catch(() => undefined);
+    void screenVideoRef.current.play().catch((err: unknown) => {
+      setScreenReason(`Screen preview refused to play (${err instanceof DOMException ? err.name : String(err)}).`);
+    });
   }, [screenOn]);
 
   useEffect(

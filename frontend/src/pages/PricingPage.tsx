@@ -110,7 +110,7 @@ interface PlanCardProps {
 }
 
 function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
-  const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
+  const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-dim)';
   const badge  = plan.badge ?? PLAN_BADGES[plan.id] ?? null;
   const isFree = plan.price_usd_monthly === 0;
 
@@ -124,7 +124,7 @@ function PlanCard({ plan, annual, isActive, onSelect }: PlanCardProps) {
       {badge && (
         <div style={{
           position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-          background: accent, color: '#fff', fontSize: 'var(--fs-label)', fontWeight: 700,
+          background: accent, color: 'var(--text)', fontSize: 'var(--fs-label)', fontWeight: 700,
           padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap',
         }}>{badge}</div>
       )}
@@ -234,7 +234,7 @@ function ComparisonTable({ plans }: { plans: PlanData[] }) {
               Feature
             </th>
             {plans.map(p => {
-              const accent = PLAN_ACCENTS[p.id] ?? '#475569';
+              const accent = PLAN_ACCENTS[p.id] ?? 'var(--text-dim)';
               return (
                 <th key={p.id} style={{ textAlign: 'center', padding: '12px 8px',
                   color: accent, fontWeight: 700, borderBottom: '1px solid var(--border-strong)',
@@ -492,7 +492,7 @@ const PricingPage: React.FC = () => {
             <div style={{ display: 'flex', gap: 0, borderRadius: 8, overflow: 'hidden',
               border: '1px solid var(--border-strong)' }}>
               {plans.map((plan, i) => {
-                const accent = PLAN_ACCENTS[plan.id] ?? '#475569';
+                const accent = PLAN_ACCENTS[plan.id] ?? 'var(--text-dim)';
                 return (
                   <div key={plan.id} onClick={() => handleSelect(plan.id)} style={{
                     flex: 1, padding: '16px 12px', textAlign: 'center', cursor: 'pointer',
@@ -526,10 +526,10 @@ const PricingPage: React.FC = () => {
 
       <CrossLinkBar title="Explore" links={[
         { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
-        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: '#f97316' },
-        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: '#94a3b8' },
-        { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
-        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: '#f59e0b' },
+        { label: 'Affiliate',    href: '/affiliate',  icon: Handshake, color: 'var(--degraded)' },
+        { label: 'Docs',         href: '/docs',       icon: BookOpen, color: 'var(--text-muted)' },
+        { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+        { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
       ]} style={{ marginBottom: 'var(--space-32)' }} />
 
       {/* CTA footer */}
@@ -543,7 +543,7 @@ const PricingPage: React.FC = () => {
         <div style={{ display: 'flex', gap: 'var(--space-12)', justifyContent: 'center', flexWrap: 'wrap' }}>
           {!isAuth && (
             <Link to="/register" style={{
-              padding: '12px 32px', background: 'var(--accent)', color: '#fff', border: 'none',
+              padding: '12px 32px', background: 'var(--accent)', color: 'var(--accent-ink)', border: 'none',
               borderRadius: 8, fontSize: 'var(--fs-value)', fontWeight: 700, textDecoration: 'none', display: 'inline-block',
             }}>
               Start for free

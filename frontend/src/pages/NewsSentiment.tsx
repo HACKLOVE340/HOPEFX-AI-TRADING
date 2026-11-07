@@ -65,18 +65,18 @@ const NewsSentiment: React.FC = () => {
       subtitle="Headlines the model reads, and how it scores them."
       icon={Newspaper}
       width="standard"
-      actions={<button onClick={load} style={{ padding: '6px 14px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
+      actions={<button onClick={load} style={{ padding: '6px 14px', background: 'color-mix(in srgb, var(--link) 15%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>↻ Refresh</button>}
     >
 
       {sentiment?.nuclear_alert && (
-        <div style={{ padding: '10px 14px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)', fontWeight: 600 }}>
+        <div style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--loss) 9%, var(--bg))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)', fontWeight: 600 }}>
           <Radiation size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> Nuclear sentiment alert active for {sentiment.symbol ?? 'the market'}.
         </div>
       )}
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 'var(--space-20)' }}>Loading news…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 9%, var(--bg))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>{err}</div>
       )}
 
       {!loading && (

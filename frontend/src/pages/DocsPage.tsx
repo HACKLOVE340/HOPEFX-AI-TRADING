@@ -83,7 +83,7 @@ const SECTIONS: DocSection[] = [
     id: 'api',
     icon: <Code2 size={18} />,
     title: 'API & Integration',
-    color: '#f59e0b',
+    color: 'var(--warn)',
     entries: [
       { label: 'API Reference',              href: `${GITHUB_BASE}/API_REFERENCE.md`,              external: true },
       { label: 'API Guide',                  href: `${GITHUB_BASE}/API_GUIDE.md`,                  external: true },
@@ -108,7 +108,7 @@ const SECTIONS: DocSection[] = [
     id: 'monetization',
     icon: <Globe size={18} />,
     title: 'Monetization & Community',
-    color: '#ec4899',
+    color: 'var(--accent)',
     entries: [
       { label: 'Pricing & Plans',  href: '/pricing' },
       { label: 'Monetization',     href: `${GITHUB_BASE}/MONETIZATION.md`, external: true },
@@ -222,8 +222,8 @@ const DocsPage: React.FC = () => {
             {/* Breadcrumb */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-20)' }}>
               <Link to="/home" style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
-                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-dim)'; }}
               >Home</Link>
               <ChevronRight size={12} style={{ color: 'var(--text-faint)' }} />
               <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>Documentation</span>
@@ -232,7 +232,7 @@ const DocsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
               <div style={{
                 width: 40, height: 40, borderRadius: 10,
-                background: '#00d4ff18', border: '1px solid #00d4ff40',
+                background: 'rgb(var(--info-rgb) / 0.09)', border: '1px solid rgb(var(--info-rgb) / 0.25)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
                 <BookOpen size={20} style={{ color: 'var(--accent)' }} />
@@ -251,7 +251,7 @@ const DocsPage: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-28)' }}>
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
-                background: '#00ff8810', border: '1px solid #00ff8830',
+                background: 'color-mix(in srgb, var(--gain) 6%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.19)',
                 color: 'var(--gain)', fontSize: 'var(--fs-body)', fontWeight: 600,
                 padding: '4px 12px', borderRadius: 20,
               }}>
@@ -335,7 +335,7 @@ const DocsPage: React.FC = () => {
                         transition: 'color 0.15s',
                       }}
                       onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#e2e8f0'; }}
-                      onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
+                      onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
                     >
                       <ChevronRight size={12} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
                       {entry.label}
@@ -379,11 +379,11 @@ const DocsPage: React.FC = () => {
         {/* Quick navigation */}
         <CrossLinkBar title="Quick Links" style={{ marginBottom: 'var(--space-32)' }} links={[
           { label: 'Dashboard',    href: '/dashboard',  icon: BarChart3, color: 'var(--link)' },
-          { label: 'Trade',        href: '/trade',      icon: Zap, color: '#4ade80' },
-          { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: '#f59e0b' },
-          { label: 'Status',       href: '/status',     icon: CircleDot, color: '#22c55e' },
-          { label: 'AI Strategy',  href: '/ai-strategy',icon: Bot, color: '#a78bfa' },
-          { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: '#fbbf24' },
+          { label: 'Trade',        href: '/trade',      icon: Zap, color: 'var(--gain)' },
+          { label: 'Pricing',      href: '/pricing',    icon: Banknote, color: 'var(--warn)' },
+          { label: 'Status',       href: '/status',     icon: CircleDot, color: 'var(--gain)' },
+          { label: 'AI Strategy',  href: '/ai-strategy',icon: Bot, color: 'var(--ai-model)' },
+          { label: 'Leaderboard',  href: '/leaderboard',icon: Trophy, color: 'var(--warn)' },
         ]} />
 
         {/* Footer links */}
@@ -409,8 +409,8 @@ const DocsPage: React.FC = () => {
                 key={l.label}
                 to={l.to}
                 style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none' }}
-                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-dim)'; }}
               >
                 {l.label}
               </Link>
@@ -424,8 +424,8 @@ const DocsPage: React.FC = () => {
               display: 'inline-flex', alignItems: 'center', gap: 'var(--space-6)',
               color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textDecoration: 'none',
             }}
-            onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#94a3b8'; }}
-            onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = '#475569'; }}
+            onMouseOver={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-muted)'; }}
+            onMouseOut={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--text-dim)'; }}
           >
             <ExternalLink size={12} />
             View on GitHub

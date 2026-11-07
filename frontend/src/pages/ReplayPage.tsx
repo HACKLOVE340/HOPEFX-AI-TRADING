@@ -107,7 +107,7 @@ function MiniChart({ bars, currentBar }: { bars: OHLCBar[]; currentBar: number }
         const x    = i * barW + barW * 0.1;
         const bw   = barW * 0.8;
         const bull = b.close >= b.open;
-        const col  = bull ? '#22c55e' : '#ef4444';
+        const col  = bull ? 'var(--gain)' : 'var(--loss)';
         const oY   = scaleY(b.open);
         const cY   = scaleY(b.close);
         const hY   = scaleY(b.high);
@@ -342,7 +342,7 @@ function PracticeTicket({ session }: { session: ReplaySession }) {
         {field('practice take profit', takeProfit, setTakeProfit, 'number', 'any')}
         <button type="button" data-action="place-practice-order" disabled={!canPlace || mut.isPending}
           onClick={() => mut.mutate()}
-          style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none', borderRadius: 6,
+          style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6,
             fontSize: 'var(--fs-body)', fontWeight: 600, cursor: canPlace && !mut.isPending ? 'pointer' : 'not-allowed',
             opacity: canPlace && !mut.isPending ? 1 : 0.5 }}>
           {mut.isPending ? 'Placing…' : 'Place practice order'}
@@ -490,19 +490,19 @@ const ReplayPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             <Link to="/ai-chart"
-              style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', color: 'var(--link)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--link) 12%, var(--surface))', color: 'var(--link)', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/walk-forward"
-              style={{ padding: '7px 14px', background: 'rgba(167,139,250,0.12)', color: 'var(--ai-model)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', color: 'var(--ai-model)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/ai-strategy"
-              style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', color: 'var(--gain)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', color: 'var(--gain)', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <button onClick={() => setShowCreate((s: boolean) => !s)}
-              style={{ padding: '7px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '7px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                 borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               + New Session
             </button>
@@ -512,7 +512,7 @@ const ReplayPage: React.FC = () => {
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: 'var(--raised)', border: '1px solid #3b82f644', borderRadius: 12,
+        <div style={{ background: 'var(--raised)', border: '1px solid rgb(var(--info-rgb) / 0.27)', borderRadius: 12,
           padding: 'var(--space-20)', marginBottom: 'var(--space-20)' }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
@@ -547,7 +547,7 @@ const ReplayPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={createMut.isPending}
-              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: createMut.isPending ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create Session'}
@@ -572,8 +572,8 @@ const ReplayPage: React.FC = () => {
           {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 'var(--space-20)', textAlign: 'center' }}>Loading…</div>}
           {isError && (
             <div style={{ textAlign: 'center', padding: 'var(--space-24)' }}>
-              <div role="alert" style={{ color: 'var(--loss)', marginBottom: 'var(--space-12)' }}>{extractApiError(error, 'Failed to load replay sessions')}</div>
-              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: 'var(--text-strong)', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
+              <div role="alert" style={{ color: 'var(--accent-ink)', marginBottom: 'var(--space-12)' }}>{extractApiError(error, 'Failed to load replay sessions')}</div>
+              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
             </div>
           )}
           {!isLoading && !isError && sessions.length === 0 && (
@@ -583,7 +583,7 @@ const ReplayPage: React.FC = () => {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No replay sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create a session to replay historical market data</div>
               <button onClick={() => setShowCreate(true)}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--link) 15%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <BarChart3 size="1em" aria-hidden /> New replay session
               </button>
             </div>
@@ -619,8 +619,8 @@ const ReplayPage: React.FC = () => {
                   {Number.isFinite(selected.pnl) ? `${selected.pnl >= 0 ? '+' : ''}${selected.pnl.toFixed(2)}` : '—'}
                 </div>
                 <button onClick={() => deleteMut.mutate(selected.session_id)}
-                  style={{ padding: '6px 10px', background: '#ef444422', color: 'var(--loss)',
-                    border: '1px solid #ef444444', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                  style={{ padding: '6px 10px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)',
+                    border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                   Delete
                 </button>
                 <button onClick={() => setSelected(null)}
@@ -648,7 +648,7 @@ const ReplayPage: React.FC = () => {
               <button onClick={() => stepMut.mutate(selected.session_id)}
                 disabled={stepMut.isPending || isFinishedSession(selected)}
                 title="Step one bar (→)"
-                style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+                style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                   borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                   opacity: (stepMut.isPending || isFinishedSession(selected)) ? 0.5 : 1 }}>
                 <SkipForward size="1em" aria-hidden /> Step
@@ -658,7 +658,7 @@ const ReplayPage: React.FC = () => {
                 title="Play/Pause (Space)"
                 style={{ padding: '8px 16px',
                   background: autoPlay ? 'var(--loss)' : 'var(--gain)',
-                  color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
+                  color: 'var(--text)', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                   opacity: isFinishedSession(selected) ? 0.5 : 1 }}>
                 {autoPlay ? <><Pause size="1em" aria-hidden="true" /> Pause</> : '▶ Play'}
               </button>
@@ -683,7 +683,7 @@ const ReplayPage: React.FC = () => {
                     borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
                 <button onClick={() => runMut.mutate({ id: selected.session_id, bars: runBars })}
                   disabled={runMut.isPending || isFinishedSession(selected)}
-                  style={{ padding: '8px 14px', background: 'var(--warn)', color: '#000', border: 'none',
+                  style={{ padding: '8px 14px', background: 'var(--warn)', color: 'var(--on-warn)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                     opacity: (runMut.isPending || isFinishedSession(selected)) ? 0.5 : 1 }}>
                   Run {runBars}

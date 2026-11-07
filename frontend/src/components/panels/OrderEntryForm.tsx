@@ -489,9 +489,9 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
               className={cn(
                 'py-2 rounded font-bold text-[13px] border transition-colors',
                 side === s && s === 'buy'
-                  ? 'bg-[var(--bull)]/15 border-[var(--bull)]/50 text-[var(--bull)]'
+                  ? 'bg-[var(--raised)] border-[var(--bull)]/50 text-[var(--bull)]'
                   : side === s && s === 'sell'
-                  ? 'bg-[var(--bear)]/15 border-[var(--bear)]/50 text-[var(--bear)]'
+                  ? 'bg-[var(--raised)] border-[var(--bear)]/50 text-[var(--bear)]'
                   : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
               )}
             >
@@ -586,7 +586,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             'disabled:opacity-40 disabled:cursor-not-allowed',
             side === 'buy'
               ? 'bg-[var(--bull)] text-[var(--surface)] hover:bg-[var(--bull)]'
-              : 'bg-[var(--bear)] text-white hover:bg-[var(--bear)]',
+              : 'bg-[var(--bear)] text-[var(--on-danger)] hover:bg-[var(--bear)]',
           )}
         >
           {isBlackout
@@ -603,8 +603,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
             className={cn(
               'px-3 py-2 rounded text-[11px] font-medium border',
               result.ok
-                ? 'bg-[var(--bull)]/10 border-[var(--bull)]/20 text-[var(--bull)]'
-                : 'bg-[var(--bear)]/10 border-[var(--bear)]/20 text-[var(--bear)]',
+                ? 'bg-[var(--raised)] border-[var(--bull)]/20 text-[var(--bull)]'
+                : 'bg-[var(--raised)] border-[var(--bear)]/20 text-[var(--bear)]',
             )}
           >
             {result.msg}

@@ -16,10 +16,10 @@ export interface BadgeProps {
 }
 
 const VARIANT_STYLES: Record<BadgeVariant, React.CSSProperties> = {
-  success: { background: 'color-mix(in srgb, var(--gain) 14%, var(--surface))', color: 'var(--gain)', border: '1px solid rgb(var(--gain-rgb) / 0.3)' },
-  warning: { background: 'color-mix(in srgb, var(--warn) 14%, var(--surface))', color: 'var(--warn)', border: '1px solid rgb(var(--warn-rgb) / 0.3)' },
-  danger:  { background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)', border: '1px solid rgb(var(--loss-rgb) / 0.3)' },
-  info:    { background: 'rgb(var(--link-rgb) / 0.15)',  color: 'var(--link)', border: '1px solid rgb(var(--link-rgb) / 0.3)' },
+  success: { background: 'color-mix(in srgb, var(--gain) 13%, var(--surface))', color: 'var(--gain)', border: '1px solid rgb(var(--gain-rgb) / 0.3)' },
+  warning: { background: 'color-mix(in srgb, var(--warn) 13%, var(--surface))', color: 'var(--warn)', border: '1px solid rgb(var(--warn-rgb) / 0.3)' },
+  danger:  { background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)', border: '1px solid rgb(var(--loss-rgb) / 0.3)' },
+  info:    { background: 'color-mix(in srgb, var(--link) 15%, var(--surface))',  color: 'var(--link)', border: '1px solid rgb(var(--link-rgb) / 0.3)' },
   neutral: { background: 'rgb(var(--slate-400-rgb) / 0.15)', color: 'var(--text-dim)', border: '1px solid rgb(var(--slate-400-rgb) / 0.3)' },
 };
 

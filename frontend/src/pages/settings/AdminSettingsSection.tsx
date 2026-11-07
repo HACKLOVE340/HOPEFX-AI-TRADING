@@ -172,7 +172,7 @@ const AdminSettingsSection: React.FC = () => {
             </Field>
             {form.announcement_banner && (
               <div style={{
-                marginTop: 'var(--space-8)', padding: '10px 14px', background: 'var(--warn)',
+                marginTop: 'var(--space-8)', padding: '10px 14px', background: 'var(--raised)',
                 border: '1px solid var(--warn)', borderRadius: 8,
                 fontSize: 'var(--fs-body)', color: 'var(--warn)',
               }}>

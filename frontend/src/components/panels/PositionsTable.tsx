@@ -237,7 +237,6 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
   // expand an existing reviewed batch: only the captured IDs are ever sent.
   useEffect(() => setCloseSnapshot(null), [symbol, stateFilter, sideFilter, search]);
   const resetFilters = () => { setStateFilter('all'); setSideFilter('all'); setSearch(''); };
-  const hasFilters = stateFilter !== 'all' || sideFilter !== 'all' || search.trim() !== '';
   const busy = closingAll || closingId !== null || partialClosingId !== null;
 
   // Scope before filtering, so “1 of 3” never uses another instrument's book

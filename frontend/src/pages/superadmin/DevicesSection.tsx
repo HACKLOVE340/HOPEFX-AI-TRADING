@@ -272,7 +272,7 @@ const DevicesSection: React.FC = () => {
             data-refusal={refusal.refusal ?? 'unknown'}
             style={{
               marginTop: 12, border: '1px solid var(--loss)', borderRadius: 10, padding: '12px 14px',
-              background: 'rgb(var(--loss-rgb) / 0.07)', fontSize: 'var(--fs-body)', lineHeight: 1.6,
+              background: 'color-mix(in srgb, var(--loss) 7%, var(--surface))', fontSize: 'var(--fs-body)', lineHeight: 1.6,
             }}
           >
             <div style={{ color: 'var(--text-strong)', fontWeight: 700, marginBottom: 6 }}>

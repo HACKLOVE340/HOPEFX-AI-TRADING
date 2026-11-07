@@ -273,7 +273,7 @@ export function DataTable<T>({
                 aria-current={pg === page ? 'page' : undefined}
                 className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center border rounded text-xs cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                   pg === page
-                    ? 'bg-blue-600 border-blue-600 text-white'
+                    ? 'bg-blue-600 border-blue-600 text-[var(--accent-ink)]'
                     : 'bg-transparent border-terminal-border text-[var(--text-dim)] hover:border-slate-500'
                 }`}
               >

@@ -48,6 +48,12 @@
     --z-chrome:          40;
     --z-support:         1200;
     --bg:            #0e1013;
+    /* F-100: the AI canvas's ground. Declared in both theme blocks with the
+       same value on purpose — the instrument canvas does not follow the
+       theme — and the AI scope reads its --bg from THIS token, so the ground
+       painted behind AI pages and the ink that sits on it cannot drift
+       apart. The scroller paints it; see the scoped rule by the AI block. */
+    --ai-ground:     #0b0d10;
     --surface:       #14171b;
     --card-gradient:
       radial-gradient(120% 90% at 0% 0%, rgba(201, 169, 106, .075), transparent 55%),
@@ -460,6 +466,7 @@
   :root[data-theme="light"] {
     --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
+    --ai-ground:     #0b0d10;   /* F-100: the same canvas in both themes, by decision */
     --surface:       #ffffff;
     --card-edge:       rgba(168, 127, 47, .22);
     --card-edge-hover: rgba(168, 127, 47, .40);
@@ -636,7 +643,7 @@
      unambiguous, and design_tokens.test.ts fails if this block reaches them.
      ═══════════════════════════════════════════════════════════════════════ */
   [data-surface="ai"] {
-    --bg:            #0b0d10;
+    --bg:            var(--ai-ground);   /* F-100: one token for the ground and this read of it */
     --surface:       #101318;
     --raised:        #161a20;
     --sunken:        #08090c;
@@ -733,6 +740,18 @@
     --text-muted: inherit;
     --text-strong: inherit;
     --ai-grid: inherit;
+  }
+
+  /* F-100: the instrument's ground is painted by the scroll container the app
+     already has. The page wrapper is `display: contents` — it generates no
+     box and paints nothing, so until this rule the first painted ground
+     behind an AI page was the THEME's, and dark instrument ink on the light
+     ground read near-invisible. Scoping by the surface attribute keeps the
+     other routes on their own theme ground, and painting an existing
+     element's background means no element gains a parent, so nothing can
+     shift. The value is the same token the scope reads --bg from. */
+  .app-shell-scroller:has(> [data-surface="ai"]) {
+    background-color: var(--ai-ground);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -1673,8 +1692,14 @@
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@container (min-width: 960px) {
-  .stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Five tiles, grouped by meaning: the two money figures take one row (each
+   half of the six-track grid), the three statistics take the next (each a
+   third). 720px of container buys six ~110px tracks — a tier-3 tile spanning
+   two clears its 128px widest value, a tier-2 spanning three its 153px. */
+@container (min-width: 720px) {
+  .stat-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stat-row > .stat-tile[data-tier="2"] { grid-column: span 3; }
+  .stat-row > .stat-tile[data-tier="3"] { grid-column: span 2; }
 }
 
 .stat-tile[data-tier="1"] {

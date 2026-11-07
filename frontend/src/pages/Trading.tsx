@@ -159,11 +159,13 @@ function TopBar({
 
       <div className="w-px h-4 bg-[var(--border)]" />
 
-      {/* Symbol selector. Labelled because the positions blotter's filter
-          selects are also comboboxes on this page — a role query must be able
-          to name this one (chart_coverage_drives_the_pickers). */}
+      {/* Symbol selector. This is the page's TRADING instrument — what the
+          order ticket will send — and the chart keeps its own "Chart symbol"
+          picker below, so the two roles have separately nameable comboboxes
+          (pages.test names that one, chart_coverage_drives_the_pickers names
+          this pane's). */}
       <select
-        aria-label="Chart symbol"
+        aria-label="Trading instrument"
         value={symbol}
         onChange={(e) => setSymbol(e.target.value)}
         className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer"
@@ -254,7 +256,7 @@ function TopBar({
       <span className={cn(
         'text-[10px] px-2 py-0.5 rounded font-bold border',
         feedLive
-          ? 'bg-[var(--bull)]/10 border-[var(--bull)]/30 text-[var(--bull)]'
+          ? 'bg-[var(--raised)] border-[var(--bull)]/30 text-[var(--bull)]'
           : 'bg-warn border-warn text-warn',
       )}>
         {feedLive ? '● LIVE' : wsStatus === 'connected' ? '● STALLED' : '○ REST'}
@@ -333,9 +335,10 @@ function FeedDiagnosisBanner({ symbol, feedLive }: { symbol: string; feedLive: b
 interface ChartPanelProps {
   symbol: string; timeframe: string; tick: PriceTick | undefined;
   onSelectTimeframe: (timeframe: string) => void;
+  symbols: string[]; onSelectSymbol: (symbol: string) => void;
 }
 
-function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelProps) {
+function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe, symbols, onSelectSymbol }: ChartPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const candleRef    = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -393,7 +396,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: '#060d18' },
+        background: { color: tokenColor('--bg') },
         textColor: '#9ca3af',
         attributionLogo: false,
       },
@@ -419,8 +422,8 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
       },
       crosshair: {
         mode: 1, // magnet — snaps to OHLC values like TradingView's default
-        vertLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
-        horzLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
+        vertLine: { color: tokenColor('--text-faint'), width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
+        horzLine: { color: tokenColor('--text-faint'), width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
@@ -648,6 +651,17 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
   return (
     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden shrink-0">
       <div className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border)]">
+        {/* What the chart plots, nameable as "Chart symbol" — distinct from
+            the top bar's "Trading instrument" so a role query can reach each
+            picker by the role it plays (chart_coverage_drives_the_pickers). */}
+        <select
+          aria-label="Chart symbol"
+          value={symbol}
+          onChange={(e) => onSelectSymbol(e.target.value)}
+          className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[12px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer shrink-0"
+        >
+          {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
         {stats && (
           <div className="flex items-center gap-4 text-[11px]">
             <span className="text-[var(--text-muted)]">O <span className="text-[var(--text)] tabular-nums">{fmtPrice(stats.last.open)}</span></span>
@@ -674,10 +688,10 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           </span>
         )}
         <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
-          <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-volume-label">Vol</span>
+          <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[var(--focus)]" /> <span id="trading-show-volume-label">Vol</span>
         </label>
         <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
-          <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-ma20-label">MA20</span>
+          <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[var(--focus)]" /> <span id="trading-show-ma20-label">MA20</span>
         </label>
       </div>
       <div className="relative">
@@ -755,7 +769,7 @@ function TradeHistoryPanel({ symbol }: { symbol: string }) {
               <tr key={t.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-[var(--text-strong)]">{t.symbol}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
@@ -808,12 +822,12 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
                 ? Math.abs(sig.take_profit - sig.entry_price) / _rrRisk
                 : null
             );
-            const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? '#ffb800' : '#ff6b35';
+            const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? 'var(--warn)' : '#ff6b35';
             return (
               <tr key={sig.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-[var(--text-strong)]">{sig.symbol.replace('_','/')}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
@@ -825,7 +839,7 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
                 <td className="px-3 py-2 text-[var(--text-muted)] font-mono truncate max-w-[100px]">{sig.model}</td>
                 <td className="px-3 py-2">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold',
-                    sig.status === 'active' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' :
+                    sig.status === 'active' ? 'bg-[var(--raised)] text-[var(--bull)]' :
                     sig.status === 'triggered' ? 'bg-accent text-[var(--link)]' :
                     'bg-[var(--border-strong)]/30 text-[var(--text-muted)]'
                   )}>{sig.status}</span>
@@ -891,7 +905,7 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
-                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
+                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
                   {(data.confidence * 100).toFixed(0)}%
                 </span>
               </div>
@@ -990,7 +1004,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
         </button>
 
         {error && (
-          <div className="px-3 py-2 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">{error}</div>
+          <div className="px-3 py-2 rounded bg-[var(--raised)] border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">{error}</div>
         )}
 
         {result && (
@@ -1001,7 +1015,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
-              <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
+              <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
                 {(result.confidence * 100).toFixed(0)}%
               </span>
             </div>
@@ -1093,8 +1107,8 @@ function EmergencyStopButton() {
           'w-full py-2 rounded text-[12px] font-bold border transition-colors',
           'disabled:opacity-40 disabled:cursor-not-allowed',
           confirming
-            ? 'bg-[var(--bear)] border-[var(--bear)] text-white animate-pulse'
-            : 'bg-[var(--bear)]/10 border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--bear)]/20',
+            ? 'bg-[var(--bear)] border-[var(--bear)] text-[var(--on-danger)] animate-pulse'
+            : 'bg-[var(--raised)] border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]',
         )}
       >
         {loading ? 'Stopping…'
@@ -1182,12 +1196,16 @@ function RightSidebar({ rightTab, setRightTab }: RightSidebarProps) {
 
 function TradingPage() {
   const [symbol,    setSymbol]    = useState(DEFAULT_SYMBOL);
+  // The chart's own instrument, independent of the trading one: the pickers'
+  // contract gives each role its own nameable combobox, and a terminal may
+  // chart one pair while the ticket is armed on another.
+  const [chartSymbol, setChartSymbol] = useState(DEFAULT_SYMBOL);
   const [timeframe, setTimeframe] = useState('1h');
   // What this deployment can chart — see `lib/chartCoverage.ts` for what was
   // wrong with the two lists this replaces.
   const coverage = useChartCoverage();
   const symbols = useMemo(() => symbolChoices(coverage), [coverage]);
-  const timeframes = useMemo(() => timeframeChoices(symbol, coverage), [symbol, coverage]);
+  const timeframes = useMemo(() => timeframeChoices(chartSymbol, coverage), [chartSymbol, coverage]);
   const [activeTab, setActiveTab] = useState<'positions' | 'history' | 'signals'>('positions');
   const [rightTab,  setRightTab]  = useState<RightTab>('signals');
 
@@ -1229,7 +1247,7 @@ function TradingPage() {
 
         {/* Centre column */}
         <div className="flex flex-col flex-1 min-w-0 gap-2 overflow-hidden">
-          <ChartPanel symbol={symbol} timeframe={timeframe} tick={tick} onSelectTimeframe={setTimeframe} />
+          <ChartPanel symbol={chartSymbol} timeframe={timeframe} tick={prices[chartSymbol]} onSelectTimeframe={setTimeframe} symbols={symbols} onSelectSymbol={setChartSymbol} />
 
           {/* Bottom tabs */}
           <div className="flex flex-col flex-1 min-h-0 bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden">

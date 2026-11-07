@@ -32,10 +32,10 @@ import { useStore, selectWsStatus, useHasHydrated, selectIsAuth, selectSignals, 
 const TRADE_CROSS_LINKS = [
   { label: 'Trading Terminal', href: '/terminal',       icon: Monitor, color: 'var(--link)' },
   { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: 'var(--focus)' },
-  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
-  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
+  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: 'var(--gain)' },
+  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: 'var(--warn)' },
   { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
-  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: '#f97316' },
+  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: 'var(--degraded)' },
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';
 import { tradingApi } from '../hooks/useApi';
@@ -97,7 +97,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         'hover-lift flex flex-col gap-1.5 px-3 py-2.5 rounded-lg border text-left transition-all',
         'min-w-[148px] flex-shrink-0',
         selected
-          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_#3b82f6]'
+          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_var(--info)]'
           : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)]',
       )}
     >
@@ -108,7 +108,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
           <span
             className={cn(
               'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-              isUp ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+              isUp ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
             )}
           >
             {isUp ? '+' : ''}{change.toFixed(2)}%
@@ -290,7 +290,7 @@ function TradeHistoryTab() {
                 <td className="px-3 py-2">
                   <span className={cn(
                     'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase',
-                    isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                    isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
                   )}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
@@ -342,7 +342,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
           <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
             <span className={cn(
               'text-[10px] font-bold px-2 py-0.5 rounded uppercase',
-              isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+              isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
             )}>
               {isLong ? '▲ Long' : '▼ Short'}
             </span>
@@ -589,7 +589,7 @@ const Trade: React.FC = () => {
             <button
               onClick={handleCloseAll}
               disabled={closingAll}
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--bear)]/20 transition-colors disabled:opacity-50 min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--raised)] transition-colors disabled:opacity-50 min-h-[36px]"
             >
               {closingAll ? 'Closing…' : <><X size="1em" aria-hidden="true" /> Close All</>}
             </button>

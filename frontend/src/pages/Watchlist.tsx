@@ -67,7 +67,7 @@ const Sparkline: React.FC<{ history: number[] }> = ({ history }) => {
   const first = history[0];
   // An empty history renders flat rather than throwing (audit #38).
   const up    = last !== undefined && first !== undefined ? last >= first : true;
-  const color = up ? '#4ade80' : '#f87171';
+  const color = up ? 'var(--gain)' : 'var(--loss)';
 
   const min   = Math.min(...history);
   const max   = Math.max(...history);
