@@ -37,8 +37,12 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.closePosition.mockResolvedValue({ data: { status: 'success' } });
   api.closeAllPositions.mockResolvedValue({ data: {} });
+  // `selectFeedLive` (S10-01) treats missing live-state data as unknown, not
+  // healthy — a connected socket without a fresh XAU/USD mark is not a live
+  // book. The fixture carries the mark so the tests exercise the live branch.
   useStore.setState({ positions: book(), account: { balance: 100_000, equity: 100_000 },
-    wsStatus: 'connected', feedStale: false, lastDataAt: Date.now() } as never);
+    wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(),
+    prices: { 'XAU/USD': { symbol: 'XAU/USD', bid: 2000, ask: 2001, mid: 2000.5, spread: 1, timestamp: Date.now(), change_pct: 0, paper_only: false } } } as never);
 });
 
 describe('the trade blotter is operable in place', () => {

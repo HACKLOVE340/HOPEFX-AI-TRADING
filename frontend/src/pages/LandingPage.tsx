@@ -707,6 +707,69 @@ function FeaturesSection() {
   );
 }
 
+// ── Public track-record bar ───────────────────────────────────────────────────
+
+interface PublicStats {
+  total_trades?: number | null;
+  equity_samples?: number | null;
+  win_rate?: number | null;
+  avg_return_pct?: number | null;
+  max_drawdown_pct?: number | null;
+  sharpe?: number | null;
+  start_date?: string | null;
+  note?: string | null;
+}
+
+/**
+ * The public track-record bar, fed by GET /performance/public. Two counts that
+ * used to share one label: CLOSED TRADES (fills that round-tripped) and EQUITY
+ * SAMPLES (curve observations — the engine writes one per bar whether or not a
+ * trade closed). Naming the sample count "trades" overstated activity, so the
+ * bar now says which is which, renders an em dash for a count the store could
+ * not provide (unmeasured is absent, never zero), and claims "Live data" only
+ * when the curve actually contributed samples.
+ */
+function TrackRecordBar() {
+  const [stats, setStats] = useState<PublicStats | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/performance/public')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((body: PublicStats) => { if (alive) setStats(body); })
+      .catch(() => { if (alive) setStats(null); });
+    return () => { alive = false; };
+  }, []);
+  const count = (v: number | null | undefined): string =>
+    typeof v === 'number' && Number.isFinite(v) ? String(v) : '—';
+  const samples = typeof stats?.equity_samples === 'number' && Number.isFinite(stats.equity_samples)
+    ? stats.equity_samples : null;
+  const live = samples !== null && samples > 0;
+  const rows: Array<[string, string]> = [
+    ['Closed trades', count(stats?.total_trades)],
+    ['Equity samples', count(stats?.equity_samples)],
+  ];
+  if (typeof stats?.win_rate === 'number') rows.push(['Win rate', `${stats.win_rate}%`]);
+  if (typeof stats?.max_drawdown_pct === 'number') rows.push(['Max drawdown', `${stats.max_drawdown_pct}%`]);
+  return (
+    <section aria-label="Public track record" data-block="track-record" className="py-10 px-4 border-t border-b border-edge bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]">
+      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline gap-2">
+            <span className="text-xs text-muted uppercase tracking-wider">{label}</span>
+            <span className="text-lg font-bold text-strong tabular-nums">{value}</span>
+          </div>
+        ))}
+        {live ? (
+          <span className="text-2xs font-bold uppercase tracking-widest px-2 py-1 rounded bg-[color-mix(in_srgb,var(--gain)_14%,transparent)] text-[var(--gain)]">Live data</span>
+        ) : (
+          <span className="text-2xs font-bold uppercase tracking-widest px-2 py-1 rounded bg-[color-mix(in_srgb,var(--surface-hover)_70%,transparent)] text-[var(--text-muted)]">Awaiting first sample</span>
+        )}
+        {stats?.note && <span className="text-2xs text-faint italic max-w-md text-center">{stats.note}</span>}
+      </div>
+    </section>
+  );
+}
+
 // ── How It Works ──────────────────────────────────────────────────────────────
 
 function HowItWorksSection() {
@@ -1254,6 +1317,9 @@ const LandingPage: React.FC = () => {
 
       {/* Signal strip between hero and features */}
       <SignalStrip />
+
+      {/* Public track record — closed trades vs equity samples, named */}
+      <TrackRecordBar />
 
       {/* Features */}
       <FeaturesSection />

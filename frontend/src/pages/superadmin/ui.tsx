@@ -292,10 +292,13 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
 }
 
-export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => (
+export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => {
+  const id = React.useId();
+  return (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
+    {label && <label htmlFor={id} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
     <input
+      id={id}
       {...rest}
       style={{
         background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
@@ -305,7 +308,8 @@ export const Input: React.FC<InputProps> = ({ label, style, ...rest }) => (
       }}
     />
   </div>
-);
+  );
+};
 
 // ── Select ────────────────────────────────────────────────────────────────────
 
@@ -314,10 +318,13 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   options: { value: string; label: string }[];
 }
 
-export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }) => (
+export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }) => {
+  const id = React.useId();
+  return (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-    {label && <label style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
+    {label && <label htmlFor={id} style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', fontWeight: 500 }}>{label}</label>}
     <select
+      id={id}
       {...rest}
       style={{
         background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 7,
@@ -330,7 +337,8 @@ export const Select: React.FC<SelectProps> = ({ label, options, style, ...rest }
       {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   </div>
-);
+  );
+};
 
 // ── Toggle ────────────────────────────────────────────────────────────────────
 

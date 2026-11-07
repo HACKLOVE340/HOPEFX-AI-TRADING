@@ -390,8 +390,6 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
             <option value="all">Both sides</option><option value="long">Long / buy</option><option value="short">Short / sell</option><option value="unknown">Not reported</option>
           </select>
         </label>
-        <button type="button" disabled={!hasFilters} onClick={resetFilters}
-          className="min-h-touch rounded px-2 text-[11px] font-semibold text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Reset filters</button>
         {filtered.length > 0 && <CloseBtn label={`Close displayed (${filtered.length})`} buttonRef={closeButton}
           onClick={() => { setError(null); setCloseSnapshot(filtered.map((p) => ({ ...p }))); }} loading={closingAll} disabled={busy || !positionsKnown} danger />}
         <span role="status" aria-live="polite" className="basis-full text-[11px] text-[var(--text-dim)]">
