@@ -123,3 +123,55 @@ def test_the_calculator_only_offers_symbols_the_server_knows():
         f"the risk calculator offers {unknown}, absent from the server's "
         f"instrument catalogue — nothing validates those pip and contract sizes"
     )
+
+
+# ── ADR 0044: the trade strip ──────────────────────────────────────────────────
+#
+# The Trade page used to carry its own hand-copied list of twelve tradable
+# symbols "mirroring the 6-char pairs". Three lists disagreed (catalogue 17,
+# feed config 15, the page's copy 12) and only the page's comment explained
+# which twelve mattered. The page now derives its strip from
+# GET /api/trading/symbols at runtime; what remains here is
+# FALLBACK_TRADEABLE_SYMBOLS, the offline default for when that call fails —
+# which is why it has to agree with the catalogue, order included: digits 1–9
+# select a card by index, and the strip must not renumber a trader's keys
+# depending on whether one fetch succeeded.
+
+def _fallback_strip() -> list[str]:
+    """Parse FALLBACK_TRADEABLE_SYMBOLS out of useInstrumentSpecs.ts.
+
+    Entries are slash pairs (XAU/USD) or bare non-pair tickers (US30, NAS100,
+    USOIL) since ADR 0048 — read both, in order."""
+    src = _SPECS_TS.read_text(encoding="utf-8")
+    block = re.search(r"FALLBACK_TRADEABLE_SYMBOLS[^=]*=\s*\[(.*?)\];", src, re.S)
+    assert block, "FALLBACK_TRADEABLE_SYMBOLS not found in useInstrumentSpecs.ts"
+    entries = re.findall(r"'([A-Za-z]{3}/[A-Za-z]{3}|[A-Z0-9]{2,8})'", block.group(1))
+    assert entries, "parsed no symbols out of FALLBACK_TRADEABLE_SYMBOLS"
+    return entries
+
+
+def _catalogue_strip() -> list[str]:
+    """The strip the catalogue itself implies (ADR 0044/0048): six-letter
+    tickers slash-joined, the rest passed through, in catalogue order."""
+    return [
+        f"{sym[:3]}/{sym[3:]}" if re.fullmatch(r"[A-Za-z]{6}", sym) else sym
+        for sym in _SYMBOL_CATALOGUE
+    ]
+
+
+def test_the_trade_strip_fallback_matches_the_catalogue():
+    assert _fallback_strip() == _catalogue_strip(), (
+        "FALLBACK_TRADEABLE_SYMBOLS disagrees with the catalogue's "
+        "slash-mappable members (or their order): "
+        f"fallback={_fallback_strip()} catalogue={_catalogue_strip()}. The "
+        "strip shows this list when GET /api/trading/symbols cannot be read, "
+        "and digits 1–9 select by index — a stale copy renumbers a trader's "
+        "keys (ADR 0044)."
+    )
+
+
+def test_the_trade_strip_fallback_is_the_whole_catalogue():
+    """ADR 0048: the catalogue lists only orderable instruments, so the strip
+    (and its fallback) is the catalogue transformed — nothing excluded."""
+    assert len(_fallback_strip()) == len(_SYMBOL_CATALOGUE)
+    assert set(_fallback_strip()) == set(_catalogue_strip())

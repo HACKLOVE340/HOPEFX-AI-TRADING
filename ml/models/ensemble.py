@@ -56,9 +56,14 @@ class EnsemblePrediction:
     prediction: float | None
     confidence: float | None  # None when no contributing model has measured history
     predictions_by_model: dict[str, ModelPrediction]
-    consensus: str  # 'strong', 'moderate', 'weak', 'divergent'
+    #: 'strong', 'moderate', 'weak', 'divergent', 'single_model', or
+    #: 'unmeasured' when there were no members to compare at all — there is no
+    #: agreement between nothing, and `divergent` would claim there was.
+    consensus: str
     direction: str  # 'bullish', 'bearish', 'neutral'
-    volatility_factor: float
+    #: None when no member was measured. Zero volatility is a measurement of a
+    #: steady ensemble, not the reading you get for an empty one.
+    volatility_factor: float | None
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_dict(self) -> dict:
@@ -550,13 +555,18 @@ class EnsemblePredictor(BaseMLModel):
         """Combine individual model predictions into ensemble prediction."""
 
         if not model_predictions:
+            # No member ran. Every number here used to be 0.0, which reads as a
+            # measured prediction of zero from an ensemble with measured
+            # confidence in it — AGENTS.md Rule 2 says an unmeasured result is
+            # absent instead. `consensus` says `unmeasured` rather than
+            # `divergent`: nothing agreed, because nothing was asked.
             return EnsemblePrediction(
-                prediction=0.0,
-                confidence=0.0,
+                prediction=None,
+                confidence=None,
                 predictions_by_model={},
-                consensus="divergent",
+                consensus="unmeasured",
                 direction="neutral",
-                volatility_factor=0.0,
+                volatility_factor=None,
             )
 
         # Weight predictions by confidence and weight
@@ -615,7 +625,9 @@ class EnsemblePredictor(BaseMLModel):
         # This would be compared to current price in practice
 
         # Volatility factor
-        volatility_factor = np.std(all_predictions) / abs(np.mean(all_predictions)) if all_predictions else 0.0
+        # Same rule as `prediction` two lines up: no measured member means no
+        # volatility reading, not a perfectly steady one.
+        volatility_factor = float(np.std(all_predictions) / abs(np.mean(all_predictions))) if all_predictions else None
 
         return EnsemblePrediction(
             prediction=final_prediction,

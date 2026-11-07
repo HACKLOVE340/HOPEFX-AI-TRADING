@@ -308,7 +308,7 @@ const CopyTrading: React.FC = () => {
           {sessionsLoading && <p style={{ color: 'var(--text-muted)' }}>Loading sessions…</p>}
           {!sessionsLoading && sessions.length === 0 && (
             <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-48)' }}>
-              <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><ClipboardList size="1em" aria-hidden /></div>
+              <div style={{ marginBottom: 'var(--space-12)' }}><ClipboardList size={32} aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No active copy sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', marginBottom: 'var(--space-20)' }}>Browse top traders and start copying to see your sessions here.</div>
               <button

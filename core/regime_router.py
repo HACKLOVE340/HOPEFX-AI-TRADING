@@ -42,6 +42,31 @@ _MIN_BARS_FOR_DETECTION: int = int(os.getenv("REGIME_MIN_BARS", "50"))
 _DETECT_BARS: int = int(os.getenv("REGIME_DETECT_BARS", "200"))
 _DETECT_TIMEFRAME: str = os.getenv("REGIME_DETECT_TIMEFRAME", "H1")
 
+#: What the last detection attempt saw. Without this, a caller cannot tell
+#: "the detector looked and said UNKNOWN" from "the detector never had bars" —
+#: and the council reported the second as a warning about gold, which is how a
+#: missing feed reads as a market condition.
+_last_attempt: dict[str, Any] = {}
+
+
+def last_detection() -> dict[str, Any]:
+    """What the most recent `_detect_now` attempt saw, or an empty dict."""
+    return dict(_last_attempt)
+
+
+def _record(symbol: str, bars: int | None, reason: str) -> None:
+    _last_attempt.clear()
+    _last_attempt.update(
+        {
+            "symbol": symbol,
+            "timeframe": _DETECT_TIMEFRAME,
+            "bars": bars,
+            "min_bars": _MIN_BARS_FOR_DETECTION,
+            "ran": not reason,
+            "reason": reason,
+        }
+    )
+
 
 def _detect_now(router: RegimeRouter, symbol: str) -> bool:
     """Run the detector against fresh bars. Returns True if it ran.
@@ -63,22 +88,27 @@ def _detect_now(router: RegimeRouter, symbol: str) -> bool:
         df = orchestrator.get_ohlcv_window(symbol=symbol, bars=_DETECT_BARS, timeframe=_DETECT_TIMEFRAME)
     except Exception as exc:
         logger.debug("Regime detection: no bar source for %s: %s", symbol, exc)
+        _record(symbol, None, f"the data layer raised {type(exc).__name__}")
         return False
 
-    if df is None or len(df) < _MIN_BARS_FOR_DETECTION:
+    bars = 0 if df is None else len(df)
+    if df is None or bars < _MIN_BARS_FOR_DETECTION:
         logger.debug(
             "Regime detection skipped for %s: %s bars, need >= %d",
             symbol,
-            0 if df is None else len(df),
+            bars,
             _MIN_BARS_FOR_DETECTION,
         )
+        _record(symbol, bars, f"{bars} bars available, {_MIN_BARS_FOR_DETECTION} needed")
         return False
 
     try:
         router.route(df)
+        _record(symbol, bars, "")
         return True
     except Exception as exc:
         logger.warning("Regime detection failed for %s — regime stays UNKNOWN: %s", symbol, exc)
+        _record(symbol, bars, f"the detector raised {type(exc).__name__}")
         return False
 
 
@@ -130,6 +160,10 @@ def get_current_regime(symbol: str = "XAUUSD") -> dict[str, Any] | None:
             "confidence": confidence,
             "duration": duration,
             "symbol": symbol,
+            # The attempt, so a caller can tell "measured UNKNOWN" from "never
+            # looked". `ran` False means the router is still on its constructor
+            # value and the 0.5 fallback is operational, not a market reading.
+            "detection": last_detection(),
         }
     except Exception as exc:
         logger.debug("get_current_regime failed for %s: %s", symbol, exc)

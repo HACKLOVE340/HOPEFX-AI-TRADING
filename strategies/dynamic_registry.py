@@ -50,6 +50,7 @@ import contextlib
 import hashlib
 import logging
 import os
+import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -67,6 +68,30 @@ logger = logging.getLogger(__name__)
 # runner is deployed. There is deliberately no environment override: a
 # deployment setting must not be able to re-enable in-process execution.
 _DYNAMIC_STRATEGY_EXECUTION_ENABLED = False
+
+
+def _sandbox_marker_is_genuine() -> bool:
+    """Whether *this* process is the disposable sandbox script, not the app.
+
+    `ai/sandbox/runner.py` writes a `candidate.py` into a temporary directory and
+    runs it as `python -I -B <that file>` with `HOPEFX_SANDBOX=1`. Until now the
+    marker alone authorized compiling model-authored Python, so any process that
+    inherited the variable — an operator's shell, a Compose file that copied the
+    line, a developer testing the dry run locally and then starting the API from
+    the same environment — could compile and execute that code in-process. The
+    marker's own comment says it "must never be present in the trading process
+    environment", and nothing checked.
+
+    The filename is the check because it is what the runner actually executes: a
+    process whose `argv[0]` is not the runner's `candidate.py` is not the runner,
+    whatever its environment says.
+    """
+    if os.getenv("HOPEFX_SANDBOX") != "1":
+        return False
+    # `ai/sandbox/runner.py` executes a file it names `candidate.py`, and the dry
+    # run in `backtesting/strategy_dry_run.py` goes through that same runner.
+    return os.path.basename(sys.argv[0] or "") == "candidate.py"
+
 
 # ── Safety: forbidden AST nodes and names ─────────────────────────────────────
 
@@ -617,8 +642,11 @@ class DynamicStrategyRegistry:
         accepted on the strength of the admin gate above, not on the strength
         of the namespace restriction.
         """
-        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED and os.getenv("HOPEFX_SANDBOX") != "1":
-            raise RuntimeError("DYNAMIC_STRATEGY_EXECUTION_DISABLED: model-authored Python is draft-only")
+        if not _DYNAMIC_STRATEGY_EXECUTION_ENABLED and not _sandbox_marker_is_genuine():
+            raise RuntimeError(
+                "DYNAMIC_STRATEGY_EXECUTION_DISABLED: model-authored Python is draft-only; "
+                "compilation is allowed only inside the disposable sandbox process"
+            )
         # Provide a restricted set of allowed modules
         import numpy as np
 

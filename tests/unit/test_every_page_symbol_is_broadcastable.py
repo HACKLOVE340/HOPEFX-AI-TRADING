@@ -16,6 +16,17 @@ ten symbols.
 
 Nothing in the type system or the wiring connected the two lists, so they
 drifted silently. This test is that connection.
+
+**2026-11-06 (ADR 0044/0046) — re-anchored.** The trade strip is no longer a
+literal in Trade.tsx: it derives from the server's catalogue (every six-letter
+ticker, slash-joined), so this file reads that authority instead of parsing a
+frontend const that no longer exists. The feed-config reader also stopped
+using a ``[A-Z]{6,8}`` regex, which had been silently blind to ``USOIL`` (5
+chars) and ``US30`` (4) — three configured symbols the broadcaster did not
+send, hidden from this very test by its own parser. Those three were pinned by
+name until ADR 0048 taught the store non-pair tickers and they were
+broadcast; since then the assertion is stronger than any pin: the feed config
+and the broadcast set must be EQUAL, both directions, no exclusions.
 """
 
 from __future__ import annotations
@@ -24,24 +35,49 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.unit
 
 REPO = Path(__file__).resolve().parents[2]
 FEED_CONFIG = REPO / "config" / "multi_source_feed.yaml"
-TRADE_PAGE = REPO / "frontend" / "src" / "pages" / "Trade.tsx"
 WATCHLIST_PAGE = REPO / "frontend" / "src" / "pages" / "Watchlist.tsx"
 
 
 def _slash(compact: str) -> str:
-    """XAUUSD -> XAU/USD (6-char pairs only, which is all the feed configures)."""
-    return f"{compact[:3]}/{compact[3:]}" if len(compact) == 6 else compact
+    """XAUUSD -> XAU/USD; US30 and NAS100 stay as they are.
+
+    Six letters, not six characters: slicing NAS100 yields the nonsense pair
+    NAS/100, which is the exact mistake the strip's derivation rule (ADR 0044)
+    exists to prevent. The char-count version of this helper is how NAS100
+    once vanished from the unmapped set and masqueraded as a mappable pair.
+    """
+    if re.fullmatch(r"[A-Za-z]{6}", compact):
+        return f"{compact[:3]}/{compact[3:]}"
+    return compact
 
 
 def _feed_symbols() -> set[str]:
-    """Symbols declared in the multi-source feed config, in slash form."""
-    text = FEED_CONFIG.read_text()
-    return {_slash(m) for m in re.findall(r"^    ([A-Z]{6,8}):", text, re.M)}
+    """Symbols declared in the multi-source feed config, in slash form where
+    they map to a pair and compact where they do not (US30 stays US30)."""
+    cfg = yaml.safe_load(FEED_CONFIG.read_text(encoding="utf-8"))
+    keys = set((cfg.get("multi_source_feed") or {}).get("symbols") or {})
+    assert keys, "parsed no symbols out of the feed config"
+    return {_slash(m) for m in keys}
+
+
+def _strip_symbols() -> set[str]:
+    """The trade strip's universe, derived as the frontend derives it
+    (ADR 0044/0048): six-letter tickers slash-joined, the rest passed through
+    unchanged — the catalogue is exactly the offerable set."""
+    from api.trading import _SYMBOL_CATALOGUE
+
+    strip = {
+        f"{s[:3]}/{s[3:]}" if re.fullmatch(r"[A-Za-z]{6}", s) else s
+        for s in _SYMBOL_CATALOGUE
+    }
+    assert strip, "catalogue has no members — the derivation has gone stale"
+    return strip
 
 
 def _ts_string_list(path: Path, const: str) -> set[str]:
@@ -53,27 +89,44 @@ def _ts_string_list(path: Path, const: str) -> set[str]:
 
 
 def test_broadcaster_covers_every_configured_feed_symbol():
-    """A symbol the feed fetches must be one the browser can receive."""
+    """The feed config and the broadcast set must be EQUAL, both directions.
+
+    A configured symbol the broadcaster never sends is fetched, cached and
+    dropped — the original defect. A broadcast symbol the feed does not
+    configure is a price the system invents. Since ADR 0048 the client maps
+    non-pair tickers too (US30, NAS100, USOIL pass through unsliced), so
+    there is no exclusions list left to hide behind.
+    """
     from api.ws_live import _SYMBOLS
 
-    missing = _feed_symbols() - set(_SYMBOLS)
+    configured = _feed_symbols()
+    broadcast = set(_SYMBOLS)
 
+    missing = configured - broadcast
     assert not missing, (
         "config/multi_source_feed.yaml configures these symbols but the price "
         f"broadcaster will never send them: {sorted(missing)}. They are fetched "
         "and cached, then dropped."
     )
+    invented = broadcast - configured
+    assert not invented, (
+        f"the broadcaster sends {sorted(invented)} but the feed config does not "
+        "configure them — a price the system invents. Configure them or stop "
+        "sending them (ADR 0048)."
+    )
 
 
 def test_trade_page_symbols_are_all_broadcastable():
-    """Every symbol Trade.tsx offers must be broadcastable."""
+    """Every symbol the trade strip offers must be broadcastable. The strip
+    derives from the server catalogue (ADR 0044), so the offer set is derived
+    the same way here rather than parsed out of the page."""
     from api.ws_live import _SYMBOLS
 
-    missing = _ts_string_list(TRADE_PAGE, "SYMBOLS") - set(_SYMBOLS)
+    missing = _strip_symbols() - set(_SYMBOLS)
 
     assert not missing, (
-        f"Trade.tsx lets the user select {sorted(missing)}, which the price "
-        "channel never broadcasts — the tile shows 'No feed' for ever."
+        f"the trade strip lets the user select {sorted(missing)}, which the "
+        "price channel never broadcasts — the tile shows 'No feed' for ever."
     )
 
 

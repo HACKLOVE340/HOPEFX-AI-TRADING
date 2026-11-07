@@ -36,18 +36,14 @@ from core.compat_router import compat_router, system_health_alias, trades_alias
 DOCUMENTED: dict[str, str] = {
     "/api/dashboard/stats": "/api/performance/metrics",
     "/api/trades": "/api/trading/trades",
-    "/api/market-data/live": "/api/trading/price/XAUUSD",
+    "/api/market-data/live": "/api/trading/prices",
     "/api/ai/signals": "/api/trading/signals",
-    "/api/nuclear/status": "/api/nuclear/status",
     "/api/system/health": "/api/health/live",
     "/api/risk/metrics": "/api/trading/risk",
-    "/api/performance/metrics": "/api/performance/metrics",
-    "/api/calendar/events": "/api/calendar",
+    "/api/calendar/events": "/api/calendar/upcoming",
     "/api/marketplace/items": "/api/monetization/marketplace/featured",
     "/api/prop-firm/status": "/api/risk/prop-firm-status",
     "/api/copy-trading/status": "/api/social/copy/active",
-    "/api/admin/users": "/api/admin/all-users",
-    "/api/superadmin/overview": "/api/superadmin/overview",
 }
 
 #: The single route the docstring marks public. Everything else needs a caller.
@@ -70,7 +66,7 @@ def _dependency_names(route) -> set[str]:
 
 
 class TestEveryDocumentedAliasExists:
-    def test_all_fourteen_paths_are_mounted(self) -> None:
+    def test_every_documented_path_is_mounted(self) -> None:
         assert set(_routes()) >= set(DOCUMENTED), set(DOCUMENTED) - set(_routes())
 
     def test_the_router_exposes_no_undocumented_alias(self) -> None:
@@ -98,13 +94,20 @@ class TestAuthenticationIsNotOptional:
         """Documented as public. Pinned so it is a decision, not a drift."""
         assert not _dependency_names(_routes()[PUBLIC])
 
-    def test_the_admin_alias_is_role_gated(self) -> None:
-        route = _routes()["/api/admin/users"]
-        assert route.dependant.dependencies, "admin alias carries no dependency at all"
+    def test_the_superadmin_password_gate_stayed_on_the_canonical_route(self) -> None:
+        """Read-only, but it exposes every account on the platform.
 
-    def test_the_superadmin_alias_is_role_gated(self) -> None:
-        route = _routes()["/api/superadmin/overview"]
-        assert route.dependant.dependencies, "superadmin alias carries no dependency at all"
+        This used to be asserted on a `/api/superadmin/overview` *alias*. That
+        alias could never run — the canonical route owns the same path and
+        Starlette matches the first registration — so the old test proved a
+        dependency on a handler no request could reach. The canonical route is
+        where the gate has to live, and `scripts/ci/gate_a_auth_coverage.py`
+        checks it there.
+        """
+        from api.superadmin import overview as overview_module
+
+        overview = next(route for route in overview_module.router.routes if route.path == "/overview")
+        assert overview.dependant.dependencies, "canonical superadmin overview carries no gate"
 
 
 class TestEachAliasRedirectsWhereItSaysItDoes:
@@ -176,3 +179,51 @@ class TestTheOneUntrustedInput:
             location = asyncio.run(trades_alias(limit=value)).headers["location"]
             assert location.startswith("/api/trading/trades?limit=")
             assert "//" not in location and ":" not in location
+
+
+class TestEveryTargetIsAReachableRoute:
+    """The check the old suite could not make: does the destination exist?
+
+    `TestEachAliasRedirectsWhereItSaysItDoes` compares the redirect against
+    `DOCUMENTED`, and `DOCUMENTED` is the same hand-copied map the docstring
+    carries. Two entries in it named routes that have never been mounted, and
+    the suite stayed green: it proved the code agreed with its own comment.
+
+    So this resolves each target against the route table `register_routers()`
+    builds — the module `app.py` registers the production API through — rather
+    than against a string. A target that is renamed or removed upstream now
+    fails here, in the alias, instead of failing for a caller of the alias.
+
+    ``iter_api_routes()`` is used because ``app.routes`` holds opaque
+    ``_IncludedRouter`` wrappers for every included router on this FastAPI
+    version; walking it directly finds none of the routes (that is the same
+    trap described in `core/router_registry.py`).
+    """
+
+    @staticmethod
+    @pytest.fixture(scope="class")
+    def registered_paths() -> set[str]:
+        from unittest.mock import MagicMock
+
+        from fastapi import FastAPI
+
+        from core.router_registry import iter_api_routes, register_routers
+
+        app = FastAPI()
+        register_routers(app, MagicMock())
+        return {route.path for route in iter_api_routes(app.routes)}
+
+    @pytest.mark.parametrize(("path", "target"), sorted(DOCUMENTED.items()))
+    def test_the_target_is_registered(self, registered_paths: set[str], path: str, target: str) -> None:
+        assert target in registered_paths, (
+            f"{path} redirects to {target}, which no router registers — the alias "
+            f"would answer 307 and then 404"
+        )
+
+    def test_the_probe_would_notice_a_renamed_target(self, registered_paths: set[str]) -> None:
+        """Negative control: the assertion above must be able to fail.
+
+        A phantom path stands in for a target that was renamed upstream. If
+        this passed, `test_the_target_is_registered` would be checking nothing.
+        """
+        assert "/api/trading/price/XAUUSD" not in registered_paths

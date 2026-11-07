@@ -794,3 +794,77 @@ def test_malformed_training_timestamp_is_unverified(tmp_path, monkeypatch):
 
     assert status == cr.UNVERIFIED, f"malformed trained_at was accepted: {status} — {evidence}"
     assert "trained_at" in evidence
+
+
+def test_the_balance_probe_needs_both_the_display_path_and_the_reconciliation():
+    """BALANCE-SOURCE-SPLIT is closed by two halves that must both be present.
+
+    The display half makes the wallet ledger authoritative; the reconciliation
+    half makes it possible to seed existing balances. Marking the finding on
+    either one alone would claim a user whose ledger has no history is safe when
+    nothing can create that history — so the probe must report a distinct,
+    weaker sentence when only one half is there.
+    """
+    cr = _register_module()
+    real_read = cr._read
+    billing_source = real_read("api/billing.py")
+    assert "if ledger_mature:" in billing_source, "the probe is about to test a tree it does not understand"
+
+    try:
+        # Half the fix: the reconciliation module stands, the display path does
+        # not prefer the ledger.
+        cr._read = (
+            lambda rel: billing_source.replace("if ledger_mature:", "if False:")
+            if rel == "api/billing.py"
+            else real_read(rel)
+        )
+        status, evidence = cr._p_balance_source_split()
+    finally:
+        cr._read = real_read
+
+    assert status != cr.FIXED
+    assert "one side only" in evidence, f"one half present read as the whole fix: {evidence!r}"
+
+
+def test_the_balance_probe_closes_only_when_the_operator_step_is_gone():
+    """It reported PARTIAL while seeding needed an operator; it must not now.
+
+    The old assertion pinned the PARTIAL sentence. The owner removed the queue —
+    the read seeds the ledger from whatever broker answered, and the withdrawal
+    gate follows the rows — so the probe measures three separate facts: the read
+    path seeds and attributes, the ledger path is authoritative, and the money
+    path resolves per account rather than reading a global flag.
+    """
+    cr = _register_module()
+    status, evidence = cr._p_balance_source_split()
+
+    assert status == cr.FIXED, evidence
+    assert "idempotent" in evidence
+    assert "broker" in evidence and "class" in evidence, "the attribution is not reported"
+    assert "resolve" in evidence or "follows the rows" in evidence, "the per-account gate is not reported"
+
+
+def test_the_balance_probe_still_reports_partial_when_the_second_half_is_missing():
+    """FIXED must be reachable only with the whole change, not half of it."""
+    cr = _register_module()
+    real_read = cr._read
+    try:
+        # Everything in api/billing.py, nothing in api/payments.py: the read path
+        # seeds but the money path still decides on the raw flag.
+        cr._read = lambda rel: "" if rel == "api/payments.py" else real_read(rel)
+        status, evidence = cr._p_balance_source_split()
+    finally:
+        cr._read = real_read
+
+    assert status == cr.PARTIAL, evidence
+
+
+def test_the_balance_probe_says_unverified_when_it_cannot_read_the_route():
+    cr = _register_module()
+    real_read = cr._read
+    try:
+        cr._read = lambda rel: ""
+        status, evidence = cr._p_balance_source_split()
+    finally:
+        cr._read = real_read
+    assert status == cr.UNVERIFIED, evidence

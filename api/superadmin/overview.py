@@ -154,7 +154,11 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
                 if p.exists():
                     data = _json.loads(await asyncio.to_thread(p.read_text))
                     raw_accuracy = next(
-                        (data[key] for key in ("accuracy", "oos_accuracy", "test_accuracy") if data.get(key) is not None),
+                        (
+                            data[key]
+                            for key in ("accuracy", "oos_accuracy", "test_accuracy")
+                            if data.get(key) is not None
+                        ),
                         None,
                     )
                     if raw_accuracy is not None:
@@ -235,6 +239,7 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     # ── System resources ──────────────────────────────────────────────────────
     try:
         import asyncio as _asyncio
+
         psutil = importlib.import_module("psutil")
 
         def _read_sys() -> tuple[float, float]:

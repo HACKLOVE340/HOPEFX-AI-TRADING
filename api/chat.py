@@ -213,6 +213,7 @@ async def ai_chat(
             session_id=session_key,
             text=body.message,
             source="api.chat",
+            channel="chat",
         )
 
         if not routing.can_answer("reasoning"):
@@ -226,6 +227,7 @@ async def ai_chat(
                 session_id=session_key,
                 text=offline_reply,
                 source="api.chat:offline",
+                channel="chat",
             )
             return ChatResponse(
                 response=offline_reply,
@@ -273,6 +275,7 @@ async def ai_chat(
                 session_id=session_key,
                 text=offline_reply,
                 source="api.chat:offline",
+                channel="chat",
             )
             return ChatResponse(
                 response=offline_reply,
@@ -293,6 +296,7 @@ async def ai_chat(
             session_id=session_key,
             text=reply.text,
             source="api.chat:model",
+            channel="chat",
         )
         experience_event_id = (
             service.record_component_experience_output(
@@ -400,6 +404,7 @@ async def ai_chat_stream(
             session_id=session_key,
             text=body.message,
             source="api.chat:stream",
+            channel="chat",
         )
         try:
             if not routing.can_answer("reasoning"):
@@ -413,6 +418,7 @@ async def ai_chat_stream(
                     session_id=session_key,
                     text=offline_reply,
                     source="api.chat:stream:offline",
+                    channel="chat",
                 )
                 yield encode({"type": "delta", "text": offline_reply})
                 yield encode(
@@ -506,6 +512,7 @@ async def ai_chat_stream(
                     session_id=session_key,
                     text=offline_reply,
                     source="api.chat:stream:offline",
+                    channel="chat",
                 )
                 yield encode({"type": "delta", "text": offline_reply})
                 yield encode(
@@ -537,6 +544,7 @@ async def ai_chat_stream(
                     session_id=session_key,
                     text=reply.text,
                     source="api.chat:stream:model" if reply.mode == "model" else "api.chat:stream:offline",
+                    channel="chat",
                 )
                 experience_event_id = service.record_component_experience_output(
                     tenant_id=user.sub,

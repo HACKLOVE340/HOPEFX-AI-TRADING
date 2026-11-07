@@ -6,6 +6,12 @@
 services:
 
   app:
+    # Sits on both sides of the data-plane boundary: `default` for the web
+    # surface, `data` to reach Postgres and Redis. See `networks:` at the end.
+    networks:
+      - default
+      - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -154,6 +160,12 @@ services:
   # Runs core/main_loop.py: MarketIngest → StrategyEngine → Gatekeeper → FIXRouter
   # Separate from the API so it can be scaled, restarted, or paused independently.
   trading:
+    # Sits on both sides of the data-plane boundary: `default` for the web
+    # surface, `data` to reach Postgres and Redis. See `networks:` at the end.
+    networks:
+      - default
+      - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -253,6 +265,12 @@ services:
   #         infra (DB backup, self-healer).
   # Scale horizontally: docker compose up --scale celery-worker=4
   celery-worker:
+    # Sits on both sides of the data-plane boundary: `default` for the web
+    # surface, `data` to reach Postgres and Redis. See `networks:` at the end.
+    networks:
+      - default
+      - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -331,6 +349,12 @@ services:
   # Only ONE beat instance must run at a time (it owns the schedule database).
   # Do NOT scale this service — use celery-worker for parallelism instead.
   celery-beat:
+    # Sits on both sides of the data-plane boundary: `default` for the web
+    # surface, `data` to reach Postgres and Redis. See `networks:` at the end.
+    networks:
+      - default
+      - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -393,6 +417,12 @@ services:
       start_period: 15s
 
   postgres:
+    # Data plane only. Not attached to `default`, so nothing web-facing reaches
+    # the database or the cache without being attached to `data` too. The
+    # unpublished port is one rule; this is the other half of it.
+    networks:
+      - data
+
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -424,6 +454,12 @@ services:
           memory: 128M
 
   redis:
+    # Data plane only. Not attached to `default`, so nothing web-facing reaches
+    # the database or the cache without being attached to `data` too. The
+    # unpublished port is one rule; this is the other half of it.
+    networks:
+      - data
+
     image: redis:7-alpine
     restart: unless-stopped
     # maxmemory: 512 MB cap prevents OOM on VPS. allkeys-lru evicts least-recently-used
@@ -650,6 +686,18 @@ services:
         reservations:
           cpus: "0.02"
           memory: 16M
+
+networks:
+  # Everything that existed before attaches here implicitly; naming it makes the
+  # choice below explicit rather than a default nobody looked at.
+  default:
+  # The data plane. `internal: true` gives these containers no route off the host
+  # and no inbound path from it: Postgres and Redis are reachable by the services
+  # attached to this bridge and by nothing else. Their ports were already
+  # unpublished, which stops the world reaching in; this stops every other
+  # container on `default` reaching sideways.
+  data:
+    internal: true
 
 volumes:
   postgres_data:

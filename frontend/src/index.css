@@ -214,6 +214,25 @@
        number — which is the only way 72 of them stay in agreement. It was
        seven until 2026-09-18; the three display steps below are the other
        three. */
+    /* §8 — the presence command center's chamber and hologram. The plane is a
+       dark room inside the page on purpose; stating its surfaces once here is
+       what lets the light theme and white-label branding reach them, which a
+       hex literal inside a .tsx file can never do. The type tokens are derived
+       from the scale, so the density control moves the plane's labels too. */
+    --plane-chamber:       #05070d;
+    --plane-chamber-mid:   rgba(7, 10, 20, .92);
+    --plane-chamber-edge:  rgba(24, 38, 78, .55);
+    --plane-ink:           #e9f1ff;
+    --plane-ink-strong:    rgba(226, 238, 255, .82);
+    --plane-ink-dim:       rgba(190, 208, 240, .66);
+    --plane-ink-faint:     rgba(180, 200, 235, .6);
+    --hologram-core:       #dbe9ff;
+    --hologram-mid:        #5b8dff;
+    --hologram-deep:       #1a2450;
+    --hologram-particle:   #9fc2ff;
+    --fs-plane-label:      calc(var(--fs-micro) - 0.5px);
+    --fs-plane-micro:      calc(var(--fs-micro) - 2px);
+    --fs-plane-figure:     calc(var(--fs-title) + 1px);
     --fs-micro:  10.5px;  /* units, timestamps, legends                     */
     --fs-label:  11.5px;  /* column headers, eyebrow labels                 */
     --fs-body:     13px;  /* default body and table cells                   */
@@ -221,6 +240,56 @@
     --fs-title:    17px;  /* card and section titles                        */
     --fs-head:     21px;  /* page heading                                   */
     --fs-hero:     28px;  /* the one number the screen is about             */
+
+    /* Five steps added 2026-11-04, each equal at this tier to the literal it
+       replaces: 10, 11, 12, 12.5 and 14. They exist because those literals sat
+       BETWEEN the steps above, so a codemod could only reach them by rounding
+       them, and rounding moves every page at the default density. Equal-at-
+       default is the whole safety argument — DENSITY-CANNOT-REACH, ADR 0030.
+
+       The small end is deliberately crowded. A 10px caption and a 10.5px micro
+       are different intents in this interface, and the alternative was to move
+       109 call sites by half a pixel each. At `ultra` the tiers converge at the
+       smallest sizes (10 and 10.5 both land on 10), which is what "dense"
+       means at that end of the scale rather than a bug. */
+    --fs-nano:     10px;  /* the smallest type the interface uses           */
+    --fs-tiny:     11px;  /* dense micro-labels, badge counts               */
+    --fs-small:    12px;  /* compact body in dense tables                   */
+    --fs-caption: 12.5px;  /* captions and helper lines                      */
+    --fs-body-lg:  14px;  /* body where a line is read rather than scanned  */
+    --fs-title-lg: 25px;  /* a page title above --fs-head, below --fs-hero  */
+
+    /* Numeric spacing, density-aware. This is the scale Tailwind's numeric
+       utilities (p-4, gap-2, px-3 …) now read, and it exists because of
+       DENSITY-CANNOT-REACH: `data-density` is stamped on every route and used to
+       reach almost nothing, because a Tailwind `p-4` compiles to a fixed 1rem and
+       a literal pixel is not in the cascade.
+
+       Each step is named for the Tailwind key it serves and, at the default
+       (`promax`) tier, is byte-identical to what that key compiled to before:
+       `p-4` was 1rem — 16px at the 16px root — and `--dsp-4` is 16px. So
+       adopting this changes nothing at the tier a person gets by default; it
+       only lets the other two tiers move it, which is the whole point.
+
+       Only the steps the application actually uses are defined. A new numeric
+       utility outside this list is not silently unscalable: the size ratchet
+       counts it as unreachable and blocks until a step is added here. */
+    --dsp-0: 0px;
+    --dsp-0-5: 2px;
+    --dsp-1: 4px;
+    --dsp-1-5: 6px;
+    --dsp-2: 8px;
+    --dsp-2-5: 10px;
+    --dsp-3: 12px;
+    --dsp-3-5: 14px;
+    --dsp-4: 16px;
+    --dsp-5: 20px;
+    --dsp-6: 24px;
+    --dsp-7: 28px;
+    --dsp-8: 32px;
+    --dsp-10: 40px;
+    --dsp-12: 48px;
+    --dsp-24: 96px;
 
     /* Display. Three more steps, added 2026-09-18 for the eleven sites that
        were written above the top of the scale — page titles, a price, an R:R
@@ -296,6 +365,7 @@
     --r-sm:    6px;
     --r-md:   10px;
     --r-lg:   14px;
+    --r-xl:   24px;  /* full-panel surfaces (presence CommandCenter chamber) */
     --r-pill: 999px;
     --e-0: none;
     --e-1: 0 1px 2px rgba(0, 0, 0, .40);
@@ -383,6 +453,25 @@
     --presence-edge:    rgba(79, 70, 229, .28);
     --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
+
+    /* The AI plane, lit. These were added with the command centre and only to
+       the dark block, which left the presence chamber near-black under Light —
+       a dark panel with dark ink on it. Not an inversion, for the same reason
+       as `--holo` above: the chamber becomes a pale ground and the hologram
+       becomes DARKER, because a bright wireframe on #f7f5f1 is invisible. The
+       ink ramp is the text ramp, so a figure drawn in `--plane-ink` matches
+       body text on this theme. */
+    --plane-chamber:       #f7f5f1;
+    --plane-chamber-mid:   rgba(239, 236, 230, .92);
+    --plane-chamber-edge:  rgba(138, 109, 47, .16);
+    --plane-ink:           #121110;
+    --plane-ink-strong:    rgba(18, 17, 16, .82);
+    --plane-ink-dim:       rgba(35, 33, 28, .72);
+    --plane-ink-faint:     rgba(87, 83, 74, .68);
+    --hologram-core:       #7a5a17;
+    --hologram-mid:        #8a6d2f;
+    --hologram-deep:       #c9b98d;
+    --hologram-particle:   #a98b3f;
 
     /* Light theme: the same hologram against a pale ground needs to be darker,
        not brighter. A #2bd8f0 wireframe on #f6f7fa is invisible. */
@@ -570,9 +659,15 @@
   }
 
   [data-density="ultra"] {
+    --fs-nano:     9px;
     --fs-micro:   10px;
+    --fs-tiny:    10px;
     --fs-label:   11px;
+    --fs-small:   11px;
+    --fs-caption: 11.5px;
     --fs-body:    12px;
+    --fs-body-lg: 12.5px;
+    --fs-title-lg:   23px;
     --fs-value: 13.5px;
     --fs-title:   15px;
     --fs-head:    19px;
@@ -589,12 +684,37 @@
     --sp-5:       12px;
     --sp-6:       16px;
     --lh-body:   1.42;
+
+    /* Numeric spacing at 0.75x — the same ratio `--sp-4` moves by (12 -> 9), so
+       the two spacing scales stay in proportion instead of drifting apart. */
+    --dsp-0: 0px;
+    --dsp-0-5: 1.5px;
+    --dsp-1: 3px;
+    --dsp-1-5: 4.5px;
+    --dsp-2: 6px;
+    --dsp-2-5: 7.5px;
+    --dsp-3: 9px;
+    --dsp-3-5: 10.5px;
+    --dsp-4: 12px;
+    --dsp-5: 15px;
+    --dsp-6: 18px;
+    --dsp-7: 21px;
+    --dsp-8: 24px;
+    --dsp-10: 30px;
+    --dsp-12: 36px;
+    --dsp-24: 72px;
   }
 
   [data-density="comfortable"] {
+    --fs-nano:    11px;
     --fs-micro:   11px;
+    --fs-tiny:    12px;
     --fs-label: 12.5px;
+    --fs-small:   13px;
+    --fs-caption: 13.5px;
     --fs-body:    15px;
+    --fs-body-lg: 16px;
+    --fs-title-lg:   29px;
     --fs-value:   17px;
     --fs-title:   19px;
     --fs-head:    24px;
@@ -611,6 +731,24 @@
     --sp-5:       20px;
     --sp-6:       26px;
     --lh-body:   1.62;
+
+    /* Numeric spacing at 7/6 — `--sp-4` moves 12 -> 14, the same ratio. */
+    --dsp-0: 0px;
+    --dsp-0-5: 2.5px;
+    --dsp-1: 4.5px;
+    --dsp-1-5: 7px;
+    --dsp-2: 9.5px;
+    --dsp-2-5: 11.5px;
+    --dsp-3: 14px;
+    --dsp-3-5: 16.5px;
+    --dsp-4: 18.5px;
+    --dsp-5: 23.5px;
+    --dsp-6: 28px;
+    --dsp-7: 32.5px;
+    --dsp-8: 37.5px;
+    --dsp-10: 46.5px;
+    --dsp-12: 56px;
+    --dsp-24: 112px;
   }
 
   /* Coarse pointer: a finger needs 44px whatever the density says. */

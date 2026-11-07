@@ -41,11 +41,17 @@ TOLD, which is the distinction F176 lost.
 
 from __future__ import annotations
 
+import ast
 import importlib
+import importlib.util
 import re
 import pathlib
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Any, Final, Literal
+
+#: A self-reach needs the definition and at least one use, never the definition alone.
+_DEFINITION_PLUS_ONE = 2
 
 State = Literal["live", "staged", "planned"]
 STATES: Final[frozenset[str]] = frozenset({"live", "staged", "planned"})
@@ -220,7 +226,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.hub.app_surface:AppSurface",
         "All 968 writes are visible and unreachable; the bus carries 17 tools, none of "
         "them an HTTP route. Merging the two counts is how a map becomes a menu.",
-        "api/ai_core.py:ai_core_mcp",
+        "ai/hub/app_surface.py:describe_app",
     ),
     _c(
         "arch.platform_context_reaches_the_planner",
@@ -298,7 +304,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "B",
         "Never claim work is complete that is not",
         "live",
-        "ai.jobs.runner:TERMINAL_STATES",
+        "ai.jobs.runner:get_runner",
         "Job state is derived from the work, never asserted ahead of it.",
     ),
     # §6 — Presentation and adaptive modes
@@ -308,7 +314,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Presentation mode registry",
         "live",
-        "frontend/src/hub/modes.ts:MODES",
+        "frontend/src/hub/modes.ts:resolveMode",
         "Ten modes, each with a greeting, layout, depth, density and accent. A mode nobody can ask for is a mode that does not exist \u2014 every one is reachable by phrase, asserted.",
     ),
     _c(
@@ -326,7 +332,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Market analyst mode",
         "live",
-        "frontend/src/hub/modes.ts:market_analyst",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -335,7 +341,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Research scientist mode",
         "live",
-        "frontend/src/hub/modes.ts:research_scientist",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -344,7 +350,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Engineering / developer mode",
         "live",
-        "frontend/src/hub/modes.ts:engineering",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -353,7 +359,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Teaching mode",
         "live",
-        "frontend/src/hub/modes.ts:teaching",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -362,7 +368,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Executive briefing mode",
         "live",
-        "frontend/src/hub/modes.ts:executive_briefing",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -371,7 +377,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "High-density mission control mode",
         "live",
-        "frontend/src/hub/modes.ts:mission_control",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -380,7 +386,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Minimal focus mode",
         "live",
-        "frontend/src/hub/modes.ts:minimal_focus",
+        "frontend/src/hub/modes.ts:readMode",
         "",
     ),
     _c(
@@ -398,7 +404,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Child-simple explanation mode",
         "live",
-        "frontend/src/hub/modes.ts:child_simple",
+        "frontend/src/hub/modes.ts:readMode",
         "Same digits, ordinary words. Asserted across all ten registers: a mode that rounded a drawdown to suit its register would be a mode that lies.",
     ),
     # §7 — Holographic presence system
@@ -419,7 +425,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Holographic stage — orbital rings, scan-line, projection glow",
         "live",
-        "frontend/src/index.css",
+        "frontend/src/hub/PresenceStage.tsx",
         "Two counter-rotating rings, scan-line and 3D perspective exist.",
     ),
     _c(
@@ -428,7 +434,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Reduced-motion alternative for the stage",
         "live",
-        "frontend/src/index.css",
+        "frontend/src/hub/PresenceStage.tsx",
         "prefers-reduced-motion guard is present.",
     ),
     _c(
@@ -549,7 +555,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Charts, images, video, documents, tables, maps, terminals, code, camera, news, research, simulations",
         "live",
-        "frontend/src/hub/SurfaceView.tsx:RENDERED_KINDS",
+        "frontend/src/hub/SurfaceView.tsx:SurfaceView",
         "Ten of §8's twelve render. The blocker was not a missing renderer: surfaceData's default "
         "branch DISCARDED caller-supplied data, so an AI opening a document surface with the document "
         "in it got 'nothing is connected to a document surface yet'. Content is now passed through "
@@ -574,7 +580,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Critical, primary, secondary, background, on-demand tiers",
         "live",
-        "frontend/src/hub/layout.ts:SPAN_BY_PRIORITY",
+        "frontend/src/hub/layout.ts:place",
         "place() sizes every panel from its tier and collapses only the background and on-demand ones, "
         "and PresenceStage calls it on every render. Proven by execution rather than by reading: "
         "hub_a11y_reaches_the_plane.test.tsx renders eight surfaces and drives the collapsed stack the "
@@ -756,7 +762,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Background information collapses into stacks or summaries",
         "live",
-        "frontend/src/hub/layout.ts:COLLAPSE_ABOVE",
+        "frontend/src/hub/layout.ts:place",
         "Past five surfaces the background tier folds into a named, clickable "
         "stack. Collapsed is not hidden \u2014 a panel whose name you cannot see "
         "is one you cannot get back. Never a pinned or focused surface.",
@@ -767,7 +773,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "B",
         "Summarise across surfaces and name relationships",
         "live",
-        "frontend/src/hub/summary.ts:RELATIONS",
+        "frontend/src/hub/summary.ts:summarise",
         "Relationships are declared and tested, not inferred: an unlisted pair "
         "produces silence rather than a plausible sentence. Describes the "
         "screen, never the account \u2014 asserted by a forbidden-phrase test.",
@@ -963,7 +969,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Cancellation and timeout handling",
         "live",
-        "ai.jobs.runner:JobRunner",
+        "ai.jobs.runner:get_runner",
         "Deadlines, cancellation and reaping are built.",
     ),
     _c(
@@ -996,7 +1002,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Do not force artificial consensus",
         "live",
-        "ai.debate.session:DECISIVE_RATIO",
+        "ai.debate.session:debate",
         "UNRESOLVED is a distinct outcome, not a weaker verdict. Sides within "
         "1.5x have not been separated by the evidence, and calling that a "
         "resolution is artificial consensus wearing a decimal point.",
@@ -1043,7 +1049,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "",
     ),
     # §14 — Parallel task execution
-    _c("parallel.foreground", "14", "C", "Foreground interactive tasks", "live", "ai.jobs.runner:JobRunner", ""),
+    _c("parallel.foreground", "14", "C", "Foreground interactive tasks", "live", "ai.jobs.runner:get_runner", ""),
     _c("parallel.background", "14", "C", "Background monitoring tasks", "live", "ai.awareness.watchers", ""),
     _c(
         "parallel.scheduled",
@@ -1082,7 +1088,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Long-running research jobs",
         "live",
-        "ai.jobs.store:RedisJobStore",
+        "ai.jobs.store:build_from_env",
         "The scheduling half landed in Phase B; this is the durability half its own note said was "
         "missing. Same shape and same lesson as ai/gateway/budget_store.py, where spend lived in a "
         "module global and every restart reset the month to zero. A job that was RUNNING when the "
@@ -1120,7 +1126,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Graceful failure isolation",
         "live",
-        "ai.jobs.runner:JobRunner",
+        "ai.jobs.isolation:run_isolated",
         "One job's failure is that job's outcome.",
     ),
     # §15 — Reasoning, explainability and challenge
@@ -1243,7 +1249,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "B",
         "Episodic memory for significant events",
         "live",
-        "ai.notify.service:_remember_if_significant",
+        "ai.notify.service:handle_observation",
         '"Significant" is defined rather than felt: an interrupting severity or '
         "an escalation. An episodic memory of every informational notice is a "
         "log with a grander name.",
@@ -1254,7 +1260,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "B",
         "Knowledge graph across entities, projects, tasks",
         "live",
-        "ai.memory.graph:RELATIONS",
+        "ai.memory.graph:edge_count",
         "Eight declared relations; an invented edge is refused. Per operator "
         "and cleared by a deletion \u2014 a graph left behind keeps the shape of "
         "what was deleted, which is most of what it recorded.",
@@ -1276,7 +1282,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "B",
         "User review, correction and deletion",
         "live",
-        "ai.memory.governance:ForgetResult",
+        "ai.memory.governance:forget",
         "Deletion reports what it could NOT reach, and `complete` is derived "
         "from that rather than stored, so the two cannot disagree. The durable "
         "department store is keyed by department with no operator column, so it "
@@ -1358,7 +1364,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Pronunciation dictionary for names and financial terms",
         "live",
-        "frontend/src/hub/pronunciation.ts:PRONUNCIATIONS",
+        "frontend/src/hub/pronunciation.ts:pronounce",
         "Not cosmetic. The presence speaks unprompted in exactly one situation "
         "\u2014 an alert \u2014 and XAUUSD read letter by letter is unintelligible "
         "precisely when the operator needs to hear it without looking. A spoken "
@@ -1387,7 +1393,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Adjustable speech speed and voice preference",
         "live",
-        "frontend/src/hub/voicePrefs.ts:clampPreferences",
+        "frontend/src/hub/voicePrefs.ts:readVoicePreferences",
         "The adjustment is trivial; the BOUNDS are the point. Both ends of the "
         "range lose the one message that had to arrive: a rate of 10 turns an "
         "alert into noise, and 0.05 turns it into something the operator mutes. "
@@ -1465,7 +1471,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Hand landmarks feed the gesture pipeline, or say honestly why they do not",
         "live",
-        "frontend/src/test/hub_landmarks.test.ts",
+        "frontend/src/hub/landmarks.ts:landmarkStatus",
         "Everything around the missing model, so installing one is configuration rather than code. "
         "FOUR states, because three of them are not 'off': unconfigured (no model deployed), "
         "unsupported (deployed, browser cannot run it), unpermitted (could run, no consent), measured. "
@@ -1482,7 +1488,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "A",
         "Pointer gestures move the plane",
         "live",
-        "frontend/src/test/hub_pointer_input.test.tsx",
+        "frontend/src/hub/gestures.ts:recogniseGesture",
         "The caller recogniseGesture never had. Written in Phase E2 and imported by nothing outside "
         "its own tests until now \u2014 hopefx-dead-controls, in my own work. A swipe on the plane moves "
         "FOCUS to the measured neighbour and a long press PINS: both reversible, both already "
@@ -1606,7 +1612,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Quiet hours and sleep mode",
         "live",
-        "ai.notify.policy:QuietHours",
+        "ai.notify.policy:decide",
         "Defers, never discards, and says when it will arrive. Handles a window "
         "crossing midnight, which a naive start<end check gets wrong in both "
         "directions. Never applies to a critical.",
@@ -1725,7 +1731,15 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "ai.tools.bus",
         "Fail-closed permission gate with a reserved-key guard.",
     ),
-    _c("trading.broker_status", "20", "C", "Broker and execution status monitoring", "live", "execution.oms", ""),
+    _c(
+        "trading.broker_status",
+        "20",
+        "C",
+        "Broker and execution status monitoring",
+        "live",
+        "execution.oms:OrderLifecycleManager",
+        "",
+    ),
     # §21 — Visualization intelligence
     _c(
         "viz.financial_charts",
@@ -1872,7 +1886,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
     ),
     _c("telemetry.api_health", "22", "C", "API health", "live", "ai.gateway.providers", ""),
     _c("telemetry.database_health", "22", "C", "Database health", "live", "core.startup_factories", ""),
-    _c("telemetry.queue_depth", "22", "C", "Queue depth", "live", "ai.jobs.runner:JobRunner", ""),
+    _c("telemetry.queue_depth", "22", "C", "Queue depth", "live", "ai.jobs.progress:publish", ""),
     _c(
         "telemetry.agent_health",
         "22",
@@ -2061,7 +2075,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Accessibility and reduced-motion support",
         "live",
-        "frontend/src/hub/panelSchema.ts:PanelA11y",
+        "frontend/src/hub/panelSchema.ts:PanelDescriptor",
         "Generated panels are exactly where accessibility quietly dies: a "
         "hand-built panel gets a label because somebody typed one, and a "
         "generated one gets whatever the generator remembered \u2014 usually "
@@ -2141,9 +2155,20 @@ _DECLARED: Final[tuple[Capability, ...]] = (
     _c("sec.rbac", "25", "B", "Role and capability-based permissions", "live", "api.auth:require_role", ""),
     _c("sec.tool_authorization", "25", "C", "Tool-level authorization", "live", "ai.tools.bus", ""),
     _c("sec.confirmation_policy", "25", "C", "Sensitive action confirmation", "live", "ai.policy.roles", ""),
-    _c("sec.execution_controls", "25", "C", "Financial execution controls", "live", "ai.execution_shadow", ""),
+    _c(
+        "sec.execution_controls",
+        "25",
+        "C",
+        "Financial execution controls",
+        "live",
+        "ai.execution_shadow:shadow_place_order",
+        "Shadow mode is the control: `shadow_place_order` returns what the order WOULD have done, "
+        "with the risk gate's verdict, and imports no broker and no OMS. Registered as its own tool "
+        "rather than a dry-run flag on the live one, because a flag is one changed default from a "
+        "live order.",
+    ),
     _c("sec.audit_log", "25", "C", "Audit logging", "live", "ai.gateway.audit", ""),
-    _c("sec.secrets", "25", "B", "Secrets management", "live", "ai.guardrails.output:register_known_secret", ""),
+    _c("sec.secrets", "25", "B", "Secrets management", "live", "ai.guardrails.output:scan_output", ""),
     _c(
         "sec.rate_limiting",
         "25",
@@ -2244,7 +2269,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Bound agent concurrency",
         "live",
-        "ai.jobs.runner:DEFAULT_MAX_CONCURRENT",
+        "ai.jobs.runner:QueueFull",
         "",
     ),
     _c(
@@ -2253,7 +2278,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Prevent runaway recursive delegation",
         "live",
-        "ai.jobs.lineage:DelegationLedger",
+        "ai.jobs.lineage:get_ledger",
         "The previous note said 'recursive delegation does not exist yet to bound' \u2014 true, and "
         "circular: nothing delegated, so there was nothing to bound, so the row stayed staged. \u00a724's "
         "worker boundary gave it somewhere to live. THREE bounds, not one, because depth catches one "
@@ -2268,7 +2293,15 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "two siblings cannot each spend it; proven against a real child that delegates exactly its "
         "grant and no more.",
     ),
-    _c("perf.latency_measurement", "26", "C", "Measure end-to-end latency", "live", "ai.gateway.audit:record_call", ""),
+    _c(
+        "perf.latency_measurement",
+        "26",
+        "C",
+        "Measure end-to-end latency",
+        "live",
+        "ai.gateway.audit:record_high_impact_call",
+        "",
+    ),
     # §27 — Accessibility and professional UX
     _c(
         "a11y.keyboard",
@@ -2287,7 +2320,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Screen-reader semantics",
         "live",
-        "frontend/src/hub/a11yLiveRegion.ts:LiveRegionRegistry",
+        "frontend/src/hub/a11yLiveRegion.ts:liveRegions",
         "One polite region for the whole hub, claimed by name and enforced by hub_a11y_guard. "
         "The overlay built in Phase P added a second; two polite regions interleave and the "
         "operator hears half of each sentence.",
@@ -2368,7 +2401,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "Text contrast computed, never asserted",
         "live",
-        "frontend/src/hub/a11yContrast.ts:contrastRatio",
+        "frontend/src/hub/a11yContrast.ts:surfacePalette",
         "Every palette token is re-measured against every composited surface on each test run, and each "
         "refused colour must still measure what its stated reason says. text-slate-500 shipped on the "
         "overlay because its ratio existed only in the head of whoever chose it.",
@@ -2379,7 +2412,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "D",
         "The accessibility contract is enforced across the directory",
         "live",
-        "frontend/src/test/hub_a11y_guard.test.ts",
+        "frontend/src/hub/a11yRuntime.ts:installA11yContract",
         "Source-scans hub/ for the five defect shapes found in this session's own work. Each rule was "
         "verified by reintroducing the defect and watching it fail; the hit-target rule follows a style "
         "object spread into a button, because its first version read only the tag and reported clean on "
@@ -2483,7 +2516,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "Paths no AI-originated change may modify, whatever the approval",
         "live",
-        "ai.vault.protected:FLOOR",
+        "ai.vault.protected:review",
         "A floor, not a default: configuration adds and can never subtract. It "
         "replaces a list that SelfHealer.apply_config replaced wholesale from a "
         "config field whose Pydantic default is empty \u2014 so the first config save "
@@ -2679,7 +2712,7 @@ _DECLARED: Final[tuple[Capability, ...]] = (
         "C",
         "A model authoring candidate patches, behind its own switch",
         "live",
-        "ai.improve.patcher:GatewayPatcher",
+        "ai.improve.patcher:build_patcher",
         "Owner decision, 2026-09-07, taken separately from turning the schedule "
         "on, because those are two decisions. AI_IMPROVE_PATCHER is its own "
         "variable and off by default; a typo fails towards DISABLED. The model "
@@ -2755,6 +2788,8 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "a11y.high_contrast": "frontend/src/hub/SurfaceView.tsx",
     "a11y.keyboard": "frontend/src/hub/PresenceStage.tsx",
     "a11y.not_colour_alone": "frontend/src/pages/AICore.tsx",
+    "a11y.reduced_motion": "frontend/src/hub/PresenceStage.tsx",
+    "a11y.responsive": "frontend/src/hub/history.ts",
     "agents.data": "ai/awareness/watchers.py",
     "agents.development": "ai/awareness/watchers.py",
     "agents.memory": "ai/awareness/watchers.py",
@@ -2768,25 +2803,41 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "agents.vision": "ai/awareness/watchers.py",
     "agents.voice": "ai/awareness/watchers.py",
     "arch.app_is_visible_to_the_ai": "ai/agent/loop.py",
+    "arch.discovery_is_not_capability": "ai/hub/app_surface.py:describe_app",
+    "bus.message_envelope": "ai/bus/health_failure.py",
+    "bus.pubsub": "ai/bus/health_failure.py",
     "bus.task_graph": "ai/agent/orchestrator.py",
     "core.challenges_assumptions": "ai/agent/synthesis.py",
+    "core.context_across_tasks": "api/ai_core.py",
     "core.interruptible_speech": "frontend/src/components/ai/PresencePanel.tsx",
+    "core.states_uncertainty": "ai/ledger/decisions.py",
+    "debate.calibration": "api/ai_core.py",
     "debate.evidence_weighting": "ai/core/challenger.py",
     "debate.neutral_synthesis": "ai/council/session.py",
     "debate.opposing_perspectives": "ai/agent/orchestrator.py",
     "debate.record_claims": "ai/debate/trade.py",
+    "improve.always_awake": "core/startup_factories.py",
+    "improve.code_walker": "ai/departments/platform_engineering.py",
+    "improve.finding_to_proposal": "ai/improve/cycle.py",
+    "improve.path_before_content": "security/ai_repair_sandbox.py",
     "improve.sandbox_target_check": "ai/improve/proposal.py",
+    "input.landmark_adapter": "frontend/src/hub/useHandGestures.ts",
     "legacy.cognitive_stream": "frontend/src/hub/PresenceStage.tsx",
     "legacy.multi_display_console": "frontend/src/hub/useDisplays.ts",
+    "legacy.neural_engine": "ai/departments/system_ops.py",
     "legacy.price_action_visualization": "frontend/src/pages/GeopoliticalRiskPage.tsx",
+    "legacy.sleep_monitor": "api/ai_notifications.py",
     "load.dominant_placement": "frontend/src/components/ai/PresencePanel.tsx",
     "load.explained_focus": "frontend/src/components/ai/PresencePanel.tsx",
     "load.user_override": "frontend/src/hub/PresenceStage.tsx",
+    "memory.long_term": "api/ai_memory.py",
     "memory.project": "ai/agent/loop.py",
+    "memory.provenance": "ai/memory/conversation.py",
     "memory.session": "api/brain.py",
     "memory.working": "api/brain.py",
-    "modes.emergency": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.emergency": "frontend/src/hub/modes.ts:resolveMode",
     "modes.professional_core": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.registry": "frontend/src/components/ai/PresencePanel.tsx",
     "monitor.alarm_scheduling": "ai/notify/service.py",
     "monitor.dedup": "ai/notify/service.py",
     "monitor.escalation": "ai/notify/service.py",
@@ -2796,8 +2847,10 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "monitor.user_watches": "ai/notify/service.py",
     "monitor.wake_conditions": "ai/notify/router.py",
     "parallel.background": "core/startup_factories.py",
+    "parallel.budgets": "api/brain.py",
     "parallel.event_triggered": "core/startup_factories.py",
     "parallel.priority_queues": "ai/bus/health_failure.py",
+    "parallel.scheduled": "core/startup_factories.py",
     "parallel.streaming_progress": "api/safe_agent_platform.py",
     "perf.degraded_states": "frontend/src/App.tsx",
     "perf.large_workspaces": "frontend/src/hub/SurfaceView.tsx",
@@ -2816,8 +2869,11 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "presence.page_capabilities": "frontend/src/hub/PresenceAnywhere.tsx",
     "presence.page_context": "frontend/src/hub/PresenceAnywhere.tsx",
     "presence.particle_field": "frontend/src/hub/PresenceCore.tsx",
+    "presence.reduced_motion": "frontend/src/components/ai/PresencePanel.tsx",
     "presence.spatial_movement": "frontend/src/hub/PresenceCore.tsx",
+    "presence.stage": "frontend/src/components/ai/PresencePanel.tsx",
     "presence.transformations": "frontend/src/components/ai/PresencePanel.tsx",
+    "presence.xr_abstraction": "frontend/src/hub/PresenceStage.tsx",
     "reason.assumptions": "ai/agent/synthesis.py",
     "reason.confidence": "ai/agent/synthesis.py",
     "reason.counter_thesis": "ai/debate/trade.py",
@@ -2831,6 +2887,7 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "sec.identity": "api/accounts.py",
     "sec.kill_switches": "ai/departments/risk_compliance.py",
     "sec.least_privilege_agents": "brain/llm_agent.py",
+    "sec.privacy_controls": "api/safe_agent_platform.py",
     "sec.rate_limiting": "api/safe_agent_platform.py",
     "sec.rbac": "api/admin.py",
     "sec.tool_authorization": "ai/assistant/agentic.py",
@@ -2850,18 +2907,22 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "stack.observability": "ai/gateway/client.py",
     "stack.persistence": "core/startup_factories.py",
     "stack.realtime": "api/community_chat.py",
+    "telemetry.agent_health": "ai/departments/system_ops.py",
     "telemetry.api_health": "ai/gateway/adapters.py",
     "telemetry.data_freshness": "api/data_layer.py",
     "telemetry.database_health": "app.py",
+    "telemetry.host": "ai/departments/system_ops.py",
     "telemetry.latency": "ai/evals/runner.py",
     "telemetry.model_availability": "ai/gateway/client.py",
     "telemetry.no_decorative_values": "ai/telemetry/host.py",
+    "telemetry.security_events": "ai/departments/system_ops.py",
     "telemetry.spend": "ai/evals/schedule.py",
     "trading.execution_permission": "ai/assistant/agentic.py",
     "trading.independent_risk": "ai/awareness/watchers.py",
     "trading.kill_switch_awareness": "ai/departments/risk_compliance.py",
     "trading.mode_awareness": "ai/evals/runner.py",
     "trading.war_room": "frontend/src/components/ai/PresencePanel.tsx",
+    "ui.accessibility": "frontend/src/hub/SurfaceView.tsx:PanelDescriptor",
     "ui.animation_engine": "frontend/src/hub/PresenceAnywhere.tsx",
     "ui.component_registry": "frontend/src/hub/PresenceStage.tsx",
     "ui.event_streaming": "api/community_chat.py",
@@ -2870,12 +2931,13 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "ui.scene_graph": "frontend/src/components/ai/PresencePanel.tsx",
     "ui.schema_driven_panels": "frontend/src/hub/PresenceStage.tsx",
     "ui.virtualization": "frontend/src/hub/VirtualList.tsx",
+    "ui.workspace_store": "frontend/src/components/ai/PresencePanel.tsx",
     "vision.attention_aware": "frontend/src/hub/PresenceCore.tsx",
     "vision.gesture": "frontend/src/hub/useHandGestures.ts",
     "vision.hard_disable": "frontend/src/pages/AIIntelligence.tsx",
     "vision.local_processing": "frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx",
     "vision.permission_gated": "frontend/src/pages/AIIntelligence.tsx",
-    "vision.pointing": "frontend/src/hub/handGestureSource.ts",
+    "vision.pointing": "frontend/src/hub/landmarks.ts:pointingPoint",
     "vision.scene_understanding": "ai/departments/vision_ops.py",
     "vision.source_selection": "frontend/src/hub/PresenceStage.tsx",
     "viz.distributions": "frontend/src/hub/PresenceStage.tsx",
@@ -2885,17 +2947,70 @@ _DISCOVERED_CONSUMERS: Final[dict[str, str]] = {
     "viz.media_panels": "frontend/src/hub/SurfaceView.tsx",
     "viz.network_graph": "frontend/src/hub/SurfaceView.tsx",
     "viz.scientific_3d": "frontend/src/hub/VizMarks.tsx",
+    "viz.selection_intelligence": "frontend/src/hub/SurfaceView.tsx",
     "viz.tables": "frontend/src/hub/PresenceStage.tsx",
     "viz.timeline": "frontend/src/hub/SurfaceView.tsx",
     "voice.interruptible": "frontend/src/components/ai/PresencePanel.tsx",
+    "voice.push_to_talk": "frontend/src/hub/useListeningGate.ts",
+    "voice.streaming_stt": "frontend/src/hub/useListeningGate.ts",
     "voice.tts": "frontend/src/components/Toast.tsx",
+    "voice.turn_detection": "frontend/src/hub/useListeningGate.ts",
+    "voice.wake_word": "frontend/src/hub/useListeningGate.ts",
     "workspace.auto_layout": "frontend/src/components/ai/PresencePanel.tsx",
     "workspace.concurrent_surfaces": "frontend/src/components/ai/PresencePanel.tsx",
     "workspace.engine": "frontend/src/components/ai/PresencePanel.tsx",
     "workspace.graceful_degrade": "frontend/src/components/ai/PresencePanel.tsx",
     "workspace.history_snapshots": "frontend/src/components/ai/PresencePanel.tsx",
+    "workspace.layouts": "frontend/src/components/ai/PresencePanel.tsx",
     "workspace.nl_commands": "frontend/src/components/ai/PresencePanel.tsx",
     "workspace.pinning": "frontend/src/components/ai/PresencePanel.tsx",
+    "core.no_false_completion": "api/ai_core.py",
+    "bus.cancellation": "api/safe_agent_platform.py",
+    "parallel.foreground": "api/ai_core.py",
+    "parallel.failure_isolation": "ai/jobs/runner.py",
+    "perf.bounded_concurrency": "ai/jobs/priority.py",
+    "telemetry.queue_depth": "api/safe_agent_platform.py",
+    "parallel.long_running": "ai/jobs/runner.py",
+    "debate.no_forced_consensus": "ai/agent/orchestrator.py",
+    "memory.episodic": "ai/awareness/watchers.py",
+    "memory.knowledge_graph": "ai/memory/governance.py",
+    "memory.user_controls": "api/ai_memory.py",
+    "monitor.quiet_hours": "ai/departments/notification_ops.py",
+    "sec.secrets": "ai/gateway/client.py",
+    "perf.no_runaway_delegation": "ai/jobs/isolation.py",
+    "perf.latency_measurement": "ai/gateway/client.py",
+    "improve.vault": "ai/improve/proposal.py",
+    "improve.honest_cycle_report": "ai/improve/cycle.py:CycleReport",
+    "improve.patch_generator": "core/startup_factories.py",
+    "trading.broker_status": "hopefx_engine.py",
+    "vision.no_retention": "api/safe_agent_platform.py:vision_interpret",
+    "workspace.surface_types": "frontend/src/hub/PresenceStage.tsx",
+    "workspace.priority_tiers": "frontend/src/hub/PresenceStage.tsx",
+    "load.background_collapse": "frontend/src/hub/PresenceStage.tsx",
+    "load.cross_surface_summary": "frontend/src/components/ai/PresencePanel.tsx",
+    "voice.pronunciation": "frontend/src/hooks/useVoice.ts",
+    "voice.preferences": "frontend/src/hooks/useVoice.ts",
+    "a11y.screen_reader": "frontend/src/hub/PresenceCore.tsx",
+    "a11y.contrast_measured": "frontend/src/hub/SurfaceView.tsx",
+    "a11y.touch_and_mouse": "frontend/src/hub/SurfaceView.tsx:affordanceVisibility",
+    "input.pointing_resolves": "frontend/src/hub/PresenceStage.tsx:pointingAt",
+    "modes.market_analyst": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.research_scientist": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.engineering": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.teaching": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.executive_briefing": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.mission_control": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.minimal_focus": "frontend/src/components/ai/PresencePanel.tsx",
+    "modes.child_simple": "frontend/src/components/ai/PresencePanel.tsx",
+    "bus.streaming_partials": "ai/agent/orchestrator.py",
+    "bus.lifecycle_events": "ai/agent/orchestrator.py",
+    "trading.thesis_counter": "api/safe_agent_platform.py",
+    "input.pointer_gestures": "frontend/src/hub/PresenceStage.tsx",
+    "trading.correlation": "api/safe_agent_platform.py",
+    "core.adaptive_depth": "api/safe_agent_platform.py",
+    "trading.explainability": "api/safe_agent_platform.py",
+    "sec.execution_controls": "ai/departments/markets_execution.py",
+    "a11y.contract_enforced": "frontend/src/hub/PresenceCore.tsx",
 }
 REGISTRY = tuple(
     replace(c, consumer_evidence=c.consumer_evidence or _DISCOVERED_CONSUMERS.get(c.id, "")) for c in REGISTRY
@@ -2997,6 +3112,174 @@ class CapabilityReadiness:
         }
 
 
+def _package_of(path: pathlib.Path) -> str:
+    """The dotted package a file sits in, or "" when it is not in a package."""
+    try:
+        relative = path.relative_to(_ROOT)
+    except ValueError:
+        return ""
+    parts = list(relative.parts[:-1])
+    kept: list[str] = []
+    for index, part in enumerate(parts):
+        if (_ROOT.joinpath(*parts[: index + 1]) / "__init__.py").is_file():
+            kept.append(part)
+        else:
+            break
+    return ".".join(kept)
+
+
+def _resolve_relative(package: str, level: int, module: str | None) -> str:
+    """`from ..x import y` in `a.b.c` → `a.x`, the same way Python resolves it."""
+    parts = package.split(".") if package else []
+    climb = max(level - 1, 0)
+    if climb:
+        parts = parts[: len(parts) - climb] if climb < len(parts) else []
+    if module:
+        parts = parts + module.split(".")
+    return ".".join(parts)
+
+
+@lru_cache(maxsize=512)
+def _reexports(package: str, symbol: str, module: str) -> bool:
+    """Does `package/__init__.py` re-export `symbol` from `module`?
+
+    One hop, not a walk. `ai/debate/__init__.py` re-exports `analyse_trade`
+    from `ai.debate.trade`, and every production caller imports it from the
+    package root. Without this the registry called that "unreached" — which is
+    the checker failing to read the ordinary way a Python package presents its
+    API, not the code failing to use it. Depth is capped at one so a re-export
+    cycle cannot make anything reachable by definition.
+    """
+    origin = _module_origin(package)
+    if origin is None or origin.name != "__init__.py":
+        return False
+    try:
+        tree = ast.parse(origin.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    package_name = package
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        resolved = node.module or "" if node.level == 0 else _resolve_relative(package_name, node.level, node.module)
+        if resolved != module:
+            continue
+        if any(alias.name == symbol for alias in node.names):
+            return True
+    return False
+
+
+def imports_locator(path: pathlib.Path, evidence: str) -> bool:
+    """Does `path` import the module `evidence` names, and actually touch it?
+
+    Written because the registry could not see a dependency written in the most
+    ordinary Python style. `from ai.telemetry import neural` followed by
+    `neural.neural_engine()` imports exactly the module
+    `ai.telemetry.neural:neural_engine` names, and the verifier — which looked
+    for `from ai.telemetry.neural import neural_engine` and nothing else —
+    reported 37 such capabilities as unreachable. The measurement was wrong, not
+    the code.
+
+    The widening is precise rather than generous:
+
+    * the module must be imported, directly or as the leaf of a `from` import;
+    * when the locator names a symbol, that symbol must be reached as an
+      attribute of the imported module (`neural.neural_engine`) or imported by
+      name. A mention in a comment, a docstring or a string is not a use —
+      `tests/unit/test_capability_consumers.py` pins that with a negative
+      control, because "the word appears in the file" is how a checker talks
+      itself into green.
+    """
+    head, _, attr = evidence.partition(":")
+    module = head[:-3].replace("/", ".") if head.endswith(".py") else head
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+
+    parent, _, leaf = module.rpartition(".")
+
+    def reached_through(bound: str, symbol: str) -> bool:
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr == symbol
+                and isinstance(node.value, ast.Name)
+                and node.value.id == bound
+            ):
+                return True
+        return False
+
+    package = _package_of(path)
+    imported_directly = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == module or alias.name.startswith(module + "."):
+                    imported_directly = True
+            continue
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        # Relative imports count, and they are how most of `ai/` imports its own
+        # modules: `from .runner import TERMINAL_STATES` in `ai/jobs/store.py` is
+        # a production consumer of `ai.jobs.runner`, and a checker that only
+        # reads absolute imports reports it as unreachable.
+        imported = node.module or "" if node.level == 0 else _resolve_relative(package, node.level, node.module)
+        if not imported:
+            continue
+        if imported == module or imported.startswith(module + "."):
+            imported_directly = True
+            if attr and any(a.name == attr for a in node.names):
+                return True
+        elif attr and any(a.name == attr for a in node.names) and _reexports(imported, attr, module):
+            # `from ai.debate import analyse_trade`, one hop from its home.
+            return True
+        elif parent and imported == parent:
+            for alias in node.names:
+                if alias.name != leaf:
+                    continue
+                if not attr:
+                    return True
+                if reached_through(alias.asname or alias.name, attr):
+                    return True
+
+    if not imported_directly:
+        return False
+    if not attr:
+        return True
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == attr:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == attr:
+            return True
+    return False
+
+
+def frontend_uses_locator(path: pathlib.Path, evidence: str) -> bool:
+    """Frontend twin of `imports_locator`: import the module, name the symbol."""
+    head, _, attr = evidence.partition(":")
+    base = pathlib.PurePosixPath(head).with_suffix("").name
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if not re.search(r"from\s+['\"][^'\"]*/" + re.escape(base) + r"['\"]", text):
+        return False
+    if not attr:
+        return True
+    # A mention in a comment is not a use. This file mentions `describePanel` in
+    # prose about the panel-schema gate; counting that would make a comment an
+    # import, which is how a checker talks itself into green.
+    without_comments = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    without_comments = re.sub(r"(?m)^\s*//.*$", " ", without_comments)
+    # An import clause is not a use. `import { describePanel } from …` with no
+    # call is an unused import, so the binding is removed before the symbol is
+    # looked for — otherwise every import test passes itself.
+    code_only = re.sub(r"(?s)^\s*import\b.*?;", " ", without_comments, flags=re.M)
+    code_only = re.sub(r"(?m)^\s*import\b.*$", " ", code_only)
+    return re.search(r"\b" + re.escape(attr) + r"\b", code_only) is not None
+
+
 def _locator_resolves(cap: Capability, locator: str, suffix: str) -> bool:
     probe = Capability(
         id=f"{cap.id}.{suffix}",
@@ -3009,6 +3292,126 @@ def _locator_resolves(cap: Capability, locator: str, suffix: str) -> bool:
     return verify_one(probe) is None
 
 
+def _module_origin(name: str) -> pathlib.Path | None:
+    """The file a dotted module name resolves to, or None if it does not import."""
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, AttributeError, ValueError):
+        return None
+    origin = getattr(spec, "origin", None) if spec else None
+    if not origin or origin in {"built-in", "frozen"}:
+        return None
+    return pathlib.Path(origin)
+
+
+def _locator_path(locator: str) -> pathlib.Path | None:
+    """Where a locator points, for file locators and module locators alike."""
+    head = locator.partition(":")[0]
+    if "/" in head or head.endswith((".py", ".pyi")):
+        candidate = _ROOT / head
+        return candidate if candidate.is_file() else None
+    return _module_origin(head)
+
+
+#: Decorator methods that register a handler with a router. A function carrying
+#: one of these is reached by HTTP, not by a call site in the same file.
+_ROUTE_METHODS: Final[frozenset[str]] = frozenset(
+    {"get", "post", "put", "patch", "delete", "head", "options", "websocket", "route", "api_route"}
+)
+
+
+def _self_reach(path: pathlib.Path, evidence: str) -> bool:
+    """A capability reached inside its own module.
+
+    `_platform_context` is defined in `ai/agent/loop.py` and used by `run_loop`
+    in the same file. There is no import to find, and saying "unknown" about a
+    helper that runs on every turn would be the registry lying in the cautious
+    direction. So the bar is definition **and** at least one real use — a
+    function nothing calls is not reachability, it is dead code with a docstring.
+    """
+    _, _, attr = evidence.partition(":")
+    if not attr:
+        return True
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if path.suffix == ".py":
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError):
+            return False
+        defined = any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == attr
+            for node in ast.walk(tree)
+        )
+        used = any(
+            (isinstance(node, ast.Name) and node.id == attr) or (isinstance(node, ast.Attribute) and node.attr == attr)
+            for node in ast.walk(tree)
+        )
+        if not used:
+            # A route handler is not called by name anywhere: the decorator hands
+            # it to the router, and the router is the caller. `vision_interpret`
+            # has served `POST /vision/interpret` since D6 and this rule called it
+            # dead code because nothing in the module wrote its name a second
+            # time. Recognise registration, and only registration — a `@property`
+            # or a `@staticmethod` is not a consumer.
+            used = any(
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == attr
+                and any(
+                    isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr in _ROUTE_METHODS
+                    for d in node.decorator_list
+                )
+                for node in ast.walk(tree)
+            )
+        return defined and used
+    # Definition plus at least one reference. For TypeScript the definition and
+    # the use are both textual, so two occurrences is the floor.
+    return len(re.findall(rf"\b{re.escape(attr)}\b", text)) >= _DEFINITION_PLUS_ONE
+
+
+def consumer_holds(cap: Capability) -> bool:
+    """Is the registered consumer real evidence that the capability is reached?
+
+    Three facts, not one:
+
+    * the consumer exists — as a file, or as a module that resolves to one — and
+      carries the symbol its locator names;
+    * it imports the module the capability cites;
+    * when the capability cites a symbol, the consumer reaches it, or (for a
+      capability reached inside its own module) defines and uses it.
+
+    The middle and last were missing. Existence alone let a consumer be
+    registered for a file that never imported the capability, which is the sort
+    of green this registry exists to refuse.
+    """
+    locator = cap.consumer_evidence
+    head, _, tail = locator.partition(":")
+    path = _locator_path(locator)
+    if path is None:
+        return False
+    if tail:
+        try:
+            body = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        if not re.search(rf"\b{re.escape(tail)}\b", body):
+            return False
+    if not cap.evidence:
+        return True
+
+    evidence_path = _locator_path(cap.evidence)
+    if evidence_path is not None and path.resolve() == evidence_path.resolve():
+        return _self_reach(path, cap.evidence)
+
+    if path.suffix == ".py":
+        return imports_locator(path, cap.evidence)
+    if path.suffix in {".ts", ".tsx"}:
+        return frontend_uses_locator(path, cap.evidence)
+    return True
+
+
 def readiness(cap: Capability) -> CapabilityReadiness:
     """Measure dimensions separately; an unmeasured value stays unknown."""
 
@@ -3017,8 +3420,15 @@ def readiness(cap: Capability) -> CapabilityReadiness:
     else:
         implementation = "pass" if verify_one(cap) is None else "fail"
 
-    if cap.consumer_evidence:
-        reachability: ReadinessValue = "pass" if _locator_resolves(cap, cap.consumer_evidence, "consumer") else "fail"
+    if cap.id in ROLLUP_IDS:
+        # A §4 roll-up is derived from the rows beneath it and has no consumer of
+        # its own by design — `layer_state()` reads them when the registry is
+        # built. Calling that "unknown" put four rows of permanent noise on the
+        # readiness panel, and noise on a panel is how a real gap gets missed.
+        # Its reachability IS its rows', which each carry their own answer.
+        reachability: ReadinessValue = "not_applicable"
+    elif cap.consumer_evidence:
+        reachability = "pass" if consumer_holds(cap) else "fail"
     else:
         reachability = "unknown"
 

@@ -69,9 +69,19 @@ interface FeatureEntry {
   importance?: number | null;
 }
 
+/** What the registry says is serving, and whether anything earned it. */
+interface MLServing {
+  promoted?:      string | null;
+  pointer?:       string | null;
+  pointer_state?: string | null;
+  reason?:        string;
+  paper?: { version?: string; label?: string; caveat?: string } | null;
+}
+
 interface MLHealthResponse {
   status?:         string | null;
   model_loaded?:   boolean | null;
+  serving?:        MLServing | null;
   model_id?:       string | null;
   feature_count?:  number | null;
   oos_accuracy?:   number | null;
@@ -359,6 +369,39 @@ function MLModelPanelInner() {
           modelCount={modelCount}
           featureCount={featureCount}
         />
+
+        {/* ── Serving identity ─────────────────────────────────────────────
+            "Loaded" and "promoted" are different facts. A model can be loaded
+            because nothing passed the gate and the registry recorded a paper
+            substitute, and that is the case the panel has to show — a green
+            badge over an unpromoted model is the claim this platform keeps
+            catching itself making. */}
+        {health?.serving && (
+          <div
+            data-testid="ml-serving"
+            data-promoted={health.serving.promoted ? 'true' : 'false'}
+            className={
+              health.serving.promoted
+                ? 'text-[11px] text-[var(--bull)] px-1'
+                : 'text-[11px] text-warn px-1'
+            }
+          >
+            {health.serving.promoted ? (
+              <>Serving {health.serving.promoted} — promoted on evidence.</>
+            ) : (
+              <>
+                No model is promoted
+                {health.serving.pointer
+                  ? ` — ${health.serving.pointer} is ${health.serving.pointer_state ?? 'not active'}`
+                  : ''}
+                {health.serving.paper?.version
+                  ? `. Paper inference uses ${health.serving.paper.version} under a recorded caveat`
+                  : ''}
+                .
+              </>
+            )}
+          </div>
+        )}
 
         {/* ── Metrics tab ─────────────────────────────────────────────────── */}
         {tab === 'metrics' && (

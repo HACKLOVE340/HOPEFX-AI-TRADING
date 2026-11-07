@@ -537,6 +537,11 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
     declared but unhandled looks identical to a working one in every listing
     that omits it — and the tool bus refuses those with `tool_not_implemented`
     rather than a successful no-op, so the page should say which is which.
+
+    `drawable` is the owner's answer of 2026-11-04 (ADR 0037): only a department
+    with a handler for every action it declares is drawn. The full list is still
+    served, because a page that showed only nine tiles and no explanation would
+    read as a product with nine departments rather than one with nine loops.
     """
     try:
         from ai.departments import PERMISSIONS_VERSION, all_actions, directory, implemented_actions
@@ -544,6 +549,7 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
         rows = directory()
         return {
             "departments": rows,
+            "drawable": [row["key"] for row in rows if row.get("state") == "running"],
             "permissions_version": PERMISSIONS_VERSION,
             "actions_declared": len(all_actions()),
             "actions_implemented": len(implemented_actions()),
@@ -552,6 +558,7 @@ async def ai_core_departments(_: TokenPayload = Depends(_viewer)) -> dict[str, A
         logger.warning("ai_core: department directory unavailable (%s)", exc)
         return {
             "departments": [],
+            "drawable": [],
             "permissions_version": "",
             "actions_declared": 0,
             "actions_implemented": 0,
@@ -670,6 +677,11 @@ async def ai_core_summary(user: TokenPayload = Depends(_viewer)) -> dict[str, An
             # Keep the legacy configured-sink boolean for response compatibility;
             # this richer observation distinguishes configured from acknowledged.
             "audit_health": audit.sink_health(),
+            # The alarm, not just the reading. `audit_health` is a field a reader
+            # has to ask for; `audit_alarm.alerting` is the state a monitor can
+            # watch, and it is the answer to the dossier's remainder ("nothing
+            # yet alarms on a sink that is installed and failing").
+            "audit_alarm": audit.alarm_state(),
             "eval_report_shared": eval_store.store_is_shared(),
             # None means the schedule is off, which is the default and a
             # legitimate choice — every eval case is a paid model call.
@@ -700,6 +712,32 @@ def _presence_block(
     }
 
 
+def _read_job_pool() -> dict[str, Any]:
+    """How many tasks this process is actually running.
+
+    The presence plane's Agents panel had no number to show: the endpoint
+    reported how many department actions are DECLARED and IMPLEMENTED, which is
+    a fact about the directory, not about work in flight. `ai/telemetry/agents.py`
+    already measures the pool from the runner's own snapshot and, crucially,
+    reports an absent runner as unmeasured rather than as an idle pool — so this
+    reads it through that owner instead of counting something itself.
+
+    Never raises: a plane that cannot read the pool says so.
+    """
+    try:
+        from ai.jobs.runner import get_runner
+        from ai.telemetry.agents import agent_health
+
+        pool = agent_health(runner=get_runner()).get("jobs") or {}
+        return pool if isinstance(pool, dict) else {}
+    except Exception as exc:  # reporting must not take the page down
+        return {
+            "measured": False,
+            "metric": "jobs",
+            "reason": f"the job pool could not be read: {type(exc).__name__}",
+        }
+
+
 async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], list[str], str]:
     """Join the existing prop-firm and account risk owners into 0..1 headroom."""
     source = "/api/risk/prop-firm-status + /api/trading/risk"
@@ -726,49 +764,136 @@ async def _read_presence_risk(user: TokenPayload) -> tuple[str, dict[str, Any], 
             reasons.append("risk_account_snapshot_unavailable")
         if headroom < 0.25:
             reasons.append("risk_headroom_low")
-        return status, {
-            "available": bool(snapshot.get("available", False)),
-            "headroom": round(headroom, 6),
-            "daily_loss_pct": raw["daily_loss_pct"],
-            "daily_loss_limit": raw["daily_loss_limit"],
-            "max_drawdown_pct": raw["max_drawdown_pct"],
-            "max_drawdown_limit": raw["max_drawdown_limit"],
-            "open_risk_pct": snapshot.get("open_risk_pct"),
-            "risk_score": snapshot.get("risk_score"),
-            "kill_switch": snapshot.get("kill_switch"),
-        }, reasons, source
+        return (
+            status,
+            {
+                "available": bool(snapshot.get("available", False)),
+                "headroom": round(headroom, 6),
+                "daily_loss_pct": raw["daily_loss_pct"],
+                "daily_loss_limit": raw["daily_loss_limit"],
+                "max_drawdown_pct": raw["max_drawdown_pct"],
+                "max_drawdown_limit": raw["max_drawdown_limit"],
+                "open_risk_pct": snapshot.get("open_risk_pct"),
+                "risk_score": snapshot.get("risk_score"),
+                "kill_switch": snapshot.get("kill_switch"),
+            },
+            reasons,
+            source,
+        )
     except Exception as exc:
         logger.info("Presence risk evidence unavailable: %s", type(exc).__name__)
         return "unknown", {"available": None, "headroom": None}, ["risk_snapshot_unavailable"], source
 
 
+#: The market plane surveys the approved universe, not one ticker. The regime
+#: reading already covers eight symbols; a presence panel that names XAUUSD
+#: alone is a claim about the platform drawn from a sample of one. Override with
+#: `PRESENCE_MARKET_SYMBOLS` where a deployment streams a different set.
+_PRESENCE_SYMBOLS_ENV = "PRESENCE_MARKET_SYMBOLS"
+
+
+def _presence_market_symbols() -> list[str]:
+    """The symbols the market plane asks about — approved universe first."""
+    import os
+
+    raw = os.getenv(_PRESENCE_SYMBOLS_ENV, "").strip()
+    if raw:
+        return [s.strip().upper() for s in raw.split(",") if s.strip()]
+    try:
+        from ml.approved_exports import approved_symbols
+
+        universe = approved_symbols(os.getenv("REGIME_DETECT_TIMEFRAME", "H1"))
+    except Exception as exc:  # an unreadable export directory is not a crash
+        logger.info("Presence market universe unavailable: %s", type(exc).__name__)
+        universe = []
+    if universe:
+        return universe
+    # Nothing approved is on disk. Fall back to what the signal engine streams,
+    # which is a fact about the deployment rather than a symbol picked here.
+    stream = os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD")
+    return [s.strip().upper() for s in stream.split(",") if s.strip()]
+
+
 def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
-    """Read market freshness through the data-layer public surface only."""
+    """Read market freshness across the universe, through the public surface only.
+
+    One quote used to stand for the whole market: the plane asked the data layer
+    for XAUUSD and reported the answer as "the market". Every symbol is now asked
+    separately, and a partial feed is visible as partial — `live_count` out of
+    `universe_size`, with the per-symbol rows behind it.
+    """
     source = "/api/data-layer/feed-status"
+    requested = _presence_market_symbols()
     try:
         from data_layer.orchestrator import get_display_quote, get_feed_outage_status
 
         feed = get_feed_outage_status()
-        quote = get_display_quote("XAUUSD")
         state = str(feed.get("state", "outage"))
+        rows: list[dict[str, Any]] = []
+        for symbol in requested:
+            try:
+                quote = get_display_quote(symbol)
+            except Exception as exc:  # one symbol's failure is not the market's
+                rows.append({"symbol": symbol, "quoted": False, "live": False, "source": None,
+                             "price": None, "error": type(exc).__name__})
+                continue
+            rows.append(
+                {
+                    "symbol": quote.symbol if quote else symbol,
+                    "requested": symbol,
+                    "quoted": quote is not None,
+                    "live": bool(quote and quote.market_live),
+                    "source": quote.source if quote else None,
+                    "price": getattr(quote, "last", None) if quote else None,
+                }
+            )
+        quoted = [row for row in rows if row["quoted"]]
+        live = [row for row in rows if row["live"]]
         value = {
-            "available": quote is not None,
+            "available": bool(quoted),
+            "market_live": bool(live),
             "freshness": state,
             "age_s": feed.get("age_s"),
             "sources_up": feed.get("sources_up", 0),
             "sources_total": feed.get("sources_total", 0),
-            "source": quote.source if quote else None,
-            "market_live": bool(quote and quote.market_live),
-            "symbol": quote.symbol if quote else "XAUUSD",
+            # The MEASURED symbol: the first one the feed actually answered for,
+            # or None. It used to default to "XAUUSD" when no quote had arrived —
+            # a subscription the plane had never observed, the ticker equivalent
+            # of an idle pool reported for an absent runner.
+            "symbol": (live[0]["symbol"] if live else quoted[0]["symbol"] if quoted else None),
+            "requested_symbols": requested,
+            "universe_size": len(requested),
+            "quoted_count": len(quoted),
+            "live_count": len(live),
+            "symbols": rows,
         }
-        if state == "healthy" and quote is not None and quote.market_live:
+        if state == "healthy" and live:
+            if len(live) < len(requested):
+                return "degraded", value, ["market_partial_coverage"], source
             return "healthy", value, [], source
-        if state == "degraded" or quote is not None:
+        if state == "degraded" or quoted:
             return "degraded", value, ["market_feed_degraded"], source
         return "unavailable", value, ["market_feed_outage"], source
     except Exception as exc:
         logger.info("Presence market evidence unavailable: %s", type(exc).__name__)
-        return "unavailable", {"available": False, "freshness": "outage", "age_s": None, "sources_up": 0, "sources_total": 0}, ["market_snapshot_unavailable"], source
+        return (
+            "unavailable",
+            {
+                "available": False,
+                "freshness": "outage",
+                "age_s": None,
+                "sources_up": 0,
+                "sources_total": 0,
+                "symbol": None,
+                "requested_symbols": requested,
+                "universe_size": len(requested),
+                "quoted_count": 0,
+                "live_count": 0,
+                "symbols": [],
+            },
+            ["market_snapshot_unavailable"],
+            source,
+        )
 
 
 @router.get("/presence")
@@ -794,8 +919,19 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
         declared = len(all_actions())
         implemented = len(implemented_actions())
         agent_status = "healthy" if declared > 0 and implemented == declared else "degraded"
-        agent_value: dict[str, Any] = {"actions_declared": declared, "actions_implemented": implemented}
+        pool = _read_job_pool()
+        # `running` is None when the pool was not measured — the same rule as
+        # everywhere else on this endpoint: an unobserved pool is not idle.
+        running = pool.get("running") if pool.get("measured") is True else None
+        agent_value: dict[str, Any] = {
+            "actions_declared": declared,
+            "actions_implemented": implemented,
+            "running": running,
+            "job_pool": pool,
+        }
         agent_reasons: list[str] = [] if agent_status == "healthy" else ["actions_not_fully_implemented"]
+        if running is None:
+            agent_reasons.append("job_pool_unmeasured")
     except Exception:
         agent_status = "unavailable"
         agent_value = {"actions_declared": None, "actions_implemented": None}
@@ -807,7 +943,11 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
         "operator": user.sub,
         "presence": _presence_block(
             status="healthy" if reachable_count else "degraded",
-            value={"providers_reachable": reachable_count, "providers_total": len(reachable), "reasoning_primary": reasoning["legs"][0]["model"] if reasoning and reasoning["legs"] else None},
+            value={
+                "providers_reachable": reachable_count,
+                "providers_total": len(reachable),
+                "reasoning_primary": reasoning["legs"][0]["model"] if reasoning and reasoning["legs"] else None,
+            },
             source="/api/ai-core/summary",
             observed_at=observed_at,
             reason_codes=[] if reachable_count else ["no_provider_reachable"],
@@ -819,18 +959,48 @@ async def ai_core_presence(user: TokenPayload = Depends(_viewer)) -> dict[str, A
             observed_at=observed_at,
             reason_codes=[] if reachable_count else ["no_provider_reachable"],
         ),
-        "agents": _presence_block(status=agent_status, value=agent_value, source="/api/ai-core/departments", observed_at=observed_at, reason_codes=agent_reasons),
-        "risk": _presence_block(status=risk_status, value=risk_value, source=risk_source, observed_at=observed_at, reason_codes=risk_reasons),
-        "market": _presence_block(status=market_status, value=market_value, source=market_source, observed_at=observed_at, reason_codes=market_reasons),
+        "agents": _presence_block(
+            status=agent_status,
+            value=agent_value,
+            source="/api/ai-core/departments",
+            observed_at=observed_at,
+            reason_codes=agent_reasons,
+        ),
+        "risk": _presence_block(
+            status=risk_status, value=risk_value, source=risk_source, observed_at=observed_at, reason_codes=risk_reasons
+        ),
+        "market": _presence_block(
+            status=market_status,
+            value=market_value,
+            source=market_source,
+            observed_at=observed_at,
+            reason_codes=market_reasons,
+        ),
         "budget": _presence_block(
             status=budget_status,
-            value={"spent_usd": round(spent, 6), "headroom_usd": round(budget_headroom, 6), "ceiling_usd": per_operator, "global_ceiling_usd": global_ceiling if _is_superadmin(user) else None},
+            value={
+                "spent_usd": round(spent, 6),
+                "headroom_usd": round(budget_headroom, 6),
+                "ceiling_usd": per_operator,
+                "global_ceiling_usd": global_ceiling if _is_superadmin(user) else None,
+            },
             source="/api/ai-core/budget",
             observed_at=observed_at,
             reason_codes=["budget_exhausted"] if budget_status == "exhausted" else [],
         ),
-        "provider_state": _presence_block(status=provider_status, value={"reachable": reachable}, source="ai.gateway.providers.reachability", observed_at=observed_at, reason_codes=[] if reachable_count else ["all_providers_unreachable"]),
-        "approvals": _presence_block(status="available", value={"capabilities": _capability_rows(user.role), "server_authoritative": True}, source="/api/ai-core/capabilities", observed_at=observed_at),
+        "provider_state": _presence_block(
+            status=provider_status,
+            value={"reachable": reachable},
+            source="ai.gateway.providers.reachability",
+            observed_at=observed_at,
+            reason_codes=[] if reachable_count else ["all_providers_unreachable"],
+        ),
+        "approvals": _presence_block(
+            status="available",
+            value={"capabilities": _capability_rows(user.role), "server_authoritative": True},
+            source="/api/ai-core/capabilities",
+            observed_at=observed_at,
+        ),
     }
 
 
@@ -901,6 +1071,108 @@ def _defensive_status(*, measured: int, unmeasured: int, discrepancies: int) -> 
     return "measured"
 
 
+def _drift_reason(status: str, *, reference_samples: int, window_samples: int) -> str:
+    """Why a model is in its drift state, in the units the tracker measured.
+
+    The status vocabulary belongs to `ml/drift_detector.py`; this only says what
+    would change it. A model with no reference is not "not drifting" — it is
+    unmeasured, and 6 of them reported `reference_insufficient` on the first
+    honest read of this endpoint.
+    """
+    if status == "reference_insufficient":
+        return (
+            f"{reference_samples} measured out-of-sample probabilities against the 100 needed; "
+            "no reference means no drift verdict, not a clean one"
+        )
+    if status == "warming_up":
+        return f"{window_samples} live probabilities against the 30 needed for a verdict"
+    if status == "evaluation_unavailable":
+        return "enough samples, but the distribution test could not be evaluated"
+    if status == "stable":
+        return "the live window matches the measured reference"
+    if status == "drift_detected":
+        return "the live window no longer matches the measured reference"
+    if status == "not_monitored":
+        return "this model has no drift tracker in this process"
+    return f"unrecognised drift state {status!r}; treated as unmeasured"
+
+
+def _model_health() -> dict[str, Any]:
+    """Drift and calibration, measured where they are measurable.
+
+    Both are properties of a MODEL, not of a capability row, and the panel used
+    to print `unmeasured` next to every capability — 466 identical unknowns,
+    which is indistinguishable from a gap and told an operator nothing. The
+    measurements exist: `ml/drift_detector.py` tracks every monitored model and
+    reports `reference_insufficient` rather than a cheerful green when it has no
+    measured out-of-sample reference, and `ai/core/calibration.py` records what
+    each agent stated against what happened. This reads both and says which
+    model is in which state; the per-capability rows now report `not_applicable`
+    and point here.
+
+    Never raises: a reporting surface that fails is worse than one that reports
+    the failure.
+    """
+    drift: dict[str, Any] = {"status": "unmeasured", "reason": "the drift detector has not been read"}
+    try:
+        from ml.drift_detector import get_drift_detector
+
+        report = get_drift_detector().get_all_drift()
+        drift = {
+            "status": str(report.get("overall_status") or "unmeasured"),
+            "models_monitored": int(report.get("total") or 0),
+            "models_measured": int(report.get("models_measured") or 0),
+            "models_unmeasured": int(report.get("models_unmeasured") or 0),
+            "models_drifted": int(report.get("models_drifted") or 0),
+            "status_counts": dict(report.get("status_counts") or {}),
+            "last_observation_at": report.get("last_observation_at"),
+            "last_checked": report.get("last_checked"),
+            "models": [
+                {
+                    "model": row.get("model"),
+                    "status": row.get("status"),
+                    "reference_samples": int(row.get("n_reference") or 0),
+                    "window_samples": int(row.get("n_window") or 0),
+                    "reason": _drift_reason(
+                        str(row.get("status") or ""),
+                        reference_samples=int(row.get("n_reference") or 0),
+                        window_samples=int(row.get("n_window") or 0),
+                    ),
+                }
+                for row in (report.get("drift_reports") or [])
+            ],
+            "reason": (
+                "every monitored model reports a drift state of its own; a model with no measured "
+                "out-of-sample reference is `reference_insufficient`, never `stable`"
+            ),
+        }
+    except Exception as exc:  # reporting must not take the page down
+        drift = {"status": "unmeasured", "reason": f"drift detector unavailable: {type(exc).__name__}"}
+
+    try:
+        from ai.core import calibration as agent_calibration
+
+        agents = agent_calibration.summary()
+        gaps = agent_calibration.gaps()
+        resolved = sum(int(row.get("resolved") or 0) for row in agents.values())
+        calibration: dict[str, Any] = {
+            "status": "measured" if resolved else "unmeasured",
+            "agents": agents,
+            "gaps": gaps,
+            "resolved_predictions": resolved,
+            "reason": (
+                f"{resolved} stated predictions have been resolved against outcomes"
+                if resolved
+                else "no agent has resolved a stated prediction against an outcome yet; a confidence "
+                "with nothing scored behind it is not a calibrated one"
+            ),
+        }
+    except Exception as exc:  # reporting must not take the page down
+        calibration = {"status": "unmeasured", "reason": f"calibration store unavailable: {type(exc).__name__}"}
+
+    return {"drift": drift, "calibration": calibration}
+
+
 @router.get("/defensive-intelligence")
 async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     """One live, read-only evidence envelope for the defensive AI workspace.
@@ -955,7 +1227,11 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
     unmeasured.extend(
         {
             "metric": f"capability:{capability_id}.production_reachability",
-            "reason": "consumer evidence is not registered",
+            "reason": (
+                "consumer evidence is not registered: no production module imports this capability, "
+                "so nothing is known about whether it is reached. Register a consumer, or mark the "
+                "capability planned — an unknown left unnamed is indistinguishable from a gap."
+            ),
         }
         for capability_id, vector in readiness.items()
         if vector.get("production_reachability") == "unknown"
@@ -975,14 +1251,17 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
                 "label": capability_id.replace(".", " / "),
                 "status": status,
                 "quality_gate": vector.get("implementation"),
-                "drift": "unmeasured",
-                "calibration": "unmeasured",
+                # Drift and calibration are model properties, measured once in
+                # `models`. Repeating `unmeasured` here, 233 times, made the
+                # panel look uniformly broken and said nothing about the row.
+                "drift": "not_applicable",
+                "calibration": "not_applicable",
                 # `served` means measured at runtime. Nothing measures that yet, so it is never
                 # True. A static import shows a production module references the capability.
                 "served": False,
                 "reachability": production,
                 "reason": (
-                    "consumer evidence is not registered"
+                    "no production consumer is registered; reachability is unknown, not failed"
                     if production == "unknown"
                     else "statically referenced by a production module; runtime serving is not measured"
                     if production == "pass"
@@ -1010,6 +1289,7 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
             "status": evidence_status,
         },
         "detectors": detectors,
+        "models": _model_health(),
         "capabilities": {
             "total": coverage.get("total", 0),
             "live": coverage.get("live", 0),
@@ -1042,7 +1322,8 @@ async def ai_core_defensive_intelligence(_: TokenPayload = Depends(_viewer)) -> 
             "runtime": ["durable_telemetry_store", "watcher_run_counter", "shared_tool_bus_audit"],
             "unverified": [
                 "detector usefulness in production traffic",
-                "live drift and calibration without owner measurements",
+                "whether a monitored model is drifting: the drift detector reports "
+                "`reference_insufficient` until a measured out-of-sample reference exists",
             ],
         },
     }

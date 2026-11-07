@@ -24,6 +24,21 @@ thing.
 requires an approval, and a second door into the same room is the shape
 `ai/policy/roles.py` exists to prevent.
 
+## Per workspace, and across channels within one workspace
+
+BOPS row 7's reference behaviour: memory is remembered per *workspace* and
+follows the person across channels. This module was keyed by operator only, so a
+person with two workspaces — a live account and a research one, or two clients as
+an adviser — had one memory between them, and nothing recorded which channel an
+entry arrived on.
+
+Every entry now carries `workspace_id` (defaulting to the operator, which is the
+identity rule this module already applied) and `channel` (`app`, `chat`, `email`,
+`voice`, `api`). `recall_across_channels` reads one workspace across every channel
+it has seen; `recall(..., workspace_id=...)` narrows to one. The operator is still
+the dictionary key, so a read that forgets the workspace gets the operator's own
+memory and never anybody else's — the P0 shape `ai/jobs/runner.py` taught.
+
 ## Everything carries provenance and is scanned
 
 `source` is required. An unattributable memory is one nobody can check, and it
@@ -71,6 +86,15 @@ _TURN_SCOPED = ("working",)
 #: Cleared when a session ends — including the turn inside it, because a turn
 #: cannot outlive the session it happened in.
 _SESSION_SCOPED = ("working", "session")
+
+#: Channels a memory entry can arrive on. Not an enum, because a new channel is a
+#: deployment choice; the list is what `recall_across_channels` reports and what
+#: the `channel` argument is validated against.
+CHANNELS: tuple[str, ...] = ("app", "chat", "email", "voice", "api")
+
+#: The channel an entry is attributed to when a caller does not say. `app` is the
+#: one surface that never has to be inferred: it is the AI Core itself.
+DEFAULT_CHANNEL = "app"
 
 _LOCK = threading.Lock()
 
@@ -178,6 +202,8 @@ def remember(
     scope: str | None = None,
     version: str = "memory-v1",
     require_durable: bool = False,
+    workspace_id: str | None = None,
+    channel: str = DEFAULT_CHANNEL,
     **extra: Any,
 ) -> dict[str, Any]:
     """Store one thing at one tier, and return the stored entry.
@@ -204,6 +230,10 @@ def remember(
         raise ValueError("scope cannot be blank")
     if version is not None and not version.strip():
         raise ValueError("version cannot be blank")
+    if workspace_id is not None and not workspace_id.strip():
+        raise ValueError("workspace_id cannot be blank; a blank scope is a shared one")
+    if not channel.strip():
+        raise ValueError("a memory entry is attributed to a channel")
 
     if tier == "long_term":
         raise PermissionError("long-term memory requires the governance approval path")
@@ -247,6 +277,11 @@ def remember(
         **extra,
     }
     entry["tenant_id"] = tenant_id or operator
+    # Workspace defaults to the operator: the identity rule this module already
+    # applied, now stated on the entry so a second workspace is distinguishable
+    # rather than silently merged into the first.
+    entry["workspace_id"] = workspace_id or operator
+    entry["channel"] = channel.strip()
     entry["scope"] = scope or f"{tier}:{session_id or 'operator'}"
     entry["version"] = version
     # The same content hash the evidence envelope verifies, so an entry can be
@@ -272,6 +307,8 @@ def _remember_approved_long_term(
     approved_by: str,
     approved_at: str,
     require_durable: bool = False,
+    workspace_id: str | None = None,
+    channel: str = DEFAULT_CHANNEL,
 ) -> dict[str, Any]:
     """Governance-only writer for approved long-term facts.
 
@@ -317,6 +354,8 @@ def _remember_approved_long_term(
         # Same provenance contract as remember(): tenant, scope, version and a
         # content digest, so every tier entry is checkable the same way.
         "tenant_id": operator,
+        "workspace_id": workspace_id or operator,
+        "channel": channel.strip(),
         "scope": "long_term:operator",
         "version": "memory-v1",
         "digest": content_digest(value),
@@ -330,14 +369,28 @@ def _remember_approved_long_term(
     return deepcopy(entry)
 
 
-def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+def recall(
+    tier: str,
+    *,
+    operator: str,
+    kind: str | None = None,
+    limit: int = 50,
+    workspace_id: str | None = None,
+    channel: str | None = None,
+) -> list[dict[str, Any]]:
     """What this operator has at this tier, newest first.
 
     SQL is authoritative for durable tiers. A worker-local copy cannot prove
     that another worker has not corrected or deleted a retained fact.
+
+    `workspace_id` and `channel` narrow the answer. Omitting them returns the
+    operator's whole memory at that tier, which is what every pre-existing caller
+    asked for and still gets: a passing detail is not a permission.
     """
     if tier not in LIMITS:
         raise ValueError(f"unknown tier {tier!r}")
+    if workspace_id is not None and not workspace_id.strip():
+        raise ValueError("workspace_id cannot be blank; a blank scope is a shared one")
     with _LOCK:
         local_rows = deepcopy(list(_bucket(operator, tier)))
 
@@ -360,13 +413,86 @@ def recall(tier: str, *, operator: str, kind: str | None = None, limit: int = 50
             raise RuntimeError("durable memory read unavailable") from None
     if kind:
         rows = [r for r in rows if r["kind"] == kind]
+    rows = [r for r in rows if _in_scope(r, operator=operator, workspace_id=workspace_id, channel=channel)]
     rows.sort(key=lambda r: str(r.get("at", "")), reverse=True)
     return deepcopy(rows[: max(0, limit)])
 
 
-def recall_all(*, operator: str) -> dict[str, list[dict[str, Any]]]:
+def _in_scope(
+    row: dict[str, Any],
+    *,
+    operator: str,
+    workspace_id: str | None,
+    channel: str | None,
+) -> bool:
+    """Whether a stored row answers a read scoped to this workspace and channel.
+
+    An entry written before this field existed is attributed to its operator,
+    which is the rule it was written under. Presenting it under any other
+    workspace would be inventing an attribution.
+    """
+    if workspace_id is not None:
+        if str(row.get("workspace_id") or row.get("operator") or "") != workspace_id:
+            return False
+    if channel is not None:
+        if str(row.get("channel") or DEFAULT_CHANNEL) != channel:
+            return False
+    return True
+
+
+def recall_all(
+    *,
+    operator: str,
+    workspace_id: str | None = None,
+    channel: str | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     """Every tier at once, for review and for deletion."""
-    return {tier: recall(tier, operator=operator, limit=LIMITS[tier]) for tier in TIERS}
+    return {
+        tier: recall(
+            tier,
+            operator=operator,
+            limit=LIMITS[tier],
+            workspace_id=workspace_id,
+            channel=channel,
+        )
+        for tier in TIERS
+    }
+
+
+def recall_across_channels(
+    *,
+    operator: str,
+    workspace_id: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """One workspace's memory, grouped by the channel each entry arrived on.
+
+    This is BOPS row 7's read: a person who asks in the chat something they told
+    the voice line is answered from the same workspace, and the reply can say
+    which channel the fact came from instead of presenting all of it as one
+    anonymous recollection.
+
+    The shape is deliberately not a bare list: a caller that ignored the channel
+    would be unable to attribute a recollection, and `channels` is what the UI
+    needs to say "you told the voice line on Tuesday".
+    """
+    workspace = workspace_id or operator
+    by_channel: dict[str, list[dict[str, Any]]] = {}
+    for tier in TIERS:
+        for row in recall(
+            tier,
+            operator=operator,
+            limit=LIMITS[tier],
+            workspace_id=workspace,
+        ):
+            by_channel.setdefault(str(row.get("channel") or DEFAULT_CHANNEL), []).append(row)
+    channels = sorted(by_channel)
+    return {
+        "workspace_id": workspace,
+        "channels": channels,
+        "entries": {name: deepcopy(rows[: limit]) for name, rows in by_channel.items()},
+        "total": sum(len(rows) for rows in by_channel.values()),
+    }
 
 
 def evidence(

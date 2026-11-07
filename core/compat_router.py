@@ -14,18 +14,42 @@ synthetic data is returned from this module**.
 Routes exposed (all require ****** unless noted):
     GET  /api/dashboard/stats         → /api/performance/metrics  (307)
     GET  /api/trades                  → /api/trading/trades        (307)
-    GET  /api/market-data/live        → /api/trading/price/XAUUSD  (307)
+    GET  /api/market-data/live        → /api/trading/prices        (307)
     GET  /api/ai/signals              → /api/trading/signals       (307)
-    GET  /api/nuclear/status          → /api/nuclear/status        (307)
     GET  /api/system/health           → /api/health/live           (307, public)
     GET  /api/risk/metrics            → /api/trading/risk          (307)
-    GET  /api/performance/metrics     → /api/performance/metrics   (307)
-    GET  /api/calendar/events         → /api/calendar              (307)
+    GET  /api/calendar/events         → /api/calendar/upcoming     (307)
     GET  /api/marketplace/items       → /api/monetization/marketplace/featured (307)
     GET  /api/prop-firm/status        → /api/risk/prop-firm-status (307)
     GET  /api/copy-trading/status     → /api/social/copy/active    (307)
-    GET  /api/admin/users             → /api/admin/all-users       (307, admin)
-    GET  /api/superadmin/overview     → /api/superadmin/overview   (307, superadmin)
+
+Two of these targets were wrong for as long as the module had existed, and the
+unit test could not see it: it compared the redirect URL against the same
+hand-copied string the docstring carried, so it proved the code matched its own
+comment rather than that the destination existed. `/api/market-data/live`
+pointed at `/api/trading/price/XAUUSD` and `/api/calendar/events` at
+`/api/calendar`; neither path has ever been mounted, so both aliases answered
+307 followed immediately by
+
+    {"detail": "No route for GET /api/trading/price/XAUUSD"}
+
+Measured on a running dev server before the fix, and pinned now by
+`tests/unit/test_core_compat_router.py::TestEveryTargetIsAReachableRoute`,
+which resolves each target against the route table the production app builds
+instead of against a string.
+
+Four aliases were removed in the same change, because they could not run:
+`/api/nuclear/status`, `/api/performance/metrics`, `/api/admin/users` and
+`/api/superadmin/overview` each have a canonical route at *the same path*, and
+Starlette matches the first registration. They answered from the canonical
+handler, so the alias was unreachable — a route that can never execute, listed
+in the schema and reviewed as if it could. `/api/admin/users` made that
+dangerous rather than merely untidy: its target `/api/admin/all-users` does not
+exist (the admin list is `/api/admin/users` itself), so the day the canonical
+route was renamed or gated differently, the alias would have woken up and
+answered 404. Measured with an admin token: `GET /api/admin/users` returned
+200 JSON, not a 307, and `GET /api/admin/all-users` returned
+`{"detail": "No route for GET /api/admin/all-users"}`.
 """
 
 import logging
@@ -35,7 +59,6 @@ from starlette.responses import RedirectResponse
 
 from api.auth import TokenPayload
 from api.auth import get_current_user as _get_current_user
-from api.auth import require_role as _require_role
 
 logger = logging.getLogger(__name__)
 
@@ -59,20 +82,21 @@ async def trades_alias(limit: int = 50, user: TokenPayload = Depends(_get_curren
 
 @compat_router.get("/market-data/live", summary="Live XAU/USD market data")
 async def market_data_live(user: TokenPayload = Depends(_get_current_user)) -> RedirectResponse:
-    """Return live or last-known XAU/USD price data — delegates to /api/trading/price/XAUUSD."""
-    return RedirectResponse(url="/api/trading/price/XAUUSD", status_code=307)
+    """Live or last-known quotes for the tracked symbols — delegates to /api/trading/prices.
+
+    The previous target, ``/api/trading/price/XAUUSD``, was never a route; the
+    canonical quote surface is ``/api/trading/prices``, which returns the same
+    ``PriceQuote`` shape per symbol (XAUUSD included) rather than one symbol's
+    worth of it. Kept as a redirect rather than reimplemented here so there is
+    one source of quotes, and no second place for synthetic data to appear.
+    """
+    return RedirectResponse(url="/api/trading/prices", status_code=307)
 
 
 @compat_router.get("/ai/signals", summary="AI trading signals (alias for /trading/signals)")
 async def ai_signals_alias(user: TokenPayload = Depends(_get_current_user)) -> RedirectResponse:
     """Return active AI trading signals — delegates to /api/trading/signals."""
     return RedirectResponse(url="/api/trading/signals", status_code=307)
-
-
-@compat_router.get("/nuclear/status", summary="Nuclear AI engine status")
-async def nuclear_status(user: TokenPayload = Depends(_get_current_user)) -> RedirectResponse:
-    """Return Nuclear AI engine status — delegates to /api/nuclear/status."""
-    return RedirectResponse(url="/api/nuclear/status", status_code=307)
 
 
 @compat_router.get("/system/health", summary="System health overview (alias for /api/health/live)")
@@ -87,16 +111,16 @@ async def risk_metrics_alias(user: TokenPayload = Depends(_get_current_user)) ->
     return RedirectResponse(url="/api/trading/risk", status_code=307)
 
 
-@compat_router.get("/performance/metrics", summary="Performance metrics (alias for /performance/metrics)")
-async def perf_metrics_alias(user: TokenPayload = Depends(_get_current_user)) -> RedirectResponse:
-    """Return performance metrics — delegates to /api/performance/metrics."""
-    return RedirectResponse(url="/api/performance/metrics", status_code=307)
-
-
-@compat_router.get("/calendar/events", summary="Economic calendar events (alias for /calendar)")
+@compat_router.get("/calendar/events", summary="Economic calendar events (alias for /calendar/upcoming)")
 async def calendar_events_alias(user: TokenPayload = Depends(_get_current_user)) -> RedirectResponse:
-    """Return upcoming economic calendar events — delegates to /api/calendar."""
-    return RedirectResponse(url="/api/calendar", status_code=307)
+    """Upcoming economic calendar events — delegates to /api/calendar/upcoming.
+
+    ``/api/calendar`` was never a route; the calendar router is mounted at
+    ``/api/calendar`` as a prefix and only serves sub-paths. ``/upcoming`` is
+    the sub-path that carries this alias's documented meaning ("upcoming
+    economic calendar events"), and it needs no query parameters.
+    """
+    return RedirectResponse(url="/api/calendar/upcoming", status_code=307)
 
 
 @compat_router.get("/marketplace/items", summary="Marketplace strategies and items")
@@ -115,15 +139,3 @@ async def prop_firm_status(user: TokenPayload = Depends(_get_current_user)) -> R
 async def copy_trading_status(user: TokenPayload = Depends(_get_current_user)) -> RedirectResponse:
     """Return copy trading relationships — delegates to /api/social/copy/active."""
     return RedirectResponse(url="/api/social/copy/active", status_code=307)
-
-
-@compat_router.get("/admin/users", summary="Admin: list users (alias for /admin/all-users)")
-async def admin_users_alias(_user: TokenPayload = Depends(_require_role("admin"))) -> RedirectResponse:
-    """Return user list — admin role required; delegates to /api/admin/all-users."""
-    return RedirectResponse(url="/api/admin/all-users", status_code=307)
-
-
-@compat_router.get("/superadmin/overview", summary="Super-admin platform overview")
-async def superadmin_overview_alias(_user: TokenPayload = Depends(_require_role("superadmin"))) -> RedirectResponse:
-    """Return platform overview for super-admin — delegates to /api/superadmin/overview."""
-    return RedirectResponse(url="/api/superadmin/overview", status_code=307)

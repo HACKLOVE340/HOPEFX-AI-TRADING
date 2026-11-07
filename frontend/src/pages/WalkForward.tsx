@@ -244,7 +244,7 @@ const WalkForward: React.FC = () => {
     return (
       <PageShell {...shell}>
         <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '24px', color: 'var(--text-dim)', textAlign: 'center' }}>
-          <div style={{ fontSize: 40, marginBottom: 'var(--space-12)' }}><BarChart3 size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-12)' }}><BarChart3 size={40} aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', color: 'var(--text)', marginBottom: 'var(--space-8)' }}>
             {apiError ?? 'No walk-forward data available.'}
           </div>
@@ -437,7 +437,7 @@ const s: Record<string, React.CSSProperties> = {
     background: tokenColor('--raised'), borderRadius: 12, padding: 'var(--space-20)',
     border: '1px solid #334155',
   },
-  metricLabel: { fontSize: 12, color: tokenColor('--text-dim'), marginBottom: 'var(--space-8)', textTransform: 'uppercase', letterSpacing: '0.05em' },
+  metricLabel: { fontSize: 'var(--fs-small)', color: tokenColor('--text-dim'), marginBottom: 'var(--space-8)', textTransform: 'uppercase', letterSpacing: '0.05em' },
   metricValue: { fontSize: 'var(--fs-hero)', fontWeight: 800 },
   card: {
     background: tokenColor('--raised'), borderRadius: 12, padding: 'var(--space-24)',
@@ -451,9 +451,9 @@ const s: Record<string, React.CSSProperties> = {
   foldToggles: { display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' },
   foldBtn: {
     border: 'none', borderRadius: 6, padding: '4px 10px',
-    fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
+    fontSize: 'var(--fs-small)', fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
   },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
+  table: { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--fs-body)' },
   th: {
     textAlign: 'left', padding: '10px 12px',
     color: tokenColor('--text-muted'), fontWeight: 600, borderBottom: '1px solid #334155',

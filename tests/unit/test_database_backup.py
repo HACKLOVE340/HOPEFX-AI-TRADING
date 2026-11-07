@@ -110,12 +110,40 @@ class TestUrlHandling:
         # Rule 3: backing up "whatever the default is" is how the wrong database
         # gets snapshotted and the right one is lost.
         monkeypatch.delenv("DATABASE_URL", raising=False)
-        monkeypatch.setattr("database.backup._db_manager_url", lambda: None, raising=False)
-        import database.connection as conn
-
-        monkeypatch.setattr(conn, "_db_manager", None, raising=False)
+        monkeypatch.setattr("database.backup._db_manager_url", lambda: None)
         with pytest.raises(RuntimeError, match="DATABASE_URL is not set"):
             run_backup(backup_dir=tmp_path)
+
+    def test_the_configured_url_outranks_a_manager_this_process_opened(self, tmp_path: Path, monkeypatch) -> None:
+        """The target is what the operator configured, not what leaked open first.
+
+        ``run_backup`` read ``database.connection._db_manager`` before
+        ``DATABASE_URL``. In any process that had already opened a manager — a
+        long-lived worker, or a test session where an earlier module imported the
+        ORM — the scheduled task snapshotted *that* file and ignored the
+        environment. This test is the reproduction: two databases, the manager
+        pointing at the wrong one, and the artefact's name says which was read.
+        """
+        configured = tmp_path / "configured.db"
+        _sqlite_with_rows(configured)
+        stray = tmp_path / "stray.db"
+        _sqlite_with_rows(stray)
+
+        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{configured}")
+        monkeypatch.setattr("database.backup._db_manager_url", lambda: f"sqlite:///{stray}")
+
+        out = run_backup(backup_dir=tmp_path / "backups")
+        assert out.name.startswith("configured_"), f"backed up the wrong database: {out.name}"
+
+    def test_the_manager_is_still_the_fallback_when_nothing_is_configured(self, tmp_path: Path, monkeypatch) -> None:
+        """Env-absent processes keep working: the manager is what remains."""
+        managed = tmp_path / "managed.db"
+        _sqlite_with_rows(managed)
+
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        monkeypatch.setattr("database.backup._db_manager_url", lambda: f"sqlite:///{managed}")
+
+        assert run_backup(backup_dir=tmp_path / "backups").name.startswith("managed_")
 
     def test_a_driver_suffix_is_stripped(self, tmp_path: Path) -> None:
         source = tmp_path / "live.db"

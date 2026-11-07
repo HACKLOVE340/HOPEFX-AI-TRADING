@@ -254,7 +254,7 @@ export default function SupportConsole(): React.ReactElement {
             <div data-testid="queue-empty" style={{ padding: '32px 20px', textAlign: 'center' }}>
               <Inbox size={22} aria-hidden="true" style={{ color: C.ok }} />
               <p style={{ margin: '8px 0 4px', color: C.ok, fontWeight: 600 }}>Nothing is waiting.</p>
-              <p style={{ margin: 0, color: C.dim, fontSize: 12.5 }}>Every escalated ticket has been answered.</p>
+              <p style={{ margin: 0, color: C.dim, fontSize: 'var(--fs-caption)' }}>Every escalated ticket has been answered.</p>
             </div>
           ) : (
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 560, overflowY: 'auto' }}>
@@ -344,7 +344,7 @@ export default function SupportConsole(): React.ReactElement {
 
               {actionError ? (
                 <p data-testid="action-error" style={{
-                  margin: '12px 14px 0', padding: '9px 12px', borderRadius: 6, fontSize: 12.5,
+                  margin: '12px 14px 0', padding: '9px 12px', borderRadius: 6, fontSize: 'var(--fs-caption)',
                   background: C.urgentBg, border: `1px solid ${C.urgent}`, color: C.urgentText,
                 }}>
                   {actionError}
@@ -356,7 +356,7 @@ export default function SupportConsole(): React.ReactElement {
                   <button
                     type="button" data-testid="act-release" onClick={() => release.mutate(current.id)}
                     disabled={release.isPending}
-                    style={{ ...panel, padding: '6px 12px', fontSize: 12.5, cursor: 'pointer', color: C.text }}
+                    style={{ ...panel, padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', color: C.text }}
                   >
                     Release
                   </button>
@@ -368,7 +368,7 @@ export default function SupportConsole(): React.ReactElement {
                     // than no button.
                     disabled={heldByOther || current.status === 'resolved' || claim.isPending}
                     style={{
-                      padding: '6px 12px', fontSize: 12.5, borderRadius: 6, fontWeight: 600,
+                      padding: '6px 12px', fontSize: 'var(--fs-caption)', borderRadius: 6, fontWeight: 600,
                       border: `1px solid ${C.accent}`, background: C.accent, color: C.onAccent,
                       cursor: heldByOther ? 'not-allowed' : 'pointer',
                       opacity: heldByOther || current.status === 'resolved' ? 0.4 : 1,
@@ -380,18 +380,18 @@ export default function SupportConsole(): React.ReactElement {
 
                 {confirmResolve ? (
                   <>
-                    <span style={{ fontSize: 12.5, color: C.waiting, alignSelf: 'center' }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: C.waiting, alignSelf: 'center' }}>
                       Resolve this? A customer reply reopens it automatically.
                     </span>
                     <button
                       type="button" data-testid="act-resolve-confirm" onClick={() => resolve.mutate(current.id)}
-                      style={{ ...panel, padding: '6px 12px', fontSize: 12.5, cursor: 'pointer', color: C.urgentText, borderColor: C.urgent }}
+                      style={{ ...panel, padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', color: C.urgentText, borderColor: C.urgent }}
                     >
                       Yes, resolve
                     </button>
                     <button
                       type="button" onClick={() => setConfirmResolve(false)}
-                      style={{ ...panel, padding: '6px 12px', fontSize: 12.5, cursor: 'pointer', color: C.muted }}
+                      style={{ ...panel, padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', color: C.muted }}
                     >
                       Cancel
                     </button>
@@ -401,7 +401,7 @@ export default function SupportConsole(): React.ReactElement {
                     type="button" data-testid="act-resolve" onClick={() => setConfirmResolve(true)}
                     disabled={!mine || current.status === 'resolved'}
                     style={{
-                      ...panel, padding: '6px 12px', fontSize: 12.5, color: C.text,
+                      ...panel, padding: '6px 12px', fontSize: 'var(--fs-caption)', color: C.text,
                       cursor: mine ? 'pointer' : 'not-allowed', opacity: mine ? 1 : 0.4,
                     }}
                   >
@@ -455,7 +455,7 @@ export default function SupportConsole(): React.ReactElement {
                     onClick={() => { if (draft.trim()) reply.mutate({ id: current.id, body: draft.trim() }); }}
                     disabled={!mine || current.status === 'resolved' || reply.isPending}
                     style={{
-                      padding: '6px 13px', fontSize: 12.5, borderRadius: 6, fontWeight: 600,
+                      padding: '6px 13px', fontSize: 'var(--fs-caption)', borderRadius: 6, fontWeight: 600,
                       border: `1px solid ${C.accent}`, background: C.accent, color: C.onAccent,
                       cursor: mine ? 'pointer' : 'not-allowed', opacity: mine ? 1 : 0.4,
                     }}

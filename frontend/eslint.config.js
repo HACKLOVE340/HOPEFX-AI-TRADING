@@ -56,6 +56,17 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
 
   {
+    // CommonJS maintenance scripts. `require()` is how a `.cjs` file imports;
+    // the TypeScript rule that forbids it is about preferring ESM in the
+    // application source, and applying it here is the only reason `eslint .`
+    // reported three errors on a file nothing in the app imports.
+    files: ['**/*.cjs'],
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+
+  {
     files: ['**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks, 'jsx-a11y': jsxA11y },
     languageOptions: {

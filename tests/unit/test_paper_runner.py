@@ -39,10 +39,10 @@ import importlib.util
 import json
 import os
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import time
 import pytest
 
 UTC = timezone.utc
@@ -307,8 +307,14 @@ class TestFIXRouterPaperMode:
         assert m["paper_mode"] is True
         assert m["paper_broker_ready"] is True
 
-    async def test_send_paper_produces_fill(self):
-        """_send_paper() calls PaperTradingBroker.place_order() and returns a fill dict."""
+    async def test_send_paper_produces_fill_from_proven_quote(self):
+        """_send_paper() fills only on quote evidence, priced through observe_tick.
+
+        It used to inject the request's own mid into the broker's freshness
+        table (update_market_price) — the order priced its own fill. Now the
+        evidence rides the request and passes the broker's timestamp-aware
+        gate, and the broker's seed table is never promoted into a price.
+        """
         os.environ["PAPER_TRADING"] = "true"
         import importlib
 
@@ -318,8 +324,17 @@ class TestFIXRouterPaperMode:
         router = fr_mod.FIXRouter()
         assert router._paper_broker is not None
 
-        # Inject a known price so the fill is deterministic
-        router._paper_broker.market_prices["XAUUSD"] = 3300.0
+        observed: list[tuple[float, float, float]] = []
+        real_observe = router._paper_broker.observe_tick
+
+        def _spy(tick, symbol=None):
+            observed.append((tick.bid, tick.ask, tick.mid))
+            return real_observe(tick, symbol=symbol)
+
+        router._paper_broker.observe_tick = _spy
+        router._paper_broker.update_market_price = lambda *a, **k: pytest.fail(
+            "the router must not price fills through update_market_price"
+        )
 
         fill = await router._send_paper(
             symbol="XAU/USD",
@@ -329,8 +344,8 @@ class TestFIXRouterPaperMode:
                 "mid": 3300.0,
                 "bid": 3299.9,
                 "ask": 3300.1,
-                "price_timestamp": time.time(),
-                "price_source": "oanda_rest_poll",
+                "quote_ts": time.time(),
+                "quote_source": "oanda_rest_poll",
             },
         )
 
@@ -340,6 +355,59 @@ class TestFIXRouterPaperMode:
         assert fill["units"] == 1000.0
         assert fill["price"] > 0
         assert "timestamp" in fill
+        assert observed and observed[0] == (3299.9, 3300.1, 3300.0), (
+            "the fill must be priced by the observed quote, not the seed table"
+        )
+
+    @pytest.mark.asyncio
+    async def test_send_paper_refuses_mid_only_requests(self):
+        """A mid-only request carries no spread it can prove — refused, and the
+        broker's price table is untouched."""
+        os.environ["PAPER_TRADING"] = "true"
+        import importlib
+
+        import execution.fix_router as fr_mod
+
+        importlib.reload(fr_mod)
+        router = fr_mod.FIXRouter()
+        assert router._paper_broker is not None
+
+        with pytest.raises(fr_mod.PaperQuoteRefused) as exc_info:
+            await router._send_paper(
+                symbol="XAU/USD",
+                direction="BUY",
+                units=1000.0,
+                order_request={"mid": 3300.0},
+            )
+        assert exc_info.value.reason == "quote_evidence_missing"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "evidence, reason",
+        [
+            ({"bid": 0.0, "ask": 3300.1, "quote_ts": None}, "quote_evidence_missing"),
+            ({"bid": float("nan"), "ask": 3300.1, "quote_ts": None}, "quote_evidence_non_finite"),
+            ({"bid": 3300.2, "ask": 3300.1, "quote_ts": None}, "quote_spread_inverted"),
+            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": None, "quote_source": "synthetic"}, "quote_source_untrusted"),
+            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": time.time() + 999}, "quote_timestamp_future_or_invalid"),
+            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": time.time() - 10_000}, "quote_stale"),
+        ],
+    )
+    async def test_send_paper_refuses_bad_evidence(self, evidence, reason):
+        os.environ["PAPER_TRADING"] = "true"
+        import importlib
+
+        import execution.fix_router as fr_mod
+
+        importlib.reload(fr_mod)
+        router = fr_mod.FIXRouter()
+        request = {"mid": 3300.0, "quote_source": "oanda_rest_poll"}
+        request.update({k: v for k, v in evidence.items() if v is not None or k != "quote_ts"})
+        with pytest.raises(fr_mod.PaperQuoteRefused) as exc_info:
+            await router._send_paper(
+                symbol="XAU/USD", direction="BUY", units=1000.0, order_request=request
+            )
+        assert exc_info.value.reason == reason
 
     async def test_route_publishes_fill_confirmation(self):
         """_route() publishes a fill_confirmation to hopefx:order via the event bus."""
@@ -379,8 +447,8 @@ class TestFIXRouterPaperMode:
                     "mid": 3300.0,
                     "bid": 3299.9,
                     "ask": 3300.1,
-                    "price_timestamp": time.time(),
-                    "price_source": "oanda_rest_poll",
+                    "quote_ts": time.time(),
+                    "quote_source": "oanda_rest_poll",
                 }
             )
             # Give the local bus a tick to deliver
@@ -422,8 +490,14 @@ class TestPaperRunnerHelpers:
         # Should not raise
         PaperRunner._enforce_paper_mode()
 
-    def test_offline_tick_refuses_broker_reference_price_table(self):
-        """A seeded reference price is not a fresh market observation."""
+    def test_the_seed_table_is_never_promoted_into_a_tick(self):
+        """The runner has no offline tick: a seed price is not a market.
+
+        _offline_tick() used to dress the broker's fallback table as a quote
+        whenever OANDA was silent, and the runner filled against it — paper
+        results that measured the fallback table, not the market. The method
+        is gone; a quoteless runner idles (gap register §25).
+        """
         os.environ["PAPER_TRADING"] = "true"
         import importlib
 
@@ -437,8 +511,10 @@ class TestPaperRunnerHelpers:
         runner._router = fr_mod.FIXRouter()
         runner._router._paper_broker.market_prices["XAUUSD"] = 3350.0
 
-        tick = runner._offline_tick()
-        assert tick is None
+        assert not hasattr(runner, "_offline_tick"), (
+            "_offline_tick promoted broker seed prices into synthetic ticks — "
+            "it must stay gone"
+        )
 
     def test_ensure_clock_started_stamps_when_missing(self, tmp_path):
         """_ensure_clock_started() writes a stamp file when none exists."""

@@ -13,7 +13,7 @@ This runbook prepares evidence for the Arena paper study. It does not promote a 
 python scripts/verify_arena_staging.py
 ```
 
-The checker performs GET requests only. A pass proves configuration and endpoint response checks; the named owner must still complete `templates/staging-evidence.template.json` and copy it to the study result directory without adding secrets.
+The checker performs GET requests only. A pass proves configuration and endpoint response checks; the named owner must still complete a staging-evidence record (owner, environment URL, check timestamp, per-check outcomes) and copy it to the study result directory without adding secrets. No template file is provided: the record's required fields are listed here so the contract cannot silently drift from a copy.
 
 ## 2. Account-specific execution observations
 
@@ -43,7 +43,7 @@ The compiler refuses placeholders, simulator markers, malformed fills, duplicate
 
 ## 3. Clean XAUUSD spot dataset
 
-Use `templates/clean-xauusd-spot-query.json` as the acquisition contract. The delivered CSV must have exactly:
+The acquisition contract is: an OANDA-style clean XAUUSD spot series, no session filter, no spread adjustment. The delivered CSV must have exactly:
 
 ```text
 timestamp_utc,open,high,low,close,volume

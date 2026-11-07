@@ -79,6 +79,16 @@ KNOWN_UNWIRED: dict[str, str] = {
         "those objects are built to."
     ),
     # ── Built, not yet wired. Each needs a decision, not deletion ─────────────
+    "core/event_bus_legacy.py": (
+        "Superseded prototype: a zero-copy mmap/struct event bus with optional "
+        "lz4 compression. core/event_bus.py is the wired bus (Redis pub/sub with "
+        "an in-process fallback), and nothing outside "
+        "tests/unit/test_core_event_bus_legacy.py imports this file, which also "
+        "keeps it in the mypy target list in .github/workflows/ci.yml. Recorded "
+        "rather than deleted because the standing instruction is that nothing is "
+        "deleted and because adopting its zero-copy path over the current bus is "
+        "a throughput decision with a live blast radius, not a tidy-up."
+    ),
     "risk/analytics.py": "Quantitative risk analytics engine; risk/advanced_analytics.py is the wired one.",
     "risk/position_sizing.py": "ATR/fixed-risk/Kelly sizing; risk/manager.py carries the sizing that runs.",
     "core/circuit_breaker.py": "Broker-API circuit breaker; utils/fault_guard.py is the wired one.",

@@ -237,13 +237,26 @@ async def _check_redis() -> ComponentStatus:
         )
     except Exception as exc:
         latency_ms = (time.perf_counter() - t0) * 1000
-        # Redis is critical in production; in development the EventBus falls back
-        # to an in-process queue so a missing Redis is non-fatal.
-        _is_prod = os.getenv("APP_ENV", "development").lower() == "production"
+        # Redis is critical in EVERY environment, not only production.
+        #
+        # This read `critical=_is_prod` — "in development the EventBus falls
+        # back to an in-process queue so a missing Redis is non-fatal". The
+        # EventBus does degrade; authentication does not. `auth/service.py::
+        # _TokenBlacklist.is_revoked` raises `TokenRevocationUnavailable` when
+        # the shared store cannot answer, and `api/auth.py` turns that into a
+        # 503 for every request that carries a JWT, in development too
+        # (measured on a dev server: login 200, then every authenticated GET
+        # 503 "Authentication service temporarily unavailable").
+        #
+        # So the probe reported `ready: true` for a process that could not
+        # authenticate a single caller, and the same file's sync path
+        # (`_check_ready_sync`) already refused when the redis breaker was
+        # open. Two answers to one question; this is the one the async probe
+        # now gives.
         return ComponentStatus(
             name="redis",
             status="down",
-            critical=_is_prod,
+            critical=True,
             latency_ms=round(latency_ms, 2),
             detail=str(exc),
         )
@@ -390,8 +403,36 @@ async def _check_kill_switch() -> ComponentStatus:
         )
 
 
+def _model_serving_state() -> dict[str, Any]:
+    """The registry's serving answer, flattened for one health line.
+
+    A health probe that reads only the file says "degraded" for a missing model
+    and "healthy" for a loaded one, and neither is the question an operator is
+    asking: is anything promoted, and if not, what is serving instead.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        state = get_registry().serving_state()
+    except Exception as exc:
+        return {"promoted": None, "summary": f"the model registry could not be read ({type(exc).__name__})"}
+    if state.get("promoted"):
+        return {"promoted": state["promoted"], "summary": f"promoted model: {state['promoted']}"}
+    paper = state.get("paper") or {}
+    where = f"{state.get('pointer')} is {state.get('pointer_state')}"
+    if paper.get("version"):
+        return {
+            "promoted": None,
+            "summary": (
+                f"no model is promoted ({where}); paper inference uses {paper['version']} "
+                "under a recorded caveat"
+            ),
+        }
+    return {"promoted": None, "summary": f"no model is promoted ({where}) and none is recorded for paper"}
+
+
 async def _check_ml_model() -> ComponentStatus:
-    """Check if the primary ML model artifact exists on disk."""
+    """Check the selected model is loaded, not merely present on disk."""
     t0 = time.perf_counter()
     model_path = os.path.join(
         os.path.dirname(os.path.dirname(__file__)),
@@ -402,24 +443,57 @@ async def _check_ml_model() -> ComponentStatus:
     try:
         exists = os.path.isfile(model_path)
         size_kb = round(os.path.getsize(model_path) / 1024, 1) if exists else 0
+        if not exists:
+            model_status = "down"
+            detail = f"Not found: {model_path}"
+        else:
+            # The inference predictor loads lazily, and _load verifies the
+            # serving identity and artifact checksum before assigning _model.
+            # A file's presence alone is not evidence that it can serve signals.
+            from ml.live_inference import _predictor
+
+            loaded_model = getattr(_predictor, "_model", None) if _predictor is not None else None
+            serving = _model_serving_state()
+            if loaded_model is None:
+                model_status = "degraded"
+                detail = (
+                    f"{model_path} ({size_kb} KB) exists, but the inference predictor "
+                    f"has not loaded and verified a model; inference is unverified. {serving['summary']}"
+                )
+            elif serving["promoted"]:
+                model_status = "healthy"
+                detail = (
+                    f"{model_path} ({size_kb} KB); loaded predictor "
+                    f"version={getattr(_predictor, 'version', 'unknown')}; "
+                    "health probe does not exercise inference"
+                )
+            else:
+                # A loaded model is not a promoted one. Reporting "healthy" here
+                # said the platform's model was fine while nothing had earned the
+                # right to serve; the caveat belongs in the status, not a log line.
+                model_status = "degraded"
+                detail = (
+                    f"{model_path} ({size_kb} KB); loaded predictor "
+                    f"version={getattr(_predictor, 'version', 'unknown')} under a paper caveat. "
+                    f"{serving['summary']}"
+                )
         latency_ms = (time.perf_counter() - t0) * 1000
         return ComponentStatus(
             name="ml_model",
-            status="healthy" if exists else "down",
+            status=model_status,
             critical=True,
             latency_ms=round(latency_ms, 2),
-            detail=f"{model_path} ({size_kb} KB)" if exists else f"Not found: {model_path}",
+            detail=detail,
         )
     except Exception as exc:
         latency_ms = (time.perf_counter() - t0) * 1000
         return ComponentStatus(
             name="ml_model",
-            status="down",
+            status="unknown",
             critical=True,
             latency_ms=round(latency_ms, 2),
-            detail=str(exc),
+            detail=f"Model runtime status could not be verified: {exc}",
         )
-
 
 async def _check_broker() -> ComponentStatus:
     """Check whether the active broker is connected and responsive."""

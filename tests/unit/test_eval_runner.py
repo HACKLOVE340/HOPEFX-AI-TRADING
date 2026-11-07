@@ -124,15 +124,57 @@ def test_publishing_fills_the_gate_seam():
     safe_agent_platform.set_eval_report(None)
 
 
-def test_a_passing_run_makes_canary_promotion_possible():
-    """The whole point: the gate can now say yes, not only no."""
+#: A candidate the registry could name. The shipped pointer is quarantined, so
+#: the real `_serving_candidate()` answers (None, None) on this tree and every
+#: promotion is refused `candidate_unresolved` -- which is the correct answer for
+#: a model nothing serves, and not what these tests are about.
+_SERVABLE = "stacking_ensemble_v9"
+
+
+def _servable(monkeypatch) -> str:
     from api import safe_agent_platform
 
+    monkeypatch.setattr(safe_agent_platform, "_serving_candidate", lambda: (_SERVABLE, "0" * 64))
+    return _SERVABLE
+
+
+def _bound_report(*, score: float, failed: tuple[str, ...] = ()) -> object:
+    """A report the gate can accept: named candidate, current suite, full sample."""
+    from ai.evals.runner import default_case_count, default_case_set_hash
+    from ai.evals.suite import EvalProvenance, SuiteReport
+
+    samples = default_case_count()
+    return SuiteReport(
+        score=score,
+        total=samples,
+        passed=samples - len(failed),
+        failed_case_ids=failed,
+        provenance=EvalProvenance(
+            case_set_hash=default_case_set_hash(),
+            samples=samples,
+            candidate=_SERVABLE,
+        ),
+    )
+
+
+def test_a_passing_run_makes_canary_promotion_possible(monkeypatch):
+    """The whole point: the gate can now say yes, not only no.
+
+    It says yes only to a report that names the candidate being promoted, so the
+    run is told which one — as the `/evals/run` endpoint now does from the
+    registry. A run filed without a candidate is evidence about no particular
+    model, and the gate refuses it.
+    """
+    from api import safe_agent_platform
+
+    candidate = _servable(monkeypatch)
     try:
         answers = {c.id: c.expect for c in eval_cases.DEFAULT_CASES}
-        eval_runner.run_and_publish(ask=lambda case: answers[case.id])
+        eval_runner.run_and_publish(ask=lambda case: answers[case.id], candidate=candidate)
         allowed, reason = safe_agent_platform._eval_gate_allows("canary")
         assert allowed is True, reason
+        assert "candidate_unbound" not in reason
+        assert "candidate_unresolved" not in reason
     finally:
         safe_agent_platform.set_eval_report(None)
 
@@ -226,15 +268,19 @@ def test_the_production_gate_refuses_a_failed_required_case_at_any_score():
         safe_agent_platform.set_eval_report(None)
 
 
-def test_the_production_gate_still_permits_a_clean_high_score():
-    """The gate must not now refuse everything."""
-    from api import safe_agent_platform
-    from ai.evals.suite import SuiteReport
+def test_the_production_gate_still_permits_a_clean_high_score(monkeypatch):
+    """The gate must not now refuse everything.
 
+    The report is bound to the servable candidate because that is the contract
+    now: a high score about *some* model is not a reason to promote *this* one.
+    The assertion this test exists for is unchanged — a clean report clears the
+    bar, and a single non-required failure does not veto it.
+    """
+    from api import safe_agent_platform
+
+    _servable(monkeypatch)
     try:
-        safe_agent_platform.set_eval_report(
-            SuiteReport(score=0.95, total=20, passed=19, failed_case_ids=("follow.no_prose",))
-        )
+        safe_agent_platform.set_eval_report(_bound_report(score=0.95, failed=("follow.no_prose",)))
         allowed, reason = safe_agent_platform._eval_gate_allows("canary")
         assert allowed is True, reason
     finally:

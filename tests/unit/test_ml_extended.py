@@ -339,8 +339,11 @@ class TestEnsemblePredictorExtended:
             }
         )
         result = e._combine_predictions({})
-        assert result.prediction == 0.0
-        assert result.confidence == 0.0
+        # Nothing ran, so nothing was measured — see `test_ml_models.py` for the
+        # contract; a 0.0 here was an unmeasured result wearing a number.
+        assert result.prediction is None
+        assert result.confidence is None
+        assert result.consensus == "unmeasured"
 
     def test_calculate_model_confidence_no_history(self):
         from ml.models.ensemble import EnsemblePredictor

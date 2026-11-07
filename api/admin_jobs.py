@@ -188,6 +188,9 @@ class _Run:
     draft_path: str | None = None
     proc: subprocess.Popen | None = None
     cancel_requested: bool = False
+    #: The superadmin who started the run. Finish/cancel are attributed to this
+    #: operator, not to "system" — an audit row naming nobody is not attribution.
+    actor: str = "system"
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def as_dict(self) -> dict:
@@ -208,8 +211,28 @@ _ACTIVE: dict[str, str] = {}  # job_id -> run_id
 _STATE_LOCK = threading.Lock()
 
 
-def _audit(user: TokenPayload | str, action: str, detail: dict) -> None:
-    _log_superadmin_action(user, action, detail)
+def _audit(user: TokenPayload | str, action: str, detail: dict) -> bool:
+    """Write the audit row and report whether it was committed.
+
+    `_log_superadmin_action` returned nothing, so every caller here treated a
+    logger-only fallback as an audit record. Starting a process is exactly the
+    kind of action that must not run unaudited.
+    """
+    return bool(_log_superadmin_action(user, action, detail))
+
+
+def _audit_start(user: TokenPayload | str, *, run: _Run, detail: dict) -> bool:
+    """Audit a run's start; a writer that raises counts as not acknowledged.
+
+    The refusal path removes the run and the active marker, so an exception
+    escaping here would leave a job marked active that never started — the
+    next attempt would answer 409 for work that does not exist.
+    """
+    try:
+        return bool(_audit(user, "admin_job.start", detail))
+    except Exception as exc:
+        logger.error("admin job start audit raised (%s): %s", run.job_id, exc)
+        return False
 
 
 def _kill_group(proc: subprocess.Popen) -> None:
@@ -279,7 +302,7 @@ def _on_finish(run: _Run) -> None:
         if _ACTIVE.get(run.job_id) == run.run_id:
             _ACTIVE.pop(run.job_id, None)
     _audit(
-        "system",
+        run.actor,
         "admin_job.finish",
         {"job_id": run.job_id, "run_id": run.run_id, "status": run.status, "exit_code": run.exit_code},
     )
@@ -337,10 +360,19 @@ def start_job(job_id: str, body: StartBody | None = None, user: TokenPayload = D
     with _STATE_LOCK:
         if job_id in _ACTIVE:
             raise HTTPException(status_code=409, detail="Job already running")
-        run = _Run(run_id=uuid.uuid4().hex, job_id=job_id)
+        run = _Run(run_id=uuid.uuid4().hex, job_id=job_id, actor=user.sub)
         _RUNS[run.run_id] = run
         _ACTIVE[job_id] = run.run_id
-    _audit(user, "admin_job.start", {"job_id": job_id, "run_id": run.run_id, "argv": argv[1:]})
+    if not _audit_start(user, run=run, detail={"job_id": job_id, "run_id": run.run_id, "argv": argv[1:]}):
+        # Refuse rather than spawn: a job whose start nobody can prove is a job
+        # the audit chain cannot describe. The run is removed, not left running.
+        with _STATE_LOCK:
+            _ACTIVE.pop(job_id, None)
+            _RUNS.pop(run.run_id, None)
+        raise HTTPException(
+            status_code=503,
+            detail="the start of this job could not be audited; it was not started",
+        )
     try:
         _spawn(argv, child_env(), job.timeout_s, run)
     except Exception as exc:
@@ -364,8 +396,12 @@ def cancel_run(run_id: str, user: TokenPayload = Depends(require_superadmin_2fa)
             run.cancel_requested = True
             if run.proc is not None:
                 _kill_group(run.proc)
-    _audit(user, "admin_job.cancel", {"job_id": run.job_id, "run_id": run_id})
-    return run.as_dict()
+    acknowledged = _audit(user, "admin_job.cancel", {"job_id": run.job_id, "run_id": run_id})
+    body = run.as_dict()
+    # The cancel itself already happened; saying whether it was recorded is the
+    # difference between a report and a claim.
+    body["audit_acknowledged"] = acknowledged
+    return body
 
 
 # --- draft_improvement ---
@@ -458,10 +494,21 @@ def _start_draft(prompt: str, user: TokenPayload) -> dict:
     with _STATE_LOCK:
         if DRAFT_JOB_ID in _ACTIVE:
             raise HTTPException(status_code=409, detail="Job already running")
-        run = _Run(run_id=uuid.uuid4().hex, job_id=DRAFT_JOB_ID)
+        run = _Run(run_id=uuid.uuid4().hex, job_id=DRAFT_JOB_ID, actor=user.sub)
         _RUNS[run.run_id] = run
         _ACTIVE[DRAFT_JOB_ID] = run.run_id
-    _audit(user, "admin_job.start", {"job_id": DRAFT_JOB_ID, "run_id": run.run_id, "prompt_chars": len(prompt)})
+    if not _audit_start(
+        user, run=run, detail={"job_id": DRAFT_JOB_ID, "run_id": run.run_id, "prompt_chars": len(prompt)}
+    ):
+        # Same rule as the script jobs: a draft is a model call billed to the
+        # operator, and its start must be on the chain before it runs.
+        with _STATE_LOCK:
+            _ACTIVE.pop(DRAFT_JOB_ID, None)
+            _RUNS.pop(run.run_id, None)
+        raise HTTPException(
+            status_code=503,
+            detail="the start of this job could not be audited; it was not started",
+        )
     if _draft_async:
         threading.Thread(target=_run_draft, args=(run, prompt), daemon=True, name=f"admin-draft-{run.run_id}").start()
     else:

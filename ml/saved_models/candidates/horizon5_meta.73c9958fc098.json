@@ -1,0 +1,23 @@
+{
+  "horizon": 5,
+  "hold_period_bars": 5,
+  "years": 6,
+  "oos_years": 2.0,
+  "symbol": "GC=F",
+  "macro_features": true,
+  "stacking": false,
+  "trained_at": "2026-11-04T20:05:47.578734+00:00",
+  "note": "Candidate trained with horizon=5 to match the configured hold period. Trade P&L and Sharpe remain unmeasured.",
+  "oos_accuracy": 0.5488,
+  "oos_f1": 0.6286,
+  "oos_auc": 0.516,
+  "oos_p_value": 0.0202,
+  "oos_significant": true,
+  "oos_majority_baseline_accuracy": 0.6508,
+  "oos_auc_ci_low": 0.4391,
+  "oos_balanced_accuracy": 0.5325,
+  "oos_base_rate": 0.6508,
+  "feature_count": 224,
+  "sample_count": 1165,
+  "cv_accuracy": 0.4399
+}

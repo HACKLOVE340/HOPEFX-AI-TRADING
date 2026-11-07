@@ -48,6 +48,12 @@
 # ---------------------------------------------------------------------------
 services:
   app:
+    # Both sides of the data-plane boundary: default for the web surface, data
+    # for Postgres and Redis. See `networks:` at the end of the file.
+    networks:
+    - default
+    - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -132,6 +138,12 @@ services:
       # app still fails, just later and without the false negative.
       start_period: 180s
   trading:
+    # Both sides of the data-plane boundary: default for the web surface, data
+    # for Postgres and Redis. See `networks:` at the end of the file.
+    networks:
+    - default
+    - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -199,6 +211,12 @@ services:
       retries: 3
       start_period: 30s
   celery-worker:
+    # Both sides of the data-plane boundary: default for the web surface, data
+    # for Postgres and Redis. See `networks:` at the end of the file.
+    networks:
+    - default
+    - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -247,6 +265,12 @@ services:
       retries: 3
       start_period: 30s
   celery-beat:
+    # Both sides of the data-plane boundary: default for the web surface, data
+    # for Postgres and Redis. See `networks:` at the end of the file.
+    networks:
+    - default
+    - data
+
     build:
       context: .
       dockerfile: Dockerfile
@@ -284,6 +308,11 @@ services:
       retries: 3
       start_period: 15s
   postgres:
+    # Data plane only; nothing web-facing reaches the database or the cache
+    # without being attached to `data` as well.
+    networks:
+    - data
+
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -301,6 +330,11 @@ services:
       retries: 5
       start_period: 10s
   redis:
+    # Data plane only; nothing web-facing reaches the database or the cache
+    # without being attached to `data` as well.
+    networks:
+    - data
+
     image: redis:7-alpine
     restart: unless-stopped
     command: 'redis-server --save 60 1 --loglevel warning --maxmemory 512mb --maxmemory-policy allkeys-lru --tcp-keepalive 60 --timeout 300 --requirepass ${REDIS_PASSWORD}
@@ -389,6 +423,14 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+networks:
+  # Named so the data plane below is an explicit choice rather than a default.
+  default:
+  # Postgres and Redis are reachable by the services attached to this bridge and
+  # by nothing else: no route off the host, no inbound path from it.
+  data:
+    internal: true
+
 volumes:
   postgres_data: null
   redis_data: null

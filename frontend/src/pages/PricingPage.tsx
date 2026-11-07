@@ -449,7 +449,7 @@ const PricingPage: React.FC = () => {
         <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-40)' }}>Loading plans…</div>
       ) : plans.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '48px 0' }}>
-          <div style={{ fontSize: 40, marginBottom: 'var(--space-12)' }}><ClipboardList size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-12)' }}><ClipboardList size={40} aria-hidden /></div>
           <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-value)'}}>Plans unavailable — please try again shortly.</div>
         </div>
       ) : (

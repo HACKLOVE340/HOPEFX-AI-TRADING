@@ -203,7 +203,11 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
           1. app_state.initialized flag set by startup_event()
           2. Database reachable (SELECT 1), and its schema verified at head by
              startup (app_state.schema_state) — absent counts as unverified
-          3. HOPEFXBrain lockdown not active (pod should not receive traffic
+          3. Redis reachable — the lockdown flag the next line reads lives
+             there, and so does the access-token revocation list. Unreachable
+             is 503 `redis_unavailable`: a process that cannot read the kill
+             switch, or authenticate a caller, must not be sent traffic.
+          4. HOPEFXBrain lockdown not active (pod should not receive traffic
              while a nuclear lockdown is in effect)
 
         Returns 503 on any failure so Kubernetes removes the pod from rotation.
@@ -275,8 +279,32 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                     status_code=503,
                     content={"ready": False, "reason": "lockdown_active"},
                 )
-        except Exception:  # nosec B110 - Redis unavailable must not block readiness probe
-            # Redis unavailable is non-fatal for readiness — don't block traffic
-            ...  # nosec B110
+        except Exception as exc:
+            # Redis unreachable is a REFUSAL, not a pass.
+            #
+            # This used to swallow the error — "Redis unavailable is non-fatal
+            # for readiness, don't block traffic" — and it was wrong in two
+            # directions at once, because two things live in that store:
+            #
+            #   * the lockdown flag this block exists to read, so a pod that
+            #     could not read it took traffic during a lockdown it could not
+            #     see; and
+            #   * the access-token revocation list. `auth/service.py::
+            #     _TokenBlacklist.is_revoked` fails closed when the store cannot
+            #     answer, so `api/auth.py` refuses every JWT-bearing request with
+            #     503 until Redis returns. Measured on a dev server: a pod in
+            #     that state answered `{"ready": true}` to this probe while every
+            #     authenticated endpoint answered
+            #     "Authentication service temporarily unavailable".
+            #
+            # Readiness answers one question — should traffic come here — and a
+            # process that cannot authenticate, or cannot see the kill switch,
+            # must not answer yes. Same posture as `api/health.py::_check_redis`
+            # and `_check_ready_sync`.
+            logger.warning("Readiness: Redis probe failed — refusing traffic: %s", exc)
+            return _JSONResponse(
+                status_code=503,
+                content={"ready": False, "reason": "redis_unavailable", "detail": str(exc)},
+            )
 
         return {"ready": True}

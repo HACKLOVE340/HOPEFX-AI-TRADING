@@ -207,6 +207,234 @@ def test_presence_returns_measured_risk_and_market_evidence() -> None:
         assert block["source"]
 
 
+def test_summary_separates_a_configured_audit_sink_from_an_acknowledging_one() -> None:
+    """`audit_durable` says a writer is installed. `audit_health` says it works.
+
+    The AI Core header rendered only the first, so a deployment whose audit
+    writes were all failing looked exactly like one whose writes were committed.
+    Both now reach the page, and this pins that they can disagree.
+    """
+    from ai.gateway import audit
+
+    audit.set_durable_sink(lambda entry: False)  # installed, and refusing every write
+    audit.record_low_impact_call(
+        operator="op-super",
+        role="superadmin",
+        prompt="hello",
+        attempts=[{"provider": "anthropic", "reason": None}],
+        served_by="anthropic",
+        model="claude-opus-5",
+        latency_ms=12.0,
+        cost_usd=0.001,
+        tokens_in=3,
+        tokens_out=5,
+    )
+
+    durability = _client("superadmin", sub="op-super").get("/api/ai-core/summary").json()["durability"]
+    assert durability["audit_durable"] is True
+    health = durability["audit_health"]
+    assert health["state"] == "unhealthy"
+    assert health["last_write_acknowledged"] is False
+    assert health["write_failures"] >= 1
+    assert health["retention_limit"] > 0
+    # The two readings are not the same reading.
+    assert health["state"] != "healthy"
+
+
+def test_summary_reports_the_audit_alarm_not_just_the_health_reading() -> None:
+    """The dossier's remainder: a sink that is installed and failing must ALARM.
+
+    `audit_health` is a fact a reader has to go and ask for. `audit_alarm` is the
+    state a monitor can watch without knowing this codebase, and it is derived
+    from the write itself rather than from configuration.
+    """
+    from ai.gateway import audit
+
+    audit.clear_alarms_for_testing()
+    audit.set_durable_sink(lambda entry: False)
+    audit.record_low_impact_call(
+        operator="op-super",
+        role="superadmin",
+        prompt="hello",
+        attempts=[{"provider": "anthropic", "reason": None}],
+        served_by="anthropic",
+        model="claude-opus-5",
+        latency_ms=12.0,
+        cost_usd=0.001,
+        tokens_in=3,
+        tokens_out=5,
+    )
+
+    alarm = _client("superadmin", sub="op-super").get("/api/ai-core/summary").json()["durability"]["audit_alarm"]
+
+    assert alarm["alerting"] is True
+    assert alarm["consecutive_failures"] >= 1
+    assert alarm["alarms_fired"] >= 1
+    assert alarm["last_failure"]
+
+
+def test_summary_reports_a_sink_that_has_not_written_yet_as_unknown_not_healthy() -> None:
+    from ai.gateway import audit
+
+    audit.set_durable_sink(lambda entry: True)
+    health = _client("superadmin", sub="op-super").get("/api/ai-core/summary").json()["durability"]["audit_health"]
+    assert health["configured"] is True
+    assert health["last_write_acknowledged"] is None
+    assert health["state"] == "unknown"
+
+
+def test_presence_reports_the_job_pool_it_measured() -> None:
+    """The Agents panel's `running` comes from the pool, not from a default.
+
+    `panelField.agents` only draws a count when `typeof activeAgents === 'number'`,
+    so this endpoint is the only thing that can make that panel say anything. The
+    contract is: a measured pool reports its count, an unmeasured one reports
+    null *and* says so, and it is never silently zero.
+    """
+    body = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()
+    agents = body["agents"]
+    assert agents["value"]["actions_declared"] >= 0
+    pool = agents["value"]["job_pool"]
+    assert isinstance(pool["measured"], bool)
+    running = agents["value"]["running"]
+    if pool["measured"]:
+        assert isinstance(running, int) and running >= 0
+        assert running == pool["running"]
+        assert "job_pool_unmeasured" not in agents["reason_codes"]
+    else:
+        assert running is None
+        assert pool["reason"]
+        assert "job_pool_unmeasured" in agents["reason_codes"]
+
+
+def test_presence_reports_an_unobserved_job_pool_as_null_not_zero(monkeypatch) -> None:
+    """An absent runner must not read as an idle one."""
+    import api.ai_core as module
+
+    monkeypatch.setattr(
+        module,
+        "_read_job_pool",
+        lambda: {"measured": False, "metric": "jobs", "reason": "runner_unavailable"},
+    )
+    agents = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["agents"]
+    assert agents["value"]["running"] is None
+    assert agents["value"]["job_pool"]["measured"] is False
+    assert "job_pool_unmeasured" in agents["reason_codes"]
+
+
+def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) -> None:
+    """`symbol` is what arrived; `requested_symbol` is what the plane asked for.
+
+    The presence plane showed `XAUUSD` with no quote behind it, which is the
+    ticker equivalent of a job pool reported idle while nobody was watching. The
+    Market panel keys off this field, so it has to be the measurement.
+    """
+    import sys
+    from types import SimpleNamespace
+
+    orchestrator = sys.modules["data_layer.orchestrator"]
+
+    monkeypatch.setattr(
+        orchestrator, "get_feed_outage_status", lambda: {"state": "healthy", "age_s": 0.5, "sources_up": 2, "sources_total": 2}
+    )
+    monkeypatch.setattr(orchestrator, "get_display_quote", lambda symbol: None)
+    missing = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+    assert missing["value"]["symbol"] is None
+    assert "XAUUSD" in missing["value"]["requested_symbols"]
+    assert missing["value"]["available"] is False
+
+    quote = SimpleNamespace(symbol="XAUUSD", source="test-feed", market_live=True)
+    monkeypatch.setattr(orchestrator, "get_display_quote", lambda symbol: quote)
+    quoted = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+    assert quoted["status"] == "healthy"
+    assert quoted["value"]["symbol"] == "XAUUSD"
+    assert quoted["value"]["market_live"] is True
+
+
+def test_the_market_plane_asks_about_the_universe_not_one_ticker(monkeypatch) -> None:
+    """The regime reading covers eight symbols; the market plane covered one.
+
+    A panel that names XAUUSD and calls it "the market" is a claim about the
+    platform drawn from a sample of one — and the previous wire format could only
+    ever hold one answer, so even a correct feed could not show a partial one.
+    """
+    import sys
+    from types import SimpleNamespace
+
+    orchestrator = sys.modules["data_layer.orchestrator"]
+    monkeypatch.setattr(
+        orchestrator,
+        "get_feed_outage_status",
+        lambda: {"state": "healthy", "age_s": 0.5, "sources_up": 2, "sources_total": 2},
+    )
+
+    asked: list[str] = []
+
+    def quote_for(symbol):
+        asked.append(symbol)
+        if symbol == "EURUSD":
+            return None
+        return SimpleNamespace(symbol=symbol, source="test-feed", market_live=True)
+
+    monkeypatch.setattr(orchestrator, "get_display_quote", quote_for)
+    market = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+
+    assert len(asked) == len(set(asked)) > 1, f"asked about {asked}"
+    assert "XAUUSD" in asked
+    universe = market["value"]["requested_symbols"]
+    assert sorted(asked) == sorted(universe)
+    assert market["value"]["universe_size"] == len(universe)
+    if "EURUSD" in asked:
+        assert market["value"]["live_count"] == len(universe) - 1
+    assert market["status"] == "degraded"
+    assert "market_partial_coverage" in market["reason_codes"]
+    # Every symbol is a row, including the one that never answered.
+    rows = {row["symbol"]: row for row in market["value"]["symbols"]}
+    assert rows["EURUSD"]["quoted"] is False
+    assert rows["XAUUSD"]["live"] is True
+
+
+def test_the_market_universe_can_be_overridden(monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    import api.ai_core as module
+
+    orchestrator = sys.modules["data_layer.orchestrator"]
+    monkeypatch.setenv("PRESENCE_MARKET_SYMBOLS", " eurusd , gbpusd ")
+    monkeypatch.setattr(
+        orchestrator,
+        "get_feed_outage_status",
+        lambda: {"state": "healthy", "age_s": 0.1, "sources_up": 1, "sources_total": 1},
+    )
+    asked: list[str] = []
+    monkeypatch.setattr(
+        orchestrator,
+        "get_display_quote",
+        lambda symbol: asked.append(symbol) or SimpleNamespace(symbol=symbol, source="f", market_live=True),
+    )
+    assert module._presence_market_symbols() == ["EURUSD", "GBPUSD"]
+    market = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]
+    assert asked == ["EURUSD", "GBPUSD"]
+    assert market["status"] == "healthy"
+    assert market["value"]["universe_size"] == 2
+
+
+def test_an_unreadable_approved_universe_falls_back_to_the_stream(monkeypatch) -> None:
+    """A missing export directory must not leave the plane with no symbols."""
+    import api.ai_core as module
+    import ml.approved_exports as exports
+
+    monkeypatch.delenv("PRESENCE_MARKET_SYMBOLS", raising=False)
+    monkeypatch.setenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD,NAS100")
+
+    def boom(*_args, **_kwargs):
+        raise OSError("exports unreadable")
+
+    monkeypatch.setattr(exports, "approved_symbols", boom)
+    assert module._presence_market_symbols() == ["XAUUSD", "NAS100"]
+
+
 def test_presence_marks_provider_route_unavailable_when_no_provider_is_reachable(monkeypatch) -> None:
     from ai.gateway import providers
 

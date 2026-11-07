@@ -290,9 +290,7 @@ class PositionReconciler:
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
 
-    def _update_pnl_and_exposure(
-        self, pos: _PositionRecord, price: float, symbol_exposure: dict[str, float]
-    ) -> int:
+    def _update_pnl_and_exposure(self, pos: _PositionRecord, price: float, symbol_exposure: dict[str, float]) -> int:
         """Refresh unrealized P&L for one DB position and accumulate its exposure.
         Needs a live price. Returns 1 if the DB row was updated, else 0."""
         from database.models import Position as DBPosition
@@ -309,9 +307,7 @@ class PositionReconciler:
                 return 1
         return 0
 
-    def _check_broker_orphans(
-        self, db_symbols: set[str], broker_positions: dict[str, Any]
-    ) -> None:
+    def _check_broker_orphans(self, db_symbols: set[str], broker_positions: dict[str, Any]) -> None:
         """Flag broker-open positions that have no open DB row. Uses the same
         escalation policy as the DB-side missing-from-broker check. Does not need a price."""
         for symbol in broker_positions:

@@ -188,12 +188,12 @@ class FeatureEngineer:
 
         # Log returns — guard against zero/negative prices
         c_safe = c.clip(lower=1e-10)
-        feats["log_ret_1"] = pd.Series(
-            np.log((c_safe / c_safe.shift(1)).to_numpy(dtype=float)), index=df.index
-        ).fillna(0.0)
-        feats["log_ret_5"] = pd.Series(
-            np.log((c_safe / c_safe.shift(5)).to_numpy(dtype=float)), index=df.index
-        ).fillna(0.0)
+        feats["log_ret_1"] = pd.Series(np.log((c_safe / c_safe.shift(1)).to_numpy(dtype=float)), index=df.index).fillna(
+            0.0
+        )
+        feats["log_ret_5"] = pd.Series(np.log((c_safe / c_safe.shift(5)).to_numpy(dtype=float)), index=df.index).fillna(
+            0.0
+        )
 
         # Volatility (rolling std of log returns)
         feats["vol_5"] = feats["log_ret_1"].rolling(5, min_periods=2).std().fillna(0.0)

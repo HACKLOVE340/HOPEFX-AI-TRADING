@@ -67,6 +67,12 @@ class Finding:
     stance: str
     severity: str
     summary: str
+    #: The question this finding answers — `market_state`, `credentials`, and so
+    #: on. Two readings that name different questions do not contradict each
+    #: other, whatever their stances: "the model layer is offline" is not a
+    #: rebuttal of "the drawdown is inside its limit". Empty means the caller is
+    #: asserting every finding in the call is about one subject.
+    topic: str = ""
 
     def __post_init__(self) -> None:
         if self.stance not in STANCES:
@@ -213,6 +219,26 @@ class Recommendation:
         }
 
 
+def _same_question(a: Finding, b: Finding) -> bool:
+    """Whether two findings can contradict each other at all.
+
+    Before this, every concern was paired with every clear: three concerns and
+    five clears produced fifteen lines nobody could act on, all naming the same
+    unrelated third problem. A disagreement is only a disagreement about the same
+    question.
+    """
+    if a.topic and b.topic:
+        return a.topic == b.topic
+    # Neither names a topic: the caller has asserted one subject for the whole
+    # call, which is the older contract and still a claim worth honouring.
+    return not a.topic and not b.topic
+
+
+#: Printed contradictory pairs. Beyond this the list is a wall of text that says
+#: one thing repeatedly; the overflow is counted rather than dropped silently.
+_MAX_DISAGREEMENTS = 6
+
+
 def _unique(names: Any) -> list[str]:
     """Names in first-seen order, without repeats."""
     return list(dict.fromkeys(names))
@@ -250,12 +276,22 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
 
     disagreements: list[str] = []
     if concerns and clears:
+        omitted = 0
         for concern in concerns:
             for clear in clears:
+                if not _same_question(concern, clear):
+                    continue
+                if len(disagreements) >= _MAX_DISAGREEMENTS:
+                    omitted += 1
+                    continue
                 disagreements.append(
                     f"{concern.department} reports a concern ({concern.severity}) — "
                     f"{concern.summary} — while {clear.department} reports it clear: {clear.summary}"
                 )
+        if omitted:
+            disagreements.append(
+                f"and {omitted} further contradictory pair(s) on the same question, not listed"
+            )
 
     # Confidence is a statement about how much the departments agree, not about
     # how bad the situation is. A split verdict is genuinely less certain and

@@ -219,7 +219,7 @@ const NotificationsPage: React.FC = () => {
       )}
       {!loading && shown.length === 0 && !err && (
         <div style={{ textAlign: 'center', color: 'var(--text-faint)', padding: 'var(--space-64)' }}>
-          <div style={{ fontSize: 40, marginBottom: 'var(--space-12)' }}><Bell size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-12)' }}><Bell size={40} aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-muted)' }}>No notifications</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-faint)', marginTop: 'var(--space-4)' }}>You're all caught up!</div>
         </div>

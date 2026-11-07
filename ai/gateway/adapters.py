@@ -393,6 +393,13 @@ class _HttpAdapter:
     #: would be a confident answer about nothing.
     supports_images: bool = False
 
+    #: Whether this vendor can SYNTHESISE an image. False by default, and no
+    #: adapter sets it today: the gateway routes text and vision (image in), not
+    #: text-to-image (image out). Declared here rather than left as prose so
+    #: `/chat/capabilities` answers from the adapters instead of a constant, and
+    #: so the day an image vendor is added the answer changes without a doc edit.
+    supports_image_generation: bool = False
+
     #: Whether this vendor can hand its answer back in pieces. False by default
     #: for the same reason `supports_images` is: a vendor that has not been
     #: taught the wire format should be left on the buffered path, where it
@@ -810,6 +817,11 @@ class OllamaAdapter(_HttpAdapter):
     # A proxy inherited from the process can receive the entire local prompt.
     trust_environment = False
 
+    #: The request goes to a model running on this machine; there is no third
+    #: party that could retain it. This is the one posture the code can assert
+    #: without repeating a vendor's promise back as if it were a measurement.
+    retention_posture = "zero"
+
     @property
     def probe_url(self) -> str:  # type: ignore[override]
         return _ollama_base() + "/api/tags"
@@ -1000,6 +1012,12 @@ class OllamaAdapter(_HttpAdapter):
 
 
 class OpenAICompatibleAdapter(_HttpAdapter):
+    #: Only zero when the base URL is this deployment's own endpoint, which the
+    #: operator states with `AI_ZERO_RETENTION_PROVIDERS=openai_compatible`.
+    #: Defaulting to zero here would attribute a self-hosted property to every
+    #: vendor behind the same wire format.
+    retention_posture = "standard"
+
     """Every vendor that speaks the OpenAI wire format, from one table.
 
     Moonshot (Kimi), Qwen, DeepSeek, Mistral, Groq, xAI, OpenRouter and Together

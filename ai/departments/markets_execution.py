@@ -119,15 +119,38 @@ def sync_positions(*, broker: Any = None, position_tracker: Any = None, **_: Any
     }
 
 
+def _process_broker() -> Any | None:
+    """The broker the startup sequence installed, if any.
+
+    `core/component_registry.py` registers `init_broker` under the name
+    `broker`, which `setattr`s the instance onto `app_state`. The council was
+    calling this handler with no argument and reporting `broker_unavailable` on
+    a process that had a broker, because nothing here ever looked. Reading the
+    installed instance is the difference between "no venue is configured" and
+    "nobody asked the venue".
+    """
+    try:
+        from core.app_state import app_state
+
+        return getattr(app_state, "broker", None)
+    except Exception as exc:  # pragma: no cover - import-time environment problem
+        logger.debug("markets_execution: no process broker (%s)", exc)
+        return None
+
+
 def query_broker_status(*, broker: Any = None, **_: Any) -> dict[str, Any]:
     """Broker connection state.
 
     An absent broker is not a disconnected one: "nothing is configured" and
     "the venue dropped us" are different facts and an operator needs to tell
     them apart, so the first has no `connected` key at all.
+
+    The process-wide broker is used when the caller passes none. Only a
+    process that has no broker at all answers `available: False`.
     """
+    broker = broker if broker is not None else _process_broker()
     if broker is None:
-        return _unavailable("broker_unavailable")
+        return _unavailable("no broker is installed in this process")
 
     try:
         connected = bool(broker.is_connected())
@@ -135,11 +158,41 @@ def query_broker_status(*, broker: Any = None, **_: Any) -> dict[str, Any]:
         logger.warning("markets_execution.query_broker_status failed (%s)", exc)
         return _unavailable(f"status_read_failed: {exc}")
 
+    # Paper is a mode, not a degraded venue: the operator needs to know which
+    # one is answering before they read `connected` as a fact about a market.
+    mode = str(getattr(broker, "mode", "") or "").lower()
+    if not mode:
+        mode = "paper" if "paper" in type(broker).__name__.lower() else "unknown"
     return {
         "available": True,
         "connected": connected,
         "broker": type(broker).__name__,
+        "mode": mode,
     }
 
 
 __all__ = ["query_broker_status", "sync_positions"]
+
+
+def shadow_place_order(**kwargs: Any) -> dict[str, Any]:
+    """What placing this order WOULD do, with the risk gate's verdict.
+
+    `ai/execution_shadow` imports no broker and no OMS, so this cannot reach an
+    order however it is called. Kept as a separate action rather than a
+    `dry_run` flag on the live one: a flag is one changed default away from a
+    live order, two handlers cannot be confused for each other by a config edit.
+
+    The import is local because the module is optional at import time — a
+    deployment without the shadow path should lose this tool, not the
+    department.
+    """
+    from ai.execution_shadow import shadow_place_order as _shadow_place_order
+
+    return _shadow_place_order(**kwargs)
+
+
+def shadow_cancel_order(**kwargs: Any) -> dict[str, Any]:
+    """What cancelling this order WOULD do. Sends nothing, changes no position."""
+    from ai.execution_shadow import shadow_cancel_order as _shadow_cancel_order
+
+    return _shadow_cancel_order(**kwargs)

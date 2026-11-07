@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 from typing import Any
 
 from ai.telemetry.reading import Reading, absent, measured
@@ -75,8 +76,49 @@ def _probe(name: str, unit: str, read) -> Reading:
         return absent(name, f"the probe failed: {type(exc).__name__}: {exc}", unit=unit)
 
 
+#: One `cpu_percent(interval=0.1)` is a single 100 ms sample of the whole
+#: machine. A GC pause or a compile pinning every core for that window reads the
+#: same as a machine that is genuinely at 95%, so the council raised "above
+#: ceiling" concerns that were gone by the time an operator looked. Three
+#: samples with the median reported, and the peak carried alongside it, is the
+#: smallest change that tells the two apart.
+_CPU_WINDOW_S = 0.2
+_CPU_SAMPLES = 3
+
+
 def cpu() -> Reading:
-    return _probe("cpu", "%", lambda p: p.cpu_percent(interval=0.1))
+    """CPU load: the median of several samples, with the window it came from.
+
+    `psutil.cpu_percent` without a prior call reports the average since boot on
+    its first invocation, so the priming call is not optional — dropping it
+    would report a plausible-looking number that is not this window's load.
+    """
+    lib = _psutil()
+    if lib is None:
+        return absent("cpu", _NO_PSUTIL, unit="%")
+    try:
+        lib.cpu_percent(interval=None)  # prime: the first call is a since-boot average
+        samples = [float(lib.cpu_percent(interval=_CPU_WINDOW_S)) for _ in range(_CPU_SAMPLES)]
+    except Exception as exc:
+        return absent("cpu", f"the probe failed: {type(exc).__name__}: {exc}", unit="%")
+
+    ordered = sorted(samples)
+    median = ordered[len(ordered) // 2]
+    context: dict[str, Any] = {
+        "samples": len(ordered),
+        "window_s": _CPU_WINDOW_S,
+        "peak": ordered[-1],
+        "samples_all": ordered,
+    }
+    try:
+        context["cores"] = lib.cpu_count(logical=True)
+    except Exception:
+        context["cores"] = None
+    try:
+        context["load_1m"] = os.getloadavg()[0]
+    except (OSError, AttributeError):
+        context["load_1m"] = None
+    return Reading(name="cpu", value=median, unit="%", context=context)
 
 
 def memory() -> Reading:

@@ -58,11 +58,16 @@ CONFIG = REPO / ".coveragerc"
 #: went red, which is the whole point of re-checking a reason rather than trusting
 #: it. Lifted from .coveragerc and removed here in the same change, exactly as
 #: `ml/advanced_ai.py` was before it.
+#:
+#: `core/email_webhook.py` went the same way on 2026-11-03: its exclusion said
+#: no unit test imported it, and `test_email_webhook_signature.py` then did. The
+#: list caught that, and the module was lifted with
+#: `tests/unit/test_email_webhook_endpoint.py` covering the handler — 27.66%
+#: before, 96.81% after.
 DELIBERATE: frozenset[str] = frozenset(
     {
         "core/acceleration/gpu_engine.py",
         "core/background_tasks.py",
-        "core/email_webhook.py",
     }
 )
 

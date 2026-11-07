@@ -147,8 +147,16 @@ def test_a_source_that_failed_is_reported_not_swallowed(no_sources, caplog):
 # ── the ledger is reported alongside, so the split is visible ────────────────
 
 
-def test_the_ledger_balance_is_reported_alongside(sync_db_engine, db_tables, monkeypatch):
-    """Reconciliation needs the two numbers side by side to compare at all."""
+def test_a_mature_ledger_is_the_balance_and_the_only_source_consulted(sync_db_engine, db_tables, monkeypatch):
+    """The owner's answer to BALANCE-SOURCE-SPLIT, 2026-11-04.
+
+    This test used to assert the opposite: that the broker's 1234.56 was shown
+    while the ledger said 40.00, with `sources_agree: false`. That was the correct
+    reading while the question was open. It is no longer the contract — the wallet
+    ledger is authoritative, so a user whose ledger holds history is shown the
+    ledger's figure, and the broker is not consulted at all, which is what makes
+    the two numbers unable to disagree.
+    """
     from core.app_state import app_state
     from database.models import WalletTransaction
     from payments.wallet import WalletManager
@@ -180,10 +188,47 @@ def test_the_ledger_balance_is_reported_alongside(sync_db_engine, db_tables, mon
     assert result.get("ledger_balance") == 40.0, (
         f"the wallet ledger — the number a withdrawal is actually refused against — is not in the response: {result!r}"
     )
-    assert result["balance"] == 1234.56
-    assert result.get("sources_agree") is False, (
-        "the shown balance and the ledger disagree and the response does not say so"
+    assert result["balance"] == 40.0, "a mature ledger is not the balance being shown"
+    assert result["source"] == "wallet_ledger"
+    assert result.get("ledger_authoritative") is True
+    assert result.get("needs_reconciliation") is False
+
+
+def test_an_immature_ledger_adopts_the_broker_figure_on_the_first_read(monkeypatch):
+    """A ledger with no rows cannot speak for an account, and 0.00 would misinform.
+
+    It used to fall back to the broker figure and label the account
+    `needs_reconciliation`, leaving an operator to seed it later. Owner decision
+    2026-11-04 removed that queue: the read seeds the ledger from the figure the
+    broker just gave, attributed to the broker's class, and the number shown is
+    then the ledger's — the same one a withdrawal is refused against. The
+    figure itself is unchanged; only where it is stored and who vouches for it.
+    """
+    from core.app_state import app_state
+    from payments.wallet import WalletManager
+
+    from api import billing
+
+    class _Broker:
+        @staticmethod
+        async def get_account():
+            return SimpleNamespace(balance=500.0, margin_used=0.0)
+
+    monkeypatch.setattr(app_state, "broker", _Broker(), raising=False)
+    monkeypatch.setattr(app_state, "wallet_manager", WalletManager(), raising=False)
+    monkeypatch.setattr(
+        billing, "_get_subscription_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")), raising=False
     )
+
+    result = _balance()
+
+    assert result["balance"] == 500.0, "an unseeded ledger overrode the only figure there is"
+    assert result["source"] == "wallet_ledger", "the read seeds the ledger and then reads it"
+    assert result["ledger_authoritative"] is True
+    assert result["needs_reconciliation"] is False
+    assert result["reconciled_now"] is not None
+    assert result["reconciled_now"]["written"] == 1
+    assert result["reconciled_now"]["would_write"][0]["reference"].startswith("reconciliation:broker")
 
 
 # ── money rounding ───────────────────────────────────────────────────────────
@@ -277,3 +322,37 @@ def test_a_nonzero_mapping_account_still_reads(monkeypatch):
 
     assert result["balance"] == 77.5
     assert result["frozen"] == 2.25
+
+
+def test_a_raising_ledger_is_unknown_not_empty_and_does_not_fail_the_request(monkeypatch):
+    """A ledger that raises has told us nothing, which is not "empty".
+
+    `_ledger_view` used to have no guard after the rewrite: a wallet manager that
+    raised would have taken the whole balance page down, or — worse, if the guard
+    were placed differently — been read as a zero. It reports unknown and the
+    legacy sources answer.
+    """
+    from core.app_state import app_state
+
+    from api import billing
+
+    class _RaisingLedger:
+        def get_wallet(self, user_id):
+            raise RuntimeError("ledger connection refused")
+
+    class _Broker:
+        @staticmethod
+        async def get_account():
+            return SimpleNamespace(balance=250.0, margin_used=0.0)
+
+    monkeypatch.setattr(app_state, "wallet_manager", _RaisingLedger(), raising=False)
+    monkeypatch.setattr(app_state, "broker", _Broker(), raising=False)
+    monkeypatch.setattr(
+        billing, "_get_subscription_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")), raising=False
+    )
+
+    result = _balance()
+
+    assert result["balance"] == 250.0
+    assert result["ledger_balance"] is None
+    assert result["needs_reconciliation"] is True

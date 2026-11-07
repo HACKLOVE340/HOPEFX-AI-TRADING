@@ -329,6 +329,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
           '--panel-bad': palette.bad,
         } as React.CSSProperties),
         gridColumn: `span ${span ?? surface.span}`,
+        overflowWrap: 'break-word',
         display: 'grid',
         gridTemplateRows: 'auto 1fr',
         gap: 'var(--space-9)',
@@ -416,13 +417,13 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
 
       <div style={{ minWidth: 0, overflow: 'hidden' }}>
         {descriptor && !descriptor.renderable && !hasResolvedContent ? (
-          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6 }}>
+          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6, overflowWrap: 'break-word' }}>
             {descriptor.reason}
           </p>
         ) : !Renderer ? (
           // Stated, not blank. A missing renderer that draws nothing is
           // indistinguishable from data that has not arrived.
-          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6 }}>
+          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.warn, lineHeight: 1.6, overflowWrap: 'break-word' }}>
             This deployment cannot draw a <strong>{surface.kind}</strong> yet. The surface is registered and
             the request was understood — only the renderer is missing.
           </p>
@@ -430,7 +431,7 @@ export const SurfaceView: React.FC<SurfaceViewProps> = ({
           // Why it is empty, which is a different fact from being empty. A flat
           // book and a dead feed both render as nothing unless somebody says
           // which one this is.
-          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.quiet, lineHeight: 1.6 }}>{data.note}</p>
+          <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: C.quiet, lineHeight: 1.6, overflowWrap: 'break-word' }}>{data.note}</p>
         ) : asTable && Table ? (
           <Table data={data} />
         ) : (

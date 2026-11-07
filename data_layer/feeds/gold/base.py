@@ -365,9 +365,24 @@ class GoldFeedBase(ABC):
             self._prom_ticks.inc()
         return tick
 
+    def refresh_credentials(self) -> None:
+        """Re-read the API key from the environment.
+
+        `__init__` copied the key once. A key set after the process started — the
+        settings page, a secret mounted by the platform, an operator exporting a
+        variable in a live shell — was therefore invisible forever: `is_configured`
+        stayed False, the poll loop was never created, and the feed reported
+        "unconfigured" while the provider would have answered. That is the
+        "I added the key and nothing moves" report, and it is not a network
+        problem.
+        """
+        self._api_key = (os.getenv(self._api_key_env, "") or "").strip()
+
     @property
     def is_configured(self) -> bool:
-        return bool(self._api_key)
+        # Read the environment, not the cached copy: this property is what
+        # decides whether a poll loop exists at all.
+        return bool((os.getenv(self._api_key_env, "") or self._api_key or "").strip())
 
     @property
     def circuit_state(self) -> CircuitState:

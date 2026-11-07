@@ -152,6 +152,29 @@ _PARABOLIC_DRAWDOWN_PCT = 0.25  # price ≥ 25% below recent 200-bar peak → po
 _PARABOLIC_LOOKBACK = 200  # bars for MA and peak detection
 
 
+def _rounded(value: float | None, digits: int = 4) -> float | None:
+    """Round a measured value; pass an unmeasured one through as None.
+
+    `round(None)` raises, and the obvious `or 0.0` around it would turn "the
+    orchestrator sent no sentiment" into "sentiment was neutral" — the exact
+    substitution AGENTS.md Rule 2 forbids.
+    """
+    return None if value is None else round(value, digits)
+
+
+def _sentiment_scale(sentiment_score: float | None) -> float:
+    """How far to shrink a measured probability when the news is loud.
+
+    An unmeasured sentiment applies no shrink (1.0). The scale is a factor over a
+    probability that WAS measured, and the sentiment itself is reported as None,
+    so this is not a substitute for a missing measurement — it is the absence of
+    a nudge.
+    """
+    if sentiment_score is None:
+        return 1.0
+    return max(0.80, 1.0 - abs(sentiment_score) * 0.40)
+
+
 def _refused_array(n: int) -> np.ndarray:
     """An array of refused (absent) values: ``None`` per row, never 0.5 or 0."""
     return np.array([None] * n, dtype=object)
@@ -765,8 +788,10 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
           probability        : float [0, 1] — P(up) for last bar
           regime             : str — detected regime for last bar
           data_quality       : float — orchestrator tick confidence
-          sentiment_score    : float — news sentiment from orchestrator
-          macro_impact       : float — macro calendar impact score
+          sentiment_score    : float | None — news sentiment from orchestrator,
+                               None when none was sent
+          macro_impact       : float | None — macro calendar impact score,
+                               None when none was sent
           sentiment_scale    : float — multiplier applied to probability
           quality_gate_passed: bool
           model_used         : str — "regime_specific" | "global_fallback"
@@ -795,8 +820,10 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
         # ── Step 2: Orchestrator feature injection ────────────────────────────
         # Unmeasured until a tick reports confidence. None refuses; it never passes as 1.0.
         data_quality: float | None = None
-        sentiment_score = 0.0
-        macro_impact = 0.0
+        # None until the orchestrator actually sends them. These used to start at
+        # 0.0, which reports "news was neutral" for "no news reading arrived".
+        sentiment_score: float | None = None
+        macro_impact: float | None = None
 
         try:
             from data_layer.orchestrator import orchestrator
@@ -805,8 +832,10 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             if tick is not None:
                 data_quality = float(tick.confidence)
             feats = orchestrator.get_ml_features()
-            sentiment_score = float(feats.get("news_sentiment_score", 0.0))
-            macro_impact = float(feats.get("macro_impact_score_now", 0.0))
+            if "news_sentiment_score" in feats:
+                sentiment_score = float(feats["news_sentiment_score"])
+            if "macro_impact_score_now" in feats:
+                macro_impact = float(feats["macro_impact_score_now"])
 
             # Inject orchestrator features as extra columns
             for key, val in feats.items():
@@ -829,8 +858,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
                 "probability": None,  # refused: absent, never 0.5
                 "regime": "unknown",
                 "data_quality": data_quality,
-                "sentiment_score": sentiment_score,
-                "macro_impact": macro_impact,
+                "sentiment_score": _rounded(sentiment_score),
+                "macro_impact": _rounded(macro_impact),
                 "sentiment_scale": 1.0,
                 "quality_gate_passed": False,
                 "model_used": "none",
@@ -886,8 +915,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
                 "probability": None,  # refused: absent, never 0.5
                 "regime": "high_vol_parabolic",
                 "data_quality": round(data_quality, 4),
-                "sentiment_score": round(sentiment_score, 4),
-                "macro_impact": round(macro_impact, 4),
+                "sentiment_score": _rounded(sentiment_score),
+                "macro_impact": _rounded(macro_impact),
                 "sentiment_scale": 1.0,
                 "quality_gate_passed": True,
                 "model_used": "none",
@@ -911,8 +940,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
                 "probability": None,  # refused: absent, never 0.5
                 "regime": regime_name,
                 "data_quality": round(data_quality, 4),
-                "sentiment_score": round(sentiment_score, 4),
-                "macro_impact": round(macro_impact, 4),
+                "sentiment_score": _rounded(sentiment_score),
+                "macro_impact": _rounded(macro_impact),
                 "sentiment_scale": 1.0,
                 "quality_gate_passed": True,
                 "model_used": "none",
@@ -923,7 +952,7 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
 
         # ── Step 6: Sentiment scaling ─────────────────────────────────────────
         # High absolute sentiment → model less reliable (news-driven move)
-        sentiment_scale = max(0.80, 1.0 - abs(sentiment_score) * 0.40)
+        sentiment_scale = _sentiment_scale(sentiment_score)
         scaled_prob = 0.5 + (prob_up - 0.5) * sentiment_scale
         scaled_prob = float(np.clip(scaled_prob, 0.01, 0.99))
 
@@ -944,13 +973,13 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
 
         logger.debug(
             "RegimeConditionalModel.predict_live: %s dir=%s prob=%.3f "
-            "regime=%s quality=%.3f sentiment=%.3f scale=%.3f latency=%.1fms",
+            "regime=%s quality=%.3f sentiment=%s scale=%.3f latency=%.1fms",
             symbol,
             direction,
             scaled_prob,
             regime_name,
             data_quality,
-            sentiment_score,
+            _rounded(sentiment_score, 3),
             sentiment_scale,
             latency_ms,
         )
@@ -960,8 +989,8 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             "probability": round(scaled_prob, 4),
             "regime": regime_name,
             "data_quality": round(data_quality, 4),
-            "sentiment_score": round(sentiment_score, 4),
-            "macro_impact": round(macro_impact, 4),
+            "sentiment_score": _rounded(sentiment_score),
+            "macro_impact": _rounded(macro_impact),
             "sentiment_scale": round(sentiment_scale, 4),
             "quality_gate_passed": True,
             "model_used": model_used,
@@ -1023,16 +1052,20 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
           predictions      : np.ndarray of class labels
           probabilities    : np.ndarray of class-1 probabilities
           data_quality     : float — orchestrator tick confidence
-          sentiment_score  : float — news sentiment from orchestrator
-          macro_impact     : float — macro impact score from orchestrator
+          sentiment_score  : float | None — news sentiment from orchestrator,
+                             None when none was sent
+          macro_impact     : float | None — macro impact score from orchestrator,
+                             None when none was sent
           quality_gate_passed : bool — False if data quality too low
           sentiment_scale  : float — multiplier applied to confidence
         """
         # ── Pull orchestrator context ─────────────────────────────────────────
         # Unmeasured until a tick reports confidence. None refuses; it never passes as 1.0.
         data_quality: float | None = None
-        sentiment_score = 0.0
-        macro_impact = 0.0
+        # None until the orchestrator sends them: 0.0 would report a neutral
+        # reading for a reading that never arrived (Rule 2).
+        sentiment_score: float | None = None
+        macro_impact: float | None = None
 
         try:
             from data_layer.orchestrator import orchestrator
@@ -1041,8 +1074,10 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
             if tick is not None:
                 data_quality = float(tick.confidence)
             features = orchestrator.get_ml_features()
-            sentiment_score = float(features.get("news_sentiment_score", 0.0))
-            macro_impact = float(features.get("macro_impact_score", 0.0))
+            if "news_sentiment_score" in features:
+                sentiment_score = float(features["news_sentiment_score"])
+            if "macro_impact_score" in features:
+                macro_impact = float(features["macro_impact_score"])
         except Exception as exc:
             logger.debug("predict_with_orchestrator: orchestrator unavailable: %s", exc)
 
@@ -1085,15 +1120,15 @@ class RegimeConditionalModel(BaseEstimator, ClassifierMixin):
 
         # ── Sentiment scaling (soft — reduces confidence, never flips signal) ─
         # High absolute sentiment → model is less reliable (news-driven move).
-        sentiment_scale = max(0.80, 1.0 - abs(sentiment_score) * 0.40)
+        sentiment_scale = _sentiment_scale(sentiment_score)
         # Scale probabilities toward 0.5 by sentiment_scale
         scaled_proba = 0.5 + (proba[:, 1] - 0.5) * sentiment_scale
 
         logger.debug(
-            "predict_with_orchestrator: quality=%.3f sentiment=%.3f impact=%.3f scale=%.3f",
+            "predict_with_orchestrator: quality=%.3f sentiment=%s impact=%s scale=%.3f",
             data_quality,
-            sentiment_score,
-            macro_impact,
+            _rounded(sentiment_score, 3),
+            _rounded(macro_impact, 3),
             sentiment_scale,
         )
 

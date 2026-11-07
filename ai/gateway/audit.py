@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import os
 from collections.abc import Callable
 from datetime import UTC, datetime
 from threading import Lock
@@ -52,6 +53,27 @@ _LAST_WRITE_ACKNOWLEDGED: bool | None = None
 _LAST_WRITE_AT: str | None = None
 _LAST_FAILURE: str | None = None
 
+# ── The alarm ────────────────────────────────────────────────────────────────
+#
+# `sink_health()` told a reader that the durable writer had stopped
+# acknowledging. It told them only if they asked, and the dossier's remainder was
+# exact: *nothing yet alarms on a sink that is installed and failing*. A field on
+# a health page that nobody polls is the same shape as the audit trail this
+# module already had — documented, accurate, and not running.
+#
+# So a sustained failure fires once per episode through every registered hook,
+# at CRITICAL, and the state is reported beside the counters. It fires on the
+# TRANSITION rather than on every failed write: an alarm that repeats with each
+# request is an alarm people mute, and then it is dead in the second way.
+#
+# The write path never fails because of this. A hook that raises is caught and
+# logged: an alarm that can break the audited call is worse than no alarm.
+_ALARM_HOOKS: list[Callable[[dict[str, Any]], Any]] = []
+_ALARMED = False
+_ALARM_COUNT = 0
+_CONSECUTIVE_FAILURES = 0
+_ALARM_AFTER = max(1, int(os.getenv("AUDIT_ALARM_AFTER_FAILURES", "1")))
+
 
 class AuditPersistenceUnavailable(RuntimeError):
     """A call that required an acknowledged durable audit could not be recorded."""
@@ -64,14 +86,96 @@ def set_durable_sink(sink: Callable[[dict[str, Any]], Any] | None) -> None:
     """Install the durable writer. One writer, so one hash chain."""
     global _SINK, _WRITE_ATTEMPTS, _WRITE_ACKNOWLEDGEMENTS, _WRITE_FAILURES
     global _LAST_WRITE_ACKNOWLEDGED, _LAST_WRITE_AT, _LAST_FAILURE
+    global _ALARMED, _CONSECUTIVE_FAILURES
     _SINK = sink
     with _STATUS_LOCK:
+        # A new writer starts a new episode: an alarm from the previous sink must
+        # not survive as a claim about this one.
+        _ALARMED = False
+        _CONSECUTIVE_FAILURES = 0
         _WRITE_ATTEMPTS = 0
         _WRITE_ACKNOWLEDGEMENTS = 0
         _WRITE_FAILURES = 0
         _LAST_WRITE_ACKNOWLEDGED = None
         _LAST_WRITE_AT = None
         _LAST_FAILURE = None
+
+
+def register_alarm(hook: Callable[[dict[str, Any]], Any]) -> None:
+    """Register a hook fired once per failure episode. Idempotent per callable."""
+    if hook not in _ALARM_HOOKS:
+        _ALARM_HOOKS.append(hook)
+
+
+def clear_alarms_for_testing() -> None:
+    """Drop the hooks and the episode state, so a test cannot inherit an alarm."""
+    global _ALARMED, _ALARM_COUNT, _CONSECUTIVE_FAILURES
+    _ALARM_HOOKS.clear()
+    with _STATUS_LOCK:
+        _ALARMED = False
+        _ALARM_COUNT = 0
+        _CONSECUTIVE_FAILURES = 0
+
+
+def alarm_state() -> dict[str, Any]:
+    """Whether the durable writer is currently alarming, and why.
+
+    ``alerting`` is a fact about the writer, not about configuration: it is true
+    only after a write failed and stays true until one is acknowledged.
+    """
+    with _STATUS_LOCK:
+        return {
+            "alerting": _ALARMED,
+            "consecutive_failures": _CONSECUTIVE_FAILURES,
+            "alarm_after": _ALARM_AFTER,
+            "alarms_fired": _ALARM_COUNT,
+            "last_failure": _LAST_FAILURE,
+            "hooks": len(_ALARM_HOOKS),
+        }
+
+
+def _fire_alarm(reason: str) -> None:
+    """Fire once per episode. Caller holds no lock; called outside `_STATUS_LOCK`."""
+    payload = {
+        "state": "unhealthy",
+        "reason": reason,
+        "consecutive_failures": _CONSECUTIVE_FAILURES,
+        "last_write_at": _LAST_WRITE_AT,
+        "at": datetime.now(UTC).isoformat(),
+    }
+    logger.critical(
+        "ai.gateway.audit: DURABLE AUDIT SINK IS FAILING — the trail is no longer being "
+        "written. reason=%s consecutive_failures=%s. This is an alarm, not a warning: the "
+        "regulatory trail the platform documents is not being recorded.",
+        reason,
+        _CONSECUTIVE_FAILURES,
+    )
+    for hook in list(_ALARM_HOOKS):
+        try:
+            hook(payload)
+        except Exception:
+            logger.exception("ai.gateway.audit: an audit alarm hook raised; the write path is unaffected")
+
+
+def _note_failure(reason: str) -> None:
+    """Count a failure and fire the alarm on the transition into failure."""
+    global _ALARMED, _ALARM_COUNT, _CONSECUTIVE_FAILURES
+    with _STATUS_LOCK:
+        _CONSECUTIVE_FAILURES += 1
+        should_fire = _CONSECUTIVE_FAILURES >= _ALARM_AFTER and not _ALARMED
+        if should_fire:
+            _ALARMED = True
+            _ALARM_COUNT += 1
+    if should_fire:
+        _fire_alarm(reason)
+
+
+def _note_success() -> None:
+    """Acknowledged write: the episode is over, and the next failure is a new one."""
+    global _ALARMED, _CONSECUTIVE_FAILURES
+    with _STATUS_LOCK:
+        _ALARMED = False
+        _CONSECUTIVE_FAILURES = 0
 
 
 def durable_sink_installed() -> bool:
@@ -84,6 +188,26 @@ def durable_sink_installed() -> bool:
     return _SINK is not None
 
 
+def _read_durable_head() -> tuple[int | None, str]:
+    """The highest `sequence_number` committed to the audit log, or why not.
+
+    Read from the store rather than counted here: this module's counters are
+    process-local and reset on restart, which is exactly the confusion the
+    dossier was about.
+    """
+    try:
+        from sqlalchemy import func
+
+        from database.connection import SessionLocal
+        from database.models import AuditLogEntry
+
+        with SessionLocal() as session:
+            head = session.query(func.max(AuditLogEntry.sequence_number)).scalar()
+        return (int(head) if head is not None else 0), ""
+    except Exception as exc:  # reported, never raised from a health read
+        return None, f"{type(exc).__name__}: {exc}"
+
+
 def sink_health() -> dict[str, Any]:
     """Return observed sink health without equating configuration with durability.
 
@@ -93,6 +217,7 @@ def sink_health() -> dict[str, Any]:
     acknowledgement. Retention and process sequence are explicitly local and
     must not be mistaken for the compliance store's durable sequence.
     """
+    durable_head = _read_durable_head()
     configured = _SINK is not None
     with _STATUS_LOCK:
         if not configured:
@@ -111,8 +236,20 @@ def sink_health() -> dict[str, Any]:
             "last_write_at": _LAST_WRITE_AT,
             "last_failure": _LAST_FAILURE,
             "process_sequence": _WRITE_ATTEMPTS,
+            # Beside the counters, because a reader who has to compare three
+            # numbers to learn that the sink is failing will not.
+            "alerting": _ALARMED,
+            "consecutive_failures": _CONSECUTIVE_FAILURES,
             "retained_records": len(_RECORDS),
             "retention_limit": _LIMIT,
+            # What the compliance store actually holds, as opposed to what this
+            # process has attempted. `process_sequence` is a counter that resets
+            # with the process; a reader that took it for the audit head would
+            # believe the trail was short after a restart and that a missing
+            # record had never been written. Reported as None, with the reason,
+            # when it cannot be read -- an unreadable head is not a head of 0.
+            "durable_head": durable_head[0],
+            "durable_head_error": durable_head[1],
         }
 
 
@@ -261,6 +398,7 @@ def _write_durable(entry: dict[str, Any]) -> bool:
             _WRITE_FAILURES += 1
             _LAST_WRITE_ACKNOWLEDGED = False
             _LAST_FAILURE = "sink_not_configured"
+        _note_failure("sink_not_configured")
         return False
     try:
         acknowledged = sink(entry)
@@ -269,6 +407,7 @@ def _write_durable(entry: dict[str, Any]) -> bool:
                 _WRITE_FAILURES += 1
                 _LAST_WRITE_ACKNOWLEDGED = False
                 _LAST_FAILURE = "not_acknowledged"
+            _note_failure("not_acknowledged")
             logger.error(
                 "ai.gateway.audit: DURABLE WRITE NOT ACKNOWLEDGED -- this call is not confirmed in the "
                 "permanent record. correlation_id=%s operator=%s role=%s model=%s at=%s",
@@ -283,6 +422,7 @@ def _write_durable(entry: dict[str, Any]) -> bool:
             _WRITE_ACKNOWLEDGEMENTS += 1
             _LAST_WRITE_ACKNOWLEDGED = True
             _LAST_FAILURE = None
+        _note_success()
         return True
     except Exception:
         # A copy of what was lost, minus nothing that was ever secret: the
@@ -301,6 +441,7 @@ def _write_durable(entry: dict[str, Any]) -> bool:
             _WRITE_FAILURES += 1
             _LAST_WRITE_ACKNOWLEDGED = False
             _LAST_FAILURE = "sink_error"
+        _note_failure("sink_error")
         return False
 
 
@@ -331,4 +472,7 @@ __all__ = [
     "reset_for_testing",
     "set_durable_sink",
     "sink_health",
+    "alarm_state",
+    "register_alarm",
+    "clear_alarms_for_testing",
 ]

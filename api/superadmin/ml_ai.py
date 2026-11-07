@@ -414,6 +414,33 @@ def _reload_registry_active_model() -> bool:
     return callable(reload_model) and reload_model() is True
 
 
+def _is_rollback_candidate(name: str, info: dict, *, active: str | None) -> bool:
+    """Whether an emergency rollback may restore this version.
+
+    A rollback skips the promotion gates by design — it is meant to put back a
+    model that *was* qualified and has since misbehaved. Two kinds of row are
+    therefore not candidates, whatever their state says:
+
+    * one whose evaluation is recorded as leakage-contaminated — it was never
+      qualified, and restoring it would undo a quarantine without re-qualifying
+      a single byte. Every row that shares the quarantined artifact would
+      otherwise be restorable to `active` by one call;
+    * one whose evidence is recorded as `none` — nothing was ever measured.
+    """
+    from ml.model_registry import STATE_RETIRED, is_active_state
+
+    if name == active:
+        return False
+    if not (is_active_state(info.get("state")) or info.get("state") == STATE_RETIRED):
+        return False
+    promoted_at = info.get("promoted_at")
+    if not isinstance(promoted_at, str) or not promoted_at.strip():
+        return False
+    if info.get("oos_leakage_contaminated") is True:
+        return False
+    return str(info.get("evidence") or "").strip().lower() != "none"
+
+
 @router.post("/ml/deploy")
 async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
     """Promote one registered version and verify it is the active serving version.
@@ -468,7 +495,7 @@ async def deploy_model(body: DeployModelBody, user: TokenPayload = Depends(requi
 async def rollback_model(model_name: str, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
     _log_superadmin_action(user, "rollback_model", model_name)
     try:
-        from ml.model_registry import STATE_RETIRED, get_registry, is_active_state
+        from ml.model_registry import get_registry
 
         registry = get_registry()
         # Restore only an unchanged, previously qualified model. Staging is
@@ -479,13 +506,22 @@ async def rollback_model(model_name: str, user: TokenPayload = Depends(require_s
         candidates = [
             (name, info)
             for name, info in versions.items()
-            if name != active
-            and (is_active_state(info.get("state")) or info.get("state") == STATE_RETIRED)
-            and isinstance(info.get("promoted_at"), str)
-            and info["promoted_at"].strip()
+            if _is_rollback_candidate(name, info, active=active)
         ]
         if not candidates:
-            raise HTTPException(status_code=404, detail="No previous version available for rollback")
+            excluded = [
+                f"{name} ({'contaminated evidence' if info.get('oos_leakage_contaminated') is True else 'no measured evidence'})"
+                for name, info in versions.items()
+                if name != active
+            ]
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "No previous version available for rollback: " + ", ".join(sorted(excluded))
+                    if excluded
+                    else "No previous version available for rollback"
+                ),
+            )
         candidates.sort(key=lambda x: x[1]["promoted_at"], reverse=True)
         prev_name, _ = candidates[0]
         # Use rollback() which bypasses quality gates — this is an emergency

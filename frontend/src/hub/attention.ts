@@ -18,13 +18,9 @@
  * sitting right in front of it, on any browser that does not report
  * visibility.
  *
- * ## §7's idle movement reads from here
- *
- * `presence.idle_attention` said "breathes at rest and pulses under load; no
- * attention tracking yet". `idleMotion` is that tracking: still when the
- * operator is genuinely away, breathing when they are present, and breathing
- * when nobody knows — because a presence that goes still on unknown looks
- * broken rather than tactful.
+ * Ported from the owner's hub line (2026-10-13 checkpoint): the artwork's
+ * idle motion reads from here — still when the operator is genuinely away,
+ * breathing when they are present, and breathing when nobody knows.
  */
 
 export const ATTENTION_STATES = ['engaged', 'present', 'away', 'unknown'] as const;

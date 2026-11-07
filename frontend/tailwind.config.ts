@@ -340,6 +340,29 @@ const config: Config = {
         'grid-terminal': '32px 32px',
       },
       spacing: {
+        // Numeric spacing reads the density-aware scale (DENSITY-CANNOT-REACH).
+        // At the default `promax` tier each var is byte-identical to the rem the
+        // key compiled to before, so no pixel moves; at `ultra`/`comfortable`
+        // they follow `[data-density]`, which is what the attribute was for.
+        // A key missing here is counted by scripts/frontend_size_ratchet.py as
+        // an unreachable size rather than being silently unscalable.
+        '0': 'var(--dsp-0)',
+        '0.5': 'var(--dsp-0-5)',
+        '1': 'var(--dsp-1)',
+        '1.5': 'var(--dsp-1-5)',
+        '2': 'var(--dsp-2)',
+        '2.5': 'var(--dsp-2-5)',
+        '3': 'var(--dsp-3)',
+        '3.5': 'var(--dsp-3-5)',
+        '4': 'var(--dsp-4)',
+        '5': 'var(--dsp-5)',
+        '6': 'var(--dsp-6)',
+        '7': 'var(--dsp-7)',
+        '8': 'var(--dsp-8)',
+        '10': 'var(--dsp-10)',
+        '12': 'var(--dsp-12)',
+        '24': 'var(--dsp-24)',
+
         // Density scale — pro-max. Tighter than a consumer app on purpose:
         // this is an instrument, and a trader wants more of the book on
         // screen rather than more air around less of it.

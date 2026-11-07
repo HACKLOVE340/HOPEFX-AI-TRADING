@@ -123,11 +123,28 @@ class TestModuleReachabilityIsReportedSeparately:
 
     def test_reachability_does_not_silently_unflag_a_row(self, screen):
         """A module imported for one export says nothing about another. Keeping
-        both signals is what stops this becoming a report that cannot fail."""
-        rows = {r.capability: r for r in screen.sweep()}
-        row = rows.get("perf.bounded_concurrency")
+        both signals is what stops this becoming a report that cannot fail.
 
-        assert row.uncalled is True, "module reachability was folded into `uncalled` and hid the row"
+        Asserted on the rule and on a real row, not on a fixed capability: by
+        2026-11-03 the registry's citations had been corrected so that
+        `perf.bounded_concurrency` names `QueueFull`, which production imports,
+        and the old form of this test failed for the good reason — the row it
+        named was no longer flagged. A test that needs a specific row to stay
+        unmeasured is a test that fails when the backlog is finished.
+        """
+        rows = screen.sweep()
+
+        # The rule itself: `uncalled` is the symbol count and nothing else.
+        assert all(r.uncalled == (r.production_files <= 1) for r in rows)
+
+        # And it still bites where the module is reached but the symbol is not
+        # named outside the file that defines it.
+        symbol_only = [r for r in rows if r.uncalled and r.module_reached]
+        assert symbol_only, "no row has module-reached-but-uncalled; the second signal has no example"
+        for row in symbol_only:
+            assert row.uncalled is True, (
+                f"{row.capability}: module reachability was folded into `uncalled` and hid the row"
+            )
 
 
 class TestTheScreenDoesNotCountItsOwnProse:
@@ -169,9 +186,28 @@ class TestTheScreenDoesNotCountItsOwnProse:
         )
 
     def test_a_symbol_named_only_in_the_screens_prose_stays_flagged(self, screen):
-        """The consequence, at the level that matters."""
-        rows = {r.capability: r for r in screen.sweep()}
-        row = rows.get("perf.bounded_concurrency")
+        """The consequence, at the level that matters.
 
-        assert row is not None, "the row vanished from the registry — update this test"
+        `COLLAPSE_ABOVE` is documented in this module's docstrings and defined
+        in exactly one production file. If the screen counted its own prose the
+        count would be two and the row would clear. Asserted through the same
+        `_files_naming` the sweep uses, then through `Row`, so the claim is the
+        screen's behaviour rather than a particular capability's status.
+        """
+        hits = screen._files_naming("COLLAPSE_ABOVE", exclude_tests=True, repo=screen.REPO)
+
+        assert not any(h.endswith("scripts/capability_callers.py") for h in hits), (
+            "the screen counted its own documentation as a production caller"
+        )
+        assert any(h.endswith("frontend/src/hub/layout.ts") for h in hits), (
+            "the control symbol was not found where it is defined — the search is broken"
+        )
+
+        row = screen.Row(
+            capability="synthetic.prose_only",
+            section="Z",
+            symbol="COLLAPSE_ABOVE",
+            production_files=len(hits),
+            any_files=len(hits),
+        )
         assert row.uncalled is True, "documenting this row is what un-flagged it"

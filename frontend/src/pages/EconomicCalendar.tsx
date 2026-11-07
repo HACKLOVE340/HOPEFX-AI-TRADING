@@ -387,7 +387,7 @@ const EconomicCalendar: React.FC = () => {
             <div style={s.errorBox}>{fetchErr}</div>
           ) : events.length === 0 ? (
             <div style={{ ...s.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-12)' }}>
-              <div style={{ fontSize: 36 }}><Calendar size="1em" aria-hidden /></div>
+              <div ><Calendar size={36} aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>No events found</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Try adjusting your filters or check back later.</div>
               <button onClick={() => navigate('/trade')}

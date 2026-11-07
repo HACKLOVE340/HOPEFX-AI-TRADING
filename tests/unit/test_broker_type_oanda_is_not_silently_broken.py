@@ -143,25 +143,23 @@ async def test_a_usable_broker_still_connects(monkeypatch):
 def test_every_factory_registered_connector_satisfies_the_router_contract():
     """The property `_try_connect_factory_broker` states in prose.
 
-    Exempting `oanda` by name rather than skipping the assertion: the exemption
-    is visible, and the test fails the day a SECOND connector drifts — which is
-    the case this exists to catch. It also fails if oanda is fixed, so the
-    exemption cannot outlive its reason.
+    `oanda` lived in `known_gap` here for two days: the market-order adapter
+    had been written on the async class, while the factory hands out the
+    synchronous `OANDAConnector` — so the exemption fired exactly as designed
+    the day oanda was fixed (2026-11-06), and the gap is gone. The assertion
+    itself stays: it fails the day any registered connector cannot be driven
+    by the live order router.
     """
     from brokers.factory import BrokerFactory
 
-    known_gap = {"oanda"}
     registered = {n: BrokerFactory._brokers.get(n) for n in BrokerFactory.list_brokers()}
     assert len(registered) > 5, "the factory registered almost nothing; this assertion would be vacuous"
 
     missing = {n for n, cls in registered.items() if cls is not None and not hasattr(cls, "place_market_order")}
-    unexpected = missing - known_gap
-    assert not unexpected, (
-        f"{sorted(unexpected)} are registered but cannot be driven by the live order router — "
+    assert not missing, (
+        f"{sorted(missing)} are registered but cannot be driven by the live order router — "
         "_try_connect_factory_broker would connect them and report ready"
     )
-    fixed = known_gap - missing
-    assert not fixed, f"{sorted(fixed)} now satisfies the contract; delete it from known_gap and from the guard's note"
 
 
 @pytest.mark.asyncio

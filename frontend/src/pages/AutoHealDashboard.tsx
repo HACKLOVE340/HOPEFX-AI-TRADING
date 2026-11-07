@@ -570,7 +570,7 @@ function typeBadgeStyle(type: string): React.CSSProperties {
   const c = DRIFT_COLOURS[type] ?? '#94a3b8';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
-    color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
+    color: c, fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 7px',
     flexShrink: 0, textTransform: 'capitalize',
   };
 }
@@ -579,7 +579,7 @@ function successBadgeStyle(ok: boolean): React.CSSProperties {
   const c = ok ? '#22c55e' : '#ef4444';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
-    color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px', flexShrink: 0,
+    color: c, fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 7px', flexShrink: 0,
   };
 }
 
@@ -591,7 +591,7 @@ function severityBadgeStyle(sev: string): React.CSSProperties {
   const c = SEVERITY_COLOURS[sev] ?? '#94a3b8';
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
-    color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
+    color: c, fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 7px',
     flexShrink: 0, textTransform: 'capitalize',
   };
 }

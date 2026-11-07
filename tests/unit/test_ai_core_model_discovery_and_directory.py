@@ -107,6 +107,30 @@ class TestDepartmentDirectory:
         assert isinstance(body["departments"], list)
         assert body["permissions_version"]
 
+    def test_only_the_departments_that_run_are_drawable(self):
+        """Owner answer (a), at the surface: nine tiles, not eighteen names.
+
+        The set is re-derived from the handlers here rather than compared with
+        `running_departments()`, so the route is measured against the definition
+        instead of against the function it calls.
+        """
+        from ai.departments import DEPARTMENTS
+
+        body = _client().get("/api/ai-core/departments").json()
+        expected = sorted(
+            key for key, dept in DEPARTMENTS.items() if dept.actions and all(a.handler for a in dept.actions)
+        )
+        assert set(body["drawable"]) == set(expected)
+        # Order follows the directory, so a page can render the two lists side by side.
+        assert body["drawable"] == [row["key"] for row in body["departments"] if row["state"] == "running"]
+        assert "assistant" in body["drawable"]
+        # A department written as "draft-only" and one with no handlers at all
+        # are both absent, and for different reasons.
+        assert "design" not in body["drawable"]
+        assert "social_comms" not in body["drawable"]
+        listed = {row["key"] for row in body["departments"]}
+        assert listed > set(body["drawable"]), "the list must still say what is not drawable"
+
     def test_a_failing_directory_degrades_rather_than_failing_the_page(self, monkeypatch):
         from ai import departments
 
@@ -118,6 +142,7 @@ class TestDepartmentDirectory:
         assert response.status_code == 200
         body = response.json()
         assert body["departments"] == []
+        assert body["drawable"] == []
         assert body["permissions_version"] == ""
 
 

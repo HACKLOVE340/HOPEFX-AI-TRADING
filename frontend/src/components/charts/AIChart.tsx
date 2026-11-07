@@ -31,6 +31,7 @@ import { cn, fmtPrice, extractApiError } from '../../lib/utils';
 import type { PriceTick } from '../../types';
 import { toUTCSeconds as toUTC } from '../../lib/chartTime';
 import { assessBars } from '../../lib/barQuality';
+import { provenanceOf, describeProvenance } from '../../lib/chartCoverage';
 import { AlertTriangle, Zap } from 'lucide-react';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -274,8 +275,15 @@ export function AIChart({
           time: toUTC(c.timestamp),
           open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume,
         }))).notice;
-        const historyNote = newest && Date.now() / 1000 - toUTC(newest.timestamp) > 7 * 86400
+        // The server annotates bundled bars `historical_only` with the `as_of`
+        // of the export. Prefer that to guessing from the bar's age: an export
+        // that ended this morning is still history, and a quiet market can leave
+        // a genuinely live hourly bar hours behind. The age check stays as the
+        // fallback for sources that do not annotate.
+        const annotated = describeProvenance(provenanceOf(sorted));
+        const aged = newest && Date.now() / 1000 - toUTC(newest.timestamp) > 7 * 86400
           ? `Historical data ends ${new Date(toUTC(newest.timestamp) * 1000).toISOString().slice(0, 10)} — not a current quote.` : null;
+        const historyNote = annotated ?? aged;
         setBarNotice([historyNote, qualityNotice].filter(Boolean).join(' ') || null);
 
         candleRef.current!.setData(sorted.map((c) => ({

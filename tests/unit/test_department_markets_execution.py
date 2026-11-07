@@ -247,6 +247,33 @@ def test_broker_status_without_a_broker_is_not_disconnected():
     assert "connected" not in result
 
 
+def test_the_installed_process_broker_is_used_when_none_is_passed(monkeypatch):
+    """`init_broker` sets `app_state.broker`; nothing here used to look.
+
+    The council passed no argument, so a running platform with a connected paper
+    broker answered `broker_unavailable` — the panel could not distinguish "no
+    venue is configured" from "nobody asked the venue".
+    """
+    from core.app_state import app_state
+
+    monkeypatch.setattr(app_state, "broker", _broker(connected=True), raising=False)
+    result = markets_execution.query_broker_status()
+    assert result["available"] is True
+    assert result["connected"] is True
+
+
+def test_a_paper_broker_reports_its_mode(monkeypatch):
+    from core.app_state import app_state
+
+    class PaperTradingBroker:
+        def is_connected(self):
+            return True
+
+    monkeypatch.setattr(app_state, "broker", PaperTradingBroker(), raising=False)
+    result = markets_execution.query_broker_status()
+    assert result["mode"] == "paper"
+
+
 # ── through the bus ──────────────────────────────────────────────────────────
 
 

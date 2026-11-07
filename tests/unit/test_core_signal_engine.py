@@ -471,15 +471,39 @@ def test_compute_ml_probability_no_model():
     assert result == (None, "none")
 
 
-def test_compute_ml_probability_uses_quality_gated_gateway():
-    """A measured score is served only with the gateway's passing quality evidence."""
-    gateway = MagicMock()
-    gateway.predict.return_value = {
+def _predicting_contract(probability: float = 0.72, version: str = "v2", blocking=()):
+    """A real contract, so the stub below exercises the same path production does."""
+    from datetime import UTC, datetime
+
+    from ml.prediction_contract import PredictionContract, attach
+
+    contract = PredictionContract(
+        decision_id="XAUUSD:1:served",
+        symbol="XAUUSD",
+        event_time=datetime.now(UTC),
+        model_version=version,
+        artifact_digest="a" * 64,
+        provider_chain=("model", "calibrator"),
+        calibrator="isotonic",
+        feature_schema_digest="b" * 64,
+        probability=probability,
+        confidence=probability,
+        direction="long",
+        quality_blocking=tuple(blocking),
+    )
+    result = {
         "fallback": False,
-        "probability": 0.72,
-        "model_version": "v2",
-        "evidence": {"model_quality_passed": True},
+        "probability": round(probability, 4),
+        "model_version": version,
+        "evidence": {"model_quality_passed": not blocking},
     }
+    return attach(result, contract)
+
+
+def test_compute_ml_probability_uses_quality_gated_gateway():
+    """A measured score is served only when it arrives with a valid contract."""
+    gateway = MagicMock()
+    gateway.predict.return_value = _predicting_contract()
     data = {"bars": [{"open": 1900.0, "high": 1930.0, "low": 1890.0, "close": 1920.0, "volume": 5000.0}] * 120}
     with patch.object(se, "_ML_AVAILABLE", True):
         with patch("ml.inference_engine.get_inference_engine", return_value=gateway):

@@ -85,6 +85,8 @@ class SharedRLPredictionRequest(BaseModel):
     decision_event_id: UUID
     decision_bar_at: datetime
     preceding_source_bar_at: datetime
+
+
 class SharedRLActivationRequest(BaseModel):
     """Human attestation required before a shared PPO policy can serve."""
 

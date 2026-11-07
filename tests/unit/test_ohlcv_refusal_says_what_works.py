@@ -4,8 +4,13 @@
 USD/JPY, BTC/USD, ETH/USD. Measured 2026-09-15, five of those six have a working
 yfinance ticker and one does not — **XAUUSD, the instrument this platform
 actually trades**. Its ticker is deliberately empty because Yahoo delisted the
-contract, and the bundled CSV is daily/weekly only. So on that dashboard the
-gold panel is the one that fails, and it is the first in the grid.
+contract. So on that dashboard the gold panel is the one that failed, and it is
+the first in the grid.
+
+(The bundled **exports** — H1 and up, every symbol in the universe, back to 2015 —
+now serve those charts, so 1h gold is no longer the failing case. What remains
+true is the rule these tests exist for: the refusal must name the timeframes that
+DO work, and must never claim one that does not.)
 
 The endpoint already refuses honestly rather than fabricating bars, and its
 message names the symbol, the timeframe and the feed to configure. What it does
@@ -29,18 +34,32 @@ def test_gold_reports_the_timeframes_its_bundled_history_covers():
     assert "1w" in tfs
 
 
-def test_gold_does_not_claim_intraday_it_cannot_serve():
-    # The whole point. Listing 1h here would be worse than saying nothing.
+def test_gold_claims_hourly_because_an_h1_export_exists():
     tfs = _servable_fallback_timeframes("XAUUSD")
-    for intraday in ("1m", "5m", "15m", "30m", "1h", "4h"):
-        assert intraday not in tfs, f"claimed {intraday}, which has no bundled source"
+    for served in ("1h", "4h", "1d", "1w", "1M"):
+        assert served in tfs, f"{served} has an export and was not claimed"
+
+
+def test_nothing_claims_minutes_that_no_export_contains():
+    # The exports hold H1 and up. Listing 1m/5m/15m/30m would send the operator to
+    # a timeframe that fails exactly as badly, with a longer walk back.
+    for symbol in ("XAUUSD", "EURUSD", "BTCUSD"):
+        tfs = _servable_fallback_timeframes(symbol)
+        for intraday in ("1m", "5m", "15m", "30m"):
+            assert intraday not in tfs, f"{symbol} claimed {intraday}, which no export contains"
+
+
+def test_every_symbol_with_an_export_claims_the_timeframes_it_has():
+    # The exports are the universe's history, not gold's alone.
+    for symbol in ("EURUSD", "BTCUSD", "USDJPY"):
+        assert "1h" in _servable_fallback_timeframes(symbol)
+        assert "1d" in _servable_fallback_timeframes(symbol)
 
 
 def test_a_symbol_with_no_bundled_history_claims_nothing():
-    # The CSV is gold. Promising EURUSD daily from it would be a lie that sends
-    # the operator to a timeframe that also fails.
-    assert _servable_fallback_timeframes("EURUSD") == ()
-    assert _servable_fallback_timeframes("BTCUSD") == ()
+    # No export, no promise: an unknown symbol must not advertise timeframes the
+    # next request will fail to serve.
+    assert _servable_fallback_timeframes("NOPE") == ()
 
 
 def test_the_refusal_carries_them():
@@ -57,10 +76,14 @@ def test_the_refusal_carries_them():
 
 
 def test_the_refusal_stays_honest_when_nothing_would_work():
-    """No alternatives must read as none — never as an empty promise."""
+    """No alternatives must read as none — never as an empty promise.
+
+    EURUSD used to be that case; it now has hourly exports like the rest of the
+    universe, so the "nothing would work" case is a symbol with no export at all.
+    """
     from api import trading
 
-    detail = trading._ohlcv_unavailable_detail("EURUSD", "1h")
+    detail = trading._ohlcv_unavailable_detail("NOPE", "1h")
     assert detail["available_timeframes"] == []
     # It must not end up saying "try one of: " with nothing after it.
     assert "try" not in detail["message"].lower() or "1d" in detail["message"]

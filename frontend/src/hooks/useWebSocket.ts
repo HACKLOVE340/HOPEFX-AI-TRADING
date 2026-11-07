@@ -11,7 +11,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
 import { tradingApi, refreshSessionOnce } from './useApi';
-import { getWsBase } from '../lib/utils';
+import { getWsBase, toSlashSymbol } from '../lib/utils';
 import type { PriceTick, Position, Signal, AccountMetrics, MicrostructureSnapshot } from '../types';
 import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert, AiJobUpdate } from '../store';
 
@@ -386,16 +386,15 @@ export function useWebSocket(enabled = true) {
    * Crypto pairs with USDT/BUSD quote use 3+4 = 7 chars.
    */
   const normaliseSymbol = useCallback((raw: string): string => {
-    // Already slash format — return as-is
-    if (raw.includes('/')) return raw;
-    // Underscore separator → slash
+    // Underscore separator → slash (legacy form)
     if (raw.includes('_')) return raw.replace('_', '/');
     // 7-char: 3-char base + 4-char quote (e.g. BTCUSDT → BTC/USDT)
     if (raw.length === 7) return `${raw.slice(0, 3)}/${raw.slice(3)}`;
-    // 6-char: 3-char base + 3-char quote (e.g. XAUUSD → XAU/USD, EURUSD → EUR/USD)
-    if (raw.length === 6) return `${raw.slice(0, 3)}/${raw.slice(3)}`;
-    // Fallback — return unchanged; server may already use a non-standard format
-    return raw;
+    // Everything else delegates to the one shared slash rule: six LETTERS
+    // split 3/3, any other shape (USOIL, US30, NAS100, already-slash) passes
+    // through unchanged. Slicing a six-char index used to yield NAS/100 —
+    // a key no broadcast, gate or order matches (ADR 0048).
+    return toSlashSymbol(raw);
   }, []);
 
   /** Poll REST prices when WS is unavailable so the UI shows recent data. */

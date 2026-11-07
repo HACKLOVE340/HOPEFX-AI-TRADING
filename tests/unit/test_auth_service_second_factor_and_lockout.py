@@ -66,6 +66,45 @@ def session_factory():
 
 
 @pytest.fixture(autouse=True)
+def _no_lockout_carried_in():
+    """Start each case with no lockout in the shared store.
+
+    The lockout key is authoritative and CI runs a real `redis:7` service, so a
+    lock set by one case survived into the next and made
+    `test_failures_older_than_the_window_do_not_count` fail on state it did not
+    create — that test asserts the *database* window logic, and the Redis branch
+    short-circuits before it. Clearing the two key families this file writes
+    makes each case measure its own precondition. Without a reachable Redis
+    there is nothing to clear, and the fixture must not turn that into an error.
+    """
+    import os
+
+    def _clear() -> None:
+        try:
+            import redis as redis_module
+
+            from redis_url import redis_url_with_password
+
+            client = redis_module.Redis.from_url(
+                redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+                socket_connect_timeout=0.5,
+                socket_timeout=1,
+            )
+            try:
+                for pattern in ("hopefx:auth:lockout:*", "hopefx:auth:failures:*"):
+                    for key in client.scan_iter(pattern, count=100):
+                        client.delete(key)
+            finally:
+                client.close()
+        except Exception:
+            pass
+
+    _clear()
+    yield
+    _clear()
+
+
+@pytest.fixture(autouse=True)
 def _encryption_key(monkeypatch):
     monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "a" * 40)
 

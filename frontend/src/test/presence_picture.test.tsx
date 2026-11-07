@@ -55,20 +55,50 @@ describe('PresencePicture — the reference picture, every element present', () 
     }
   });
 
-  it('has a named control for each of the five base nodes', () => {
+  it('sits each panel hotspot on the 2026-11-06 print, not the old one', () => {
+    // Measured with a grid overlay on the owner's revised artwork. If the
+    // artwork changes again, these numbers change with it — deliberately, so
+    // a swapped picture cannot ship with the previous print's hit areas.
+    const { container } = renderPicture(presence());
+    const boxOf = (name: string) =>
+      (screen.getByRole('button', { name }) as HTMLElement).style;
+    const presenceBox = boxOf('Presence: open the AI Assistant');
+    expect(presenceBox.left).toBe('13.4%');
+    expect(presenceBox.top).toBe('16%');
+    const riskBox = boxOf('Risk: open the Risk Calculator');
+    expect(riskBox.left).toBe('62.4%');
+    expect(riskBox.width).toBe('27.2%');
+    expect(container.querySelector('.ppic-hit--node')).toBeNull();
+  });
+
+  it('retired the pedestal controls the 2026-11-06 print removed, and nothing else', () => {
     renderPicture(presence());
     for (const name of ['Simulation', 'Model Governance', 'Transparency', 'Operations', 'Audit']) {
-      expect(screen.getByRole('button', { name })).toBeTruthy();
+      expect(screen.queryByRole('button', { name })).toBeNull();
     }
+    // …and no hotspot lingers over the floor where the pedestals used to be.
+    expect(document.querySelectorAll('.ppic-hit--node')).toHaveLength(0);
+  });
+
+  it('makes the print’s own invitation real: the bottom band summons the workspace', () => {
+    const onSummon = vi.fn();
+    render(<PresencePicture presence={presence()} onOpen={onOpen} onSummon={onSummon} />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI Hub: summon any workspace' }));
+    expect(onSummon).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the summon band as art, not as a dead button, when there is nothing to summon into', () => {
+    renderPicture(presence());
+    expect(screen.queryByRole('button', { name: 'AI Hub: summon any workspace' })).toBeNull();
   });
 
   it('opens the workspace each control stands for', () => {
     onOpen.mockClear();
     renderPicture(presence());
     fireEvent.click(screen.getByRole('button', { name: 'Risk: open the Risk Calculator' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Audit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Market: open Research' }));
     expect(onOpen).toHaveBeenNthCalledWith(1, '/risk-calculator');
-    expect(onOpen).toHaveBeenNthCalledWith(2, '/audit');
+    expect(onOpen).toHaveBeenNthCalledWith(2, '/research');
   });
 
   it('draws the live animation layer and the chest glow', () => {
@@ -82,6 +112,17 @@ describe('PresencePicture — live state', () => {
   it('shows the real presence reason', () => {
     renderPicture(presence({ reason: 'Trading is paused by the kill switch.', state: 'alerting', tone: 'bad' }));
     expect(screen.getByText('Trading is paused by the kill switch.')).toBeTruthy();
+  });
+
+  it('keeps the captions inside the presence panel, with the full reason on hover', () => {
+    // Regression (2026-11-06 screenshot): the reason used to start high and
+    // run long, spilling across the agents panel's glass and turning to mud.
+    const { container } = renderPicture(presence({ reason: 'The connection is lost. Everything on screen is frozen.' }));
+    const stack = container.querySelector('.ppic-captions');
+    expect(stack).not.toBeNull();
+    const reason = container.querySelector('.ppic-reason');
+    expect(stack?.contains(reason)).toBe(true);
+    expect(reason?.getAttribute('title')).toBe('The connection is lost. Everything on screen is frozen.');
   });
 
   it('keeps the risk lamps dark and says so when headroom was not measured', () => {

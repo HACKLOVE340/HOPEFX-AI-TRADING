@@ -301,7 +301,27 @@ class TestReadinessReflectsTheSchema:
         assert b"schema_unverified" in response.body
 
     def test_a_verified_schema_is_ready(self, monkeypatch) -> None:
-        monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
+        """Ready needs a verified schema AND a reachable Redis.
+
+        This pointed ``REDIS_URL`` at a closed port to keep Redis off the
+        readiness path. It is on the path now — the same block reads
+        ``lockdown:active``, and authentication refuses every JWT-bearing
+        request when the revocation store cannot answer — so the positive case
+        supplies a client instead of an unreachable URL. The refusal it
+        replaces is pinned by
+        ``test_kubernetes_readiness_refuses_when_redis_is_unreachable`` in
+        ``tests/unit/test_readiness_refuses_without_the_auth_store.py``.
+        """
+        import redis as redis_module
+
+        class _Client:
+            def get(self, _key):
+                return None
+
+            def close(self):
+                return None
+
+        monkeypatch.setattr(redis_module, "from_url", lambda *_a, **_k: _Client())
         assert _ready(schema_state=SimpleNamespace(verified=True)) == {"ready": True}
 
     def test_health_reports_the_schema_component(self) -> None:

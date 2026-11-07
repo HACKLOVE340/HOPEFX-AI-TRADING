@@ -120,7 +120,14 @@ const CLOSED_WIDTH = 268;
    panel's anchor 124px off the bottom while 276px of it rendered, and 152px
    hung below the fold. The measured height replaces these on the first frame. */
 const OPEN_HEIGHT_GUESS = 420;
-const CLOSED_HEIGHT_GUESS = 200;
+/* Measured in Chromium at 1440x800 and 1440x1000: the collapsed panel renders
+   329.8px tall at its 268px width. The old guess of 200 underplayed the real
+   box by 130px, so the dock's pre-measurement frame chose corners for a panel
+   a third smaller than the one that actually rendered — measured consequence:
+   with the support chat open at 1440x800 the dock called top-right clear while
+   the rendered panel covered ~200px of the chat. The guess exists only for the
+   first frame before the ResizeObserver reports; it should not be a lie. */
+const CLOSED_HEIGHT_GUESS = 330;
 
 export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactElement | null {
   const { pathname, nav, surface, presence, viewport } = props;
@@ -200,6 +207,20 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
   }, []);
 
   const close = useCallback(() => setOpen(false), []);
+
+  /* When no corner was clear, the dock placed least-bad and something the
+     operator is using sits on top of this panel's lower part (the support
+     chat outranks it at z 1200 vs 40). The consumer move the dock's own
+     contract promises — "shrink or step aside" — is to keep every
+     interactive affordance inside the strip that survives: measured live at
+     1440x800, the collapsed panel's only expander ("Ask about this page")
+     rendered at the panel's bottom, underneath the chat — an operator could
+     dismiss the assistant but not expand it. When occluded and collapsed,
+     the expander renders in the header instead and the covered button is
+     not rendered at all. Deliberately a rendering change only: the dock
+     still computes against the full collapsed box, so the panel cannot
+     oscillate clear/occluded by shrinking itself out of the overlap. */
+  const occluded = dock.overlapping.length > 0;
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -267,6 +288,20 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
       }}
       className="rounded-2xl border border-white/10 bg-slate-950/90 p-3 text-[var(--text-strong)] shadow-xl backdrop-blur"
     >
+      {/* The overlap disclosure is the panel's first line, collapsed included:
+          a panel that sits on something the operator is using must say so at
+          a glance — and from the panel's top, because that is the only part
+          that survives a coverer with a higher z-order. Measured live at
+          1440x800 with the support chat open: placed lower, the sentence
+          rendered at y 297-369, underneath the very panel it discloses (the
+          chat was the top element at the sentence's own centre). This
+          sentence is also the only place the dock's report reaches the
+          operator — dock.reason is computed but never rendered. */}
+      {dock.overlapping.length > 0 && (
+        <p className="mb-2 text-amber-300/80">
+          I could not find a clear corner on this screen, so I may be covering something.
+        </p>
+      )}
       <div className="flex items-start gap-2">
         <PresenceCore
           presence={presence}
@@ -313,6 +348,16 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
             <p className="text-xs text-[var(--text)]">{status}</p>
           )}
         </div>
+        {occluded && !open && (
+          <button
+            type="button"
+            aria-label="Open assistant"
+            onClick={() => setOpen(true)}
+            className={`rounded text-[var(--text-dim)] transition-colors hover:text-white cursor-pointer ${HIT_AREA} ${FOCUS_RING}`}
+          >
+            <MessageSquare size={14} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           aria-label="Dismiss assistant"
@@ -327,7 +372,7 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
         </button>
       </div>
 
-      {!open && (
+      {!open && !occluded && (
         <button
           type="button"
           aria-label="Open assistant"
@@ -381,12 +426,6 @@ export function PresenceAnywhere(props: PresenceAnywhereProps): React.ReactEleme
               </ul>
             )}
           </div>
-
-          {dock.overlapping.length > 0 && (
-            <p className="text-amber-300/80">
-              I could not find a clear corner on this screen, so I may be covering something.
-            </p>
-          )}
 
           <button
             type="button"

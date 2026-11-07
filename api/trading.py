@@ -277,27 +277,52 @@ def _check_kill_switch() -> None:
 def _check_trading_paused() -> None:
     """Raise HTTP 503 when an administrator has paused trading (soft halt).
 
-    Pause state is set by the superadmin /engine/pause endpoint via the shared
+    Pause state is set by the superadmin /engine/pause endpoint in the shared
     config store. This is a softer, easily-reversible halt distinct from the
-    kill switch — but it must still block new order placement, which it did
-    not before (the engine_status flag was never read on the order path).
+    kill switch — but it must still block new order placement.
+
+    **A store that cannot be read is a halt, not permission.** This used
+    `config_store.get("engine_paused", "0")`, and `get()` swallows Redis and DB
+    failures and returns its default, so an outage read as `"0"` and the order
+    proceeded while the branch below that returns "pause state unavailable" was
+    unreachable. It now asks for the value *and* whether anything answered
+    (`ConfigStore.get_with_status`), and refuses when nothing did.
     """
     try:
         from core.config_store import config_store
+    except Exception as exc:  # pragma: no cover - an import failure is still a refusal
+        logger.error("Trading pause check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — pause state unavailable",
+        ) from exc
 
-        if config_store is not None and str(config_store.get("engine_paused", "0")) == "1":
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Trading is paused by an administrator.",
-            )
-    except HTTPException:
-        raise
+    if config_store is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — no shared pause store is configured",
+        )
+
+    try:
+        value, readable = config_store.get_with_status("engine_paused")
     except Exception as exc:  # nosec B110 — an unavailable pause store is unsafe to treat as unpaused
         logger.error("Trading pause check unavailable — blocking order: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Trading halted — pause state unavailable",
         ) from exc
+
+    if not readable:
+        logger.error("Trading pause check unavailable — blocking order: no store answered")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — pause state unavailable",
+        )
+    if value is not None and str(value) == "1":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading is paused by an administrator.",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -2900,7 +2925,6 @@ _DEPTH_SPREAD_MAP: dict[str, float] = {
     "USDCHF": 0.0001,
     "NZDUSD": 0.0001,
     "US30": 2.0,
-    "US500": 0.25,
     "NAS100": 0.5,
     "USOIL": 0.03,
 }
@@ -3165,18 +3189,6 @@ _SYMBOL_CATALOGUE: dict[str, dict] = {
         "swap_short": 0.5,
         "trading_hours": "Mon-Fri 01:00-22:15",
     },
-    "US500": {
-        "description": "S&P 500 Index",
-        "category": "indices",
-        "pip_size": 0.25,
-        "lot_size": 50,
-        "min_lot": 0.01,
-        "max_lot": 20.0,
-        "margin_rate": 0.05,
-        "swap_long": -2.0,
-        "swap_short": 0.4,
-        "trading_hours": "Mon-Fri 01:00-22:15",
-    },
     "NAS100": {
         "description": "NASDAQ 100 Index",
         "category": "indices",
@@ -3199,18 +3211,6 @@ _SYMBOL_CATALOGUE: dict[str, dict] = {
         "margin_rate": 0.05,
         "swap_long": -3.0,
         "swap_short": 0.5,
-        "trading_hours": "Mon-Fri 01:00-24:00",
-    },
-    "UKOIL": {
-        "description": "Brent Crude Oil",
-        "category": "commodities",
-        "pip_size": 0.01,
-        "lot_size": 1000,
-        "min_lot": 0.01,
-        "max_lot": 50.0,
-        "margin_rate": 0.05,
-        "swap_long": -2.8,
-        "swap_short": 0.4,
         "trading_hours": "Mon-Fri 01:00-24:00",
     },
     "XPTUSD": {
@@ -3793,12 +3793,32 @@ _CSV_FALLBACK_TIMEFRAMES: tuple[str, ...] = ("1d", "1w")
 def _servable_fallback_timeframes(symbol: str) -> tuple[str, ...]:
     """Timeframes this deployment can serve for *symbol* with no live feed.
 
-    Only the bundled gold history qualifies — it is the one source that needs
+    The bundled exports qualify for every symbol in the universe — they need
     neither the price engine nor the network. Everything else depends on a feed
     that is either up or is not, and claiming otherwise would be a promise the
     next request breaks.
     """
-    return _CSV_FALLBACK_TIMEFRAMES if symbol.upper() == "XAUUSD" else ()
+    try:
+        from ml.approved_exports import export_timeframes
+
+        granularities = set(export_timeframes(symbol))
+    except Exception:  # pragma: no cover - defensive: no exports, no promise
+        granularities = set()
+    servable: list[str] = []
+    for chart_tf, export_tf in (
+        ("1h", "H1"),
+        ("4h", "H4"),
+        ("1d", "D1"),
+        ("1w", "W1"),
+        ("1M", "MN1"),
+    ):
+        if export_tf in granularities:
+            servable.append(chart_tf)
+    if symbol.upper() == "XAUUSD":
+        for chart_tf in _CSV_FALLBACK_TIMEFRAMES:
+            if chart_tf not in servable:
+                servable.append(chart_tf)
+    return tuple(servable)
 
 
 def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
@@ -3824,6 +3844,28 @@ def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
     )
     if available:
         message += " Bundled history can still serve " + ", ".join(available) + " for this symbol without any feed."
+    else:
+        # A symbol with no export at all is a different problem from a timeframe
+        # with no export, and the second is fixable from this response.
+        try:
+            from ml.approved_exports import approved_symbols
+
+            elsewhere = approved_symbols("H1")
+        except Exception:
+            elsewhere = []
+        if elsewhere:
+            message += (
+                f" This deployment has no bundled history for {symbol}; it does have it "
+                f"for {', '.join(elsewhere)}."
+            )
+            return {
+                "error": "ohlcv_unavailable",
+                "message": message,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "available_timeframes": [],
+                "symbols_with_history": elsewhere,
+            }
     return {
         "error": "ohlcv_unavailable",
         "message": message,
@@ -3898,13 +3940,59 @@ def _load_gold_history_csv(timeframe: str, limit: int) -> list[dict]:
         return []
 
 
+def _bundled_history_bars(symbol: str, timeframe: str, limit: int) -> list[dict]:
+    """Deep chart history from the deployment's own approved exports.
+
+    Every symbol in the universe has an H1 export covering years; the chart asked
+    the price engine, then yfinance, and on a box without a feed or Yahoo it
+    answered 503 while those files sat unread. Serving them is not a fallback to
+    a fake price — it is the platform's own recorded history, marked
+    `historical_only` and carrying `as_of` so nothing downstream mistakes the
+    last exported bar for the current one.
+
+    Returns [] when no export can produce the requested timeframe (anything finer
+    than 1h — the exports hold no minutes, and resampling daily bars up into
+    "intraday" would be a fabrication).
+    """
+    try:
+        from ml.approved_exports import history_bars
+
+        bars, meta = history_bars(symbol, timeframe=timeframe, limit=limit)
+    except Exception as exc:
+        logger.debug("Bundled history unavailable for %s %s: %s", symbol, timeframe, exc)
+        return []
+    if not bars:
+        logger.info(
+            "OHLCV: no bundled history for %s %s — %s", symbol, timeframe, meta.get("reason", "")
+        )
+        return []
+    logger.info(
+        "OHLCV bundled history: %s %s — %d bars (export %s, ends %s)",
+        symbol,
+        timeframe,
+        len(bars),
+        meta.get("export_timeframe"),
+        meta.get("as_of"),
+    )
+    return [
+        {**bar, "source": "bundled_history", "historical_only": True, "as_of": meta.get("as_of")}
+        for bar in bars
+    ]
+
+
 # Symbols that have no yfinance equivalent and are absent from
 # multi_source_feed.yaml. Kept empty deliberately: the futures contracts that
 # used to serve them (ES=F, BZ=F) are delisted on Yahoo alongside the rest
 # (see b439bef), and the tracking ETFs quote a different number entirely, so a
 # substitute would be worse than no quote. Real data must come from
 # twelve_data / alpha_vantage.
-_YF_TICKER_EXTRA: dict[str, str] = {"US500": "", "UKOIL": ""}
+
+
+# Catalogue symbols with an explicit "no yfinance ticker" verdict — an empty
+# string means "Yahoo does not serve this instrument, skip yfinance entirely"
+# rather than "unknown". Empty since ADR 0048 pruned the unpriced US500/UKOIL;
+# kept as the opt-out table for any future catalogue member without a ticker.
+_YF_TICKER_EXTRA: dict[str, str] = {}
 
 
 @lru_cache(maxsize=1)
@@ -3996,6 +4084,14 @@ async def get_ohlcv(
             logger.warning("Price engine OHLCV timed out for %s — falling back to yfinance", symbol)
         except Exception as exc:
             logger.debug("Price engine OHLCV failed for %s: %s — falling back to yfinance", symbol, exc)
+
+    # ── Bundled history (every symbol, local, years deep) ─────────────────────
+    # Before yfinance: these files are in the tree, need no network, and carry
+    # more history than Yahoo's 730-day hourly cap. A live engine result above
+    # still wins — this is the "no feed, but real history exists" path.
+    bundled_bars = _bundled_history_bars(symbol, timeframe, limit)
+    if bundled_bars:
+        return bundled_bars
 
     # ── Direct yfinance fallback ──────────────────────────────────────────────
     # Used when price engine is unavailable or returns flat bars.
@@ -5109,7 +5205,6 @@ async def get_regime_status(
         "USDJPY": "JPY=X",
         "BTCUSD": "BTC-USD",
         "ETHUSD": "ETH-USD",
-        "US500": "ES=F",
         "NAS100": "NQ=F",
     }
     ticker_sym = _YF_MAP.get(symbol_norm, "GC=F")
@@ -5466,6 +5561,11 @@ async def _get_ohlcv_for_symbol(symbol: str, timeframe: str = "1h", limit: int =
         logger.debug("Price engine OHLCV fetch failed for %s: %s", symbol, exc)
 
     compact = symbol.replace("/", "").replace("_", "").upper()
+
+    # Bundled approved history before yfinance — same rule as /ohlcv.
+    bundled_bars = _bundled_history_bars(compact, timeframe, limit)
+    if bundled_bars:
+        return bundled_bars
 
     # yfinance — same ticker table and "" == no Yahoo source convention as /ohlcv.
     ticker_sym = _yf_ticker_map().get(compact, compact)

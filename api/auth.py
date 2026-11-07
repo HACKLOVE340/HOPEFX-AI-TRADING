@@ -70,7 +70,22 @@ _ROLE_DEPS: dict = {}
 # site was running, which is why the terminal offered ETH/USD in the symbol
 # dropdown and then answered "Symbol 'ETHUSD' is not in the permitted
 # instrument list." Kept in sync by tests/unit/test_instrument_allowlist_agrees.py.
-DEFAULT_ALLOWED_SYMBOLS = "XAUUSD,EURUSD,GBPUSD,USDJPY,BTCUSD,ETHUSD,AUDUSD,USDCHF"
+#
+# 2026-11-06 (ADR 0046): the default grew from 8 to 12. The terminal's order
+# ticket offers whatever the price channel broadcasts, and the trade strip
+# derives from the server's own catalogue — both had outgrown this gate, so a
+# default deployment refused XAG/USD, XPT/USD, NZD/USD and USD/CAD, the exact
+# defect class above with four more names (pre-existing: the strip's old hand
+# list offered the same twelve). The gate's anchor is now the price channel's
+# broadcast set: every symbol the terminal can quote and offer is permitted,
+# and an instrument no surface can price — the indices and oil configured in
+# the feed but not yet broadcast to the client — stays refused (fail closed)
+# until it is offerable. tests/unit/test_instrument_allowlist_agrees.py fails
+# if the gate and the broadcast set drift apart in either direction.
+DEFAULT_ALLOWED_SYMBOLS = (
+    "XAUUSD,XAGUSD,XPTUSD,EURUSD,GBPUSD,USDJPY,USDCHF,"
+    "AUDUSD,USDCAD,NZDUSD,BTCUSD,ETHUSD,USOIL,NAS100,US30"
+)
 
 
 def parse_allowed_symbols(raw: str | None) -> frozenset[str]:

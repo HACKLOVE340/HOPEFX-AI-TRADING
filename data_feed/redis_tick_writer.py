@@ -78,6 +78,7 @@ LEGACY_QUEUE_MAX = 1000  # max entries in price_queue
 # Tune via TICK_WRITER_QUEUE_MAXSIZE env var.
 _WRITE_QUEUE_MAXSIZE: int = int(os.getenv("TICK_WRITER_QUEUE_MAXSIZE", "2000"))
 
+
 class _CounterMetric(Protocol):
     """Small common surface used from a Prometheus counter."""
 

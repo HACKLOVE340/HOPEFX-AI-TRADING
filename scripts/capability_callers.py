@@ -37,9 +37,12 @@ sweep that cannot find something it knows is there has not measured anything.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import argparse
 import re
 import subprocess
+from functools import lru_cache
 from dataclasses import dataclass
 import sys
 from pathlib import Path
@@ -74,6 +77,26 @@ _EXCLUDE: Final[tuple[str, ...]] = (
     "!__pycache__",
     "--glob",
     "!docs/**",
+    # Markdown is documentation, not production: a row named in a plan, a
+    # handoff prompt or an audit record is a row somebody WROTE about, not one
+    # anything calls. `docs/**` was excluded and the root and `audit/` were
+    # not, so `CONTINUATION_HANDOFF_PROMPT.md` counted as a caller of the
+    # control symbol.
+    "--glob",
+    "!*.md",
+    # Build output is not source. `static/` holds the bundled SPA and `dist/`
+    # the toolchain's copy; a symbol inside a minified bundle is the same
+    # symbol the source already declares, counted a second time. Reading them
+    # as code (below) is also what made this screen take minutes instead of
+    # seconds, because a minified bundle is one very long line.
+    "--glob",
+    "!static/**",
+    "--glob",
+    "!**/dist/**",
+    "--glob",
+    "!**/build/**",
+    "--glob",
+    "!*.min.js",
     "--glob",
     "!ai/hub/capabilities.py",
     # And this module. Documenting the triage put `DEFAULT_MAX_CONCURRENT`,
@@ -161,6 +184,53 @@ class Row:
         return "symbol-only" if self.module_reached else "unreached"
 
 
+def _python_names_in_code(text: str, symbol: str) -> bool:
+    """Does `symbol` appear in this Python source as a NAME, not as text?
+
+    Tokens, not a regex. `scripts/frontend_reachability.py` holds a table of
+    symbol names as *strings* (`("COLLAPSE_ABOVE", "hub/layout.ts")`), and a
+    text search counted that table as a production caller — which un-flagged
+    the row the table was written about. A checker that reads prose is not
+    reading code, and this is the second time that was true here.
+    """
+    import io
+    import tokenize
+
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            if token.type == tokenize.NAME and token.string == symbol:
+                return True
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        # Unparseable: fall back to the text search rather than silently
+        # dropping a file that might really name it.
+        return symbol in text
+    return False
+
+
+_JS_COMMENTS = re.compile(r"/\*.*?\*/|(^|[^:])//[^\n]*", re.DOTALL)
+
+
+def _js_names_in_code(text: str, symbol: str) -> bool:
+    """Does `symbol` appear in this TS/TSX source outside its comments?"""
+    stripped = _JS_COMMENTS.sub(lambda m: m.group(1) or "", text)
+    return re.search(rf"(?<![\w$]){re.escape(symbol)}(?![\w$])", stripped) is not None
+
+
+@lru_cache(maxsize=8192)
+def _names_symbol_in_code(path: str, symbol: str) -> bool:
+    """One file's occurrences, read as code rather than as text."""
+    file = Path(path)
+    try:
+        text = file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if file.suffix == ".py":
+        return _python_names_in_code(text, symbol)
+    if file.suffix in {".ts", ".tsx", ".js", ".jsx"}:
+        return _js_names_in_code(text, symbol)
+    return symbol in text
+
+
 def _files_naming(symbol: str, *, exclude_tests: bool, repo: Path) -> list[str]:
     cmd = ["rg", "-l", "--no-messages", re.escape(symbol), *_SOURCE_GLOBS, *_EXCLUDE]
     if exclude_tests:
@@ -170,7 +240,10 @@ def _files_naming(symbol: str, *, exclude_tests: bool, repo: Path) -> list[str]:
     # confidently claim 154 dead capabilities having read no files.
     cmd.append(str(repo))
     out = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False).stdout.strip()
-    return [line for line in out.split("\n") if line]
+    hits = [line for line in out.split("\n") if line]
+    # Then read each hit as code. `rg` is the prefilter, not the verdict: a
+    # symbol named in another tool's string table is not a caller.
+    return [hit for hit in hits if _names_symbol_in_code(hit, symbol)]
 
 
 def _module_locator(evidence: str) -> tuple[str, str] | None:
@@ -236,6 +309,96 @@ def _module_is_reached(evidence: str, *, repo: Path) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class Explains:
+    """One flagged row that was inspected, with the evidence that says why.
+
+    `proof_file` and `proof_text` are the part that makes this a control rather
+    than a comment. The substring has to be in the file *now*; rename the route,
+    change the call site, delete the constructor, and the explanation expires and
+    `--check` fails. An explanation nobody can falsify is how a screen becomes a
+    list of things everyone has agreed not to look at.
+    """
+
+    capability: str
+    why: str
+    proof_file: str
+    proof_text: str
+
+
+#: Flagged rows that were read, and what the reading found. Every one of these is
+#: a false positive of symbol matching — the tool looks for a second textual use
+#: of the symbol and these all have exactly one by construction (a route handler
+#: registered by a decorator, a helper called only from its own module, a class
+#: built by a factory, a record constructed inside its own function).
+#:
+#: Nothing is demoted and nothing is removed from the flagged list. The screen
+#: still counts them; this only records that somebody looked and what they saw.
+EXPLAINED: tuple[Explains, ...] = (
+    Explains(
+        capability="vision.no_retention",
+        why=(
+            "the locator is a route handler: `@router.post('/vision/interpret')` hands it to the "
+            "router, which is the caller. The consent check runs before the frame is decoded and "
+            "the frame is never written anywhere."
+        ),
+        proof_file="api/safe_agent_platform.py",
+        proof_text='@router.post("/vision/interpret")',
+    ),
+    Explains(
+        capability="vision.pointing",
+        why=(
+            "the locator is called from `trackFromHands` in the same module, which "
+            "`frontend/src/hub/handGestureSource.ts` imports. One textual use, and it is a real one."
+        ),
+        proof_file="frontend/src/hub/landmarks.ts",
+        proof_text="const point = pointingPoint(frame, viewport, mirrored);",
+    ),
+    Explains(
+        capability="arch.discovery_is_not_capability",
+        why=(
+            "the locator is a class built and served by `describe_app()`, which `ai/agent/loop.py` "
+            "imports to give the model the route catalogue."
+        ),
+        proof_file="ai/agent/loop.py",
+        proof_text="from ai.hub.app_surface import describe_app",
+    ),
+    Explains(
+        capability="improve.honest_cycle_report",
+        why=(
+            "the locator is constructed by `run_cycle()` at five return points; the loop that calls "
+            "it is opt-in (`AI_IMPROVE_CYCLE_HOURS`), which is why it reads as dormant rather than "
+            "absent — and why the schedule inventory reports it as off."
+        ),
+        proof_file="ai/improve/cycle.py",
+        proof_text="return CycleReport(ran=False, reason=why)",
+    ),
+)
+
+
+def explanation_holds(entry: Explains, repo: Path | None = None) -> bool:
+    """Whether an explanation's own evidence is still true on this tree."""
+    base = repo or REPO
+    path = base / entry.proof_file
+    if not path.exists():
+        return False
+    try:
+        return entry.proof_text in path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def unexplained(rows: list[Row], repo: Path | None = None) -> list[Row]:
+    """Flagged rows nobody has inspected, plus explained rows whose evidence is stale."""
+    known = {entry.capability for entry in EXPLAINED if explanation_holds(entry, repo)}
+    return [row for row in rows if row.uncalled and row.capability not in known]
+
+
+def stale_explanations(repo: Path | None = None) -> list[Explains]:
+    """Explanations whose proof is gone. Each one must be re-inspected, not believed."""
+    return [entry for entry in EXPLAINED if not explanation_holds(entry, repo)]
+
+
 def assert_sweep_works(repo: Path | None = None) -> int:
     """Prove the sweep can find something before believing anything it says.
 
@@ -289,8 +452,15 @@ def sweep(repo: Path | None = None) -> list[Row]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Capability caller screen (Group 3 Ch 13).")
-    parser.add_argument("--check", action="store_true")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=(
+            "non-zero when a flagged row has no recorded inspection, or when a recorded one "
+            "has gone stale. Reads no verdicts from the screen itself."
+        ),
+    )
+    args = parser.parse_args(argv)
 
     try:
         control = assert_sweep_works()
@@ -330,10 +500,29 @@ def main(argv: list[str] | None = None) -> int:
         "symbol really is dead",
     )
 
+    inspected = [r for r in flagged if r.capability in {e.capability for e in EXPLAINED}]
+    if inspected:
+        print(f"INSPECTED  ({len(inspected)})  — read above; the screen still counts them")
+        for r in sorted(inspected, key=lambda r: r.capability):
+            entry = next(e for e in EXPLAINED if e.capability == r.capability)
+            print(f"  §{r.section:<4} {r.capability:<38} {entry.why}")
+        print()
+
+    stale = stale_explanations()
+    for entry in stale:
+        print(f"STALE EXPLANATION: {entry.capability} — its proof is gone from {entry.proof_file}; inspect it again")
+    if stale:
+        print()
+
+    needs_inspection = unexplained(rows)
     if flagged:
         print("This is a SCREEN, not a verdict. Symbol matching misses aliases and dynamic")
         print("lookup, so each row is one to inspect rather than one to demote — including")
         print("the symbol-only ones, which are lower priority and not dismissed.")
+        print(f"{len(flagged)} flagged · {len(inspected) - len(stale)} inspected · {len(needs_inspection)} needing inspection")
+
+    if args.check and (stale or needs_inspection):
+        return 1
     return 0
 
 

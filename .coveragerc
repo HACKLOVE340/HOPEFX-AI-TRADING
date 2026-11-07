@@ -135,12 +135,18 @@ omit =
     # test suite, which is the claim that kept turning out false.
     # GPU engine requires CUDA hardware — untestable in CI without GPU
     core/acceleration/gpu_engine.py
-    # Background tasks and the email webhook: no unit test imports either,
-    # verified rather than asserted (see DELIBERATE in
-    # tests/unit/test_coveragerc_exclusions_are_honest.py, which re-checks that
-    # on every run so the reason cannot expire unnoticed).
+    # Background tasks: no unit test imports it, verified rather than asserted
+    # (see DELIBERATE in tests/unit/test_coveragerc_exclusions_are_honest.py,
+    # which re-checks that on every run so the reason cannot expire unnoticed).
+    #
+    # `core/email_webhook.py` sat here on the same ground until 2026-11-03. It
+    # expired: tests/unit/test_email_webhook_signature.py imports the signature
+    # verifier, and measured with the entry lifted the module read 27.66% — the
+    # three signature cases covered the check and nothing covered the handler.
+    # tests/unit/test_email_webhook_endpoint.py (20 cases: signature modes,
+    # payload shapes, idempotent suppression writes, database failure) brings it
+    # to 96.81% (measured with both files selected for the module), so the entry was lifted rather than re-argued.
     core/background_tasks.py
-    core/email_webhook.py
     # `core/router_registry.py` used to sit here under "requires full app
     # context; covered by integration/e2e tests, not unit tests". It was false:
     # tests/unit/test_core_router_registry.py already existed and exercised

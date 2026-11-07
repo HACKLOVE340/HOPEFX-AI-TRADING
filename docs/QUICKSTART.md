@@ -299,7 +299,7 @@ curl -X POST http://localhost:8000/api/notifications/test \
 | `alembic: command not found` | Run `pip install alembic` |
 | `SECURITY_JWT_SECRET must be at least 32 characters` | Generate a proper secret (see Step 2) |
 | `ML model not found` | Run `python ml/train_advanced.py --smoke` to create a test model |
-| `Redis connection refused` | Redis is optional for dev — set `REDIS_URL=` to disable |
+| `Redis connection refused` | Not optional for anything authenticated: with Redis down, login succeeds and every later request answers `503 Authentication service temporarily unavailable` (revocation is checked per request and fails closed). Start Redis (`docker run -d -p 6379:6379 redis:7`, or `gitpod automations service start redis`) and leave `REDIS_URL` at its generated value. Clearing `REDIS_URL` does not disable the check. |
 | `Database locked` | Only one process can use SQLite at a time — use PostgreSQL for multi-process |
 
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for more.

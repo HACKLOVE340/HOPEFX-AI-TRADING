@@ -79,7 +79,20 @@ approvals, security alerts.
 **Net: 5 of 9 need real architectural work, 1 needs formalising, 1 needs a
 merge step, 1 already matches, 1 needs an exception.**
 
+*Added 2026-11-04, not inside the spec: this table is the reading of 2026-09-04
+and four of its "missing"/"loose" verdicts have since been built — 4 AI Gateway,
+5 Inference economics, 6 Evals and 7 Guardrails all exist and each has a plan
+task recorded DONE. `AI_CORE_SPEC.md` keeps the original assessment because a
+spec that quietly rewrites its own gaps cannot be checked against; §13 carries
+where each stands.*
+
 ## 4. Department directory — two clusters, one AI Core
+
+*The states below — "watch: OANDA disconnected", "active", "draft-only" — are
+the words the spec was written with. Which departments actually run is measured,
+not written: §13c is the table the code has to match, and `state` in
+`ai/departments/__init__.py` is derived from whether each declared action has a
+handler.*
 
 ### Cluster A — Trading Core
 
@@ -243,12 +256,63 @@ where each stands. Detail and evidence live in `AI_CORE_SPEC_INTAKE.md`.
 
 | # | Status | Where it stands |
 |---|--------|-----------------|
-| 1 | **Prerequisite done, build not started** | The load-bearing piece — per-agent scope "enforced at the tool layer, not just prompted" — is now enforced: `enforce_agent_action` plus the two acceptance tests the intake demanded before any agent code (F260). The Gateway, MCP bus, cache and Evals pipelines remain unbuilt. |
-| 2 | **Confirmed** | The six in §4 stand: Design · Marketing & Content · Social & Comms · Corporate Finance · Legal · Client & Operations. "Growth & Business Intelligence" stays folded into Marketing and Corporate Finance. Figma can be rebuilt against this list. |
-| 3 | **Confirmed** | Two clusters as described in §4 — Trading Core inner ring, Business Operations outer — with the centre AI Core node and the four-part anatomy strip beneath the hub (§11 "Planned, not built"). |
-| 4 | **Measurable now** | `scripts/vps_capability_report.py` reports the machine's RAM, VRAM, CPU count and the largest tier §8's own table supports, and prints the `LOCAL_MODEL_TIER` value to set. **Run it on the VPS.** It reports; it does not guess, because an oversized local model does not degrade gracefully — it fails to load or swaps the box to a standstill. |
-| 5 | **Blocked on 4, not independent** | §5 already says self-hosted SDXL "needs real GPU headroom (§8)". So this is not a free choice: if the report in item 4 shows no GPU, self-hosted SDXL is not an option and the external API is the only path. Measure first, then this decides itself. |
+| 1 | **Built, and ordered for extension (2026-11-04)** | All five exist: `ai/gateway/`, `ai/guardrails/`, `ai/evals/`, `ai/cache/store.py`, `ai/tools/bus.py` — the plan records each DONE at a commit (`docs/audit/plans/2026-09-05-ai-core.md`, Tasks 7–12), and `ToolBus.invoke` is what gave the per-agent scope enforcement its first production caller (F260). The owner's answer (ADR 0037) sets the order in which they may be **extended** — **gateway → guardrails → evals → cache → MCP tool bus** — because that is the order the pipeline runs in. The bus is last because it is the only one of the five that can act: a capability added there before the guardrails knows about it is a faster route around them. |
+| 2 | **Superseded 2026-11-04 — no names locked** | The six names in §4 were confirmed against a draft, and the draft is not what runs. Measured 2026-11-04: of the eighteen departments, nine have a handler for every action they declare, eight have some and one (`social_comms`, 0/6) has none. The owner's answer (ADR 0037) is to draw only the departments that run, so the Figma rebuild waits and no six names are locked. `ai/departments/__init__.py` now derives `state` from the handlers rather than taking a typed label, so the drawing cannot claim a department it does not have. |
+| 3 | **Deferred with item 2** | The two clusters are the right shape (§4), but a layout is drawn against a department list and item 2 no longer has one. Drawing an outer ring of nine Business Operations nodes of which three have no loop would be drawing the draft again, more expensively. The orbit rebuild follows the first department gaining its loop, not the rate-limit window. |
+| 4 | **Answered: infer until measured** | Owner answer (b), ADR 0037: provider inference now, a local size locked only when the machine's real RAM/VRAM is known. Nothing is pinned — `LOCAL_MODEL_TIER` stays unset — and `ai/local_model.py::best_tier` already chooses from measured `total_ram_gib()` / `total_vram_gib()` rather than a constant. `scripts/vps_capability_report.py` prints the value to set. **Run it on the machine that holds the venv, the data and the broker connections** — the same box F95's CI runner needs. An oversized local model does not degrade gracefully; it fails to load or swaps the box to a standstill. |
+| 5 | **Follows item 4, not independent** | §5 already says self-hosted SDXL "needs real GPU headroom (§8)". So this is not a free choice: if the report in item 4 shows no GPU, self-hosted SDXL is not an option and the external API is the only path. Measure first, then this decides itself. |
 | 6 | **Not found in this repository; rotation still required** | `scripts/scan_git_history_for_secrets.py` scanned 4,301 unique text blobs across all 194 commits against 13 patterns with no legitimate placeholder form — zero matches. No credential of a recognised format was ever committed here. That does not make it safe: the exposure may have been elsewhere, and removing a secret from history does not un-leak it. **Rotation is still the fix**, and the tool that would have destroyed every credential while reporting success now refuses (F262). |
 
+### §13b. The owner's four answers, 2026-11-04
+
+Recorded in full, with the options and their costs, in
+`docs/decisions/0037-the-ai-surface-is-scoped-to-what-runs.md` and its outcome
+record. Summarised here because §12 is the spec and this is the answer to it:
+
+| §12 item | Answer |
+|---|---|
+| 2 and 3 (names, layout) | **Only the departments that run are drawn.** No six names are locked, the Figma rebuild waits, and department state is derived from handlers — 9 of 18 run, 8 are partial, `social_comms` is planned. |
+| 4 (local model size) | **Provider inference until the box is measured.** No tier pinned; the inference reads RAM/VRAM at runtime. |
+| — (customisable settings) | **Out of v1**, except the per-action autonomy dial, which is the only one of the five that the tool bus actually enforces. |
+| 1 (build order) | **Gateway → guardrails → evals → cache → MCP tool bus.** |
+
 **Still needed from you:** where the exposure in item 6 was seen, if not here;
-and the item 4 report, run on the VPS.
+and the item 4 report, run on the machine that runs the app.
+
+### §13c. Department state, measured 2026-11-04
+
+One row per department, generated from the code rather than typed. The third
+column is the sentence a person wrote (`status`); the fourth and fifth are
+measurements — `state` is derived from whether each declared action has a
+handler, and the last column counts them. The two disagree on purpose, and where
+they disagree the measurement is the truth: `corporate_finance` says "mostly
+wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/6`.
+
+| Department | Title | Written status | Measured state | Handlers |
+|---|---|---|---|---|
+| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |
+| `risk_compliance` | Risk & Compliance | active | **partial** | 2/4 |
+| `research_intelligence` | Research & Intelligence | active | **running** | 4/4 |
+| `platform_engineering` | Platform Engineering | reviewing: credential rotation pending | **partial** | 4/5 |
+| `news_intelligence` | News Intelligence | reading: headlines and geopolitical severity | **running** | 2/2 |
+| `voice_interface` | Voice | reporting: provider configuration and turn rules | **running** | 2/2 |
+| `notification_ops` | Notification | watching: severity, escalation, interruption | **running** | 3/3 |
+| `data_ops` | Data | validating: acquisition, freshness, cross-source agreement | **running** | 2/2 |
+| `system_ops` | System | reporting: host resources, vendor reachability, recent failures, what is serving inference | **running** | 4/4 |
+| `vision_ops` | Vision | reading: images it is given, never images it goes and takes | **running** | 2/2 |
+| `memory_ops` | Memory | recalling: tiers, workspaces, channels, retention — read side only | **running** | 4/4 |
+| `assistant` | Assistant (chat tools) | active | **running** | 6/6 |
+| `design` | Design | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `marketing_content` | Marketing & Content | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `social_comms` | Social & Comms | draft-only: deterministic skills wired, the rest declared | **planned** | 0/6 |
+| `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **partial** | 5/6 |
+| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **partial** | 3/6 |
+
+**18 departments · 80 declared actions · 50
+implemented · 9 running.** `running_departments()` returns exactly
+the nine in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
+`tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives
+every row from `DEPARTMENTS` and fails on a one-character difference, so this
+table cannot go stale quietly. (It also caught `corporate_finance`'s status
+sentence, which still claimed nothing was wired when five of six actions were.)

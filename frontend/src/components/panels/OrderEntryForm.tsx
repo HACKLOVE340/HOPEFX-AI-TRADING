@@ -14,6 +14,7 @@ import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
+import { FALLBACK_TRADEABLE_SYMBOLS } from '../../hooks/useInstrumentSpecs';
 import { Panel } from '../ui/Panel';
 import { withPanelGuard } from '../ui/withPanelGuard';
 import { fmtPrice, cn, extractApiError, describeOrderAcknowledgement, describeSubmitFailure } from '../../lib/utils';
@@ -177,8 +178,12 @@ interface OrderEntryFormProps {
   onOrderPlaced?: () => void;
 }
 
-// Fallback symbol list — slash format matches WebSocket price_tick symbol keys.
-const FALLBACK_SYMBOLS = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
+// The offline dropdown is the strip's verified fallback, not a third list
+// (ADR 0047): FALLBACK_TRADEABLE_SYMBOLS is pinned to the catalogue — and via
+// ADR 0046 to the broadcast set and the order gate — by
+// tests/unit/test_instrument_specs_match_the_frontend.py. The five-symbol
+// list this used to carry was nobody's verified opinion; it agreed with the
+// gate's old 8 only by omitting four instruments the deployment prices.
 const ORDER_TYPES: { value: OrderType; label: string }[] = [
   { value: 'market', label: 'Market' },
   { value: 'limit',  label: 'Limit'  },
@@ -196,7 +201,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   // matches what the backend is actually sending. Fall back to the static
   // list until the first tick arrives.
   const liveSymbols = Object.keys(prices);
-  const symbols = liveSymbols.length > 0 ? liveSymbols : FALLBACK_SYMBOLS;
+  const symbols = liveSymbols.length > 0 ? liveSymbols : FALLBACK_TRADEABLE_SYMBOLS;
 
   // Controlled by the parent when `symbolProp` is supplied, internal otherwise.
   //

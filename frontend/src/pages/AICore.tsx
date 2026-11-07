@@ -30,8 +30,8 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash,
-  Coins, Database, KeyRound, Layers3, RefreshCw, ScrollText, ShieldCheck, XCircle,
+  Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash, Clock,
+  Coins, Database, KeyRound, Layers3, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '../components';
 import { PageShell } from '../components/system/PageShell';
@@ -47,9 +47,12 @@ import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
 import { GovernedActionPanel } from '../components/ai/GovernedActionPanel';
+import { AgentThreadView } from '../components/ai/AgentThreadView';
+import { RecurringTasksPanel } from '../components/ai/RecurringTasksPanel';
 import { WidgetWorkspace } from '../components/ai/WidgetWorkspace';
 import { TransparentOperatorPrototype } from '../components/ai/TransparentOperatorPrototype';
 import { aiCoreApi } from '../hooks/useApi';
+import { auditDurabilitySentence, type AuditSinkHealth } from '../lib/audit_durability';
 
 // ── shared visual language (matches the intelligence workspaces) ──────────────
 
@@ -172,7 +175,10 @@ interface Summary {
    *  server, or a partial response, still renders the rest of the header. */
   durability?: {
     budget_shared: boolean;
+    /** A sink is INSTALLED. Whether it acknowledged a write is `audit_health`. */
     audit_durable: boolean;
+    /** What the sink's own writes returned — the measurement, when there is one. */
+    audit_health?: AuditSinkHealth | null;
     eval_report_shared: boolean;
     /** null when the eval schedule is off, which is the default. */
     eval_schedule_hours: number | null;
@@ -182,6 +188,28 @@ interface PresenceSnapshot {
   presence: { status: string; value: { providers_reachable: number; providers_total: number; reasoning_primary: string | null } };
   risk: { status: string; value: { headroom: number | null } };
   budget: { status: string; value: { headroom_usd: number; ceiling_usd: number } };
+  /**
+   * The job pool, measured from the runner's own snapshot. `running` is null
+   * when the pool was not observed — an unobserved pool is not an idle one, and
+   * the plane's Agents panel says so rather than drawing a zero.
+   */
+  agents?: { status: string; value: { running?: number | null; job_pool?: { measured?: boolean; running?: number; queued?: number; reason?: string } } };
+  /**
+   * `symbol` is the MEASURED symbol, null when no quote has arrived. The plane
+   * surveys the approved universe now, so `live_count`/`universe_size` say how
+   * much of it actually answered — one live symbol out of eight is not a market.
+   */
+  market?: {
+    status: string;
+    value: {
+      symbol?: string | null;
+      requested_symbols?: string[];
+      universe_size?: number;
+      quoted_count?: number;
+      live_count?: number;
+      freshness?: string;
+    };
+  };
 }
 interface ChainLeg { position: number; provider: string; model: string; reachable: boolean; local: boolean }
 interface ChainRole { role: string; legs: ChainLeg[]; usable_legs: number; fallback_available: boolean; primary_reachable: boolean }
@@ -310,6 +338,19 @@ export const AICore: React.FC = () => {
   const s = summary.data;
   const p = presenceSnapshot.data;
 
+  // The measured symbol plus how much of the surveyed universe answered behind
+  // it: "XAUUSD (1/8 live)". A single live ticker labelled as the market is the
+  // reading this panel used to give, and it was true of one symbol.
+  const marketLabel = (() => {
+    const symbol = p?.market?.value.symbol ?? null;
+    if (!symbol) return null;
+    const live = p?.market?.value.live_count;
+    const size = p?.market?.value.universe_size;
+    return typeof live === 'number' && typeof size === 'number' && size > 1
+      ? `${symbol} (${live}/${size} live)`
+      : symbol;
+  })();
+
   /*
    * On the standard shell, inside the instrument surface.
    *
@@ -368,6 +409,9 @@ export const AICore: React.FC = () => {
             providersReachable={p?.presence.value.providers_reachable}
             ready={presenceSnapshot.isSuccess}
             riskHeadroom={p?.risk.value.headroom ?? null}
+            activeAgents={typeof p?.agents?.value.running === 'number' ? p.agents.value.running : null}
+            marketSymbol={marketLabel}
+            feedFreshness={p?.market?.value.freshness ?? null}
             onExit={() => setTab('Overview')}
             onOpenPath={(path) => navigate(path)}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
@@ -426,9 +470,14 @@ export const AICore: React.FC = () => {
                         // false" tells an operator nothing they can act on; "the
                         // ceiling resets on restart" tells them the number in
                         // the settings form is not the number that binds.
+                        // The audit line comes from the sink's own acknowledgements
+                        // when it has any: `audit_durable` only says a writer is
+                        // installed, and a configured writer whose writes fail is
+                        // exactly the state this line exists to expose.
+                        const auditLine = auditDurabilitySentence(d.audit_durable, d.audit_health);
                         const perProcess = [
                           !d.budget_shared && 'the spend ceiling resets on restart and each worker holds its own full allowance',
-                          !d.audit_durable && 'the call audit trail is in memory and is lost on restart',
+                          auditLine,
                           !d.eval_report_shared && 'the promotion gate forgets its eval report on restart, and a worker that did not run the suite refuses promotion',
                         ].filter(Boolean) as string[];
                         return perProcess.length === 0 ? (
@@ -521,6 +570,26 @@ export const AICore: React.FC = () => {
           note="Model output is grounded on an allowlisted evidence projection. Writes create only operator-scoped review records; tools are fixed read-only ToolBus actions; speech, haptics, and avatar form are opt-in presentation controls."
         >
           <GovernedActionPanel data={defensiveIntelligence.data} />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Specialist thread"
+          icon={Radio}
+          note="What one specialist handed to another, read from the agent bus in this operator's scope. An empty thread means nothing has been handed off yet; a hand-off that reached no subscriber says so."
+        >
+          <AgentThreadView />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="Recurring tasks"
+          icon={Clock}
+          note="Every loop this deployment runs again and again, the interval the running code applies, and whether it spends model calls. Read-only: this panel reports and cannot start, stop or re-time anything."
+        >
+          <RecurringTasksPanel />
         </Section>
       )}
 

@@ -206,7 +206,8 @@ class TestTheScoresComeFromRealSignals:
         snapshot = engine._evaluate_model_quality(drift_z=0.0, data_quality=0.1)
         assert snapshot is not None
         assert snapshot.data_quality_ok is False
-        assert "DATA_QUALITY_UNAVAILABLE_OR_BELOW_THRESHOLD" in snapshot.reason_codes
+        assert "DATA_QUALITY_BELOW_THRESHOLD" in snapshot.reason_codes
+        assert snapshot.blocking_reasons == ("DATA_QUALITY_BELOW_THRESHOLD",)
 
     def test_an_unmeasured_drift_score_is_absent_not_zero(self) -> None:
         # Rule 2. `None` must not be read as "no drift" — the gate's own
@@ -299,12 +300,18 @@ class TestBlockingIsOptOutAndFailsClosed:
         assert snapshot is not None and snapshot.passed
         engine._enforce_model_quality(snapshot)
 
-    def test_blocking_with_no_recorded_calibration_refuses(self, monkeypatch) -> None:
-        """The consequence of the change above, pinned rather than discovered.
+    def test_an_unmeasured_calibration_is_reported_and_does_not_block(self, monkeypatch) -> None:
+        """Unmeasured is neither a pass nor a measured failure.
 
-        Turning on MODEL_QUALITY_BLOCK against an uncalibrated model now
-        refuses every prediction instead of waving them through on a 0.0 that
-        happened to clear a 0.0 floor.
+        This test used to assert the opposite — that blocking against an
+        uncalibrated model refuses every prediction. That was correct against the
+        old single-code gate and wrong as a deployment: the calibrator is absent
+        on this platform, so with MODEL_QUALITY_BLOCK defaulting on, refusing
+        absence would have been a total inference outage dressed as safety. The
+        owner's decision on ADR 0019 was to make the gates work together, so the
+        gate now separates the two states: `passed` is still False (nothing
+        claims it passed), `unmeasured` names the signal, and only a *measured*
+        failure raises.
         """
         import ml.inference_engine as ie
 
@@ -313,8 +320,16 @@ class TestBlockingIsOptOutAndFailsClosed:
         engine._calibrator = None
         snapshot = engine._evaluate_model_quality(drift_z=0.0, data_quality=1.0)
         assert snapshot is not None and not snapshot.passed
+        assert snapshot.unmeasured == ("calibration",)
+        assert snapshot.blocking_reasons == ()
+        engine._enforce_model_quality(snapshot)  # reported, not refused
+
+        # A *measured* failure does raise — otherwise the flag would be
+        # "report only" and the separation would have removed the gate.
+        failing = engine._evaluate_model_quality(drift_z=10.0, data_quality=1.0)
+        assert failing is not None and failing.blocking_reasons == ("DRIFT_ABOVE_THRESHOLD",)
         with pytest.raises(RuntimeError, match="model quality gate failed"):
-            engine._enforce_model_quality(snapshot)
+            engine._enforce_model_quality(failing)
 
 
 class TestThresholdsAreTheOnesTheFileAlreadyUsed:

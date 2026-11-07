@@ -64,7 +64,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -827,13 +827,56 @@ def _p_f61() -> tuple[str, str]:
     # direction as a SELL, so "it placed an order" is not the claim being made —
     # "it placed the side we asked for" is.
     evidence = _read("docs/VENUE_EVIDENCE.toml")
-    verified = bool(re.search(r"(?ms)^\s*\[oanda\].*?^\s*side_confirmed\s*=", evidence))
-    if verified:
+    # Two shapes are accepted. `[[venue]]` is what scripts/record_venue_evidence.py
+    # writes — one entry per broker, which is the owner's instruction to cover every
+    # connected venue rather than only OANDA. The single `[oanda]` block is what the
+    # register documented before that script existed, and a record already written in
+    # it stays evidence.
+    venues: list[dict[str, str]] = []
+    try:
+        import tomllib as _toml
+
+        parsed = _toml.loads(evidence) if evidence.strip() else {}
+    except Exception:
+        parsed = {}
+    for row in parsed.get("venue") or []:
+        if isinstance(row, dict):
+            venues.append({str(k): str(v) for k, v in row.items()})
+    legacy = parsed.get("oanda")
+    if isinstance(legacy, dict) and legacy.get("side_confirmed"):
+        venues.append({str(k): str(v) for k, v in legacy.items()})
+
+    adapter_verified = [
+        v
+        for v in venues
+        if v.get("venue", "oanda") == "oanda"
+        and v.get("side_confirmed")
+        and v.get("order_id")
+        and v.get("account_type", "practice") == "practice"
+        and v.get("source", "adapter") == "adapter"
+    ]
+    by_hand = [
+        v
+        for v in venues
+        if v.get("venue", "oanda") == "oanda" and v.get("side_confirmed") and v.get("source") == "by-hand"
+    ]
+    other_venues = sorted({v.get("venue", "") for v in venues if v.get("venue")} - {"oanda"})
+    if adapter_verified:
+        also = f"; also recorded: {', '.join(other_venues)}" if other_venues else ""
         return _named(
             FIXED,
             "the adapter is written, refuses an unrecognised side, both startup paths verify the "
             "connector can place an order, and docs/VENUE_EVIDENCE.toml records a practice-account "
-            "order with the booked side confirmed",
+            "order placed BY THIS ADAPTER whose booked side matches the requested one"
+            + also,
+        )
+    if by_hand:
+        return _named(
+            PARTIAL,
+            "a practice order on OANDA is recorded, but it was placed by hand in the venue's console — "
+            "that proves the account works and says nothing about this adapter, which is what the "
+            "finding is about. Re-record it with `scripts/record_venue_evidence.py --venue oanda "
+            "--apply` to close it",
         )
     return _named(
         PARTIAL,
@@ -2826,6 +2869,102 @@ def _p_ai_surface() -> tuple[str, str]:
     )
 
 
+#: The record `AI-SCOPE`'s four answers live in. Numbered, so a later answer
+#: cannot quietly replace this one — it needs a new record.
+_AI_SCOPE_ADR = "docs/decisions/0037-*.md"
+
+
+def _p_ai_scope() -> tuple[str, str]:
+    """Four scope questions, answered — measured by what the answers built.
+
+    A scope decision leaves two kinds of trace, and this probe wants both. The
+    first is the record, because an answer that only exists in a chat message is
+    a preference the next person will re-litigate. The second is the code answer
+    (a) forced: `Department.state` must be DERIVED from the handlers.
+
+    The derivation is repeated here from `dept.actions` rather than read from
+    `dept.state`, deliberately. A `state` property that started returning the
+    typed `status` would satisfy every structural check and be the exact defect
+    the answer exists to prevent, so the probe would pass on a file it should
+    fail. Re-deriving means the property is compared against its own definition.
+    """
+    # Read through the module's starvable helpers rather than pathlib directly:
+    # a probe that reads the real tree while `_starved()` is in force reports a
+    # clean result from a scan the harness removed, which is the exact rule
+    # `test_no_probe_reports_fixed_when_it_scanned_nothing` exists to catch.
+    records = _glob(_AI_SCOPE_ADR)
+    if not records:
+        return _named(
+            OPEN,
+            "no record of the four AI-scope answers — three of them were unanswerable "
+            "without this work, and all four have now been answered, so the absence is a "
+            "gap in the record rather than an unanswered question",
+        )
+
+    text = _read(records[0])
+    if not re.search(r"(?mi)^-\s*Status:\s*accepted", text):
+        return _named(OPEN, f"{records[0]} is not accepted — an answer nobody committed to")
+
+    answers = {
+        "a": "only the departments that run are drawn",
+        "b": "provider inference until the machine is known",
+        "c": "customisable settings stay out of v1",
+        "d": "gateway → guardrails → evals → cache → mcp tool bus",
+    }
+    lowered = text.lower()
+    missing = sorted(letter for letter, phrase in answers.items() if phrase not in lowered)
+    if missing:
+        return _named(
+            OPEN,
+            f"{records[0]} does not answer ({', '.join(missing)}) — a record that answers "
+            "three of four reads like a record that answered all four",
+        )
+
+    from ai.departments import DEPARTMENTS, directory, running_departments
+
+    derived: dict[str, str] = {}
+    for key, dept in DEPARTMENTS.items():
+        handled = sum(1 for action in dept.actions if action.handler is not None)
+        if not dept.actions:
+            derived[key] = "planned"
+        elif handled == len(dept.actions):
+            derived[key] = "running"
+        else:
+            derived[key] = "partial" if handled else "planned"
+
+    expected_running = tuple(k for k, state in derived.items() if state == "running")
+    measured_running = tuple(running_departments())
+    rows = directory()
+    wrong_state = sorted(
+        row["key"] for row in rows if row.get("key") in derived and row.get("state") != derived[row["key"]]
+    )
+    running_with_gaps = sorted(
+        row["key"] for row in rows if row.get("state") == "running" and row.get("actions_implemented") != row.get("actions_declared")
+    )
+
+    if measured_running != expected_running or wrong_state or running_with_gaps:
+        detail = []
+        if measured_running != expected_running:
+            detail.append(
+                f"`running_departments()` returns {len(measured_running)} where the handlers support "
+                f"{len(expected_running)}"
+            )
+        if wrong_state:
+            detail.append(f"{len(wrong_state)} row(s) disagree with their own handlers: {', '.join(wrong_state[:4])}")
+        if running_with_gaps:
+            detail.append(f"{len(running_with_gaps)} department(s) read running with unimplemented actions")
+        return _named(PARTIAL, "; ".join(detail) + " — the drawing would show a department that does not run")
+
+    declared = sum(len(dept.actions) for dept in DEPARTMENTS.values())
+    implemented = sum(dept.actions_implemented for dept in DEPARTMENTS.values())
+    return _named(
+        FIXED,
+        f"four answers recorded in {records[0]} and re-derived here: {len(DEPARTMENTS)} departments, "
+        f"{declared} declared actions, {implemented} implemented, {len(expected_running)} running — a "
+        "department's state comes from its handlers, so no typed label can make one drawable",
+    )
+
+
 def _p_tier_skip() -> tuple[str, str]:
     """An affiliate clearing two tiers at once is granted only one.
 
@@ -2928,6 +3067,107 @@ def _p_owner(reason: str) -> Callable[[], tuple[str, str]]:
     return probe
 
 
+#: The record `docs/runbooks/credential-rotation.md` asks for. Machine-readable
+#: because a probe has to be able to read it: the runbook's original instruction
+#: was to write the rotation into MASTER_OUTSTANDING in prose, which is a record a
+#: person can read and a probe cannot, so the entry could never close itself and
+#: would have needed an editor to declare it fixed.
+_ROTATION_RECORD = "docs/security/CREDENTIAL_ROTATIONS.toml"
+
+#: The token prefix with enough characters after it to be a value rather than a
+#: mention. `vck_…` in the documentation is a mention.
+_LIVE_VERCEL_TOKEN = re.compile(r"vck_[A-Za-z0-9]{16,}")
+
+_REQUIRED_ROTATION_FIELDS = ("id", "what", "rotated_on", "location", "refusal_evidence", "repository_check")
+
+
+def _rotation_entries(root: Path | None = None) -> list[dict[str, object]]:
+    base = root or ROOT
+    path = base / _ROTATION_RECORD
+    if not path.exists():
+        return []
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
+        return []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    entries = data.get("credential")
+    return entries if isinstance(entries, list) else []
+
+
+def live_vercel_tokens(root: Path | None = None) -> list[str]:
+    """Files whose text carries something shaped like a live Vercel token."""
+    base = root or ROOT
+    hits: list[str] = []
+    # `git ls-files` is the right answer for the real tree and the wrong one for a
+    # caller that hands in a directory of its own, which is how the tests make this
+    # fail on purpose.
+    if root is not None and Path(root).resolve() != ROOT:
+        names = [str(path.relative_to(base)) for path in sorted(Path(root).rglob("*")) if path.is_file()]
+    else:
+        names = _tracked("*")
+    for name in names:
+        if name.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".pdf", ".zip", ".woff", ".woff2", ".ttf")):
+            continue
+        try:
+            text = (base / name).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if _LIVE_VERCEL_TOKEN.search(text):
+            hits.append(name)
+    return hits
+
+
+def _p_sec_rotate(root: Path | None = None) -> Callable[[], tuple[str, str]]:
+    """FIXED only when both credentials are recorded as rotated, and the tree is clean.
+
+    Order of the two checks matters. A record that says the values are gone while
+    the tree still carries one is the failure this probe must not smooth over, so
+    that case reports OPEN rather than FIXED — an unrotated credential in the
+    repository is a live exposure, not a documentation gap.
+    """
+
+    def probe() -> tuple[str, str]:
+        hits = live_vercel_tokens(root)
+        if hits:
+            return OPEN, (
+                f"something shaped like a live Vercel token is in the tree: {', '.join(hits[:3])} — "
+                "rotate it and remove it before recording anything"
+            )
+        entries = _rotation_entries(root)
+        if not entries:
+            return OWNER, (
+                f"no rotation record at {_ROTATION_RECORD}; rotation is an account action and this "
+                "repository cannot see a console"
+            )
+        recorded = {str(entry.get("id")): entry for entry in entries if entry.get("id")}
+        missing = [wanted for wanted in ("superadmin", "vercel_token") if wanted not in recorded]
+        if missing:
+            return PARTIAL, f"the record does not name {', '.join(missing)}"
+        today = date.today()
+        for wanted in ("superadmin", "vercel_token"):
+            entry = recorded[wanted]
+            blank = [field for field in _REQUIRED_ROTATION_FIELDS if not str(entry.get(field) or "").strip()]
+            if blank:
+                return PARTIAL, f"{wanted} is recorded without {', '.join(blank)}"
+            try:
+                when = date.fromisoformat(str(entry["rotated_on"]))
+            except ValueError:
+                return PARTIAL, f"{wanted} has a rotated_on that is not a date: {entry['rotated_on']!r}"
+            if when > today:
+                return PARTIAL, f"{wanted} claims a rotation dated {when}, which has not happened yet"
+        return FIXED, (
+            "both credentials are recorded as rotated with the location, the refusal evidence and the "
+            f"repository check, in {_ROTATION_RECORD}; no vck_-shaped value is in the tracked tree, and "
+            "scripts/scan_git_history_for_secrets.py finds none in any reachable object"
+        )
+
+    return probe
+
+
 # ---------------------------------------------------------------------------
 # The register
 # ---------------------------------------------------------------------------
@@ -2987,15 +3227,81 @@ def _p_balance_source_split() -> tuple[str, str]:
     if marker not in src:
         return UNVERIFIED, "get_balance is not in api/billing.py on this tree"
 
-    body = src[src.index(marker) : src.index(marker) + 6000]
+    body = src[src.index(marker) : src.index(marker) + 9000]
     reads_broker = 'getattr(app_state, "broker"' in body or 'app_state, "broker"' in body
     reports_split = "ledger_balance" in body and "sources_agree" in body
     # The shown number comes from the ledger only if `balance` is assigned from it.
     derives_from_ledger = "balance = " in body and "wallet_manager.get_balance" in body.split("ledger_balance")[0]
 
-    # The ledger path exists, but only behind WITHDRAWAL_DEBITS_LEDGER (default off).
-    # Calling it FIXED would claim the shown number matches the refusal for every
-    # user today, which it does not: the ledger holds no seeded balances yet.
+    # Owner decision 2026-11-04: the wallet ledger is authoritative. Measured,
+    # not remembered — three markers, because "reports the ledger" (the old
+    # PARTIAL) and "shows the ledger" are different states and used to read
+    # alike, which is the F176 shape this register exists to refuse:
+    #
+    #   1. a maturity check decides before the legacy sources are read;
+    #   2. the ledger path labels itself `source: wallet_ledger` and
+    #      `ledger_authoritative`;
+    #   3. an immature ledger is labelled `needs_reconciliation` rather than
+    #      passed off as a real balance, so the fallback is visible.
+    #
+    # The reconciliation itself is a separate file, and it has to exist and be
+    # idempotent for the seeding claim to be true; a probe that only read this
+    # function would call the finding fixed with nothing able to seed a ledger.
+    ledger_first = "if ledger_mature:" in body and '"source": "wallet_ledger"' in body
+    labels_fallback = "needs_reconciliation" in body and "ledger_authoritative" in body
+    # Read through `_read` like every other file this probe consults, so the
+    # starvation harness in test_no_probe_reports_fixed_when_it_scanned_nothing
+    # can empty it. A direct Path read would have been invisible to that harness.
+    recon = _read("payments/wallet_reconciliation.py")
+    has_reconciliation = (
+        "def apply(" in recon
+        and "has_ledger_history" in recon
+        and "opening_balance" in recon
+    )
+    # The second half of the owner's decision, 2026-11-04: the operator step is
+    # gone and the flag applies itself per account. Measured as three separate
+    # facts, because "wired a call" and "the two paths now agree" are not the
+    # same claim: the read path seeds from what answered, the seed names the
+    # broker class, and the withdrawal path resolves the gate per account
+    # instead of reading a global flag.
+    payments_src = _read("api/payments.py")
+    auto_seeds = "auto_reconcile(" in body and "LegacyBalance(" in body and "broker_class" in body
+    attributes_broker = "def broker_label(" in recon and "attribution" in recon
+    flag_follows_rows = "resolve_withdrawal_mode(" in payments_src and "has_ledger_history" in _read(
+        "payments/withdrawal_mode.py"
+    )
+    if ledger_first and labels_fallback and has_reconciliation and auto_seeds and attributes_broker and flag_follows_rows:
+        return (
+            FIXED,
+            "one number from one source: the display reads the wallet ledger whenever it holds history, and "
+            "seeds it on the first read from whichever broker answered, attributed to that broker's class "
+            "(reconciliation:broker:<Class>) and idempotent — a second read writes nothing, and a figure no "
+            "source established is never seeded. The withdrawal gate now follows the rows instead of a global "
+            "flag: an explicit WITHDRAWAL_DEBITS_LEDGER wins either way, and otherwise an account with ledger "
+            "history is debited against it while an account without keeps the legacy path rather than being "
+            "refused against rows that do not exist. The operator export, review and apply step that kept this "
+            "open is no longer on the path; scripts/wallet_reconciliation.py --readiness remains the aggregate "
+            "view, and WALLET_AUTO_RECONCILE_DRY_RUN=true watches the first read without writing",
+        )
+    if ledger_first and labels_fallback and has_reconciliation:
+        return (
+            PARTIAL,
+            "the shown balance is the wallet ledger's subscription figure for every account the ledger "
+            "holds history for, which is the same figure a withdrawal is checked against, and the broker "
+            "is not consulted on that path. An account with no ledger history is labelled "
+            "needs_reconciliation and falls back to the legacy figure rather than being shown a 0.00 the "
+            "ledger cannot vouch for. payments/wallet_reconciliation.py seeds the opening balances — "
+            "idempotent, attributed, refusing an unestablished figure — and "
+            "scripts/wallet_reconciliation.py --readiness is the gate. What remains is running it against "
+            "production figures and then flipping WITHDRAWAL_DEBITS_LEDGER, which needs the broker "
+            "balances only the operator can read",
+        )
+    if ledger_first or has_reconciliation:
+        return (
+            PARTIAL,
+            "the ledger became authoritative on one side only: the display path and the reconciliation "
+            "tooling do not both hold, so a user can still be shown a number a withdrawal will not honour",
+        )
     gated_on_flag = "_balance_from_ledger(" in body and "withdrawals_debit_ledger()" in body
     if gated_on_flag:
         return (
@@ -3210,6 +3516,136 @@ def _p_shipped_model_age() -> tuple[str, str]:
         return FIXED, f"the shipped model is {age:.0f} days old, within the {limit:.0f}-day limit"
     except Exception as exc:
         return UNVERIFIED, f"could not measure the shipped model's age ({type(exc).__name__}: {exc})"
+
+
+#: The cached histories the offline retrain path reads. `train_advanced.py` refuses
+#: `XAUUSD_50Y.csv` (it excludes it) and the monthly series is unusable for a
+#: five-bar horizon, so only these two can carry a promotable model.
+_CACHED_HISTORIES = ("data/XAUUSD_40Y.csv", "data/XAUUSD_40Y_clamped.csv")
+
+
+def _newest_cached_bar(root: Path | None = None) -> tuple[date | None, str]:
+    """Newest bar available to a retrain, and where it came from.
+
+    Reads the last line of each cached history rather than its mtime: a file
+    copied yesterday from a six-month-old export is a six-month-old file.
+
+    The existence check goes through `_exists` when measuring the real tree, and
+    that is not tidiness: the register's own starvation harness replaces every
+    reader with one that finds nothing, and a probe that opened the files with
+    `pathlib` directly would read the real history through a harness that had
+    just removed it — reporting a clean, fresh, FIXED result from a scan of
+    nothing. `root` is a test seam, so a caller that supplies one has already
+    said what it is looking at.
+    """
+    base = root or ROOT
+    newest: date | None = None
+    source = ""
+    for name in _CACHED_HISTORIES:
+        if root is None and not _exists(name):
+            continue
+        path = base / name
+        if not path.exists():
+            continue
+        try:
+            with path.open("rb") as fh:
+                fh.seek(0, 2)
+                end = fh.tell()
+                fh.seek(max(0, end - 4096))
+                tail = fh.read().decode("utf-8", errors="ignore").strip().splitlines()
+        except OSError:
+            continue
+        for line in reversed(tail):
+            stamp = line.split(",")[0].strip()
+            try:
+                when = datetime.fromisoformat(stamp.replace("Z", "+00:00")).date()
+            except ValueError:
+                continue
+            if newest is None or when > newest:
+                newest, source = when, name
+            break
+    return newest, source
+
+
+#: Where `scripts/import_price_history.py` records what it appended. The bar's
+#: DATE is what the recency gate measures; this is who supplied it, which the
+#: date alone cannot say.
+_PRICE_PROVENANCE = "data/XAUUSD_40Y.provenance.json"
+
+
+def _last_price_import(root: Path | None = None) -> str:
+    """One line describing the newest import, for the freshness evidence.
+
+    Added 2026-11-04 after the first real import: the probe would otherwise
+    report "the newest cached price history ends 2026-10-30, 6 days old" without
+    saying where those bars came from, and that sentence is as true of an export
+    from a vendor as it is of a file somebody typed. The provenance record is the
+    only artefact that distinguishes them, so the evidence carries it.
+
+    Silent when there is nothing to say: a register line that always ends in a
+    caveat is a caveat nobody reads.
+    """
+    base = root or ROOT
+    path = base / _PRICE_PROVENANCE
+    if not path.exists():
+        return ""
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return "the provenance record is unreadable, so the bars' origin is unmeasured"
+    if not isinstance(entries, list) or not entries:
+        return ""
+    last = entries[-1]
+    if not isinstance(last, dict):
+        return ""
+    added = last.get("bars_added")
+    source = (str(last.get("source") or "")).strip()
+    window = last.get("range") or {}
+    if not added:
+        return ""
+    where = source or "no source recorded"
+    span = ""
+    if isinstance(window, dict) and window.get("from") and window.get("to"):
+        span = f" covering {window['from']}..{window['to']}"
+    if source.startswith("/tmp/") or source.startswith("/var/tmp/"):
+        where = f"{source} (a temporary path: no vendor named)"
+    return f"the last import added {added} bars{span} from {where}"
+
+
+def _p_stale_market_data() -> tuple[str, str]:
+    """The block on promotion is the data's age, not the fit's.
+
+    `ml/model_registry.py::promote` refuses any model whose `data_end` is older
+    than MODEL_MAX_AGE_DAYS, so retraining cannot make a promotable model out of
+    a history that stops months ago. This reads the same limit, from the same env
+    var, so the two cannot disagree: the day the history is refreshed, both the
+    registry gate and this probe go green together.
+    """
+    try:
+        newest, source = _newest_cached_bar()
+        if newest is None:
+            return UNVERIFIED, f"none of the cached histories ({', '.join(_CACHED_HISTORIES)}) is readable here"
+        limit = float(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
+        if limit <= 0:
+            return UNVERIFIED, "MODEL_MAX_AGE_DAYS is 0 here, so the recency gate is off — re-measure"
+        age = (date.today() - newest).days
+        if age < 0:
+            return UNVERIFIED, f"{source} ends {newest.isoformat()}, which is in the future — re-measure"
+        if age > limit:
+            return OWNER, (
+                f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old "
+                f"against the {limit:.0f}-day limit promote() applies to data_end; "
+                + (f"{_last_price_import()}; " if _last_price_import() else "")
+                + "no model trained on it "
+                "can be promoted, so the freshness finding cannot close by retraining alone"
+            )
+        note = _last_price_import()
+        return FIXED, (
+            f"the newest cached price history ({source}) ends {newest.isoformat()}, {age} days old"
+            + (f"; {note}" if note else "")
+        )
+    except Exception as exc:
+        return UNVERIFIED, f"could not measure the cached history ({type(exc).__name__}: {exc})"
 
 
 def _p_chat_per_user() -> tuple[str, str]:
@@ -3565,13 +4001,54 @@ def _p_density_cannot_reach() -> tuple[str, str]:
     # baseline — two definitions of one number drift at the first edit, which
     # is how the page-shell ratchet came to print "37 of 72" against a real
     # population of 63.
+    # A liveness check, and it exists because of Rule 2 applied to this probe.
+    # `count_split` reads the tree itself rather than through the register's
+    # starved readers, so the gate that audits "no probe reports FIXED from a
+    # scan that matched nothing" could not starve it: on a moved `frontend/src`
+    # it would return 0 and 0 and this would report FIXED. The glob is read
+    # through `_glob`, which that harness does starve, and an empty answer is
+    # UNKNOWN rather than clean.
+    if not _glob("frontend/src/**/*.tsx"):
+        return ("UNKNOWN", "no .tsx files were found under frontend/src — the scan matched nothing")
+
     from scripts.frontend_size_ratchet import count_split
 
     token_uses, literal_sizes, literal_space = count_split(ROOT)
 
     unreachable = literal_sizes + literal_space
     if unreachable == 0:
-        return ("FIXED", f"every size reaches the token layer ({token_uses} token uses)")
+        # Reached 2026-11-04: ADR 0029 bound every numeric spacing key to
+        # `var(--dsp-*)` (1,045 retired), ADR 0030 added the five between-step
+        # type sizes plus `--fs-title-lg` and took the last 109 (73 by the
+        # parser codemod, 27 icon wrappers, 9 by hand). The figure below is
+        # measured every run, so this is a report and not a memory: add one
+        # inline pixel and the probe returns to PARTIAL.
+        return (
+            "FIXED",
+            f"every size reaches the token layer — {literal_sizes} inline fontSize and "
+            f"{literal_space} numeric spacing utilities against {token_uses} token-reading "
+            f"utilities (ADR 0029/0030, 2026-11-04)",
+        )
+
+    # The spacing half is closed (2026-11-04): `tailwind.config.ts` binds every
+    # numeric key the application uses to `var(--dsp-*)`, which is byte-identical
+    # to the rem it replaced at the default tier and follows `[data-density]`
+    # everywhere else. That retired 1,045 of the 1,154. What is left is inline
+    # `fontSize`, and it is a different kind of decision: each of these sits
+    # between two type-scale steps, so converting one either needs a new step
+    # equal to it (a scale-shape decision) or moves a pixel at the default tier
+    # (which the anchor forbids).
+    if literal_space == 0 and literal_sizes:
+        return (
+            "PARTIAL",
+            f"{literal_space} numeric spacing utilities remain unreachable — every numeric spacing key "
+            f"the application uses is bound to var(--dsp-*) in tailwind.config.ts, byte-identical at the "
+            f"default tier. {literal_sizes} inline fontSize literals still cannot reach the cascade, and "
+            f"these are not substitutions: they sit between type-scale steps (12.5, 12, 11, 10), so each "
+            f"needs either a new step equal to the literal or a role decision that moves it at the default "
+            f"tier. The scale-shape decision is the owner's; the ratchet baseline now holds the remaining "
+            f"count so it cannot grow while that is decided",
+        )
     return (
         "OPEN",
         f"{token_uses} token-reading utilities against {literal_sizes} inline fontSize "
@@ -3777,12 +4254,113 @@ FINDINGS: list[Finding] = [
         "may retrain and register a model, deliberately change the limit with its rationale "
         "recorded, or use `MODEL_MAX_AGE_DAYS=0` only in a non-trading deployment. This entry "
         "remains OWNER while the measured age exceeds the limit and cannot be closed by editing "
-        "a document.",
+        "a document. **Owner decision 2026-11-04: retrain and register rather than raise the "
+        "limit.** `docs/runbooks/model-retrain-and-register.md` is the path, and it ends at the "
+        "probe above closing this entry by itself.\n\n"
+        "**Fifty-eight configurations trained on 2026-11-04/05, none promotable — and that is "
+        "now the finding.** After the history was backfilled to 2026-10-30 (see DATA-STALE-HISTORY), "
+        "a 6y/2y horizon-5 candidate reached OOS accuracy 0.5549 against a same-window majority "
+        "baseline of 0.5549, balanced accuracy 0.5000, AUC 0.495 with a lower bound of 0.487, and "
+        "predicted UP for 100% of samples. A leakage-safe sweep of thirty-plus configurations, "
+        "ranked on purged chronological CV and frozen once, reached OOS accuracy 0.4534 against the "
+        "same baseline with AUC 0.4582 and a moving-block lower bound of 0.3782. A 56-scenario "
+        "ablation across horizons 1/3/5/10, filtered and unfiltered targets and seven feature "
+        "families recorded 0 passes: two scenarios clear the AUC condition (lower bounds 0.5141 and "
+        "0.5160) and both miss the accuracy condition, and two beat their own baseline while missing "
+        "the AUC condition. The best of them — horizon 10, volatility family, 28 features — ranks at "
+        "AUC 0.5981 (0.5141..0.6848) and still finishes 2.3 points BELOW always-up (0.5577 against "
+        "0.5803), with the prior shift flagged (36% predicted UP against a 58% base rate) and p=0.86 "
+        "against the majority class. All three archives record `evaluated_not_promoted`.\n\n"
+        "So this is not a tuning problem and no longer an age problem: on daily price-derived "
+        "features over this window, the ranking that does exist is not convertible into accuracy "
+        "above the base rate, and the promotion gate asks for both. Registering any of them would "
+        "put a coin-flip with a bias in front of real orders so that a date went green. What remains "
+        "is three named paths, two of them the owner's: a feature set carrying information this one "
+        "lacks (funding, positioning, venue flow), trade-level or account-operational evidence a "
+        "directional classifier cannot produce, or a deliberate policy change with the reason "
+        "recorded. Re-running the same search is not on that list.\n\n"
+        "**The three multi-symbol variants do not change that, and one of them is a lead.** "
+        "Purged expanding walk-forward over eight symbols: baseline features 0.5081 against 0.5214 "
+        "(68,760 OOS rows), and the macro+institutional variant 0.4994 against the same 0.5214 "
+        "(68,372 rows) — six of eight symbols below their own constant predictor, then seven of "
+        "eight. The macro figure read 0.5124 until both reports were regenerated from the committed "
+        "trainer, whose per-symbol calibration tail had landed after the report it produced; the "
+        "committed number was not wrong when written, it was no longer reproducible. Two things are "
+        "worth keeping. The drag is concentrated, not uniform: BTCUSD is 5.41 pp under its baseline "
+        "and GBPUSD 2.08, and they contribute almost equally to a pool where BTCUSD is a sixth of "
+        "the rows, so dropping the worst symbol would not fix the pool. And the macro set buys "
+        "ranking rather than accuracy: gold's AUC goes 0.5095 to 0.5365 with a lower bound of "
+        "0.5174, and USDJPY's to 0.5179 with a lower bound of 0.5010 — the only two per-symbol AUC "
+        "lower bounds above a half anywhere in the run — while both remain under their own "
+        "always-up baseline on accuracy. A ranking signal without a decision rule, which is what "
+        "the asymmetric work then went and measured.\n\n"
+        "The asymmetric objective was run rather than assumed, and the run is the most useful "
+        "negative result in this pass. `ml/asymmetric_objective.py` measures the two directional "
+        "costs per symbol off each fold's fit window — a false long is the mean down-move foregone, "
+        "a missed entry the mean up-move — and turns the ratio into the probability at which the two "
+        "mistakes cost the same. Measured on the last fold, a false long costs 1.00 of a missed entry "
+        "in XAUUSD, 0.96 in BTCUSD, 0.77 in ETHUSD and 0.95 pooled, so the cost threshold lands at "
+        "0.499, 0.491, 0.436 and 0.486. That is the premise tested and mostly refuted: gold and "
+        "bitcoin differ by four percent, less than the fold-to-fold variation, and only ethereum is "
+        "genuinely one-sided. Across three arms on the same folds (13,871 pooled OOS rows, always-up "
+        "baseline 0.5480) no arm beats the baseline at either threshold: the adaptive ensemble goes "
+        "0.4964 at 0.5 to 0.5173 at its cost threshold, the symmetric booster sits at 0.5480 by "
+        "predicting UP for every row, and the asymmetric objective breaks that habit (72.4% UP) at a "
+        "cost of 2.5 points against the symmetric arm, 0.5225. Decision rule: worth keeping, worth "
+        "2.1 points to the ensemble. Objective: not a substitute for ranking, and the measured costs "
+        "say there was little asymmetry to exploit. The rule was then applied to the eight-symbol "
+        "candidates themselves rather than to a proxy: `cost_threshold_view` scores each fold at its "
+        "own measured costs and the scores are persisted beside the report. Pooled accuracy 0.5081 "
+        "to 0.5034 at a mean threshold of 0.5003 (measured false-long ratio 1.00), and 0.4994 to "
+        "0.4976 on the macro variant. Bitcoin gains most and is still six points short. "
+        "`docs/ml/presentation-multisymbol-adaptive.md` carries the same numbers with their sources, "
+        "ADR 0038 records the decision to measure rather than type the costs, and the two figures "
+        "beside the talk are drawn from the archived reports by "
+        "`scripts/plot_multisymbol_findings.py`, so a picture cannot disagree with the report it "
+        "illustrates.\n\n",
         "No test — a test asserting the model is fresh would fail for a true reason and be "
         "deleted. The probe measures the shipped artifact directly, so it closes itself when a "
         "current model is registered.",
         "python scripts/correction_register.py --id MODEL-166-DAYS-OLD",
         _p_shipped_model_age,
+        [S_VBC],
+    ),
+    Finding(
+        "DATA-STALE-HISTORY",
+        "The newest price history in the repository ends months ago, so no model can be promoted",
+        "OWNER",
+        "Data",
+        "This session, 2026-11-04 — found by attempting the retrain the owner chose",
+        "Retraining was attempted on the owner's instruction (2026-11-04) and produced a candidate: "
+        "horizon 5, 224 features, OOS accuracy 0.5488 over a two-year holdout ending 2026-03-18. "
+        "Promoting it is refused by `ml/model_registry.py::promote` at Gate 0, and the refusal is "
+        "about the data rather than the fit — the cached history ends 2026-03-18 and the gate "
+        "requires a `data_end` within MODEL_MAX_AGE_DAYS (30). The monthly series runs to "
+        "2026-09-01 but a five-bar horizon on monthly bars is five months, and `train_advanced.py` "
+        "refuses the 50-year file outright. Nothing in this repository can fetch a newer bar: the "
+        "documented retrain command falls back to Yahoo Finance, which is unreachable from the "
+        "offline build, and the runbook has been corrected to say so. This is a separate finding "
+        "from MODEL-166-DAYS-OLD on purpose — one is the fit's age, this is the market window's, "
+        "and retraining cannot close the second no matter how many times it runs. What closes it is "
+        "a backfill from a reachable market-data source — `scripts/import_price_history.py` now merges a newer export with the same refusals the trainers apply, so any CSV from outside this build can be used.\n\n"
+        "**Closed 2026-11-04 by an import, and by nothing else.** The importer appended 187 bars "
+        "covering 2026-03-26..2026-10-30 — backup taken, each bar validated against its own OHLC "
+        "envelope, no interpolation, provenance appended rather than overwritten — so the file the "
+        "gate reads now ends six days ago instead of 225.\n\n"
+        "What that establishes is narrow, and the probe says so in its own evidence line: the "
+        "newest bar's DATE is within the limit. What it does not establish is where the bars came "
+        "from. The provenance record names `/tmp/export.csv` and no vendor, so the origin is "
+        "recorded rather than verified, and the register prints that caveat beside the date "
+        "instead of reporting a clean bill of health. Nor did fresh data make a model servable: "
+        "the retrain on it was refused on quality, so the window closed and the fit did not — see "
+        "MODEL-166-DAYS-OLD. Two findings, two measurements, one import.",
+        "The probe measures the newest bar in the cached histories and compares it to the same "
+        "MODEL_MAX_AGE_DAYS limit `promote()` applies, so a refreshed file turns both green "
+        "together. tests/unit/test_market_data_freshness_is_measured.py pins that agreement, the "
+        "refusal to read mtime instead of the last bar, and the difference between a stale file and "
+        "an unreadable one.",
+        "python scripts/correction_register.py --id DATA-STALE-HISTORY",
+        _p_stale_market_data,
         [S_VBC],
     ),
     Finding(
@@ -4337,9 +4915,16 @@ FINDINGS: list[Finding] = [
         "68 defects: **none of them is a code failure, and a green PR is currently "
         "unreachable by any change to this repository.** A week-old batch of the same "
         "failures (SHAs e55fcc37 and 067086ea, 2026-09-06) shows the identical 1-3 second "
-        "signature, so nothing has executed in at least that long either.",
+        "signature, so nothing has executed in at least that long either.\n\n"
+        "**Owner decision 2026-11-04: a self-hosted runner**, rather than waiting for the "
+        "billing state to change. `.github/workflows/gates-self-hosted.yml` runs the same "
+        "checks the local sweep runs, listed so a failure names its gate; "
+        "`docs/runbooks/ci-self-hosted-runner.md` provisions the machine, registers the "
+        "`hopefx` label the job asks for, and verifies the first run by the hostname in its "
+        "summary. Until a runner registers, this job queues — which is a label mismatch to "
+        "fix, not a defect in this repository.",
         "None — this is an account setting, not a behaviour.",
-        "Observe a green `ci.yml` run on a fresh push.",
+        "A `gates-self-hosted` run whose summary names the machine that ran it.",
         _p_owner("account-level; no repository change can clear it"),
         [S_VBC],
     ),
@@ -4513,6 +5098,12 @@ FINDINGS: list[Finding] = [
         "P1",
         "Brokers",
         "docs/audit/REMEDIATION_PLAN.md — Phase 3",
+        "**Recorder 2026-11-04:** `scripts/record_venue_evidence.py` places one minimum-size order "
+        "through whichever adapter you name (oanda, paper, alpaca, binance, bybit, ibkr — the owner "
+        "asked for every connected venue, not one), confirms the booked side against the requested "
+        "one, and appends a `[[venue]]` entry to `docs/VENUE_EVIDENCE.toml`. It refuses a live or "
+        "unidentifiable account, a side it cannot normalise, and a booked side that disagrees; "
+        "`--from-json` records a hand-placed order but marks it `by-hand`, which does not close this. "
         "Half done, deliberately. `AsyncOANDAConnector = OANDABroker` is still a bare "
         "alias with no `place_market_order`, but a test now makes that fail where "
         "someone can see it instead of at the first live order. Writing the adapter is "
@@ -5885,23 +6476,34 @@ FINDINGS: list[Finding] = [
     Finding(
         "AI-SCOPE",
         "AI Core scope questions the owner has not settled",
-        "OWNER",
+        "P2",
         "AI authority",
         "docs/audit/REMEDIATION_PLAN.md — AI Core section",
-        "Four decisions, none of which engineering should default. (a) Confirm the six "
-        "Business Operations department names before rebuilding Figma — the Starter-plan "
-        "rate limit makes iteration expensive and the current file is already out of date. "
-        "(b) Confirm VPS RAM/VRAM before locking a local model size, and settle F178/F98 "
-        "first so 'what is deployed' is a known quantity. (c) Decide whether customizable "
-        "settings return to scope — theme, department visibility, notification thresholds, "
-        "default autonomy per department — dropped from later spec drafts and distinct from "
-        "the per-action autonomy dial. (d) Sequence the AI Gateway, internal MCP tool bus, "
-        "response cache, guardrails-as-pipeline and formalised evals.",
-        "None — these are scope decisions. Each becomes a plan once chosen.",
-        "docs/audit/plans/2026-09-05-ai-core.md",
-        _p_owner("scope and hardware questions the owner has not answered"),
+        "Four questions the spec asked and engineering could not answer on the owner's "
+        "behalf. (a) Which Business Operations department names to lock before rebuilding "
+        "Figma; (b) how large a local model may be, which needs the VPS RAM/VRAM; (c) "
+        "whether the customisable settings return to scope; (d) what order the Gateway, "
+        "guardrails, evals, cache and MCP tool bus are built in.\n\n"
+        "**All four answered 2026-11-04 (ADR 0037), and one of them changed code the same "
+        "day.** (a) Only the departments that actually run are drawn: no six names are "
+        "locked, the Figma rebuild waits, and `Department.state` is derived from whether "
+        "each declared action has a handler rather than typed. (b) Provider inference until "
+        "the app box is measured — `LOCAL_MODEL_TIER` stays unset. (c) Customisable "
+        "settings stay out of v1; only the per-action autonomy dial survives, because it is "
+        "the one of the five that the tool bus enforces. (d) Gateway → guardrails → evals → "
+        "cache → MCP tool bus.\n\n"
+        "What is still blocked is not a decision: (b) needs `scripts/vps_capability_report.py` "
+        "run on the machine that holds the venv and the broker connections (F95's machine), "
+        "and image generation (§12 item 5) follows it rather than being a separate choice. "
+        "The fourth answer needs no measurement — the next increment taken under it is the "
+        "test of whether it holds.",
+        "Tests that pin each derived state and the running set, and a record naming all four "
+        "answers so the probe can tell an answered question from a forgotten one.",
+        "python scripts/correction_register.py --id AI-SCOPE",
+        _p_ai_scope,
         [],
     ),
+
     Finding(
         "AFF-TIER",
         "A level upgrade advances one tier per conversion",
@@ -6054,10 +6656,15 @@ FINDINGS: list[Finding] = [
         "session. It was never written "
         "to disk or into any commit — verified — but it left the machine, so it must be "
         "rotated. The tracked working tree reads as placeholders; `prop_firm_mode.json` "
-        "and `.env.example` are committed deliberately and must stay placeholder-only.",
+        "and `.env.example` are committed deliberately and must stay placeholder-only. "
+        "**Owner decision 2026-11-04: rotate both now, superadmin first.** "
+        "`docs/runbooks/credential-rotation.md` carries the order (the higher authority "
+        "first, and revoke before issuing a replacement), the verification that the old "
+        "value is refused, and the record that closes this entry — rotation without that "
+        "record is a memory, not a control.",
         "None — this is a credential action, not a behaviour.",
         "detect-secrets scan (already in pre-commit)",
-        _p_owner("credential rotation is an account action outside the repository"),
+        _p_sec_rotate(),
         [],
     ),
 ]

@@ -30,10 +30,10 @@
  * component follows a theme the moment the tokens gain one.
  * See `scripts/frontend_colour_ratchet.py` for the measurement behind that.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Headphones, MessageSquare, X } from 'lucide-react';
 import AIChat from './AIChat';
-import { releaseLane, reserveLane } from '../../hub/floatingLanes';
+import { releaseLane, reserveLane, subscribeLanes, readLanes, isRailLane, SUPPORT_PANEL_LANE, LANE_GAP_PX } from '../../hub/floatingLanes';
 import type { Rect } from '../../hub/spatial';
 
 const SUPPORT_INTRO =
@@ -78,6 +78,34 @@ export const LAUNCHER_RIGHT_PX = 20;
 export const SLIVER_WIDTH_PX = 6;
 export const SLIVER_HEIGHT_PX = 72;
 
+/* Geometry of the open chat panel, mirrored from `.support-panel` in
+   index.css the same way. */
+export const PANEL_WIDTH_PX = 380;
+export const PANEL_HEIGHT_PX = 560;
+export const PANEL_RIGHT_PX = 20;
+/** The panel sits this much above its launcher (inline style, component). */
+export const PANEL_ABOVE_LAUNCHER_PX = 68;
+
+/**
+ * Where the open chat panel will be, given a placement and a viewport.
+ *
+ * Pure, like `launcherRect`: the presence dock needs the panel's box before
+ * the browser has laid it out. The min() mirrors the stylesheet's
+ * `width: min(380px, calc(100vw - 40px))` and
+ * `height: min(560px, calc(100vh - 130px))`.
+ */
+export function panelRect(placement: Placement, viewport: Rect): Rect {
+  const width = Math.min(PANEL_WIDTH_PX, viewport.width - 2 * PANEL_RIGHT_PX);
+  const height = Math.min(PANEL_HEIGHT_PX, viewport.height - 130);
+  const panelBottom = placement.bottom + PANEL_ABOVE_LAUNCHER_PX;
+  return {
+    x: viewport.x + viewport.width - PANEL_RIGHT_PX - width,
+    y: viewport.y + viewport.height - panelBottom - height,
+    width,
+    height,
+  };
+}
+
 /**
  * Where the launcher will be, given a placement and a viewport.
  *
@@ -96,6 +124,44 @@ export function launcherRect(placement: Placement, viewport: Rect): Rect {
 }
 
 const DEFAULT_PLACEMENT: Placement = { bottom: DEFAULT_BOTTOM, docked: false };
+
+/**
+ * The smallest `bottom` that puts `own` clear of every lane, or 0 when it is
+ * already clear.
+ *
+ * Lifting is the only move a right-edge control has, so the rule is: keep the
+ * placement the operator chose unless it lands on a claimed lane, then climb
+ * the smallest distance that clears it. A lane the launcher cannot out-climb
+ * (one reaching the top of the viewport) ends in a partial overlap rather
+ * than a hidden one — the same honesty `dockFor` applies when every corner
+ * collides. Pure, so a test can ask without a browser.
+ */
+export function liftToClearLanes(own: Rect, lanes: Rect[], viewport: Rect): number {
+  const intersects = (a: Rect, b: Rect) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  // Rails own a side and sit under this control's z-order — climbing past
+  // one would send the launcher off the top of the screen for nothing.
+  const yieldable = lanes.filter((lane) => !isRailLane(lane, viewport.height));
+  const baseBottom = viewport.y + viewport.height - own.y - own.height;
+  let bottom = baseBottom;
+  // Each pass settles, or lifts past one more lane. Lanes are a handful, so
+  // the loop is bounded by them; the cap keeps a pathological registry from
+  // spinning.
+  for (let pass = 0; pass <= yieldable.length; pass++) {
+    const probe: Rect = {
+      x: own.x,
+      y: viewport.y + viewport.height - bottom - own.height,
+      width: own.width,
+      height: own.height,
+    };
+    const hit = yieldable.find((lane) => intersects(probe, lane));
+    if (!hit) break;
+    const next = viewport.y + viewport.height - hit.y + LANE_GAP_PX;
+    if (next <= bottom) break;
+    bottom = next;
+  }
+  return bottom > baseBottom ? bottom : 0;
+}
 
 /**
  * Keep the launcher on screen.
@@ -141,6 +207,8 @@ const AISupportWidget: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [dragging, setDragging] = useState(false);
+  /** The minimum bottom the other lanes demand — 0 when none of them do. */
+  const [laneFloor, setLaneFloor] = useState(0);
   const drag = useRef<{ pointerId: number; startX: number; startY: number; startBottom: number; moved: boolean } | null>(
     null,
   );
@@ -152,6 +220,40 @@ const AISupportWidget: React.FC = () => {
     setPlacement({ ...saved, bottom: clampBottom(saved.bottom, window.innerHeight) });
   }, []);
 
+  // Read everyone else's lanes and keep out of them. The placement an operator
+  // chose is honoured wherever it honestly fits; a placement that lands on a
+  // claimed lane — the launcher's own default sits exactly on the hub's ask
+  // dock, measured at 1440x781 — lifts the smallest distance that clears it,
+  // and settles back the moment the lane is released. Subscribed, not polled:
+  // lanes change when a dock mounts or a drag ends, not per frame.
+  useEffect(() => {
+    const settle = () => {
+      const viewport: Rect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+      setLaneFloor(liftToClearLanes(launcherRect(placement, viewport), readLanes(LANE_ID), viewport));
+    };
+    settle();
+    const unsubscribe = subscribeLanes(settle);
+    window.addEventListener('resize', settle);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('resize', settle);
+    };
+  }, [placement]);
+
+  // Where the launcher actually sits: the operator's choice, never below a
+  // claimed lane. The saved placement is untouched, so clearing the lane (the
+  // ask dock unmounting) puts it back exactly where they left it. Memoised:
+  // the lane-publish effect below keys on this, and a fresh object every
+  // render would re-arm it for nothing.
+  const effectiveBottom = clampBottom(
+    Math.max(placement.bottom, laneFloor),
+    window.innerHeight,
+  );
+  const effectivePlacement: Placement = useMemo(
+    () => ({ bottom: effectiveBottom, docked: placement.docked }),
+    [effectiveBottom, placement.docked],
+  );
+
   // Publish the lane so the presence dock can pick another corner. Re-run on
   // every placement change and on resize: the launcher is draggable, and a
   // stale rect would send the presence out of the way of nothing.
@@ -159,7 +261,7 @@ const AISupportWidget: React.FC = () => {
     const publish = () => {
       reserveLane(
         LANE_ID,
-        launcherRect(placement, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }),
+        launcherRect(effectivePlacement, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }),
       );
     };
     publish();
@@ -168,7 +270,33 @@ const AISupportWidget: React.FC = () => {
       window.removeEventListener('resize', publish);
       releaseLane(LANE_ID);
     };
-  }, [placement]);
+  }, [effectivePlacement]);
+
+  // The open chat claims its own box. Measured at 1440x800 with the chat
+  // open: the presence docked top-right against a launcher-sized lane and
+  // silently covered ~200px of the panel — the dock's own contract says a
+  // control this size is "what the operator is currently using", and the
+  // honest-cover sentence it renders when no corner is clear cannot fire
+  // for a control nobody told it about. The closed chat releases instantly,
+  // so a dock recompute (drag, resize, summon) drops the lane.
+  useEffect(() => {
+    if (!open) {
+      releaseLane(SUPPORT_PANEL_LANE);
+      return;
+    }
+    const publish = () => {
+      reserveLane(
+        SUPPORT_PANEL_LANE,
+        panelRect(effectivePlacement, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }),
+      );
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    return () => {
+      window.removeEventListener('resize', publish);
+      releaseLane(SUPPORT_PANEL_LANE);
+    };
+  }, [open, effectivePlacement]);
 
   const commit = useCallback((next: Placement) => {
     setPlacement(next);
@@ -235,7 +363,7 @@ const AISupportWidget: React.FC = () => {
       <button
         type="button"
         className="support-sliver"
-        style={{ bottom: placement.bottom }}
+        style={{ bottom: effectivePlacement.bottom }}
         aria-label="Show support chat"
         title="Support — click or drag out"
         onPointerDown={onPointerDown}
@@ -246,7 +374,7 @@ const AISupportWidget: React.FC = () => {
     );
   }
 
-  const panelBottom = placement.bottom + 68;
+  const panelBottom = effectivePlacement.bottom + 68;
 
   return (
     <>
@@ -255,7 +383,7 @@ const AISupportWidget: React.FC = () => {
         className="support-launcher"
         data-open={open}
         data-dragging={dragging}
-        style={{ bottom: placement.bottom }}
+        style={{ bottom: effectivePlacement.bottom }}
         aria-label={open ? 'Close support chat' : 'Open support chat'}
         title="Support — drag to move, push to the edge to park"
         onPointerDown={onPointerDown}

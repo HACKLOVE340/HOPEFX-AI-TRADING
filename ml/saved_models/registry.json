@@ -25,14 +25,17 @@
       "registered_at": "2026-04-01T05:24:23.051389+00:00",
       "sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
       "sharpe_gate_passed": true,
-      "state": "staging",
+      "state": "retired",
       "superseded_metrics": {
         "_note": "Values these fields held before 2026-09-25. They described a model that was overwritten in place and no longer exists on disk; the corrected values are the ones measured from the bytes this entry's sha256 names.",
         "feature_count": 222,
         "macro_features": true,
         "oos_auc": 0.7108
       },
-      "authoritative": false
+      "authoritative": false,
+      "previous_state": "staging",
+      "retired_at": "2026-11-05T00:00:00+00:00",
+      "retired_reason": "Retired 2026-11-05: this row points at the same bytes as xgb_horizon5_v3 (sha256 dc7454d8b0ca\u2026). The artifact was overwritten in place, which the registry forbids (refresh_digest refuses it for exactly this reason), so these names never held a distinct model \u2014 they held v3's bytes and v3's contaminated metrics. 'staging' means 'a real candidate awaiting evidence'; an alias of the quarantined model is not one."
     },
     "advanced_oos_v2": {
       "feature_count": 193,
@@ -58,14 +61,17 @@
       "registered_at": "2026-04-02T15:11:10.937018+00:00",
       "sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
       "sharpe_gate_passed": true,
-      "state": "staging",
+      "state": "retired",
       "superseded_metrics": {
         "_note": "Values these fields held before 2026-09-25. They described a model that was overwritten in place and no longer exists on disk; the corrected values are the ones measured from the bytes this entry's sha256 names.",
         "feature_count": 222,
         "macro_features": true,
         "oos_auc": 0.5427
       },
-      "authoritative": false
+      "authoritative": false,
+      "previous_state": "staging",
+      "retired_at": "2026-11-05T00:00:00+00:00",
+      "retired_reason": "Retired 2026-11-05: this row points at the same bytes as xgb_horizon5_v3 (sha256 dc7454d8b0ca\u2026). The artifact was overwritten in place, which the registry forbids (refresh_digest refuses it for exactly this reason), so these names never held a distinct model \u2014 they held v3's bytes and v3's contaminated metrics. 'staging' means 'a real candidate awaiting evidence'; an alias of the quarantined model is not one."
     },
     "rf_gcf_v1": {
       "feature_count": 0,
@@ -80,8 +86,18 @@
       "registered_at": "2026-04-01T05:24:33.244689+00:00",
       "sha256": "b9d8807dd3172786eac8c43de6824f52ccc39174649a90c46b7a4989b6430cbc",
       "sharpe_gate_passed": false,
-      "state": "retired",
-      "authoritative": false
+      "state": "staging",
+      "authoritative": false,
+      "previous_state": "retired",
+      "restored_at": "2026-11-05T00:00:00+00:00",
+      "restored_reason": "Restored to staging 2026-11-05 by owner decision. The file is on disk and the version was retired only because its successor was promoted; that is history, not a measurement. No OOS metrics have ever been computed for these bytes (oos_accuracy 0.0 is a placeholder, not a score), so `evidence` is recorded as none and every promotion gate still refuses it.",
+      "evidence": "none",
+      "evidence_note": "oos_accuracy/oos_auc recorded as 0.0 are placeholders from registration on 2026-04-01, not measurements. The base-rate gate requires a same-window majority baseline and an AUC confidence bound, neither of which exists for these bytes.",
+      "evidence_missing": [
+        "oos_majority_baseline_accuracy",
+        "oos_auc_ci_low",
+        "trade_evidence"
+      ]
     },
     "rf_xauusd_v1": {
       "feature_count": 0,
@@ -96,8 +112,18 @@
       "registered_at": "2026-04-01T05:24:33.268954+00:00",
       "sha256": "d9e22a60d57a2677e4c9beb6c5145c53309dbe89e7f6639bef1198d67f8a0635",
       "sharpe_gate_passed": false,
-      "state": "retired",
-      "authoritative": false
+      "state": "staging",
+      "authoritative": false,
+      "previous_state": "retired",
+      "restored_at": "2026-11-05T00:00:00+00:00",
+      "restored_reason": "Restored to staging 2026-11-05 by owner decision. The file is on disk and the version was retired only because its successor was promoted; that is history, not a measurement. No OOS metrics have ever been computed for these bytes (oos_accuracy 0.0 is a placeholder, not a score), so `evidence` is recorded as none and every promotion gate still refuses it.",
+      "evidence": "none",
+      "evidence_note": "oos_accuracy/oos_auc recorded as 0.0 are placeholders from registration on 2026-04-01, not measurements. The base-rate gate requires a same-window majority baseline and an AUC confidence bound, neither of which exists for these bytes.",
+      "evidence_missing": [
+        "oos_majority_baseline_accuracy",
+        "oos_auc_ci_low",
+        "trade_evidence"
+      ]
     },
     "stacking_ensemble_v1": {
       "feature_count": 0,
@@ -112,8 +138,18 @@
       "registered_at": "2026-04-01T05:24:33.269742+00:00",
       "sha256": "dc33b5a14a3243161d3432ae22a419c2d04c0657670f3b0ae9e8c04f91a62e4d",
       "sharpe_gate_passed": false,
-      "state": "retired",
-      "authoritative": false
+      "state": "staging",
+      "authoritative": false,
+      "previous_state": "retired",
+      "restored_at": "2026-11-05T00:00:00+00:00",
+      "restored_reason": "Restored to staging 2026-11-05 by owner decision. The file is on disk and the version was retired only because its successor was promoted; that is history, not a measurement. No OOS metrics have ever been computed for these bytes (oos_accuracy 0.0 is a placeholder, not a score), so `evidence` is recorded as none and every promotion gate still refuses it.",
+      "evidence": "none",
+      "evidence_note": "oos_accuracy/oos_auc recorded as 0.0 are placeholders from registration on 2026-04-01, not measurements. The base-rate gate requires a same-window majority baseline and an AUC confidence bound, neither of which exists for these bytes.",
+      "evidence_missing": [
+        "oos_majority_baseline_accuracy",
+        "oos_auc_ci_low",
+        "trade_evidence"
+      ]
     },
     "xgb_horizon5_v1": {
       "cv_accuracy": 0.5626,
@@ -211,7 +247,39 @@
       "timeframe_s": 86400,
       "target_horizon_bars": 5,
       "evaluation_status": "measured_but_contaminated"
+    },
+    "xgb_horizon5_v4_candidate": {
+      "name": "xgb_horizon5_v4_candidate",
+      "file": "ml/saved_models/candidates/advanced_oos.73c9958fc098.pkl",
+      "sha256": "73c9958fc0989518d9b3e7cdd67e1649bb3d3dd27aba69f110e85c0b81bd0a91",
+      "registered_at": "2026-11-04T20:07:27.566795+00:00",
+      "promoted_at": null,
+      "state": "staging",
+      "oos_accuracy": 0.5488,
+      "oos_auc": 0.0,
+      "oos_p_value": 0.0202,
+      "sharpe_gate_passed": false,
+      "n_trades": null,
+      "feature_count": 224,
+      "notes": "Candidate trained 2026-11-04 with scripts/retrain_horizon5.py --years 6 --oos-years 2 on the cached XAUUSD_40Y.csv (data ends 2026-03-18). Registered as staging, never promoted: docs/ml/CANDIDATE_2026-11-04.md lists the four gates that refuse it, beginning with the training data's own age.",
+      "data_end": "2026-03-18",
+      "symbol": "XAUUSD",
+      "timeframe_s": 86400,
+      "target_horizon_bars": 5
     }
   },
-  "authoritative_version": "xgb_horizon5_v3"
+  "authoritative_version": "xgb_horizon5_v3",
+  "serving": {
+    "promoted": null,
+    "reason": "No version passes the promotion gate. The base-rate gate requires strictly beating the same-window always-majority baseline AND an AUC lower bound above 0.5; 62 configurations have been scored and 0 pass (eight-symbol panel: 0.5081 and 0.4994 against a 0.5214 baseline, AUC lower bounds 0.4932 and 0.4963).",
+    "assessed_at": "2026-11-05T00:00:00+00:00",
+    "paper": {
+      "version": "xgb_horizon5_v3",
+      "label": "paper-only: evaluation is leakage-contaminated; not evidence of edge",
+      "caveat": "xgb_horizon5_v3 has state=quarantined: its recorded OOS accuracy 0.5734 comes from a window containing synthetic flat bars, its clean-data accuracy 0.534 sits below the 0.5578 baseline of that window, and no AUC confidence bound exists. It is served to paper inference only so the platform runs with a labelled model rather than none. It must not be treated as promotable, must not size live risk, and must not be quoted as evidence of edge.",
+      "modes": [
+        "paper"
+      ]
+    }
+  }
 }

@@ -26,6 +26,74 @@ they are not equally trustworthy, so they are separated:
 
 ---
 
+**Fixed 2026-11-03: the council votes on all nine departments, and two panels stopped lying about why.** The AI council screen reported six departments as "measured, no council rule yet" and three as unmeasured. Both halves were wiring defects, and both are closed:
+
+* **Six departments had readings and no rule.** Only `scan_secrets` was interpreted, so Risk & Compliance, System Ops ×3 and Memory were counted and discarded and the synthesis ran over three readings out of nine. All nine actions now carry a rule with a stated, overridable ceiling (`COUNCIL_*_CEILING_PCT`). Unavailable or shape-less readings stay `unknown`; none defaults to `clear`.
+* **Markets & Execution was unreachable by construction.** `query_broker_status` never read the broker `init_broker` installs on `app_state`, so a connected paper broker answered `broker_unavailable`. It now reports connection and mode.
+* **Data Ops was looking in the wrong place.** It read an `app_state` attribute nothing sets and declared the process blind, while `data_layer/quality/engine.py:dqe` — the singleton the feeds validate into — held the per-source health. `stale_sources` also read a key the engine never emits (`stale` for `is_alive`), so it always answered "nothing is stale".
+* **Twelve live capabilities had a real importer and no consumer registration** (84 → 72 unknown reachability). Registered by verified import, re-checked by AST in `tests/unit/test_capability_consumers.py`.
+
+**Fixed 2026-11-03 (second pass): reachability is measured for all 233 rows — 229 `pass`, 4 `not_applicable`, 0 `unknown`, 0 `fail`.** The 47 residual rows were not one defect but three, and each was closed on its own terms. None was downgraded; no row's declared state changed; no check was loosened.
+
+* **Thirty-six rows cited a table instead of the function production calls.** `modes.*` cited `modes.ts:market_analyst` while `PresencePanel` imports `readMode`; `workspace.priority_tiers`/`load.background_collapse` cited `SPAN_BY_PRIORITY`/`COLLAPSE_ABOVE` while `PresenceStage` imports `place`; `load.cross_surface_summary` cited `RELATIONS` while `PresencePanel` imports `summarise`; `voice.*` cited the dictionaries while `useVoice` imports `pronounce`/`readVoicePreferences`; `a11y.contrast_measured` cited `contrastRatio` while `SurfaceView` imports `surfacePalette`; `a11y.screen_reader` cited `LiveRegionRegistry` while `PresenceCore` imports `liveRegions`; the `jobs.*` family cited `JobRunner`/`DEFAULT_MAX_CONCURRENT`/`RedisJobStore`/`DelegationLedger` while production imports `get_runner`, `QueueFull`, `build_from_env`, `run_isolated`, `get_ledger`; `monitor.quiet_hours` cited `QuietHours` while the department imports `decide`; `memory.*` cited `RELATIONS`/`ForgetResult` while production calls `graph.edge_count` and `governance.forget`; `sec.secrets` cited `register_known_secret` while the gateway imports `scan_output`; `perf.latency_measurement` cited `record_call` while `ai/gateway/client.py` calls `audit.record_high_impact_call`; `improve.vault` cited `FLOOR` while three improve modules call `protected.review`; `trading.broker_status` cited a package while `hopefx_engine.py` imports `OrderLifecycleManager`. The capability was reached; the citation named the implementation instead of the entry point. `docs/ai/CAPABILITY_CALLER_INSPECTION.md` carries the full table.
+* **Two checker blind spots, closed by reading the code rather than by relaxing the rule.** `imports_locator()` now resolves relative imports (`from .runner import …`, `_package_of`/`_resolve_relative`), and follows exactly one package re-export hop (`from ai.debate import analyse_trade`, `_reexports`) because that is how `ai/debate`, `ai/vault`, `ai/notify` and `execution` present their API. `_self_reach()` recognises a route-decorated handler as reached (`vision_interpret` has served `POST /vision/interpret` since D6 and was called dead because nothing in its module wrote its name twice). The hop is capped at one and the decorator list is the router's own (`get`/`post`/…), so neither can make a capability reachable by definition.
+* **The rows that genuinely had no production caller were wired, not relabelled.** `ai/departments/markets_execution.py` gained `shadow_place_order`/`shadow_cancel_order` tools over `ai/execution_shadow` (which imports no broker and no OMS), closing `sec.execution_controls`. `POST /api/safe-platform/supervisor/trade-argument` renders `analyse_trade` at a caller-chosen `explain` register and correlates an optional move, closing `trading.thesis_counter`, `trading.explainability`, `trading.correlation` and `core.adaptive_depth` — the depth module had been re-exported and never called. `ai/agent/orchestrator.py:track` now publishes through `TaskLifecycle` (`ai/bus/lifecycle.py`), so illegal transitions are refused instead of published twice, closing `bus.streaming_partials` and `bus.lifecycle_events`. `frontend/src/hub/a11yRuntime.ts` audits the live document against the same contract the source scan holds and is mounted once in `PresenceCore`, closing `a11y.contract_enforced` (9 new vitest cases). `PresenceStage` consumes `recogniseGesture`/`pointingAt` from `hub/gestures.ts`, closing `input.pointer_gestures` and `input.pointing_resolves`.
+
+**What keeps this honest.** Every one of the 228 registered consumers is re-resolved by AST import in `tests/unit/test_capability_consumers.py`; `readiness()` reports `unknown` for a live row with no consumer (asserted on a synthetic row, so finishing the backlog cannot fail the test), and `not_applicable` is reserved for the four §4 roll-ups, which are derived by `layer_state()` and have no consumer by design. A row that turns green without an importer is still the F176 defect this registry exists to prevent.
+
+**Fixed 2026-11-03: the defensive-intelligence panel stopped reporting 466 unknowns and started reporting six models.** `GET /api/ai-core/defensive-intelligence` printed `drift: unmeasured` / `calibration: unmeasured` beside every capability row — 233 rows, twice, which is what a broken panel and a healthy one look like at the same time. Drift and calibration are model properties, so the endpoint now carries a `models` block: `ml/drift_detector.py` per monitored model (currently 6, all `reference_insufficient` — 0 measured out-of-sample probabilities against the 100 needed, which is a measurement, not a clean bill of health) and `ai/core/calibration.py` (what each agent stated against what happened). Rows say `not_applicable` and point at it; `DefensiveIntelligencePanel` renders the block. `ml/drift_monitor.py` carries the same rule: an empty report is `unmeasured` rather than `green`, and the reference is labelled `measured`/`approximated` with the approximated features named. `AI_CONCERNS_AUDIT.md` dossier `drift-reference` is closed.
+
+**Built 2026-11-03: the AI Presence command center, and what it still does not know.** The approved composition is wired into `/ai-core` (`frontend/src/hub/presence/`, documented in `docs/ai/PRESENCE_COMMAND_CENTER.md`). It is recorded here rather than only in the changelog because two of its panels are honest about a gap that is not a rendering gap:
+
+* **Agents** — *closed:* `/presence` now carries `agents.value.running` from the job pool (`agent_health(runner=get_runner())`), with `job_pool` and a `job_pool_unmeasured` reason when the runner is absent, and `PresencePanel` passes it into `PlaneFacts.activeAgents`. A client-observed running job also counts; an empty stream never claims an idle pool.
+* **Market** — *closed:* `/presence` carries `market.value.symbol`, the symbol the quote arrived with (`null` when none has) beside `requested_symbol`, and the panel shows the measured one. It previously defaulted to `XAUUSD` with no quote behind it, which is the ticker equivalent of an idle pool nobody watched.
+
+The plane also stopped trusting its own watchdog alone: the endpoint's `market.value.freshness` reaches `PlaneFacts.feedFreshness`, so a process that has never received a tick cannot read the feed as fresh while the data layer reports an outage.
+
+Neither is faked: an unmeasured pool and unquoted symbol still render their reason, and `frontend/src/test/presence_agents_and_market_are_measured.test.tsx` holds both directions. The panel field's other states (`refused`, `locked`, `stale`, `error`, `empty`, `loading`) are exercised by `frontend/src/test/presence_command_center.test.tsx`.
+
+**Fixed 2026-11-03: four API surfaces that resolved on paper and failed on the wire.** All four were found by running the dev server and asking it, not by reading it.
+
+1. **Two compatibility aliases answered 307 then 404.** `core/compat_router.py` sent `/api/market-data/live` to `/api/trading/price/XAUUSD` and `/api/calendar/events` to `/api/calendar`; neither path has ever been mounted. Both now target routes that exist (`/api/trading/prices`, `/api/calendar/upcoming`). The unit test could not see it because it compared the redirect to the same hand-copied map the docstring carried — it proved the code agreed with its own comment. `TestEveryTargetIsAReachableRoute` resolves each target against the route table `register_routers()` builds, with a negative control; restoring the old targets makes exactly one test red. Four aliases that could never execute were removed with them (`/api/nuclear/status`, `/api/performance/metrics`, `/api/admin/users`, `/api/superadmin/overview` each duplicate a canonical route at the same path); `/api/admin/users` additionally pointed at `/api/admin/all-users`, which does not exist.
+2. **`/hyperopt/*` was advertised and unreachable.** `core/startup_factories.py::init_hyperopt` mounted the router during startup, after `core/page_routes.py` installs the SPA catch-all, so Starlette dispatched the catch-all and answered `{"detail": "No route for GET /hyperopt/strategies"}` while the OpenAPI schema still listed the four paths. Measured: `/hyperopt/strategies` 404, `/api/hyperopt/strategies` 403 from its own gate. The factory now verifies `app.py`'s `/api/hyperopt` mount and reports a failure instead of mounting a second, unreachable copy; the bare paths left the schema. `tests/unit/test_hyperopt_routes_are_reachable.py` carries the five-line FastAPI repro.
+3. **Readiness reported ready for a process that could not authenticate anyone.** `core/health.py::readiness_probe` (the probe `k8s/k8s-deployment.yaml` targets) swallowed the Redis connection error, although the same call reads `lockdown:active`; `api/health.py::_check_redis` set `critical` from `APP_ENV`, so outside production a dead Redis was a warning, while `_check_ready_sync` already refused an open redis breaker. Both now refuse — `/ready` returns 503 `redis_unavailable`, the component is critical everywhere. Measured with Redis stopped before the fix: login 200, every authenticated GET 503, `/ready` 200. `tests/unit/test_readiness_refuses_without_the_auth_store.py`, two of six red on the old code.
+
+4. **`ruff check .` and `TestCodeAnalyzerClean` were red on a clean checkout.** `scripts/fetch_approved_market_exports.py` held 59 lint errors (E701/E702/E401 — 58 joined statements and one multiple-import line) and two nan_leak matches that are boolean-mask counts. `ruff format` reflowed the file (AST-verified identical apart from the E401 import split) and both matches carry the analyzer's `intentional` marker with the reason (a `duplicated()` mask, and a mask over a frame `normalize_frame()` has already dropna'd). Base was red in three places before this: `ruff check .` (59), `tests/unit/test_fixes.py` (2 failed), `scripts/verify_skill_claims.py` (1 stale). All three are green now — 0 lint errors, 21 passed, 54 claims/0 stale — and nothing was suppressed without a stated reason.
+
+5. **Two readiness tests still asserted the contract the fail-closed fix reverses.** One reasoned that a Redis outage must not evict every pod, and passed; it now asserts 503 `redis_unavailable` and carries the reason in its docstring — revocation and the lockdown flag both live in the store, so a pod that cannot read it can neither authenticate nor see a lockdown. The other pointed `REDIS_URL` at a closed port to keep Redis off the readiness path; the path is real now, so it supplies a client. The class's positive controls also stopped relying on an ambient Redis: on a workstation without one they were green only while some other process happened to listen on 6379.
+
+6. **The diagnostics Redis probe reported a healthy Redis as `critical`.** `security/diagnostics.py` closed its client with `await client.close()`; redis-py removed the asyncio `close()` in 6.0 (installed: 6.4.0; the method is `aclose()`), so the teardown raised `AttributeError` inside the probe's own `except Exception`, and the operator report named an outage that did not exist while the connection leaked. One helper, `_aclose_redis()`, now does the teardown and logs its failures instead of reporting them as the verdict. Measured both ways: the three unit tests went `critical` → `ok`/`error` as expected, and a live `_check_redis` against a running Redis returns `ok` with the namespace map. Gate row `diagnostics_redis_probe_teardown`.
+
+7. **The scheduled backup snapshotted whichever database the process had opened.** `run_backup()` read `database.connection._db_manager` before `DATABASE_URL`, so a worker — or a test session — that had opened any manager backed that file up regardless of configuration. Reproduced by order alone: `test_scheduled_backup_verifies.py::test_the_result_carries_the_verification` passed on its own and failed once a module that opens the ORM was imported first. The order is now argument → `DATABASE_URL` → manager, `_db_manager_url()` makes the fallback pinnable, and two tests fix it in place. Gate row `backup_target_is_the_configured_database`.
+
+8. **`GET /api/news/sentiment/{symbol}` reported a missing sentiment engine it did not need.** `score.polarity` and `score.label.value` were read inside the same `try` as the "install textblob or vaderSentiment" fallback, so a `score`-shaped object, a bare float or a mapping produced `0.0 / neutral` plus a note naming a dependency that was installed. `_normalise_sentiment()` accepts those shapes and derives the label from the sign when none is given; the fallback now only speaks for an absent engine. Three red tests in `tests/unit/test_news_router.py` went green with the change, 53 pass in the file.
+
+9. **The walk-forward RL trainer reloaded its own artefact without a provenance gate.** `ml/train_rl_nuclear.py` wrote a fold checkpoint under `ml/rl_models/` and then read it back through a bare `PPO.load(...)`. The ratchet counts that as an ungated loader — a `.zip` load executes arbitrary code — and it was the single remaining regression against a baseline of zero (four tests in `test_model_provenance_ratchet.py`). `train()` now returns the model it just trained, and the fold is evaluated in memory with the same loop; `scripts/model_provenance_report.py --check` reports 0 ungated loaders, 0 unlisted artefacts. This also cleared `test_model_integrity_check_is_not_fail_open`, which had been failing on a runtime artefact (`ml/saved_models/anomaly_weighter.pkl`) that no longer exists in the tree.
+
+10. **A test trained an anomaly model into the repository.** `test_api_exception_leak_fixes.py::test_fit_store_error_not_leaked` patched `_get_live_store`, which `/api/ml/anomaly/fit` no longer calls, so it held only while no OHLCV was reachable; on a full run the shared store had bars, the request trained, and the run persisted `ml/saved_models/anomaly_weighter.pkl` into the tree. Six model-provenance assertions then failed for a reason unrelated to the code under test, and `git status` could not show the cause because `.pkl` files there are gitignored. The fixture now points `_ANOMALY_MODEL_PATH` at `tmp_path` and the test supplies synthetic bars plus a failing `fit`; the artefact was removed.
+
+Documentation corrected in the same pass: `docs/LOCAL_DEVELOPMENT.md`, `docs/QUICKSTART.md` and `docs/INSTALLATION.md` said Redis was optional for local development and could be disabled by clearing `REDIS_URL`. Revocation is checked per request and fails closed, so without Redis the app authenticates nobody; all three now say so. Gate rows added: `readiness_requires_the_auth_store`, `compat_alias_target_must_resolve`.
+
+**Docs corpus reconciled (2026-11-03, second pass).** The 12 documents that were on disk with no registry entry now have one, `scripts/docs_registry.py` reports **clean**, and the dated production records (`docs/production/{arena-disposition,blocker-ledger,release-gates,runtime-validation,system-map}.md`, `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md`) are registered as the T3 dated records they say they are — which also ends the five freshness findings they raised, because a T3 record is correct at its date by definition and the checker scopes itself to the authority tiers. The one collision the import created (`readme`, claimed by the repository README and by the Dukascopy study's supplemental README) was resolved by naming the second one for what it is.
+
+**Second pass, 2026-11-03: the remaining reds and the two failing gates.**
+
+* **`core/email_webhook.py` is measured now.** Its `.coveragerc` exclusion said no unit test imported it; `tests/unit/test_email_webhook_signature.py` then did, and the honesty test that re-checks that ground went red. Measured with the entry lifted it was **27.66%** — three cases over the signature verifier, nothing over the handler. `tests/unit/test_email_webhook_endpoint.py` (20 cases: both verification modes, missing key, missing headers, wrong key, signature over different bytes, invalid JSON, single-object payload, all four suppressing event types, idempotent writes against a real SQLite file, and the database-failure path) brings it to **96.81%**. The entry is lifted from `.coveragerc`, from the test's `DELIBERATE` list and from `docs/COVERAGE_UNMEASURABLE.txt`.
+* **`test_change_records` ×2 no longer depend on the clone.** Both read `HEAD~1..HEAD` of whatever repository they were run in, so a shallow clone — CI's default `actions/checkout`, and this sandbox — produced an empty range and the function was right to say so. The class now builds two commits in a temporary repository and points `change_records.ROOT` at it, which tests `from_git` on a full clone and a shallow one alike.
+* **The CI format gate is green.** `ruff format` over the 19 files it reported, each verified AST-identical before/after: `api/ai_core.py`, `api/ml_ops.py`, `api/superadmin/{broker_management,overview,users}.py`, `core/acceleration/__init__.py`, `core/analytics/realtime_heatmap.py`, `core/event_bus.py`, `core/position_reconciler.py`, `core/signal_engine.py`, `data_feed/{multi_source_feed,redis_tick_writer}.py`, `ml/{ab_baseline,continuous_learning,pipeline,run_training,train_advanced,train_with_macro}.py`, `strategies/base_enhanced.py`. The `ruff format --check` step in `ci.yml` now reports 415 files already formatted.
+* **Gate E passes, with `core/event_bus_legacy.py` recorded rather than silenced.** It joins `KNOWN_UNWIRED` under "built, not yet wired", with the reason it stays: superseded by the wired `core/event_bus.py`, imported only by its own test, kept because nothing is deleted here and because adopting its zero-copy path is a throughput decision with a live blast radius. Gate E's own honesty tests (reason length, no placeholder, entry exists, entry not since wired) all pass.
+* **Gate D fails for a substantive reason, and should.** `ml/saved_models/registry.json` documents its own active version (`xgb_horizon5_v3`, pointing at `advanced_oos.pkl`) as having **no edge**: on clean `XAUUSD_40Y.csv` features it scores 0.534 against an always-up base rate of 0.5578, and the entry says "Do not use 0.5734 as a bar to beat". `ml/verify_model` asks for `trade_evidence.json` — a per-trade ledger of at least 600 cost-reconciled trades bound to the artifact's sha256 — and would certify a Sharpe of 1.0 from it. Writing that file from this model would manufacture the promotion case the registry itself refuses. The gate stays red until a model that survives the base-rate gate exists.
+
+**Still red at HEAD.** One test, red on the base commit:
+
+* *`test_component_skill_weighting`.* The committed ledger's ten strategy weights are void — "source changed since measurement" — and re-measuring is blocked upstream: `scripts/measure_component_skill.py` loads `data/XAUUSD_40Y.csv` through `fetch_gold_ohlcv`, whose strict A0 gate refuses the committed file for `1 inverted bars (high < low); 236 rows where high < open or high < close; 227 rows where low > open or low > close`. Repairing the dataset (or accepting it with `TRAIN_ALLOW_CORRUPT_HISTORY=true`, which measures weights on bars the repo calls corrupt) is a data decision, so the ledger stays stale and the weights stay void — which is the safe direction.
+
+Also observed once and not reproduced: `test_account_isolation.py::test_one_broker_instance_merges_everything_into_one_position_per_symbol` failed in one full run and passed in isolation and in a 3,200-test prefix run of every `test_a*.py` file. Recorded rather than explained.
+
+**Gate matrix at HEAD after the second pass.** A, B, C, E, F, G, H, I, J, K, M, broken-imports, doc metrics and gate evidence pass. **D** fails on the missing trade ledger, for the reason recorded above.
+
+ `python scripts/ci/gate_e_dead_files.py` fails on one file: `core/event_bus_legacy.py` — a 248-line zero-copy event bus that no production module imports (`core/event_bus.py` is the wired one), though `tests/unit/test_core_event_bus_legacy.py` does import it, so it is tested rather than exercised. The gate offers two resolutions: wire it, or move it out of a guarded package. Neither is a judgement this pass should make on the owner's behalf — deleting a module with its own test suite, or recording it as accepted debt, is a decision about whether that prototype still has a future. Recorded here rather than allowlisted, because adding an entry to `KNOWN_UNWIRED` without that decision would turn a real signal off. Everything else in the structural gate set passes (A, B, C, F, G, H, I, J, K, L, broken-imports, doc metrics, gate evidence).
+
 **Fixed 2026-10-28: all-unmeasured ensemble prediction is absent.**
 `ml/models/ensemble.py::_combine_predictions` previously returned numeric `0.0`
 when model members existed but every member had no measured history. That value
@@ -36,6 +104,580 @@ existing empty-input sentinel and all measured/mixed-member behavior. The public
 array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
+
+## AI concerns audit — 2026-11-04
+
+`AI_CONCERNS_AUDIT.md` carried eighteen dossiers, each one a finding of the shape
+this repository keeps finding: a control that exists, is documented accurately,
+and never refuses anything. Ten are now closed with a test that supplies the
+defect, a `docs/GATE_EVIDENCE.toml` row, and a mutation proving the row's test
+can fail. Eight are `partially_fixed`, and each one names its own remainder
+below rather than leaving a reader to assume there is none.
+
+**Closed, with the evidence each one cites.** Full detail, including the root
+cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index.
+
+* **drift-reference** — the monitor rebuilt its reference window from the feed it
+  was judging, and an empty report read green. `DriftReport.reference_status` is
+  now `measured`/`approximated`/`unmeasured`, and nothing-checked is
+  `unmeasured`. `tests/unit/test_drift_monitor.py::TestReferenceProvenance`.
+* **tool-approval** — approval was advisory on the tool path.
+  `tests/unit/test_ai_tool_permissions.py`.
+* **gateway-auth** — the gateway checked that a key existed, not whose it was.
+  `tests/unit/test_gateway_auth.py`.
+* **trading-pause** — `api/trading.py::_check_trading_paused` read the flag
+  through `ConfigStore.get()`, which swallows a store outage and returns its
+  default, so an unreachable store read as "not paused". It now asks for the
+  value *and* whether anything answered. Row `engine_pause_gate_fails_closed`;
+  `tests/unit/test_pause_gate_is_fail_closed.py`.
+* **fixed-jobs** — rows `shared_ai_job_owner_and_cancel`, `ai_job_terminal_truth`
+  and `admin_job_start_requires_an_audit_row`: a start whose audit did not commit
+  is refused before `_spawn`.
+* **risk-state** — `MonteCarloRiskEngine.add_asset` never fitted the copula, so
+  `calculate_portfolio_risk` returned all zeros from its own first guard with two
+  assets added. Row `risk_copula_fitted_on_add_asset`.
+* **online-learning** — a leading gap in the 24-bar window was zero-filled,
+  inventing a price of zero; it is now refused.
+  `tests/unit/test_ml_online_learner.py`.
+* **order-intent** — the intent is written before the broker is asked, and a
+  write that fails stops the order. `tests/unit/test_order_intent_journal.py`,
+  `tests/unit/test_order_intent_reconciliation.py`.
+* **kill-switch** — deactivation requires the configured token and an audit
+  record. Row `kill_switch_deactivation_token`.
+* **calibration-store** — rows are durable, bounded and attributed:
+  `model_version`/`feature_hash` columns with an idempotent migration, and
+  `assess()` names the models a rate covers and says when a rate was pooled
+  across them. Row `calibration_history_is_durable_and_bounded`.
+* **eval-provenance** — the promotion gate compares the candidate and the case
+  set now, because `_serving_candidate()` reads `ModelRegistry.active_version()`
+  and `/evals/run` binds the report at creation. An unbound 0.99 refuses
+  `candidate_unresolved`; so does every promotion on this tree, whose registry
+  pointer is `quarantined`. Row `eval_report_is_bound_to_its_candidate`.
+* **generated-code** — two doors, both shut:
+  `strategies/dynamic_registry.py::_sandbox_marker_is_genuine` accepted an
+  environment marker without checking `argv[0]`, and `brain/llm_agent.py` loaded
+  model-authored Python in-process. Rows
+  `generated_code_compiles_only_in_the_sandbox_process` and
+  `agent_never_loads_model_authored_code_in_process`.
+
+**The eight remainders, stated plainly.**
+
+| Dossier | What is actually still missing |
+|---|---|
+| `ai-audit` | The AI Core header now reports acknowledgement rather than configuration, and a job start is refused when its audit does not commit; nothing yet alarms on a sink that is installed and failing |
+| `authorized-scan` | Two halves on committed data; the scope check is code, the target authorisation is an owner artefact |
+| `contaminated-model` | `ml/saved_models/registry.json` still points at a quarantined artifact; that is the owner's pointer to move |
+| `inference-contract` | The contract is in `docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md`; `PredictionResult` does not carry its fields |
+| `model-load-gate` | The age gate refuses inference; the artifact it refuses is the owner's to retrain |
+| `recurring-task-inventory` | Closed 2026-11-04: `ai/schedules.py` + `GET /safe-platform/schedules` list every recurring task with its live interval and spend character; what remains is the owner's budget decision, which the inventory states it cannot make |
+| `runner-network` | The data plane is now on an `internal: true` bridge with Postgres and Redis off `default` (pinned in both deployments), and nothing is published; what remains is the external runner itself, which has no source, image or auth contract in this repository to review |
+
+**Verification after this pass.** `pytest tests/unit`: 31 009 passed, 118
+skipped, 1 xfailed, 0 failed, with the owner-gated skill-ledger test deselected by
+name (it fails identically before this work). `gate_evidence --check`: 41 gates,
+41 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file
+red under its own. `docs_freshness`, `docs_metrics` and `docs_registry`: 0
+blocking.
+
+**Not done, and deliberately.** The five `OWNER` entries in
+`docs/audit/CORRECTION_REGISTER.md` are untouched: a venue, a billing account, a
+retrain, a credential rotation and a scope decision are not repository changes.
+`DENSITY-CANNOT-REACH` is the register's only `OPEN` item and is not closed here.
+
+## Verification pass — 2026-11-04 (BOPS rows 5, 7, 12, 15)
+
+**What this pass closed.** Four BOPS rows that were recorded as partial or missing,
+each with a control that can fail:
+
+| Row | What shipped | Evidence |
+|---|---|---|
+| 7 — memory per workspace, across channels | `workspace_id` + `channel` on every entry, narrowed reads, `recall_across_channels`, `memory_ops.recall_workspace` | ADR 0033 · 19 cases · gate row `memory_is_scoped_to_a_workspace_and_a_channel` · mutation `memory_workspace_scoping` **PROVEN** |
+| 15 — zero retention | `ai/gateway/retention.py` per-leg posture, enforced on `call_sync`, `stream_sync` and `embed_sync`, cache bypassed, refusals named | ADR 0034 · 14 cases · gate row `zero_retention_is_enforced_on_the_legs` · mutation `retention_requirement_is_enforced` **PROVEN** |
+| 12 — draw and edit pictures | Verified the workbench generates text; `image_generation_status()` answers from the adapters and `/chat/capabilities` reports images per capability instead of implying otherwise | 6 cases in `test_image_capability_is_a_probe_not_a_claim.py` |
+| 5 — voice in the app | The memory half is measured (a dictated turn is attributed); the browser round-trip is **not** claimed, because no microphone exists in CI | BOPS row 5 |
+
+Row 11 was the gap nobody had closed: the per-schedule decision was enforced by
+each loop separately, and an operator could not see the set. `ai/schedules.py`
+(served at `GET /safe-platform/schedules`) now lists all ten recurring tasks with
+the interval the running code applies, whether each spends model calls, whether
+it dispatches work that does, and the function that starts it — 19 cases, gate
+row `recurring_tasks_are_visible_and_priced`, mutation
+`recurring_tasks_are_visible_and_priced` **PROVEN**. The owner's decision is now
+a choice between named rows instead of a search through eight files.
+
+**Measured this pass.** `pytest tests/unit` at commit `5300591`: **31 312 passed,
+1 failed**, 49m05s, with the owner-gated skill-ledger test deselected by name (it
+fails identically before this work). The failure was
+`test_the_baseline_covers_every_packaged_model`: `advanced_oos.dc7454d8b0ca.pkl`
+was on disk and absent from the committed integrity baseline, so the baseline that
+gates `pickle.load` did not cover every artifact the machine would load. Fixed by
+regenerating it with the repository's own `ml._record_checksums()`, and the seven
+test files that read that baseline re-ran green (**142 passed**). Two things worth
+noting rather than hiding: the regenerated file drops a stale
+`rl/hopefx_ppo.zip` key because the top-level generator is deliberately
+non-recursive and `rl/` keeps its own baseline, and the newly listed artifact is
+gitignored like every other `.pkl` here, so this baseline is a per-machine
+artefact check rather than a shipped manifest.
+
+Earlier runs of the same suite were green at every commit of the pass: `6cd6663`
+(31 192), `ed74327` (31 193), `6d0e581` (31 212), `853239f` (31 224). `adr --check`: 37 records, 37
+outcomes, 26 observed, 11 pending. `gate_evidence --check`: 41 discovered gates, 41
+proven, and every runtime-guard row resolves its evidence — this pass added a
+runtime-guard row (`department_state_is_measured_not_typed`) that is validated
+but not counted in the 41, because the 41 are the gates discovery can see.
+`gate_mutation_probe`: 35 tuples, of which thirty-three were proven over the
+whole list at `9b8cbca` rather than the new ones only, then the 34th (the spec's
+department table) and the 35th (the import's provenance line) each proven alone
+after it.
+The tool refuses to start from a dirty tree and restores every file. One of them, the venue
+recorder's, first reported `mutation anchor appears 0 times`: the entry had been
+written with eight spaces of indentation against a line with four. It refused to
+test nothing, which is why the other thirty mean something. The
+frontend was re-measured twice: **263 files / 3 566 tests** at `41f07da` (nothing
+in it had changed, and the doc says so rather than implying a re-verification
+changed something), then **264 files / 3 575 tests** after the recurring-tasks
+panel landed, with `npx vite build` clean.
+
+**Measured for the AI-SCOPE pass (2026-11-04, at `9b8cbca`).** `pytest tests/unit
+-k "department or correction_register or ai_scope or gate_evidence or adr_ or
+docs_registry_ or doc_metrics"` — the set that can see these files — **433
+passed, 16 skipped** in 5m13s. The full sweep was not re-run; the last one stands
+at `b17bfaf` (31 312 passed, 1 owner-gated failure) and is not claimed here as
+fresh. `correction_register --check`: **105 findings · OPEN 0 · PARTIAL 1 ·
+OWNER 3 · UNVERIFIED 0 · FIXED 101**, document agrees — the OWNER count fell from
+four to three and FIXED rose from 100 to 101, because `AI-SCOPE` is now measured.
+`docs_registry --check`: 716 documents, 25 without an owner against a baseline of
+75 (both new records were given an owner rather than inflating the baseline).
+`doc_metrics --check`: 13 living documents, 47 stated figures, 0 drifted.
+`docs_freshness --check`: 0 blocking. The department figures in this pass were
+re-derived rather than carried forward, and the re-derivation disagreed with the
+working notes: **18 departments, 79 declared actions, 49 implemented, 9 running**
+— not the 97/67 quoted while the change was being written. The derived figure is
+the one that is quoted everywhere now, because it is the one a test re-measures.
+
+**Measured for the spec-table pass (2026-11-04, at `40fd71b`).** The department
+figures moved into the document that started this thread: `AI_CORE_SPEC.md` §13c
+is one generated row per department, and
+`tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives
+every row and every headline figure from `DEPARTMENTS`, with four negative cases
+so the gate is testing the agreement rather than the regex. Writing it caught
+`corporate_finance`, which still said "draft-only: deterministic skills wired, the
+rest declared" while five of its six actions had handlers — a sentence copied from
+the other Business Operations departments when all six were stubs. `-k
+"departments or ai_core or correction_register or ai_scope"`: **466 passed, 7
+skipped** in 4m44s. `doc_metrics` 0 drifted, `docs_freshness` 0 blocking,
+`docs_registry` 0 blocking (716 documents, 25 unowned against a baseline of 75),
+`correction_register` 105 · OWNER 3 · FIXED 101, document agrees.
+
+The full unit sweep was started at `e3a640b` and **stopped at 10%** (no failures
+to that point) because it was running at roughly ninety minutes on two vCPUs. That
+is a partial run and is labelled as one; the last complete sweep remains
+`b17bfaf`. Nothing in this pass is claimed on the strength of the partial run.
+
+**`DATA-STALE-HISTORY` is closed, by an import and by nothing else.**
+The block was that the newest cached bar was 2026-03-25 and this build reaches no
+market-data host, which made "refresh the history" sound like something only the
+owner could arrange. `scripts/import_price_history.py` turned it into a merge —
+any CSV exported from anywhere is validated bar by bar, appended only where it is
+newer than the cache, backed up, and recorded with its source path and sha256,
+refusing an inverted or out-of-envelope bar, a duplicated day, and an export
+overlapping the cached range beyond its boundary day. On 2026-11-04 it was used:
+**187 bars covering 2026-03-26..2026-10-30**, so the file the gate reads now ends
+six days ago instead of 225. The probe closed the finding by itself, which is the
+point of it being a measurement.
+
+Two things are recorded beside that closure rather than after it. The provenance
+names `/tmp/export.csv` and **no vendor**, so the bars' origin is recorded, not
+verified — the register prints that caveat inside its own evidence line instead of
+reporting a clean bill of health, and a test pins that it does. And fresh data did
+not produce a servable model: see `MODEL-166-DAYS-OLD`.
+
+**The retrain the owner asked for was run fifty-eight ways and refused every time, on quality.**
+This is the one register entry where the honest answer is "no" rather than "not yet". With the
+history current, a 6y/2y horizon-5 candidate reached OOS accuracy **0.5549** against a same-window
+majority baseline of **0.5549**, balanced accuracy 0.5000, AUC 0.495 (lower bound 0.487), and
+predicted **UP for 100% of samples**. A leakage-safe sweep of thirty-plus configurations — ranked on
+purged chronological CV, the winner frozen and evaluated once — reached OOS accuracy **0.4534**
+against the same baseline, AUC 0.4582 with a moving-block lower bound of 0.3782 and p=0.99999
+against the majority class. A 56-scenario ablation across horizons 1/3/5/10, filtered and unfiltered
+targets and seven feature families recorded **0 metric passes**: two scenarios cleared the AUC
+condition and missed the accuracy condition, two did the reverse, and the best of them — horizon 10,
+volatility family, 28 features — ranks at AUC **0.5981** (0.5141..0.6848) and still finishes **2.3
+points below always-up** (0.5577 against 0.5803), with the prior shift flagged and p=0.86 against the
+majority class. All three archives are `evaluated_not_promoted`, and registering any of them would
+have made the age gate green by putting a coin-flip with a bias in front of real orders.
+
+The conclusion is narrow and worth stating plainly: on daily price-derived features over this
+window, the ranking that exists is not convertible into accuracy above the base rate, and the
+promotion gate asks for both. So `MODEL-166-DAYS-OLD` stays OWNER with a better question than it
+had. Not "will someone retrain" — answered fifty-eight times — but which of three the owner wants:
+a feature set carrying information this one lacks (funding, positioning, venue flow), trade-level or
+account-operational evidence a directional classifier cannot produce, or a deliberate policy change
+with its reason written down. Re-running the same search is not on that list.
+
+**The multi-symbol adaptive model is the fifty-ninth to sixty-first attempt, and the asymmetric
+objective is the sixty-second — none promoted, and the last one refuted its own premise.**
+Purged expanding walk-forward over eight symbols, `evaluated_not_promoted`:
+baseline features **0.5081** against a same-window majority baseline of **0.5214** (AUC 0.5040,
+lower bound 0.4990), macro+institutional features **0.4994** against the same 0.5214 (AUC 0.5015,
+lower bound 0.4963). Six of eight symbols then seven of eight sit below their own constant
+predictor. The drag is concentrated rather than uniform — BTCUSD −5.41 pp and GBPUSD −2.08 pp
+contribute about equally to a pool in which BTCUSD is a sixth of the rows, so dropping the worst
+symbol would not fix the pool. What the macro set bought is ranking and not accuracy: gold's AUC
+goes 0.5095 → **0.5365** with a lower bound of **0.5174**, and USDJPY's goes to 0.5179 with a lower
+bound of 0.5010 — the only two per-symbol AUC lower bounds above a half in the whole run — while
+both still sit under their own always-up baseline on accuracy.
+
+**The macro report was a day older than the code that was supposed to have produced it.** Those
+figures read 0.5124 / 0.5033 and a gold lower bound of 0.5076 in the previous pass, taken from
+`walk_forward_report.json` as committed. Re-running the committed trainer — deterministic, and
+confirmed by reproducing the baseline candidate's 0.5081 / 0.5040 exactly — produces 0.4994 /
+0.5015 instead, because the report predated the per-symbol calibration-tail change that landed
+with it. The committed numbers were not wrong when written; they were no longer reproducible. Both
+reports were regenerated from the committed code, and the deck quotes the reproducible figures and
+says which ones it replaced. The asymmetric objective then priced the two directional
+mistakes per symbol from each fold's fit window instead of typing priors: a false long costs
+**1.00** of a missed entry in gold, **0.96** in bitcoin, **0.77** in ethereum, **0.95** pooled, so
+the cost-optimal threshold lands at 0.499, 0.491, 0.436 and 0.486. The asymmetry the experiment
+was built on is four percent between gold and crypto, smaller than the fold-to-fold variation, and
+no arm beats the 0.5480 baseline at either threshold: the adaptive ensemble gains 2.1 points
+(0.4964 → 0.5173) by moving off 0.5, the symmetric booster scores exactly the baseline by
+predicting UP for 100% of rows, and the asymmetric objective breaks that habit at a cost of 2.5
+points (0.5225). Decision rule: keep. Objective: not a substitute for ranking. That decision is
+recorded as [ADR 0038](../decisions/0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement.md)
+— measure the costs, let the threshold follow the measurement, do not reweight the fit — and the
+walk-forward report now carries the answer for the eight-symbol candidate itself rather than for a
+three-symbol proxy: `cost_threshold_view`, scored on each fold's measured costs and persisted with
+`oos_predictions.csv.gz` so it can be re-derived. Its verdict is another refusal. Pooled accuracy
+0.5081 → **0.5034** at a mean threshold of 0.5003 (measured false-long ratio 1.00), and 0.4994 →
+0.4976 for the macro variant. Per symbol the rule helps where the ratio is furthest from 1 and
+nowhere near enough: bitcoin 0.4999 → 0.5135 against a 0.5540 baseline. The talk and the two
+figures are `docs/ml/presentation-multisymbol-adaptive.md` and `docs/ml/figures/`, drawn from the
+archived reports by `scripts/plot_multisymbol_findings.py`.
+
+**Both debts the previous pass left are now paid, in one run each.** `pytest tests/unit` over
+the whole tree: **31 397 passed, 115 skipped, 2 xfailed, 0 failed in 48m00s** at `97d1959` —
+the first complete sweep since `b17bfaf`, and the nine failures it surfaced are fixed above
+rather than deselected. `scripts/gate_mutation_probe.py` over **the whole list, all 37 tuples,
+in one run**: 37 PROVEN, 0 unproven, exit 0, tree clean afterwards — so the previous pass's
+"35 tuples, most proven over the whole list and the last two proven alone" is now a single run with
+nothing carried forward, and the two rows added in these passes (the asymmetric objective, and the
+candidate scored at its own break-even) are among the 37.
+The two xfails are the 2 known ones: an existing owner-gated ledger case and Gate M's positive
+control, which is strict and named to `docs/AB_ML_VS_BASELINE.md`.
+
+**The 2026-11-05 history refresh moved every baseline, and three committed artefacts still
+encoded the old window.** The import appended 187 bars (newest 2026-10-30, recorded in
+`data/XAUUSD_40Y.provenance.json`), which is a fix, and it invalidated three things that were
+true of the data it replaced. (1) **Gate M now fails**: on 756 refreshed OOS bars the ML scores
+0.5833 against the trend rule's 0.5952, a lift of **−0.0119**, so `ml/saved_models/ab_baseline_report.json`
+records `ml_beats_baseline: false`. The gate was left failing — the CI job `gate-m-ml-edge` still
+enforces it, the unit test that runs the same A/B is `xfail(strict=True)` naming
+`docs/AB_ML_VS_BASELINE.md` §"Re-measurement 2026-11-05", and the numbers are in that document
+including the awkward part: the ML is **less accurate and more profitable** (Sharpe 3.03 against
+2.86, mean return per trade 0.00553 against 0.00523). A gate that reads only accuracy cannot see
+that, which is the same argument the asymmetric-loss work made from the other direction.
+
+**The one number in that report that flattered the model has now been walked forward too.**
+`ml_as_filter` — the rule's trades taken only when the ML agrees — scored 0.617 with a Sharpe of
+3.89, and it had been quoted nowhere while the failing gate was quoted everywhere, because one
+supported the decision already taken and the other did not. `scripts/measure_ml_filter_walkforward.py`
+re-ran the same A/B across six anchored windows (252 OOS bars each, horizon 5): the filter beat the
+rule on trade Sharpe in five of six and on mean return per trade in five of six, and the ML *alone*
+beat the rule's accuracy in three of six — the −0.0119 above, seen from the other side. The sixth
+window is the one where the rule was already losing and the filter made it worse. Nothing was
+promoted on it and no gate moved: the accuracy floor is unchanged, `gate-m-ml-edge` still fails,
+and ADR 0041 records why — re-scoping Gate M to risk-adjusted return after seeing the result it
+would admit is the owner's call, not an engineer's. Report: `ml/saved_models/ab_filter_walkforward.json`;
+write-up: `docs/AB_ML_VS_BASELINE.md` § "Walk-forward 2026-11-05".
+
+**The data path had four faults that all presented as "nothing works".** The multi-symbol tick
+feed — the only thing that prices the seven non-gold symbols — was never instantiated or started;
+provider keys were copied at construction and a symbol with no configured source had its poll task
+exit at startup, so adding a key changed nothing; `start()` ran six external feeds inline at
+fifteen seconds each against a sixty-second app startup budget, so an offline box never finished
+starting the data layer at all; and the chart asked the price engine and Yahoo while
+`data/approved_sources/ohlcv` held ~70,000 hourly bars per symbol back to 2015 unread. All four
+are fixed and pinned (`docs/architecture/DATA_PATH.md`, ADR 0042): the price path starts first and
+bounded, credentials are read at poll time, the exports serve every symbol labelled
+`historical_only` with `as_of`, `/api/data-layer/tick` answers with a `reason_code` instead of a
+shrug, and `api/ws_live` reads the feed's quote surface. Measured here with no keys, no Redis and
+no network: `start()` in 0.8 s, EURUSD 1h returning 300 bars to 2026-10-30, 5,000 bars spanning
+208 days, and `no_source_configured` naming the variable to set.
+
+**The client had four lists of its own.** Six symbols where the allowlist holds
+eight, so `AUDUSD` and `USDCHF` could be traded but not charted; `1m`/`5m`/`15m`
+offered on every candle surface although the exports hold no minutes, so three of
+six buttons were dead ends; `1w` and `1M` — the two that show years — absent; and a
+flat 300-bar request in the terminal, which is about a fortnight of an hourly
+series. `historical_only`, `as_of`, `diagnosis` and `history-coverage` were all
+produced by the server and read by nobody, so history drew under a live-styled
+price and four different reasons for a silent feed all read `STALLED`. The menus
+are now read from the deployment itself (`frontend/src/lib/chartCoverage.ts`, ADR
+0043), bundled bars carry `HISTORICAL · ends <date>`, and a missing tick names its
+reason code and the variable to set. Sub-hourly timeframes are marked rather than
+removed, because a deployment with an intraday provider does serve them. The
+health grid now lists the multi-symbol feed too, per symbol, which is where
+"nothing moves" was invisible.
+
+**The trade strip was a fifth list, and it was the trader's.** ADR 0043 made the
+chart menus ask the deployment; the terminal's symbol cards kept a hand-copied
+twelve "mirroring" the feed config while the catalogue held seventeen and the
+feed config fifteen — all three, under the rule the page's own comment stated,
+agreeing only by coincidence of the day. The strip is now derived from
+`GET /api/trading/symbols` (the list the order path accepts), the slash rule is
+code instead of prose, and the offline default is pinned to the catalogue,
+order included, because digits 1–9 select by index (ADR 0044). Moving the list
+also unmasked the F1 matrix's Trade row: it had been passing only because the
+page crashed before rendering in full-suite runs, and the identical-render
+finding — Trade looked the same with the backend up or down — was real at HEAD.
+The strip now marks an unreachable catalogue beside the cards it affects.
+
+**The presence was wearing a different interface than the one the owner
+approved.** For three days `/ai-core`'s idle plane was a procedural panel-stack
+with a canvas-drawn head — a composition switched in on 2026-11-03 — while the
+approved artwork sat in the tree unused, and the artwork itself was one print
+behind the owner's current version. ADR 0045 puts the picture back as the
+presence's face, swaps the artwork file for the 2026-11-06 print, re-measures
+every overlay onto it, retires the five pedestal buttons the new print removed
+(a control over an element that is not in the picture is a dead control), and
+makes the print's own "SUMMON ANY WORKSPACE" band a real summon control. The
+chamber survives as a caller-selectable composition; the drawn head no longer
+renders in the picture composition at all.
+
+**The order gate had frozen at eight instruments while the terminal grew around
+it.** Found by re-running the full unit suite: one backend test still parsed a
+frontend array that ADR 0043 had deleted, which aborted collection outright —
+and repairing that parser honestly exposed the real defect underneath. The
+shipped gate permitted the old eight; the strip and the order ticket offer the
+twelve the price channel broadcasts; a default deployment therefore refused
+XAG/USD, XPT/USD, NZD/USD and USD/CAD at commit — the recorded ETHUSD failure
+with four more names, pre-existing and invisible because the old test looked
+at the chart picker's list, which happened to equal the gate. ADR 0046 anchors
+the gate to the broadcast set (equality enforced both directions), grows the
+default to twelve, and pins the three configured-but-unbroadcast indices by
+name instead of leaving them hidden in a regex that could not spell them.
+
+**"The adapter exists" was true of a class nothing in production constructs.**
+F61/F107's close-out tested `AsyncOANDAConnector`; `BrokerFactory` hands
+`BROKER_TYPE=oanda` the synchronous `OANDAConnector`, which had no
+`place_market_order` — so every OANDA deployment kept refusing at startup while
+the register recorded the adapter as written, and the concrete-connector
+autospec sweep never saw the class because its base was `object`, not
+`BrokerConnector`. Fixed 2026-11-06: the sync connector gained the adapter
+(same side refusal, same wire fields, same `MarketOrderResult`), `BrokerConnector`
+as its base swept it into the executor contract tests, and the factory's
+product — not an alias — is now what the tests pin, for all 22 registered
+broker names. The `known_gap = {"oanda"}` exemption fired and was removed the
+way its docstring promised. What remains of the finding is exactly what it
+says: venue evidence — one practice order through
+`scripts/record_venue_evidence.py oanda`, which needs OANDA practice
+credentials and nothing else.
+
+**The order ticket's offline dropdown was the last hand list, and it is no
+longer.** `OrderEntryForm` imported nothing and carried five symbols of its
+own — a list nobody verified, agreeing with the gate's old eight only by
+omitting four instruments the deployment prices (ADR 0047). It now reuses the
+strip's verified fallback: one offline default, one verification path, from
+the catalogue through the broadcast set to the gate. The pattern from 0043 is
+finally closed everywhere it appeared: no surface of this platform carries a
+hand-maintained list of instruments.
+
+**Oil and the indices are tradeable, and the instrument chain is now equal at
+every link.** ADR 0048 closes the `KNOWN_UNBROADCAST` pin from 0046: the feed
+config, the broadcast set, the order gate, the catalogue, the trade strip and
+the ticket's fallback all hold the same fifteen instruments, enforced in both
+directions. Doing it honestly cost two things the easy version would have
+kept: the catalogue's `US500` and `UKOIL` entries, which nothing anywhere
+could price (a catalogue entry is a claim that the platform trades it, not
+that the instrument exists in the world), and three client normalisers that
+would have sliced `NAS100` into the nonsense pair `NAS/100` — one of them
+under a test asserting exactly that, "six chars — documented limit". The slash
+rule now lives once, in `toSlashSymbol`: six letters split, everything else
+passes through. Venue-side tradability of CFD indices at a live broker remains
+a venue question, recorded in the decision.
+
+**The presence picture came to life — by contract, not by decoration.** The
+owner put the live screenshot beside the intent and named the gap: truth
+without behaviour. ADR 0049 specifies the life before drawing it — five rules,
+the first of which is the whole design: the presence is alive exactly as much
+as the evidence is alive. Five evidence channels (presence, model route,
+agents, risk, market) now flow as light filaments from panel to core, derived
+from the same inputs the presence state derives from; a channel that changes
+sends a visible pulse and the core flares; the figure breathes with the
+derived intensity; the speech core runs only on a measured speaking flag; a
+dead system empties the canvas instead of animating an outage; reduced motion
+is absolute and the parallax moves the whole frame so no control drifts. The
+one decorative number in the engine — the speech envelope — is written down,
+bounded, and gated, because the line between presentation and fabrication
+should be a documented line, not a vibe.
+
+**The one synthetic number is gone; the paper venue cannot price its own
+fills.** ADR 0050 demoted the speech envelope to a documented fallback: the
+cloud TTS element is owned, therefore analysable, therefore measured — the
+presence core now tracks the RMS of the voice the operator actually hears,
+polled on a lane no React component re-renders for. And the gap register's
+§25 contract (paper execution quote provenance) now holds on this branch too:
+the paper runner no longer promotes the broker's seed table into synthetic
+ticks (a quoteless runner idles; a quote without a provider timestamp is not
+a quote), the order request carries the quote's own bid/ask/timestamp/source,
+and the paper FIXRouter judges that evidence at the door — mid-only, non-
+finite, inverted, untrusted, future, or stale quotes are refused fail-closed
+without halting the router, and fills are priced only through the broker's
+timestamp-aware observe_tick gate. The risk manager refuses NaN and infinite
+equity, prices, and quantities at the choke point, where `nan <= 0` used to
+wave them through to a minted approval token.
+
+**The whole figure answers, and the owner's own write-ups now govern the
+work.** The `eeb9ce1b` line was merged (additive paper-costs, holdout and
+evidence work; the §25 domain kept as this branch's registered
+implementation), and the owner's presence scope — recorded 2026-10-16 on the
+`340fc2bc` line as `ACTIVE_PRESENCE_VOICE_HANDOFF.md` — was read and applied:
+ADR 0051 gives the figure an energy anatomy (spine←presence, arms←agents,
+legs←market, halo←model route), so the whole body reacts to measured
+evidence and visibly dims where a channel is dead, with the measured voice
+loudening the spine. The handoff's forbidden things are still forbidden — no
+invented lip sync, no unseen rig — and its requested-but-unbuilt things
+(reviewed gold rig, transformations, real-device canaries) are recorded as
+open governed work in `audit/CROSS_BRANCH_INTENT_REVIEW_2026-11-06.md`
+rather than claimed.
+(2) **The component-skill ledger could not be re-measured at all**, and that predates the
+refresh: `scripts/measure_component_skill.py` asked `fetch_gold_ohlcv` for 40 years, and the
+plausibility gate refuses any window reaching the 441 impossible bars in 2001-2011, so the
+committed ledger had drifted from the strategy sources changed in `ff381e8` with no way to
+regenerate it short of overriding the gate. It now loads the documented clean span (7 years) and
+has been re-measured on it: **28 components, one with skill** — `SMCICTStrategy`, weight 0.0026,
+AUC 0.5124 with a Bonferroni bound of 0.5026 over m=11. That is the first non-zero weight in the
+ledger, and 0.0026 is not a mandate to trade on it. (3) `test_the_committed_series_reports_itself_stale`
+asserted the 40Y file was months old; it is six days old now, so the assertion moved to the 5Y
+extract, which is genuinely 226 days old, and a new test pins what the refreshed file must say
+about its own import. Separately, `ml/cached_series.py::describe()` crashed with `AttributeError`
+on any file whose provenance sidecar is a list rather than an object — which is the shape
+`import_price_history.py` writes — so the one caller asking what happened to the data got a
+traceback instead of an answer. It reads both shapes now.
+
+**The last `PARTIAL` is waiting on one order, and the recorder for it exists.** The block
+is that the newest cached bar is 2026-03-25 and this build reaches no market-data
+host, which made "refresh the history" sound like something only the owner could
+arrange. `scripts/import_price_history.py` turns it into a merge: any CSV exported
+from anywhere is validated bar by bar, appended only where it is newer than the
+cache, backed up, and recorded with its source path and sha256. It refuses an
+inverted or out-of-envelope bar, a duplicated day, and an export overlapping the
+cached range beyond its boundary day — two versions of one day is a manual
+decision, not a merge rule. The trainers' own integrity check is untouched: an
+import that would introduce a malformed bar is refused here rather than found by a
+training run that will not start.
+
+**The last `PARTIAL` is waiting on one order, and the recorder for it exists.**
+`F61/F107` cannot close by reading source: the OANDA adapter is written, maps
+sides and is guarded at both startup paths, and none of that proves the venue books
+the side asked for — `_units()` treats an unrecognised direction as SELL, so the
+claim being made is "the side came back", not "an order went through".
+`scripts/record_venue_evidence.py` places one minimum-size order through whichever
+adapter is named — oanda, paper, alpaca, binance, bybit, ibkr, because the owner
+asked for every connected venue — and refuses a live account, an unidentifiable
+account type, a side it cannot normalise, and a booked side that disagrees. A
+hand-placed order can be recorded with `--from-json`, marked `by-hand`, and does
+not close the finding.
+
+**F95 has a preflight, and the sandbox fails it.** `scripts/ci/runner_preflight.py`
+measures a candidate machine against the runbook's table and prints the `config.sh`
+line with the `hopefx` label; the tests read the minimums back out of that table so
+the script and the document cannot disagree. Run here on 2026-11-04 it reports **2
+vCPU, 3.8 GB RAM, 14.5 GB free** — below all three rows, which is the measured
+reason the sweep takes 45–50 minutes. The runner still needs a machine; nothing in
+this repository can supply one.
+
+**`BALANCE-SOURCE-SPLIT` closed by deleting the human from the middle of it.** The
+finding had one step left for months and that step was not code: seed the ledger
+from broker figures only an operator could read, then flip
+`WITHDRAWAL_DEBITS_LEDGER`. Owner decision 2026-11-04: reconcile automatically
+from whatever broker is connected. So `get_balance` seeds the ledger on the first
+read, from the figure the broker just gave, citing
+`reconciliation:broker:<ClassName>`; a second read writes nothing, and a figure no
+source established is never seeded. The withdrawal gate stopped reading a global
+flag and now resolves per account — an explicit env value wins either way,
+otherwise an account with ledger history is debited against it and an account
+without keeps the legacy path instead of being refused against rows that do not
+exist. `ADR 0036`, outcome observed.
+
+Three defects came out of rewriting the tests that pinned the old contract, which
+is the part worth recording: the "flag defaults to off and nothing is debited" case
+failed in exactly the place it mattered (a funded account writing a debit row with
+no flag set), `ledger_authoritative` stayed hardcoded `False` in the response that
+had just taken the ledger's number, and the register probe needed its second half
+before it could claim `FIXED` — with `api/payments.py` unreadable it still reports
+`PARTIAL`.
+
+**`SEC-ROTATE` closed, by making it measurable rather than by asserting it.** Both
+credentials are recorded as rotated on 2026-11-04 in
+`docs/security/CREDENTIAL_ROTATIONS.toml` — the superadmin credential with where it
+lived and who confirmed the superseded value stopped working, the Vercel token with
+its deletion. The probe reads that file, checks the tree **first** (a `vck_`-shaped
+value anywhere still reports `OPEN`, because that is an exposure and not a
+documentation gap), and closes the finding itself. The runbook used to ask for the
+record in prose here; a record only a person can read can only be closed by a
+person declaring it, which is how a rotation becomes a memory.
+
+**`MODEL-166-DAYS-OLD` was worked and did not close, because the fit was never the
+problem.** The owner chose retrain-and-register, and the retrain ran
+(`scripts/retrain_horizon5.py --years 6 --oos-years 2`): horizon 5, 224 features,
+OOS accuracy 0.5488 over a holdout ending 2026-03-18. `promote()` refused it with
+`StaleTrainingDataError` — the newest cached bar is 2026-03-25, 224 days old
+against the 30-day limit the gate applies to `data_end`. Three further gates refuse
+it too (0.5488 below the 0.60 floor, no base-rate or AUC bound measured, no P&L
+reconciliation snapshot). The artifact is registered as a staging candidate and
+kept at `ml/saved_models/candidates/advanced_oos.73c9958fc098.pkl`; the shipped
+bytes and the authoritative registry entry are untouched, so the platform still
+ships the 131-day-old model and still refuses inference on it. **New finding
+`DATA-STALE-HISTORY`** names the real blocker, with a probe that reads the last bar
+of each cached history (not its mtime) against the same `MODEL_MAX_AGE_DAYS` the
+registry gate uses, so a refreshed file turns both green together. What closes it
+is a backfill from a reachable data source, not another training run.
+`docs/ml/CANDIDATE_2026-11-04.md` is the worked record.
+
+The runbook was also wrong in a way only running it reveals: it documented
+`scripts/retrain_model.py --timeframe H1`, which has no local H1 file and falls
+back to Yahoo Finance, which is unreachable here. Corrected to the offline path,
+with the `--csv` form for the RF/XGB pair and the reason a retrain is not a
+promotion.
+
+**The capability screen's four remaining rows were read.** `capability_callers.py`
+flags a live capability whose symbol is never named a second time; it found four,
+and all four are false positives of symbol matching — a route handler the router
+calls (`vision_interpret`), a helper its own module calls (`pointingPoint` from
+`trackFromHands`), a class its factory builds (`AppSurface` via `describe_app`),
+and a record its own function constructs (`CycleReport` in `run_cycle`, behind an
+opt-in loop). Each inspection is recorded with a proof — a substring that must
+still be in a file — so a rename expires the explanation and `--check` fails. The
+screen still counts all four as flagged; only the "needing inspection" number
+dropped, from 4 to 0. `--check` was previously an argument that did nothing, and
+now returns non-zero on an uninspected row or a stale proof. Gate row
+`capability_caller_explanations_expire` with its mutation.
+
+**A gate caught this pass's own work, which is worth recording.** The new
+`/safe-platform/schedules` endpoint shipped without a capability row, and
+`test_ai_control_plane_authorization.py::test_every_endpoint_is_classified`
+failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
+and cannot start, stop or re-time anything) and the suite went green at
+`6d0e581`. That is the control doing the job it was built for, found by the suite
+rather than by a reviewer. `correction_register --check`: 105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 ·
+FIXED 100. `docs_registry`: 714 documents, 25 unowned. `doc_metrics --check`: 48
+figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
+56 claims, 0 stale, and the documented skill count is now checked against the
+directories on disk (71; `ls` shows 74 and three are not skills).
+
+**Dependency warnings, read rather than quoted.** `pip-audit` on the CI lock: 2
+advisories in 1 package (`ecdsa 0.19.2`, no fix published), reached through
+`hdwallet`. `npm audit` on the installed frontend tree: 20 advisories, 18
+moderate and 2 low, all dev tooling, 0 critical. The owner has three options and
+no default: `docs/audit/2026-11-04-dependency-advisories.md`.
+
+**Still queued, and that is the measurement.** The self-hosted workflow ran on
+this push and went **queued** in 4 seconds with no runner registered; the run
+before it stayed queued 50m55s and was cancelled by the next push's concurrency
+group. `gh run list` shows both. That is F95's remaining half and a machine, not
+a commit.
 
 ## Verification pass — 2026-10-21
 
@@ -60,7 +702,7 @@ fails on the unseeded code and passes on the fix.
 
 **Still open from PR #370 (not fixed):** kill-switch clear writes its audit line through the logger after the state change, not into a durable store. Choosing the durable store and ordering is a design decision, so it is recorded here, not changed.
 
-**Refusal contract — closed 2026-10-21 (AGENTS.md rule 2: unmeasured is absent, never zero).** A refused model prediction is `None`, never a neutral 0.5, at every producer that can refuse: `core/signal_engine.py` (`_predict_advanced`, `_predict_basic`, `_compute_ml_probability`, the LSTM blend), `ml/advanced_predictor.py` (`_neutral`), `ml/lstm_signal_layer.py` (`_neutral`), `ml/inference_engine.py` (the fallback result; a predictor exception or absence now abstains with `predictor_failed` / `predictor_unavailable`, instead of blending a 0.5), `ml/live_inference.py` (`AdvancedModelPredictor.predict_proba`, all refusal returns; `predict_signal` returns neutral with `probability: None`), `ml/robust_predictor.py`, `ml/regime_conditional.py`, `ml/signal_features.py`, `analysis/chart_analysis.py`, and `brain/hopefx_brain.py` (an absent XGBoost or LSTM probability is never blended; `BrainDecision.ml_probability` is nullable). Consumers: `_run_signal_filter` refuses an absent probability before any gate (runtime guard, `docs/GATE_EVIDENCE.toml` row `refused_probability_never_trades`); sizing returns zero; `SignalEvent.probability`, GraphQL `Signal.probability` and the order intent are nullable; the decision engine treats a refused ML view as an explicit fail-closed veto, as before, not as a confidence of 0.0. Evidence: `tests/unit/test_refusal_is_none_not_neutral.py` (11), `tests/unit/test_typed_events.py` (14), and 350 related unit files green (8,888 passed). **Coverage slice (2026-10-22), same contract.** The per-module coverage gate blocked the producer slice on three touched modules. Tests were written to lift them above 80% (gate run, `scripts/pre_commit_coverage.py`: `ml/robust_predictor.py` 90%, `ml/regime_conditional.py` 89%, `execution/paper_runner.py` 95%). Tests: `tests/unit/test_robust_predictor_branches.py` (34), `tests/unit/test_regime_conditional_live_paths.py` (24), `tests/unit/test_paper_runner_signal_paths.py` and `tests/unit/test_paper_runner_loop_paths.py` (21 and 21 new). Writing them surfaced real defects, fixed in the same slice: (a) `RobustPredictor.fit` could never train: feature engineering drops warm-up rows but labels, weights and regimes were not cut to match, so every fit raised an inconsistent-length error; (b) `RobustPredictor` walk-forward trained fold 0 on zero rows; (c) `RobustPredictor._estimate_return` gave a bearish call a positive expected return (the sign was counted twice); (d) sample weights were not trimmed with the embargo; (e) `RegimeConditionalModel.predict_live` fell back to probability 0.5 and proceeded when `predict_proba` raised, which is a neutral signal; it now refuses; (f) `predict_live` and `predict_with_orchestrator` refusals returned 0.5 probabilities and class-0 predictions; they now return `None`. The coverage hook is now `require_serial: true` in `.pre-commit-config.yaml`: pre-commit ran its batches in parallel on the 2-core runner and a module at the end of a batch blew its fixed 60 s budget (19 s alone). The threshold is unchanged. Neither `RobustPredictor` nor `RegimeConditionalModel.predict_live` / `predict_with_orchestrator` has a production caller in the signal path (`RobustPredictor` is re-exported and used by `scripts/measure_component_skill.py`; `RegimeConditionalModel` is imported by `ml/signal_filter.py`), so the defects were latent, not live. **Closed 2026-10-22 (same branch, same contract).** (1) `ml/advanced_predictor.py` `_rl_predict`: HOLD and any action outside the 3-action contract now abstain (`None`) instead of voting 0.5; the ensemble already drops an absent leg. Guard: `tests/unit/test_rl_leg_abstains_not_neutral.py`, injected defect 4 red, `docs/GATE_EVIDENCE.toml` row `rl_leg_abstains_not_neutral`. (2) `ml/regime_conditional.py`: a missing tick is `data_quality = None`, which refuses (`quality_gate_passed: False`, `probability: None`); it no longer passes as 1.0. Injected defect 2 red; row `regime_unmeasured_quality_refuses`. (3) `RegimeConditionalModel.predict_proba` starts from NaN and raises if any row has no model, so no neutral 0.5 can leave the function; `tests/unit/test_regime_predict_proba_refuses_unscored_rows.py`. (4) `core/decision/HOPEFXDecisionEngine.py`: a veto with no measured probability records `ml_probability = None`, not 0.0. **Closed 2026-10-22 by owner decision (fall back to base confidence).** The field's default is now `None`. Sizing and the executor use `base_confidence` when no measured probability exists (`HOPEFXDecisionEngine._sizing_probability`; gate row `unmeasured_ml_sizes_on_base_confidence`; injected defect 1 red). Previously an unmeasured view sized to the 0.01 floor through the risk clamp. Explicit ML refusals and disagreement vetoes still stop the trade. (5) `ml/shared_serving.py` (shared RL, from `6758522eb`): the default artifact loaders used bare `PPO.load(path)` / `joblib.load(path)`, which the provenance gate correctly reported as an ungated deserialisation. Each loader now reads the artifact once, checks its bytes against the manifest digest, and deserialises those same bytes (`_verify_integrity`). Row `shared_rl_artifact_digest_at_load`; injected defect 2 red. (6) `alembic/versions/7e3a9c2f6b41_shared_rl_serving_pointers.py` lacked the `create_all()` guard, which reopened `MIGRATE-OVER-CREATEALL`; the guard is added and the register agrees again. (7) `ml/shared_serving.py` imported `ai.learning` (forbidden `ml -> ai` edge); `ServingPointerConflict` now lives in `ml` and `ai` imports it. (8) `ml/shared_serving.py` `_policy_confidence` returns `None` when the policy cannot be read or scores non-finite, not 1/3; `SharedRLDecision.confidence` is nullable. (9) Veto (4) is guarded by `docs/GATE_EVIDENCE.toml` row `decision_veto_ml_probability_absent`; injected defect (`None` back to `0.0`) 1 red. **Coverage, same branch.** On the gate's own test selection, `ml/shared_serving.py` measures 82% and `ai/learning/experience_store.py` 87% (gate threshold 80%). Tests added: `tests/unit/test_shared_rl_serving_refusals.py` (50: manifest, path, artifact, timeframe, review, market-state and signal-feature refusals) and `tests/unit/test_experience_store_refusal_paths.py` (4). `test_shared_rl_serving.py` now imports the store directly, so the gate selects it for that module. **Closed 2026-10-22 by owner decision (absent, not 0.5).** `ml/models/ensemble.py` `_calculate_model_confidence` returns `None` for a model with no performance history. Such a model takes no weight in the combination or in `_update_weights`, and the ensemble confidence is `None` when no member is measured. Tests: `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py`, `tests/unit/test_ml_extended.py`, `tests/unit/test_ml_models.py`. **Still open:** `_combine_predictions` still returns a 0.0 prediction when every member is unmeasured (the combined-prediction value remains a float); that is a separate, unclassified item. The 0.5 that remains in `HybridEnsemblePredictor` is a shrink of measured legs toward neutral when they disagree, not an absent value, and is recorded as a calibration choice. `ml/regime_conditional.py` still reads `sentiment_score` and `macro_impact` as 0.0 when the orchestrator omits them; that is a neutral feature value, not a probability, and is not yet classified. Freshness gate (A0) is unchanged.
+**Refusal contract — closed 2026-10-21 (AGENTS.md rule 2: unmeasured is absent, never zero).** A refused model prediction is `None`, never a neutral 0.5, at every producer that can refuse: `core/signal_engine.py` (`_predict_advanced`, `_predict_basic`, `_compute_ml_probability`, the LSTM blend), `ml/advanced_predictor.py` (`_neutral`), `ml/lstm_signal_layer.py` (`_neutral`), `ml/inference_engine.py` (the fallback result; a predictor exception or absence now abstains with `predictor_failed` / `predictor_unavailable`, instead of blending a 0.5), `ml/live_inference.py` (`AdvancedModelPredictor.predict_proba`, all refusal returns; `predict_signal` returns neutral with `probability: None`), `ml/robust_predictor.py`, `ml/regime_conditional.py`, `ml/signal_features.py`, `analysis/chart_analysis.py`, and `brain/hopefx_brain.py` (an absent XGBoost or LSTM probability is never blended; `BrainDecision.ml_probability` is nullable). Consumers: `_run_signal_filter` refuses an absent probability before any gate (runtime guard, `docs/GATE_EVIDENCE.toml` row `refused_probability_never_trades`); sizing returns zero; `SignalEvent.probability`, GraphQL `Signal.probability` and the order intent are nullable; the decision engine treats a refused ML view as an explicit fail-closed veto, as before, not as a confidence of 0.0. Evidence: `tests/unit/test_refusal_is_none_not_neutral.py` (11), `tests/unit/test_typed_events.py` (14), and 350 related unit files green (8,888 passed). **Coverage slice (2026-10-22), same contract.** The per-module coverage gate blocked the producer slice on three touched modules. Tests were written to lift them above 80% (gate run, `scripts/pre_commit_coverage.py`: `ml/robust_predictor.py` 90%, `ml/regime_conditional.py` 89%, `execution/paper_runner.py` 95%). Tests: `tests/unit/test_robust_predictor_branches.py` (34), `tests/unit/test_regime_conditional_live_paths.py` (24), `tests/unit/test_paper_runner_signal_paths.py` and `tests/unit/test_paper_runner_loop_paths.py` (21 and 21 new). Writing them surfaced real defects, fixed in the same slice: (a) `RobustPredictor.fit` could never train: feature engineering drops warm-up rows but labels, weights and regimes were not cut to match, so every fit raised an inconsistent-length error; (b) `RobustPredictor` walk-forward trained fold 0 on zero rows; (c) `RobustPredictor._estimate_return` gave a bearish call a positive expected return (the sign was counted twice); (d) sample weights were not trimmed with the embargo; (e) `RegimeConditionalModel.predict_live` fell back to probability 0.5 and proceeded when `predict_proba` raised, which is a neutral signal; it now refuses; (f) `predict_live` and `predict_with_orchestrator` refusals returned 0.5 probabilities and class-0 predictions; they now return `None`. The coverage hook is now `require_serial: true` in `.pre-commit-config.yaml`: pre-commit ran its batches in parallel on the 2-core runner and a module at the end of a batch blew its fixed 60 s budget (19 s alone). The threshold is unchanged. Neither `RobustPredictor` nor `RegimeConditionalModel.predict_live` / `predict_with_orchestrator` has a production caller in the signal path (`RobustPredictor` is re-exported and used by `scripts/measure_component_skill.py`; `RegimeConditionalModel` is imported by `ml/signal_filter.py`), so the defects were latent, not live. **Closed 2026-10-22 (same branch, same contract).** (1) `ml/advanced_predictor.py` `_rl_predict`: HOLD and any action outside the 3-action contract now abstain (`None`) instead of voting 0.5; the ensemble already drops an absent leg. Guard: `tests/unit/test_rl_leg_abstains_not_neutral.py`, injected defect 4 red, `docs/GATE_EVIDENCE.toml` row `rl_leg_abstains_not_neutral`. (2) `ml/regime_conditional.py`: a missing tick is `data_quality = None`, which refuses (`quality_gate_passed: False`, `probability: None`); it no longer passes as 1.0. Injected defect 2 red; row `regime_unmeasured_quality_refuses`. (3) `RegimeConditionalModel.predict_proba` starts from NaN and raises if any row has no model, so no neutral 0.5 can leave the function; `tests/unit/test_regime_predict_proba_refuses_unscored_rows.py`. (4) `core/decision/HOPEFXDecisionEngine.py`: a veto with no measured probability records `ml_probability = None`, not 0.0. **Closed 2026-10-22 by owner decision (fall back to base confidence).** The field's default is now `None`. Sizing and the executor use `base_confidence` when no measured probability exists (`HOPEFXDecisionEngine._sizing_probability`; gate row `unmeasured_ml_sizes_on_base_confidence`; injected defect 1 red). Previously an unmeasured view sized to the 0.01 floor through the risk clamp. Explicit ML refusals and disagreement vetoes still stop the trade. (5) `ml/shared_serving.py` (shared RL, from `6758522eb`): the default artifact loaders used bare `PPO.load(path)` / `joblib.load(path)`, which the provenance gate correctly reported as an ungated deserialisation. Each loader now reads the artifact once, checks its bytes against the manifest digest, and deserialises those same bytes (`_verify_integrity`). Row `shared_rl_artifact_digest_at_load`; injected defect 2 red. (6) `alembic/versions/7e3a9c2f6b41_shared_rl_serving_pointers.py` lacked the `create_all()` guard, which reopened `MIGRATE-OVER-CREATEALL`; the guard is added and the register agrees again. (7) `ml/shared_serving.py` imported `ai.learning` (forbidden `ml -> ai` edge); `ServingPointerConflict` now lives in `ml` and `ai` imports it. (8) `ml/shared_serving.py` `_policy_confidence` returns `None` when the policy cannot be read or scores non-finite, not 1/3; `SharedRLDecision.confidence` is nullable. (9) Veto (4) is guarded by `docs/GATE_EVIDENCE.toml` row `decision_veto_ml_probability_absent`; injected defect (`None` back to `0.0`) 1 red. **Coverage, same branch.** On the gate's own test selection, `ml/shared_serving.py` measures 82% and `ai/learning/experience_store.py` 87% (gate threshold 80%). Tests added: `tests/unit/test_shared_rl_serving_refusals.py` (50: manifest, path, artifact, timeframe, review, market-state and signal-feature refusals) and `tests/unit/test_experience_store_refusal_paths.py` (4). `test_shared_rl_serving.py` now imports the store directly, so the gate selects it for that module. **Closed 2026-10-22 by owner decision (absent, not 0.5).** `ml/models/ensemble.py` `_calculate_model_confidence` returns `None` for a model with no performance history. Such a model takes no weight in the combination or in `_update_weights`, and the ensemble confidence is `None` when no member is measured. Tests: `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py`, `tests/unit/test_ml_extended.py`, `tests/unit/test_ml_models.py`. **Closed 2026-11-04, the two items that note left open.** `_combine_predictions` no longer returns `0.0`: an ensemble with no members reports `prediction=None`, `confidence=None`, `volatility_factor=None` and `consensus="unmeasured"` (it said `divergent`, which is a word about agreement between models that were never asked), and an ensemble whose members are all unmeasured now reports `volatility_factor=None` instead of `0.0` — zero volatility is a measurement of a steady ensemble, not the reading you get for an empty one. `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` carries both cases. `ml/regime_conditional.py` reports `sentiment_score` and `macro_impact` as `None` when `get_ml_features()` does not send them, instead of `0.0`, which read as a neutral news reading that was never taken; a measured `0.0` still passes through as `0.0`, and the sentiment shrink is 1.0 (no nudge) for an absent reading. `sentiment_score`/`macro_impact` are optional payload keys in both `predict_live` and `predict_with_orchestrator`; `_rounded()` and `_sentiment_scale()` carry the rule. The 0.5 that remains in `HybridEnsemblePredictor` is a shrink of measured legs toward neutral when they disagree, not an absent value, and stays recorded as a calibration choice. Freshness gate (A0) is unchanged.
 
 **Verified 2026-10-21 — three audit findings, measured rather than repeated.** (1) `ml/live_inference.py` class labels: the audit said column 1 is always read; the code resolves `labels.index(1)` and refuses any label set other than {0, 1}. Pinned by `tests/unit/test_live_inference_resolves_the_positive_class.py`; reverting to column 1 makes the reversed-order test fail. (2) `ai/gateway/audit.py` in-memory ring: high-impact calls are refused without a durable sink (measured: `AuditPersistenceUnavailable`). The ring is the low-impact path only and is labelled `in_memory_ring_buffer`; low-impact records do not survive a restart. Accepted by design, unchanged. (3) `strategies/dynamic_registry.py` `exec`: gated by `_DYNAMIC_STRATEGY_EXECUTION_ENABLED = False` (module constant), and behind the dry run. Unchanged. **Recorded, not changed:** `ml/live_inference.py` returns `0.5` on refusal. `0.5` is a neutral value that looks like a measurement, which conflicts with 'unmeasured is absent, not zero'. Changing it changes the return contract for every caller, so it needs a decision.
 
@@ -2246,8 +2888,8 @@ The full repository matrix remains tracked on draft PR #355.
 | Source | What it measures | Reading on 2026-10-30 |
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
-| `scripts/capability_callers.py` | Live rows with no production caller | 154 screened · **37 flagged** |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 671 registered · **0 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `scripts/capability_callers.py` | Live rows with no production caller | 159 screened · **4 flagged · 4 inspected · 0 needing inspection** (2026-11-04; all four are symbol-matching false positives, recorded with a proof that expires) |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 714 registered · **25 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -2353,7 +2995,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 205 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 204 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -8624,3 +9266,377 @@ The adjacent display-only chat-context fix is Group 0 and referenced here, not r
 Evidence and scope limits: `audit-2026-10/FINDINGS.md` F-45 / F-144…148 and the linked JSON files.
 The live and generated audit list agree at **92 records / 83 fixed / 9 not closed**. This does
 not replace the wider build/owner backlog above or retire any DEV/GEO/EXT/120-proposal row.
+
+
+### 2026-11-04 — drift/quality coupling and the inference contract close
+
+Two of the eight remainders in the table above are closed on this date. The table is
+left as it was written; this section is the current state.
+
+**`inference-contract` — closed.** The dossier's one-line remainder ("the
+`PredictionResult` does not carry its fields") understated it. `predict()` returned
+a bare dict, and the field that looked like identity, `evidence["model_checksum"]`,
+was `sha256(model_version)` — a digest of a string, identical for every artefact
+that ever carried that version name. `ml/prediction_contract.py` now defines a
+frozen, validated `PredictionContract` carrying decision id, symbol, event time,
+model version, **artefact SHA-256**, provider chain, calibrator, feature-schema
+digest, probability, confidence, direction, refusal reason and the two quality
+lists. The engine attaches the record and its digest to every prediction, served or
+refused; `from_result` re-verifies both, so a record cannot be borrowed by another
+prediction. `core/signal_engine.py` serves a probability only from a valid,
+`servable` contract and never falls back to strategy confidence. ADR 0027, outcome
+0027, gate row `prediction_carries_a_verified_contract`, 21 new cases.
+
+**Drift and model quality work together — closed (ADR 0019).** `DRIFT_BLOCK` and
+`MODEL_QUALITY_BLOCK` default on in every environment, and the z threshold is 3.0
+in code as it already was in the deployed chart. Flipping the quality block exposed
+that `ModelQualityGate` reported "unavailable OR below threshold" as one code, so
+absence and failure were the same fact. They are now separate: `passed` (all three
+measured and in bounds), `blocking_reasons` (measured failures only) and
+`unmeasured` (reported, carried into evidence as `model_quality_unmeasured`). The
+signal engine asks the blocking question, which is why the contract change and this
+one had to land together — the old `passed is True` test had become unsatisfiable
+and was silently refusing every prediction.
+
+**Verification for this pass.** Full `tests/unit` sweep, after every change in this
+section: **31,084 passed, 118 skipped, 1 xfailed, 0 failed, 1 deselected** by name
+(the owner-gated skill-ledger case, which fails identically before this work). That
+is 31,009 at the previous baseline plus the 75 cases added here. Superseded by the
+sweep recorded at the end of this document (**31,154 passed, 1 failed — that same
+owner-gated case**). Frontend: 262 test files, 3,561 tests, `vite build` clean.
+`adr --check`: 29 records, 29 outcomes (19 observed, 10 pending), 0 problems.
+`gate_evidence --check`: 41 gates, 41 proven, 0 unproven, and every runtime-guard
+row's evidence resolves. `scripts/gate_mutation_probe.py`: 16 mutations, every cited
+test file red under its own. `correction_register --check`: **OPEN 0**, PARTIAL 3,
+OWNER 4, FIXED 97. `docs_registry`, `docs_freshness`, `doc_metrics`,
+`api_documentation_generator`: 0 blocking.
+
+**`ai-audit` — closed.** The remainder was "nothing yet alarms on a sink that is
+installed and failing". `sink_health()` already reported `unhealthy`, which is a
+fact a reader learns only by asking — the same shape as the audit trail that was a
+500-row ring buffer while the documentation promised a regulatory record. A failed
+or unacknowledged write now fires once per episode through registered hooks and a
+CRITICAL log, clears on the next acknowledged write, never fails the audited call,
+and is reported as `durability.audit_alarm.alerting` on `/api/ai-core/summary` so a
+monitor has a field to watch. Row `audit_sink_failure_alarms`, 8 cases plus an API
+case.
+
+**`BALANCE-SOURCE-SPLIT` — code half closed, status `PARTIAL` on purpose.** The
+wallet ledger is authoritative for the display, an unseeded ledger is labelled
+`needs_reconciliation` instead of shown as a zero, and
+`payments/wallet_reconciliation.py` seeds opening balances idempotently and
+attributed. What remains is running that against production figures and then
+flipping `WITHDRAWAL_DEBITS_LEDGER` — the broker balances it needs are only readable
+by an operator, so the finding stays open with that exact remainder rather than
+being marked fixed by the refactor. ADR 0028, outcome 0028.
+
+**`DENSITY-CANNOT-REACH` — spacing half closed, status `PARTIAL` (superseded later
+the same day: see "the type scale closes density" below).** Every numeric
+spacing key the application uses is bound to `var(--dsp-*)` in
+`tailwind.config.ts`, byte-identical at the default tier, which retired 1,045 of
+1,154 unreachable sizes with no call-site edits. 109 inline `fontSize` literals
+remain; they sit between type-scale steps, so each needs either a new step equal to
+the literal or a role decision that moves a pixel at the default tier. The ratchet
+baseline now holds that count. ADR 0029, outcome 0029. The correction register has
+no `OPEN` entry left.
+
+### 2026-11-04 — the type scale closes density
+
+`DENSITY-CANNOT-REACH` is `FIXED`, measured: **0 inline `fontSize` literals and 0
+numeric spacing utilities against 53 token-reading utilities**, and the register's
+probe returns `FIXED` from that measurement rather than from a note in a file.
+
+The 109 literals the spacing pass left were not convertible under the anchor,
+because each sat *between* type-scale steps. The owner chose to add the exact steps
+rather than round: `--fs-nano` 10, `--fs-tiny` 11, `--fs-small` 12, `--fs-caption`
+12.5, `--fs-body-lg` 14 and `--fs-title-lg` 25, equal to the literal they replace at
+`promax` so the default tier does not move, and scaling at `ultra`/`comfortable` the
+way `--fs-body` already did.
+
+`frontend/scripts/fontsize_to_tokens.cjs` did the rewrite with the TypeScript parser,
+because text cannot tell a React style object from a `recharts` option object:
+73 literals and 27 icon wrappers in one pass, 9 by hand (6 function-returned badge
+styles the parser puts outside any style context, 2 icon wrappers, 1 title).
+Two defects were caught while writing its refusals, before it ran: an untyped object
+literal is not provably a style (that lane is now *ambiguous* — reported and
+blocking, converted by nobody), and `as CSSProperties` / a `CSSProperties` return
+type are style contexts that the first walk missed. The icon lane converts
+`<div style={{fontSize: N}}><Icon size="1em"/></div>` to `<Icon size={N}/>` for
+N ≥ 28: same pixels, no inheritance, and the wrapper that existed only to carry the
+size is gone.
+
+Reaching zero exposed a second defect, the one `frontend_emoji_ratchet.py` hit at
+F175: `load_baseline` returned `{}` both for "absent" and for "records zero", so the
+first clean tree was refused with "run --adopt", which had already been run. `None`
+now means absent, `{}` means recorded zero, and a truncated write (no `files` map)
+fails closed.
+
+ADR 0030, outcome 0030, gate row `type_scale_reaches_every_literal` with its
+mutation, `tests/unit/test_fontsize_codemod_only_touches_styles.py` (16 cases against
+throwaway trees via `--root`) and two new ratchet cases. `docs/FRONTEND_SIZE_DEBT.json`
+now records `"files": {}`; the ratchet has no slack, so the next inline pixel blocks
+immediately.
+
+### 2026-11-04 — the presence may read, and must ask to write
+
+BOPS rows 4, 6 and 14, all three on the owner's decision "reads run free; every
+write, send or payment asks" (ADR 0031).
+
+**Row 14 — `Present`.** The rule is one expression:
+`ToolPermissionRegistry._requires_approval` returns true for any tier above
+`READ_ONLY`, so a `paper_trading` tool — a paper order, a de-risk proposal, a
+code-change proposal — now refuses with `human_approval_required` and runs only
+with a registry-issued reference bound to the exact parameters. Before this, the
+approval came from a per-tool flag, and the audit found registrations that did not
+set it. One route test changed its expectation rather than its behaviour: it
+asserted a paper tool is allowed without an approval, and now asserts the refusal
+*and* that the reason is the approval rather than
+`live_tool_requires_live_mode` — folding those together would tell an operator to
+switch on live trading to place a paper order.
+
+**Row 4 — `Partial`, Telegram wired.** `notifications/telegram_bot.py` got both
+halves backwards. Its allowlist failed open —
+`if self.allowed_ids and update.effective_chat.id not in self.allowed_ids` skips
+the check exactly when the list is empty, and it is empty unless
+`TELEGRAM_CHAT_ID` is set, so an unconfigured bot answered any chat that found it.
+And `/pause` `/resume` `/stop` wrote with no tier: `/stop` closes every open
+position from a chat message. `ai/chat/policy.py` now classifies each command once
+against the server's own tiers; `authorise()` refuses an empty owner map,
+`start()` refuses to run without an allowlist, an allowlisted chat with no
+configured operator is refused, `resume`/`stop` file a review task and reply
+"Asked, and nothing has run", and `pause` runs because it only reduces exposure —
+written down, because an unwritten exception is the next reviewer's surprise. 22
+cases. Slack and Discord are still the owner's decision: the policy is shared, the
+adapters are not built, and no app credentials exist in this repository.
+
+**Row 6 — `Partial`, the thread is built.** `AgentBus` keeps a bounded (200),
+per-operator ring written by `publish()` and by `deliver_remote()` — a hand-off
+received from another worker is part of the same conversation. A rejected
+(expired) publish is not recorded: it delivered nothing, and showing it would
+invent a handoff. `GET /api/ai-core/agent-thread` takes the operator from the token
+and says `scope: "in-process"` rather than implying the other workers. The UI half
+is `AgentThreadView`, mounted on the AI Core Overview tab: sender → recipient, the
+recommended action, the evidence references, and `delivered`/`failed` as
+measurements, so a hand-off nobody received says so. 14 backend cases, 5 frontend
+cases. With `API_WORKERS > 1` the view is one worker's traffic, and the response
+says so.
+
+**`BALANCE-SOURCE-SPLIT` — the operator step now has a tool.** The remainder was
+"run reconciliation against production figures, then flip
+`WITHDRAWAL_DEBITS_LEDGER`", and the figures live inside the running process
+because the broker is a per-account object. `scripts/wallet_reconciliation.py
+--export-figures PATH` reads each account's broker balance out of the account
+registry and writes the `--from-json` file the write mode consumes, plus a report
+of every account it could not read and why. It writes no ledger row, resolves no
+new account (an export that connects brokers is not an export), and leaves an
+unreadable figure out of the file rather than writing 0.00 — 13 cases, including
+that a genuine zero *is* a figure and a timeout is not. The finding stays open
+until the owner runs it and flips the flag: that is an operator step, not a code
+step, and calling it fixed from here would be the collapse this register keeps
+finding elsewhere.
+
+### 2026-11-04 — the four `OWNER` rows now have decisions and runbooks
+
+The owner was asked, and answered all four. Each row stays `OWNER` — none of them
+can be closed by a commit, and pretending otherwise is the collapse this register
+keeps finding — but each now has a written path instead of a paragraph.
+
+**`F95` (CI) — self-hosted runner.** `.github/workflows/gates-self-hosted.yml` runs
+the same checks the local sweep runs, listed step by step so a failure names its
+gate, on a runner labelled `hopefx`. `docs/runbooks/ci-self-hosted-runner.md`
+provisions the machine (4 vCPU / 8 GB, measured against a suite that takes ~45
+minutes on 2 vCPU), registers the label, and verifies the first run **by the
+hostname in its summary** — because `runner_id: 0` with an empty runner name is
+what proved nothing ran before. Until a runner registers the job queues, and the
+runbook says that is a label mismatch to fix, not a defect in this repository.
+
+**`MODEL-166-DAYS-OLD` — retrain and register.**
+`docs/runbooks/model-retrain-and-register.md` runs the trainer, requires the
+manifest's `trained_at` before registering (an artefact whose age cannot be
+measured is unmeasured, not fresh), checks the artefact against its manifest
+digest, and ends at the probe closing the entry by itself. It says explicitly what
+not to do: register a fresh model that is worse, to satisfy a freshness gate.
+
+**`SEC-ROTATE` — rotate both, superadmin first.**
+`docs/runbooks/credential-rotation.md` orders it (higher authority first; revoke
+before issuing a replacement), requires the old value to be refused afterwards,
+and names the record that closes the entry. The superadmin credential's location is
+still unconfirmed, and the runbook treats finding it as part of the job rather than
+a reason to wait — including the case that it is committed, which is a second
+problem rather than the same one.
+
+**`AI-SCOPE` — all four settled, one of them in code the same day.** The fifth
+question this entry always carried — what the presence may do — was answered
+earlier: reads run free, every write, send or payment asks (ADR 0031). The owner
+answered the remaining four on 2026-11-04 (ADR 0037):
+
+- **Departments (spec §12 items 2 and 3): draw only what runs.** No six Business
+  Operations names are locked; the Figma rebuild waits. `Department.state` is now
+  derived from the handlers — 18 departments, 79 declared actions, 49 implemented,
+  9 running — so a label cannot put a department on a dashboard, and
+  `GET /api/ai-core/departments` serves that set as `drawable` beside the full
+  list. `design` reads "draft-only" and is `partial`, which is the pair of facts
+  the drawing needed and the label alone could not carry.
+- **Local model (item 4): infer until the box is measured.** No tier is pinned;
+  `best_tier` reads RAM/VRAM at runtime and `LOCAL_MODEL_TIER` stays unset.
+- **Customisable settings: out of v1**, except the per-action autonomy dial — the
+  one of the five that the tool bus enforces.
+- **Build order (item 1): gateway → guardrails → evals → cache → MCP tool bus.**
+  All five are built (plan Tasks 7–12), so the order governs how they are
+  extended: a new model route meets the gateway first, the guardrails wrap it
+  before the evals score it, the evals decide what may be cached, and the tool bus
+  — the one that can act — gains capability last.
+
+The probes that report this do so by re-deriving department state from the
+handlers rather than reading the property, and by requiring all four answers in
+the record — a record that answered three of four reads like one that answered
+all four.
+
+**Verification for this pass** (2026-11-04, every change in the three sections
+above). Full `tests/unit` sweep: **31,154 passed, 118 skipped, 1 xfailed, 1 failed**
+in 47 minutes. The one failure is `test_component_skill_weighting.py::
+test_the_committed_ledger_agrees_with_the_rule_and_the_code`, the owner-gated
+skill-ledger case that fails identically at every commit in this repository because
+it needs a ledger only the owner's data can write — it is the only deselected case
+in the gate workflow, by name. That is 31,084 at the previous baseline plus the 70
+cases added here (16 codemod, 2 ratchet, 14 agent-thread, 22 chat policy, 13 broker
+export, 2 tool-permission, 1 route).
+
+Frontend: **263 test files, 3,566 tests**, `tsc --noEmit` clean, `vite build` clean.
+`adr --check`: **32 records, 32 outcomes** (22 observed, 10 pending), 0 problems.
+`gate_evidence --check`: 41 discovered gates, 41 proven, 0 unproven, and every
+runtime-guard row (24 of them) resolves its evidence. `gate_mutation_probe.py`:
+**21 mutations**, every cited test file red under its own defect. `correction_register
+--check`: **105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 · UNVERIFIED 0 · FIXED 100**,
+and the document agrees with the probes. `docs_registry` (704 documents),
+`docs_freshness`, `doc_metrics` (43 stated figures, 0 drifted) and
+`api_documentation_generator` (1,215 endpoints): 0 blocking.
+
+Six defects in this pass's own work were found by those gates and fixed before this
+sweep: `notifications` importing `ai` (the package register allows `api`), the
+density probe reporting `FIXED` without a liveness check once the tree reached zero,
+an audit test that proved the approval rule instead of the audit rule, a workflow
+installing the unhashed requirements file, and a stale generated endpoint document.
+
+**Still open after this pass:** the balance run (an operator must supply the broker
+figures — now with a tool that captures them), the four `OWNER` rows above (all
+four now have a runbook and a decision, and close on an operator action),
+`runner-network` (the external runner has no source, image or auth contract in this
+repository to review), and the remaining BOPS parity rows (2, 3, 5, 7, 8, 9, 10, 11,
+12, 15).
+
+**The figure shows its state.** ADR 0052 completes the handoff's named
+reactions on the whole figure: listening stills the breath and attunes the
+arms, thinking sends a visible crest climbing the spine toward the mind,
+and a barge-in — measured by the engine straight off the documented
+listening-beats-speaking precedence, never a synthetic event — flares the
+whole body once and settles (public `interruptGlow`, tau 0.4 s). Risk, the
+one channel with no region, now rides the shoulders as the guard yoke.
+What remains of the handoff is exactly what it reserves for the owner: the
+reviewed gold rig, device canaries, and the transformation system.
+
+**The picture knows who is looking.** ADR 0053 ports the owner's own
+camera-free attention module from the hub line: the idle breath obeys the
+measured amplitude (away stills the body; unknown keeps breathing rather
+than appearing dead), and the artwork leans — bounded to 12x9 picture
+pixels, eased — toward the panel whose evidence last changed. A labelled
+`?presenceDemo=1` harness lets a backend-less sandbox show the anatomy
+respond, badged on its face as demo evidence, never reaching authority.
+
+**The first agent-integration gate is walked.** ADR 0054 adds governed
+read-only tasks to the AI Core: one fixed sweep through three allowlisted
+tools, every step through both gates, progress streamed as server-sent
+events, cooperative cancel at step boundaries, and a result panel beside the
+presence overlay that restores from the server instead of re-running. The
+live walk — login, refusal, sweep, snapshot/progress/terminal, mid-flight
+cancel, restore — is recorded in the outcome, along with the early-client
+stream bug the walk caught and the regression test that now holds it.
+
+**The sweep answers, and it survives the restart.** ADR 0055 deepens the
+governed-task layer: a second read-only sweep (model-serving pointer +
+service health) answers the operator's actual question when no model
+answered; finished tasks persist in the platform database under a bounded
+key, so restore now survives a backend restart — proven live — while a
+task in flight when the process ends stays honestly gone; and a finished
+task is announced as one measured sentence (answered/refused/failed
+counts) in the panel's own scope-scoped status region.
+
+**The bottom edge is claimed.** ADR 0056 takes the screenshots-as-work-
+orders rule into the viewport's most contested strip: the ask dock, the
+support launcher, the ⌘K hint, and the Platform tasks pill all wanted the
+bottom edge, and only the presence panel ever read the lane registry built
+for exactly this. The strip that cannot dodge now claims
+(`ASK_DOCK_LANE`); launcher, hint, and pill yield the smallest distance
+that clears it — the operator's saved launcher placement is never
+overwritten — and the pill claims its own lifted corner so the hint stacks
+above it instead of through it. The first cut of the hint's rule climbed a
+full-height sidebar rail and left the screen; the two-thirds rule (bottom
+edge only, rails are chrome) replaced it, and both behaviours are held by
+tests. Proven live in Chromium at 1440x781 in both dock states and read
+back in magnified screenshots: zero overlaps, full placeholder text, the
+whole Screen button, and a corner stack — dock, pill, hint — that any
+future floater joins by claiming, not by re-fighting.
+
+**Lanes have shapes, and touch passes through.** ADR 0057 closes the gap
+0056's own proof opened: the Platform tasks panel open grew its claim into
+a tall bottom-anchored box that the two-thirds cut mistook for a rail, and
+the ⌘K chip rendered on the task list. Lanes are now classified by
+measured shape — rails (≥90% of the viewport) are chrome nobody yields to,
+short lanes lift floaters the smallest distance that clears them, and a
+tall lane in the climb path is stepped aside from (the hint hides at its
+rest and returns on release; the climb check sits inside the loop, so a
+lifted tall claim ends it too). The same session's phone pass found the
+artwork's overlay column swallowing every summon tap at 390x844 — hull,
+explainer, and the transparent column itself, caught by elements-from-
+point after two child-level fixes — so below 768px the display-only column
+passes the pointer through; and with taps flowing, the unclaimed mobile
+nav surfaced and now claims its box, releasing on every resize so a fold
+or rotation re-decides the stack. Proven live at both viewports and held
+by the suite (3684/3684, 273 files). One tradeoff recorded, not hidden:
+on a phone the transient conversation hull can sit partially behind the
+lifted floaters — its newest line duplicates the explainer band below,
+which stays fully visible, and nothing interactive is covered.
+
+**Occluded, the expander moves into the strip that survives.** The last
+consumer move of the dock's contract landed the same day as ADR 0057:
+measured at 1440x800 with the support chat open, the collapsed presence
+panel's only expander sat underneath the chat — dismissible but not
+expandable. Now, when every corner is taken, the expander renders in the
+header above the coverer's edge and the covered button is not rendered;
+the dock still computes against the full collapsed box, so the panel
+cannot oscillate clear/occluded by shrinking out of the overlap. Proven
+live (elements-from-point at the expander's centre, real click expands)
+and held by the suite (3689/3689, 273 files).
+
+**Merged main (a90e448e0) into the lane-doctrine branch — the merge is reconciled, main's own red is recorded, not repaired here.** The
+textual merge (11 conflicts) was only the surface: the backend referees
+caught two silent auto-merge stitches (core/health.py's refusal named a
+bare `JSONResponse` where the imports define `_JSONResponse`; the
+diagnostics merge silently dropped our `redis_url_with_password` wrap in
+`_check_redis` — proven regression against a pre-merge worktree), and the
+frontend referees (tsc + full vitest) caught three defects main shipped
+on its own tree (a duplicate `microphoneStatus` key in `useVoice`; the
+chat-send test arguing `send()`'s parameters in the reverse order of
+main's own signature; and the per-sample equity contract test shipped
+without its implementation — `toChartPoints` still collapsed a day of
+samples onto one date key, the exact defect the test exists to stop).
+Two genuine cross-tree doctrine collisions were settled: main's new
+positions blotter put filter comboboxes on /trading, so the symbol
+picker is now found by its accessible name ("Chart symbol") instead of
+"first combobox"; and our CommandCenter's ad-hoc `--radius-24/14` var
+fallbacks violated main's new undeclared-token rule (now `--r-lg`, and
+`--r-xl: 24px` declared in the radii scale). The merged lock
+materializes main's uncommitted `file:vendor/braces` override and
+`postcss-selector-parser` 7.1.6 — without them the security and
+CSS-token suites fail at import. **Owner-gated, inherited unchanged
+from main (79 failures / 23 files, byte-identical set on a pristine
+a90e448e0 worktree):** design_tokens 14, trade_positions_are_operable
+13, replay_transport_and_practice_orders 11, alpha_tokens 5,
+landing_stats_name_their_units 5, operative_surface_contract 4,
+status_palette_tokens 4, page_surface_dresses_every_route 3, and the
+long tail of one-to-two-failure files (var_references_resolve's last two
+violations — BotOperations `--fs-h3`, SubAccounts `--surface-raised` —
+are main's, as are every theme/ink/palette failure). Repairing those is
+main-side doctrine work; this branch introduced zero of the 79. The
+backend referee suites run 159/159 on the merged tree; tsc 0; eslint
+clean; correction register agrees (105 findings, OPEN 0).

@@ -19,6 +19,23 @@ import type { OrchestratorHealth, ComponentHealth } from '../../types';
 
 // ── Feed health types (from /api/data-layer/feeds) ────────────────────────────
 
+interface MultiSymbolState {
+  fresh?: boolean;
+  age_s?: number | null;
+  last_update?: string | null;
+  serviceable_sources?: string[];
+  source?: string;
+  price?: number;
+}
+
+interface MultiSourceFeed {
+  running?: boolean;
+  healthy?: boolean;
+  message?: string;
+  max_stale_seconds?: number;
+  symbols?: Record<string, MultiSymbolState>;
+}
+
 interface FeedHealth {
   // API returns "gold_feed" (singular) — accept both for forward-compat
   gold_feed?:   Record<string, unknown>;
@@ -28,7 +45,48 @@ interface FeedHealth {
   cache_stats?:  Record<string, unknown>;
   dqe_health?:   Record<string, unknown>;
   provider_configuration?: Record<string, unknown>;
+  /**
+   * The feed that prices every symbol that is not gold.
+   *
+   * `/api/data-layer/feeds` has returned this since the price path was repaired
+   * and this grid — the one place that claims to be a map of every data-layer
+   * feed — never rendered it. The panel listed gold's five providers and the news
+   * feeds, so a deployment whose seven non-gold symbols were all silent showed a
+   * grid with nothing red on it.
+   */
+  multi_source_feed?: MultiSourceFeed;
 }
+
+export type MultiSymbolTone = 'live' | 'stale' | 'waiting' | 'unpriced';
+
+/**
+ * One sentence per symbol, from the feed's own state.
+ *
+ * `serviceable_sources` empty is the strongest signal and must be checked first:
+ * a symbol nothing can price will also have no `last_update`, and reading it as
+ * "waiting" would say "give it a moment" about a variable nobody has set.
+ */
+export function multiSymbolState(state: MultiSymbolState | undefined): {
+  tone: MultiSymbolTone;
+  label: string;
+} {
+  if (!state) return { tone: 'waiting', label: 'no state' };
+  const sources = state.serviceable_sources ?? [];
+  if (sources.length === 0) return { tone: 'unpriced', label: 'no source configured' };
+  if (state.fresh === true) return { tone: 'live', label: 'live' };
+  if (state.last_update) {
+    const age = typeof state.age_s === 'number' ? `${Math.round(state.age_s)}s old` : 'stale';
+    return { tone: 'stale', label: age };
+  }
+  return { tone: 'waiting', label: `waiting on ${sources.join(' / ')}` };
+}
+
+const MULTI_TONE_COLOR: Record<MultiSymbolTone, string> = {
+  live: 'var(--gain)',
+  stale: 'var(--warn)',
+  waiting: 'var(--text-muted)',
+  unpriced: 'var(--loss)',
+};
 
 /** Resolve whichever key the API sends for gold feed data. */
 function goldFeeds(d: FeedHealth): Record<string, unknown> {
@@ -282,6 +340,42 @@ function OrchestratorHealthGridInner() {
             )}
             {feedsQ.data && (
               <div className="flex flex-col gap-3">
+                {/* Multi-symbol feed — every non-gold instrument */}
+                {feedsQ.data.multi_source_feed && (
+                  <div>
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
+                      Multi-Symbol Feed{' '}
+                      <span style={{ color: feedsQ.data.multi_source_feed.running ? 'var(--gain)' : 'var(--loss)' }}>
+                        {feedsQ.data.multi_source_feed.running ? 'running' : 'stopped'}
+                      </span>
+                    </div>
+                    {Object.keys(feedsQ.data.multi_source_feed.symbols ?? {}).length === 0 ? (
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        {feedsQ.data.multi_source_feed.message ?? 'No symbols are being polled.'}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1">
+                        {Object.entries(feedsQ.data.multi_source_feed.symbols ?? {}).map(([sym, st]) => {
+                          const { tone, label } = multiSymbolState(st);
+                          return (
+                            <div
+                              key={sym}
+                              className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[var(--surface)] border border-[var(--border)]"
+                              title={st?.last_update ? `last tick ${st.last_update}` : undefined}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: MULTI_TONE_COLOR[tone] }} />
+                              <span className="text-[10px] text-[var(--text)] font-semibold flex-1 truncate">{sym}</span>
+                              <span className="text-[9px] uppercase tracking-wider" style={{ color: MULTI_TONE_COLOR[tone] }}>
+                                {label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Gold feeds */}
                 {Object.keys(goldFeeds(feedsQ.data)).length > 0 && (
                   <div>

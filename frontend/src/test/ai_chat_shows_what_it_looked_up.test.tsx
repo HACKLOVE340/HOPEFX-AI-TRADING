@@ -89,6 +89,45 @@ describe('AIChat shows what the assistant looked up', () => {
     expect(within(card).queryByText(/\$|USD/)).toBeNull();
   });
 
+  it('says when the balance was shown from a source the ledger cannot vouch for', async () => {
+    // ADR 0028: the wallet ledger is authoritative, and an account it holds no
+    // rows for is shown from the legacy source and labelled. The label must reach
+    // the page, not stop at the API response.
+    send.mockResolvedValue({ data: {
+      response: 'Here is the balance.',
+      tools: [{ tool: 'assistant.account_balance', ok: true, data: {
+        endpoint: '/api/billing/balance', status: 200,
+        result: {
+          balance: 500, currency: 'USD', source: 'broker', balance_known: true,
+          ledger_balance: null, ledger_authoritative: false, needs_reconciliation: true,
+          sources_agree: null,
+        },
+      } }],
+    } });
+    await ask('balance?');
+    const card = await screen.findByRole('region', { name: /balance/i });
+    expect(within(card).getByText(/shown from the legacy source/)).toBeTruthy();
+    expect(within(card).getByText('broker')).toBeTruthy();
+  });
+
+  it('does not label a reconciled account', async () => {
+    send.mockResolvedValue({ data: {
+      response: 'Here is the balance.',
+      tools: [{ tool: 'assistant.account_balance', ok: true, data: {
+        endpoint: '/api/billing/balance', status: 200,
+        result: {
+          balance: 120, currency: 'USD', source: 'wallet_ledger', balance_known: true,
+          ledger_balance: 120, ledger_authoritative: true, needs_reconciliation: false,
+          sources_agree: true,
+        },
+      } }],
+    } });
+    await ask('balance?');
+    const card = await screen.findByRole('region', { name: /balance/i });
+    expect(within(card).getByText(/^no$/)).toBeTruthy();
+    expect(within(card).queryByText(/legacy source/)).toBeNull();
+  });
+
   it('renders nothing extra when no tool was called', async () => {
     send.mockResolvedValue({ data: { response: 'Gold is a metal.', tools: [] } });
     await ask('what is gold');

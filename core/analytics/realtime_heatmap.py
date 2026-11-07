@@ -113,11 +113,7 @@ class RealtimeHeatmapEngine:
         plus_di = 100.0 * float(np.mean(plus_dm[-period:])) / atr if atr > 0 else 0.0
         minus_di = 100.0 * float(np.mean(minus_dm[-period:])) / atr if atr > 0 else 0.0
 
-        dx = (
-            100.0 * abs(plus_di - minus_di) / (plus_di + minus_di)
-            if (plus_di + minus_di) > 0
-            else 0.0
-        )
+        dx = 100.0 * abs(plus_di - minus_di) / (plus_di + minus_di) if (plus_di + minus_di) > 0 else 0.0
         return float(dx)
 
     def get_correlation_matrix(self, symbols: list[str]) -> NDArray[np.float64]:

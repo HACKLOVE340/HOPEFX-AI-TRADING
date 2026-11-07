@@ -332,7 +332,7 @@ const TradeHistory: React.FC = () => {
 
   const dateInputStyle: React.CSSProperties = {
     background: 'var(--raised)', border: '1px solid var(--border)', borderRadius: 4,
-    padding: '2px 6px', fontSize: 10, color: 'var(--text-dim)', outline: 'none',
+    padding: '2px 6px', fontSize: 'var(--fs-nano)', color: 'var(--text-dim)', outline: 'none',
     colorScheme: 'dark' as React.CSSProperties['colorScheme'],
   };
 

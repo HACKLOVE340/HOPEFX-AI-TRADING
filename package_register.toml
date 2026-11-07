@@ -6,7 +6,13 @@
 domain = "intelligence"
 status = "canonical"
 tier = "core"
-imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security"]
+# `strategies` is allowed here for one call: `ai/departments/research.py:58` reads the
+# regime detector (`strategies.regime_router.detect_regime`) so the research department
+# and the council report the regime the router actually uses. The alternative — copying
+# the detector into `ai` — forks the definition of a regime, and `ml.regime` is a
+# different (HMM) detector whose artifacts these exports do not have. Reviewed decision,
+# 2026-11-05 — see docs/architecture/package-ownership.md for the reasoning.
+imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security", "strategies"]
 forbidden_importers = []
 
 [package.analysis]
