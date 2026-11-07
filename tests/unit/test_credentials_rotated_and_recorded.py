@@ -75,7 +75,7 @@ def _tree(tmp_path: pathlib.Path, superadmin_date: str = "2026-11-04", **overrid
     """A stand-in repository root with a rotation record and nothing else."""
     (tmp_path / "docs" / "security").mkdir(parents=True)
     text = RECORD.format(superadmin_date=superadmin_date)
-    for key, value in overrides.items():
+    for _key, value in overrides.items():
         text = text.replace(value[0], value[1])  # type: ignore[index]
     (tmp_path / "docs" / "security" / "CREDENTIAL_ROTATIONS.toml").write_text(text, encoding="utf-8")
     return tmp_path

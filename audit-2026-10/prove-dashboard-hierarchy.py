@@ -80,6 +80,7 @@ def main() -> int:
                 text=True,
                 timeout=120,
                 env={**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"},
+                check=False,
             )
             output = result.stdout + result.stderr
             caught = (

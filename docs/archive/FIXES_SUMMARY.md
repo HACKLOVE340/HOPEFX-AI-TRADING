@@ -146,9 +146,11 @@ from cache.market_data_cache import MarketDataCache
 
 cache = MarketDataCache()
 
+
 def worker():
     for i in range(1000):
-        cache.get_ohlcv('BTC/USD', Timeframe.ONE_MINUTE)
+        cache.get_ohlcv("BTC/USD", Timeframe.ONE_MINUTE)
+
 
 threads = [threading.Thread(target=worker) for _ in range(10)]
 for t in threads:
@@ -163,8 +165,9 @@ assert stats.total_hits + stats.total_misses == 10000
 ### Test Encryption
 ```python
 import os
-os.environ['CONFIG_ENCRYPTION_KEY'] = 'test-key-minimum-32-characters-long'
-os.environ['CONFIG_SALT'] = secrets.token_hex(16)
+
+os.environ["CONFIG_ENCRYPTION_KEY"] = "test-key-minimum-32-characters-long"
+os.environ["CONFIG_SALT"] = secrets.token_hex(16)
 
 from config.config_manager import EncryptionManager
 

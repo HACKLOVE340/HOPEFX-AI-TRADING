@@ -226,8 +226,8 @@ OOS metrics, and promotion state. A model is only promoted to production when
 both gates pass:
 
 ```python
-REGISTRY_MIN_OOS_ACC  = 0.60   # env: REGISTRY_MIN_OOS_ACC
-REGISTRY_MAX_OOS_PVAL = 0.05   # env: REGISTRY_MAX_OOS_PVAL
+REGISTRY_MIN_OOS_ACC = 0.60  # env: REGISTRY_MIN_OOS_ACC
+REGISTRY_MAX_OOS_PVAL = 0.05  # env: REGISTRY_MAX_OOS_PVAL
 ```
 
 ### Online Learning (Elite only)

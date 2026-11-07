@@ -31,7 +31,7 @@ def engine() -> ChartReplayEngine:
     instance = ChartReplayEngine()
     # A session with bars, so an order has a bar to fill against.
     start = datetime(2024, 1, 1, tzinfo=UTC)
-    session = instance.create_session(
+    instance.create_session(
         symbol="XAUUSD",
         timeframe="1h",
         start_date=start,

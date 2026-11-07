@@ -423,36 +423,36 @@ Text: "All 20+ Indicators Explained". Dark background.
 from charting.indicators import Indicators
 
 ind = Indicators(df)
-df['sma_20'] = ind.sma(period=20)
-df['ema_50'] = ind.ema(period=50)
-df['wma_14'] = ind.wma(period=14)
+df["sma_20"] = ind.sma(period=20)
+df["ema_50"] = ind.ema(period=50)
+df["wma_14"] = ind.wma(period=14)
 ```
 
 **Oscillators [10:00–20:00]**
 ```python
-df['rsi'] = ind.rsi(period=14)
-df['macd'], df['signal'], df['hist'] = ind.macd(12, 26, 9)
-df['stoch_k'], df['stoch_d'] = ind.stochastic(14, 3)
+df["rsi"] = ind.rsi(period=14)
+df["macd"], df["signal"], df["hist"] = ind.macd(12, 26, 9)
+df["stoch_k"], df["stoch_d"] = ind.stochastic(14, 3)
 ```
 
 **Volatility [20:00–30:00]**
 ```python
-df['bb_upper'], df['bb_mid'], df['bb_lower'] = ind.bollinger_bands(20, 2)
-df['atr'] = ind.atr(period=14)
-df['keltner_upper'], df['keltner_lower'] = ind.keltner_channel(20, 2)
+df["bb_upper"], df["bb_mid"], df["bb_lower"] = ind.bollinger_bands(20, 2)
+df["atr"] = ind.atr(period=14)
+df["keltner_upper"], df["keltner_lower"] = ind.keltner_channel(20, 2)
 ```
 
 **Trend [30:00–38:00]**
 ```python
-df['adx'] = ind.adx(period=14)
-df['ichimoku'] = ind.ichimoku()  # Returns dict of all 5 components
+df["adx"] = ind.adx(period=14)
+df["ichimoku"] = ind.ichimoku()  # Returns dict of all 5 components
 ```
 
 **Volume [38:00–45:00]**
 ```python
-df['obv'] = ind.obv()
-df['vwap'] = ind.vwap()
-df['volume_profile'] = ind.volume_profile(bins=20)
+df["obv"] = ind.obv()
+df["vwap"] = ind.vwap()
+df["volume_profile"] = ind.volume_profile(bins=20)
 ```
 
 ---
@@ -488,6 +488,7 @@ A simple RSI + EMA crossover strategy from scratch.
 ```python
 from strategies.base import BaseStrategy, Signal, SignalType, StrategyConfig
 
+
 class MyRSIStrategy(BaseStrategy):
     def __init__(self, config: StrategyConfig):
         super().__init__(config)
@@ -498,26 +499,26 @@ class MyRSIStrategy(BaseStrategy):
 
 **[8:00–20:00] Signal generation**
 ```python
-    def analyze(self, data: pd.DataFrame) -> Signal:
-        if len(data) < self.rsi_period + 1:
-            return Signal(SignalType.NEUTRAL, confidence=0.0)
-
-        rsi = self._calculate_rsi(data['close'], self.rsi_period)
-        current_rsi = rsi.iloc[-1]
-
-        if current_rsi < self.rsi_oversold:
-            return Signal(
-                signal_type=SignalType.BUY,
-                confidence=min((self.rsi_oversold - current_rsi) / 30, 1.0),
-                metadata={"rsi": current_rsi}
-            )
-        elif current_rsi > self.rsi_overbought:
-            return Signal(
-                signal_type=SignalType.SELL,
-                confidence=min((current_rsi - self.rsi_overbought) / 30, 1.0),
-                metadata={"rsi": current_rsi}
-            )
+def analyze(self, data: pd.DataFrame) -> Signal:
+    if len(data) < self.rsi_period + 1:
         return Signal(SignalType.NEUTRAL, confidence=0.0)
+
+    rsi = self._calculate_rsi(data["close"], self.rsi_period)
+    current_rsi = rsi.iloc[-1]
+
+    if current_rsi < self.rsi_oversold:
+        return Signal(
+            signal_type=SignalType.BUY,
+            confidence=min((self.rsi_oversold - current_rsi) / 30, 1.0),
+            metadata={"rsi": current_rsi},
+        )
+    elif current_rsi > self.rsi_overbought:
+        return Signal(
+            signal_type=SignalType.SELL,
+            confidence=min((current_rsi - self.rsi_overbought) / 30, 1.0),
+            metadata={"rsi": current_rsi},
+        )
+    return Signal(SignalType.NEUTRAL, confidence=0.0)
 ```
 
 **[20:00–30:00] Register and test**
@@ -526,9 +527,7 @@ from strategies.manager import StrategyManager
 from config.config_manager import ConfigManager
 
 config = StrategyConfig(
-    name="my_rsi",
-    symbol="XAUUSD",
-    parameters={"rsi_period": 14, "rsi_overbought": 70, "rsi_oversold": 30}
+    name="my_rsi", symbol="XAUUSD", parameters={"rsi_period": 14, "rsi_overbought": 70, "rsi_oversold": 30}
 )
 
 manager = StrategyManager()
@@ -585,10 +584,10 @@ from strategies.smc_ict import SMCICTStrategy, SMCConfig
 config = SMCConfig(
     symbol="XAUUSD",
     timeframe="H1",
-    ob_lookback=20,          # Order block lookback
-    fvg_min_size=0.0005,     # Minimum FVG size (0.05%)
+    ob_lookback=20,  # Order block lookback
+    fvg_min_size=0.0005,  # Minimum FVG size (0.05%)
     ote_fib_levels=[0.62, 0.705, 0.79],  # OTE Fibonacci levels
-    confluence_threshold=0.6  # Require 60% confluence
+    confluence_threshold=0.6,  # Require 60% confluence
 )
 
 strategy = SMCICTStrategy(config)

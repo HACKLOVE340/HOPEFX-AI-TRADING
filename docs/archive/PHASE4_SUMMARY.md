@@ -105,7 +105,7 @@ Phase 4 has been successfully completed with the implementation of 3 production-
 from brokers import BrokerFactory
 
 # Create broker
-broker = BrokerFactory.create_broker('oanda', config)
+broker = BrokerFactory.create_broker("oanda", config)
 broker.connect()
 
 # List brokers
@@ -147,22 +147,13 @@ All brokers implement the same `BrokerConnector` interface:
 from brokers import OANDAConnector, OrderSide, OrderType
 
 # Configure and connect
-config = {
-    'api_key': 'your-token',
-    'account_id': 'your-id',
-    'environment': 'practice'
-}
+config = {"api_key": "your-token", "account_id": "your-id", "environment": "practice"}
 
 broker = OANDAConnector(config)
 broker.connect()
 
 # Place order
-order = broker.place_order(
-    symbol="EUR/USD",
-    side=OrderSide.BUY,
-    quantity=1000,
-    order_type=OrderType.MARKET
-)
+order = broker.place_order(symbol="EUR/USD", side=OrderSide.BUY, quantity=1000, order_type=OrderType.MARKET)
 
 # Check positions
 positions = broker.get_positions()
@@ -178,9 +169,9 @@ broker.close_position("EUR/USD")
 from brokers import BrokerFactory
 
 # Setup multiple brokers
-oanda = BrokerFactory.create_broker('oanda', oanda_config)
-binance = BrokerFactory.create_broker('binance', binance_config)
-alpaca = BrokerFactory.create_broker('alpaca', alpaca_config)
+oanda = BrokerFactory.create_broker("oanda", oanda_config)
+binance = BrokerFactory.create_broker("binance", binance_config)
+alpaca = BrokerFactory.create_broker("alpaca", alpaca_config)
 
 # Connect all
 for broker in [oanda, binance, alpaca]:
@@ -198,20 +189,16 @@ from strategies import StrategyManager, MovingAverageCrossover
 from brokers import BrokerFactory
 
 # Create broker
-broker = BrokerFactory.create_broker('oanda', config)
+broker = BrokerFactory.create_broker("oanda", config)
 broker.connect()
 
 # Create strategy
-strategy = MovingAverageCrossover({
-    'name': 'MA_EURUSD',
-    'symbol': 'EUR/USD',
-    'broker': broker
-})
+strategy = MovingAverageCrossover({"name": "MA_EURUSD", "symbol": "EUR/USD", "broker": broker})
 
 # Run strategy
 manager = StrategyManager()
-manager.add_strategy('MA_EURUSD', strategy)
-manager.start_strategy('MA_EURUSD')
+manager.add_strategy("MA_EURUSD", strategy)
+manager.start_strategy("MA_EURUSD")
 ```
 
 ---

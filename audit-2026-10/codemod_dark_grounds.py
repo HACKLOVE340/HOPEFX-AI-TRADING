@@ -198,7 +198,7 @@ def scan(root: Path) -> dict[str, list[tuple[int, str, str]]]:
 def apply(root: Path) -> tuple[int, int]:
     sites = scan(root)
     exact_count = rgba_count = 0
-    for rel, hits in sites.items():
+    for rel, _hits in sites.items():
         path = root / rel
         text = path.read_text(encoding="utf-8")
         pinned = {marker for p, marker, _ in PINS if p == rel}

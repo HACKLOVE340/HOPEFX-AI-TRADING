@@ -213,7 +213,7 @@ def main() -> int:
         return 2
     all_rows: list[dict[str, object]] = []
     raw_hashes: list[str] = []
-    for symbol, product in PRODUCTS.items():
+    for _symbol, product in PRODUCTS.items():
         series, payload = fetch(product, cutoff, args.as_of)
         all_rows.extend(compute_rows(series, cutoff))
         raw_hashes.append(hashlib.sha256(payload).hexdigest())

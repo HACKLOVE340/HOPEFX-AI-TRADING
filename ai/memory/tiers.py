@@ -433,9 +433,7 @@ def _in_scope(
     """
     if workspace_id is not None and str(row.get("workspace_id") or row.get("operator") or "") != workspace_id:
         return False
-    if channel is not None and str(row.get("channel") or DEFAULT_CHANNEL) != channel:
-        return False
-    return True
+    return not (channel is not None and str(row.get("channel") or DEFAULT_CHANNEL) != channel)
 
 
 def recall_all(

@@ -8,6 +8,8 @@ selected configuration and is never used to rank the sweep.
 
 from __future__ import annotations
 
+import os
+import tempfile
 import argparse
 import itertools
 import json
@@ -145,7 +147,7 @@ def main() -> int:
     parser.add_argument("--horizon", type=int, default=5)
     parser.add_argument("--splits", type=int, default=6)
     parser.add_argument("--cached-csv", default="data/XAUUSD_40Y.csv")
-    parser.add_argument("--output-dir", default="/tmp/arena-horizon5-sweep")
+    parser.add_argument("--output-dir", default=os.path.join(tempfile.gettempdir(), "arena-horizon5-sweep"))
     parser.add_argument("--no-macro", action="store_true")
     args = parser.parse_args()
 

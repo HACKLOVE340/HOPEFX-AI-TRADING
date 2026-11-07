@@ -215,19 +215,13 @@ from brokers import BrokerFactory, OrderSide
 from strategies import MovingAverageCrossover
 
 # Create broker
-broker = BrokerFactory.create_broker('oanda', {
-    'api_key': 'your-key',
-    'account_id': 'your-id',
-    'environment': 'practice'
-})
+broker = BrokerFactory.create_broker(
+    "oanda", {"api_key": "your-key", "account_id": "your-id", "environment": "practice"}
+)
 broker.connect()
 
 # Create strategy
-strategy = MovingAverageCrossover({
-    'name': 'MA_EURUSD',
-    'symbol': 'EUR/USD',
-    'broker': broker
-})
+strategy = MovingAverageCrossover({"name": "MA_EURUSD", "symbol": "EUR/USD", "broker": broker})
 
 # Run
 strategy.start()

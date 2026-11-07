@@ -146,6 +146,7 @@ def run_page_suite() -> tuple[int, list[str]]:
         capture_output=True,
         text=True,
         timeout=900,
+        check=False,
     )
     failed: list[str] = []
     if report.exists():
@@ -187,6 +188,7 @@ def run_api_suite() -> tuple[int, list[str]]:
         capture_output=True,
         text=True,
         timeout=900,
+        check=False,
     )
     output = proc.stdout + proc.stderr
     failed = [

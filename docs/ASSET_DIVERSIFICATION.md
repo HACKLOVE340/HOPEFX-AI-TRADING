@@ -41,18 +41,18 @@ HOPEFX supports trading across multiple asset classes:
 ```python
 # config/brokers.py
 forex_config = {
-    'oanda': {
-        'api_key': os.getenv('OANDA_API_KEY'),
-        'account_id': os.getenv('OANDA_ACCOUNT_ID'),
-        'environment': 'practice',  # or 'live'
-        'instruments': ['EUR_USD', 'GBP_USD', 'XAU_USD']
+    "oanda": {
+        "api_key": os.getenv("OANDA_API_KEY"),
+        "account_id": os.getenv("OANDA_ACCOUNT_ID"),
+        "environment": "practice",  # or 'live'
+        "instruments": ["EUR_USD", "GBP_USD", "XAU_USD"],
     },
-    'mt5': {
-        'login': os.getenv('MT5_LOGIN'),
-        'password': os.getenv('MT5_PASSWORD'),
-        'server': os.getenv('MT5_SERVER'),
-        'symbols': ['EURUSD', 'GBPUSD', 'XAUUSD']
-    }
+    "mt5": {
+        "login": os.getenv("MT5_LOGIN"),
+        "password": os.getenv("MT5_PASSWORD"),
+        "server": os.getenv("MT5_SERVER"),
+        "symbols": ["EURUSD", "GBPUSD", "XAUUSD"],
+    },
 }
 ```
 
@@ -62,15 +62,16 @@ forex_config = {
 from strategies.base import BaseStrategy
 from brokers import BrokerFactory
 
+
 class MultiPairStrategy(BaseStrategy):
     def __init__(self, config):
         super().__init__(config)
-        self.pairs = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD']
+        self.pairs = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]
 
     def analyze_all_pairs(self, broker):
         signals = []
         for pair in self.pairs:
-            data = broker.get_market_data(pair, '1H', limit=100)
+            data = broker.get_market_data(pair, "1H", limit=100)
             signal = self.generate_signal(data)
             if signal:
                 signal.symbol = pair
@@ -95,18 +96,18 @@ HOPEFX is specially optimized for gold trading:
 
 ```python
 gold_config = {
-    'symbol': 'XAUUSD',
-    'timeframes': ['15m', '1H', '4H'],
-    'sessions': {
-        'london': {'start': '08:00', 'end': '16:00', 'weight': 1.2},
-        'new_york': {'start': '13:00', 'end': '21:00', 'weight': 1.3},
-        'asian': {'start': '00:00', 'end': '08:00', 'weight': 0.8}
+    "symbol": "XAUUSD",
+    "timeframes": ["15m", "1H", "4H"],
+    "sessions": {
+        "london": {"start": "08:00", "end": "16:00", "weight": 1.2},
+        "new_york": {"start": "13:00", "end": "21:00", "weight": 1.3},
+        "asian": {"start": "00:00", "end": "08:00", "weight": 0.8},
     },
-    'risk': {
-        'max_spread': 3.0,  # pips
-        'min_volatility': 50,  # pips/day
-        'max_position': 0.5  # lots
-    }
+    "risk": {
+        "max_spread": 3.0,  # pips
+        "min_volatility": 50,  # pips/day
+        "max_position": 0.5,  # lots
+    },
 }
 ```
 
@@ -117,11 +118,7 @@ from charting.indicators import FibonacciRetracement
 
 # Gold often respects Fibonacci levels
 fib = FibonacciRetracement()
-levels = fib.calculate_levels(
-    swing_high=1950.00,
-    swing_low=1900.00,
-    is_uptrend=True
-)
+levels = fib.calculate_levels(swing_high=1950.00, swing_low=1900.00, is_uptrend=True)
 
 # Key levels for gold
 # 23.6%: 1938.20
@@ -148,11 +145,13 @@ levels = fib.calculate_levels(
 ```python
 from brokers import BinanceConnector
 
-binance = BinanceConnector({
-    'api_key': os.getenv('BINANCE_API_KEY'),
-    'api_secret': os.getenv('BINANCE_SECRET_KEY'),
-    'testnet': True,  # Use testnet for development
-})
+binance = BinanceConnector(
+    {
+        "api_key": os.getenv("BINANCE_API_KEY"),
+        "api_secret": os.getenv("BINANCE_SECRET_KEY"),
+        "testnet": True,  # Use testnet for development
+    }
+)
 
 # Available markets
 symbols = binance.get_symbols()
@@ -174,7 +173,7 @@ class CryptoMomentumStrategy(BaseStrategy):
 
     def __init__(self, config):
         super().__init__(config)
-        self.symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']
+        self.symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
         self.btc_correlation_threshold = 0.7
 
     def generate_signal(self, data):
@@ -182,9 +181,9 @@ class CryptoMomentumStrategy(BaseStrategy):
         btc_trend = self._get_btc_trend()
 
         # Only trade alts in direction of BTC
-        if btc_trend == 'bullish':
+        if btc_trend == "bullish":
             return self._find_bullish_alt()
-        elif btc_trend == 'bearish':
+        elif btc_trend == "bearish":
             return self._find_bearish_alt()
 
         return None
@@ -194,11 +193,11 @@ class CryptoMomentumStrategy(BaseStrategy):
 
 ```python
 crypto_risk_config = {
-    'max_position_pct': 0.05,  # 5% of portfolio per position
-    'stop_loss_pct': 0.03,     # 3% stop loss (higher volatility)
-    'take_profit_pct': 0.06,   # 6% take profit (2:1 RR)
-    'max_daily_trades': 10,    # 24/7 market, limit overtrading
-    'correlation_limit': 3,    # Max correlated positions
+    "max_position_pct": 0.05,  # 5% of portfolio per position
+    "stop_loss_pct": 0.03,  # 3% stop loss (higher volatility)
+    "take_profit_pct": 0.06,  # 6% take profit (2:1 RR)
+    "max_daily_trades": 10,  # 24/7 market, limit overtrading
+    "correlation_limit": 3,  # Max correlated positions
 }
 ```
 
@@ -217,25 +216,21 @@ crypto_risk_config = {
 ```python
 from brokers import AlpacaConnector
 
-alpaca = AlpacaConnector({
-    'api_key': os.getenv('ALPACA_API_KEY'),
-    'api_secret': os.getenv('ALPACA_SECRET_KEY'),
-    'paper': True,  # Paper trading
-    'base_url': 'https://paper-api.alpaca.markets'
-})
+alpaca = AlpacaConnector(
+    {
+        "api_key": os.getenv("ALPACA_API_KEY"),
+        "api_secret": os.getenv("ALPACA_SECRET_KEY"),
+        "paper": True,  # Paper trading
+        "base_url": "https://paper-api.alpaca.markets",
+    }
+)
 
 # Get account
 account = alpaca.get_account()
 print(f"Buying Power: ${account.buying_power}")
 
 # Trade stocks
-alpaca.place_order(
-    symbol='AAPL',
-    qty=10,
-    side='buy',
-    type='market',
-    time_in_force='day'
-)
+alpaca.place_order(symbol="AAPL", qty=10, side="buy", type="market", time_in_force="day")
 ```
 
 ### Stock Selection Strategy
@@ -248,23 +243,22 @@ class StockSelectionStrategy(BaseStrategy):
 
     def __init__(self, config):
         super().__init__(config)
-        self.universe = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA',
-                         'META', 'TSLA', 'JPM', 'V', 'WMT']
+        self.universe = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "JPM", "V", "WMT"]
 
     def select_stocks(self, broker):
         """Select top momentum stocks"""
         ranked = []
 
         for symbol in self.universe:
-            data = broker.get_market_data(symbol, '1D', limit=60)
+            data = broker.get_market_data(symbol, "1D", limit=60)
             momentum = self._calculate_momentum(data)
-            ranked.append({'symbol': symbol, 'momentum': momentum})
+            ranked.append({"symbol": symbol, "momentum": momentum})
 
         # Sort by momentum
-        ranked.sort(key=lambda x: x['momentum'], reverse=True)
+        ranked.sort(key=lambda x: x["momentum"], reverse=True)
 
         # Return top 5
-        return [s['symbol'] for s in ranked[:5]]
+        return [s["symbol"] for s in ranked[:5]]
 ```
 
 ---
@@ -285,20 +279,16 @@ class StockSelectionStrategy(BaseStrategy):
 ```python
 from brokers import InteractiveBrokersConnector
 
-ib = InteractiveBrokersConnector({
-    'host': '127.0.0.1',
-    'port': 7497,  # TWS paper trading port
-    'client_id': 1
-})
+ib = InteractiveBrokersConnector(
+    {
+        "host": "127.0.0.1",
+        "port": 7497,  # TWS paper trading port
+        "client_id": 1,
+    }
+)
 
 # Trade ES futures
-ib.place_futures_order(
-    symbol='ES',
-    expiry='202603',
-    quantity=1,
-    side='buy',
-    order_type='market'
-)
+ib.place_futures_order(symbol="ES", expiry="202603", quantity=1, side="buy", order_type="market")
 ```
 
 ### Futures-Specific Considerations
@@ -306,25 +296,24 @@ ib.place_futures_order(
 ```python
 futures_config = {
     # Contract specifications
-    'ES': {
-        'tick_size': 0.25,
-        'point_value': 50,  # $50 per point
-        'margin': 12000,
-        'trading_hours': '17:00-16:00'  # Nearly 24h
+    "ES": {
+        "tick_size": 0.25,
+        "point_value": 50,  # $50 per point
+        "margin": 12000,
+        "trading_hours": "17:00-16:00",  # Nearly 24h
     },
-    'GC': {
-        'tick_size': 0.10,
-        'point_value': 100,  # $100 per point
-        'margin': 8000,
-        'trading_hours': '18:00-17:00'
+    "GC": {
+        "tick_size": 0.10,
+        "point_value": 100,  # $100 per point
+        "margin": 8000,
+        "trading_hours": "18:00-17:00",
     },
-
     # Risk management
-    'risk': {
-        'max_contracts': 5,
-        'daily_loss_limit': 500,
-        'tick_stop_loss': 8  # 8 ticks
-    }
+    "risk": {
+        "max_contracts": 5,
+        "daily_loss_limit": 500,
+        "tick_stop_loss": 8,  # 8 ticks
+    },
 }
 ```
 
@@ -353,11 +342,7 @@ class IndexCorrelationStrategy(BaseStrategy):
 
     def __init__(self, config):
         super().__init__(config)
-        self.indices = {
-            'US500': 'S&P 500',
-            'NAS100': 'Nasdaq',
-            'US30': 'Dow Jones'
-        }
+        self.indices = {"US500": "S&P 500", "NAS100": "Nasdaq", "US30": "Dow Jones"}
 
     def generate_signal(self, data):
         # Calculate correlation matrix
@@ -386,18 +371,13 @@ class IndexCorrelationStrategy(BaseStrategy):
 
 ```python
 commodity_config = {
-    'XAUUSD': {
-        'type': 'precious_metal',
-        'pip_value': 0.01,
-        'spread_typical': 0.30,
-        'correlated_with': ['DXY_inverse', 'XAGUSD']
+    "XAUUSD": {
+        "type": "precious_metal",
+        "pip_value": 0.01,
+        "spread_typical": 0.30,
+        "correlated_with": ["DXY_inverse", "XAGUSD"],
     },
-    'WTIUSD': {
-        'type': 'energy',
-        'pip_value': 0.01,
-        'spread_typical': 0.03,
-        'news_sensitive': ['EIA', 'OPEC']
-    }
+    "WTIUSD": {"type": "energy", "pip_value": 0.01, "spread_typical": 0.03, "news_sensitive": ["EIA", "OPEC"]},
 }
 ```
 
@@ -415,19 +395,19 @@ class MultiAssetPortfolio:
 
     def __init__(self, config):
         self.allocation = {
-            'forex': 0.30,      # 30% forex
-            'crypto': 0.20,     # 20% crypto
-            'stocks': 0.25,     # 25% stocks
-            'commodities': 0.15, # 15% commodities
-            'indices': 0.10     # 10% indices
+            "forex": 0.30,  # 30% forex
+            "crypto": 0.20,  # 20% crypto
+            "stocks": 0.25,  # 25% stocks
+            "commodities": 0.15,  # 15% commodities
+            "indices": 0.10,  # 10% indices
         }
 
         self.brokers = {
-            'forex': OANDAConnector(config['oanda']),
-            'crypto': BinanceConnector(config['binance']),
-            'stocks': AlpacaConnector(config['alpaca']),
-            'commodities': MT5Connector(config['mt5']),
-            'indices': InteractiveBrokersConnector(config['ib'])
+            "forex": OANDAConnector(config["oanda"]),
+            "crypto": BinanceConnector(config["binance"]),
+            "stocks": AlpacaConnector(config["alpaca"]),
+            "commodities": MT5Connector(config["mt5"]),
+            "indices": InteractiveBrokersConnector(config["ib"]),
         }
 
     def rebalance(self):
@@ -458,10 +438,7 @@ class CorrelationManager:
     def check_new_position(self, existing_positions: list, new_symbol: str):
         """Check if new position is too correlated"""
         for position in existing_positions:
-            correlation = self._calculate_correlation(
-                position['symbol'],
-                new_symbol
-            )
+            correlation = self._calculate_correlation(position["symbol"], new_symbol)
 
             if abs(correlation) > self.max_correlation:
                 return False, f"High correlation ({correlation:.2f}) with {position['symbol']}"
@@ -480,17 +457,17 @@ def generate_multi_asset_report(portfolio):
     """Generate multi-asset performance report"""
 
     report = {
-        'total_equity': portfolio.get_total_equity(),
-        'total_pnl': portfolio.get_total_pnl(),
-        'by_asset_class': {}
+        "total_equity": portfolio.get_total_equity(),
+        "total_pnl": portfolio.get_total_pnl(),
+        "by_asset_class": {},
     }
 
-    for asset_class in ['forex', 'crypto', 'stocks', 'commodities', 'indices']:
-        report['by_asset_class'][asset_class] = {
-            'equity': portfolio.get_asset_class_value(asset_class),
-            'pnl': portfolio.get_asset_class_pnl(asset_class),
-            'positions': portfolio.get_positions(asset_class),
-            'allocation': portfolio.get_allocation(asset_class)
+    for asset_class in ["forex", "crypto", "stocks", "commodities", "indices"]:
+        report["by_asset_class"][asset_class] = {
+            "equity": portfolio.get_asset_class_value(asset_class),
+            "pnl": portfolio.get_asset_class_pnl(asset_class),
+            "positions": portfolio.get_positions(asset_class),
+            "allocation": portfolio.get_allocation(asset_class),
         }
 
     return report
@@ -507,15 +484,9 @@ Start with one or two asset classes you understand:
 ```python
 # Example: Forex and Crypto
 config = {
-    'asset_classes': ['forex', 'crypto'],
-    'forex': {
-        'broker': 'oanda',
-        'symbols': ['EURUSD', 'GBPUSD', 'XAUUSD']
-    },
-    'crypto': {
-        'broker': 'binance',
-        'symbols': ['BTCUSDT', 'ETHUSDT']
-    }
+    "asset_classes": ["forex", "crypto"],
+    "forex": {"broker": "oanda", "symbols": ["EURUSD", "GBPUSD", "XAUUSD"]},
+    "crypto": {"broker": "binance", "symbols": ["BTCUSDT", "ETHUSDT"]},
 }
 ```
 

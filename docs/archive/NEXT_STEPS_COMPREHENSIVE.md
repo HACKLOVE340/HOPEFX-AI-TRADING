@@ -118,11 +118,7 @@ tests/integration/
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 
-app = FastAPI(
-    title="HOPEFX AI Trading API",
-    description="Complete API documentation",
-    version="1.0.0"
-)
+app = FastAPI(title="HOPEFX AI Trading API", description="Complete API documentation", version="1.0.0")
 
 # Access docs at:
 # http://localhost:8000/docs (Swagger UI)

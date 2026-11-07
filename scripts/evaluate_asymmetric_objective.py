@@ -197,8 +197,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
     per_symbol: dict[str, dict[str, Any]] = {}
     pooled_rows: dict[str, dict[str, Any]] = {}
-    for symbol, frame in predictions.groupby("symbol", sort=True):
-        frame = frame.reset_index(drop=True)
+    for symbol, group in predictions.groupby("symbol", sort=True):
+        frame = group.reset_index(drop=True)
         y_true = frame["y"].to_numpy()
         base = _majority(y_true)
         # Costs re-measured on this symbol's *fit* window are in the fold report;

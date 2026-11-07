@@ -9,6 +9,8 @@ OOS boundary or contains future-dated rows.
 
 from __future__ import annotations
 
+import os
+import tempfile
 import argparse
 import json
 import sys
@@ -59,7 +61,7 @@ VOLATILITY_COLUMNS = [
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cached-csv", default="data/XAUUSD_40Y.csv")
-    parser.add_argument("--output-dir", default="/tmp/arena-h10-volatility-analysis")
+    parser.add_argument("--output-dir", default=os.path.join(tempfile.gettempdir(), "arena-h10-volatility-analysis"))
     parser.add_argument("--oos-start", default="2024-10-30")
     parser.add_argument("--oos-end", default="2026-10-30")
     args = parser.parse_args()
@@ -159,7 +161,7 @@ def main() -> int:
         regime_rows.append(row)
 
     booster = model.named_steps["model"]
-    importances = dict(zip(VOLATILITY_COLUMNS, booster.feature_importances_))
+    importances = dict(zip(VOLATILITY_COLUMNS, booster.feature_importances_, strict=False))
     top_features = [
         {"feature": k, "importance": float(v)}
         for k, v in sorted(importances.items(), key=lambda kv: kv[1], reverse=True)

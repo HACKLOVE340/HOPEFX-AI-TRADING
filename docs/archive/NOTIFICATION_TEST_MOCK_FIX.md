@@ -16,9 +16,8 @@ Both Discord and Telegram notification tests had the same issue - the `mock_post
 
 The tests were using:
 ```python
-@patch('requests.post')
-def test_telegram_notification_with_config(self, mock_post):
-    ...
+@patch("requests.post")
+def test_telegram_notification_with_config(self, mock_post): ...
 ```
 
 However, in the actual implementation (`notifications/manager.py`), the `requests` module is imported **locally** inside each notification method:
@@ -47,6 +46,7 @@ When mocking in Python, you need to patch the module **where it's used**, not wh
    # mymodule.py
    import requests
 
+
    def my_function():
        requests.post(...)
    ```
@@ -61,6 +61,7 @@ When mocking in Python, you need to patch the module **where it's used**, not wh
    # mymodule.py
    def my_function():
        import requests
+
        requests.post(...)
    ```
 
@@ -79,16 +80,14 @@ Changed the patch decorator in both tests:
 
 **Before (Incorrect):**
 ```python
-@patch('requests.post')
-def test_telegram_notification_with_config(self, mock_post):
-    ...
+@patch("requests.post")
+def test_telegram_notification_with_config(self, mock_post): ...
 ```
 
 **After (Correct):**
 ```python
-@patch('notifications.manager.requests.post')
-def test_telegram_notification_with_config(self, mock_post):
-    ...
+@patch("notifications.manager.requests.post")
+def test_telegram_notification_with_config(self, mock_post): ...
 ```
 
 ### Files Modified

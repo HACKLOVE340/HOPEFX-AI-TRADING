@@ -111,7 +111,7 @@ def main() -> int:
             month_mean_matches += 1
     if len(parsed) < args.min_rows:
         fail(errors, f"only {len(parsed)} rows; need at least {args.min_rows}")
-    if parsed and any(left[0] >= right[0] for left, right in zip(parsed, parsed[1:])):
+    if parsed and any(left[0] >= right[0] for left, right in zip(parsed, parsed[1:], strict=False)):  # noqa: RUF007 — pairwise would restate the same zip
         fail(errors, "timestamps are not strictly increasing")
     if parsed:
         latest = parsed[-1][0]

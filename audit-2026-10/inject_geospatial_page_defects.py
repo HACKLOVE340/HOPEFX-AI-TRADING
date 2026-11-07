@@ -40,6 +40,9 @@ shape `_runs` in core/review_surfaces.py classifies as an injected control
 (int `injected` > 0, list `survived`).
 """
 
+# ruff: noqa: S108 — dated audit artefact, kept byte-faithful to what ran:
+# S108 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse

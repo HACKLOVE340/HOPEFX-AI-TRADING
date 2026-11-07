@@ -116,7 +116,7 @@ class TestSymbolBundleLookup(unittest.TestCase):
             )
         )
 
-        entry = self.registry.register(
+        self.registry.register(
             name,
             artifact,
             oos_accuracy=0.70,

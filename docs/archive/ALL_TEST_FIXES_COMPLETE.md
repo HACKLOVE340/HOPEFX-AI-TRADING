@@ -27,7 +27,7 @@ The pricing model uses `STARTER` tier, not `BASIC`. Tests were written for an ol
 **Actual Enum Values:**
 ```python
 class SubscriptionTier(str, Enum):
-    STARTER = "starter"        # ✅ Current
+    STARTER = "starter"  # ✅ Current
     PROFESSIONAL = "professional"
     ENTERPRISE = "enterprise"
     ELITE = "elite"
@@ -122,21 +122,18 @@ def _send_discord(message, level, metadata):
         import requests  # ✅ Available in test environment
 
         # Use requests library (primary path)
-        response = requests.post(
-            webhook_url,
-            json=payload,
-            timeout=10
-        )
+        response = requests.post(webhook_url, json=payload, timeout=10)
 
     except ImportError:
         # Fallback to urllib (only if requests not available)
         import urllib.request
+
         urllib.request.urlopen(req, timeout=10)
 ```
 
 **Original Test (Incorrect):**
 ```python
-@patch('urllib.request.urlopen')  # ❌ Wrong - not called
+@patch("urllib.request.urlopen")  # ❌ Wrong - not called
 def test_discord_notification_with_config(self, mock_urlopen):
     ...
     assert mock_urlopen.called  # ❌ Fails
@@ -144,7 +141,7 @@ def test_discord_notification_with_config(self, mock_urlopen):
 
 **Fixed Test (Correct):**
 ```python
-@patch('requests.post')  # ✅ Correct - matches actual code path
+@patch("requests.post")  # ✅ Correct - matches actual code path
 def test_discord_notification_with_config(self, mock_post):
     mock_response = MagicMock()
     mock_response.status_code = 200
@@ -153,8 +150,8 @@ def test_discord_notification_with_config(self, mock_post):
     assert mock_post.called  # ✅ Passes
     # Enhanced validation
     assert call_args[0][0] == webhook_url
-    assert 'embeds' in payload
-    assert payload['embeds'][0]['description'] == message
+    assert "embeds" in payload
+    assert payload["embeds"][0]["description"] == message
 ```
 
 **Enhanced Assertions:**

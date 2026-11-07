@@ -80,12 +80,12 @@ Complete news trading infrastructure:
 from news import NewsProvider, SentimentAnalyzer, ImpactPredictor
 
 # Get latest news
-provider = NewsProvider(api_key='your_newsapi_key')
-news = provider.get_news(symbol='EURUSD', limit=10)
+provider = NewsProvider(api_key="your_newsapi_key")
+news = provider.get_news(symbol="EURUSD", limit=10)
 
 # Analyze sentiment
 analyzer = SentimentAnalyzer()
-sentiment = analyzer.analyze(news[0]['title'])
+sentiment = analyzer.analyze(news[0]["title"])
 print(f"Sentiment: {sentiment['label']} (Score: {sentiment['score']:.2f})")
 
 # Predict market impact
@@ -164,22 +164,18 @@ from monetization import SubscriptionManager, PaymentProcessor
 
 # Create subscription
 manager = SubscriptionManager()
-subscription = manager.create_subscription(
-    user_id='user123',
-    tier='professional',
-    payment_method='pm_xxxxx'
-)
+subscription = manager.create_subscription(user_id="user123", tier="professional", payment_method="pm_xxxxx")
 
 # Process payment
-processor = PaymentProcessor(stripe_key='sk_live_xxxxx')
+processor = PaymentProcessor(stripe_key="sk_live_xxxxx")
 payment = processor.charge(
     amount=9900,  # $99.00
     customer=subscription.customer_id,
-    description='Professional Plan - Monthly'
+    description="Professional Plan - Monthly",
 )
 
 # Check feature access
-if manager.has_feature_access(user_id, 'ml_models'):
+if manager.has_feature_access(user_id, "ml_models"):
     # Allow ML model usage
     pass
 ```
@@ -254,19 +250,12 @@ from monitoring import PrometheusMetrics, AlertManager
 
 # Record metrics
 metrics = PrometheusMetrics()
-metrics.record_trade(
-    strategy='MA_Cross',
-    profit=150.00,
-    duration=3600
-)
+metrics.record_trade(strategy="MA_Cross", profit=150.00, duration=3600)
 
 # Setup alerts
 alerts = AlertManager()
 alerts.add_alert_rule(
-    name='High Drawdown Alert',
-    condition='drawdown_percent > 10',
-    action='send_email',
-    recipients=['admin@example.com']
+    name="High Drawdown Alert", condition="drawdown_percent > 10", action="send_email", recipients=["admin@example.com"]
 )
 ```
 
@@ -363,7 +352,7 @@ from risk import RiskManager
 from monitoring import PrometheusMetrics
 
 # Setup broker
-broker = BrokerFactory.create_broker('oanda', config)
+broker = BrokerFactory.create_broker("oanda", config)
 broker.connect()
 
 # Setup pattern detection
@@ -371,59 +360,51 @@ chart_patterns = ChartPatternDetector()
 candle_patterns = CandlestickPatternDetector()
 
 # Setup news analysis
-news_provider = NewsProvider(api_key='your_key')
+news_provider = NewsProvider(api_key="your_key")
 sentiment_analyzer = SentimentAnalyzer()
 
 # Setup monitoring
 metrics = PrometheusMetrics()
 
 # Create strategy
-config = StrategyConfig(name='MA_EUR', symbol='EURUSD')
+config = StrategyConfig(name="MA_EUR", symbol="EURUSD")
 strategy = MovingAverageCrossover(config)
 
 # Trading loop
 while True:
     # Get market data
-    data = broker.get_market_data('EURUSD', '1H', 100)
+    data = broker.get_market_data("EURUSD", "1H", 100)
 
     # Detect patterns
     detected_patterns = chart_patterns.detect_all_patterns(data)
     candles = candle_patterns.detect_patterns(data)
 
     # Get news sentiment
-    news = news_provider.get_news('EURUSD', limit=5)
+    news = news_provider.get_news("EURUSD", limit=5)
     sentiment = sentiment_analyzer.analyze_batch(news)
-    avg_sentiment = sum(s['score'] for s in sentiment) / len(sentiment)
+    avg_sentiment = sum(s["score"] for s in sentiment) / len(sentiment)
 
     # Generate signal
     signal = strategy.analyze(data)
 
     # Enhance signal with patterns and news
-    if signal and signal.signal_type != 'HOLD':
+    if signal and signal.signal_type != "HOLD":
         # Confirm with patterns
         bullish_patterns = [p for p in detected_patterns if p.is_bullish]
         bearish_patterns = [p for p in detected_patterns if not p.is_bullish]
 
         # Adjust confidence based on confluence
-        if signal.signal_type == 'BUY' and (bullish_patterns or avg_sentiment > 0.5):
+        if signal.signal_type == "BUY" and (bullish_patterns or avg_sentiment > 0.5):
             signal.confidence *= 1.2  # Boost confidence
-        elif signal.signal_type == 'SELL' and (bearish_patterns or avg_sentiment < -0.5):
+        elif signal.signal_type == "SELL" and (bearish_patterns or avg_sentiment < -0.5):
             signal.confidence *= 1.2
 
         # Execute if confidence high enough
         if signal.confidence > 0.7:
-            order = broker.place_order(
-                symbol='EURUSD',
-                side=signal.signal_type,
-                quantity=0.01
-            )
+            order = broker.place_order(symbol="EURUSD", side=signal.signal_type, quantity=0.01)
 
             # Record metrics
-            metrics.record_signal(
-                strategy='MA_EUR',
-                signal_type=signal.signal_type,
-                confidence=signal.confidence
-            )
+            metrics.record_signal(strategy="MA_EUR", signal_type=signal.signal_type, confidence=signal.confidence)
 
     time.sleep(3600)  # Wait 1 hour
 ```

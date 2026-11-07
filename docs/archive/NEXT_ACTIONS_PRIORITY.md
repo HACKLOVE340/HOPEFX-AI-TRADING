@@ -279,18 +279,14 @@ python app.py
 import pytest
 from strategies.bollinger_bands import BollingerBandsStrategy
 
+
 def test_bollinger_strategy_creation():
-    strategy = BollingerBandsStrategy(
-        symbol="XAUUSD",
-        timeframe="1h"
-    )
+    strategy = BollingerBandsStrategy(symbol="XAUUSD", timeframe="1h")
     assert strategy.symbol == "XAUUSD"
 
+
 def test_bollinger_signal_generation():
-    strategy = BollingerBandsStrategy(
-        symbol="XAUUSD",
-        timeframe="1h"
-    )
+    strategy = BollingerBandsStrategy(symbol="XAUUSD", timeframe="1h")
     # Add test data and assertions
 ```
 

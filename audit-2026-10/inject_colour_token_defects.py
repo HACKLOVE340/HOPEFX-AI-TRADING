@@ -311,6 +311,7 @@ def run_suite() -> tuple[int, str]:
         capture_output=True,
         text=True,
         timeout=900,
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)[-4000:]
 

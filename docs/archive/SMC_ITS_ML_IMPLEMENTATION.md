@@ -74,7 +74,7 @@ Successfully implemented all requested features:
 weight = (signal_confidence * 0.6) + (win_rate * 0.4) * performance_weight
 
 # Consensus requirement
-consensus_reached = (agreeing_ratio >= 0.6)
+consensus_reached = agreeing_ratio >= 0.6
 ```
 
 **File:** `strategies/strategy_brain.py`
@@ -101,11 +101,13 @@ consensus_reached = (agreeing_ratio >= 0.6)
 
 **Usage:**
 ```python
-model = LSTMPricePredictor(config={
-    'sequence_length': 60,
-    'lstm_units': [50, 50],
-    'epochs': 100,
-})
+model = LSTMPricePredictor(
+    config={
+        "sequence_length": 60,
+        "lstm_units": [50, 50],
+        "epochs": 100,
+    }
+)
 model.build()
 model.train(X_train, y_train, X_val, y_val)
 predictions = model.predict_next(recent_data, steps=5)
@@ -131,10 +133,12 @@ predictions = model.predict_next(recent_data, steps=5)
 
 **Usage:**
 ```python
-model = RandomForestTradingClassifier(config={
-    'n_estimators': 100,
-    'max_depth': 10,
-})
+model = RandomForestTradingClassifier(
+    config={
+        "n_estimators": 100,
+        "max_depth": 10,
+    }
+)
 model.train(X_train, y_train)
 predictions, confidence = model.predict_with_confidence(X_test)
 top_features = model.get_top_features(10)
@@ -311,22 +315,19 @@ Setup 8: Session Analysis (Asian/London/NY)
 
 ### Joint Analysis with Brain
 ```python
-from strategies import (
-    SMCICTStrategy,
-    ITS8OSStrategy,
-    StrategyBrain,
-    StrategyConfig
-)
+from strategies import SMCICTStrategy, ITS8OSStrategy, StrategyBrain, StrategyConfig
 
 # Create strategies
 smc = SMCICTStrategy(StrategyConfig(...))
 its = ITS8OSStrategy(StrategyConfig(...))
 
 # Create brain
-brain = StrategyBrain(config={
-    'consensus_threshold': 0.6,
-    'min_strategies_required': 2,
-})
+brain = StrategyBrain(
+    config={
+        "consensus_threshold": 0.6,
+        "min_strategies_required": 2,
+    }
+)
 
 # Register strategies
 brain.register_strategy(smc)
@@ -336,8 +337,8 @@ brain.register_strategy(its)
 # Analyze
 result = brain.analyze_joint(market_data)
 
-if result['consensus_reached']:
-    signal = result['consensus_signal']
+if result["consensus_reached"]:
+    signal = result["consensus_signal"]
     print(f"Consensus: {signal.signal_type}")
     print(f"Confidence: {signal.confidence:.2%}")
     print(f"Agreeing: {signal.metadata['agreeing_strategies']}")
@@ -345,16 +346,12 @@ if result['consensus_reached']:
 
 ### ML-Enhanced Trading
 ```python
-from ml import (
-    LSTMPricePredictor,
-    RandomForestTradingClassifier,
-    TechnicalFeatureEngineer
-)
+from ml import LSTMPricePredictor, RandomForestTradingClassifier, TechnicalFeatureEngineer
 
 # Feature engineering
 engineer = TechnicalFeatureEngineer()
 features_df = engineer.create_features(ohlcv_df)
-labels = engineer.create_labels(features_df, method='forward_return')
+labels = engineer.create_labels(features_df, method="forward_return")
 
 # Train LSTM
 lstm = LSTMPricePredictor()

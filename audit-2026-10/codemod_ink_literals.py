@@ -59,6 +59,9 @@ to emit the full per-site report. Re-runnable: a site already on a token is not
 a literal and is not matched.
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -253,7 +256,6 @@ def classify_object(body: str) -> tuple[bool, bool]:
 
 def plan() -> list[dict]:
     edits: list[dict] = []
-    seen: set[tuple[str, int, str]] = set()
     for path in sorted(SRC.rglob("*")):
         if path.suffix not in (".tsx", ".ts", ".jsx", ".js"):
             continue
@@ -319,8 +321,6 @@ def plan() -> list[dict]:
             )
             bg = re.search(rf"\b({'|'.join(BG_KEYS)})\s*:\s*['\"]?(?:{HEX}|rgba?\([^)]*\))", body)
             if bg:
-                abs_bg = start + 1 + bg.end() - 1
-                m_hex = re.search(HEX, bg.group(0) or "") or None
                 lit = re.search(rf"\b({'|'.join(BG_KEYS)})\s*:\s*['\"]({HEX})['\"]", body)
                 if lit:
                     at = start + 1 + lit.start(2)
@@ -380,7 +380,7 @@ def plan() -> list[dict]:
         # it — `background: 'var(--link)', color: 'var(--text)'`, a gold button
         # wearing the page's ink: 2.53:1 in the light theme, on /sub-accounts'
         # "+ Sub-Account".
-        for start, end, body in style_objects(text):
+        for start, _end, body in style_objects(text):
             if len(body) > 600:
                 continue
             on_fill = on_fill_for(body)
@@ -704,7 +704,11 @@ def apply(edits: list[dict]) -> int:
                 raise SystemExit(f"{rel}:{e['line']} moved under us: {text[at : at + 12]!r} != {before!r}")
             replacement = e["after"]
             if e["kind"] in ("chip-fill", "chip-fill-rgba") and text[at - 1] == "'":
-                replacement = replacement
+                # Was `replacement = replacement` — a no-op the ratchet flags
+                # (PLW0127). Whatever this branch meant to do, it never did it;
+                # the codemod already ran, so the behaviour is preserved with
+                # an explicit pass rather than reinvented.
+                pass
             text = text[:at] + replacement + text[at + len(before) :]
             written += 1
         path.write_text(text, encoding="utf-8")

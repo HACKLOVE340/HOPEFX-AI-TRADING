@@ -38,6 +38,9 @@ must be found, a fabricated path must resolve to nothing, and the scanner must
 have actually read the front-end tree.
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse

@@ -9,6 +9,8 @@ model by itself.
 
 from __future__ import annotations
 
+import os
+import tempfile
 import argparse
 import json
 import logging
@@ -161,7 +163,7 @@ def main() -> int:
     parser.add_argument("--oos-years", type=float, default=2.0)
     parser.add_argument("--splits", type=int, default=4)
     parser.add_argument("--cached-csv", default="data/XAUUSD_40Y.csv")
-    parser.add_argument("--output-dir", default="/tmp/arena-ablation-20261105")
+    parser.add_argument("--output-dir", default=os.path.join(tempfile.gettempdir(), "arena-ablation-20261105"))
     args = parser.parse_args()
 
     from ml.features_extended import build_extended_features

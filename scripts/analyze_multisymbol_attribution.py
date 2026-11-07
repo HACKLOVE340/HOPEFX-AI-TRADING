@@ -11,6 +11,8 @@ in-sample/diagnostic because the archived bundle was fit on the full source.
 
 from __future__ import annotations
 
+import os
+import tempfile
 import argparse
 import json
 from pathlib import Path
@@ -46,7 +48,7 @@ def main() -> int:
     parser.add_argument(
         "--report", default="ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/walk_forward_report.json"
     )
-    parser.add_argument("--output", default="/tmp/arena-multisymbol-attribution.json")
+    parser.add_argument("--output", default=os.path.join(tempfile.gettempdir(), "arena-multisymbol-attribution.json"))
     parser.add_argument("--cutoff", default="2026-10-30")
     parser.add_argument(
         "--feature-set",
@@ -104,7 +106,7 @@ def main() -> int:
     suffix = max(200, int(len(X) * 0.20))
     X_diag, y_diag, regime_diag = X.iloc[-suffix:], y.iloc[-suffix:], regime.iloc[-suffix:]
     p_diag = ensemble.predict_proba(X_diag, regime=regime_diag)[:, 1]
-    permutation = (
+    _permutation = (
         permutation_importance(
             ensemble,
             X_diag,

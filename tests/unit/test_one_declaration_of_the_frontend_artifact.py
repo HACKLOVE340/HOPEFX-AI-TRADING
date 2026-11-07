@@ -315,6 +315,7 @@ class TestTheGateItselfCanFail:
             [_sys.executable, str(self.GATE), "--root", str(root)],
             capture_output=True,
             text=True,
+            check=False,
             cwd=REPO_ROOT,
         )
 

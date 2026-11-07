@@ -23,6 +23,9 @@ SCOPE
   (default)  rewrite in place
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -192,7 +195,7 @@ def main() -> int:
                 if not is_fill(line, m.start()):
                     skipped += 1
                     return m.group(0)
-                alpha = float(raw if raw.startswith(".") else raw)
+                alpha = float(raw)
                 # Pin EVERY own-ink veil, not only the over-cap ones. A veil at 0.10
                 # is legible on a card and under the floor on the page ground, and
                 # which of the two is behind it is not a property of this line. Pinned,

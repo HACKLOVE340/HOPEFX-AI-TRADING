@@ -41,6 +41,9 @@ is a glow and >= 25 % is a scrim. A tint under a *different* role's ink is not
 this defect and is left alone.
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -108,7 +111,7 @@ def tint(ink: str, alpha: float, ground: str) -> str:
     r1, g1, b1 = _rgb(ink)
     r2, g2, b2 = _rgb(ground)
     pair = ((r1, r2), (g1, g2), (b1, b2))
-    return "#%02x%02x%02x" % tuple(round(a * alpha + b * (1 - alpha)) for a, b in pair)
+    return "#{}{}{}".format(*(round(a * alpha + b * (1 - alpha)) for a, b in pair))
 
 
 def caps() -> dict[tuple[str, str], float]:

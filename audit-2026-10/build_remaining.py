@@ -23,6 +23,9 @@ this script says so instead of printing a smaller list: an unread artifact is no
 an empty one.
 """
 
+# ruff: noqa: PLR2004,S108 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004,S108 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -367,7 +370,7 @@ def build() -> str:
         "an owed reconciliation."
     )
     add("")
-    for ident, heading in backlog:
+    for _ident, heading in backlog:
         add(f"- {heading}")
     add("")
     add("## Not yet audited")

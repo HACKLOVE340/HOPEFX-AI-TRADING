@@ -31,48 +31,51 @@ Records and analyses every executed trade (the trade tape).
 ```python
 from data.time_and_sales import TimeAndSalesService
 
-service = TimeAndSalesService(config={
-    'max_trades': 10000,           # Circular buffer size per symbol
-    'large_trade_threshold': 100,  # Minimum size for large-trade flag
-    'velocity_window_minutes': 5,  # Window for velocity calculation
-})
+service = TimeAndSalesService(
+    config={
+        "max_trades": 10000,  # Circular buffer size per symbol
+        "large_trade_threshold": 100,  # Minimum size for large-trade flag
+        "velocity_window_minutes": 5,  # Window for velocity calculation
+    }
+)
 
 # Add a trade
 trade = service.add_trade(
-    symbol='XAUUSD',
+    symbol="XAUUSD",
     price=1950.05,
     size=250.0,
-    side='buy',
+    side="buy",
     ask_price=1950.05,  # Optional: for aggressor confirmation
 )
 
 # Recent trades
-trades = service.get_recent_trades('XAUUSD', n=100)
+trades = service.get_recent_trades("XAUUSD", n=100)
 
 # Time-filtered trades
 from datetime import datetime, timedelta
+
 trades = service.get_trades_by_time(
-    'XAUUSD',
+    "XAUUSD",
     start_time=datetime.utcnow() - timedelta(minutes=30),
 )
 
 # Large trades
-large = service.get_large_trades('XAUUSD', min_size=500)
+large = service.get_large_trades("XAUUSD", min_size=500)
 
 # Velocity metrics
-velocity = service.get_trade_velocity('XAUUSD')
+velocity = service.get_trade_velocity("XAUUSD")
 print(f"Trades/min: {velocity.trades_per_minute}")
 print(f"Buy %: {velocity.buy_trades_pct}")
 
 # Aggressor stats
-stats = service.get_aggressor_stats('XAUUSD')
+stats = service.get_aggressor_stats("XAUUSD")
 print(f"Net aggression: {stats.net_aggression}")
 
 # Price/volume histogram
-histogram = service.get_trade_histogram('XAUUSD', bins=20)
+histogram = service.get_trade_histogram("XAUUSD", bins=20)
 
 # Full statistics
-summary = service.get_trade_statistics('XAUUSD')
+summary = service.get_trade_statistics("XAUUSD")
 ```
 
 **Key dataclasses:**
@@ -92,38 +95,40 @@ Identifies institutional vs retail trading activity.
 ```python
 from analysis.institutional_flow import InstitutionalFlowDetector
 
-detector = InstitutionalFlowDetector(config={
-    'large_order_threshold': 200,      # Institutional size threshold
-    'volume_spike_multiplier': 3.0,    # Multiplier to flag volume spikes
-    'iceberg_min_fills': 3,            # Min fills to identify iceberg
-    'iceberg_window_seconds': 60,      # Time window for iceberg detection
-    'absorption_price_pct': 0.05,      # Max price move % for absorption
-})
+detector = InstitutionalFlowDetector(
+    config={
+        "large_order_threshold": 200,  # Institutional size threshold
+        "volume_spike_multiplier": 3.0,  # Multiplier to flag volume spikes
+        "iceberg_min_fills": 3,  # Min fills to identify iceberg
+        "iceberg_window_seconds": 60,  # Time window for iceberg detection
+        "absorption_price_pct": 0.05,  # Max price move % for absorption
+    }
+)
 
 # Feed trades
-detector.add_trade('XAUUSD', price=1950.0, size=500.0, side='buy')
+detector.add_trade("XAUUSD", price=1950.0, size=500.0, side="buy")
 
 # Detect large institutional orders
-large = detector.detect_large_orders('XAUUSD')
+large = detector.detect_large_orders("XAUUSD")
 
 # Detect iceberg orders (repeated fills at same price)
-icebergs = detector.detect_iceberg_orders('XAUUSD')
+icebergs = detector.detect_iceberg_orders("XAUUSD")
 
 # Detect volume spikes
-spikes = detector.detect_volume_spikes('XAUUSD')
+spikes = detector.detect_volume_spikes("XAUUSD")
 
 # Detect absorption (high volume, low price movement)
-absorptions = detector.detect_absorption('XAUUSD')
+absorptions = detector.detect_absorption("XAUUSD")
 
 # Classify a single trade
-classification = detector.classify_trade(price=1950.0, size=500.0, side='buy')
+classification = detector.classify_trade(price=1950.0, size=500.0, side="buy")
 print(f"Classification: {classification.classification}")  # 'institutional'
 
 # Full analysis (all signal types combined)
-signals = detector.analyze_flow('XAUUSD')
+signals = detector.analyze_flow("XAUUSD")
 
 # Get smart money direction
-direction = detector.get_smart_money_direction('XAUUSD')
+direction = detector.get_smart_money_direction("XAUUSD")
 print(f"Smart money: {direction.direction}")  # 'bullish' / 'bearish' / 'neutral'
 ```
 
@@ -145,41 +150,43 @@ Professional-grade metrics for active traders.
 ```python
 from analysis.advanced_order_flow import AdvancedOrderFlowAnalyzer
 
-analyzer = AdvancedOrderFlowAnalyzer(config={
-    'tick_size': 0.01,
-    'cluster_bins': 50,
-    'imbalance_threshold': 0.3,
-    'oscillator_period': 100,
-})
+analyzer = AdvancedOrderFlowAnalyzer(
+    config={
+        "tick_size": 0.01,
+        "cluster_bins": 50,
+        "imbalance_threshold": 0.3,
+        "oscillator_period": 100,
+    }
+)
 
-analyzer.add_trade('XAUUSD', 1950.0, 100.0, 'buy')
+analyzer.add_trade("XAUUSD", 1950.0, 100.0, "buy")
 
 # Aggression metrics
-metrics = analyzer.get_aggression_metrics('XAUUSD')
+metrics = analyzer.get_aggression_metrics("XAUUSD")
 print(f"Aggression score: {metrics.aggression_score}")  # -100 to +100
 
 # Volume imbalance per price level
-levels = analyzer.get_volume_imbalance_by_level('XAUUSD', price_bins=20)
+levels = analyzer.get_volume_imbalance_by_level("XAUUSD", price_bins=20)
 
 # Stacked imbalances (consecutive levels with same direction)
-stacked = analyzer.get_stacked_imbalances('XAUUSD', min_stack_size=3)
+stacked = analyzer.get_stacked_imbalances("XAUUSD", min_stack_size=3)
 
 # Delta divergence (price vs cumulative delta)
-divergence = analyzer.detect_delta_divergence('XAUUSD')
+divergence = analyzer.detect_delta_divergence("XAUUSD")
 if divergence:
     print(f"Divergence: {divergence.divergence_type}")
 
 # Volume clusters (S/R levels from volume)
-clusters = analyzer.get_volume_clusters('XAUUSD', current_price=1950.0)
+clusters = analyzer.get_volume_clusters("XAUUSD", current_price=1950.0)
 for c in clusters:
     print(f"{c.cluster_type} @ {c.price_level} (strength={c.strength:.2f})")
 
 # Order flow oscillator
-osc = analyzer.get_order_flow_oscillator('XAUUSD')
+osc = analyzer.get_order_flow_oscillator("XAUUSD")
 print(f"Oscillator: {osc.value:.1f} ({osc.signal})")
 
 # Buy/sell pressure gauges
-pressure = analyzer.get_pressure_gauges('XAUUSD')
+pressure = analyzer.get_pressure_gauges("XAUUSD")
 print(f"Buy pressure: {pressure['buy_pressure']:.1f}%")
 ```
 
@@ -192,29 +199,33 @@ WebSocket-capable tick streaming with bar aggregation.
 ```python
 from data.streaming import StreamingService, Tick, StreamEvent
 
-service = StreamingService(config={
-    'max_ticks_buffer': 10000,
-    'default_timeframes': [1, 5, 15],  # minutes
-    'reconnect_max_attempts': 5,
-    'reconnect_base_delay': 2,
-})
+service = StreamingService(
+    config={
+        "max_ticks_buffer": 10000,
+        "default_timeframes": [1, 5, 15],  # minutes
+        "reconnect_max_attempts": 5,
+        "reconnect_base_delay": 2,
+    }
+)
+
 
 # Subscribe to events
 def on_event(event: StreamEvent):
-    if event.event_type == 'tick':
+    if event.event_type == "tick":
         print(f"Tick: {event.data['last']}")
-    elif event.event_type == 'bar':
+    elif event.event_type == "bar":
         print(f"Bar closed: {event.data['close']}")
 
-service.subscribe('XAUUSD', on_event)
+
+service.subscribe("XAUUSD", on_event)
 
 # Subscribe to all symbols
-service.subscribe('*', on_event)
+service.subscribe("*", on_event)
 
 # Publish a tick (or use a broker adapter)
 service.connect()
 tick = Tick(
-    symbol='XAUUSD',
+    symbol="XAUUSD",
     timestamp=datetime.utcnow(),
     bid=1950.00,
     ask=1950.10,
@@ -224,8 +235,8 @@ tick = Tick(
 service.publish_tick(tick)
 
 # Retrieve data
-recent_ticks = service.get_recent_ticks('XAUUSD', n=100)
-bars = service.get_bars('XAUUSD', timeframe='5m', limit=50)
+recent_ticks = service.get_recent_ticks("XAUUSD", n=100)
+bars = service.get_bars("XAUUSD", timeframe="5m", limit=50)
 
 # Get stats
 print(service.get_stats())
@@ -246,26 +257,26 @@ from analysis.order_flow_dashboard import OrderFlowDashboard
 dashboard = OrderFlowDashboard()
 
 # Get complete analysis snapshot
-analysis = dashboard.get_complete_analysis('XAUUSD', lookback_minutes=60)
+analysis = dashboard.get_complete_analysis("XAUUSD", lookback_minutes=60)
 
 # Top-level summary
-print(analysis['summary']['bias'])      # 'bullish' / 'bearish' / 'neutral'
-print(analysis['summary']['strength'])  # 'strong' / 'moderate' / 'weak'
+print(analysis["summary"]["bias"])  # 'bullish' / 'bearish' / 'neutral'
+print(analysis["summary"]["strength"])  # 'strong' / 'moderate' / 'weak'
 
 # Individual components
-order_flow   = analysis['order_flow']
-institutional = analysis['institutional']
-advanced     = analysis['advanced']
-time_sales   = analysis['time_and_sales']
-dom          = analysis['dom']
+order_flow = analysis["order_flow"]
+institutional = analysis["institutional"]
+advanced = analysis["advanced"]
+time_sales = analysis["time_and_sales"]
+dom = analysis["dom"]
 
 # Quick market bias
-bias = dashboard.get_market_bias('XAUUSD')
+bias = dashboard.get_market_bias("XAUUSD")
 
 # Key S/R levels
-levels = dashboard.get_key_levels('XAUUSD')
-print(levels['support'])
-print(levels['resistance'])
+levels = dashboard.get_key_levels("XAUUSD")
+print(levels["support"])
+print(levels["resistance"])
 ```
 
 ---
@@ -288,9 +299,11 @@ adv_analyzer = get_advanced_order_flow_analyzer()
 of_analyzer = get_order_flow_analyzer()
 streaming = get_streaming_service()
 
+
 def on_trade(symbol: str, price: float, size: float, side: str, bid: float, ask: float):
     """Call this whenever a trade executes."""
     from datetime import datetime
+
     now = datetime.utcnow()
 
     ts_service.add_trade(symbol, price, size, side, ask_price=ask, bid_price=bid)

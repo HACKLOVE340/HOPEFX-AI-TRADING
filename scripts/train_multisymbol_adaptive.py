@@ -9,6 +9,8 @@ entry; this script never promotes a model.
 
 from __future__ import annotations
 
+import os
+import tempfile
 import argparse
 import csv
 import gzip
@@ -176,10 +178,10 @@ def build_macro_institutional_features(
         if not selected:
             raise RuntimeError(f"no macro/order-flow/institutional columns were produced for {symbol}")
         extended = extended.loc[:, selected].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-        timestamp_to_row = {pd.Timestamp(ts): int(idx) for idx, ts in zip(group.index, group["timestamp"])}
+        timestamp_to_row = {pd.Timestamp(ts): int(idx) for idx, ts in zip(group.index, group["timestamp"], strict=False)}
         ids = [timestamp_to_row.get(pd.Timestamp(ts)) for ts in extended.index]
         keep = [i is not None for i in ids]
-        ids = [i for i, ok in zip(ids, keep) if ok]
+        ids = [i for i, ok in zip(ids, keep, strict=False) if ok]
         extended = extended.iloc[np.flatnonzero(keep)]
         matrices.append(extended.reset_index(drop=True))
         row_ids.extend(ids)
@@ -254,7 +256,7 @@ def _fit_calibrators(raw_p: np.ndarray, y: pd.Series, symbols: pd.Series, regime
 
 def _apply_calibrators(raw_p: np.ndarray, symbols: pd.Series, regimes: pd.Series, maps: dict[str, Any]) -> np.ndarray:
     out = np.asarray(raw_p, dtype=float).copy()
-    for i, (symbol, regime) in enumerate(zip(symbols.astype(str), regimes.astype(str))):
+    for i, (symbol, regime) in enumerate(zip(symbols.astype(str), regimes.astype(str), strict=False)):
         cal = maps["regime"].get(regime) or maps["symbol"].get(symbol) or maps["global"]
         if cal is not None:
             out[i] = float(cal.predict([out[i]])[0])
@@ -511,9 +513,9 @@ def main() -> int:
     parser.add_argument("--feature-set", choices=("baseline", "macro_institutional"), default="baseline")
     parser.add_argument("--splits", type=int, default=4)
     parser.add_argument("--calibration-fraction", type=float, default=0.20)
-    parser.add_argument("--output-dir", default="/tmp/arena-multisymbol-adaptive")
+    parser.add_argument("--output-dir", default=os.path.join(tempfile.gettempdir(), "arena-multisymbol-adaptive"))
     parser.add_argument("--register", action="store_true")
-    parser.add_argument("--registry-path", default="/tmp/arena-multisymbol-registry.json")
+    parser.add_argument("--registry-path", default=os.path.join(tempfile.gettempdir(), "arena-multisymbol-registry.json"))
     parser.add_argument("--model-name", default="adaptive_multisymbol_staging")
     args = parser.parse_args()
     report = run(args)

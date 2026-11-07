@@ -151,31 +151,24 @@ Successfully completed Phase 2 of the comprehensive deep dive, going far beyond 
 
 **Discord:**
 ```python
-config = {
-    'discord_enabled': True,
-    'discord_webhook_url': 'https://discord.com/api/webhooks/...'
-}
+config = {"discord_enabled": True, "discord_webhook_url": "https://discord.com/api/webhooks/..."}
 ```
 
 **Telegram:**
 ```python
-config = {
-    'telegram_enabled': True,
-    'telegram_bot_token': 'bot_token_here',
-    'telegram_chat_id': 'chat_id_here'
-}
+config = {"telegram_enabled": True, "telegram_bot_token": "bot_token_here", "telegram_chat_id": "chat_id_here"}
 ```
 
 **Email:**
 ```python
 config = {
-    'email_enabled': True,
-    'smtp_host': 'smtp.gmail.com',
-    'smtp_port': 587,
-    'smtp_username': 'user@example.com',
-    'smtp_password': 'password',
-    'smtp_from': 'noreply@hopefx.ai',
-    'smtp_to': 'recipient@example.com'
+    "email_enabled": True,
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": 587,
+    "smtp_username": "user@example.com",
+    "smtp_password": "password",
+    "smtp_from": "noreply@hopefx.ai",
+    "smtp_to": "recipient@example.com",
 }
 ```
 
@@ -280,11 +273,13 @@ config = {
 try:
     # Attempt with requests library
     import requests
+
     response = requests.post(webhook_url, json=payload, timeout=10)
     response.raise_for_status()
 except ImportError:
     # Fallback to urllib
     import urllib.request
+
     urllib.request.urlopen(req, timeout=10)
 except Exception as e:
     # Log error and continue
@@ -295,19 +290,20 @@ except Exception as e:
 ```python
 try:
     from reportlab.lib.pagesizes import letter
+
     # Generate professional PDF with tables and styling
     doc.build(elements)
     return buffer.getvalue()
 except ImportError:
     # Fallback to simple text-based PDF
-    return pdf_content.encode('utf-8')
+    return pdf_content.encode("utf-8")
 ```
 
 ### Testing Quality
 
 **Comprehensive Mocking:**
 ```python
-@patch('urllib.request.urlopen')
+@patch("urllib.request.urlopen")
 def test_discord_notification_with_config(self, mock_urlopen):
     mock_urlopen.return_value.__enter__ = Mock()
     # Test implementation
@@ -317,10 +313,7 @@ def test_discord_notification_with_config(self, mock_urlopen):
 **Multi-Channel Testing:**
 ```python
 def test_multiple_channels(self):
-    config = {
-        'discord_enabled': True,
-        'telegram_enabled': True
-    }
+    config = {"discord_enabled": True, "telegram_enabled": True}
     manager = NotificationManager(config)
     manager.send(message="Multi-channel test")
     # Verifies all channels receive notification

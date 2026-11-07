@@ -1365,35 +1365,30 @@ state = "draft"
 [[document]]
 path = "audit-2026-10/depth/SUMMARY.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/drilldown/SUMMARY.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/evidence/README.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/evidence/f41-trade-depth/SUMMARY.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/evidence/f41-trade-flow-depth/SUMMARY.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 
@@ -4271,14 +4266,12 @@ note = "Provider-neutral security remediation sequence; planning only until priv
 [[document]]
 path = "docs/audit/prototypes/WP-07-step3-inspector/README.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 
 [[document]]
 path = "docs/audit/prototypes/WP-12-alert-to-incident/README.md"
 tier = "T3"
-subject = ""
 owner = ""
 state = "draft"
 

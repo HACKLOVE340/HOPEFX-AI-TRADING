@@ -460,10 +460,7 @@ import requests
 BASE_URL = "http://localhost:5000"
 API_KEY = "your_api_key"
 
-headers = {
-    "Authorization": f"Bearer {API_KEY}",
-    "Content-Type": "application/json"
-}
+headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
 
 # Get portfolio
 response = requests.get(f"{BASE_URL}/api/v1/portfolio", headers=headers)
@@ -471,12 +468,7 @@ portfolio = response.json()
 print(f"Balance: ${portfolio['balance']}")
 
 # Place order
-order = {
-    "symbol": "XAUUSD",
-    "side": "buy",
-    "type": "market",
-    "quantity": 0.1
-}
+order = {"symbol": "XAUUSD", "side": "buy", "type": "market", "quantity": 0.1}
 response = requests.post(f"{BASE_URL}/api/v1/orders", json=order, headers=headers)
 print(f"Order placed: {response.json()}")
 ```
@@ -574,12 +566,13 @@ Implement exponential backoff:
 ```python
 import time
 
+
 def make_request_with_retry(func, max_retries=3):
     for attempt in range(max_retries):
         try:
             return func()
         except RateLimitError:
-            wait_time = 2 ** attempt
+            wait_time = 2**attempt
             time.sleep(wait_time)
     raise Exception("Max retries exceeded")
 ```
@@ -606,7 +599,7 @@ Never expose API keys in client-side code:
 ```python
 import os
 
-API_KEY = os.environ.get('HOPEFX_API_KEY')
+API_KEY = os.environ.get("HOPEFX_API_KEY")
 if not API_KEY:
     raise ValueError("HOPEFX_API_KEY environment variable not set")
 ```

@@ -28,16 +28,18 @@ Connect directly to World Monitor's REST API endpoints:
 from news import WorldMonitorAPIClient, get_api_client
 
 # Initialize API client
-client = get_api_client({
-    'base_url': 'https://worldmonitor.app',
-    'timeout': 30,
-    'enabled_layers': ['conflicts', 'country_intel', 'news', 'outages']
-})
+client = get_api_client(
+    {
+        "base_url": "https://worldmonitor.app",
+        "timeout": 30,
+        "enabled_layers": ["conflicts", "country_intel", "news", "outages"],
+    }
+)
 
 # Get specific data
-conflicts = client.get_conflicts(region='Middle East')
-country_risk = client.get_country_intel(country='RU')
-news = client.get_news_intel(topic='sanctions', hours=24)
+conflicts = client.get_conflicts(region="Middle East")
+country_risk = client.get_country_intel(country="RU")
+news = client.get_news_intel(topic="sanctions", hours=24)
 outages = client.get_outages()
 
 # Or get all enabled layers at once
@@ -70,18 +72,17 @@ from news import create_self_hosted_setup, WorldMonitorSelfHostConfig
 
 # Generate setup script
 setup_script = create_self_hosted_setup()
-with open('setup_worldmonitor.sh', 'w') as f:
+with open("setup_worldmonitor.sh", "w") as f:
     f.write(setup_script)
 
 # Run: bash setup_worldmonitor.sh
 
 # Generate HOPEFX config for self-hosted instance
-config = WorldMonitorSelfHostConfig.generate_hopefx_config(
-    self_hosted_url='http://localhost:5173'
-)
+config = WorldMonitorSelfHostConfig.generate_hopefx_config(self_hosted_url="http://localhost:5173")
 
 # Use with API client
 from news import get_api_client
+
 client = get_api_client(config)
 ```
 
@@ -123,23 +124,25 @@ print(f"Enabled: {config.get_enabled_layers()}")
 print(f"Weights: {config.get_layer_weights()}")
 
 # Or create custom configuration
-custom = CustomDataLayerConfig({
-    'conflicts': {'enabled': True, 'weight': 1.0},
-    'sanctions': {'enabled': True, 'weight': 0.9},
-    'military': {'enabled': True, 'weight': 0.8},
-    'nuclear': {'enabled': True, 'weight': 0.8},
-    'hotspots': {'enabled': True, 'weight': 0.7},
-    'pipelines': {'enabled': True, 'weight': 0.6},
-    'outages': {'enabled': True, 'weight': 0.5},
-    'weather': {'enabled': False, 'weight': 0.3},  # Disabled
-    'protests': {'enabled': False, 'weight': 0.4},  # Disabled
-})
+custom = CustomDataLayerConfig(
+    {
+        "conflicts": {"enabled": True, "weight": 1.0},
+        "sanctions": {"enabled": True, "weight": 0.9},
+        "military": {"enabled": True, "weight": 0.8},
+        "nuclear": {"enabled": True, "weight": 0.8},
+        "hotspots": {"enabled": True, "weight": 0.7},
+        "pipelines": {"enabled": True, "weight": 0.6},
+        "outages": {"enabled": True, "weight": 0.5},
+        "weather": {"enabled": False, "weight": 0.3},  # Disabled
+        "protests": {"enabled": False, "weight": 0.4},  # Disabled
+    }
+)
 
 # Enable/disable layers dynamically
-custom.enable_layer('weather', weight=0.4)
-custom.disable_layer('protests')
-custom.set_weight('conflicts', 1.0)
-custom.set_alert_threshold('conflicts', 5)
+custom.enable_layer("weather", weight=0.4)
+custom.disable_layer("protests")
+custom.set_weight("conflicts", 1.0)
+custom.set_alert_threshold("conflicts", 5)
 
 # Convert to provider config
 provider_config = custom.to_provider_config()
@@ -237,11 +240,7 @@ https://worldmonitor.app/?lat=46.4000&lon=-163.8957&zoom=2.50&view=mena&timeRang
 ### Usage Examples
 
 ```python
-from news.geopolitical_risk import (
-    get_geopolitical_provider,
-    get_gold_geopolitical_signal,
-    WorldMonitorIntegration
-)
+from news.geopolitical_risk import get_geopolitical_provider, get_gold_geopolitical_signal, WorldMonitorIntegration
 
 # Get geopolitical risk provider
 provider = get_geopolitical_provider()
@@ -275,16 +274,16 @@ Add to your `.env` or config:
 ```python
 # Geopolitical Risk Configuration
 GEOPOLITICAL_CONFIG = {
-    'time_range': '7d',       # Event time window
-    'cache_ttl': 300,         # Cache TTL in seconds
-    'data_layers': [          # Layers to monitor
-        'conflicts',
-        'hotspots',
-        'sanctions',
-        'weather',
-        'outages',
-        'natural'
-    ]
+    "time_range": "7d",  # Event time window
+    "cache_ttl": 300,  # Cache TTL in seconds
+    "data_layers": [  # Layers to monitor
+        "conflicts",
+        "hotspots",
+        "sanctions",
+        "weather",
+        "outages",
+        "natural",
+    ],
 }
 ```
 

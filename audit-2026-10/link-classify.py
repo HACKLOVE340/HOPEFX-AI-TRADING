@@ -29,6 +29,9 @@ Classes:
   external / other-scheme / in-page-anchor / unparseable
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 import json
 import os
 from pathlib import Path

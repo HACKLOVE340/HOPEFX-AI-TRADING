@@ -655,7 +655,7 @@ private tracker that nothing updates.
 `gatekeeper.py:497` sources the spread for check 11:
 
 ```python
-spread=getattr(signal, "tick_spread", 0.0),
+spread = (getattr(signal, "tick_spread", 0.0),)
 ```
 
 The decision engine passes the **brain's** `Signal`
@@ -1029,9 +1029,9 @@ could not be imported:
 
 ```python
 return StationarityResult(
-    adf_pvalue=0.01,        # what a confidently stationary series produces
+    adf_pvalue=0.01,  # what a confidently stationary series produces
     kpss_pvalue=0.10,
-    is_stationary=True,     # ← certifies a test that never ran
+    is_stationary=True,  # ← certifies a test that never ran
     method="SKIPPED (statsmodels unavailable)",
 )
 ```
@@ -1077,8 +1077,10 @@ tripped over.
 
 ```python
 if bad_cols:
-    logger.warning("... %d features contain NaN/Inf ... — imputing with 0. "
-                   "Investigate data pipeline to prevent systematic model degradation.")
+    logger.warning(
+        "... %d features contain NaN/Inf ... — imputing with 0. "
+        "Investigate data pipeline to prevent systematic model degradation."
+    )
     X = X.replace([np.inf, -np.inf], np.nan).fillna(0.0)
 ```
 
@@ -1086,9 +1088,11 @@ if bad_cols:
 
 ```python
 if non_zero_pct < 0.05:
-    logger.warning("... feature vector is >95%% zeros ... — possible silent "
-                   "upstream data failure. Check gold feed and macro pipeline.")
-return X          # ← traded on regardless
+    logger.warning(
+        "... feature vector is >95%% zeros ... — possible silent "
+        "upstream data failure. Check gold feed and macro pipeline."
+    )
+return X  # ← traded on regardless
 ```
 
 Both messages correctly diagnose a condition serious enough to name in the log,
@@ -1213,18 +1217,22 @@ a row here saying "open" is not evidence that it is.
 staleness budget:
 
 ```python
-_inv = enforce_pre_trade(signal, data_quality=..., equity=equity,
-                         now=datetime.now(UTC).timestamp(),
-                         max_staleness_s=_MAX_TICK_STALENESS_S)   # 5.0s
+_inv = enforce_pre_trade(
+    signal, data_quality=..., equity=equity, now=datetime.now(UTC).timestamp(), max_staleness_s=_MAX_TICK_STALENESS_S
+)  # 5.0s
 ```
 
 `invariants/enforcement.py:336-344` resolves the tick timestamp like this:
 
 ```python
-tick_ts = next((getattr(signal, attr)
-                for attr in ("tick_ts", "tick_timestamp", "ts", "timestamp")
-                if isinstance(getattr(signal, attr, None), (int, float))
-                and not isinstance(getattr(signal, attr, None), bool)), None)
+tick_ts = next(
+    (
+        getattr(signal, attr)
+        for attr in ("tick_ts", "tick_timestamp", "ts", "timestamp")
+        if isinstance(getattr(signal, attr, None), (int, float)) and not isinstance(getattr(signal, attr, None), bool)
+    ),
+    None,
+)
 ```
 
 Two independent reasons this never resolves on the live path:
@@ -1380,6 +1388,7 @@ def _require_admin():
     """Require admin role."""
     try:
         from api.auth import require_role
+
         return Depends(require_role("admin"))
     except ImportError:
         return None
@@ -2178,10 +2187,10 @@ assertions, they failed. The cause was not the new assertions.
 ```python
 order = await loop.run_in_executor(
     None,
-    lambda: self._broker.place_order(...),   # async def
+    lambda: self._broker.place_order(...),  # async def
 )
 if order is not None:
-    ...   # book the close, alert "STOP_LOSS HIT: Closed ..."
+    ...  # book the close, alert "STOP_LOSS HIT: Closed ..."
 ```
 
 `BaseBroker.place_order` is `async def` (`brokers/base.py:413`), as are the
@@ -2290,8 +2299,8 @@ for async broker calls whose result is dereferenced without being awaited — a
 not see. `hopefx_engine.py::_update_equity`:
 
 ```python
-info = self._broker.get_account_info()   # async def on every broker
-equity = float(info.get("equity", 0))    # AttributeError on a coroutine
+info = self._broker.get_account_info()  # async def on every broker
+equity = float(info.get("equity", 0))  # AttributeError on a coroutine
 ```
 
 The `AttributeError` was caught by the method's own
@@ -2461,7 +2470,7 @@ same class? False        BUY == BUY? False
 kwargs. `brokers/oanda_stream.py:303` decided direction with:
 
 ```python
-signed_units = units if side == OrderSide.BUY else -units   # brokers.base
+signed_units = units if side == OrderSide.BUY else -units  # brokers.base
 ```
 
 The equality was always False, so **every long went to OANDA as negative units,
@@ -2578,8 +2587,9 @@ which is ahead of site-packages on `sys.path`, so it captured **every**
 
 ```python
 try:
-    import websocket           # ← got the local dead package
-    WEBSOCKET_AVAILABLE = True # ← True even with websocket-client absent
+    import websocket  # ← got the local dead package
+
+    WEBSOCKET_AVAILABLE = True  # ← True even with websocket-client absent
 except ImportError:
     WEBSOCKET_AVAILABLE = False
 ```
@@ -4696,9 +4706,11 @@ immediately. Frontend Playwright specs (`frontend/e2e`, 5 files) and the 4
 `if self.db`, and did **not** guard the token issuance:
 
 ```python
-if self.db and self.db.user_exists(user.email): ...   # duplicate check
-if self.db: self.db.save_user({...})                  # persistence
-access_token = self._generate_token(user_id, ...)     # NOT guarded
+if self.db and self.db.user_exists(user.email):
+    ...  # duplicate check
+if self.db:
+    self.db.save_user({...})  # persistence
+access_token = self._generate_token(user_id, ...)  # NOT guarded
 ```
 
 With no database the first two were skipped and the third still ran. The
@@ -4972,9 +4984,9 @@ done.
 those four read **two different environment variables**:
 
 ```python
-login:          os.getenv("APP_ENV",     "development")   # access + refresh
-get_csrf_token: os.getenv("APP_ENV",     "development")
-refresh:        os.getenv("ENVIRONMENT", "development")   # access + refresh
+login: os.getenv("APP_ENV", "development")  # access + refresh
+get_csrf_token: os.getenv("APP_ENV", "development")
+refresh: os.getenv("ENVIRONMENT", "development")  # access + refresh
 ```
 
 `.env.example` sets both, but not equally: `APP_ENV=production` is line 15,
@@ -6189,6 +6201,7 @@ has three levels; level 2 opened with
 
 ```python
 from data_layer.orchestrator import get_orchestrator
+
 orch = get_orchestrator()
 ```
 
@@ -6279,8 +6292,8 @@ broker's mass-cancel so resting orders and open positions do not survive the
 halt. It resolved the broker through exactly two paths:
 
 ```python
-from execution.engine import get_active_broker      # not defined there
-from execution.smart_router import get_router       # not defined there
+from execution.engine import get_active_broker  # not defined there
+from execution.smart_router import get_router  # not defined there
 ```
 
 `execution/engine.py` defines `ExecutionEngine` and no module-level accessor.
@@ -6338,8 +6351,8 @@ A file with two routers is the normal way to expose a public endpoint beside
 authenticated ones, and `api/advanced_trading.py` is exactly that shape:
 
 ```python
-router        = APIRouter(dependencies=[Depends(get_current_user)])
-public_router = APIRouter()      # no auth; mounted at core/router_registry.py:452
+router = APIRouter(dependencies=[Depends(get_current_user)])
+public_router = APIRouter()  # no auth; mounted at core/router_registry.py:452
 ```
 
 `public_router` carries one route today — `GET /api/backtesting/shared/{slug}`,
@@ -6532,11 +6545,13 @@ branches and neither can succeed:
 
 ```python
 from api.admin import app_state
-if app_state and hasattr(app_state, "kill_switch"):   # AppState has no such attribute
+
+if app_state and hasattr(app_state, "kill_switch"):  # AppState has no such attribute
     return app_state.kill_switch
 
 import kill_switch as _ks_mod
-if hasattr(_ks_mod, "_instance"):                      # the singleton is `kill_switch`
+
+if hasattr(_ks_mod, "_instance"):  # the singleton is `kill_switch`
     return _ks_mod._instance
 ```
 
@@ -6646,7 +6661,7 @@ behind. `_atr_from_buffer` is where the S-41 `_data_buffers` entry came from.
 `_compute_atr_sl_tp` itself is live, and its first tier was dead:
 
 ```python
-from core.signal_engine import _data_buffers   # exists nowhere in the repo
+from core.signal_engine import _data_buffers  # exists nowhere in the repo
 ```
 
 The import raised on every call and the handler logged it at DEBUG, so the tier
@@ -6683,7 +6698,7 @@ was deleted, which is the loop working as designed.
 block from
 
 ```python
-from health_check_service import _last_health_result   # never existed
+from health_check_service import _last_health_result  # never existed
 ```
 
 `health_check_service` computes health on demand: `_run_all_checks()` gathers
@@ -6794,9 +6809,9 @@ an operator reads it as evidence the breakers are healthy.
 
 ```python
 if model == "advanced_oos":
-    from ml.train_advanced import retrain_advanced_predictor   # not defined
+    from ml.train_advanced import retrain_advanced_predictor  # not defined
 if model == "lstm_signal":
-    from ml.lstm_signal_layer import retrain_lstm              # not defined
+    from ml.lstm_signal_layer import retrain_lstm  # not defined
 ```
 
 Unlike most defects in this backlog these imports are **unguarded**, so each
@@ -6901,6 +6916,7 @@ The endpoint did:
 
 ```python
 from nocode.state_machine import StateMachineEngine
+
 engine = StateMachineEngine()
 result = engine.validate_graph(nodes=request.nodes, edges=request.edges)
 ```
@@ -6957,6 +6973,7 @@ Baseline: 7 -> 6 known entries.
 
 ```python
 from data_layer.feeds.news.base import NewsFeedManager
+
 mgr = NewsFeedManager()
 ```
 
@@ -7179,14 +7196,17 @@ window". Re-checking collapses them into one sharper finding.
 `AffiliateManager.__init__` initialises five dicts and loads nothing:
 
 ```python
-self._affiliates = {}; self._referrals = {}; self._payouts = {}
-self._affiliate_codes = {}; self._user_affiliates = {}
+self._affiliates = {}
+self._referrals = {}
+self._payouts = {}
+self._affiliate_codes = {}
+self._user_affiliates = {}
 ```
 
 `celery_app.affiliate_commission_payout` then does:
 
 ```python
-mgr = AffiliateManager()          # fresh instance, all dicts empty
+mgr = AffiliateManager()  # fresh instance, all dicts empty
 result = mgr.process_pending_payouts()
 ```
 

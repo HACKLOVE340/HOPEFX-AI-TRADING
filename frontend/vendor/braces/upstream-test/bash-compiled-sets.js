@@ -196,3 +196,4 @@ describe('bash sets - braces.compile()', () => {
     });
   });
 });
+

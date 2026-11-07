@@ -94,7 +94,7 @@ def validate_entry(root: Path, entry: dict) -> dict:
         errors.append("raw sha256 mismatch")
     if sha256(canonical_path) != entry["sha256"]:
         errors.append("canonical sha256 mismatch")
-    parsed = urlparse(entry.get("source", ""))
+    _parsed = urlparse(entry.get("source", ""))
     source_host_ok = (source == "Dukascopy" and symbol in DUSK_SYMBOLS) or (
         source == "Coinbase Exchange" and symbol in COINBASE_SYMBOLS
     )

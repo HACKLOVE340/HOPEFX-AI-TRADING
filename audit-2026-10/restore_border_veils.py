@@ -41,7 +41,7 @@ def main() -> int:
     changed_files = changed = 0
     for cur in sorted(SRC.rglob("*.tsx")) + sorted(SRC.rglob("*.ts")):
         rel = cur.relative_to(ROOT).as_posix()
-        head = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=ROOT, capture_output=True, text=True)
+        head = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=ROOT, capture_output=True, text=True, check=False)
         if head.returncode:
             continue
         old_lines = head.stdout.split("\n")
@@ -58,9 +58,9 @@ def main() -> int:
                 if not hits:
                     continue
                 origs = [m for m in ORIG.finditer(o_line)]
-                rebuilt, cursor = [], 0
+                rebuilt = []
                 for m in hits:
-                    role, pct = m.group(1), int(m.group(2))
+                    role, _pct = m.group(1), int(m.group(2))
                     # match the same role on the HEAD line; else keep it pinned
                     cand = next((o for o in origs if o.group(1) == role), None)
                     if cand is None:

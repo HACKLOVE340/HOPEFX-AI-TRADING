@@ -12,6 +12,9 @@ Usage:  python3 contrast-audit.py [repo_root]
 Exit:   0 if no AA failure, 1 if any pair < 4.5:1
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 import re
 import sys
 import os

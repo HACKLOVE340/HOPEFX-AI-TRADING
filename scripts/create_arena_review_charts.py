@@ -62,7 +62,7 @@ def main():
     ax.axhline(50, color=MUTED, linestyle="--", linewidth=0.8)
     ax.set_ylabel("Accuracy (%)", color=MUTED)
     ax.set_ylim(0, 75)
-    for bar, val in zip(bars, vals):
+    for bar, val in zip(bars, vals, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + 1.2,
@@ -90,7 +90,7 @@ def main():
     bars = ax.bar(list(stats), list(stats.values()), color=[BLUE, "#8fb3ff", ORANGE, RED], width=0.58)
     ax.set_ylabel("Slippage (bps per side)", color=MUTED)
     ax.set_ylim(0, 4.5)
-    for bar, val in zip(bars, stats.values()):
+    for bar, val in zip(bars, stats.values(), strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + 0.12,
@@ -118,7 +118,7 @@ def main():
     bars = ax.bar(labels, vals, color=[ORANGE, BLUE], width=0.58)
     ax.set_ylabel("Score", color=MUTED)
     ax.set_ylim(0, max(vals) * 1.35)
-    for bar, val in zip(bars, vals):
+    for bar, val in zip(bars, vals, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + 0.006,

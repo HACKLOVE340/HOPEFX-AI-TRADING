@@ -60,6 +60,7 @@ def test_the_committed_registry_matches_the_display_plan():
         [sys.executable, str(REPO / "scripts" / "build_panel_registry.py"), "--check"],
         capture_output=True,
         text=True,
+        check=False,
         cwd=REPO,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr

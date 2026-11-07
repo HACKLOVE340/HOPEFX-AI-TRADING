@@ -30,6 +30,7 @@ This module is that gate, and nothing more:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import uuid
 from dataclasses import dataclass, field
@@ -142,10 +143,8 @@ class _TaskRegistry:
 
     async def wait(self, task_id: str, timeout: float) -> None:
         event = self._wake_event(task_id)
-        try:
+        with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(event.wait(), timeout)
-        except TimeoutError:
-            pass
         event.clear()
 
     def create(self, kind: str, operator: str) -> TaskRecord:
@@ -245,7 +244,7 @@ async def _run_task(record: TaskRecord) -> None:
     bus = _build_bus()
     allowed_actions = {step["tool"] for step in record.steps}
     try:
-        for index, step in enumerate(record.steps):
+        for _index, step in enumerate(record.steps):
             if record.cancel_requested:
                 record.status = "cancelled"
                 record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")

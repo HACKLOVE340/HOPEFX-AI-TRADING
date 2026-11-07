@@ -120,6 +120,7 @@ def run_audit() -> tuple[int, str]:
         capture_output=True,
         text=True,
         timeout=300,
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)
 
@@ -131,6 +132,7 @@ def run_gate() -> tuple[int, str]:
         capture_output=True,
         text=True,
         timeout=900,
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)
 

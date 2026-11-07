@@ -30,6 +30,9 @@ shape `_runs` in core/review_surfaces.py classifies as an injected control
 (int `injected` > 0, list `survived`).
 """
 
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -138,6 +141,7 @@ def run_suite() -> tuple[int, str]:
         capture_output=True,
         text=True,
         timeout=900,
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)[-4000:]
 

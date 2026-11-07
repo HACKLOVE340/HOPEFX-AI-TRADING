@@ -33,25 +33,16 @@ from social import copy_trading_engine, marketplace, profile_manager
 
 # Start copying a successful trader
 relationship = copy_trading_engine.start_copying(
-    follower_id='user_123',
-    leader_id='top_trader_456',
-    copy_ratio=1.0,
-    max_allocation=10000.00
+    follower_id="user_123", leader_id="top_trader_456", copy_ratio=1.0, max_allocation=10000.00
 )
 
 # Publish your strategy
 strategy = marketplace.publish_strategy(
-    user_id='user_123',
-    name='Scalping Pro',
-    description='High-frequency scalping strategy',
-    subscription_fee=99.00
+    user_id="user_123", name="Scalping Pro", description="High-frequency scalping strategy", subscription_fee=99.00
 )
 
 # Create user profile
-profile = profile_manager.create_profile(
-    user_id='user_123',
-    display_name='ProTrader'
-)
+profile = profile_manager.create_profile(user_id="user_123", display_name="ProTrader")
 ```
 
 ### Use Advanced Charting
@@ -60,26 +51,19 @@ profile = profile_manager.create_profile(
 from charting import chart_engine, indicator_library, drawing_toolkit
 
 # Create a chart
-chart = chart_engine.create_chart(
-    symbol='EUR/USD',
-    timeframe='1h',
-    chart_type='candlestick'
-)
+chart = chart_engine.create_chart(symbol="EUR/USD", timeframe="1h", chart_type="candlestick")
 
 # Add indicators
-chart.add_indicator('SMA', period=20, color='blue')
-chart.add_indicator('RSI', period=14)
+chart.add_indicator("SMA", period=20, color="blue")
+chart.add_indicator("RSI", period=14)
 
 # Get indicator calculations
-rsi = indicator_library.get_indicator('RSI', period=14)
+rsi = indicator_library.get_indicator("RSI", period=14)
 rsi_values = rsi.calculate(price_data)
 
 # Draw trendline
 drawing_toolkit.draw_trendline(
-    start_time=datetime(2026, 1, 1),
-    start_price=1.0800,
-    end_time=datetime(2026, 2, 1),
-    end_price=1.0900
+    start_time=datetime(2026, 1, 1), start_price=1.0800, end_time=datetime(2026, 2, 1), end_price=1.0900
 )
 ```
 
@@ -89,25 +73,18 @@ drawing_toolkit.draw_trendline(
 from mobile import mobile_api, push_notification_manager, mobile_trading_engine
 
 # Get mobile-optimized portfolio
-portfolio = mobile_api.get_portfolio_mobile(
-    user_id='user_123',
-    compression=True,
-    include_charts=False
-)
+portfolio = mobile_api.get_portfolio_mobile(user_id="user_123", compression=True, include_charts=False)
 
 # Send push notification
 push_notification_manager.send_notification(
-    user_id='user_123',
-    title='Trade Executed',
-    body='Your EUR/USD buy order was filled at 1.0850',
-    category='trade'
+    user_id="user_123", title="Trade Executed", body="Your EUR/USD buy order was filled at 1.0850", category="trade"
 )
 
 # Execute quick order
 order = mobile_trading_engine.quick_order(
-    user_id='user_123',
-    preset_id='scalp_eurusd',
-    confirm=False  # One-tap execution
+    user_id="user_123",
+    preset_id="scalp_eurusd",
+    confirm=False,  # One-tap execution
 )
 ```
 
@@ -118,43 +95,29 @@ from analytics import portfolio_optimizer, options_analyzer, simulation_engine, 
 
 # Optimize portfolio
 optimal = portfolio_optimizer.optimize_portfolio(
-    assets=['EUR/USD', 'GBP/USD', 'BTC/USD'],
-    returns=historical_returns,
-    method='max_sharpe'
+    assets=["EUR/USD", "GBP/USD", "BTC/USD"], returns=historical_returns, method="max_sharpe"
 )
 
 # Price an option
 call_price = options_analyzer.price_option(
-    option_type='call',
+    option_type="call",
     spot_price=100.00,
     strike_price=105.00,
-    time_to_expiry=30/365,
+    time_to_expiry=30 / 365,
     volatility=0.25,
-    model='black_scholes'
+    model="black_scholes",
 )
 
 # Calculate Greeks
 greeks = options_analyzer.calculate_greeks(
-    option_type='call',
-    spot_price=100.00,
-    strike_price=105.00,
-    time_to_expiry=30/365,
-    volatility=0.25
+    option_type="call", spot_price=100.00, strike_price=105.00, time_to_expiry=30 / 365, volatility=0.25
 )
 
 # Run Monte Carlo simulation
-results = simulation_engine.monte_carlo_simulation(
-    strategy=my_strategy,
-    num_paths=10000,
-    time_horizon=252
-)
+results = simulation_engine.monte_carlo_simulation(strategy=my_strategy, num_paths=10000, time_horizon=252)
 
 # Calculate VaR
-var = risk_analyzer.calculate_var(
-    portfolio_returns=returns,
-    confidence_level=0.95,
-    method='historical'
-)
+var = risk_analyzer.calculate_var(portfolio_returns=returns, confidence_level=0.95, method="historical")
 ```
 
 ---

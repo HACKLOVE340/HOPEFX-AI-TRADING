@@ -146,39 +146,35 @@ Phase 3 focuses on implementing a comprehensive wallet and payment system to han
 
 **Wallet Creation:**
 ```python
-wallet = wallet_manager.create_wallet(
-    user_id='user123',
-    initial_balance=Decimal('0.00'),
-    currency='USD'
-)
+wallet = wallet_manager.create_wallet(user_id="user123", initial_balance=Decimal("0.00"), currency="USD")
 ```
 
 **Credit Wallet (Deposit):**
 ```python
 success, message, transaction = wallet_manager.credit_wallet(
-    user_id='user123',
-    amount=Decimal('4500.00'),
-    wallet_type='subscription',
-    transaction_type='deposit',
-    method='bitcoin',
-    reference='BTC-TX-123456'
+    user_id="user123",
+    amount=Decimal("4500.00"),
+    wallet_type="subscription",
+    transaction_type="deposit",
+    method="bitcoin",
+    reference="BTC-TX-123456",
 )
 ```
 
 **Debit Wallet (Withdrawal/Payment):**
 ```python
 success, message, transaction = wallet_manager.debit_wallet(
-    user_id='user123',
-    amount=Decimal('4500.00'),
-    wallet_type='subscription',
-    transaction_type='payment',
-    reference='SUB-2026-001'
+    user_id="user123",
+    amount=Decimal("4500.00"),
+    wallet_type="subscription",
+    transaction_type="payment",
+    reference="SUB-2026-001",
 )
 ```
 
 **Check Balance:**
 ```python
-balance = wallet_manager.get_balance('user123')
+balance = wallet_manager.get_balance("user123")
 # Returns:
 # {
 #     'subscription_balance': 4500.00,
@@ -191,28 +187,22 @@ balance = wallet_manager.get_balance('user123')
 **Transfer Between Wallets:**
 ```python
 success, message = wallet_manager.transfer_between_wallets(
-    user_id='user123',
-    amount=Decimal('100.00'),
-    from_wallet='commission',
-    to_wallet='subscription'
+    user_id="user123", amount=Decimal("100.00"), from_wallet="commission", to_wallet="subscription"
 )
 ```
 
 **Freeze/Unfreeze Wallet:**
 ```python
 # Freeze (security measure)
-success, message = wallet_manager.freeze_wallet('user123')
+success, message = wallet_manager.freeze_wallet("user123")
 
 # Unfreeze
-success, message = wallet_manager.unfreeze_wallet('user123')
+success, message = wallet_manager.unfreeze_wallet("user123")
 ```
 
 **Get Transaction History:**
 ```python
-transactions = wallet_manager.get_transaction_history(
-    user_id='user123',
-    limit=50
-)
+transactions = wallet_manager.get_transaction_history(user_id="user123", limit=50)
 ```
 
 ---
@@ -222,34 +212,34 @@ transactions = wallet_manager.get_transaction_history(
 ### Wallet Structure
 ```python
 {
-    'wallet_id': 'WAL-user123',
-    'user_id': 'user123',
-    'subscription_balance': 4500.00,
-    'commission_balance': 150.00,
-    'total_balance': 4650.00,
-    'currency': 'USD',
-    'status': 'active',  # active, frozen, suspended, closed
-    'created_at': '2026-02-13T10:00:00',
-    'updated_at': '2026-02-13T12:00:00'
+    "wallet_id": "WAL-user123",
+    "user_id": "user123",
+    "subscription_balance": 4500.00,
+    "commission_balance": 150.00,
+    "total_balance": 4650.00,
+    "currency": "USD",
+    "status": "active",  # active, frozen, suspended, closed
+    "created_at": "2026-02-13T10:00:00",
+    "updated_at": "2026-02-13T12:00:00",
 }
 ```
 
 ### Transaction Structure (Planned)
 ```python
 {
-    'transaction_id': 'TXN-20260213120000',
-    'user_id': 'user123',
-    'wallet_id': 'WAL-user123',
-    'type': 'deposit',  # deposit, withdrawal, payment, commission, transfer
-    'amount': 4500.00,
-    'currency': 'USD',
-    'method': 'bitcoin',  # bitcoin, usdt, ethereum, paystack, flutterwave
-    'wallet_type': 'subscription',  # subscription, commission
-    'status': 'completed',  # pending, completed, failed, cancelled
-    'reference': 'BTC-TX-123456',
-    'balance_after': 4500.00,
-    'created_at': '2026-02-13T12:00:00',
-    'completed_at': '2026-02-13T12:30:00'
+    "transaction_id": "TXN-20260213120000",
+    "user_id": "user123",
+    "wallet_id": "WAL-user123",
+    "type": "deposit",  # deposit, withdrawal, payment, commission, transfer
+    "amount": 4500.00,
+    "currency": "USD",
+    "method": "bitcoin",  # bitcoin, usdt, ethereum, paystack, flutterwave
+    "wallet_type": "subscription",  # subscription, commission
+    "status": "completed",  # pending, completed, failed, cancelled
+    "reference": "BTC-TX-123456",
+    "balance_after": 4500.00,
+    "created_at": "2026-02-13T12:00:00",
+    "completed_at": "2026-02-13T12:30:00",
 }
 ```
 

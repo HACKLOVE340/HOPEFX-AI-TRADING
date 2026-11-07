@@ -192,6 +192,7 @@ Optional deep learning signal layer.
 Loaded only when FEATURE_DEEP_ENSEMBLE=true and models exist.
 Falls back silently if PyTorch unavailable or models not trained.
 """
+
 from __future__ import annotations
 import logging
 import os
@@ -222,6 +223,7 @@ class DeepEnsembleLayer:
     def _load(self) -> None:
         try:
             from research.pipeline.models_deep import HybridModel, TransformerPredictor
+
             hybrid_path = _SAVED / "hybrid_model.pt"
             transformer_path = _SAVED / "transformer_model.pt"
             if hybrid_path.exists():
@@ -231,8 +233,9 @@ class DeepEnsembleLayer:
                 self._transformer = TransformerPredictor(...)
                 self._transformer.load(transformer_path)
             self._loaded = bool(self._hybrid or self._transformer)
-            logger.info("DeepEnsembleLayer loaded: hybrid=%s transformer=%s",
-                        bool(self._hybrid), bool(self._transformer))
+            logger.info(
+                "DeepEnsembleLayer loaded: hybrid=%s transformer=%s", bool(self._hybrid), bool(self._transformer)
+            )
         except Exception as exc:
             logger.warning("DeepEnsembleLayer load failed (non-fatal): %s", exc)
 
@@ -261,6 +264,7 @@ class DeepEnsembleLayer:
 ```python
 # In InferenceEngine.__init__():
 from ml.deep_ensemble_layer import DeepEnsembleLayer
+
 self._deep_layer = DeepEnsembleLayer()
 
 # In InferenceEngine._fuse_signals():
@@ -370,6 +374,7 @@ Alert if clock stops incrementing (process crash detection).
 PAPER_SYMBOLS = os.getenv("PAPER_SYMBOLS", "XAU_USD").split(",")
 PAPER_TIMEFRAMES = os.getenv("PAPER_TIMEFRAMES", "H1").split(",")
 
+
 async def paper_trading_loop():
     for symbol in PAPER_SYMBOLS:
         for tf in PAPER_TIMEFRAMES:
@@ -414,14 +419,14 @@ has no latency SLA enforcement and no partial-fill reconciliation loop.
 # execution/engine.py — add latency SLA enforcement:
 _LATENCY_SLA_MS = float(os.getenv("EXECUTION_LATENCY_SLA_MS", "500"))
 
+
 async def execute(self, order: Order) -> ExecutionResult:
     t0 = time.monotonic()
     result = await self._route_order(order)
     latency_ms = (time.monotonic() - t0) * 1000
     if latency_ms > _LATENCY_SLA_MS:
         logger.warning("Execution SLA breach: %.1fms > %.1fms", latency_ms, _LATENCY_SLA_MS)
-        sentry_sdk.capture_message(f"Execution SLA breach: {latency_ms:.1f}ms",
-                                   level="warning")
+        sentry_sdk.capture_message(f"Execution SLA breach: {latency_ms:.1f}ms", level="warning")
     self._tca.record(order, result, latency_ms)
     return result
 ```
@@ -573,17 +578,18 @@ FeatureStore (new: ml/feature_store.py)
 import numpy as np
 from scipy import stats
 
+
 class DriftDetector:
     """
     Population Stability Index (PSI) + KS test for feature drift.
     PSI > 0.2 = significant drift — triggers model retraining alert.
     KS p < 0.05 = distribution shift — logged to Sentry.
     """
+
     PSI_WARN = 0.1
     PSI_CRITICAL = 0.2
 
-    def compute_psi(self, reference: np.ndarray, current: np.ndarray,
-                    n_bins: int = 10) -> float:
+    def compute_psi(self, reference: np.ndarray, current: np.ndarray, n_bins: int = 10) -> float:
         """Population Stability Index."""
         ref_pct, bins = np.histogram(reference, bins=n_bins, density=True)
         cur_pct, _ = np.histogram(current, bins=bins, density=True)
@@ -596,9 +602,11 @@ class DriftDetector:
         for col in reference_df.columns:
             psi = self.compute_psi(reference_df[col].dropna(), current_df[col].dropna())
             ks_stat, ks_p = stats.ks_2samp(reference_df[col].dropna(), current_df[col].dropna())
-            results[col] = {"psi": psi, "ks_p": ks_p,
-                            "status": "critical" if psi > self.PSI_CRITICAL
-                                      else "warn" if psi > self.PSI_WARN else "ok"}
+            results[col] = {
+                "psi": psi,
+                "ks_p": ks_p,
+                "status": "critical" if psi > self.PSI_CRITICAL else "warn" if psi > self.PSI_WARN else "ok",
+            }
         return results
 ```
 
@@ -627,6 +635,7 @@ async def hourly_online_update():
     Updates SGD adapter on last bar's confirmed outcome.
     """
     from ml.online_learner import OnlineLearner
+
     learner = OnlineLearner.get_instance()
 
     # Get last confirmed fill outcome from OMS
@@ -664,6 +673,7 @@ not wired into the live inference path.
 # ml/inference_engine.py — add regime routing:
 from ml.regime_conditional import RegimeConditionalModel
 from ml.regime import RegimeDetector
+
 
 class InferenceEngine:
     def __init__(self):
@@ -724,6 +734,7 @@ class TCAEngine:
         slippage = (fills["fill_price"] - fills["signal_price"]) / fills["signal_price"]
 
         from scipy.optimize import curve_fit
+
         def ac_model(x, eta, gamma):
             return eta * np.sqrt(x) + gamma * x
 
@@ -758,12 +769,12 @@ class PortfolioCVaR:
     Monte Carlo portfolio CVaR with correlation matrix.
     Runs 10,000 simulations in <100ms using numpy vectorization.
     """
+
     def __init__(self, confidence: float = 0.95, n_sims: int = 10_000):
         self.confidence = confidence
         self.n_sims = n_sims
 
-    def compute(self, positions: list, returns_history,
-                horizon_days: int = 1) -> dict:
+    def compute(self, positions: list, returns_history, horizon_days: int = 1) -> dict:
         if not positions:
             return {"cvar": 0.0, "var": 0.0, "n_positions": 0}
 
@@ -814,12 +825,12 @@ class SlippageSimulator:
     Regime-aware slippage model calibrated to XAUUSD microstructure.
     Based on Almgren-Chriss with news event multiplier.
     """
-    BASE_SPREAD_PIPS = 0.5      # normal market
-    NEWS_MULTIPLIER = 4.0       # during high-impact news
-    VOLATILE_MULTIPLIER = 2.0   # VIX > 25
 
-    def simulate(self, order_size: float, adv: float, vix: float,
-                 is_news_window: bool) -> float:
+    BASE_SPREAD_PIPS = 0.5  # normal market
+    NEWS_MULTIPLIER = 4.0  # during high-impact news
+    VOLATILE_MULTIPLIER = 2.0  # VIX > 25
+
+    def simulate(self, order_size: float, adv: float, vix: float, is_news_window: bool) -> float:
         participation = order_size / adv
         base = self.BASE_SPREAD_PIPS * (1 + 0.5 * np.sqrt(participation))
         if is_news_window:
@@ -856,6 +867,7 @@ For SaaS, each user must see only their own trades, positions, and settings.
 from functools import wraps
 from enum import Enum
 
+
 class Role(str, Enum):
     VIEWER = "viewer"
     TRADER = "trader"
@@ -863,10 +875,9 @@ class Role(str, Enum):
     ADMIN = "admin"
     SUPERADMIN = "superadmin"
 
-ROLE_HIERARCHY = {
-    Role.VIEWER: 0, Role.TRADER: 1, Role.ANALYST: 2,
-    Role.ADMIN: 3, Role.SUPERADMIN: 4
-}
+
+ROLE_HIERARCHY = {Role.VIEWER: 0, Role.TRADER: 1, Role.ANALYST: 2, Role.ADMIN: 3, Role.SUPERADMIN: 4}
+
 
 def require_role(min_role: Role):
     def decorator(func):
@@ -875,7 +886,9 @@ def require_role(min_role: Role):
             if ROLE_HIERARCHY[current_user.role] < ROLE_HIERARCHY[min_role]:
                 raise HTTPException(403, f"Requires role: {min_role}")
             return await func(*args, current_user=current_user, **kwargs)
+
         return wrapper
+
     return decorator
 ```
 
@@ -975,14 +988,16 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from collections import deque
 
+
 @dataclass
 class NewsSignal:
     timestamp: datetime
     headline: str
-    sentiment: float   # -1.0 (bearish) to +1.0 (bullish)
+    sentiment: float  # -1.0 (bearish) to +1.0 (bullish)
     confidence: float  # 0.0 to 1.0
-    impact: str        # "high" | "medium" | "low"
-    symbols: list      # affected symbols
+    impact: str  # "high" | "medium" | "low"
+    symbols: list  # affected symbols
+
 
 class NewsIntelligenceLayer:
     """
@@ -990,6 +1005,7 @@ class NewsIntelligenceLayer:
     Uses GPT-4o-mini for cost efficiency (~$0.002/1000 headlines).
     Falls back to keyword-based sentiment if OpenAI unavailable.
     """
+
     _SYSTEM_PROMPT = """You are a gold market analyst. Classify this headline's
     impact on XAUUSD price direction.
     Respond with JSON: {"sentiment": float[-1,1], "confidence": float[0,1],
@@ -1004,10 +1020,7 @@ class NewsIntelligenceLayer:
         try:
             resp = await self._client.chat.completions.create(
                 model="gpt-4o-mini",
-                messages=[
-                    {"role": "system", "content": self._SYSTEM_PROMPT},
-                    {"role": "user", "content": headline}
-                ],
+                messages=[{"role": "system", "content": self._SYSTEM_PROMPT}, {"role": "user", "content": headline}],
                 response_format={"type": "json_object"},
                 max_tokens=100,
                 timeout=3.0,  # hard 3s timeout — never block trading
@@ -1027,8 +1040,7 @@ class NewsIntelligenceLayer:
     def get_aggregate_sentiment(self) -> float:
         """Exponentially weighted sentiment over last window_hours."""
         now = datetime.now(timezone.utc)
-        signals = [s for s in self._window
-                   if (now - s.timestamp).total_seconds() < self._window_hours * 3600]
+        signals = [s for s in self._window if (now - s.timestamp).total_seconds() < self._window_hours * 3600]
         if not signals:
             return 0.0
         weights = np.array([s.confidence for s in signals])
@@ -1079,8 +1091,9 @@ how much. This limits RL's blast radius while capturing its sizing edge.
 # ml/rl_execution_layer.py
 class SafetyWrapper:
     """Clips RL position size actions to risk-approved range."""
-    MIN_SCALE = 0.25   # never less than 25% of approved size
-    MAX_SCALE = 1.0    # never more than 100% of approved size
+
+    MIN_SCALE = 0.25  # never less than 25% of approved size
+    MAX_SCALE = 1.0  # never more than 100% of approved size
 
     def clip_action(self, rl_action: float, risk_approved_size: float) -> float:
         scale = np.clip(rl_action, self.MIN_SCALE, self.MAX_SCALE)
@@ -1116,12 +1129,14 @@ gold ETF flows, and central bank reserve data are the most directly relevant for
 import requests
 import pandas as pd
 
+
 class COTFeed:
     """
     CFTC Commitments of Traders — Gold Futures (COMEX).
     Published every Friday at 15:30 ET for the prior Tuesday.
     URL: https://www.cftc.gov/dea/futures/deacmesf.htm
     """
+
     GOLD_CODE = "088691"  # COMEX Gold futures CFTC code
 
     def fetch_latest(self) -> dict:
@@ -1137,7 +1152,7 @@ class COTFeed:
         data = self.fetch_latest()
         return {
             "cot_net_speculative": data["net_speculative"],
-            "cot_index_3y": data["cot_index"],          # 0-100 percentile
+            "cot_index_3y": data["cot_index"],  # 0-100 percentile
             "cot_commercial_net": data["commercial_net"],
             "cot_change_wow": data["net_speculative"] - data["prev_net_speculative"],
         }
@@ -1187,8 +1202,9 @@ def add_microstructure_features(df: pd.DataFrame, tick_df: pd.DataFrame) -> pd.D
     df["large_trade_ratio"] = tick_df["large_trade_count"] / tick_df["total_trades"]
 
     # 5. Order book imbalance (top 5 levels)
-    df["ob_imbalance"] = (tick_df["bid_depth_5"] - tick_df["ask_depth_5"]) / \
-                          (tick_df["bid_depth_5"] + tick_df["ask_depth_5"])
+    df["ob_imbalance"] = (tick_df["bid_depth_5"] - tick_df["ask_depth_5"]) / (
+        tick_df["bid_depth_5"] + tick_df["ask_depth_5"]
+    )
 
     # 6-12: Kyle's lambda, Amihud illiquidity, Roll spread, etc.
     ...
@@ -1223,6 +1239,7 @@ async def stream_replay(session_id: str, speed: float = 1.0):
     Client receives: {bar, signal, position, pnl, features} per bar.
     speed=1.0 = real-time, speed=10.0 = 10× faster.
     """
+
     async def event_generator():
         session = await BacktestSession.load(session_id)
         for bar in session.bars:
@@ -1382,12 +1399,16 @@ expect real-time P&L, risk, and signal dashboards.
 # utils/telemetry.py — add trading-specific metrics:
 from prometheus_client import Histogram, Gauge, Counter
 
-SIGNAL_CONFIDENCE = Histogram("hopefx_signal_confidence",
-    "Signal confidence distribution", buckets=[0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.0])
+SIGNAL_CONFIDENCE = Histogram(
+    "hopefx_signal_confidence",
+    "Signal confidence distribution",
+    buckets=[0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.0],
+)
 OPEN_POSITIONS = Gauge("hopefx_open_positions", "Number of open positions", ["symbol"])
 DAILY_PNL = Gauge("hopefx_daily_pnl_usd", "Daily P&L in USD")
-EXECUTION_LATENCY = Histogram("hopefx_execution_latency_ms",
-    "Order execution latency", buckets=[10, 50, 100, 200, 500, 1000, 2000])
+EXECUTION_LATENCY = Histogram(
+    "hopefx_execution_latency_ms", "Order execution latency", buckets=[10, 50, 100, 200, 500, 1000, 2000]
+)
 KILL_SWITCH_ACTIVE = Gauge("hopefx_kill_switch_active", "Kill switch state (0/1)")
 FEATURE_DRIFT_PSI = Gauge("hopefx_feature_drift_psi", "Feature PSI score", ["feature"])
 ```
@@ -1470,8 +1491,8 @@ class ModelRouter:
     Routes inference to the highest-confidence model for current regime.
     Falls back to global XGBoost if regime-specific model unavailable.
     """
-    def route(self, regime: str, features: np.ndarray,
-              available_models: dict) -> tuple[str, float]:
+
+    def route(self, regime: str, features: np.ndarray, available_models: dict) -> tuple[str, float]:
         """Returns (model_name, probability)."""
         candidates = []
         for name, model in available_models.items():
@@ -1559,18 +1580,18 @@ institutional signals). Target: 200+ features with Layers 17–18.
 ```python
 # ml/features_extended.py — add Layer 17:
 LAYER_17_FEATURES = [
-    "tick_imbalance",          # buy/sell volume imbalance
-    "vwap_deviation",          # price vs VWAP
-    "spread_atr_ratio",        # bid-ask spread normalized
-    "large_trade_ratio",       # institutional order detection
-    "ob_imbalance",            # order book depth imbalance
-    "kyle_lambda",             # price impact per unit volume
-    "amihud_illiquidity",      # Amihud (2002) illiquidity ratio
-    "roll_spread",             # Roll (1984) effective spread estimate
-    "realized_variance_ratio", # short-term vs long-term variance
-    "trade_arrival_rate",      # trades per minute (activity proxy)
-    "price_impact_ratio",      # permanent vs temporary impact
-    "depth_weighted_midprice", # order-book weighted mid
+    "tick_imbalance",  # buy/sell volume imbalance
+    "vwap_deviation",  # price vs VWAP
+    "spread_atr_ratio",  # bid-ask spread normalized
+    "large_trade_ratio",  # institutional order detection
+    "ob_imbalance",  # order book depth imbalance
+    "kyle_lambda",  # price impact per unit volume
+    "amihud_illiquidity",  # Amihud (2002) illiquidity ratio
+    "roll_spread",  # Roll (1984) effective spread estimate
+    "realized_variance_ratio",  # short-term vs long-term variance
+    "trade_arrival_rate",  # trades per minute (activity proxy)
+    "price_impact_ratio",  # permanent vs temporary impact
+    "depth_weighted_midprice",  # order-book weighted mid
 ]
 ```
 
@@ -1578,14 +1599,14 @@ LAYER_17_FEATURES = [
 
 ```python
 LAYER_18_FEATURES = [
-    "cot_net_speculative",     # real CFTC COT net positioning
-    "cot_index_3y",            # COT percentile rank (3-year)
-    "etf_flow_5d",             # GLD/IAU ETF flow (5-day sum)
-    "cb_reserve_change",       # central bank gold reserve change (monthly)
-    "google_trends_gold",      # search volume index
-    "options_pcr_gld",         # GLD put/call ratio
-    "baltic_dry_index",        # shipping index (risk-off proxy)
-    "news_sentiment_4h",       # LLM news sentiment (4h rolling)
+    "cot_net_speculative",  # real CFTC COT net positioning
+    "cot_index_3y",  # COT percentile rank (3-year)
+    "etf_flow_5d",  # GLD/IAU ETF flow (5-day sum)
+    "cb_reserve_change",  # central bank gold reserve change (monthly)
+    "google_trends_gold",  # search volume index
+    "options_pcr_gld",  # GLD put/call ratio
+    "baltic_dry_index",  # shipping index (risk-off proxy)
+    "news_sentiment_4h",  # LLM news sentiment (4h rolling)
 ]
 ```
 
@@ -1613,12 +1634,13 @@ class WalkForwardOptimizer:
     Test window: fixed 3-month OOS period.
     Re-optimize: every 3 months.
     """
-    def run(self, df: pd.DataFrame, param_grid: dict,
-            train_start: str, test_months: int = 3,
-            n_folds: int = 8) -> pd.DataFrame:
+
+    def run(
+        self, df: pd.DataFrame, param_grid: dict, train_start: str, test_months: int = 3, n_folds: int = 8
+    ) -> pd.DataFrame:
         results = []
         for fold in range(n_folds):
-            test_end = pd.Timestamp(train_start) + pd.DateOffset(months=(fold+1)*test_months)
+            test_end = pd.Timestamp(train_start) + pd.DateOffset(months=(fold + 1) * test_months)
             test_start = test_end - pd.DateOffset(months=test_months)
             train_df = df[df.index < test_start]
             test_df = df[(df.index >= test_start) & (df.index < test_end)]
@@ -1626,8 +1648,7 @@ class WalkForwardOptimizer:
             # Grid search on train, evaluate on test
             best_params = self._grid_search(train_df, param_grid)
             oos_metrics = self._evaluate(test_df, best_params)
-            results.append({"fold": fold, "test_start": test_start,
-                            "test_end": test_end, **oos_metrics, **best_params})
+            results.append({"fold": fold, "test_start": test_start, "test_end": test_end, **oos_metrics, **best_params})
 
         return pd.DataFrame(results)
 ```
@@ -1723,15 +1744,16 @@ framework is needed for institutional white-label clients.
 ```python
 # risk/position_sizing.py — add Greeks-aware sizing:
 class GreeksAwarePositionSizer:
-    def size_with_greeks(self, signal_direction: str, confidence: float,
-                          portfolio_delta: float, max_delta: float = 0.5) -> float:
+    def size_with_greeks(
+        self, signal_direction: str, confidence: float, portfolio_delta: float, max_delta: float = 0.5
+    ) -> float:
         base_size = self._kelly_size(confidence)
         if signal_direction == "long" and portfolio_delta > 0:
             delta_penalty = min(1.0, portfolio_delta / max_delta)
-            base_size *= (1 - delta_penalty * 0.5)
+            base_size *= 1 - delta_penalty * 0.5
         elif signal_direction == "short" and portfolio_delta < 0:
             delta_penalty = min(1.0, abs(portfolio_delta) / max_delta)
-            base_size *= (1 - delta_penalty * 0.5)
+            base_size *= 1 - delta_penalty * 0.5
         return max(0.0, base_size)
 ```
 
@@ -1748,10 +1770,10 @@ risk desks run XAUUSD-specific stress tests calibrated to real historical events
 # risk/stress_test.py — add historical scenario library:
 XAUUSD_STRESS_SCENARIOS = {
     "2008_financial_crisis": {"price_shock": -0.30, "vol_multiplier": 3.5, "duration_days": 90},
-    "2020_covid_crash":      {"price_shock": -0.12, "vol_multiplier": 4.0, "duration_days": 14},
-    "2022_rate_shock":       {"price_shock": -0.20, "vol_multiplier": 2.0, "duration_days": 365},
-    "1980_bubble_burst":     {"price_shock": -0.65, "vol_multiplier": 5.0, "duration_days": 730},
-    "geopolitical_spike":    {"price_shock": +0.15, "vol_multiplier": 3.0, "duration_days": 5},
+    "2020_covid_crash": {"price_shock": -0.12, "vol_multiplier": 4.0, "duration_days": 14},
+    "2022_rate_shock": {"price_shock": -0.20, "vol_multiplier": 2.0, "duration_days": 365},
+    "1980_bubble_burst": {"price_shock": -0.65, "vol_multiplier": 5.0, "duration_days": 730},
+    "geopolitical_spike": {"price_shock": +0.15, "vol_multiplier": 3.0, "duration_days": 5},
 }
 ```
 
@@ -1770,12 +1792,13 @@ position scaling — as drawdown increases, sizes decrease proportionally.
 ```python
 # risk/manager.py — graduated scaling table:
 DRAWDOWN_SCALE_TABLE = [
-    (0.00, 0.02, 1.00),   # 0-2% DD: full size
-    (0.02, 0.04, 0.75),   # 2-4% DD: 75% size
-    (0.04, 0.06, 0.50),   # 4-6% DD: 50% size
-    (0.06, 0.08, 0.25),   # 6-8% DD: 25% size
-    (0.08, 1.00, 0.00),   # >8% DD: kill switch
+    (0.00, 0.02, 1.00),  # 0-2% DD: full size
+    (0.02, 0.04, 0.75),  # 2-4% DD: 75% size
+    (0.04, 0.06, 0.50),  # 4-6% DD: 50% size
+    (0.06, 0.08, 0.25),  # 6-8% DD: 25% size
+    (0.08, 1.00, 0.00),  # >8% DD: kill switch
 ]
+
 
 def get_position_scale(self, current_drawdown: float) -> float:
     for dd_min, dd_max, scale in DRAWDOWN_SCALE_TABLE:
@@ -1859,18 +1882,17 @@ class SmartRouter:
             latency_score = 1.0 / (1 + stats["avg_latency_ms"] / 100)
             fill_score = stats["fill_rate"]
             spread_score = 1.0 / (1 + stats["avg_spread_pips"])
-            scores[venue] = (0.4 * latency_score + 0.4 * fill_score + 0.2 * spread_score)
+            scores[venue] = 0.4 * latency_score + 0.4 * fill_score + 0.2 * spread_score
         return max(scores, key=scores.get) if scores else "paper"
 
-    async def update_venue_stats(self, venue: str, latency_ms: float,
-                                  filled: bool, spread_pips: float):
+    async def update_venue_stats(self, venue: str, latency_ms: float, filled: bool, spread_pips: float):
         alpha = 0.1  # EWMA decay
-        s = self._venue_stats.setdefault(venue, {
-            "avg_latency_ms": latency_ms, "fill_rate": 1.0, "avg_spread_pips": spread_pips
-        })
-        s["avg_latency_ms"] = alpha * latency_ms + (1-alpha) * s["avg_latency_ms"]
-        s["fill_rate"] = alpha * (1.0 if filled else 0.0) + (1-alpha) * s["fill_rate"]
-        s["avg_spread_pips"] = alpha * spread_pips + (1-alpha) * s["avg_spread_pips"]
+        s = self._venue_stats.setdefault(
+            venue, {"avg_latency_ms": latency_ms, "fill_rate": 1.0, "avg_spread_pips": spread_pips}
+        )
+        s["avg_latency_ms"] = alpha * latency_ms + (1 - alpha) * s["avg_latency_ms"]
+        s["fill_rate"] = alpha * (1.0 if filled else 0.0) + (1 - alpha) * s["fill_rate"]
+        s["avg_spread_pips"] = alpha * spread_pips + (1 - alpha) * s["avg_spread_pips"]
 ```
 
 ---
@@ -1891,12 +1913,12 @@ class BracketOrder:
     take_profit: Order
     oco_group_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
+
 class OMS:
     async def submit_bracket(self, bracket: BracketOrder) -> BracketResult:
         entry_result = await self._submit(bracket.entry)
         if entry_result.status == ExecutionStatus.FILLED:
-            await self._submit_oco(bracket.stop_loss, bracket.take_profit,
-                                    group_id=bracket.oco_group_id)
+            await self._submit_oco(bracket.stop_loss, bracket.take_profit, group_id=bracket.oco_group_id)
         return BracketResult(entry=entry_result, bracket=bracket)
 ```
 
@@ -1912,16 +1934,14 @@ optimal price levels reduce market impact by 30–60% in normal conditions.
 ```python
 # execution/engine.py — DMA-style limit placement:
 class DMAExecutor:
-    def calculate_limit_price(self, direction: str, mid_price: float,
-                               spread: float, urgency: float) -> float:
+    def calculate_limit_price(self, direction: str, mid_price: float, spread: float, urgency: float) -> float:
         """urgency=0.0: passive, urgency=1.0: aggressive (cross spread)."""
         half_spread = spread / 2
         if direction == "long":
             return mid_price - half_spread * (1 - urgency)
         return mid_price + half_spread * (1 - urgency)
 
-    async def execute_with_timeout(self, order, limit_price: float,
-                                    timeout_seconds: int = 30):
+    async def execute_with_timeout(self, order, limit_price: float, timeout_seconds: int = 30):
         result = await self._submit_limit(order, limit_price)
         if not result.is_filled:
             await asyncio.sleep(timeout_seconds)
@@ -2028,15 +2048,16 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 
+
 def setup_tracing(service_name: str = "hopefx-api"):
     provider = TracerProvider()
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(
-        endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-    )))
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))))
     trace.set_tracer_provider(provider)
+
 
 # execution/engine.py — instrument execute():
 tracer = trace.get_tracer("hopefx.execution")
+
 
 async def execute(self, order):
     with tracer.start_as_current_span("execute_order") as span:
@@ -2060,10 +2081,10 @@ outage during market hours would cause missed signals and stale features.
 # data/market_ingest.py — retry + fallback:
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+
 class MarketDataIngestor:
     @retry(stop=stop_after_attempt(5), wait=wait_exponential(min=1, max=60))
-    async def fetch_bars(self, symbol: str, timeframe: str, count: int):
-        ...
+    async def fetch_bars(self, symbol: str, timeframe: str, count: int): ...
 
     async def fetch_with_fallback(self, symbol: str, timeframe: str):
         for source in [self._oanda_stream, self._oanda_rest, self._yfinance]:
@@ -2136,6 +2157,7 @@ systems triage alerts by severity and route to different channels.
 ```python
 # utils/telemetry.py — structured alert routing:
 import sentry_sdk
+
 
 def alert(level: str, message: str, context: dict = None, exc: Exception = None):
     """Unified alert function with channel routing."""
@@ -2224,6 +2246,7 @@ deployment, secrets must be managed by HashiCorp Vault or AWS Secrets Manager.
 # config/vault.py — enhance with dynamic secrets:
 import hvac
 
+
 class VaultClient:
     def __init__(self):
         self._client = hvac.Client(
@@ -2305,8 +2328,7 @@ class LiveTradingGate:
         "kill_switch_deactivation",
     ]
 
-    async def request_confirmation(self, action: str, context: dict,
-                                    admin_user_id: str) -> str:
+    async def request_confirmation(self, action: str, context: dict, admin_user_id: str) -> str:
         """
         Creates a pending confirmation token.
         Admin must call /api/admin/confirm/{token} within 10 minutes.
@@ -2315,9 +2337,14 @@ class LiveTradingGate:
         await self._redis.setex(
             f"confirm:{token}",
             600,  # 10 minute expiry
-            json.dumps({"action": action, "context": context,
-                         "requested_by": admin_user_id,
-                         "requested_at": datetime.utcnow().isoformat()})
+            json.dumps(
+                {
+                    "action": action,
+                    "context": context,
+                    "requested_by": admin_user_id,
+                    "requested_at": datetime.utcnow().isoformat(),
+                }
+            ),
         )
         await self._alert_admins(f"Confirmation required: {action}", token)
         return token
@@ -2347,6 +2374,7 @@ class Tenant(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     is_active = Column(Boolean, default=True)
 
+
 # All trading tables get tenant_id foreign key:
 class Trade(Base):
     tenant_id = Column(UUID, ForeignKey("tenants.id"), nullable=False)
@@ -2372,10 +2400,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
         if user:
             # Set PostgreSQL session variable for RLS
             async with db.begin():
-                await db.execute(
-                    text("SET LOCAL app.current_tenant_id = :tid"),
-                    {"tid": str(user.tenant_id)}
-                )
+                await db.execute(text("SET LOCAL app.current_tenant_id = :tid"), {"tid": str(user.tenant_id)})
         return await call_next(request)
 ```
 
@@ -2428,15 +2453,15 @@ color scheme, and removal of HOPEFX branding.
 @dataclass
 class WhiteLabelConfig:
     tenant_id: str
-    brand_name: str           # "AcmeFX Trading"
-    logo_url: str             # CDN URL
-    primary_color: str        # "#1a73e8"
-    secondary_color: str      # "#34a853"
-    domain: str               # "trading.acmefx.com"
+    brand_name: str  # "AcmeFX Trading"
+    logo_url: str  # CDN URL
+    primary_color: str  # "#1a73e8"
+    secondary_color: str  # "#34a853"
+    domain: str  # "trading.acmefx.com"
     support_email: str
     hide_hopefx_branding: bool = True
     custom_css_url: str = ""
-    custom_js_url: str = ""   # for analytics injection
+    custom_js_url: str = ""  # for analytics injection
 ```
 
 **Dashboard theming:**
@@ -2481,8 +2506,7 @@ class MobilePushService:
             token=await self._get_device_token(user_id),
             notification={
                 "title": f"Signal: {signal['direction'].upper()} {signal['symbol']}",
-                "body": f"Confidence: {signal['confidence']:.0%} | "
-                        f"Entry: {signal['entry_price']:.2f}",
+                "body": f"Confidence: {signal['confidence']:.0%} | Entry: {signal['entry_price']:.2f}",
             },
             data={
                 "signal_id": signal["id"],
@@ -2505,10 +2529,11 @@ class MobilePushService:
 ```python
 # api/monetization.py — plan-based rate limits:
 PLAN_RATE_LIMITS = {
-    "starter":       {"requests_per_minute": 60,  "signals_per_day": 10},
-    "pro":           {"requests_per_minute": 300, "signals_per_day": 1000},
+    "starter": {"requests_per_minute": 60, "signals_per_day": 10},
+    "pro": {"requests_per_minute": 300, "signals_per_day": 1000},
     "institutional": {"requests_per_minute": 1000, "signals_per_day": -1},  # unlimited
 }
+
 
 def get_rate_limit(plan: str) -> str:
     limits = PLAN_RATE_LIMITS.get(plan, PLAN_RATE_LIMITS["starter"])
@@ -2530,26 +2555,28 @@ and Fed meeting minutes as images + text. This is the next frontier in alpha gen
 
 ```python
 # ml/news_intelligence.py — add chart analysis:
-async def analyze_chart(self, chart_image_base64: str,
-                          symbol: str, timeframe: str) -> dict:
+async def analyze_chart(self, chart_image_base64: str, symbol: str, timeframe: str) -> dict:
     """
     Sends chart screenshot to GPT-4o for pattern recognition.
     Supplements quantitative signals with visual pattern analysis.
     """
     response = await self._client.chat.completions.create(
         model="gpt-4o",
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "text",
-                 "text": f"Analyze this {symbol} {timeframe} chart. "
-                         "Identify: trend direction, key support/resistance, "
-                         "chart patterns, and likely next move. "
-                         "Respond with JSON: {direction, confidence, patterns, levels}"},
-                {"type": "image_url",
-                 "image_url": {"url": f"data:image/png;base64,{chart_image_base64}"}}
-            ]
-        }],
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": f"Analyze this {symbol} {timeframe} chart. "
+                        "Identify: trend direction, key support/resistance, "
+                        "chart patterns, and likely next move. "
+                        "Respond with JSON: {direction, confidence, patterns, levels}",
+                    },
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{chart_image_base64}"}},
+                ],
+            }
+        ],
         max_tokens=300,
         timeout=5.0,
     )

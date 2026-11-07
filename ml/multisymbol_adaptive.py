@@ -60,8 +60,7 @@ class CausalRegimeEncoder(BaseEstimator):
         else:
             self.base_rates_ = dict.fromkeys(self.symbols_, 0.5)
             self.global_base_rate_ = 0.5
-        self.feature_names_out_ = tuple(
-            [
+        self.feature_names_out_ = (
                 "trend_score",
                 "volatility_score",
                 "liquidity_score",
@@ -73,8 +72,7 @@ class CausalRegimeEncoder(BaseEstimator):
                 "correlation_state",
                 "prior_shift_state",
                 "regime_code",
-            ]
-        )
+            )
         return self
 
     def transform(self, panel: pd.DataFrame, y: pd.Series | None = None) -> pd.DataFrame:

@@ -125,9 +125,10 @@ exactly two import shapes — `import a.b.c` and `from a.b.c import symbol`. The
 most common shape in this repository is a third:
 
 ```python
-from ai.telemetry import neural      # imports ai.telemetry.neural
+from ai.telemetry import neural  # imports ai.telemetry.neural
+
 ...
-neural.neural_engine()               # reaches neural_engine
+neural.neural_engine()  # reaches neural_engine
 ```
 
 `imports_locator()` now resolves that form, requiring the symbol to be reached as

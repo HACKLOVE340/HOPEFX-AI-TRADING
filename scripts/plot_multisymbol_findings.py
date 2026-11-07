@@ -114,7 +114,7 @@ def figure_accuracy_vs_baseline() -> Path:
 
     ax.set_xticks(x)
     ax.set_xticklabels([r["symbol"] for r in rows], fontsize=9)
-    for tick, r in zip(ax.get_xticklabels(), rows):
+    for tick, r in zip(ax.get_xticklabels(), rows, strict=False):
         if r["symbol"] in FOCUS:
             tick.set_fontweight("bold")
     ax.set_ylabel("OOS accuracy (purged walk-forward, h=10)", fontsize=9)
