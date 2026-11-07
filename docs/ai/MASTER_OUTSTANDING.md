@@ -9684,3 +9684,66 @@ identical on a pristine checkout (doc-mtime ratchets, crash-recovery,
 ai-operations surface, db-store keys); none were introduced or masked by
 this branch, and they pre-date the PR's base. F61/F107, F95, device canaries,
 transformations and the gold-rig review remain recorded-not-claimed.
+
+## 2026-11-07 — the CI surface this branch can own is repaired; what remains is owner-side or GitHub-side
+
+Three commits carried the gate-repair work past the merge with main
+(`18aa34663` lockfile regen + `31f93af86` scale-concurrency, reconciled in
+`dcfbfebad`; resolution map in that commit message):
+
+**The pre-commit job was structurally broken and now measures.** It never
+installed project dependencies, so the system-language hooks (coverage-gate,
+correction-register, doc-metrics, gate-evidence) ran against a bare
+interpreter — the coverage gate alone printed "No module named pytest" 1,958
+times and measured nothing. ci.yml now installs requirements-ci.lock.txt
+first. With a working interpreter the hooks demanded what the tree owed:
+the ruff v0.16.0 format/--fix sweep (373 files), the colour ratchet adoption
+(626 literals across 98 files; 12 zero-count files left the record), a
+detect-secrets baseline regeneration (5,772 hash-voided entries; each of the
+~25 findings behind them inspected by hand — capability-map keys, migration
+revision hex, a fake test key; no secret), and 46 stale_path freshness
+findings baselined (all in dated audit records and one unexecuted plan,
+identical set on main). The `docs/GATE_EVIDENCE.toml` ledger was unparseable
+on main — a merged `[[gate]]` had fused two rows into one table with
+duplicate `runs`/`evidence`/`injected` keys — so gate-evidence checked
+nothing and doc-metrics refused to measure; the ledger is split again (43
+rows), the router row carries its own id, and every figure doc_metrics pins
+is re-measured. `frontend/vendor/` is excluded from the whitespace hooks:
+the EOF-fixer had appended newlines to the vendored braces sources and broke
+the sha attestation 781 tests pin (restored byte-identical from main).
+
+**Dependency gates**: oauthlib floored to >=4.0.1 (CVE-2026-49272, the
+device-code grant minting bearer tokens for a bogus device_code; main's
+regenerated lock already pinned 4.0.1, so the lock side of the merge was a
+no-op and requirements.txt keeps the rationale). pip-audit dependency-scan,
+safety-fallback, Gate K and npm-audit on both workspaces pass locally.
+~100 repo-wide ruff findings the ruff hook had never seen green were fixed
+(NaN checks through `math.isfinite`, `contextlib.suppress`, `zip` strictness,
+dead locals, unused loop variables); the dated audit-2026-10 codemods keep
+their measurement thresholds as-run behind reasoned file-level noqa headers,
+structural findings fixed in place. `database/user_models.py` declared
+`two_factor_verified` twice (the second silently won); one declaration kept,
+`server_default "0"` matching migration b0c9d8e7f6a5. A merge had also
+dropped `fake.fail = True` from the revocation test's fail-closed case, so
+the test failed DID-NOT-RAISE on every tree — restored, 9/9.
+
+**Verified at head dcfbfebad**: ruff repo-wide clean; mypy strict slices
+S0–S4 pass; tsc 0, eslint clean, frontend 4835/4835; correction register
+105 findings · OPEN 0 · PARTIAL 1 · OWNER 2 · UNVERIFIED 0 · FIXED 102;
+doc_metrics 0 drifted; gate-evidence 43/43 proven; docs_registry and
+docs_freshness 0 blocking; broken-imports, package-ownership and Gate K
+pass; the kill-switch/event-bus/broadcasters/health behaviour batch 169
+passed and the merge-touched backend suites 287+470 passed. The feed-stop
+source-grep test now proves its claim behaviourally (a stubbed orchestrator
+must await the started feed's stop), because the strict-typing pass had
+turned its pinned literal into a local binding.
+
+**Still not this branch's to fix**: Gate M stays red by the recorded
+owner-gated decision (ADR 0041; the accuracy floor after the 2026-11-05
+history refresh). The Docker Compose smoke job fails on main across three
+unrelated commits and reproduces nowhere available (no docker in the
+sandbox; job logs unreachable). And from 2026-11-07 ~12:14Z every
+GitHub-hosted job on this head failed in 2–4 seconds with zero steps
+executed — attempts included — while CodeQL (separate infrastructure)
+succeeded: a runner-fleet outage, not tree content. Rerun the failed runs
+when the fleet recovers before reading anything into their colour.

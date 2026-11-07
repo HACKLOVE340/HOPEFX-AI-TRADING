@@ -88,13 +88,38 @@ def test_a_broken_feed_does_not_take_startup_down(monkeypatch):
 
 
 def test_the_feed_is_stopped_with_the_orchestrator():
-    """A started feed holds HTTP sessions; leaking them on shutdown is a bug."""
-    import inspect
+    """A started feed holds HTTP sessions; leaking them on shutdown is a bug.
+
+    Proven behaviourally: an orchestrator built without __init__, whose only
+    live component is the multi-source feed, must await that feed's stop() on
+    shutdown. (The earlier version grepped stop()'s source for the literal
+    ``_multi_feed.stop()``; the strict-typing pass now binds that handle to a
+    local, and the grep pinned the spelling rather than the guarantee.)
+    """
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
 
     from data_layer.orchestrator import MarketDataOrchestrator
 
-    body = inspect.getsource(MarketDataOrchestrator.stop)
-    assert "_multi_feed.stop()" in body, "the orchestrator starts a feed it never stops"
+    orch = MarketDataOrchestrator.__new__(MarketDataOrchestrator)
+    orch._aux_feeds_task = None
+    orch._cot_feed = MagicMock(stop=AsyncMock())
+    orch._imf_feed = MagicMock(stop=AsyncMock())
+    orch._yahoo_macro = MagicMock(stop=AsyncMock())
+    orch._macro_bridge = MagicMock(stop=AsyncMock())
+    orch._calendar = MagicMock(stop=AsyncMock())
+    orch._sentiment = None
+    multi_feed = MagicMock(stop=AsyncMock())
+    orch._multi_feed = multi_feed
+    orch._gold_feed = None
+    orch._lineage = MagicMock(flush=MagicMock(), stop=MagicMock())
+    orch._uptime_task = None
+    orch._ws_broadcaster = MagicMock(stop=AsyncMock())
+    orch._started = True
+
+    asyncio.run(orch.stop())
+
+    multi_feed.stop.assert_awaited_once()
 
 
 # ── 2. a key that appears later takes effect ────────────────────────────────
