@@ -62,7 +62,7 @@ MINIMUM_NAMED_PATHS = 15
 
 
 def register_rows() -> list[str]:
-    """The register's index rows, counted a different way from the reader's.
+    r"""The register's index rows, counted a different way from the reader's.
 
     Deliberately not the module's own parser: a test that counts rows with the
     code under test proves only that the code agrees with itself.
@@ -243,8 +243,7 @@ def test_the_numbers_follow_the_artifact(tmp_path):
     (tmp_path / "audit-2026-10").mkdir()
     original = register_rows()
     (tmp_path / "audit-2026-10" / "FINDINGS.md").write_text(
-        "\n".join(original)
-        + "\n| 999 | **F-999** a finding that exists only in this copy | confirmed | synthetic |\n",
+        "\n".join(original) + "\n| 999 | **F-999** a finding that exists only in this copy | confirmed | synthetic |\n",
         encoding="utf-8",
     )
     summary = _summary(tmp_path)
@@ -508,8 +507,7 @@ def test_a_traversal_out_of_the_review_directories_is_refused(client, path):
 @pytest.mark.parametrize(
     ("directory", "climbing", "legal"),
     [
-        (PROTOTYPES, "WP-10-saved-views/../WP-10-saved-views/saved-views.html",
-         "WP-10-saved-views/saved-views.html"),
+        (PROTOTYPES, "WP-10-saved-views/../WP-10-saved-views/saved-views.html", "WP-10-saved-views/saved-views.html"),
         (DESIGN, "../design/reachability-injected-defects.json", "reachability-injected-defects.json"),
     ],
 )

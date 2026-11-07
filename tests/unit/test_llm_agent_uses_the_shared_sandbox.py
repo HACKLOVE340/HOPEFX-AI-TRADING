@@ -207,9 +207,7 @@ def test_the_static_check_refuses_what_the_sandbox_would_have_refused(monkeypatc
     no_base = _COMPLETE_STRATEGY.replace("(BaseStrategy)", "")
     assert llm_agent._static_check_strategy(no_base) is not None
 
-    missing_method = _COMPLETE_STRATEGY.replace(
-        "    def analyze(self, data):\n        return {}\n", ""
-    )
+    missing_method = _COMPLETE_STRATEGY.replace("    def analyze(self, data):\n        return {}\n", "")
     error = llm_agent._static_check_strategy(missing_method)
     assert error is not None and "analyze" in error, "a missing required method passed"
 

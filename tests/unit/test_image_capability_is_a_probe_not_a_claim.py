@@ -25,7 +25,9 @@ def test_the_shipped_adapters_declare_no_image_generation():
     """No leg synthesises an image today. If that changes, this test should fail."""
     from ai.gateway.adapters import build_providers
 
-    capable = [name for name, adapter in build_providers().items() if getattr(adapter, "supports_image_generation", False)]
+    capable = [
+        name for name, adapter in build_providers().items() if getattr(adapter, "supports_image_generation", False)
+    ]
 
     assert capable == []
 

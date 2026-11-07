@@ -152,7 +152,9 @@ def _client(*, role: str = "superadmin", two_factor: bool = True) -> TestClient:
 def _admin_client() -> TestClient:
     app = FastAPI()
     app.include_router(router)
-    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="root", role="admin", two_factor_verified=True)
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(
+        sub="root", role="admin", two_factor_verified=True
+    )
     return TestClient(app)
 
 
@@ -264,9 +266,9 @@ def test_the_inventory_labels_evidence_rather_than_asserting_devices() -> None:
     assert rows["tesla.fleet.vehicle"]["certification"] == "spec_only"
     assert body["counts"]["proven_on_hardware"] == 0
     assert "is not a working one" in body["note"]
-    job_types = next(
-        op for op in rows["hopefx.job_runner"]["operations"] if op["operation"] == "submit_job"
-    )["parameters"]
+    job_types = next(op for op in rows["hopefx.job_runner"]["operations"] if op["operation"] == "submit_job")[
+        "parameters"
+    ]
     assert {p["name"] for p in job_types} >= {"job_type", "approval_ref"}
     assert job_types[0]["choices"], "the allowlist is published, not implied"
 

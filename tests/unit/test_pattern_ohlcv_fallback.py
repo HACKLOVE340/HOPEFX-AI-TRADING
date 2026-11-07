@@ -53,7 +53,9 @@ def no_bundled_history(monkeypatch):
     monkeypatch.setattr(trading, "_bundled_history_bars", lambda *a, **k: [], raising=True)
 
 
-async def test_falls_back_to_yfinance_when_the_price_engine_has_nothing(monkeypatch, no_price_engine, no_bundled_history):
+async def test_falls_back_to_yfinance_when_the_price_engine_has_nothing(
+    monkeypatch, no_price_engine, no_bundled_history
+):
     from api import trading
 
     captured: dict = {}

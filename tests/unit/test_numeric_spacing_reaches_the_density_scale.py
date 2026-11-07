@@ -91,8 +91,7 @@ def test_the_tiers_move_in_the_right_direction(tiers):
         promax = tiers["promax"][key]
         ultra = tiers["ultra"][key]
         assert comfortable > promax > ultra, (
-            f"--dsp-{key}: comfortable={comfortable} promax={promax} ultra={ultra} — "
-            "a denser tier must not be looser"
+            f"--dsp-{key}: comfortable={comfortable} promax={promax} ultra={ultra} — a denser tier must not be looser"
         )
 
 

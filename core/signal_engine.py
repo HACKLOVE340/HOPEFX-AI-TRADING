@@ -1150,8 +1150,7 @@ def _compute_ml_probability(
             contract = PredictionContract.from_result(result)
         except ContractViolation as violation:
             logger.warning(
-                "Inference refused for %s — prediction did not come through the "
-                "engine's contract: %s",
+                "Inference refused for %s — prediction did not come through the engine's contract: %s",
                 symbol,
                 violation,
             )

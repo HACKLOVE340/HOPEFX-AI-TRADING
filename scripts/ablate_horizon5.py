@@ -6,6 +6,7 @@ chronological CV; OOS is frozen to the final two calendar years and is never
 used to select a configuration. The report is diagnostic and cannot promote a
 model by itself.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -15,14 +16,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.oos_skill import oos_skill_metrics  # noqa: E402
-from ml.train_advanced import fetch_gold_ohlcv, fetch_macro  # noqa: E402
+from ml.oos_skill import oos_skill_metrics
+from ml.train_advanced import fetch_gold_ohlcv, fetch_macro
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ablate_horizon5")
@@ -36,8 +36,21 @@ def family_columns(columns: list[str], family: str) -> list[str]:
         "interaction": ("ri_", "im_", "regime_", "mtf_"),
         "volatility": ("vol_", "rvol_", "parkinson", "garch", "hl_spread", "ri_bb", "bb_"),
         "price_action": (
-            "pa_", "mom_", "breakout", "dist_", "near_", "efficiency", "adx", "cci_",
-            "di_", "minus_di", "plus_di", "williams", "stoch_", "hurst", "frac_",
+            "pa_",
+            "mom_",
+            "breakout",
+            "dist_",
+            "near_",
+            "efficiency",
+            "adx",
+            "cci_",
+            "di_",
+            "minus_di",
+            "plus_di",
+            "williams",
+            "stoch_",
+            "hurst",
+            "frac_",
             "zscore_",
         ),
     }
@@ -80,9 +93,7 @@ def purged_cv(X: pd.DataFrame, y: pd.Series, *, horizon: int, splits: int, param
     from sklearn.model_selection import TimeSeriesSplit
 
     rows = []
-    for fold, (train_idx, test_idx) in enumerate(
-        TimeSeriesSplit(n_splits=splits, gap=horizon).split(X), start=1
-    ):
+    for fold, (train_idx, test_idx) in enumerate(TimeSeriesSplit(n_splits=splits, gap=horizon).split(X), start=1):
         yt = y.iloc[train_idx]
         yv = y.iloc[test_idx]
         if yt.nunique() < 2 or yv.nunique() < 2:
@@ -132,9 +143,7 @@ def common_oos_split(
     X_oos, y_oos = X.loc[oos_mask], y.loc[oos_mask]
     X_cv, y_cv = X.loc[X.index < start], y.loc[X.index < start]
     if len(X_cv) <= horizon or len(X_oos) < 100:
-        raise RuntimeError(
-            f"common OOS split too small: cv={len(X_cv)}, oos={len(X_oos)}, horizon={horizon}"
-        )
+        raise RuntimeError(f"common OOS split too small: cv={len(X_cv)}, oos={len(X_oos)}, horizon={horizon}")
     X_cv, y_cv = X_cv.iloc[:-horizon], y_cv.iloc[:-horizon]
     return {
         "X_cv": X_cv,
@@ -215,9 +224,15 @@ def main() -> int:
                 results.append(record)
                 log.info(
                     "%02d h=%d filtered=%s family=%s features=%d CVskill=%+.4f OOS=%.4f base=%.4f AUC=%.4f",
-                    scenario_id, horizon, filtered, family, len(cols),
-                    cv.get("mean_skill_delta", float("nan")), oos.get("oos_accuracy", float("nan")),
-                    oos.get("oos_majority_baseline_accuracy", float("nan")), oos.get("oos_auc", float("nan")),
+                    scenario_id,
+                    horizon,
+                    filtered,
+                    family,
+                    len(cols),
+                    cv.get("mean_skill_delta", float("nan")),
+                    oos.get("oos_accuracy", float("nan")),
+                    oos.get("oos_majority_baseline_accuracy", float("nan")),
+                    oos.get("oos_auc", float("nan")),
                 )
     valid = [r for r in results if r["cv"].get("valid_folds", 0) == args.splits]
     valid.sort(key=lambda r: (r["cv"].get("mean_skill_delta", -1), r["cv"].get("mean_auc", -1)), reverse=True)

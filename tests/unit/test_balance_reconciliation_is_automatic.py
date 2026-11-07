@@ -27,10 +27,8 @@ account it holds history for, which is the same condition the display uses.
 
 from __future__ import annotations
 
-import datetime as dt
 from decimal import Decimal
 
-import pytest
 
 from payments import wallet_reconciliation as wr
 from payments.withdrawal_mode import resolve_withdrawal_mode, withdrawals_debit_ledger

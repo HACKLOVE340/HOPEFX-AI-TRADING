@@ -3855,8 +3855,7 @@ def _ohlcv_unavailable_detail(symbol: str, timeframe: str) -> dict:
             elsewhere = []
         if elsewhere:
             message += (
-                f" This deployment has no bundled history for {symbol}; it does have it "
-                f"for {', '.join(elsewhere)}."
+                f" This deployment has no bundled history for {symbol}; it does have it for {', '.join(elsewhere)}."
             )
             return {
                 "error": "ohlcv_unavailable",
@@ -3962,9 +3961,7 @@ def _bundled_history_bars(symbol: str, timeframe: str, limit: int) -> list[dict]
         logger.debug("Bundled history unavailable for %s %s: %s", symbol, timeframe, exc)
         return []
     if not bars:
-        logger.info(
-            "OHLCV: no bundled history for %s %s — %s", symbol, timeframe, meta.get("reason", "")
-        )
+        logger.info("OHLCV: no bundled history for %s %s — %s", symbol, timeframe, meta.get("reason", ""))
         return []
     logger.info(
         "OHLCV bundled history: %s %s — %d bars (export %s, ends %s)",
@@ -3974,10 +3971,7 @@ def _bundled_history_bars(symbol: str, timeframe: str, limit: int) -> list[dict]
         meta.get("export_timeframe"),
         meta.get("as_of"),
     )
-    return [
-        {**bar, "source": "bundled_history", "historical_only": True, "as_of": meta.get("as_of")}
-        for bar in bars
-    ]
+    return [{**bar, "source": "bundled_history", "historical_only": True, "as_of": meta.get("as_of")} for bar in bars]
 
 
 # Symbols that have no yfinance equivalent and are absent from

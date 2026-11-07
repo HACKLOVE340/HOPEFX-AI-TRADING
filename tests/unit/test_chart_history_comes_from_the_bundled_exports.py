@@ -40,7 +40,7 @@ def _client() -> TestClient:
 @pytest.fixture(autouse=True)
 def _no_price_engine(monkeypatch):
     """Isolate the bundled-history leg: no engine, no Yahoo, no network."""
-    import api.trading as trading
+    from api import trading
 
     monkeypatch.setattr(trading, "app_state", None, raising=False)
 

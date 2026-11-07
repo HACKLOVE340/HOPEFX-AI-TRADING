@@ -85,9 +85,7 @@ def validate_trade_evidence(
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
     if expected_symbol is not None:
-        canonical_expected = "".join(
-            char for char in expected_symbol.upper() if char.isascii() and char.isalnum()
-        )
+        canonical_expected = "".join(char for char in expected_symbol.upper() if char.isascii() and char.isalnum())
         canonical_observed = {
             "".join(char for char in str(group.get("symbol", "")).upper() if char.isascii() and char.isalnum())
             for group in symbols

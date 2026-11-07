@@ -66,7 +66,9 @@ def test_a_user_with_no_ledger_rows_still_has_no_wallet(session_factory):
     restarted = WalletManager(session_factory=session_factory)
 
     assert restarted.get_wallet("u-never-funded") is None
-    ok, message, _txn = restarted.debit_wallet("u-never-funded", Decimal("1.00"), WalletType.SUBSCRIPTION, reference="wdr-x")
+    ok, message, _txn = restarted.debit_wallet(
+        "u-never-funded", Decimal("1.00"), WalletType.SUBSCRIPTION, reference="wdr-x"
+    )
     assert ok is False
     assert message == "Wallet not found"
 
@@ -75,8 +77,12 @@ def test_a_debit_after_restart_is_checked_against_the_restored_balance(session_f
     _journal(session_factory, "u-funded", "40.00", WalletType.SUBSCRIPTION, 1)
     restarted = WalletManager(session_factory=session_factory)
 
-    ok_big, _msg, _txn = restarted.debit_wallet("u-funded", Decimal("50.00"), WalletType.SUBSCRIPTION, reference="wdr-big")
-    ok_small, _msg, _txn = restarted.debit_wallet("u-funded", Decimal("10.00"), WalletType.SUBSCRIPTION, reference="wdr-small")
+    ok_big, _msg, _txn = restarted.debit_wallet(
+        "u-funded", Decimal("50.00"), WalletType.SUBSCRIPTION, reference="wdr-big"
+    )
+    ok_small, _msg, _txn = restarted.debit_wallet(
+        "u-funded", Decimal("10.00"), WalletType.SUBSCRIPTION, reference="wdr-small"
+    )
 
     assert ok_big is False  # refused: 50 is more than the restored 40
     assert ok_small is True

@@ -5,6 +5,7 @@ This is research-only: it uses historical OHLCV, a fixed five-bar hold, a
 probability threshold, and an explicitly supplied slippage assumption. It
 never changes the model registry and does not create account evidence.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -86,19 +87,21 @@ def main() -> int:
         gross = (exit_price - entry_price) * direction * args.unit_value_usd
         cost = (entry_price + exit_price) * args.unit_value_usd * (args.slippage_bps_per_side / 10000.0)
         net = gross - cost
-        trades.append({
-            "signal_timestamp_utc": timestamp.isoformat(),
-            "entry_timestamp_utc": raw.index[index + 1].isoformat(),
-            "exit_timestamp_utc": raw.index[index + 5].isoformat(),
-            "side": "BUY" if direction == 1 else "SELL",
-            "prob_up": float(probabilities[X.index.get_loc(timestamp)]),
-            "entry_price": entry_price,
-            "exit_price": exit_price,
-            "gross_pnl_usd": gross,
-            "slippage_cost_usd": cost,
-            "net_pnl_usd": net,
-            "return_on_notional": net / notional if notional else 0.0,
-        })
+        trades.append(
+            {
+                "signal_timestamp_utc": timestamp.isoformat(),
+                "entry_timestamp_utc": raw.index[index + 1].isoformat(),
+                "exit_timestamp_utc": raw.index[index + 5].isoformat(),
+                "side": "BUY" if direction == 1 else "SELL",
+                "prob_up": float(probabilities[X.index.get_loc(timestamp)]),
+                "entry_price": entry_price,
+                "exit_price": exit_price,
+                "gross_pnl_usd": gross,
+                "slippage_cost_usd": cost,
+                "net_pnl_usd": net,
+                "return_on_notional": net / notional if notional else 0.0,
+            }
+        )
 
     trade_df = pd.DataFrame(trades)
     if trade_df.empty:
@@ -112,7 +115,11 @@ def main() -> int:
 
     pnls = trade_df["net_pnl_usd"].to_numpy(dtype=float)
     returns = trade_df["return_on_notional"].to_numpy(dtype=float)
-    sharpe = float(np.mean(returns) / np.std(returns, ddof=1) * np.sqrt(252 / 5)) if len(returns) > 1 and np.std(returns, ddof=1) else 0.0
+    sharpe = (
+        float(np.mean(returns) / np.std(returns, ddof=1) * np.sqrt(252 / 5))
+        if len(returns) > 1 and np.std(returns, ddof=1)
+        else 0.0
+    )
     metrics = {
         "schema_version": 1,
         "simulation_only": True,
@@ -141,7 +148,12 @@ def main() -> int:
     }
     trade_df.to_csv(args.out_dir / "trades.csv", index=False)
     (args.out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
-    log.info("Simulation complete: trades=%d net_pnl=$%+.2f max_dd=$%+.2f", len(trade_df), metrics["net_pnl_usd"], metrics["max_drawdown_usd"])
+    log.info(
+        "Simulation complete: trades=%d net_pnl=$%+.2f max_dd=$%+.2f",
+        len(trade_df),
+        metrics["net_pnl_usd"],
+        metrics["max_drawdown_usd"],
+    )
     print(json.dumps(metrics, indent=2))
     return 0
 

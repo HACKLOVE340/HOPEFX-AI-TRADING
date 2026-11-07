@@ -79,6 +79,7 @@ def _app(*paths: str, initialized: bool, monkeypatch=None) -> TestClient:
     app.state.app_state = types.SimpleNamespace(initialized=initialized)
 
     for path in paths:
+
         def handler(_path: str = path) -> dict:
             return {"served": _path}
 
@@ -128,9 +129,7 @@ class TestNothingElseOpened:
 
     def test_the_v1_expansion_is_only_for_api_entries(self):
         # "/docs", "/health", "/static", "/ws" and friends are not rewritten.
-        expanded = set(_with_v1_aliases(_STARTUP_GATE_ALWAYS_ALLOW)) - set(
-            _STARTUP_GATE_ALWAYS_ALLOW
-        )
+        expanded = set(_with_v1_aliases(_STARTUP_GATE_ALWAYS_ALLOW)) - set(_STARTUP_GATE_ALWAYS_ALLOW)
         assert expanded, "the expansion produced nothing — the entries all vanished?"
         for prefix in expanded:
             assert prefix.startswith("/api/v1/"), prefix
@@ -157,15 +156,13 @@ class TestTheControlCanFail:
     """
 
     def test_the_v1_request_is_gated_by_the_original_list(self, monkeypatch):
-        import core.middleware as middleware
+        from core import middleware
 
         monkeypatch.setenv("STARTUP_GATE", "true")
-        monkeypatch.setattr(
-            middleware, "_STARTUP_GATE_ALLOW_EFFECTIVE", _STARTUP_GATE_ALWAYS_ALLOW
+        monkeypatch.setattr(middleware, "_STARTUP_GATE_ALLOW_EFFECTIVE", _STARTUP_GATE_ALWAYS_ALLOW)
+        assert not any(ALLOWED_V1.startswith(p) for p in _STARTUP_GATE_ALWAYS_ALLOW), (
+            "the v1 path already matched the v0 list — this test proves nothing"
         )
-        assert not any(
-            ALLOWED_V1.startswith(p) for p in _STARTUP_GATE_ALWAYS_ALLOW
-        ), "the v1 path already matched the v0 list — this test proves nothing"
 
         client = _app(ALLOWED_V1, initialized=False, monkeypatch=monkeypatch)
         response = client.get(ALLOWED_V1)

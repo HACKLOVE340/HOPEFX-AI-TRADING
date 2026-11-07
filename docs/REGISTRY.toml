@@ -1290,9 +1290,152 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "audit-2026-10/AI-HUB-RECONCILIATION.md"
+tier = "T2"
+subject = "ai-hub-reconciliation"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/AI_HUB_HEAD_VOICE_MEDIA_IMPLEMENTATION_2026-10-13.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/DEVICE_GEO_FRAMEWORK_2026-10-13.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/FINDINGS.md"
+tier = "T2"
+subject = "findings"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/HANDOVER.md"
+tier = "T2"
+subject = "handover"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/HOPEFX_100_Platform_Research_Findings_2026-10-12.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/HOPEFX_INSTITUTIONAL_AI_HUB_EXPANSION_2026-10-13.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/IMPLEMENTATION-BACKLOG.md"
+tier = "T2"
+subject = "implementation-backlog"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/INSTITUTIONAL-BASELINE.md"
+tier = "T2"
+subject = "institutional-baseline"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/REMAINING.md"
+tier = "T2"
+subject = "remaining"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/RESEARCH-notebook.md"
+tier = "T2"
+subject = "research-notebook"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/depth/SUMMARY.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/drilldown/SUMMARY.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/evidence/README.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/evidence/f41-trade-depth/SUMMARY.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/evidence/f41-trade-flow-depth/SUMMARY.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/spec/DISPLAY-PLAN.md"
+tier = "T2"
+subject = "display-plan"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/spec/INSTITUTIONAL-PAGE-SPEC.md"
+tier = "T2"
+subject = "institutional-page-spec"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/spec/PER-PAGE-OPERATION.md"
+tier = "T2"
+subject = "per-page-operation"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "audit-2026-10/spec/SCORECARD.md"
+tier = "T2"
+subject = "scorecard"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md"
 tier = "T2"
 subject = "ai_platform_discovery_and_gap_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/CROSS_BRANCH_INTENT_REVIEW_2026-11-06.md"
+tier = "T2"
+subject = "cross-branch-intent-review-2026-11-06"
 owner = "hacklove340"
 state = "draft"
 
@@ -1958,6 +2101,13 @@ state = "draft"
 path = "backtesting/README.md"
 tier = "T2"
 subject = "backtesting-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "data/dukascopy_cache/arena_paper_study/results-final/ARENA_CLOSURE_REPORT.md"
+tier = "T3"
+subject = "arena-closure-report"
 owner = "hacklove340"
 state = "draft"
 
@@ -3968,6 +4118,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/audit/STEP_UP_AUTHORIZATION.md"
+tier = "T2"
+subject = "step_up_authorization"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/audit/TODO.md"
 tier = "T2"
 subject = "todo"
@@ -4110,6 +4267,20 @@ subject = "ai_risk_and_runner_remediation_plan"
 owner = "hacklove340"
 state = "active"
 note = "Provider-neutral security remediation sequence; planning only until private-disclosure and runner-source gates are resolved."
+
+[[document]]
+path = "docs/audit/prototypes/WP-07-step3-inspector/README.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/prototypes/WP-12-alert-to-incident/README.md"
+tier = "T3"
+subject = ""
+owner = ""
+state = "draft"
 
 [[document]]
 path = "docs/ci_cd_pipeline.md"
@@ -4498,9 +4669,9 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/decisions/0057-lanes-have-shapes-and-touch-passes-through.md"
+path = "docs/decisions/0055-the-sweep-answers-and-it-survives-the-restart.md"
 tier = "T2"
-subject = "0057-lanes-have-shapes-and-touch-passes-through"
+subject = "0055-the-sweep-answers-and-it-survives-the-restart"
 owner = "hacklove340"
 state = "draft"
 
@@ -4512,11 +4683,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/decisions/0055-the-sweep-answers-and-it-survives-the-restart.md"
+path = "docs/decisions/0057-lanes-have-shapes-and-touch-passes-through.md"
 tier = "T2"
-subject = "0055-the-sweep-answers-and-it-survives-the-restart"
+subject = "0057-lanes-have-shapes-and-touch-passes-through"
 owner = "hacklove340"
 state = "draft"
+
 [[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
@@ -4903,9 +5075,9 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/decisions/outcomes/0057.md"
+path = "docs/decisions/outcomes/0055.md"
 tier = "T2"
-subject = "0057"
+subject = "0055"
 owner = "hacklove340"
 state = "draft"
 
@@ -4917,17 +5089,17 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/decisions/outcomes/0055.md"
+path = "docs/decisions/outcomes/0057.md"
 tier = "T2"
-subject = "0055"
+subject = "0057"
 owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "audit/CROSS_BRANCH_INTENT_REVIEW_2026-11-06.md"
+path = "docs/design/trader-book-reference.md"
 tier = "T2"
-subject = "cross-branch-intent-review-2026-11-06"
-owner = "hacklove340"
+subject = "trader-book-reference"
+owner = "HACKLOVE340"
 state = "draft"
 
 [[document]]
@@ -4935,26 +5107,6 @@ path = "docs/evidence/execution-cost-sources.md"
 tier = "T3"
 subject = "execution-cost-sources"
 owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/arena-nonproduction-readiness.md"
-tier = "T3"
-subject = "arena-nonproduction-readiness"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "data/dukascopy_cache/arena_paper_study/results-final/ARENA_CLOSURE_REPORT.md"
-tier = "T3"
-subject = "arena-closure-report"
-owner = "hacklove340"
-state = "draft"
-[[document]]
-path = "docs/design/trader-book-reference.md"
-tier = "T2"
-subject = "trader-book-reference"
-owner = "HACKLOVE340"
 state = "draft"
 
 [[document]]
@@ -5057,6 +5209,13 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/runbooks/arena-nonproduction-readiness.md"
+tier = "T3"
+subject = "arena-nonproduction-readiness"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/runbooks/balance-source-split.md"
 tier = "T2"
 subject = "balance-source-split"
@@ -5084,6 +5243,13 @@ subject = "database-restore"
 owner = "hacklove340"
 state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
+
+[[document]]
+path = "docs/runbooks/model-bundle-promotion.md"
+tier = "T2"
+subject = "model-bundle-promotion"
+owner = ""
+state = "draft"
 
 [[document]]
 path = "docs/runbooks/model-retrain-and-register.md"
@@ -5141,10 +5307,36 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/superpowers/plans/2026-11-06-multi-symbol-model-promotion.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/specs/2026-11-06-multi-symbol-model-promotion-design.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "execution/cpp_shim/README.md"
 tier = "T2"
 subject = "execution-cpp-shim-readme"
 owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "frontend/src/hub/AGENTS.md"
+tier = "T2"
+subject = "frontend-hub-agent-guidance"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "frontend/vendor/braces/PATCH.md"
+tier = "T2"
+subject = "patch"
+owner = ""
 state = "draft"
 
 [[document]]

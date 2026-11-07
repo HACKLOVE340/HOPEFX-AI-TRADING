@@ -1632,7 +1632,9 @@ class InferenceEngine:
             refused=refused,
             refusal_reason=refusal_reason,
             quality_blocking=tuple(quality.blocking_reasons) if quality is not None else (),
-            quality_unmeasured=tuple(quality.unmeasured) if quality is not None else (
+            quality_unmeasured=tuple(quality.unmeasured)
+            if quality is not None
+            else (
                 "calibration",
                 "drift",
                 "data_quality",
@@ -1850,9 +1852,7 @@ class InferenceEngine:
         # production behaviour: a stale model is a known-bad state.
         # STALE_MODEL_BLOCK=false: degrade to neutral (legacy warn-only mode).
         predictor = self._get_predictor(symbol=symbol)
-        stale = self._check_model_staleness(
-            model_path=Path(predictor.model_path) if predictor is not None else None
-        )
+        stale = self._check_model_staleness(model_path=Path(predictor.model_path) if predictor is not None else None)
         if stale:
             base_result["latency_ms"] = (time.perf_counter() - t0) * 1000
             base_result["model_version"] = "stale"

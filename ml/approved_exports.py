@@ -189,15 +189,28 @@ def _canonical_timeframe(timeframe: str) -> str:
         return "1M"
     lowered = raw.lower()
     aliases = {
-        "m1": "1m", "1min": "1m",
-        "m5": "5m", "5min": "5m",
-        "m15": "15m", "15min": "15m",
-        "m30": "30m", "30min": "30m",
-        "h1": "1h", "1hour": "1h", "60m": "1h",
-        "h4": "4h", "4hour": "4h",
-        "d1": "1d", "1day": "1d", "daily": "1d",
-        "w1": "1w", "1wk": "1w", "weekly": "1w",
-        "mn1": "1M", "1mo": "1M", "monthly": "1M",
+        "m1": "1m",
+        "1min": "1m",
+        "m5": "5m",
+        "5min": "5m",
+        "m15": "15m",
+        "15min": "15m",
+        "m30": "30m",
+        "30min": "30m",
+        "h1": "1h",
+        "1hour": "1h",
+        "60m": "1h",
+        "h4": "4h",
+        "4hour": "4h",
+        "d1": "1d",
+        "1day": "1d",
+        "daily": "1d",
+        "w1": "1w",
+        "1wk": "1w",
+        "weekly": "1w",
+        "mn1": "1M",
+        "1mo": "1M",
+        "monthly": "1M",
     }
     return aliases.get(lowered, lowered)
 
@@ -299,4 +312,3 @@ def timeframe_span(symbol: str, root: Path | None = None) -> str:
     """The coarsest-to-finest sentence about what exists for *symbol*."""
     found = export_timeframes(symbol, root=root)
     return ", ".join(found) if found else "no exports"
-

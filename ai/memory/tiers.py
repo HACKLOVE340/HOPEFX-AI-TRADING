@@ -431,12 +431,10 @@ def _in_scope(
     which is the rule it was written under. Presenting it under any other
     workspace would be inventing an attribution.
     """
-    if workspace_id is not None:
-        if str(row.get("workspace_id") or row.get("operator") or "") != workspace_id:
-            return False
-    if channel is not None:
-        if str(row.get("channel") or DEFAULT_CHANNEL) != channel:
-            return False
+    if workspace_id is not None and str(row.get("workspace_id") or row.get("operator") or "") != workspace_id:
+        return False
+    if channel is not None and str(row.get("channel") or DEFAULT_CHANNEL) != channel:
+        return False
     return True
 
 
@@ -490,7 +488,7 @@ def recall_across_channels(
     return {
         "workspace_id": workspace,
         "channels": channels,
-        "entries": {name: deepcopy(rows[: limit]) for name, rows in by_channel.items()},
+        "entries": {name: deepcopy(rows[:limit]) for name, rows in by_channel.items()},
         "total": sum(len(rows) for rows in by_channel.values()),
     }
 

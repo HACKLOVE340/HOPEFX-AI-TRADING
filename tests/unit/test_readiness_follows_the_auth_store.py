@@ -113,9 +113,7 @@ def test_the_probe_does_not_raise_even_when_it_cannot_connect(monkeypatch):
     ``_try_connect`` is where the socket work happens; a store that is down at
     the TCP level takes exactly this path.
     """
-    monkeypatch.setattr(
-        "auth.service._TokenBlacklist._try_connect", lambda self, force=False: None
-    )
+    monkeypatch.setattr("auth.service._TokenBlacklist._try_connect", lambda self, force=False: None)
     ok, detail = _blacklist_without_redis().status()
 
     assert ok is False

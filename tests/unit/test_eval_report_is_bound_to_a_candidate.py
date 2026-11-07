@@ -176,7 +176,7 @@ def _api_gate(monkeypatch, *, candidate: str | None = _API_SERVABLE):
     monkeypatch.setattr(
         safe_agent_platform,
         "_serving_candidate",
-        lambda: ((candidate, "0" * 64) if candidate else (None, None)),
+        lambda: (candidate, "0" * 64) if candidate else (None, None),
     )
     return safe_agent_platform
 

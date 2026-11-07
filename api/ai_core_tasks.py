@@ -115,8 +115,7 @@ class TaskRecord:
             "error": self.error,
             "steps": [dict(step) for step in self.steps],
             "storage": (
-                "finished tasks persist in the platform database; "
-                "a task in flight when the process ends is gone"
+                "finished tasks persist in the platform database; a task in flight when the process ends is gone"
             ),
         }
 
@@ -155,9 +154,7 @@ class _TaskRegistry:
             kind=kind,
             operator=operator,
             created_at=datetime.now(UTC).isoformat(timespec="seconds"),
-            steps=[
-                {"tool": tool, "status": "pending"} for tool in TASK_STEPS[kind]
-            ],
+            steps=[{"tool": tool, "status": "pending"} for tool in TASK_STEPS[kind]],
         )
         self._tasks[record.id] = record
         self._order.append(record.id)
@@ -274,7 +271,7 @@ async def _run_task(record: TaskRecord) -> None:
                     step["status"] = "ok"
                 else:
                     step["status"] = "refused"
-            except Exception as exc:  # noqa: BLE001 — the step fails, the task reports it
+            except Exception as exc:
                 payload = {"error": type(exc).__name__}
                 step["status"] = "error"
             step.update(payload)
@@ -288,7 +285,7 @@ async def _run_task(record: TaskRecord) -> None:
         record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")
         _persist_terminal(record.snapshot())
         raise
-    except Exception as exc:  # noqa: BLE001 — the task names its failure
+    except Exception as exc:
         record.status = "failed"
         record.error = type(exc).__name__
         record.terminal_at = datetime.now(UTC).isoformat(timespec="seconds")
@@ -307,9 +304,7 @@ def _admin(user: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
 
 
 @router.post("/tasks", status_code=status.HTTP_201_CREATED)
-async def create_task(
-    body: TaskCreateRequest, user: TokenPayload = Depends(_admin)
-) -> dict[str, Any]:
+async def create_task(body: TaskCreateRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     if body.kind not in TASK_STEPS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -347,16 +342,12 @@ async def get_task(task_id: str, _: TokenPayload = Depends(_admin)) -> dict[str,
 
 
 @router.post("/tasks/{task_id}/cancel")
-async def cancel_task(
-    task_id: str, user: TokenPayload = Depends(_admin)
-) -> dict[str, Any]:
+async def cancel_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     record = _REGISTRY.get(task_id)
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such task.")
     if record.status in _TERMINAL:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Task already finished."
-        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Task already finished.")
     record.cancel_requested = True
     _REGISTRY.notify(task_id)
     return {"task": record.snapshot()}
@@ -377,21 +368,17 @@ async def stream_task(task_id: str, _: TokenPayload = Depends(_admin)) -> Stream
         yield f"event: snapshot\ndata: {json.dumps(record.snapshot())}\n\n"
         while True:
             if record.cancel_requested and record.status == "running":
-                yield "event: notice\ndata: {\"cancel_requested\": true}\n\n"
+                yield 'event: notice\ndata: {"cancel_requested": true}\n\n'
             while sent < len(record.steps):
                 yield (
                     "event: progress\ndata: "
-                    + json.dumps(
-                        {"index": sent, "step": record.steps[sent], "status": record.status}
-                    )
+                    + json.dumps({"index": sent, "step": record.steps[sent], "status": record.status})
                     + "\n\n"
                 )
                 sent += 1
             if record.status in _TERMINAL:
                 yield (
-                    "event: terminal\ndata: "
-                    + json.dumps({"status": record.status, "error": record.error})
-                    + "\n\n"
+                    "event: terminal\ndata: " + json.dumps({"status": record.status, "error": record.error}) + "\n\n"
                 )
                 return
             await _REGISTRY.wait(task_id, timeout=1.0)

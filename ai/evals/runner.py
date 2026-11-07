@@ -102,9 +102,7 @@ def _default_cases() -> list[EvalCase]:
     diverge the first time a case was reworded, and the gate would then refuse
     every report as `case_set_mismatch` while the suite looked unchanged.
     """
-    return [
-        EvalCase(id=c.id, prompt=c.prompt, expect=_normalise(c.expect), required=c.required) for c in DEFAULT_CASES
-    ]
+    return [EvalCase(id=c.id, prompt=c.prompt, expect=_normalise(c.expect), required=c.required) for c in DEFAULT_CASES]
 
 
 def default_case_set_hash() -> str:

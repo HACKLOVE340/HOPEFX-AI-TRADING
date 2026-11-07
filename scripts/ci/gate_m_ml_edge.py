@@ -83,6 +83,7 @@ def main() -> int:
 
     try:
         import xgboost  # noqa: F401
+
         importlib.import_module("sklearn")
     except ImportError as exc:
         return _skip(f"ML deps unavailable ({exc})")

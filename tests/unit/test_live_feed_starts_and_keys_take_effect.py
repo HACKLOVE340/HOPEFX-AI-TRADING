@@ -239,9 +239,7 @@ def test_startup_does_not_wait_for_feeds_that_cannot_produce_a_price(monkeypatch
 
     body = inspect.getsource(MarketDataOrchestrator.start)
     assert "_start_auxiliary_feeds" in body
-    assert "create_task" in body.split("_start_auxiliary_feeds")[1], (
-        "the auxiliary feeds are awaited inline again"
-    )
+    assert "create_task" in body.split("_start_auxiliary_feeds")[1], "the auxiliary feeds are awaited inline again"
     # The price path must still be started synchronously, before them.
     assert body.index("_start_multi_feed") < body.index("_start_auxiliary_feeds")
 
@@ -275,6 +273,7 @@ def test_an_offline_start_finishes_well_inside_the_startup_budget(monkeypatch):
 
     async def scenario():
         orch = MarketDataOrchestrator()
+
         # Every auxiliary feed hangs for ever, as an unreachable host would.
         async def hang(*_a, **_k):
             await asyncio.sleep(3600)

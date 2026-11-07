@@ -51,7 +51,7 @@ STOP_LINE = """        _signals = self._brain_counter("signal_count")
 INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
     (
         "the original defect: the brain's counters are read unguarded",
-        [(ENGINE, GUARD, '        return self._brain.stats')],
+        [(ENGINE, GUARD, "        return self._brain.stats")],
         [
             "test_a_brain_without_counters_reads_as_absent_not_zero",
             "test_the_status_snapshot_survives_a_brain_without_stats",
@@ -93,6 +93,7 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
         ],
     ),
 ]
+
 
 def git(*args: str) -> None:
     subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)

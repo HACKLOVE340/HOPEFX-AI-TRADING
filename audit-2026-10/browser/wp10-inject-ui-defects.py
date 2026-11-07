@@ -10,6 +10,7 @@ Discipline (unchanged from the Python injection harnesses):
   * the expected failing check is named per injection — "it failed somehow" is
     not evidence, "it failed on the counts rule" is.
 """
+
 import json
 import os
 import subprocess
@@ -50,20 +51,20 @@ INJECTIONS = [
     ),
     (
         "unavailable prints a numeric zero",
-        'count not measured — the saved-view store could not be read',
-        '0 orders — count unavailable',
+        "count not measured — the saved-view store could not be read",
+        "0 orders — count unavailable",
         "unavailable prints no number",
     ),
     (
         "unavailable claims the orders are absent",
-        'count not measured — the saved-view store could not be read',
-        'no orders to show',
+        "count not measured — the saved-view store could not be read",
+        "no orders to show",
         "unavailable never claims the orders are absent",
     ),
     (
         "loading prints a zero next to the spinner",
-        'count not measured yet — the read is in flight',
-        '0 shown · 0 match this scope · 0 in the account',
+        "count not measured yet — the read is in flight",
+        "0 shown · 0 match this scope · 0 in the account",
         "loading prints no number",
     ),
     (
@@ -110,9 +111,13 @@ body.rev-collapsed #revToggle{display:block;position:fixed;right:0;top:50%;
   border-radius:10px 0 0 10px;padding:12px 7px}
 body.rev-collapsed .shell{padding-right:36px}""",
         "#revToggle{display:block;position:fixed;right:10px;bottom:10px;z-index:60}",
-        ["the toggle never covers the blotter", "the toggle never sits over the content box",
-         "the collapsed state reserves the toggle's strip", "the toggle never covers the panel's own body",
-         "the toggle disappears again once the panel is back"],
+        [
+            "the toggle never covers the blotter",
+            "the toggle never sits over the content box",
+            "the collapsed state reserves the toggle's strip",
+            "the toggle never covers the panel's own body",
+            "the toggle disappears again once the panel is back",
+        ],
     ),
     (
         "the panel says it is open while it is hidden",
@@ -136,11 +141,21 @@ body.rev-collapsed .shell{padding-right:36px}""",
 
 
 def run(harness_in, out_json):
-    env = {"LD_LIBRARY_PATH": os.environ.get("HOPEFX_CHROMIUM_LIBS", str(_temp("al2023") / "lib")),
-           "PATH": "/usr/bin:/bin:/usr/local/bin",
-           "HOME": "/root", "PROTOTYPE": str(harness_in)}
-    proc = subprocess.run(["node", str(HARNESS), str(out_json), str(_temp("wp10-inject-shots"))],
-                          capture_output=True, text=True, env=env, cwd="audit-2026-10/browser", timeout=600, check=False)
+    env = {
+        "LD_LIBRARY_PATH": os.environ.get("HOPEFX_CHROMIUM_LIBS", str(_temp("al2023") / "lib")),
+        "PATH": "/usr/bin:/bin:/usr/local/bin",
+        "HOME": "/root",
+        "PROTOTYPE": str(harness_in),
+    }
+    proc = subprocess.run(
+        ["node", str(HARNESS), str(out_json), str(_temp("wp10-inject-shots"))],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd="audit-2026-10/browser",
+        timeout=600,
+        check=False,
+    )
     try:
         return json.loads(Path(out_json).read_text()), proc.stdout
     except Exception:
@@ -174,8 +189,9 @@ def main():
     for i, (label, old, new, expected) in enumerate(INJECTIONS, 1):
         if base.count(old) != 1:
             bad.append(label)
-            summary["injections"].append({"label": label, "expected": expected,
-                                          "result": f"ANCHOR MISS ({base.count(old)}x)"})
+            summary["injections"].append(
+                {"label": label, "expected": expected, "result": f"ANCHOR MISS ({base.count(old)}x)"}
+            )
             print(f"[{i:2}] ANCHOR MISS ({base.count(old)}x)  {label}")
             continue
         target.write_text(base.replace(old, new))
@@ -183,20 +199,28 @@ def main():
         if res is None:
             bad.append(label)
             summary["survived"].append(label)
-            summary["injections"].append({"label": label, "expected": expected,
-                                          "result": "HARNESS DIED", "failures": []})
+            summary["injections"].append(
+                {"label": label, "expected": expected, "result": "HARNESS DIED", "failures": []}
+            )
             print(f"[{i:2}] HARNESS DIED                  {label}\n{log[-500:]}")
             continue
         names = res.get("failure_names", [])
         want = [expected] if isinstance(expected, str) else expected
         failed = res.get("failures", [])
         caught = any(n in names for n in want)
-        summary["injections"].append({
-            "label": label, "expected": want, "result": "CAUGHT" if caught else "SURVIVED",
-            "failed_checks": names, "failures": failed,
-        })
-        print(f"[{i:2}] {'CAUGHT' if caught else 'SURVIVED':7} ({len(failed)} red)  {label}"
-              + ("" if caught else f"\n      expected: {want}\n      got: {failed}"))
+        summary["injections"].append(
+            {
+                "label": label,
+                "expected": want,
+                "result": "CAUGHT" if caught else "SURVIVED",
+                "failed_checks": names,
+                "failures": failed,
+            }
+        )
+        print(
+            f"[{i:2}] {'CAUGHT' if caught else 'SURVIVED':7} ({len(failed)} red)  {label}"
+            + ("" if caught else f"\n      expected: {want}\n      got: {failed}")
+        )
         if not caught:
             bad.append(label)
             summary["survived"].append(label)

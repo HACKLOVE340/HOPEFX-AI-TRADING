@@ -1,8 +1,8 @@
 # R-06 audit — APEX-UI — HOPEFX AI Hub inspection
 
-Date: 2026-10-25  
-Repository: `/home/ubuntu/HOPEFX-AI-TRADING`  
-Branch: `arena/eeb9ce1b-hopefx-ai-trading`  
+Date: 2026-10-25
+Repository: `/home/ubuntu/HOPEFX-AI-TRADING`
+Branch: `arena/eeb9ce1b-hopefx-ai-trading`
 Scope: one-reference, read-only repository audit. No code was edited, no dependencies were installed, and no trades were run.
 
 ## Reference identity and local evidence

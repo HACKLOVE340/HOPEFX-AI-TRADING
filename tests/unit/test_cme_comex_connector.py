@@ -51,9 +51,7 @@ from brokers.base import AccountInfo, OrderSide, OrderStatus, OrderType
 # ---------------------------------------------------------------------------
 
 
-def _make_connector(
-    *, ibkr_fallback: bool = False, paper_fallback: bool = True
-) -> CMEComexConnector:
+def _make_connector(*, ibkr_fallback: bool = False, paper_fallback: bool = True) -> CMEComexConnector:
     """Return a connector with paper fallback enabled and FIX/IBKR disabled."""
     return CMEComexConnector(
         fix_host="127.0.0.1",

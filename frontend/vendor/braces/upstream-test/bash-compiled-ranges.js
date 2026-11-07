@@ -200,4 +200,3 @@ describe('bash ranges - braces.compile()', () => {
     });
   });
 });
-

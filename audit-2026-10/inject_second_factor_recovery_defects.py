@@ -54,7 +54,7 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
         "the environment guard stops refusing outside development",
         SCRIPT,
         '        if env not in ("development", "test") and not args.force:',
-        '        if False:',
+        "        if False:",
         [
             "test_it_fails_closed_outside_development[production]",
             "test_it_fails_closed_outside_development[staging]",

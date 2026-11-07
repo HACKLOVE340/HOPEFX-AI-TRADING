@@ -1,11 +1,11 @@
 # HOPEFX — Institutional AI Hub Expansion and Operational Workspace Specification
 
-**Date:** 2026-10-13 (Africa/Lagos)  
-**Repository:** HACKLOVE340/HOPEFX-AI-TRADING  
-**Target branch:** `arena/ba94b376-hopefx-ai-trading`  
-**Source baseline:** `390e8027df8813bf6a696d996cb3f40664332e3c`  
-**Requested by:** repository owner  
-**Status:** owner-requested expansion proposal and source-based assessment; not an implementation-completion report  
+**Date:** 2026-10-13 (Africa/Lagos)
+**Repository:** HACKLOVE340/HOPEFX-AI-TRADING
+**Target branch:** `arena/ba94b376-hopefx-ai-trading`
+**Source baseline:** `390e8027df8813bf6a696d996cb3f40664332e3c`
+**Requested by:** repository owner
+**Status:** owner-requested expansion proposal and source-based assessment; not an implementation-completion report
 **Scope:** a persistent, governed intelligence and operations workstation for HOPEFX and explicitly connected external services.
 
 ## 1. Decision and intended outcome

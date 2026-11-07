@@ -192,7 +192,10 @@ def run_vitest() -> tuple[int, list[str]]:
     report.unlink(missing_ok=True)
     proc = subprocess.run(
         ["npx", "vitest", "run", SUITE, "--reporter=json", f"--outputFile={report}"],
-        cwd=FRONTEND, capture_output=True, text=True, timeout=900,
+        cwd=FRONTEND,
+        capture_output=True,
+        text=True,
+        timeout=900,
     )
     failed: list[str] = []
     if report.exists():
@@ -218,7 +221,11 @@ def rebuild_bundle() -> tuple[int, str]:
 
 def run_browser() -> tuple[int, list[str]]:
     proc = subprocess.run(
-        ["node", HARNESS.name], cwd=HARNESS.parent, capture_output=True, text=True, timeout=900,
+        ["node", HARNESS.name],
+        cwd=HARNESS.parent,
+        capture_output=True,
+        text=True,
+        timeout=900,
         env={**os.environ, "LD_LIBRARY_PATH": "/tmp/al2023/lib"},
     )
     output = proc.stdout + proc.stderr

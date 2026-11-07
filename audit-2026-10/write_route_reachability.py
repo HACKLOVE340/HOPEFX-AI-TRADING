@@ -65,7 +65,10 @@ FRONTEND_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs")
 HEADLESS_BY_RULE: list[tuple[str, str]] = [
     (r"^/api/(v\d+/)?webhooks?/", "inbound provider webhook — the caller is Stripe/broker, not a person"),
     (r"^/api/(v\d+/)?billing/webhook", "inbound provider webhook — the caller is the payment provider"),
-    (r"^/api/(v\d+/)?auth/(login|logout|register|refresh|password|verify|token)", "credential entry point — called by the client's auth layer, not a screen action"),
+    (
+        r"^/api/(v\d+/)?auth/(login|logout|register|refresh|password|verify|token)",
+        "credential entry point — called by the client's auth layer, not a screen action",
+    ),
     # Note the deliberate *absence* of `2fa/` above: `/auth/2fa/setup`, `/2fa/confirm` and
     # `/2fa/disable` had no call site in the front end when this tool first ran, and a rule
     # that named them "the client's auth layer" would have hidden a real gap — the platform
@@ -181,7 +184,7 @@ def is_call_site(text: str, path_start: int) -> bool:
     if not hits:
         return False
     last = hits[-1]
-    tail = window[last.start():]
+    tail = window[last.start() :]
     if last.group(0).lstrip().lower().startswith("method"):
         return len(tail) <= 300
     # Step over the generic argument list when the token ended with `<`, then from
@@ -400,7 +403,9 @@ def self_test(routes, sources) -> int:
         print(f"SELF-TEST FAIL: {failure}")
     if failures:
         return 1
-    print(f"self-test: {len(sources)} front-end sources read; a known-referenced route resolves and a fabricated path does not")
+    print(
+        f"self-test: {len(sources)} front-end sources read; a known-referenced route resolves and a fabricated path does not"
+    )
     return 0
 
 

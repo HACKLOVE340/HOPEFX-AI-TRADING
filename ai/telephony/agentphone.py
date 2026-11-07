@@ -29,10 +29,7 @@ from typing import Any
 
 API_BASE = "https://api.agentphone.ai"
 SIGNATURE_TOLERANCE_S = 300
-INBOUND_REPLY = (
-    "HOPEFX AI Core is not connected to phone calls yet. "
-    "Please use the app or the website. Goodbye."
-)
+INBOUND_REPLY = "HOPEFX AI Core is not connected to phone calls yet. Please use the app or the website. Goodbye."
 _E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 _TRUE = {"1", "true", "yes", "on"}
 

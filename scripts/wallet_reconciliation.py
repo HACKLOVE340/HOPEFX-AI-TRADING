@@ -132,8 +132,8 @@ def _legacy_figures(users: list[str], from_json: str | None):
 def collect_broker_figures(
     users: list[str],
     *,
-    peek: "Callable[[str], object] | None" = None,
-    info: "Callable[[str, object], object] | None" = None,
+    peek: Callable[[str], object] | None = None,
+    info: Callable[[str, object], object] | None = None,
 ) -> tuple[dict[str, dict], list[dict]]:
     """Read each account's broker balance. Returns (figures, skipped).
 
@@ -170,9 +170,7 @@ def collect_broker_figures(
     for user in users:
         broker = peek(user)
         if broker is None:
-            skipped.append(
-                {"user_id": user, "reason": "no broker is materialised for this account in this process"}
-            )
+            skipped.append({"user_id": user, "reason": "no broker is materialised for this account in this process"})
             continue
         try:
             account = info(user, broker)

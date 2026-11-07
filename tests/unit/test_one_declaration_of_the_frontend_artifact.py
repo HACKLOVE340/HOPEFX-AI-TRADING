@@ -112,20 +112,26 @@ class TestEachDeclarationIsChecked:
 
     def test_the_manifest_build_output_is_checked(self, tmp_path: Path):
         root = _fixture(tmp_path)
-        _edit(root / "frontend/production-artifact.json", '"build_output": "static/"', '"build_output": "frontend/dist/"')
+        _edit(
+            root / "frontend/production-artifact.json", '"build_output": "static/"', '"build_output": "frontend/dist/"'
+        )
         errors = frontend_artifact.check(root)
         assert any("build_output is 'frontend/dist/'" in e and "writes 'static'" in e for e in errors), errors
 
     def test_the_manifest_runtime_artifact_is_checked(self, tmp_path: Path):
         root = _fixture(tmp_path)
-        _edit(root / "frontend/production-artifact.json", '"runtime_artifact": "static/"', '"runtime_artifact": "dist/"')
+        _edit(
+            root / "frontend/production-artifact.json", '"runtime_artifact": "static/"', '"runtime_artifact": "dist/"'
+        )
         errors = frontend_artifact.check(root)
         assert any("runtime_artifact is 'dist/'" in e for e in errors), errors
 
     def test_the_app_py_constant_is_checked(self, tmp_path: Path):
         """The value published to `app.state.frontend_surface_contract`."""
         root = _fixture(tmp_path)
-        _edit(root / "app.py", 'CANONICAL_FRONTEND_ARTIFACT = "static"', 'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"')
+        _edit(
+            root / "app.py", 'CANONICAL_FRONTEND_ARTIFACT = "static"', 'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"'
+        )
         errors = frontend_artifact.check(root)
         assert any("CANONICAL_FRONTEND_ARTIFACT is 'frontend/dist'" in e for e in errors), errors
 
@@ -139,8 +145,7 @@ class TestEachDeclarationIsChecked:
         )
         errors = frontend_artifact.check(root)
         assert any(
-            "names a path the build does not create" in e and "/frontend/dist" in e and "/static" in e
-            for e in errors
+            "names a path the build does not create" in e and "/frontend/dist" in e and "/static" in e for e in errors
         ), errors
 
     def test_the_root_dockerfile_copy_is_checked(self, tmp_path: Path):
@@ -246,7 +251,9 @@ class TestTheRepositoryGuardUsesTheSameDerivation:
 
         assert check_repository(root) == [], "the copied repository does not pass its own guard"
 
-        _edit(root / "app.py", 'CANONICAL_FRONTEND_ARTIFACT = "static"', 'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"')
+        _edit(
+            root / "app.py", 'CANONICAL_FRONTEND_ARTIFACT = "static"', 'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"'
+        )
         errors = check_repository(root)
         assert any("CANONICAL_FRONTEND_ARTIFACT is 'frontend/dist'" in e for e in errors), errors
 
@@ -265,13 +272,17 @@ class TestTheRepositoryGuardUsesTheSameDerivation:
             shutil.copytree(REPO_ROOT / tree, root / tree, dirs_exist_ok=True)
 
         # The two declarations exactly as F-32 found them.
-        _edit(root / "app.py", 'CANONICAL_FRONTEND_ARTIFACT = "static"', 'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"')
+        _edit(
+            root / "app.py", 'CANONICAL_FRONTEND_ARTIFACT = "static"', 'CANONICAL_FRONTEND_ARTIFACT = "frontend/dist"'
+        )
         _edit(
             root / "deployments/docker/Dockerfile",
             "COPY --from=frontend-builder --chown=hopefx:hopefx /static /app/static",
             "COPY --from=frontend-builder --chown=hopefx:hopefx /frontend/dist /app/static",
         )
-        _edit(root / "frontend/production-artifact.json", '"build_output": "static/"', '"build_output": "frontend/dist/"')
+        _edit(
+            root / "frontend/production-artifact.json", '"build_output": "static/"', '"build_output": "frontend/dist/"'
+        )
 
         errors = check_repository(root)
         assert any("CANONICAL_FRONTEND_ARTIFACT is 'frontend/dist'" in e for e in errors), errors
@@ -281,6 +292,7 @@ class TestTheRepositoryGuardUsesTheSameDerivation:
         # The pre-fix guard reported PASS on exactly this input. Recorded so the
         # difference is explicit: three declarations disagreeing, three errors.
         assert len(errors) >= 3
+
 
 @pytest.mark.unit
 class TestTheGateItselfCanFail:
@@ -313,7 +325,9 @@ class TestTheGateItselfCanFail:
 
     def test_the_gate_exits_nonzero_on_an_injected_defect(self, tmp_path: Path):
         root = _fixture(tmp_path)
-        _edit(root / "frontend/production-artifact.json", '"build_output": "static/"', '"build_output": "frontend/dist/"')
+        _edit(
+            root / "frontend/production-artifact.json", '"build_output": "static/"', '"build_output": "frontend/dist/"'
+        )
 
         result = self._run(root)
         assert result.returncode == 1, result.stdout + result.stderr

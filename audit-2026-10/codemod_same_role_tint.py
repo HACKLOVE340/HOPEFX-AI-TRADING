@@ -79,7 +79,7 @@ def palette(selector: str) -> dict[str, str]:
             if depth == 0:
                 break
         i += 1
-    return {m[1]: m[2].strip() for m in re.finditer(r"(--[a-z0-9-]+):\s*([^;]+);", css[open_at + 1:i])}
+    return {m[1]: m[2].strip() for m in re.finditer(r"(--[a-z0-9-]+):\s*([^;]+);", css[open_at + 1 : i])}
 
 
 def _rgb(h: str) -> tuple[int, int, int]:
@@ -151,9 +151,9 @@ def main() -> int:
             # sit two lines above its ground (`TeamsPage`'s status chip reads
             # `color: … ? 'var(--gain)' : 'var(--loss)` on one line and the pair of
             # pinned mixes below it).
-            window = "\n".join(lines[max(0, i - 3):i + 2])
+            window = "\n".join(lines[max(0, i - 3) : i + 2])
             for pattern, kind in ((VEIL, "mix"), (RGB_VEIL, "rgb")):
-                for m in pattern.finditer(lines[i]):
+                for m in pattern.finditer(line):
                     role = m.group(1)
                     pct = float(m.group(2)) * 100 if kind == "rgb" else float(m.group(2))
                     if role not in ROLES or pct <= 5 or pct >= 25:
@@ -164,7 +164,7 @@ def main() -> int:
                     # A border is not behind the glyph: the gate reads the same way,
                     # and without this the codemod re-clamps a border veil the gate
                     # deliberately ignores.
-                    head = lines[i][:m.start()]
+                    head = line[: m.start()]
                     if head.rfind("border") > max(head.rfind("background"), head.rfind("backgroundColor")):
                         continue
                     allowed = cap.get((role, "--surface"), 0) * 100
@@ -174,9 +174,7 @@ def main() -> int:
                     # ink loses most of its contrast to `--raised`) and not to whatever
                     # the parent happens to be (the `-rgb` form). An opaque mix is what
                     # makes the reading reproducible — and gate-able.
-                    replacement = (
-                        f"color-mix(in srgb, var(--{role}) {allowed:.0f}%, var(--surface))"
-                    )
+                    replacement = f"color-mix(in srgb, var(--{role}) {allowed:.0f}%, var(--surface))"
                     total += 1
                     if args.check:
                         print(f"  {path.relative_to(REPO)}:{i + 1} {m.group(0)} -> {replacement}")

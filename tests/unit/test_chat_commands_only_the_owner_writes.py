@@ -44,9 +44,7 @@ def test_a_sender_that_is_not_on_the_allowlist_is_refused():
 
 
 def test_a_sender_is_attributed_to_the_operator_it_was_configured_for():
-    identity = policy.authorise(
-        platform="telegram", sender_id="42", owners={"telegram:42": "owner-a"}
-    )
+    identity = policy.authorise(platform="telegram", sender_id="42", owners={"telegram:42": "owner-a"})
     assert identity.operator == "owner-a"
     assert identity.platform == "telegram"
 
@@ -183,7 +181,7 @@ def test_asking_files_a_review_task_for_that_operator(monkeypatch):
 
     tasks = review_store.list_tasks("owner-a")["tasks"]
     assert [task["title"] for task in tasks] == ["Chat request: resume"]
-    assert "chat:telegram" == tasks[0]["source"]
+    assert tasks[0]["source"] == "chat:telegram"
     assert tasks[0]["decision"] is None
     review_store.reset_for_testing()
 

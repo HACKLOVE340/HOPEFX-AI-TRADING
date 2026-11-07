@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import api.performance as performance
+from api import performance
 from api.auth import TokenPayload
 from api.performance import _build_equity_points
 
@@ -74,8 +74,7 @@ class TestTheSameRowsAsTheTradeList:
         )
         stats = await _stats()
         assert stats.total_trades == 3, (
-            "The account summary stopped counting the ledger again — a restart "
-            "must not erase the account's own record."
+            "The account summary stopped counting the ledger again — a restart must not erase the account's own record."
         )
         assert stats.win_rate == 66.7, "win rate must follow the merged rows"
         assert stats.equity_samples == 3

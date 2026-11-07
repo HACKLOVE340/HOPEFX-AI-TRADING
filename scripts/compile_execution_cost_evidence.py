@@ -5,6 +5,7 @@ The input must come from authorized venue/account evidence. This tool rejects
 placeholder IDs, simulator labels, malformed rows, duplicate observations, and
 fewer than 30 observations per required venue. It never fabricates fills.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,7 +17,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 VENUES = ("Coinbase Exchange", "Dukascopy")
-REQUIRED = ("schema_version", "observation_id", "venue", "account_reference", "observed_at_utc", "instrument", "side", "requested_quantity", "reference_quote", "fill_price", "order_status", "currency", "source_reference")
+REQUIRED = (
+    "schema_version",
+    "observation_id",
+    "venue",
+    "account_reference",
+    "observed_at_utc",
+    "instrument",
+    "side",
+    "requested_quantity",
+    "reference_quote",
+    "fill_price",
+    "order_status",
+    "currency",
+    "source_reference",
+)
 
 
 def fail(message: str) -> None:
@@ -68,7 +83,10 @@ def main() -> int:
         if oid in seen:
             fail(f"line {line_no}: duplicate observation_id {oid}")
         seen.add(oid)
-        if not args.review_only and any("REPLACE_" in str(row.get(key, "")) or "SIMULAT" in str(row.get(key, "")).upper() for key in ("observation_id", "account_reference", "source_reference", "notes")):
+        if not args.review_only and any(
+            "REPLACE_" in str(row.get(key, "")) or "SIMULAT" in str(row.get(key, "")).upper()
+            for key in ("observation_id", "account_reference", "source_reference", "notes")
+        ):
             fail(f"line {line_no}: placeholder/simulator marker is not evidence")
         if row["venue"] not in VENUES:
             fail(f"line {line_no}: unsupported venue {row['venue']!r}")
@@ -123,11 +141,23 @@ def main() -> int:
         "financing": {"status": "not supplied"},
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "review_only": args.review_only,
-        "readiness_note": "Synthetic review output; not account evidence and must not replace the Arena execution-cost artifact." if args.review_only else None,
+        "readiness_note": "Synthetic review output; not account evidence and must not replace the Arena execution-cost artifact."
+        if args.review_only
+        else None,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"output": str(args.output), "observations": len(observations), "observations_by_venue": counts, "calibration": calibration}, indent=2))
+    print(
+        json.dumps(
+            {
+                "output": str(args.output),
+                "observations": len(observations),
+                "observations_by_venue": counts,
+                "calibration": calibration,
+            },
+            indent=2,
+        )
+    )
     return 0
 
 

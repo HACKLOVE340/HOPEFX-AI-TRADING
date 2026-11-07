@@ -290,8 +290,7 @@ async def test_a_symbol_no_source_can_price_is_not_polled(monkeypatch, tmp_path,
         try:
             await asyncio.sleep(0.1)
             assert not task.done(), (
-                "the poll task exited for a symbol with no source; a key set later "
-                "would never start polling it"
+                "the poll task exited for a symbol with no source; a key set later would never start polling it"
             )
             state = feed._states["XAUUSD"]
             assert state.fail_counts == dict.fromkeys(state.fail_counts, 0)

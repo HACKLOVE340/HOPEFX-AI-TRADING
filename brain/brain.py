@@ -1009,12 +1009,7 @@ class HOPEFXBrain:
                     logger.warning("Invalid or missing symbol: %s", symbol)
                     return
 
-                if (
-                    isinstance(size, bool)
-                    or not isinstance(size, (int, float))
-                    or not math.isfinite(size)
-                    or size <= 0
-                ):
+                if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size) or size <= 0:
                     logger.warning("Invalid size: %s", size)
                     return
 

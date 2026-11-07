@@ -83,8 +83,7 @@ _ROLE_DEPS: dict = {}
 # until it is offerable. tests/unit/test_instrument_allowlist_agrees.py fails
 # if the gate and the broadcast set drift apart in either direction.
 DEFAULT_ALLOWED_SYMBOLS = (
-    "XAUUSD,XAGUSD,XPTUSD,EURUSD,GBPUSD,USDJPY,USDCHF,"
-    "AUDUSD,USDCAD,NZDUSD,BTCUSD,ETHUSD,USOIL,NAS100,US30"
+    "XAUUSD,XAGUSD,XPTUSD,EURUSD,GBPUSD,USDJPY,USDCHF,AUDUSD,USDCAD,NZDUSD,BTCUSD,ETHUSD,USOIL,NAS100,US30"
 )
 
 

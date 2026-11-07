@@ -44,7 +44,7 @@ if str(REPO) not in sys.path:
 if str(REPO / "audit-2026-10") not in sys.path:
     sys.path.insert(0, str(REPO / "audit-2026-10"))
 
-from core.review_surfaces import _findings_rows, _status_kind, class_cell  # noqa: E402
+from core.review_surfaces import _findings_rows, _status_kind, class_cell
 
 
 def _cells(line: str) -> list[str]:

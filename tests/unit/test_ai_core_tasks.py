@@ -3,7 +3,6 @@ cancel / reconnect / restore. Read-only end to end."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import threading
 import time
@@ -58,7 +57,7 @@ class FakeBus:
         self.release = threading.Event()
         self.blocked_reached = threading.Event()
 
-    def invoke(self, tool, *, operator, allowed_actions, approved):  # noqa: ANN001
+    def invoke(self, tool, *, operator, allowed_actions, approved):
         self.calls.append(tool)
         if tool == self.block_on:
             self.blocked_reached.set()
@@ -135,9 +134,9 @@ def test_cancel_is_cooperative_and_what_ran_is_kept():
                 break
             time.sleep(0.05)
         assert record["status"] == "cancelled"
-        assert record["steps"][0]["status"] == "ok"          # ran, kept
-        assert record["steps"][1]["status"] == "ok"          # was already in flight; finished honestly
-        assert record["steps"][2]["status"] == "pending"     # never started
+        assert record["steps"][0]["status"] == "ok"  # ran, kept
+        assert record["steps"][1]["status"] == "ok"  # was already in flight; finished honestly
+        assert record["steps"][2]["status"] == "pending"  # never started
         assert bus.calls == ["system_ops.service_health", "data_ops.feed_health"]
 
         again = client.post(f"/api/ai-core/tasks/{task_id}/cancel")
@@ -155,7 +154,7 @@ def test_stream_reports_snapshot_then_terminal():
             assert response.headers["content-type"].startswith("text/event-stream")
             for line in response.iter_lines():
                 if line.startswith("event: "):
-                    events.append(line[len("event: "):])
+                    events.append(line[len("event: ") :])
                 if "terminal" in events:
                     break
         assert events[0] == "snapshot"
@@ -183,7 +182,7 @@ def test_stream_delivers_progress_events_as_steps_finish():
             with client.stream("GET", f"/api/ai-core/tasks/{task_id}/stream") as response:
                 for line in response.iter_lines():
                     if line.startswith("event: "):
-                        events.append(line[len("event: "):])
+                        events.append(line[len("event: ") :])
                     if "terminal" in events:
                         return
 
@@ -215,7 +214,7 @@ def test_task_list_restores_history_for_a_reconnecting_client():
 
 def test_oversized_tool_value_is_capped_and_says_so():
     class LoudBus(FakeBus):
-        def invoke(self, tool, *, operator, allowed_actions, approved):  # noqa: ANN001
+        def invoke(self, tool, *, operator, allowed_actions, approved):
             from ai.tools.bus import ToolResult
 
             return ToolResult(tool=tool, allowed=True, value={"blob": "x" * (MAX_VALUE_CHARS + 5_000)})

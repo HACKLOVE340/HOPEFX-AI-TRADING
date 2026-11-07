@@ -167,9 +167,7 @@ def _client(monkeypatch, tmp_path, *, broker=None, sub="operator-a", jti="sessio
     su_api.reset_step_up()
 
     if broker is not None:
-        monkeypatch.setattr(
-            "core.account_registry.get_account_registry", lambda: _Registry(_Resolution(broker))
-        )
+        monkeypatch.setattr("core.account_registry.get_account_registry", lambda: _Registry(_Resolution(broker)))
 
     app = FastAPI()
     app.include_router(iv.router, prefix="/api/superadmin")
@@ -320,11 +318,21 @@ def test_a_proof_is_single_use(tmp_path):
     service = _service(tmp_path)
     proof_id = _mint(service)["proof"]["proof_id"]
     spent = service.consume_proof(
-        proof_id, user_ref="operator-a", session_ref="session-1a2b", action=ACTION, parameters={"position_id": "pos-1"}, scope="user-1"
+        proof_id,
+        user_ref="operator-a",
+        session_ref="session-1a2b",
+        action=ACTION,
+        parameters={"position_id": "pos-1"},
+        scope="user-1",
     )
     assert spent is True
     replayed = service.consume_proof(
-        proof_id, user_ref="operator-a", session_ref="session-1a2b", action=ACTION, parameters={"position_id": "pos-1"}, scope="user-1"
+        proof_id,
+        user_ref="operator-a",
+        session_ref="session-1a2b",
+        action=ACTION,
+        parameters={"position_id": "pos-1"},
+        scope="user-1",
     )
     assert replayed is False, "a spent proof must not authorize a second execution"
 
@@ -904,9 +912,7 @@ def test_the_execute_route_spends_a_bound_proof_and_says_which_mechanism(monkeyp
     # fails this test rather than silently refusing every proof in production.
     derived = su_api._derived_parameters(intervention_id, "operator-a")
     assert proof["parameters_hash"] == parameters_hash(derived)
-    assert proof["binding_hash"] == authorization_binding_hash(
-        iv.INTERVENTION_ACTION, derived, "operator-a", "user-1"
-    )
+    assert proof["binding_hash"] == authorization_binding_hash(iv.INTERVENTION_ACTION, derived, "operator-a", "user-1")
 
     executed = client.post(
         f"/api/superadmin/trading/interventions/{intervention_id}/execute",
@@ -973,9 +979,7 @@ def test_a_proof_minted_for_another_intervention_is_refused_at_execute(monkeypat
         json={"nonce": challenge["nonce"], "frames": _frames(), "totp_code": "135791"},
     ).json()["proof"]["proof_id"]
 
-    refused = client.post(
-        f"/api/superadmin/trading/interventions/{first_id}/execute", json={"step_up_proof": proof_id}
-    )
+    refused = client.post(f"/api/superadmin/trading/interventions/{first_id}/execute", json={"step_up_proof": proof_id})
     assert refused.status_code == 403, refused.text
     assert "step_up_proof_not_valid" in refused.json()["detail"]
     assert broker.close_calls == [], "nothing may reach the venue on a proof bound elsewhere"

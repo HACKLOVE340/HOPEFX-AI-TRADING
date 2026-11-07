@@ -42,7 +42,9 @@ def test_two_readings_about_different_questions_are_not_a_disagreement():
         subject="the platform's current state",
         findings=[
             _finding("system_ops", "concern", "critical", summary="the model layer is offline", topic="model_layer"),
-            _finding("risk_compliance", "clear", "info", summary="drawdown is inside the limit", topic="portfolio_risk"),
+            _finding(
+                "risk_compliance", "clear", "info", summary="drawdown is inside the limit", topic="portfolio_risk"
+            ),
         ],
     )
     assert rec.severity == "critical", "the concern was dropped because nobody contradicted it"
@@ -55,7 +57,9 @@ def test_two_readings_about_one_question_are_a_disagreement():
         subject="portfolio risk",
         findings=[
             _finding("risk_compliance", "concern", "critical", summary="drawdown breached", topic="portfolio_risk"),
-            _finding("markets_execution", "clear", "info", summary="drawdown is inside the limit", topic="portfolio_risk"),
+            _finding(
+                "markets_execution", "clear", "info", summary="drawdown is inside the limit", topic="portfolio_risk"
+            ),
         ],
     )
     assert len(rec.disagreements) == 1
@@ -90,12 +94,8 @@ def test_one_named_and_one_unnamed_question_are_not_paired():
 def test_the_printed_list_is_capped_and_counts_what_it_left_out():
     """Nine contradictory pairs is a wall of text saying one thing; the cap is stated, not silent."""
     findings = [
-        _finding(f"dept_c{i}", "concern", "warning", summary=f"concern {i}", topic="one_question")
-        for i in range(3)
-    ] + [
-        _finding(f"dept_k{i}", "clear", "info", summary=f"clear {i}", topic="one_question")
-        for i in range(3)
-    ]
+        _finding(f"dept_c{i}", "concern", "warning", summary=f"concern {i}", topic="one_question") for i in range(3)
+    ] + [_finding(f"dept_k{i}", "clear", "info", summary=f"clear {i}", topic="one_question") for i in range(3)]
     rec = synthesise(subject="s", findings=findings)
     assert len(rec.disagreements) == 7, rec.disagreements
     assert "and 3 further contradictory pair(s)" in rec.disagreements[-1]
@@ -151,7 +151,9 @@ def test_the_council_panel_reports_no_contradictions_because_there_are_none():
         },
         "system_ops.host_resources": {
             "available": True,
-            "readings": {"cpu": {"measured": True, "value": 4.0, "context": {"samples": 3, "window_s": 0.2, "peak": 9.0}}},
+            "readings": {
+                "cpu": {"measured": True, "value": 4.0, "context": {"samples": 3, "window_s": 0.2, "peak": 9.0}}
+            },
             "unmeasured": {},
         },
     }

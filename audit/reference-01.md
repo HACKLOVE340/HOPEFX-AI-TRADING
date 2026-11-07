@@ -1,7 +1,7 @@
 # R-01 audit — OpenHands / Agent Canvas — HOPEFX AI Hub deep assessment
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** read-only; no code, dependency, configuration, or runtime state was changed; no live trades were run.
 
 ## Reference identity and source evidence

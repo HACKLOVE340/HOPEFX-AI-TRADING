@@ -60,7 +60,7 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
     ),
     (
         "the exemption swallows every path",
-        [(MIDDLEWARE, "    if path.startswith(\"/api/\") or path.startswith(\"/ws\"):\n        return False\n", "")],
+        [(MIDDLEWARE, '    if path.startswith("/api/") or path.startswith("/ws"):\n        return False\n', "")],
         [
             "test_an_asset_shaped_path_inside_the_api_stays_metered",
             "test_a_document_route_is_still_metered",

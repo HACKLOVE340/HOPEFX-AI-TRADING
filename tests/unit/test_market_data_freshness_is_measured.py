@@ -234,7 +234,9 @@ def test_an_unreadable_provenance_is_reported_not_skipped(register, tmp_path):
 
 
 def test_the_probe_carries_the_caveat_into_its_measured_line(register, monkeypatch, tmp_path):
-    _provenance(tmp_path, {"bars_added": 187, "source": "/tmp/export.csv", "range": {"from": "2026-03-26", "to": "2026-10-30"}})
+    _provenance(
+        tmp_path, {"bars_added": 187, "source": "/tmp/export.csv", "range": {"from": "2026-03-26", "to": "2026-10-30"}}
+    )
     monkeypatch.setattr(register, "ROOT", tmp_path)
     _fake(register, monkeypatch, dt.date.today() - dt.timedelta(days=2))
     monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")

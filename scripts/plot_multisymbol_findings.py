@@ -17,6 +17,7 @@ the standardised log-odds, mean background) beside permutation AUC loss, because
 agreement between an attribution method and an ablation is the only reason to
 believe either.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,8 +26,8 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_REPORT = ROOT / "ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/walk_forward_report.json"
@@ -77,9 +78,23 @@ def figure_accuracy_vs_baseline() -> Path:
     x = np.arange(len(rows))
     width = 0.27
     fig, ax = plt.subplots(figsize=(11.2, 5.6), dpi=200)
-    ax.bar(x - width, [r["majority"] for r in rows], width * 0.92, color=BASELINE, label="always-up baseline (same window)")
-    ax.bar(x, [r["baseline_acc"] for r in rows], width * 0.92, color=BASELINE_SET, label="adaptive ensemble, baseline features")
-    ax.bar(x + width, [r["macro_acc"] for r in rows], width * 0.92, color=MACRO_SET, label="adaptive ensemble, macro/institutional")
+    ax.bar(
+        x - width, [r["majority"] for r in rows], width * 0.92, color=BASELINE, label="always-up baseline (same window)"
+    )
+    ax.bar(
+        x,
+        [r["baseline_acc"] for r in rows],
+        width * 0.92,
+        color=BASELINE_SET,
+        label="adaptive ensemble, baseline features",
+    )
+    ax.bar(
+        x + width,
+        [r["macro_acc"] for r in rows],
+        width * 0.92,
+        color=MACRO_SET,
+        label="adaptive ensemble, macro/institutional",
+    )
 
     for i, r in enumerate(rows):
         best = max(r["baseline_acc"], r["macro_acc"])
@@ -181,7 +196,9 @@ def figure_shap_ranking() -> Path:
         y=0.985,
         color=INK,
     )
-    negative = [r["feature"] for r in attribution["diagnostic_suffix"]["permutation_importance"] if r["mean_auc_loss"] < 0]
+    negative = [
+        r["feature"] for r in attribution["diagnostic_suffix"]["permutation_importance"] if r["mean_auc_loss"] < 0
+    ]
     fig.text(
         0.01,
         0.055,

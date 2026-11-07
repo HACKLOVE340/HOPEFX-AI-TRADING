@@ -1,9 +1,9 @@
 # HOPEFX Master Repository Truth Audit — Complete Canonical Edition
 
-**Date:** 2026-10-18  
-**Document status:** Canonical planning and engineering handover document  
-**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`  
-**Primary checkout audited:** `main` at `83e76bb73` (`Document guarded ML retraining result`)  
+**Date:** 2026-10-18
+**Document status:** Canonical planning and engineering handover document
+**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
+**Primary checkout audited:** `main` at `83e76bb73` (`Document guarded ML retraining result`)
 **Scope:** Complete product, repository, branch, reference, architecture, visual, AI, trading, ML/RL, security, RBAC, and execution audit
 
 > **Important correction from earlier documents:** The **AI Hub is Super Admin-only**. Traders and ordinary users must not see, enter, or use the AI Hub. The AI Hub is the Super Admin AI control plane and institutional operations room. Traders and users receive separate, role-appropriate AI capabilities inside Trader Workspaces and user-facing product surfaces. Any earlier wording describing AI Hub as the universal primary interface must be interpreted and corrected according to this document.
@@ -164,17 +164,17 @@ No honest engineering document can claim that every branch, provider, broker, mo
 
 ## 3.1 Super Admin AI Hub: privileged only
 
-**Audience:** Super Admins and explicitly entitled platform operators.  
-**Visibility:** Must not appear in trader/user navigation, route discovery, command palette, or generic AI suggestions.  
-**Authorization:** Server-side RBAC plus ABAC/tenant/desk scope, step-up authentication for sensitive actions, approval/quorum where required.  
+**Audience:** Super Admins and explicitly entitled platform operators.
+**Visibility:** Must not appear in trader/user navigation, route discovery, command palette, or generic AI suggestions.
+**Authorization:** Server-side RBAC plus ABAC/tenant/desk scope, step-up authentication for sensitive actions, approval/quorum where required.
 **Purpose:** Operate and govern the platform, AI runtime, models, providers, risk controls, users, infrastructure, and incidents.
 
 The Super Admin AI Hub should be a control plane, not a public AI showcase. It can use a humanoid head and a breathing scientific scene, but every visual state must correspond to platform operations, governance, evidence, or a privileged task.
 
 ## 3.2 Trader AI: contextual and workspace-bound
 
-**Audience:** Traders, research users, portfolio users, and other entitled customer roles.  
-**Visibility:** Inside Trader Terminal, Market Intelligence, Portfolio & Execution, Quant Lab, and Post-Trade Learning.  
+**Audience:** Traders, research users, portfolio users, and other entitled customer roles.
+**Visibility:** Inside Trader Terminal, Market Intelligence, Portfolio & Execution, Quant Lab, and Post-Trade Learning.
 **Purpose:** Help the user understand permitted markets and portfolios, perform research, run scenarios, create alerts, prepare drafts, and operate paper workflows.
 
 Trader AI must not expose Super Admin AI Hub concepts such as:
@@ -192,8 +192,8 @@ Trader AI must not expose Super Admin AI Hub concepts such as:
 
 ## 3.3 Ordinary user AI
 
-**Audience:** Retail, community, academy, subscription, or non-trader users depending on product entitlement.  
-**Visibility:** Only in approved user-facing surfaces.  
+**Audience:** Retail, community, academy, subscription, or non-trader users depending on product entitlement.
+**Visibility:** Only in approved user-facing surfaces.
 **Purpose:** Education, market explanation, watchlist help, permitted research, account help, and other non-privileged capabilities.
 
 Ordinary users must not receive trader controls unless explicitly entitled. They must not see trader accounts, private positions, internal execution records, model governance, or Super Admin operations.
@@ -588,8 +588,8 @@ The AI Hub should not be the universal replacement for these routes because trad
 
 The existing assistant has useful foundations: conversation, suggestions, model-route attribution, image support, page context, and platform knowledge. It feels ordinary because it behaves like a standard chat route.
 
-Trader version: contextual copilot inside the active trader workspace.  
-Super Admin version: task-and-operation copilot inside AI Hub.  
+Trader version: contextual copilot inside the active trader workspace.
+Super Admin version: task-and-operation copilot inside AI Hub.
 Neither version should be a disconnected text-only page.
 
 ## 9.4 AI Intelligence / Command Center
@@ -1815,8 +1815,8 @@ The following appendices are included in this same master document so that the e
 
 # HOPEFX AI Experience — Deep Truth Review
 
-**Date:** 2026-10-18  
-**Scope:** `frontend/src/pages`, `frontend/src/hub`, AI components, navigation, architecture and AI Hub planning documents.  
+**Date:** 2026-10-18
+**Scope:** `frontend/src/pages`, `frontend/src/hub`, AI components, navigation, architecture and AI Hub planning documents.
 **Conclusion:** The implementation is technically mature in places, but the user-facing AI product is not yet mature relative to the intended vision.
 
 ## 1. The central truth
@@ -2393,7 +2393,7 @@ Right now, the answer is: **not consistently yet.**
 
 # HOPEFX AI Reference Repository Inspection
 
-**Date:** 2026-10-18  
+**Date:** 2026-10-18
 **Purpose:** Consolidate the repositories and documents that define the intended depth of the HOPEFX AI experience, so a new engineering session can build from evidence rather than from the current visual prototype.
 
 ## Executive truth
@@ -2924,7 +2924,7 @@ The correct design goal is not “more pages” or “more AI text.” It is a d
 # Unified Quant Lab Workspace
 ## Component Layout, Interaction Flow, RBAC Matrix, and Engineering Presentation Script
 
-**Date:** 2026-10-18  
+**Date:** 2026-10-18
 **Audience:** Engineering, product, AI platform, quantitative research, risk, and operations teams
 
 ## 1. Architecture decision
@@ -3679,7 +3679,7 @@ The Quant Lab redesign is acceptable only if:
 
 # HOPEFX Master Repository Truth Audit — Branch-Aware Edition
 
-**Date:** 2026-10-18  
+**Date:** 2026-10-18
 **Scope:** `main`, all fetched remote branches, frontend, backend, trading lifecycle, AI/ML/RL, admin/security, tests, deployments, documents, and reference work
 
 ## Executive truth
@@ -4260,4 +4260,3 @@ The final HOPEFX should feel alive because the system is actually doing things:
 - the AI head and background reflect those real transitions.
 
 That is the difference between a premium intelligence operating environment and a static dashboard with AI decoration.
-

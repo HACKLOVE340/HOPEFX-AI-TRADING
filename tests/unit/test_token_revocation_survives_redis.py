@@ -128,6 +128,7 @@ class TestAReadFailureIsAnnounced:
         with pytest.raises(_revocation_error(bl)):
             bl.is_revoked("jti-abc")
 
+
 class TestAReadFailureRefusesInsteadOfFailingOpen:
     def test_a_read_failure_refuses_the_request(self, blacklist):
         """The defect was here: this used to return False — "not revoked" — for a

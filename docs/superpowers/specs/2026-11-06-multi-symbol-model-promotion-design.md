@@ -1,7 +1,7 @@
 # Multi-symbol model promotion design
 
 **Status:** Approved by owner, 2026-11-06
-**Date:** 2026-11-06  
+**Date:** 2026-11-06
 **Scope:** Scheduled retraining, candidate evidence, registry promotion, and model
 serving selection. This design does not enable live trading.
 

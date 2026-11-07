@@ -431,7 +431,9 @@ def test_a_nonsense_window_or_resolution_is_refused() -> None:
             max_resolution_m=10.0,
         )
     with pytest.raises(GeospatialError):
-        request_imagery(FixtureImageryProvider(), bbox=(0, 0, 1, 1), window=(NOW - timedelta(days=1), NOW), max_resolution_m=0)
+        request_imagery(
+            FixtureImageryProvider(), bbox=(0, 0, 1, 1), window=(NOW - timedelta(days=1), NOW), max_resolution_m=0
+        )
 
 
 # ── GEO-008: boundaries ──────────────────────────────────────────────────────
@@ -492,7 +494,9 @@ def test_a_crossing_is_recorded_with_its_inside_state_and_time() -> None:
 
 @pytest.mark.unit
 def test_events_expire_and_the_retention_rule_follows_the_data() -> None:
-    fence, _ = record_breach(_fence(retention=timedelta(days=1)), point=ABUJA, device_id="mine-1", at=NOW - timedelta(days=3))
+    fence, _ = record_breach(
+        _fence(retention=timedelta(days=1)), point=ABUJA, device_id="mine-1", at=NOW - timedelta(days=3)
+    )
     assert len(fence.events) == 1
     trimmed = expire_events(fence, now=NOW)
     assert trimmed.events == ()

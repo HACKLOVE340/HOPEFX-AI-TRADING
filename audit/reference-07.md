@@ -1,7 +1,7 @@
 # R-07 audit — D-ID Agents
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** read-only; no code, dependencies, credentials, providers, or trades were changed or executed.
 
 ## Exact reference record and upstream sources

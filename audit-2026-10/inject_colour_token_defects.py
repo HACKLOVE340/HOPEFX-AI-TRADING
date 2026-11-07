@@ -104,8 +104,8 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
     (
         "F-38: AI surface --text-faint goes back to #6e7681 (3.76:1 on surface-hover)",
         CSS,
-        '    --text-faint:    #7d858e;',
-        '    --text-faint:    #6e7681;',
+        "    --text-faint:    #7d858e;",
+        "    --text-faint:    #6e7681;",
         True,
     ),
     (
@@ -217,7 +217,7 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
     (
         "F-114: the AI scope keeps its own bright --warn but inks it with the light theme's dark amber",
         CSS,
-        "    --on-warn:       #1a1206;\n    --on-danger:     #2a0608;\n", 
+        "    --on-warn:       #1a1206;\n    --on-danger:     #2a0608;\n",
         "    --on-warn:       #7a5a17;\n    --on-danger:     #2a0608;\n",
         True,
     ),
@@ -266,11 +266,11 @@ DEFECTS: list[tuple[str, Path, str, str, bool]] = [
     (
         "a COMMENT states the old failing value — prose is not a declaration",
         CSS,
-        "  :root[data-theme=\"light\"] {",
+        '  :root[data-theme="light"] {',
         "  /* F-43: this ramp used to be fixed at #f4f2ee / #e8e6e1 / #7a8087\n"
         "     for every theme; --slate-500-rgb: 122 128 135; and\n"
         "     --text-muted: #7a8087; are quoted here as history, not declared. */\n"
-        "  :root[data-theme=\"light\"] {",
+        '  :root[data-theme="light"] {',
         False,
     ),
     (
@@ -365,8 +365,12 @@ def main() -> int:
         # A red suite is not a verdict: it has to be the colour rule that
         # failed, by name, and not a syntax error or some other test.
         named = caught and (
-            "F-38" in tail or "F-43" in tail or "slate-" in tail or "token pairs" in tail
-            or "F-106" in tail or "must be declared on the AI surface" in tail
+            "F-38" in tail
+            or "F-43" in tail
+            or "slate-" in tail
+            or "token pairs" in tail
+            or "F-106" in tail
+            or "must be declared on the AI surface" in tail
             or "is declared in no theme block" in tail
             or "unreadable in at least one theme" in tail
         )
@@ -392,8 +396,10 @@ def main() -> int:
 
     code, tail = run_suite()
     restored = code == 0
-    print(f"\nafter restore: suite {'green' if restored else 'RED'}  hashes match: "
-          f"{before == {p.name: digest(p) for p in targets}}")
+    print(
+        f"\nafter restore: suite {'green' if restored else 'RED'}  hashes match: "
+        f"{before == {p.name: digest(p) for p in targets}}"
+    )
     if not restored:
         survived.append("post-restore verification")
 
@@ -427,8 +433,10 @@ def main() -> int:
 
     if not args.keep:
         shutil.rmtree(BACKUP, ignore_errors=True)
-    print(f"injected {payload['injected']} · caught {payload['caught']} · "
-          f"stayed green {payload['expected_green']} · survived {len(survived)} · bad {payload['bad']}")
+    print(
+        f"injected {payload['injected']} · caught {payload['caught']} · "
+        f"stayed green {payload['expected_green']} · survived {len(survived)} · bad {payload['bad']}"
+    )
     print(f"evidence: {EVIDENCE.relative_to(ROOT)}")
     return 0 if not survived else 1
 

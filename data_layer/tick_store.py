@@ -92,11 +92,15 @@ UTC = timezone.utc
 
 # ── Environment configuration ────────────────────────────────────────────────
 _TIMESCALEDB_URL: str = os.getenv("TIMESCALEDB_URL", "")
+
+
 def _redis_url() -> str:
     """The one source for REDIS_URL (F-33); "" means no Redis is configured."""
     from cache.redis_client import redis_url_for_clients
 
     return redis_url_for_clients()
+
+
 _REDIS_RETENTION_MS: int = int(os.getenv("TICK_REDIS_RETENTION_MS", str(48 * 3600 * 1000)))
 _MEMORY_MAX: int = int(os.getenv("TICK_MEMORY_MAX", "10000"))
 _FORCE_BACKEND: str = os.getenv("TICK_STORE_BACKEND", "").lower()

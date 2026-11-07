@@ -56,9 +56,7 @@ import numpy as np
 import pandas as pd
 
 joblib = importlib.import_module("joblib")
-GradientBoostingClassifier = importlib.import_module(
-    "sklearn.ensemble"
-).GradientBoostingClassifier
+GradientBoostingClassifier = importlib.import_module("sklearn.ensemble").GradientBoostingClassifier
 StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
 
 import importlib.util as _importlib_util

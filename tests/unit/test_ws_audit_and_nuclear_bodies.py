@@ -244,9 +244,7 @@ class TestEachEndpointLabelsItsOwnStream:
             for call in ast.walk(fn)
             if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "_pubsub_pump_once"
             for kw in call.keywords
-            if kw.arg == "message_type"
-            and isinstance(kw.value, ast.Constant)
-            and isinstance(kw.value.value, str)
+            if kw.arg == "message_type" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)
         ]
 
     @pytest.mark.parametrize(("endpoint", "label"), sorted(EXPECTED.items()))

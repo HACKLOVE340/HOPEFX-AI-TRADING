@@ -464,6 +464,7 @@ def _contracted_prediction(probability: float, version: str = "advanced_oos_v1")
         contract,
     )
 
+
 class TestComputeMlProbability:
     def test_returns_neutral_without_model_probability_when_ml_unavailable(self):
         from core.signal_engine import _compute_ml_probability

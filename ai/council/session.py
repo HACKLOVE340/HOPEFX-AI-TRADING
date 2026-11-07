@@ -320,8 +320,7 @@ def _rule_regime(department: str, action: str, value: dict[str, Any]) -> Reading
                 action,
                 "unknown",
                 "info",
-                f"not measured: the detector has no regime for {symbol} — "
-                f"{detection.get('reason') or 'no bars'}",
+                f"not measured: the detector has no regime for {symbol} — {detection.get('reason') or 'no bars'}",
             )
         return Reading(
             department,
@@ -582,11 +581,7 @@ def interpret(department: str, action: str, value: Any) -> Reading:
             where = ""
             if isinstance(top, list) and top and isinstance(top[0], dict) and top[0].get("file"):
                 group = top[0].get("count")
-                where = (
-                    f" The largest group is {top[0]['file']} ({group} matches)."
-                    if isinstance(group, int)
-                    else ""
-                )
+                where = f" The largest group is {top[0]['file']} ({group} matches)." if isinstance(group, int) else ""
             return Reading(
                 department,
                 action,

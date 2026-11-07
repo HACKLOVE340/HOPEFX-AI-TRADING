@@ -33,7 +33,6 @@ import hashlib
 import json
 import logging
 import os
-import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -314,7 +313,6 @@ _LIFECYCLE_TOPIC = re.compile(
     r"\b(oof|out-of-fold|rl|ppo|provenance|washover|purged|learning lifecycle|serving_state|candidate ppo)\b",
     re.IGNORECASE,
 )
-
 
 
 def offline_text(message: str) -> str:

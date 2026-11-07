@@ -587,11 +587,7 @@ class MarketScanner:
         min_change_pct = params.get("min_change_pct", 0.5)
         price = ctx["price"]
         open_price = ctx.get("open_price", price)
-        if (
-            not isinstance(price, (int, float))
-            or not isinstance(open_price, (int, float))
-            or open_price <= 0
-        ):
+        if not isinstance(price, (int, float)) or not isinstance(open_price, (int, float)) or open_price <= 0:
             return False, {}
         change_pct = (price - open_price) / open_price * 100
         if abs(change_pct) >= min_change_pct:
@@ -625,11 +621,7 @@ class MarketScanner:
             # Fallback: compare current price to a single MA level
             price = ctx.get("price")
             ma = _data.get("ma_50") or ctx.get("ma_50") or ctx.get("sma_50") or ctx.get("high_50")
-            if (
-                not isinstance(price, (int, float))
-                or not isinstance(ma, (int, float))
-                or ma <= 0
-            ):
+            if not isinstance(price, (int, float)) or not isinstance(ma, (int, float)) or ma <= 0:
                 return False, {}
             if uptrend:
                 return (price > ma), {"direction": "bullish", "price": price, "ma": ma}

@@ -64,19 +64,32 @@ GROUND_RULE = """  .app-shell-scroller:has(> [data-surface="ai"]) {
 DEFECTS: list[tuple[str, Path, str, str, bool, object]] = [
     (
         "no ground painted at all — the scroller rule is gone",
-        STYLES, GROUND_RULE, "", True, 1,
+        STYLES,
+        GROUND_RULE,
+        "",
+        True,
+        1,
     ),
     (
         "the scope's --bg goes back to a literal, so ground and ink can drift",
-        STYLES, SCOPE_BG, "    --bg:            #0b0d10;", True, 1,
+        STYLES,
+        SCOPE_BG,
+        "    --bg:            #0b0d10;",
+        True,
+        1,
     ),
     (
         "the ground is painted from --bg, which outside the scope is the THEME's ground",
-        STYLES, "    background-color: var(--ai-ground);", "    background-color: var(--bg);", True, 1,
+        STYLES,
+        "    background-color: var(--ai-ground);",
+        "    background-color: var(--bg);",
+        True,
+        1,
     ),
     (
         "the ground is painted on the scroller unconditionally, so all 87 routes go dark",
-        STYLES, GROUND_RULE,
+        STYLES,
+        GROUND_RULE,
         """  .app-shell-scroller {
     background-color: var(--ai-ground);
   }""",
@@ -95,7 +108,8 @@ DEFECTS: list[tuple[str, Path, str, str, bool, object]] = [
     ),
     (
         "the AI surface gets a box in the flex column again (the variant that moved /ai-chart 205px)",
-        SURFACE, AI_BRANCH,
+        SURFACE,
+        AI_BRANCH,
         """      className={
         surface === 'ai' ? 'flex w-full flex-[1_0_auto] flex-col bg-base' : 'contents'
       }""",
@@ -104,7 +118,11 @@ DEFECTS: list[tuple[str, Path, str, str, bool, object]] = [
     ),
     (
         "a different AI ground value in BOTH themes — a palette change, NOT a defect (must stay green)",
-        STYLES, "    --ai-ground: #0b0d10;", "    --ai-ground: #0a0c0f;", False, None,
+        STYLES,
+        "    --ai-ground: #0b0d10;",
+        "    --ai-ground: #0a0c0f;",
+        False,
+        None,
     ),
 ]
 
@@ -234,8 +252,10 @@ def main() -> int:
 
     if not args.keep:
         shutil.rmtree(BACKUP, ignore_errors=True)
-    print(f"injected {payload['injected']} · caught {payload['caught']} · "
-          f"stayed green {payload['expected_green']} · survived {len(survived)} · bad {payload['bad']}")
+    print(
+        f"injected {payload['injected']} · caught {payload['caught']} · "
+        f"stayed green {payload['expected_green']} · survived {len(survived)} · bad {payload['bad']}"
+    )
     print(f"evidence: {EVIDENCE.relative_to(ROOT)}")
     return 0 if not survived else 1
 

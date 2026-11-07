@@ -87,9 +87,7 @@ def test_candidate_gate_refuses_artifact_changed_after_metadata_was_written(tmp_
     assert "artifact SHA-256 mismatch" in reason
 
 
-def test_bundle_gate_requires_complete_candidates_with_source_and_artifact_identity(
-    monkeypatch, tmp_path
-):
+def test_bundle_gate_requires_complete_candidates_with_source_and_artifact_identity(monkeypatch, tmp_path):
     symbols = ("EURUSD", "BTC/USD")
     sources = {}
     source_hashes = {"EURUSD": "a" * 64, "BTC/USD": "b" * 64}

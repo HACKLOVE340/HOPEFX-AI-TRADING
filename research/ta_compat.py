@@ -313,12 +313,16 @@ def _stoch_numpy(high, low, close, k_period=14, d_period=3) -> np.ndarray:
     lo = low.rolling(k_period).min()
     hi = high.rolling(k_period).max()
     k = 100.0 * (close - lo) / (hi - lo + 1e-12)
-    return np.asarray(k.rolling(d_period).mean().values, dtype=np.float64)  # healer: ignore — NaN for warmup bars is expected TA behaviour
+    return np.asarray(
+        k.rolling(d_period).mean().values, dtype=np.float64
+    )  # healer: ignore — NaN for warmup bars is expected TA behaviour
 
 
 def _stoch_signal_numpy(high, low, close, k_period=14, d_period=3) -> np.ndarray:
     k = pd.Series(_stoch_numpy(high, low, close, k_period, d_period), index=close.index)
-    return np.asarray(k.rolling(d_period).mean().values, dtype=np.float64)  # healer: ignore — NaN for warmup bars is expected TA behaviour
+    return np.asarray(
+        k.rolling(d_period).mean().values, dtype=np.float64
+    )  # healer: ignore — NaN for warmup bars is expected TA behaviour
 
 
 def _macd_numpy(close, fast=12, slow=26, signal=9):

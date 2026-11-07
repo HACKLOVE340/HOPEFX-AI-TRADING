@@ -2628,6 +2628,8 @@ class SharedRLServingPointer(Base):
         CheckConstraint("revision >= 0", name="ck_shared_rl_pointer_revision_nonnegative"),
         Index("ix_shared_rl_pointer_updated", "tenant_id", "updated_at"),
     )
+
+
 # ── Follow — the trader→trader relation ───────────────────────────────────────
 #
 # `POST /api/profiles/{id}/follow` used to be a pair of integer increments on

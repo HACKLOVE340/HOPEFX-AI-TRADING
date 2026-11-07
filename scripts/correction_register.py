@@ -867,8 +867,7 @@ def _p_f61() -> tuple[str, str]:
             FIXED,
             "the adapter is written, refuses an unrecognised side, both startup paths verify the "
             "connector can place an order, and docs/VENUE_EVIDENCE.toml records a practice-account "
-            "order placed BY THIS ADAPTER whose booked side matches the requested one"
-            + also,
+            "order placed BY THIS ADAPTER whose booked side matches the requested one" + also,
         )
     if by_hand:
         return _named(
@@ -2694,7 +2693,7 @@ def _p_f187() -> tuple[str, str]:
     model = _code("frontend/src/components/dashboard/commandStripModel.ts")
     strip_mounted = "CommandStrip" in page
     strip_links = len(re.findall(r"answers:\s*'", model)) if model else 0
-    accessible = 'aria-label={`${label}: ${value}' in page
+    accessible = "aria-label={`${label}: ${value}" in page
     sized = "min-h-[44px]" in page
     proven = _exists("frontend/src/test/dashboard_heading_outline.test.tsx")
     total = linked_tiles + strip_links
@@ -2952,7 +2951,9 @@ def _p_ai_scope() -> tuple[str, str]:
         row["key"] for row in rows if row.get("key") in derived and row.get("state") != derived[row["key"]]
     )
     running_with_gaps = sorted(
-        row["key"] for row in rows if row.get("state") == "running" and row.get("actions_implemented") != row.get("actions_declared")
+        row["key"]
+        for row in rows
+        if row.get("state") == "running" and row.get("actions_implemented") != row.get("actions_declared")
     )
 
     if measured_running != expected_running or wrong_state or running_with_gaps:
@@ -3266,11 +3267,7 @@ def _p_balance_source_split() -> tuple[str, str]:
     # starvation harness in test_no_probe_reports_fixed_when_it_scanned_nothing
     # can empty it. A direct Path read would have been invisible to that harness.
     recon = _read("payments/wallet_reconciliation.py")
-    has_reconciliation = (
-        "def apply(" in recon
-        and "has_ledger_history" in recon
-        and "opening_balance" in recon
-    )
+    has_reconciliation = "def apply(" in recon and "has_ledger_history" in recon and "opening_balance" in recon
     # The second half of the owner's decision, 2026-11-04: the operator step is
     # gone and the flag applies itself per account. Measured as three separate
     # facts, because "wired a call" and "the two paths now agree" are not the
@@ -3283,7 +3280,14 @@ def _p_balance_source_split() -> tuple[str, str]:
     flag_follows_rows = "resolve_withdrawal_mode(" in payments_src and "has_ledger_history" in _read(
         "payments/withdrawal_mode.py"
     )
-    if ledger_first and labels_fallback and has_reconciliation and auto_seeds and attributes_broker and flag_follows_rows:
+    if (
+        ledger_first
+        and labels_fallback
+        and has_reconciliation
+        and auto_seeds
+        and attributes_broker
+        and flag_follows_rows
+    ):
         return (
             FIXED,
             "one number from one source: the display reads the wallet ledger whenever it holds history, and "
@@ -3400,6 +3404,7 @@ def _ml_runtime() -> tuple[object | None, str]:
         return ie, ""
     except Exception as exc:  # pragma: no cover - exercised by the fallback test
         return None, f"the ML runtime could not be imported ({type(exc).__name__}: {exc})"
+
 
 def _active_artifact(ie: object) -> tuple[Path | None, str]:
     """The active artifact path, resolved by the runtime's own seam.
@@ -4191,7 +4196,7 @@ FINDINGS: list[Finding] = [
         "that they disagree. A second defect in the same split was found on the dev server "
         "(2026-10-28): after a process restart, `WalletManager` held no wallet until the first "
         "movement, so a user whose journal showed 40.00 was shown 0.00 with `balance_known: true` "
-        "and every withdrawal was refused 404 \"Wallet not found\". The restore ran only inside "
+        'and every withdrawal was refused 404 "Wallet not found". The restore ran only inside '
         "`create_wallet`, which nothing called for an existing user. Fixed in "
         "`payments/wallet.py::_restore_from_ledger` (used by get_wallet, get_balance, freeze and "
         "unfreeze), pinned by `tests/unit/test_wallet_restored_after_restart.py`, which fails "
@@ -6523,7 +6528,6 @@ FINDINGS: list[Finding] = [
         _p_ai_scope,
         [],
     ),
-
     Finding(
         "AFF-TIER",
         "A level upgrade advances one tier per conversion",

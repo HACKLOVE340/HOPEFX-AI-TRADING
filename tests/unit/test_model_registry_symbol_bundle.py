@@ -172,9 +172,7 @@ class TestSymbolBundleLookup(unittest.TestCase):
         self._register_candidate("xau_candidate", "XAU_USD")
         self._register_candidate("eur_candidate", "EUR_USD")
         evidence = self.directory / "eur_candidate" / "trade_evidence.json"
-        evidence.write_text(
-            evidence.read_text().replace('"symbol": "EUR_USD"', '"symbol": "GBPUSD"')
-        )
+        evidence.write_text(evidence.read_text().replace('"symbol": "EUR_USD"', '"symbol": "GBPUSD"'))
         before = self.registry._load()
 
         with patch.object(self.registry, "_pnl_reconciliation_check", return_value=(True, "fresh")):

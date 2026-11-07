@@ -36,7 +36,6 @@ from sqlalchemy import Table
 import secrets as _secrets_mod
 import contextlib
 from utils.redaction import redact_url
-from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 

@@ -71,21 +71,21 @@ def test_the_cpu_minimum_matches_the_runbooks_table(preflight):
     text = RUNBOOK.read_text(encoding="utf-8")
     stated = int(re.search(r"\|\s*CPU\s*\|\s*(\d+)\s*vCPU", text).group(1))
 
-    assert preflight.MIN_CPU == stated
+    assert stated == preflight.MIN_CPU
 
 
 def test_the_ram_minimum_matches_the_runbooks_table(preflight):
     text = RUNBOOK.read_text(encoding="utf-8")
     stated = int(re.search(r"\|\s*RAM\s*\|\s*(\d+)\s*GB", text).group(1))
 
-    assert preflight.MIN_RAM_GB == stated
+    assert stated == preflight.MIN_RAM_GB
 
 
 def test_the_disk_minimum_matches_the_runbooks_table(preflight):
     text = RUNBOOK.read_text(encoding="utf-8")
     stated = int(re.search(r"\|\s*disk\s*\|\s*(\d+)\s*GB", text).group(1))
 
-    assert preflight.MIN_DISK_GB == stated
+    assert stated == preflight.MIN_DISK_GB
 
 
 def test_the_labels_match_the_workflow(preflight):

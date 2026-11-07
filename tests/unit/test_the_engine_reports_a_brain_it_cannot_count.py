@@ -159,7 +159,9 @@ def test_stopping_a_brain_that_cannot_be_counted_says_so_instead_of_raising(capl
     stopped = [m for m in messages if "HOPEFX Engine stopped" in m]
     assert stopped, f"the engine must still report that it stopped: {messages[-3:]}"
     assert "not measured" in stopped[0], f"an uncounted brain must be named as unmeasured: {stopped[0]}"
-    assert not [m for m in messages if "stop error" in m.lower()], "a stop that succeeded must not be logged as an error"
+    assert not [m for m in messages if "stop error" in m.lower()], (
+        "a stop that succeeded must not be logged as an error"
+    )
 
 
 def test_stopping_reports_the_count_when_the_brain_has_one(caplog):

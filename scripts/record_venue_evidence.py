@@ -39,7 +39,7 @@ import json
 import os
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -151,7 +151,7 @@ class VenueEvidence:
     source: str = "adapter"
     practice_marker: str = ""
 
-    def validated(self) -> "VenueEvidence":
+    def validated(self) -> VenueEvidence:
         if self.venue not in KNOWN_VENUES:
             raise Refused(f"unknown venue {self.venue!r}; known: {', '.join(sorted(KNOWN_VENUES))}")
         if self.account_type != "practice":
@@ -231,11 +231,15 @@ def record(evidence: VenueEvidence, path: Path | None = None, *, dry_run: bool =
     if dry_run:
         return "would append:\n" + block
 
-    header = "" if file.exists() and file.read_text(encoding="utf-8").strip() else (
-        "# Venue evidence — one [[venue]] entry per practice order that proved an adapter's side.\n"
-        "# Written by scripts/record_venue_evidence.py; read by\n"
-        "# scripts/correction_register.py::_p_f61_f107. Nothing here is inferred: an entry\n"
-        "# exists because an order went through and the booked side matched the requested one.\n\n"
+    header = (
+        ""
+        if file.exists() and file.read_text(encoding="utf-8").strip()
+        else (
+            "# Venue evidence — one [[venue]] entry per practice order that proved an adapter's side.\n"
+            "# Written by scripts/record_venue_evidence.py; read by\n"
+            "# scripts/correction_register.py::_p_f61_f107. Nothing here is inferred: an entry\n"
+            "# exists because an order went through and the booked side matched the requested one.\n\n"
+        )
     )
     with file.open("a", encoding="utf-8") as fh:
         fh.write(header + "\n" + block)

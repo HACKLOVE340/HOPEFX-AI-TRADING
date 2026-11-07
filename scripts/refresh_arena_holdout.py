@@ -6,13 +6,13 @@ only when all requested forward horizons are backed by complete source candles a
 --model-frozen-confirmed is supplied explicitly. Missing future bars are reported
 as NOT READY; they are never forward-filled or synthesized.
 """
+
 from __future__ import annotations
 
 import argparse
 import csv
 import hashlib
 import json
-import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -88,19 +88,51 @@ def compute_rows(series: list[dict[str, object]], cutoff: date) -> list[dict[str
         target_status = "accrued" if complete_horizon else "targets-not-yet-accrued"
         target_1 = target_5 = ""
         if next_day in by_date:
-            target_1 = (float(by_date[next_day]["close"]) - float(by_date[next_day]["open"])) / float(by_date[next_day]["open"])
+            target_1 = (float(by_date[next_day]["close"]) - float(by_date[next_day]["open"])) / float(
+                by_date[next_day]["open"]
+            )
         if h5_day in by_date:
-            target_5 = (float(by_date[h5_day]["close"]) - float(by_date[next_day]["open"])) / float(by_date[next_day]["open"])
-        output.append({
-            key: row[key]
-            for key in ("timestamp_utc", "symbol", "source", "source_symbol", "timeframe", "open", "high", "low", "close", "volume")
-        } | {"target_1_bar": target_1, "target_5_bar": target_5, "target_status": target_status})
+            target_5 = (float(by_date[h5_day]["close"]) - float(by_date[next_day]["open"])) / float(
+                by_date[next_day]["open"]
+            )
+        output.append(
+            {
+                key: row[key]
+                for key in (
+                    "timestamp_utc",
+                    "symbol",
+                    "source",
+                    "source_symbol",
+                    "timeframe",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                )
+            }
+            | {"target_1_bar": target_1, "target_5_bar": target_5, "target_status": target_status}
+        )
     return output
 
 
 def write_candidate(rows: list[dict[str, object]]) -> None:
     CANDIDATE.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["timestamp_utc", "symbol", "source", "source_symbol", "timeframe", "open", "high", "low", "close", "volume", "target_1_bar", "target_5_bar", "target_status"]
+    fields = [
+        "timestamp_utc",
+        "symbol",
+        "source",
+        "source_symbol",
+        "timeframe",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "target_1_bar",
+        "target_5_bar",
+        "target_status",
+    ]
     with CANDIDATE.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
@@ -118,7 +150,20 @@ def write_final(
         raise ValueError("refusing finalization without --model-frozen-confirmed")
     final_csv = FINAL_DIR / "holdout.csv"
     FINAL_DIR.mkdir(parents=True, exist_ok=True)
-    fields = ["timestamp_utc", "symbol", "source", "source_symbol", "timeframe", "open", "high", "low", "close", "volume", "target_1_bar", "target_5_bar"]
+    fields = [
+        "timestamp_utc",
+        "symbol",
+        "source",
+        "source_symbol",
+        "timeframe",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "target_1_bar",
+        "target_5_bar",
+    ]
     with final_csv.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
@@ -150,8 +195,17 @@ def write_final(
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--as-of", type=date.fromisoformat, default=datetime.now(UTC).date() - timedelta(days=1), help="last source date to request (default: yesterday UTC)")
-    parser.add_argument("--model-frozen-confirmed", action="store_true", help="explicitly confirm the model was frozen before the post-cutoff holdout")
+    parser.add_argument(
+        "--as-of",
+        type=date.fromisoformat,
+        default=datetime.now(UTC).date() - timedelta(days=1),
+        help="last source date to request (default: yesterday UTC)",
+    )
+    parser.add_argument(
+        "--model-frozen-confirmed",
+        action="store_true",
+        help="explicitly confirm the model was frozen before the post-cutoff holdout",
+    )
     args = parser.parse_args()
     cutoff = date(2026, 10, 30)
     if args.as_of <= cutoff:

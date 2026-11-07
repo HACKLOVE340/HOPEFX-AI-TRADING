@@ -79,13 +79,10 @@ def _validate_csv(path: Path, expected_symbol: str) -> tuple[str, str, int]:
         for line_number, row in enumerate(reader, start=2):
             if row.get("symbol") != expected_symbol:
                 raise ValueError(
-                    f"approved source {path.name} contains symbol "
-                    f"{row.get('symbol')!r}, expected {expected_symbol!r}"
+                    f"approved source {path.name} contains symbol {row.get('symbol')!r}, expected {expected_symbol!r}"
                 )
             timestamp = row.get("timestamp_utc", "")
-            parsed_timestamp = _parse_utc_datetime(
-                timestamp, field=f"{path.name}:{line_number}:timestamp_utc"
-            )
+            parsed_timestamp = _parse_utc_datetime(timestamp, field=f"{path.name}:{line_number}:timestamp_utc")
             normalized_timestamp = parsed_timestamp.isoformat()
             if normalized_timestamp in seen:
                 raise ValueError(f"approved source {path.name} contains duplicate timestamps")
@@ -98,30 +95,19 @@ def _validate_csv(path: Path, expected_symbol: str) -> tuple[str, str, int]:
                 try:
                     prices[name] = float(row[name])
                 except (TypeError, ValueError) as exc:
-                    raise ValueError(
-                        f"approved source {path.name} has invalid {name} at row {line_number}"
-                    ) from exc
+                    raise ValueError(f"approved source {path.name} has invalid {name} at row {line_number}") from exc
                 if not math.isfinite(prices[name]):
-                    raise ValueError(
-                        f"approved source {path.name} has non-finite {name} at row {line_number}"
-                    )
-            if (
-                prices["high"] < max(prices["open"], prices["close"], prices["low"])
-                or prices["low"] > min(prices["open"], prices["close"], prices["high"])
+                    raise ValueError(f"approved source {path.name} has non-finite {name} at row {line_number}")
+            if prices["high"] < max(prices["open"], prices["close"], prices["low"]) or prices["low"] > min(
+                prices["open"], prices["close"], prices["high"]
             ):
-                raise ValueError(
-                    f"approved source {path.name} has inconsistent OHLC at row {line_number}"
-                )
+                raise ValueError(f"approved source {path.name} has inconsistent OHLC at row {line_number}")
             try:
                 volume = float(row["volume"])
             except (TypeError, ValueError) as exc:
-                raise ValueError(
-                    f"approved source {path.name} has invalid volume at row {line_number}"
-                ) from exc
+                raise ValueError(f"approved source {path.name} has invalid volume at row {line_number}") from exc
             if not math.isfinite(volume) or volume < 0:
-                raise ValueError(
-                    f"approved source {path.name} has invalid volume at row {line_number}"
-                )
+                raise ValueError(f"approved source {path.name} has invalid volume at row {line_number}")
             timestamps.append(normalized_timestamp)
     if not timestamps:
         raise ValueError(f"approved source {path.name} is empty")
@@ -162,11 +148,7 @@ def approved_daily_sources(
 
     result: dict[str, ApprovedSource] = {}
     for raw in manifest["exports"]:
-        if (
-            not isinstance(raw, dict)
-            or raw.get("source_kind") != "source"
-            or raw.get("timeframe") != "D1"
-        ):
+        if not isinstance(raw, dict) or raw.get("source_kind") != "source" or raw.get("timeframe") != "D1":
             continue
         symbol = raw.get("canonical_symbol")
         source_name = raw.get("source")
@@ -175,16 +157,13 @@ def approved_daily_sources(
         validation = raw.get("validation")
         digest = raw.get("sha256")
         if not all(
-            isinstance(value, str) and value.strip()
-            for value in (symbol, source_name, source_symbol, relative_path)
+            isinstance(value, str) and value.strip() for value in (symbol, source_name, source_symbol, relative_path)
         ):
             raise ValueError("approved D1 entry is missing symbol, source, source_symbol, or path")
         if symbol in result:
             raise ValueError(f"approved-source manifest contains duplicate D1 symbol {symbol}")
         if source_name not in approved_mapping or symbol not in approved_mapping[source_name]:
-            raise ValueError(
-                f"{symbol} from {source_name} is not in the manifest's approved source list"
-            )
+            raise ValueError(f"{symbol} from {source_name} is not in the manifest's approved source list")
         if not isinstance(validation, dict) or validation.get("valid") is not True:
             raise ValueError(f"{symbol} approved source validation is not true")
         if not isinstance(digest, str) or len(digest) != 64:
@@ -207,14 +186,8 @@ def approved_daily_sources(
         normalized_manifest_first = _parse_utc_datetime(
             manifest_first, field=f"{symbol}:first_timestamp_utc"
         ).isoformat()
-        normalized_manifest_last = _parse_utc_datetime(
-            manifest_last, field=f"{symbol}:last_timestamp_utc"
-        ).isoformat()
-        if (
-            first != normalized_manifest_first
-            or last != normalized_manifest_last
-            or rows != validation.get("rows")
-        ):
+        normalized_manifest_last = _parse_utc_datetime(manifest_last, field=f"{symbol}:last_timestamp_utc").isoformat()
+        if first != normalized_manifest_first or last != normalized_manifest_last or rows != validation.get("rows"):
             raise ValueError(f"{symbol} source contents do not match manifest validation metadata")
         first_date = _parse_utc_date(first, field=f"{symbol}:first_timestamp_utc")
         last_date = _parse_utc_date(last, field=f"{symbol}:last_timestamp_utc")
@@ -223,9 +196,7 @@ def approved_daily_sources(
         if last_date > today:
             raise ValueError(f"{symbol} source last bar is in the future: {last_date}")
         if (last_date - first_date).days < minimum_history_years * 365:
-            raise ValueError(
-                f"{symbol} source must contain at least {minimum_history_years} years of history"
-            )
+            raise ValueError(f"{symbol} source must contain at least {minimum_history_years} years of history")
         result[symbol] = ApprovedSource(
             symbol=symbol,
             path=source_path,

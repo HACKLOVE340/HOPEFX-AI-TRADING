@@ -486,9 +486,7 @@ def test_inference_engine_does_not_blend_an_unmeasured_online_learner():
     engine._predictor = scorer
     engine._get_online_learner = lambda: SimpleNamespace(predict_proba=lambda o: 0.99)
     engine._check_model_staleness = lambda *args, **kwargs: False
-    engine._build_features = (
-        lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
-    )
+    engine._build_features = lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
 
     # The committed artifact is LEAKAGE_CONTAMINATED and is correctly refused, which
     # returns before the blend/nudge stage. These tests exercise that stage, so
@@ -537,9 +535,7 @@ def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
     engine._get_online_learner = lambda: None
     engine._check_model_staleness = lambda *args, **kwargs: False
     engine._get_data_layer_nudge = lambda: 0.022
-    engine._build_features = (
-        lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
-    )
+    engine._build_features = lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f": [1.0]}, index=ohlcv.index[-1:])
 
     # The committed artifact is LEAKAGE_CONTAMINATED and is correctly refused, which
     # returns before the blend/nudge stage. These tests exercise that stage, so

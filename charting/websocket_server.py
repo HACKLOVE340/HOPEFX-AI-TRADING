@@ -325,9 +325,7 @@ def mount_nuclear_routes(app: FastAPI, engine: NuclearAIChartEngine | None = Non
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-async def _handle_client_message(
-    ws: WebSocket, msg: dict[str, Any], engine: NuclearAIChartEngine
-) -> None:
+async def _handle_client_message(ws: WebSocket, msg: dict[str, Any], engine: NuclearAIChartEngine) -> None:
     if not isinstance(msg, dict):
         # Valid JSON that is not an object (an array, a number, a string) used
         # to raise AttributeError here and drop the session.

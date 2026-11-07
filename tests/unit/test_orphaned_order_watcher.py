@@ -31,7 +31,9 @@ def test_accessor_is_empty_when_nothing_is_orphaned():
 
 def test_accessor_lists_only_broker_orphan_keys_that_persist():
     r = _reconciler()
-    r._consecutive_mismatches.update({"broker-orphan:XAUUSD": 2, "broker-orphan:EURUSD": 1, "XAUUSD": 9, "broker-orphan:GBPUSD": 0})
+    r._consecutive_mismatches.update(
+        {"broker-orphan:XAUUSD": 2, "broker-orphan:EURUSD": 1, "XAUUSD": 9, "broker-orphan:GBPUSD": 0}
+    )
     assert r.broker_orphan_symbols() == ["EURUSD", "XAUUSD"]
 
 

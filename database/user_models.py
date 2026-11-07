@@ -33,7 +33,6 @@ def _utcnow() -> datetime:
 
 
 from sqlalchemy import (
-    text,
     Boolean,
     Column,
     DateTime,

@@ -22,9 +22,7 @@ from database.user_models import User, UserSession
 
 @pytest.fixture()
 def factory(monkeypatch):
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine, tables=[User.__table__, UserSession.__table__, CryptoPayment.__table__])
     make = sessionmaker(bind=engine)
     monkeypatch.setattr(app_state, "db_session_factory", make, raising=False)
@@ -95,7 +93,10 @@ def test_churn_counts_only_paid_active_accounts_without_recent_session(factory):
         _session(s, "paid_recent", _now_naive() - timedelta(days=2), "t1")
         _user(s, "free_idle", plan="free")  # not paid
         _user(s, "suspended_idle", status="suspended")  # not active
-        _user(s, "paid_old", )
+        _user(
+            s,
+            "paid_old",
+        )
         _session(s, "paid_old", _now_naive() - timedelta(days=45), "t2")  # outside the window: counted
         s.commit()
     obs = watchers._watch_client_churn()

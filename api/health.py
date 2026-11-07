@@ -425,8 +425,7 @@ def _model_serving_state() -> dict[str, Any]:
         return {
             "promoted": None,
             "summary": (
-                f"no model is promoted ({where}); paper inference uses {paper['version']} "
-                "under a recorded caveat"
+                f"no model is promoted ({where}); paper inference uses {paper['version']} under a recorded caveat"
             ),
         }
     return {"promoted": None, "summary": f"no model is promoted ({where}) and none is recorded for paper"}
@@ -495,6 +494,7 @@ async def _check_ml_model() -> ComponentStatus:
             latency_ms=round(latency_ms, 2),
             detail=f"Model runtime status could not be verified: {exc}",
         )
+
 
 async def _check_broker() -> ComponentStatus:
     """Check whether the active broker is connected and responsive."""

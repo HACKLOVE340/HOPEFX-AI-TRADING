@@ -64,8 +64,7 @@ class TestReloadModel:
             ie,
             "_model_training_time",
             lambda path: (
-                observed_paths.append(Path(path))
-                or (datetime.now(timezone.utc) - timedelta(days=90)).timestamp(),
+                observed_paths.append(Path(path)) or (datetime.now(timezone.utc) - timedelta(days=90)).timestamp(),
                 "test provenance",
             ),
         )

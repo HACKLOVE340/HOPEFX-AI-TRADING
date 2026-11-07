@@ -80,7 +80,6 @@ class RecurringTask:
         return not self.on_by_default
 
 
-
 TASKS: tuple[RecurringTask, ...] = (
     RecurringTask(
         key="eval_schedule",

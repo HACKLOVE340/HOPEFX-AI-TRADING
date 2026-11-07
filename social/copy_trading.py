@@ -394,7 +394,6 @@ class CopyTradingEngine:
             row["rank"] = i
         return rows[:limit]
 
-
     async def copy_trade(
         self,
         leader_trade: dict[str, Any],
@@ -415,7 +414,9 @@ class CopyTradingEngine:
         raw_qty = leader_qty * copy_ratio * balance_ratio
 
         price = leader_trade.get("price")
-        max_qty_by_risk = (follower_balance * max_pos_size) / price if price and price > 0 else leader_qty * max_pos_size
+        max_qty_by_risk = (
+            (follower_balance * max_pos_size) / price if price and price > 0 else leader_qty * max_pos_size
+        )
 
         if raw_qty > max_qty_by_risk:
             raise RiskLimitExceededError(f"Copied quantity {raw_qty:.4f} exceeds max allowed {max_qty_by_risk:.4f}")

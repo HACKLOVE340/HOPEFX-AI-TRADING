@@ -59,9 +59,7 @@ def digest(path: Path) -> str:
 
 
 def build() -> tuple[int, str]:
-    proc = subprocess.run(
-        ["npx", "vite", "build"], cwd=FRONTEND, capture_output=True, text=True, timeout=900
-    )
+    proc = subprocess.run(["npx", "vite", "build"], cwd=FRONTEND, capture_output=True, text=True, timeout=900)
     return proc.returncode, (proc.stdout + proc.stderr)[-2000:]
 
 
@@ -131,8 +129,10 @@ def main() -> int:
             "tail": out.strip().splitlines()[-6:],
         }
     )
-    print(f"[1] {'CAUGHT' if caught else 'GREEN':7} (expected CAUGHT  ) "
-          f"{'ok' if (caught and named) else 'WRONG'}  {results[0]['label']}")
+    print(
+        f"[1] {'CAUGHT' if caught else 'GREEN':7} (expected CAUGHT  ) "
+        f"{'ok' if (caught and named) else 'WRONG'}  {results[0]['label']}"
+    )
     if not (caught and named):
         survived.append(results[0]["label"])
         print(out)
@@ -173,7 +173,9 @@ def main() -> int:
 
     if not args.keep:
         shutil.rmtree(BACKUP, ignore_errors=True)
-    print(f"injected {payload['injected']} · caught {payload['caught']} · survived {len(survived)} · bad {payload['bad']}")
+    print(
+        f"injected {payload['injected']} · caught {payload['caught']} · survived {len(survived)} · bad {payload['bad']}"
+    )
     print(f"evidence: {EVIDENCE.relative_to(ROOT)}")
     return 0 if not survived else 1
 

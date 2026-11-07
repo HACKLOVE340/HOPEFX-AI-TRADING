@@ -35,8 +35,8 @@ import pytest
 
 os.environ.setdefault("APP_ENV", "test")
 
-from api import evidence  # noqa: E402
-from core.router_registry import iter_api_routes  # noqa: E402
+from api import evidence
+from core.router_registry import iter_api_routes
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -124,9 +124,7 @@ def test_the_naive_route_walk_that_already_produced_a_false_finding_still_does(a
     }
     real = set(evidence.route_table(app.routes))
     cited = {
-        evidence.normalise_path(endpoint)
-        for panel in evidence.REGISTRY["panels"]
-        for endpoint in panel["endpoints"]
+        evidence.normalise_path(endpoint) for panel in evidence.REGISTRY["panels"] for endpoint in panel["endpoints"]
     }
 
     assert len(naive) > 500, f"the naive walk found only {len(naive)} API paths — re-measure before trusting this"
@@ -176,11 +174,7 @@ def test_injection_deleting_a_mapping_target_makes_its_panels_unresolvable(app):
     assert any(victim_path in missing for missing in problems.values()), problems
 
     # And the panels named are exactly the ones that cite the deleted route.
-    cited_it = {
-        panel["panel_id"]
-        for panel in evidence.REGISTRY["panels"]
-        if victim_path in panel["endpoints"]
-    }
+    cited_it = {panel["panel_id"] for panel in evidence.REGISTRY["panels"] if victim_path in panel["endpoints"]}
     assert cited_it, "no panel cites the route being deleted — pick a different one"
     assert set(problems) == cited_it, (sorted(problems), sorted(cited_it))
 
@@ -199,9 +193,7 @@ def test_injection_the_check_is_discriminating_and_not_always_failing():
     one = copy.deepcopy(evidence.REGISTRY["panels"][0])
     tampered = {"panels": [one]}
     one["endpoints"] = ["/api/real-route", "/api/absent-route"]
-    assert evidence.validate_registry(probe.routes, registry=tampered) == {
-        one["panel_id"]: ["/api/absent-route"]
-    }
+    assert evidence.validate_registry(probe.routes, registry=tampered) == {one["panel_id"]: ["/api/absent-route"]}
 
     one["endpoints"] = ["/api/real-route"]
     assert evidence.validate_registry(probe.routes, registry=tampered) == {}

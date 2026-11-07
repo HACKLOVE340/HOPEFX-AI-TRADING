@@ -824,10 +824,8 @@ def test_the_balance_probe_needs_both_the_display_path_and_the_reconciliation():
     try:
         # Half the fix: the reconciliation module stands, the display path does
         # not prefer the ledger.
-        cr._read = (
-            lambda rel: billing_source.replace("if ledger_mature:", "if False:")
-            if rel == "api/billing.py"
-            else real_read(rel)
+        cr._read = lambda rel: (
+            billing_source.replace("if ledger_mature:", "if False:") if rel == "api/billing.py" else real_read(rel)
         )
         status, evidence = cr._p_balance_source_split()
     finally:

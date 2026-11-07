@@ -324,14 +324,10 @@ def auto_reconcile(
     environment and can be overridden per call by the tests.
     """
     enabled = (
-        apply_writes
-        if apply_writes is not None
-        else os.getenv(AUTO_RECONCILE_ENV, "true").strip().lower() in _TRUE
+        apply_writes if apply_writes is not None else os.getenv(AUTO_RECONCILE_ENV, "true").strip().lower() in _TRUE
     )
     observing = (
-        dry_run
-        if dry_run is not None
-        else os.getenv(AUTO_RECONCILE_DRY_RUN_ENV, "false").strip().lower() in _TRUE
+        dry_run if dry_run is not None else os.getenv(AUTO_RECONCILE_DRY_RUN_ENV, "false").strip().lower() in _TRUE
     )
     seeds = plan(wallet_manager, candidates)
     result: dict[str, Any] = {

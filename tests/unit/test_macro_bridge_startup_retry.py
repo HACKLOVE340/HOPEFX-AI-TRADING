@@ -74,9 +74,7 @@ def _bridge(monkeypatch, *, configured: bool):
     unrelated (~24h) wait and confuse the assertions."""
     import data_layer.feeds.macro.store_bridge as sb
 
-    bridge = sb.MacroStoreBridge(
-        fred=cast(Any, _ScriptedFred(configured)), wgc=cast(Any, _FakeWGC())
-    )
+    bridge = sb.MacroStoreBridge(fred=cast(Any, _ScriptedFred(configured)), wgc=cast(Any, _FakeWGC()))
 
     load_calls: list[int] = []
 

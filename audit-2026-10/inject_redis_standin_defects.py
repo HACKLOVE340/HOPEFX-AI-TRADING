@@ -43,10 +43,8 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
     (
         "the stand-in never configures the password it was given",
         STANDIN,
-        "    if requirepass:\n"
-        "        # fakeredis checks AUTH against `requirepass` in the server's config",
-        "    if False:\n"
-        "        # fakeredis checks AUTH against `requirepass` in the server's config",
+        "    if requirepass:\n        # fakeredis checks AUTH against `requirepass` in the server's config",
+        "    if False:\n        # fakeredis checks AUTH against `requirepass` in the server's config",
         ["test_the_deployments_own_password_is_accepted"],
     ),
     (
@@ -82,9 +80,7 @@ def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
 def _overlay_paths() -> list[str]:
     """Every file the working tree has and HEAD does not (or has differently)."""
-    out = subprocess.run(
-        ["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout
+    out = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
     paths: list[str] = []
     for line in out.splitlines():
         rel = line[3:].strip().strip('"')

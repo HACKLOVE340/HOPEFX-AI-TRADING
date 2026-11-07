@@ -335,7 +335,9 @@ def test_presence_market_reports_only_the_symbol_the_feed_quoted(monkeypatch) ->
     orchestrator = sys.modules["data_layer.orchestrator"]
 
     monkeypatch.setattr(
-        orchestrator, "get_feed_outage_status", lambda: {"state": "healthy", "age_s": 0.5, "sources_up": 2, "sources_total": 2}
+        orchestrator,
+        "get_feed_outage_status",
+        lambda: {"state": "healthy", "age_s": 0.5, "sources_up": 2, "sources_total": 2},
     )
     monkeypatch.setattr(orchestrator, "get_display_quote", lambda symbol: None)
     missing = _client("superadmin", sub="op-super").get("/api/ai-core/presence").json()["market"]

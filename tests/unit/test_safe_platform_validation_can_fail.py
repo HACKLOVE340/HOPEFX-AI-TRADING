@@ -59,7 +59,8 @@ def _user(sub: str = "operator-1", role: str = "admin") -> Any:
 
 
 def _make_proposal(
-    *, rollback_plan: str = "Restore the last known-good checkpoint and re-run health gates.",
+    *,
+    rollback_plan: str = "Restore the last known-good checkpoint and re-run health gates.",
     changes: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     request = sp.ProposalRequest(

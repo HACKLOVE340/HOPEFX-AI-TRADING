@@ -6,12 +6,13 @@ feature importance, then checks whether a genuinely new post-OOS forward
 holdout exists. It refuses to fabricate one when the data ends at the prior
 OOS boundary or contains future-dated rows.
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -20,16 +21,38 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.oos_skill import oos_skill_metrics  # noqa: E402
-from ml.train_advanced import fetch_gold_ohlcv, fetch_macro  # noqa: E402
+from ml.oos_skill import oos_skill_metrics
+from ml.train_advanced import fetch_gold_ohlcv, fetch_macro
 
 VOLATILITY_COLUMNS = [
-    "garch_proxy", "hl_spread", "inst_poc_dist_atr", "inst_vah_dist_atr", "inst_val_dist_atr",
-    "of_buy_vol", "of_sell_vol", "of_vol_surge", "of_vol_surge_flag", "parkinson_vol",
-    "regime_vol", "regime_vol_regime", "ri_bb_expansion", "ri_bb_pct", "ri_bb_squeeze",
-    "ri_bb_width", "ri_bb_width_z20", "ri_trend_vol_confirm", "ri_vol_adj_mom", "rvol_10",
-    "rvol_20", "rvol_5", "rvol_60", "vol_of_vol", "vol_ratio_10_60", "vol_ratio_5_20",
-    "vol_regime", "volume_z20",
+    "garch_proxy",
+    "hl_spread",
+    "inst_poc_dist_atr",
+    "inst_vah_dist_atr",
+    "inst_val_dist_atr",
+    "of_buy_vol",
+    "of_sell_vol",
+    "of_vol_surge",
+    "of_vol_surge_flag",
+    "parkinson_vol",
+    "regime_vol",
+    "regime_vol_regime",
+    "ri_bb_expansion",
+    "ri_bb_pct",
+    "ri_bb_squeeze",
+    "ri_bb_width",
+    "ri_bb_width_z20",
+    "ri_trend_vol_confirm",
+    "ri_vol_adj_mom",
+    "rvol_10",
+    "rvol_20",
+    "rvol_5",
+    "rvol_60",
+    "vol_of_vol",
+    "vol_ratio_10_60",
+    "vol_ratio_5_20",
+    "vol_regime",
+    "volume_z20",
 ]
 
 
@@ -63,7 +86,9 @@ def main() -> int:
     future_dates = [str(x.date()) for x in ohlcv.index[valid_future_rows][:20]]
     forward = {
         "status": "ready" if future_count >= 10 else "blocked",
-        "reason": None if future_count >= 10 else "no valid post-OOS bars are available; wait for a fresh approved export",
+        "reason": None
+        if future_count >= 10
+        else "no valid post-OOS bars are available; wait for a fresh approved export",
         "prior_oos_end": str(oos_end),
         "dataset_last_bar": str(data_end),
         "today_utc": str(today),
@@ -85,15 +110,26 @@ def main() -> int:
     )
     # Reproduce scenario 52's common OOS boundary exactly.
     X_cv, y_cv = X.loc[X.index < pd.Timestamp(oos_start)], y.loc[X.index < pd.Timestamp(oos_start)]
-    X_oos, y_oos = X.loc[(X.index >= pd.Timestamp(oos_start)) & (X.index <= pd.Timestamp(oos_end))], y.loc[
-        (y.index >= pd.Timestamp(oos_start)) & (y.index <= pd.Timestamp(oos_end))
-    ]
+    X_oos, y_oos = (
+        X.loc[(X.index >= pd.Timestamp(oos_start)) & (X.index <= pd.Timestamp(oos_end))],
+        y.loc[(y.index >= pd.Timestamp(oos_start)) & (y.index <= pd.Timestamp(oos_end))],
+    )
     X_cv, y_cv = X_cv.iloc[:-10], y_cv.iloc[:-10]
     params = {
-        "n_estimators": 500, "max_depth": 3, "learning_rate": 0.03, "subsample": 0.8,
-        "colsample_bytree": 0.8, "min_child_weight": 3, "gamma": 0.05,
-        "reg_alpha": 0.1, "reg_lambda": 1.5, "scale_pos_weight": 1.0,
-        "objective": "binary:logistic", "eval_metric": "logloss", "random_state": 42, "n_jobs": 1,
+        "n_estimators": 500,
+        "max_depth": 3,
+        "learning_rate": 0.03,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "min_child_weight": 3,
+        "gamma": 0.05,
+        "reg_alpha": 0.1,
+        "reg_lambda": 1.5,
+        "scale_pos_weight": 1.0,
+        "objective": "binary:logistic",
+        "eval_metric": "logloss",
+        "random_state": 42,
+        "n_jobs": 1,
     }
     model = Pipeline([("scaler", StandardScaler()), ("model", xgb.XGBClassifier(**params))])
     model.fit(X_cv[VOLATILITY_COLUMNS], y_cv)

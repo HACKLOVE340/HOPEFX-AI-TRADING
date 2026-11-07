@@ -5,6 +5,7 @@ The sweep selects one XGBoost configuration using only purged chronological CV
 on the pre-OOS training window. The frozen OOS window is evaluated once for the
 selected configuration and is never used to rank the sweep.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,14 +17,13 @@ from pathlib import Path
 from typing import Any
 
 import joblib
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ml.oos_skill import oos_skill_metrics  # noqa: E402
-from ml.train_advanced import fetch_gold_ohlcv, fetch_macro, split_oos_by_date  # noqa: E402
+from ml.oos_skill import oos_skill_metrics
+from ml.train_advanced import fetch_gold_ohlcv, fetch_macro, split_oos_by_date
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("tune_horizon5")

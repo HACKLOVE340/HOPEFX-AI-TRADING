@@ -29,7 +29,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "docs/audit/AI_CORE_SPEC.md"
 
 #: `| `key` | Title | sentence | **state** | n/m |`
-_ROW = re.compile(r"^\|\s*`(?P<key>[a-z_]+)`\s*\|\s*(?P<title>[^|]+?)\s*\|\s*(?P<status>[^|]+?)\s*\|\s*\*\*(?P<state>[a-z]+)\*\*\s*\|\s*(?P<implemented>\d+)/(?P<declared>\d+)\s*\|\s*$")
+_ROW = re.compile(
+    r"^\|\s*`(?P<key>[a-z_]+)`\s*\|\s*(?P<title>[^|]+?)\s*\|\s*(?P<status>[^|]+?)\s*\|\s*\*\*(?P<state>[a-z]+)\*\*\s*\|\s*(?P<implemented>\d+)/(?P<declared>\d+)\s*\|\s*$"
+)
 
 
 def _table(text: str) -> dict[str, dict[str, object]]:

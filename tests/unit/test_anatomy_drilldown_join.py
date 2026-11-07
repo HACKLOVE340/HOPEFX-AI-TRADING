@@ -3,6 +3,7 @@
 The four-floor score remains comparable with the historical capture. F4 is a
 separate, explicitly supplied link capture; absence is pending, never false.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -37,22 +38,52 @@ def test_the_cli_joins_only_the_supplied_capture_and_keeps_the_four_floor_score(
     capture = tmp_path / "anatomy.json"
     links = tmp_path / "links.json"
     out = tmp_path / "depth"
-    capture.write_text(json.dumps({"routes": [{
-        "route": "/trade", "counts_content": {"tables": 1, "buttons": 3},
-        "headings": ["Trade", "Positions"], "markers": {"empty_state": True},
-    }]}))
-    links.write_text(json.dumps({"pages": [{
-        "route": "/trade", "counts": {"detail-route": 1},
-        "detail_routes": [{"href": "/positions/p1"}],
-    }]}))
+    capture.write_text(
+        json.dumps(
+            {
+                "routes": [
+                    {
+                        "route": "/trade",
+                        "counts_content": {"tables": 1, "buttons": 3},
+                        "headings": ["Trade", "Positions"],
+                        "markers": {"empty_state": True},
+                    }
+                ]
+            }
+        )
+    )
+    links.write_text(
+        json.dumps(
+            {
+                "pages": [
+                    {
+                        "route": "/trade",
+                        "counts": {"detail-route": 1},
+                        "detail_routes": [{"href": "/positions/p1"}],
+                    }
+                ]
+            }
+        )
+    )
     # Copy the instrument too: even the pre-fix CLI must be unable to overwrite
     # the standing capture when it ignores an option it does not yet understand.
     script = tmp_path / "analyze-anatomy.py"
     script.write_bytes(SCRIPT.read_bytes())
-    result = subprocess.run([
-        sys.executable, str(script), "--anatomy", str(capture),
-        "--links-classification", str(links), "--out-dir", str(out),
-    ], capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--anatomy",
+            str(capture),
+            "--links-classification",
+            str(links),
+            "--out-dir",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == 0, result.stderr
     lines = (out / "per-page.tsv").read_text().splitlines()
     row = dict(zip(lines[0].split("\t"), lines[1].split("\t"), strict=True))

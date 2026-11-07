@@ -21,9 +21,7 @@ def test_risk_mypy_strictness_is_explicitly_scoped_to_its_modules() -> None:
     config: dict[str, Any] = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     overrides = config["tool"]["mypy"]["overrides"]
     risk_override = next(
-        override
-        for override in overrides
-        if override["module"] == ["risk.analytics", "risk.advanced_analytics"]
+        override for override in overrides if override["module"] == ["risk.analytics", "risk.advanced_analytics"]
     )
 
     assert "strict" not in risk_override

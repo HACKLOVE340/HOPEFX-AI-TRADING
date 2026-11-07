@@ -83,8 +83,18 @@ def _run(args: list[str], *, db: Path, env: str | None) -> subprocess.CompletedP
 
 def _seed(db: Path) -> str:
     """Create a superadmin in `db`; return its user id."""
-    out = _run(["--email", "recovery@hopefx.io", "--username", "recovery-operator",
-                "--password", "Str0ng-Passw0rd-For-Tests!"], db=db, env="development")
+    out = _run(
+        [
+            "--email",
+            "recovery@hopefx.io",
+            "--username",
+            "recovery-operator",
+            "--password",
+            "Str0ng-Passw0rd-For-Tests!",
+        ],
+        db=db,
+        env="development",
+    )
     assert out.returncode == 0, out.stdout + out.stderr
     return _user_id(db)
 
@@ -226,8 +236,11 @@ def test_force_is_what_unlocks_a_non_development_deployment(tmp_path: Path) -> N
     _seed(db)
     _enrol(db)
 
-    out = _run(["--email", "recovery@hopefx.io", "--clear-2fa", "--force", "--reason", "device lost, break-glass"],
-               db=db, env="production")
+    out = _run(
+        ["--email", "recovery@hopefx.io", "--clear-2fa", "--force", "--reason", "device lost, break-glass"],
+        db=db,
+        env="production",
+    )
 
     assert out.returncode == 0, out.stdout + out.stderr
     assert _read_state(db)["totp_enabled"] is False

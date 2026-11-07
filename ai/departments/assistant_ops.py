@@ -204,9 +204,7 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         "high": max(highs) if highs else None,
         "low": min(lows) if lows else None,
         "as_of": last_ts.isoformat() if last_ts else None,
-        "stale": age_s is None
-        or age_s < -_FUTURE_TIMESTAMP_TOLERANCE_S
-        or age_s > _STALE_AFTER_S[timeframe],
+        "stale": age_s is None or age_s < -_FUTURE_TIMESTAMP_TOLERANCE_S or age_s > _STALE_AFTER_S[timeframe],
     }
     return {**out, "summary": summary, "bars": clean}
 

@@ -47,7 +47,7 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
     (
         "a comment is counted as a call site",
         "audit-2026-10/write_route_reachability.py",
-        '            if CALL_TOKENS.search(window):\n'
+        "            if CALL_TOKENS.search(window):\n"
         '                return location, "call"\n'
         "            if first_mention is None:\n"
         '                first_mention = (location, "mention")',

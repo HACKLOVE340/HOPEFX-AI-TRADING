@@ -697,9 +697,9 @@ class TestRedisBreachListenerAlreadyActive:
             with pytest.raises(asyncio.CancelledError):
                 await task
 
-        assert any(
-            "redis_breach" in r.message and r.levelno >= logging.ERROR for r in caplog.records
-        ), "the outer except must log the unexpected listener crash by label"
+        assert any("redis_breach" in r.message and r.levelno >= logging.ERROR for r in caplog.records), (
+            "the outer except must log the unexpected listener crash by label"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -914,7 +914,11 @@ class TestRouterDeactivatePaths:
         mock_user.sub = "admin"
         mock_user.role = "admin"
 
-        with patch("api.auth._decode_token", return_value=mock_user), patch.object(ks, "_clear_redis_latch"), patch("kill_switch._write_kill_switch_audit"):
+        with (
+            patch("api.auth._decode_token", return_value=mock_user),
+            patch.object(ks, "_clear_redis_latch"),
+            patch("kill_switch._write_kill_switch_audit"),
+        ):
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
                 resp = await client.post(
                     "/api/kill-switch/deactivate",
@@ -942,7 +946,11 @@ class TestRouterDeactivatePaths:
         mock_user.sub = "admin"
         mock_user.role = "admin"
 
-        with patch("api.auth._decode_token", return_value=mock_user), patch.object(ks, "_clear_redis_latch"), patch("kill_switch._write_kill_switch_audit"):
+        with (
+            patch("api.auth._decode_token", return_value=mock_user),
+            patch.object(ks, "_clear_redis_latch"),
+            patch("kill_switch._write_kill_switch_audit"),
+        ):
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
                 resp = await client.post(
                     "/api/kill-switch/deactivate",

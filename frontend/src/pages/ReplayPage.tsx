@@ -19,7 +19,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
-import { AlertTriangle, BarChart3, Bot, Check, NotebookPen, Pause, Rewind, SkipForward, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bot, Check, NotebookPen, Pause, Rewind, SkipForward, Square, TrendingUp, X } from 'lucide-react';
 // Playback speed options (ms between auto-step ticks)
 /** 1× — the speed used if an index somehow falls outside SPEED_OPTIONS. */
 const DEFAULT_SPEED_MS = 500;
@@ -230,11 +230,11 @@ function EngineTransport({ session, onSession }: {
         <button type="button" data-transport="play" disabled={!(idle)} title={playing ? 'The engine is already playing' : finished ? 'A finished session cannot be restarted' : paused ? 'The session is held — resume it' : 'Start the session\u2019s own loop'}
           onClick={() => mut.mutate({ action: 'play' })} style={btnStyle(idle)}>▶ Play</button>
         <button type="button" data-transport="pause" disabled={!playing} title={playing ? 'Hold the engine between bars' : 'Only a playing session can be paused'}
-          onClick={() => mut.mutate({ action: 'pause' })} style={btnStyle(playing)}>⏸ Pause</button>
+          onClick={() => mut.mutate({ action: 'pause' })} style={btnStyle(playing)}><Pause size={12} aria-hidden /> Pause</button>
         <button type="button" data-transport="resume" disabled={!paused} title={paused ? 'Resume the held engine' : 'Only a held session can resume'}
           onClick={() => mut.mutate({ action: 'resume' })} style={btnStyle(paused)}>Resume</button>
         <button type="button" data-transport="stop" disabled={!(playing || paused)} title={playing || paused ? 'Stop the engine and close the session out' : 'Only a live session can be stopped'}
-          onClick={() => mut.mutate({ action: 'stop' })} style={btnStyle(playing || paused)}>⏹ Stop</button>
+          onClick={() => mut.mutate({ action: 'stop' })} style={btnStyle(playing || paused)}><Square size={12} aria-hidden /> Stop</button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '2px 4px' }}
           role="group" aria-label="Engine speed">
           {ENGINE_SPEEDS.map((sp) => (

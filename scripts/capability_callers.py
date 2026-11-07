@@ -43,7 +43,6 @@ import argparse
 import re
 import subprocess
 from functools import lru_cache
-from dataclasses import dataclass
 import sys
 from pathlib import Path
 from typing import Final
@@ -519,7 +518,9 @@ def main(argv: list[str] | None = None) -> int:
         print("This is a SCREEN, not a verdict. Symbol matching misses aliases and dynamic")
         print("lookup, so each row is one to inspect rather than one to demote — including")
         print("the symbol-only ones, which are lower priority and not dismissed.")
-        print(f"{len(flagged)} flagged · {len(inspected) - len(stale)} inspected · {len(needs_inspection)} needing inspection")
+        print(
+            f"{len(flagged)} flagged · {len(inspected) - len(stale)} inspected · {len(needs_inspection)} needing inspection"
+        )
 
     if args.check and (stale or needs_inspection):
         return 1

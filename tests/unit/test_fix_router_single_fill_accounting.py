@@ -87,6 +87,4 @@ async def test_paper_fill_carries_signal_mid_and_does_not_write_clock_directly()
     assert broker.observed == [("XAUUSD", 1999.9, 2000.1, 2000.0)], (
         "the fill must be priced by an observed quote, not update_market_price"
     )
-    assert broker.market_prices == {}, (
-        "the router must not stamp the broker's freshness table itself"
-    )
+    assert broker.market_prices == {}, "the router must not stamp the broker's freshness table itself"

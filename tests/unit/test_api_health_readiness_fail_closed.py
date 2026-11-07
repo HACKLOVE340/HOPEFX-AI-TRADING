@@ -51,7 +51,10 @@ async def test_model_health_requires_a_loaded_predictor(
     monkeypatch.setattr(
         health,
         "_model_serving_state",
-        lambda: {"promoted": promoted, "summary": "promoted model: verified-v1" if promoted else "no model is promoted"},
+        lambda: {
+            "promoted": promoted,
+            "summary": "promoted model: verified-v1" if promoted else "no model is promoted",
+        },
     )
 
     status = await health._check_ml_model()

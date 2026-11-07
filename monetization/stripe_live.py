@@ -63,6 +63,7 @@ def _stripe_field(value: Any, key: str, default: Any = None) -> Any:
         return value.get(key, default)
     return getattr(value, key, default)
 
+
 # ── Supported currencies ──────────────────────────────────────────────────────
 
 # ISO 4217 codes supported for presentment

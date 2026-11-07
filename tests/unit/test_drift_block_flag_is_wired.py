@@ -76,7 +76,11 @@ def test_the_flag_is_read_from_the_environment(source: str) -> None:
 
 def test_the_threshold_default_matches_the_deployed_chart(source: str) -> None:
     """3.0 in code and 3.0 in the chart, which is what ADR 0019 rider 2 decided."""
-    match = re.search(r'^_DRIFT_Z_THRESHOLD\s*=\s*float\(\s*os\.getenv\(\s*[\"\']DRIFT_Z_THRESHOLD[\"\']\s*,\s*[\"\']([0-9.]+)[\"\']', source, re.MULTILINE)
+    match = re.search(
+        r"^_DRIFT_Z_THRESHOLD\s*=\s*float\(\s*os\.getenv\(\s*[\"\']DRIFT_Z_THRESHOLD[\"\']\s*,\s*[\"\']([0-9.]+)[\"\']",
+        source,
+        re.MULTILINE,
+    )
     assert match, "ml/inference_engine.py no longer reads DRIFT_Z_THRESHOLD with a literal default"
     assert match.group(1) == "3.0", f"code default is {match.group(1)}, the deployed chart sets 3.0"
 
@@ -125,16 +129,13 @@ def test_every_read_of_the_flag_is_a_guard_or_the_status_payload(source: str) ->
         guarded = "if " in line and "_DRIFT_BLOCK" in line
         reported = "feature_drift_blocking" in line
         assert guarded or reported, (
-            f"ml/inference_engine.py:{lineno} reads _DRIFT_BLOCK but neither "
-            f"tests it nor reports it: {line!r}"
+            f"ml/inference_engine.py:{lineno} reads _DRIFT_BLOCK but neither tests it nor reports it: {line!r}"
         )
 
 
 def test_the_refusal_paths_are_gated_on_the_flag(source: str) -> None:
     """Drift and staleness must both consult the flag, not one of them."""
-    assert "self._drift_detected and _DRIFT_BLOCK" in source, (
-        "the drift refusal is no longer gated on _DRIFT_BLOCK"
-    )
+    assert "self._drift_detected and _DRIFT_BLOCK" in source, "the drift refusal is no longer gated on _DRIFT_BLOCK"
     assert "self._model_stale or (self._drift_detected and _DRIFT_BLOCK)" in source, (
         "the predict refusal path no longer gates drift on _DRIFT_BLOCK"
     )

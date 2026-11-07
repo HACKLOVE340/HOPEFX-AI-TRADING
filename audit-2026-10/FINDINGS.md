@@ -2933,7 +2933,7 @@ Found 19 errors   (18 × RUF100 unused-noqa, 1 × RUF036 union ordering)
 ruff format --check … → 15 files would be reformatted
 ```
 
-So the branch was red on both halves of its own lint step: `api/devices.py` (12), 
+So the branch was red on both halves of its own lint step: `api/devices.py` (12),
 `api/superadmin/alerting.py` (4), `execution/redis_state.py`, `api/profiles.py`, `api/performance.py`,
 and the formatter disagreed with 15 files including `core/event_bus.py`, `auth/service.py`,
 `api/trading.py` and `kill_switch.py`. A red gate is worse than no gate: every other "the checks

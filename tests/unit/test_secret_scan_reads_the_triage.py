@@ -115,9 +115,7 @@ def tree(tmp_path, monkeypatch):
     from ai.departments import platform_engineering as pe
 
     (tmp_path / "app.py").write_text("import os\nprint(os.getcwd())\n", encoding="utf-8")
-    (tmp_path / "evidence.json").write_text(
-        '{\n  "sha256": "9f2c1d' + "a" * 58 + '",\n}\n', encoding="utf-8"
-    )
+    (tmp_path / "evidence.json").write_text('{\n  "sha256": "9f2c1d' + "a" * 58 + '",\n}\n', encoding="utf-8")
     (tmp_path / "confirmed.py").write_text('TOKEN = "' + "c" * 64 + '"\n', encoding="utf-8")
     (tmp_path / ".secrets.baseline").write_text(
         json.dumps(

@@ -187,9 +187,7 @@ def main(argv: list[str] | None = None) -> int:
                 "the guard is cold, not broken — no prediction has been scored yet. "
                 "Run predictions through it and re-read."
             ),
-            "no_training_stats": (
-                "the stats artifact is absent — regenerate it from the training pipeline."
-            ),
+            "no_training_stats": ("the stats artifact is absent — regenerate it from the training pipeline."),
             "insufficient_coverage": (
                 "the stats describe features the model no longer produces — the schema "
                 "moved and the stats must be regenerated with it."

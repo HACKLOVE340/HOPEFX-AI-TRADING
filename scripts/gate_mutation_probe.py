@@ -201,7 +201,7 @@ MUTATIONS = [
         "broker_figure_export_never_invents_a_figure",
         "scripts/wallet_reconciliation.py",
         '        if balance is None:\n            skipped.append({"user_id": user, "reason": "broker returned no balance"})\n            continue',
-        "        if False:  # MUTATION\n            skipped.append({\"user_id\": user, \"reason\": \"broker returned no balance\"})\n            continue",
+        '        if False:  # MUTATION\n            skipped.append({"user_id": user, "reason": "broker returned no balance"})\n            continue',
         "tests/unit/test_broker_figure_export_reads_only_what_it_can.py",
     ),
     (
@@ -214,15 +214,15 @@ MUTATIONS = [
     (
         "memory_workspace_scoping",
         "ai/memory/tiers.py",
-        "    if workspace_id is not None:\n        if str(row.get(\"workspace_id\") or row.get(\"operator\") or \"\") != workspace_id:",
-        "    if False:  # MUTATION\n        if str(row.get(\"workspace_id\") or row.get(\"operator\") or \"\") != workspace_id:",
+        '    if workspace_id is not None:\n        if str(row.get("workspace_id") or row.get("operator") or "") != workspace_id:',
+        '    if False:  # MUTATION\n        if str(row.get("workspace_id") or row.get("operator") or "") != workspace_id:',
         "tests/unit/test_memory_is_scoped_to_a_workspace.py",
     ),
     (
         "price_history_import_refuses_bad_bars",
         "scripts/import_price_history.py",
-        '        if high < low:\n            raise Refused(',
-        '        if False:  # MUTATION\n            raise Refused(',
+        "        if high < low:\n            raise Refused(",
+        "        if False:  # MUTATION\n            raise Refused(",
         "tests/unit/test_price_history_import_refuses_bad_bars.py",
     ),
     (
@@ -242,15 +242,15 @@ MUTATIONS = [
     (
         "the_ledger_seeds_itself_and_the_flag_follows_the_rows",
         "payments/wallet_reconciliation.py",
-        '        if wallet_manager.has_ledger_history(user_id):\n            seeds.append(',
-        '        if False:  # MUTATION\n            seeds.append(',
+        "        if wallet_manager.has_ledger_history(user_id):\n            seeds.append(",
+        "        if False:  # MUTATION\n            seeds.append(",
         "tests/unit/test_balance_reconciliation_is_automatic.py",
     ),
     (
         "the_balance_probe_needs_both_halves",
         "scripts/correction_register.py",
         '    flag_follows_rows = "resolve_withdrawal_mode(" in payments_src',
-        '    flag_follows_rows = True  # MUTATION',
+        "    flag_follows_rows = True  # MUTATION",
         "tests/unit/test_correction_register_gate.py",
     ),
     (
@@ -285,7 +285,7 @@ MUTATIONS = [
         "retention_requirement_is_enforced",
         "ai/gateway/client.py",
         "        return retention.permits(provider_key, provider)",
-        "        return True, \"not_required\"  # MUTATION",
+        '        return True, "not_required"  # MUTATION',
         "tests/unit/test_zero_retention_is_enforced_not_assumed.py",
     ),
 ]

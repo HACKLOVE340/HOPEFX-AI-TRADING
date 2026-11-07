@@ -907,11 +907,7 @@ def get_predictor(symbol: str | None = None) -> AdvancedPredictor:
 
         with _predictor_lock:
             cached = _symbol_predictors.get(key)
-            if (
-                cached is None
-                or cached[0] != identity
-                or cached[1]._model_path.resolve() != Path(path).resolve()
-            ):
+            if cached is None or cached[0] != identity or cached[1]._model_path.resolve() != Path(path).resolve():
                 predictor = AdvancedPredictor(model_path=Path(path))
                 predictor._version = identity[0]
                 _symbol_predictors[key] = (identity, predictor)

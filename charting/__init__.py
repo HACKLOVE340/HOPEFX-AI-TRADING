@@ -55,9 +55,7 @@ def get_chart_engine() -> NuclearAIChartEngine:
     return _get()
 
 
-def mount_nuclear_routes(
-    app: Any, engine: NuclearAIChartEngine | None = None
-) -> None:
+def mount_nuclear_routes(app: Any, engine: NuclearAIChartEngine | None = None) -> None:
     """
     Mount nuclear dashboard WebSocket + REST routes onto a FastAPI app.
 

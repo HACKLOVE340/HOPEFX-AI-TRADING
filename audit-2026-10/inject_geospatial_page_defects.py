@@ -259,7 +259,9 @@ def main() -> int:
                 "caught_by": [k for k in detectors if detector_fired(k, detectors[k], fired.get(k, []))],
             }
         )
-        print(f"[{index}] {'CAUGHT' if caught else 'SURVIVED':7} by {', '.join(results[-1]['caught_by']) or 'nothing'}  {label}")
+        print(
+            f"[{index}] {'CAUGHT' if caught else 'SURVIVED':7} by {', '.join(results[-1]['caught_by']) or 'nothing'}  {label}"
+        )
         if not caught:
             print(f"      expected: {detectors}\n      got: {fired}")
             survived.append(label)
@@ -271,7 +273,9 @@ def main() -> int:
     # ── put the served bundle back to the restored sources ──────────────────
     build_code, build_tail = rebuild_bundle()
     if build_code != 0:
-        print(f"THE BUNDLE DID NOT REBUILD FROM THE RESTORED SOURCES — the platform is serving the injected build: {build_tail}")
+        print(
+            f"THE BUNDLE DID NOT REBUILD FROM THE RESTORED SOURCES — the platform is serving the injected build: {build_tail}"
+        )
         return 3
     vitest_code, vitest_failed = run_vitest()
     browser_code, browser_failed = run_browser()

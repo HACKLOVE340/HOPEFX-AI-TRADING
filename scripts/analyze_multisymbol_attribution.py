@@ -8,6 +8,7 @@ standardized log-odds model using a mean background. Permutation importance is
 reported on a chronological diagnostic suffix and is explicitly marked
 in-sample/diagnostic because the archived bundle was fit on the full source.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,7 +24,7 @@ from sklearn.metrics import roc_auc_score
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.train_multisymbol_adaptive import build_features, load_approved_panel  # noqa: E402
+from scripts.train_multisymbol_adaptive import build_features, load_approved_panel
 
 
 def exact_linear_shap(pipeline, X: pd.DataFrame) -> tuple[pd.DataFrame, str]:
@@ -38,8 +39,13 @@ def exact_linear_shap(pipeline, X: pd.DataFrame) -> tuple[pd.DataFrame, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default="ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/adaptive_multisymbol_bundle.joblib")
-    parser.add_argument("--report", default="ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/walk_forward_report.json")
+    parser.add_argument(
+        "--model",
+        default="ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/adaptive_multisymbol_bundle.joblib",
+    )
+    parser.add_argument(
+        "--report", default="ml/saved_models/candidates/adaptive_multisymbol_h10_20261105/walk_forward_report.json"
+    )
     parser.add_argument("--output", default="/tmp/arena-multisymbol-attribution.json")
     parser.add_argument("--cutoff", default="2026-10-30")
     parser.add_argument(
@@ -53,6 +59,7 @@ def main() -> int:
     args = parser.parse_args()
 
     import joblib
+
     bundle = joblib.load(args.model)
     symbols = [str(s) for s in bundle["symbols"]]
     panel, missing = load_approved_panel(symbols, args.cutoff)
@@ -73,12 +80,14 @@ def main() -> int:
         signed_mean = shap_values.mean().reindex(abs_mean.index)
         coef = expert.model_.named_steps["classifier"].coef_[0]
         scales = expert.model_.named_steps["scaler"].scale_
-        coeff_frame = pd.DataFrame({
-            "feature": selected,
-            "standardized_abs_coefficient": np.abs(coef),
-            "standardized_coefficient": coef,
-            "raw_scale_adjusted_abs_coefficient": np.abs(coef / np.where(scales == 0, 1.0, scales)),
-        }).sort_values("standardized_abs_coefficient", ascending=False)
+        coeff_frame = pd.DataFrame(
+            {
+                "feature": selected,
+                "standardized_abs_coefficient": np.abs(coef),
+                "standardized_coefficient": coef,
+                "raw_scale_adjusted_abs_coefficient": np.abs(coef / np.where(scales == 0, 1.0, scales)),
+            }
+        ).sort_values("standardized_abs_coefficient", ascending=False)
         expert_reports[name] = {
             "selected_features": selected,
             "top_shap_abs_mean": [
@@ -95,10 +104,19 @@ def main() -> int:
     suffix = max(200, int(len(X) * 0.20))
     X_diag, y_diag, regime_diag = X.iloc[-suffix:], y.iloc[-suffix:], regime.iloc[-suffix:]
     p_diag = ensemble.predict_proba(X_diag, regime=regime_diag)[:, 1]
-    permutation = permutation_importance(
-        ensemble, X_diag, y_diag, scoring="roc_auc", n_repeats=3, random_state=42,
-        fit_params={"regime": regime_diag},
-    ) if False else None
+    permutation = (
+        permutation_importance(
+            ensemble,
+            X_diag,
+            y_diag,
+            scoring="roc_auc",
+            n_repeats=3,
+            random_state=42,
+            fit_params={"regime": regime_diag},
+        )
+        if False
+        else None
+    )
     # sklearn's permutation_importance does not pass regime into predict_proba
     # through all versions, so use a deterministic manual implementation.
     rng = np.random.default_rng(42)
@@ -112,7 +130,9 @@ def main() -> int:
             p = ensemble.predict_proba(shuffled, regime=regime_diag)[:, 1]
             auc = float(roc_auc_score(y_diag, p)) if len(np.unique(y_diag)) == 2 else base_auc
             losses.append((base_auc - auc) if base_auc is not None else 0.0)
-        perm_rows.append({"feature": feature, "mean_auc_loss": float(np.mean(losses)), "std_auc_loss": float(np.std(losses))})
+        perm_rows.append(
+            {"feature": feature, "mean_auc_loss": float(np.mean(losses)), "std_auc_loss": float(np.std(losses))}
+        )
     perm_rows.sort(key=lambda row: row["mean_auc_loss"], reverse=True)
 
     pooled = {}
@@ -143,12 +163,17 @@ def main() -> int:
         },
     }
     Path(args.output).write_text(json.dumps(output, indent=2) + "\n")
-    print(json.dumps({
-        "oos_auc_reference": output["oos_reference"],
-        "top_shap": output["pooled_weighted_mean_abs_shap"][:12],
-        "top_permutation_diagnostic": perm_rows[:12],
-        "output": args.output,
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "oos_auc_reference": output["oos_reference"],
+                "top_shap": output["pooled_weighted_mean_abs_shap"][:12],
+                "top_permutation_diagnostic": perm_rows[:12],
+                "output": args.output,
+            },
+            indent=2,
+        )
+    )
     return 0
 
 

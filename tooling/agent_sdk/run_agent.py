@@ -45,7 +45,10 @@ async def main(prompt: str) -> None:
     _require_api_key()
     sdk = importlib.import_module("claude_agent_sdk")
     AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, TextBlock = (
-        sdk.AssistantMessage, sdk.ClaudeAgentOptions, sdk.ClaudeSDKClient, sdk.TextBlock
+        sdk.AssistantMessage,
+        sdk.ClaudeAgentOptions,
+        sdk.ClaudeSDKClient,
+        sdk.TextBlock,
     )
 
     options = ClaudeAgentOptions(

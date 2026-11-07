@@ -193,8 +193,10 @@ def main() -> int:
     # And the tree must be green again, from the restored sources.
     code, tail = run_suite()
     restored = code == 0
-    print(f"\nafter restore: suite {'green' if restored else 'RED'}  hashes match: "
-          f"{before == {p.name: digest(p) for p in targets}}")
+    print(
+        f"\nafter restore: suite {'green' if restored else 'RED'}  hashes match: "
+        f"{before == {p.name: digest(p) for p in targets}}"
+    )
     if not restored:
         survived.append("post-restore verification")
 
@@ -224,8 +226,10 @@ def main() -> int:
 
     if not args.keep:
         shutil.rmtree(BACKUP, ignore_errors=True)
-    print(f"injected {payload['injected']} · caught {payload['caught']} · "
-          f"stayed green {payload['expected_green']} · survived {len(survived)}")
+    print(
+        f"injected {payload['injected']} · caught {payload['caught']} · "
+        f"stayed green {payload['expected_green']} · survived {len(survived)}"
+    )
     print(f"evidence: {EVIDENCE.relative_to(ROOT)}")
     return 0 if not survived else 1
 

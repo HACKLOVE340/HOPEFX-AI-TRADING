@@ -216,8 +216,7 @@ class TestEveryTargetIsAReachableRoute:
     @pytest.mark.parametrize(("path", "target"), sorted(DOCUMENTED.items()))
     def test_the_target_is_registered(self, registered_paths: set[str], path: str, target: str) -> None:
         assert target in registered_paths, (
-            f"{path} redirects to {target}, which no router registers — the alias "
-            f"would answer 307 and then 404"
+            f"{path} redirects to {target}, which no router registers — the alias would answer 307 and then 404"
         )
 
     def test_the_probe_would_notice_a_renamed_target(self, registered_paths: set[str]) -> None:

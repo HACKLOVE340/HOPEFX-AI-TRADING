@@ -22,6 +22,7 @@ It never promotes anything, and it does not touch the registry.
 
     python scripts/evaluate_asymmetric_objective.py
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,18 +37,17 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import xgboost as xgb  # noqa: E402
+import xgboost as xgb
 
-from ml.asymmetric_objective import (  # noqa: E402
+from ml.asymmetric_objective import (
     DirectionalCosts,
     asymmetric_objective,
     costs_for,
-    decide,
     measure_costs,
     summarise,
 )
-from ml.multisymbol_adaptive import AdaptiveSpecialistEnsemble  # noqa: E402
-from scripts.train_multisymbol_adaptive import (  # noqa: E402
+from ml.multisymbol_adaptive import AdaptiveSpecialistEnsemble
+from scripts.train_multisymbol_adaptive import (
     _apply_calibrators,
     _calibration_tail,
     _fit_calibrators,
@@ -138,21 +138,25 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         # Costs from the FIT window only — see the module docstring.
         fit_prices = prices.loc[fit_idx]
         profiles = {
-            symbol: measure_costs(
-                pd.Series(frame["close"], dtype=float).pct_change(), symbol=str(symbol)
-            )
+            symbol: measure_costs(pd.Series(frame["close"], dtype=float).pct_change(), symbol=str(symbol))
             for symbol, frame in fit_prices.groupby("symbol", sort=False)
         }
 
         ensemble = AdaptiveSpecialistEnsemble().fit(X.loc[fit_idx], y.loc[fit_idx], regime=regime.loc[fit_idx])
         cal_raw = ensemble.predict_proba(X.loc[cal_idx], regime=regime.loc[cal_idx])[:, 1]
-        maps = _fit_calibrators(cal_raw, y.loc[cal_idx], meta.loc[cal_idx, "symbol"], regime.loc[cal_idx, "regime_code"])
+        maps = _fit_calibrators(
+            cal_raw, y.loc[cal_idx], meta.loc[cal_idx, "symbol"], regime.loc[cal_idx, "regime_code"]
+        )
         raw_test = ensemble.predict_proba(X.loc[test_idx], regime=regime.loc[test_idx])[:, 1]
         ens_p = _apply_calibrators(raw_test, meta.loc[test_idx, "symbol"], regime.loc[test_idx, "regime_code"], maps)
 
         xgb_sym = _xgb_arm(
-            X.loc[fit_idx], y.loc[fit_idx], X.loc[test_idx],
-            costs=costs_for(profiles, "pooled"), rounds=args.rounds, symmetric=True,
+            X.loc[fit_idx],
+            y.loc[fit_idx],
+            X.loc[test_idx],
+            costs=costs_for(profiles, "pooled"),
+            rounds=args.rounds,
+            symmetric=True,
         )
         # The asymmetric booster needs one cost vector; use the pooled measured
         # profile and report it, rather than pretending per-symbol gradients are
@@ -161,8 +165,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             prices.loc[fit_idx].groupby("symbol", sort=False)["close"].apply(lambda s: s.pct_change()).dropna(),
             symbol="pooled",
         )
-        xgb_asym = _xgb_arm(X.loc[fit_idx], y.loc[fit_idx], X.loc[test_idx], costs=pooled_costs,
-                            rounds=args.rounds, symmetric=False)
+        xgb_asym = _xgb_arm(
+            X.loc[fit_idx], y.loc[fit_idx], X.loc[test_idx], costs=pooled_costs, rounds=args.rounds, symmetric=False
+        )
 
         frame = meta.loc[test_idx].copy()
         frame["y"] = y.loc[test_idx].to_numpy()
@@ -293,15 +298,24 @@ def main() -> int:
     parser.add_argument("--output-dir", default="ml/saved_models/candidates/asymmetric_objective_eval_20261105")
     args = parser.parse_args()
     report = run(args)
-    print(json.dumps({
-        "symbols": report["symbols"],
-        "majority_baseline": round(report["pooled"]["majority_baseline"], 4),
-        "cost_profile": {k: round(v, 4) if isinstance(v, float) else v for k, v in report["pooled"]["cost_profile"].items()},
-        "arms": {name: {k: (round(v, 4) if isinstance(v, float) else v) for k, v in metrics.items()}
-                 for name, metrics in report["pooled"]["arms"].items()},
-        "verdicts": report["pooled"]["verdicts"],
-        "output": str(Path(args.output_dir) / "asymmetric_objective_report.json"),
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "symbols": report["symbols"],
+                "majority_baseline": round(report["pooled"]["majority_baseline"], 4),
+                "cost_profile": {
+                    k: round(v, 4) if isinstance(v, float) else v for k, v in report["pooled"]["cost_profile"].items()
+                },
+                "arms": {
+                    name: {k: (round(v, 4) if isinstance(v, float) else v) for k, v in metrics.items()}
+                    for name, metrics in report["pooled"]["arms"].items()
+                },
+                "verdicts": report["pooled"]["verdicts"],
+                "output": str(Path(args.output_dir) / "asymmetric_objective_report.json"),
+            },
+            indent=2,
+        )
+    )
     return 0
 
 

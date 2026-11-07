@@ -101,8 +101,7 @@ def _serving_registry_identity(symbol: str | None = None) -> tuple[Path, str, in
             path = registry.paper_serving_path()
             if name and path is not None:
                 logger.warning(
-                    "No model is promoted; paper inference is served by %s under a recorded "
-                    "caveat: %s",
+                    "No model is promoted; paper inference is served by %s under a recorded caveat: %s",
                     name,
                     paper.get("label") or paper.get("caveat", ""),
                 )

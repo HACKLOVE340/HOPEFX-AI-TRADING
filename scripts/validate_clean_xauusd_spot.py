@@ -5,6 +5,7 @@ This validator checks structure and data quality only. It does not certify the
 vendor, license, spot-vs-futures identity, or authorization; those provenance
 fields must be recorded separately in the source manifest.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -14,7 +15,7 @@ import hashlib
 import json
 import math
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 FIELDS = ("timestamp_utc", "open", "high", "low", "close", "volume")
@@ -22,7 +23,11 @@ FIELDS = ("timestamp_utc", "open", "high", "low", "close", "volume")
 
 def _open_text(path: Path):
     """Open plain CSV or gzip CSV without changing the canonical row schema."""
-    return gzip.open(path, "rt", encoding="utf-8", newline="") if path.suffix == ".gz" else path.open("r", encoding="utf-8", newline="")
+    return (
+        gzip.open(path, "rt", encoding="utf-8", newline="")
+        if path.suffix == ".gz"
+        else path.open("r", encoding="utf-8", newline="")
+    )
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -83,7 +88,9 @@ def main() -> int:
             fail(errors, f"line {index}: non-finite numeric value")
         if any(values[field] <= 0 for field in ("open", "high", "low", "close")):
             fail(errors, f"line {index}: OHLC values must be positive")
-        if values["low"] > min(values["open"], values["close"]) or values["high"] < max(values["open"], values["close"]):
+        if values["low"] > min(values["open"], values["close"]) or values["high"] < max(
+            values["open"], values["close"]
+        ):
             fail(errors, f"line {index}: OHLC ordering invalid")
         if values["volume"] < 0:
             fail(errors, f"line {index}: volume must be non-negative")
@@ -97,7 +104,10 @@ def main() -> int:
     for stamp, values in parsed:
         month = stamp.strftime("%Y-%m")
         mean_close = sum(by_month[month]) / len(by_month[month])
-        if values["open"] == values["high"] == values["low"] == values["close"] and abs(values["close"] - mean_close) / mean_close <= 0.002:
+        if (
+            values["open"] == values["high"] == values["low"] == values["close"]
+            and abs(values["close"] - mean_close) / mean_close <= 0.002
+        ):
             month_mean_matches += 1
     if len(parsed) < args.min_rows:
         fail(errors, f"only {len(parsed)} rows; need at least {args.min_rows}")

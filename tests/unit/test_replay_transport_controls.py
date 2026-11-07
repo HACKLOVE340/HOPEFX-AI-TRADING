@@ -32,11 +32,24 @@ def engine() -> ChartReplayEngine:
     # A session with bars, so an order has a bar to fill against.
     start = datetime(2024, 1, 1, tzinfo=UTC)
     session = instance.create_session(
-        symbol="XAUUSD", timeframe="1h", start_date=start, end_date=start + timedelta(days=30),
+        symbol="XAUUSD",
+        timeframe="1h",
+        start_date=start,
+        end_date=start + timedelta(days=30),
     )
     instance.data_cache["XAUUSD_1h"] = [
-        type("Bar", (), {"timestamp": start + timedelta(hours=index), "close": 2000.0 + index, "open": 2000.0,
-                         "high": 2001.0, "low": 1999.0, "volume": 1.0})()
+        type(
+            "Bar",
+            (),
+            {
+                "timestamp": start + timedelta(hours=index),
+                "close": 2000.0 + index,
+                "open": 2000.0,
+                "high": 2001.0,
+                "low": 1999.0,
+                "volume": 1.0,
+            },
+        )()
         for index in range(40)
     ]
     return instance
@@ -104,7 +117,8 @@ def test_a_market_order_fills_at_the_bar_and_refuses_a_price_it_cannot_honour(
 ) -> None:
     session_id = _a_session(engine)
     filled = client.post(
-        f"/api/replay/sessions/{session_id}/orders", json={"side": "BUY", "size": 0.1},
+        f"/api/replay/sessions/{session_id}/orders",
+        json={"side": "BUY", "size": 0.1},
     )
     assert filled.status_code == 200, filled.text
     trade = filled.json()

@@ -107,11 +107,11 @@ TARGET_BODY = """        raw_url = (os.getenv("REDIS_URL") or "").strip()
 
         return "url", inject_redis_password(raw_url, os.getenv("REDIS_PASSWORD") or None)"""
 
-TARGET_IGNORES_URL = '''
+TARGET_IGNORES_URL = """
         # INJECTED: the pre-repair behaviour — REDIS_URL is ignored entirely.
-        return "host", None'''
+        return "host", None"""
 
-LOG_FALLBACK = '''
+LOG_FALLBACK = """
         except Exception as exc:
             if kind == "url":
                 # INJECTED: a broken REDIS_URL silently falls back to another
@@ -129,7 +129,7 @@ LOG_FALLBACK = '''
                     pass
             # Log the error detail at DEBUG — the traceback adds no actionable
             # information beyond the exception message itself.
-'''
+"""
 
 EXCEPT_HEAD = """        except Exception as exc:
             # Log the error detail at DEBUG — the traceback adds no actionable
@@ -236,12 +236,12 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
     ),
     (
         "the credential is logged in full",
-        [(SERVICE, REDACT_BODY, '        return target')],
+        [(SERVICE, REDACT_BODY, "        return target")],
         ["test_a_password_never_reaches_a_log_line"],
     ),
     (
         "an empty REDIS_URL is treated as a configured one",
-        [(SERVICE, '        if not raw_url:', '        if raw_url is None:')],
+        [(SERVICE, "        if not raw_url:", "        if raw_url is None:")],
         ["test_an_empty_url_is_not_a_url"],
     ),
 ]

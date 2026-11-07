@@ -57,15 +57,16 @@ from cache.redis_client import _get_or_create_fakeredis
 
 # ── the store ───────────────────────────────────────────────────────────────
 
+
 class _Pipe:
     """The slice of a redis pipeline the write path uses."""
 
-    def __init__(self, store: "_Store") -> None:
+    def __init__(self, store: _Store) -> None:
         self.store = store
         self.queued: list[tuple[str, tuple, dict]] = []
         self.watching = False
 
-    def __enter__(self) -> "_Pipe":
+    def __enter__(self) -> _Pipe:
         return self
 
     def __exit__(self, *exc) -> bool:
@@ -92,14 +93,16 @@ class _Pipe:
         if self.store.interfere_once:
             self.store.interfere_once = False
             history = json.loads(self.store.data.get(self.store.key) or "[]")
-            history.append({
-                "event_id": "concurrent-fire-0001",
-                "rule_id": "ar_error_rate",
-                "rule_name": "API Error Rate > 5%",
-                "severity": "warning",
-                "detail": "fired while the acknowledgement was in flight",
-                "fired_at": "2026-10-13T05:59:59+00:00",
-            })
+            history.append(
+                {
+                    "event_id": "concurrent-fire-0001",
+                    "rule_id": "ar_error_rate",
+                    "rule_name": "API Error Rate > 5%",
+                    "severity": "warning",
+                    "detail": "fired while the acknowledgement was in flight",
+                    "fired_at": "2026-10-13T05:59:59+00:00",
+                }
+            )
             self.store.data[self.store.key] = json.dumps(history)
             try:
                 from redis.exceptions import WatchError
@@ -157,7 +160,7 @@ class _AnyAttr(types.SimpleNamespace):
     record and the write path never see this object.
     """
 
-    def __getattr__(self, name: str) -> str:  # noqa: D105
+    def __getattr__(self, name: str) -> str:
         return ""
 
 
@@ -185,9 +188,7 @@ def store(monkeypatch) -> _Store:
 
 
 def ack(event_id: str = INCIDENT["event_id"], user: _AnyAttr = USER) -> dict:
-    return asyncio.run(
-        alerting.acknowledge_fired_incident(event_id, severity=None, rule_id=None, limit=100, user=user)
-    )
+    return asyncio.run(alerting.acknowledge_fired_incident(event_id, severity=None, rule_id=None, limit=100, user=user))
 
 
 def unack(event_id: str = INCIDENT["event_id"], user: _AnyAttr = USER) -> dict:
@@ -203,6 +204,7 @@ def refusal(fn, *a, **kw) -> HTTPException:
 
 
 # ── the happy path, and the attribution it must carry ───────────────────────
+
 
 class TestAnAcknowledgementIsWrittenAndAttributed:
     def test_the_operator_is_recorded_and_the_incident_comes_back(self, store):
@@ -243,6 +245,7 @@ class TestAnAcknowledgementIsWrittenAndAttributed:
 
 # ── the first acknowledgement stands ────────────────────────────────────────
 
+
 class TestTheFirstAcknowledgementStands:
     def test_a_second_operator_is_told_who_saw_it_first(self, store):
         ack()
@@ -265,6 +268,7 @@ class TestTheFirstAcknowledgementStands:
 
 
 # ── the four refusals ───────────────────────────────────────────────────────
+
 
 class TestAWriteThatDidNotLandIsNeverReportedAsDone:
     def test_a_store_failure_on_commit_refuses_with_a_reason(self, store):
@@ -336,6 +340,7 @@ class TestAWriteThatDidNotLandIsNeverReportedAsDone:
 
 
 # ── the concurrent fire ─────────────────────────────────────────────────────
+
 
 class TestAConcurrentFireIsNotErased:
     def test_an_interfering_write_forces_a_reread_and_the_incident_survives(self, store):
