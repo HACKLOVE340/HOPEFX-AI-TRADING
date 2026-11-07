@@ -541,6 +541,27 @@ async def _check_broker() -> ComponentStatus:
         )
 
 
+def _sync_migration_database_url(db_url: str) -> str:
+    """Resolve a configured DSN to a synchronous driver installed at runtime.
+
+    The runtime requirements pin ``psycopg2-binary``.  SQLAlchemy 2 defaults a
+    bare ``postgresql://`` URL to psycopg 3, which is not installed; choosing
+    psycopg2 explicitly keeps the migration health probe aligned with the
+    driver used by the synchronous database manager.
+    """
+    if db_url.startswith("sqlite+aiosqlite://"):
+        return db_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
+    if db_url.startswith("postgresql+asyncpg://"):
+        return db_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    if db_url.startswith("postgresql+aiopg://"):
+        return db_url.replace("postgresql+aiopg://", "postgresql+psycopg2://", 1)
+    if db_url.startswith("postgres://"):
+        return db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    if db_url.startswith("postgresql://"):
+        return db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return db_url
+
+
 async def _check_db_migrations() -> ComponentStatus:
     """Verify the database schema is at the latest Alembic revision."""
     t0 = time.perf_counter()
@@ -550,16 +571,10 @@ async def _check_db_migrations() -> ComponentStatus:
         from alembic.script import ScriptDirectory  # type: ignore[import]
         from sqlalchemy import create_engine  # type: ignore[import]
 
-        db_url = os.getenv("DATABASE_URL", "sqlite:///hopefx.db")
-        # Normalise async drivers to sync for Alembic
-        db_url = (
-            db_url.replace("sqlite+aiosqlite:///", "sqlite:///")
-            .replace("postgresql+asyncpg://", "postgresql://")
-            .replace("postgresql+aiopg://", "postgresql://")
-            .replace("postgres://", "postgresql://", 1)
-        )
+        db_url = _sync_migration_database_url(os.getenv("DATABASE_URL", "sqlite:///hopefx.db"))
         alembic_cfg = AlembicConfig("alembic.ini")
-        alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+        # Escape "%" for ConfigParser interpolation (see alembic/env.py).
+        alembic_cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
         script = ScriptDirectory.from_config(alembic_cfg)
         head_rev = script.get_current_head()
 

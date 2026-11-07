@@ -552,8 +552,19 @@ def _starved(cr):
     return cr
 
 
-def test_no_probe_reports_fixed_when_it_scanned_nothing():
+def test_no_probe_reports_fixed_when_it_scanned_nothing(monkeypatch):
     cr = _starved(_register_module())
+    # The provenance probes read the model directory through the runtime's own
+    # `_SAVED` seam (`_active_artifact` resolves paths with `ie._saved` on
+    # purpose — measuring bytes the platform never loads was the defect). The
+    # readers above cannot reach that seam, so a real agreeing artifact on
+    # disk would be measured right through the starvation and reported FIXED.
+    # Point the seam at nothing, the same way _provenance_dir redirects it.
+    import pathlib
+
+    ie, why = cr._ml_runtime()
+    if ie is not None:
+        monkeypatch.setattr(ie, "_SAVED", pathlib.Path("/nonexistent/starved-model-dir"))
     probes = {n: f for n, f in vars(cr).items() if n.startswith("_p_") and callable(f)}
     assert len(probes) > 50, "almost no probes were collected; this assertion would be vacuous"
 

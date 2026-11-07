@@ -139,11 +139,20 @@ class TestSharpeGate:
         # SE decreases with more trades
         assert _sharpe_se(600, 1.52) < _sharpe_se(48, 1.52)
 
-    def test_se_infinity_on_zero_trades(self):
+    def test_se_unmeasured_below_two_trades(self):
         from ml.train_advanced import _sharpe_se
 
-        assert _sharpe_se(0) == float("inf")
-        assert _sharpe_se(1) == float("inf")
+        # N < 2 returns None, not float("inf"): the SE does not exist there, and
+        # this dict is served over HTTP — json.dumps rejects infinity, so an inf
+        # answered 500 on POST /api/broker/stamp-oanda (found live 2026-10-14)
+        # and wrote `Infinity` into multi_symbol_report.json. None is what the
+        # rest of the platform reads as unmeasured, and live_trading_gate
+        # blocks on it — the correct direction for an unknown number.
+        assert _sharpe_se(0) is None
+        assert _sharpe_se(1) is None
+        # At the first measurable count the formula answers a real number.
+        se = _sharpe_se(2, sr_est=1.52)
+        assert se is not None and se > 0
 
 
 # ─────────────────────────────────────────────────────────────────────────────

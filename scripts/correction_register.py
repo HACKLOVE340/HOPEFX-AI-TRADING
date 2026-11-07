@@ -2680,23 +2680,36 @@ def _p_f187() -> tuple[str, str]:
     This probe counted `onClick` in Dashboard.tsx, found one, and reported that
     the metrics do not drill through. They do, and did before this audit
     touched them: `StatCard` renders a react-router `<Link>` when given `to`,
-    and all eight tiles pass one. Counting the wrong mechanism produced a
-    confident wrong answer on a P2 line.
+    and all eight tiles passed one. Counting the wrong mechanism produced a
+    confident wrong answer on a P2 line — and its second life nearly did it
+    again: demanding eight `<StatCard to=` sites cannot see the command strip,
+    which now carries six of the standing figures and drills through by
+    destination table (`STRIP_DESTINATIONS` in `commandStripModel.ts`). The
+    probe counts both sources of doors, each in its own file.
     """
     page = _code("frontend/src/pages/Dashboard.tsx")
     if not page:
         return UNVERIFIED, "Dashboard.tsx not found"
     linked_tiles = len(re.findall(r"<StatCard[^>]*\bto=", page, re.S))
-    accessible = "aria-label={`${label}: ${value}" in page
+    model = _code("frontend/src/components/dashboard/commandStripModel.ts")
+    strip_mounted = "CommandStrip" in page
+    strip_links = len(re.findall(r"answers:\s*'", model)) if model else 0
+    accessible = 'aria-label={`${label}: ${value}' in page
     sized = "min-h-[44px]" in page
     proven = _exists("frontend/src/test/dashboard_heading_outline.test.tsx")
-    if linked_tiles >= 8 and accessible and sized and proven:
+    total = linked_tiles + strip_links
+    if total >= 8 and strip_mounted and accessible and sized and proven:
         return FIXED, (
-            f"{linked_tiles} headline figures are links to the page that explains them, "
-            "each with a 44px minimum target and an accessible name naming the figure, "
-            "its value and its destination"
+            f"{total} headline figures are links to the page that explains them — "
+            f"{linked_tiles} stat tiles by `to` and {strip_links} command-strip figures "
+            "by destination table — each with a 44px minimum target and an accessible "
+            "name naming the figure, its value and its destination"
         )
-    return OPEN, (f"linked_tiles={linked_tiles} accessible_name={accessible} target_44px={sized} dom_test={proven}")
+    return OPEN, (
+        f"linked_tiles={linked_tiles} strip_links={strip_links} "
+        f"strip_mounted={strip_mounted} accessible_name={accessible} "
+        f"target_44px={sized} dom_test={proven}"
+    )
 
 
 def _p_f172() -> tuple[str, str]:
@@ -6378,12 +6391,15 @@ FINDINGS: list[Finding] = [
         "Not a defect, and this register said it was until 2026-09-13. The probe counted "
         "`onClick` in Dashboard.tsx, found one, and concluded the metrics do not drill "
         "through. They do, and did before this audit began: `StatCard` renders a "
-        "react-router `<Link>` when given `to`, and all eight headline figures pass one — "
+        "react-router `<Link>` when given `to`, and all eight headline figures passed one — "
         "Balance to /wallet, Win Rate to /journal, Sharpe and Account DD to /performance, "
         "and so on. Each carries a 44px minimum target, a chevron affordance, and an "
         "`aria-label` naming the figure, its value and what the destination answers. The "
         "component's own docstring cites F187. Counting the wrong mechanism produced a "
-        "confident wrong answer on a page this register called the product's front door.",
+        "confident wrong answer on a page this register called the product's front door. "
+        "The six standing figures the account lives by have since moved into the command "
+        "strip, which drills through by destination table (`STRIP_DESTINATIONS`) — the "
+        "probe counts both sources, and its own threshold had to learn the second one.",
         "Now covered by frontend/src/test/dashboard_heading_outline.test.tsx, which "
         "resolves the tiles by accessible name and asserts both the href and the target "
         "size.",

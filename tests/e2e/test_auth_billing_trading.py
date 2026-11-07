@@ -24,13 +24,19 @@ from __future__ import annotations
 import os
 import uuid
 
+# Test defaults for THIS file's tests, set with setdefault for the same reason
+# the root conftest sets APP_ENV with it: a module-level import runs during
+# COLLECTION — before tests in later directories run — and a clobber here would
+# point every later-reading module (the journal routes' raw-SQL store, for one)
+# at this file's throwaway store. A run that configures its own DATABASE_URL
+# (CI's postgres job) keeps it.
 # Must be set before any app module is imported
-os.environ["APP_ENV"] = "test"
-os.environ["DATABASE_URL"] = "sqlite:///:memory:"
-os.environ["SECURITY_JWT_SECRET"] = "test-only-jwt-secret-key-minimum-32-chars!!"
-os.environ["BROKER"] = "paper"
-os.environ["BROKER_TYPE"] = "paper"
-os.environ["REDIS_URL"] = ""  # disable Redis in tests
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ.setdefault("SECURITY_JWT_SECRET", "test-only-jwt-secret-key-minimum-32-chars!!")
+os.environ.setdefault("BROKER", "paper")
+os.environ.setdefault("BROKER_TYPE", "paper")
+os.environ.setdefault("REDIS_URL", "")  # disable Redis in tests
 os.environ["STRIPE_SECRET_KEY"] = ""  # disable Stripe in tests
 os.environ["REQUIRE_EMAIL_VERIFICATION"] = "false"
 os.environ["CSRF_PROTECTION"] = "false"  # no browser in tests — CSRF not applicable
