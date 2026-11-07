@@ -30,6 +30,35 @@
 #
 # Exits 0 on pass, 1 when the ML edge has regressed below threshold, and 1 when
 # the gate could not measure anything (unless AB_ALLOW_SKIP=1).
+#
+# ── What "beats the baseline" means (ADR 0058, 2026-11-07) ──────────────────
+# Until 2026-11-07 the gate read directional accuracy alone, and the 2026-11-05
+# history refresh left it permanently red: the ML classifies direction worse
+# than the trend rule (-1.2pp) while TRADING better on the same bars (Sharpe
+# 3.03 against 2.86, mean return per trade 0.00553 against 0.00523), and the
+# walk-forward shows the ML-as-filter beating the rule in five of six folds
+# (docs/AB_ML_VS_BASELINE.md). A gate that reads only accuracy cannot see the
+# edge it exists to guard — its own document said so.
+#
+# The owner re-scoped the standard (ADR 0058): the ML beats the baseline when
+#
+#     accuracy lift >= AB_MIN_LIFT
+#     OR (ml sharpe > baseline sharpe  AND  ml mean_return > baseline mean_return)
+#
+# — economics carries the verdict only when it wins on BOTH measures, so a
+# model cannot pass by cherry-picking one flattering metric. The accuracy floor
+# AB_MIN_ML_ACC (must beat a coin) is unchanged and economics never rescues it:
+# a coin with good variance is still a coin. The report's economics fields are
+# required — their absence fails closed rather than measuring accuracy alone.
+#
+# ── The pinned window ────────────────────────────────────────────────────────
+# Every history refresh moved the OOS window and re-litigated the verdict. CI
+# now pins the measurement window with AB_END_DATE (YYYY-MM-DD), forwarded to
+# `ml.ab_baseline --end-date`, so appended bars cannot move the goalposts. The
+# pinned date is recorded in ADR 0058 alongside its re-freeze policy: re-pin at
+# the quarterly retrain lane, never silently, and re-argue the thresholds then.
+# Unset (local runs) measures the newest data, which is what an investigation
+# wants.
 from __future__ import annotations
 
 import importlib
@@ -38,6 +67,7 @@ import math
 import os
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -60,10 +90,60 @@ def _skip(msg: str) -> int:
     return 1
 
 
+def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> tuple[list[str], str]:
+    """The re-scoped verdict, pure so the injections test it without an A/B run.
+
+    Returns ``(failures, carried_by)`` where ``carried_by`` names which clause
+    decided the pass ("accuracy" or "economics") — printed so a green run names
+    the reason it is green instead of leaving the reader to guess.
+    """
+    failures: list[str] = []
+    try:
+        lift = float(report["ml_accuracy_lift"])  # type: ignore[arg-type]
+        ml_acc = float(report["ml"]["accuracy"])  # type: ignore[index]
+        base_acc = float(report["baseline"]["accuracy"])  # type: ignore[index]
+        ml_sharpe = float(report["ml"]["sharpe"])  # type: ignore[index]
+        base_sharpe = float(report["baseline"]["sharpe"])  # type: ignore[index]
+        ml_mr = float(report["ml"]["mean_return"])  # type: ignore[index]
+        base_mr = float(report["baseline"]["mean_return"])  # type: ignore[index]
+    except (KeyError, TypeError, ValueError) as exc:
+        return [
+            "report is missing a required metric — failing closed rather than measuring half a model: "
+            f"{exc}"
+        ], ""
+
+    metrics = (lift, ml_acc, base_acc, ml_sharpe, base_sharpe, ml_mr, base_mr)
+    if any(not math.isfinite(value) for value in metrics):
+        return ["report metrics must be finite numbers"], ""
+    if any(value < 0.0 or value > 1.0 for value in (ml_acc, base_acc)):
+        return ["accuracy metrics must be between 0 and 1"], ""
+
+    carried = ""
+    if ml_acc < min_ml_acc:
+        # The coin floor is absolute: economics never rescues a coin.
+        failures.append(f"ML accuracy {ml_acc:.3f} < floor {min_ml_acc:.3f}")
+    elif lift >= min_lift:
+        carried = "accuracy"
+    elif ml_sharpe > base_sharpe and ml_mr > base_mr:
+        carried = "economics"
+    else:
+        misses = []
+        if ml_sharpe <= base_sharpe:
+            misses.append(f"sharpe {ml_sharpe:.3f} <= baseline {base_sharpe:.3f}")
+        if ml_mr <= base_mr:
+            misses.append(f"mean_return {ml_mr:.5f} <= baseline {base_mr:.5f}")
+        failures.append(
+            f"ML lift {lift:+.3f} < required {min_lift:+.3f} and the economics do not carry it "
+            f"({'; '.join(misses)})"
+        )
+    return failures, carried
+
+
 def main() -> int:
     csv = os.getenv("AB_CSV", "data/XAUUSD_40Y.csv")
     horizon = os.getenv("AB_HORIZON", "5")
     oos_years = os.getenv("AB_OOS_YEARS", "3")
+    end_date = os.getenv("AB_END_DATE", "").strip()
     try:
         min_lift = float(os.getenv("AB_MIN_LIFT", "0.0"))
         min_ml_acc = float(os.getenv("AB_MIN_ML_ACC", "0.52"))
@@ -76,6 +156,12 @@ def main() -> int:
     if not 0.0 <= min_ml_acc <= 1.0:
         print("Gate M FAILED — AB_MIN_ML_ACC must be between 0 and 1")
         return 1
+    if end_date:
+        try:
+            date.fromisoformat(end_date)
+        except ValueError:
+            print(f"Gate M FAILED — AB_END_DATE {end_date!r} is not YYYY-MM-DD")
+            return 1
 
     csv_path = REPO_ROOT / csv
     if not csv_path.exists():
@@ -88,22 +174,22 @@ def main() -> int:
     except ImportError as exc:
         return _skip(f"ML deps unavailable ({exc})")
 
-    print(f"Gate M — running A/B: csv={csv} horizon={horizon} oos_years={oos_years}")
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "ml.ab_baseline",
-            "--csv",
-            str(csv_path),
-            "--horizon",
-            horizon,
-            "--oos-years",
-            oos_years,
-        ],
-        cwd=str(REPO_ROOT),
-        check=False,
-    )
+    pin_note = f" (window pinned at {end_date}, ADR 0058)" if end_date else ""
+    print(f"Gate M — running A/B: csv={csv} horizon={horizon} oos_years={oos_years}{pin_note}")
+    cmd = [
+        sys.executable,
+        "-m",
+        "ml.ab_baseline",
+        "--csv",
+        str(csv_path),
+        "--horizon",
+        horizon,
+        "--oos-years",
+        oos_years,
+    ]
+    if end_date:
+        cmd += ["--end-date", end_date]
+    result = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False)
     if result.returncode != 0:
         print(f"Gate M FAILED — ml.ab_baseline exited {result.returncode}")
         return 1
@@ -113,40 +199,38 @@ def main() -> int:
         return 1
 
     try:
-        report = json.loads(REPORT_PATH.read_text())
-        lift = float(report["ml_accuracy_lift"])
-        ml_acc = float(report["ml"]["accuracy"])
-        base_acc = float(report["baseline"]["accuracy"])
-    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        print(f"Gate M FAILED — invalid or incomplete report: {exc}")
+        report: dict[str, object] = json.loads(REPORT_PATH.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Gate M FAILED — invalid report: {exc}")
         return 1
-    metrics = (lift, ml_acc, base_acc)
-    if any(not math.isfinite(value) for value in metrics):
-        print("Gate M FAILED — report metrics must be finite numbers")
-        return 1
-    if any(value < 0.0 or value > 1.0 for value in (ml_acc, base_acc)):
-        print("Gate M FAILED — accuracy metrics must be between 0 and 1")
-        return 1
+
+    failures, carried = _evaluate(report, min_lift, min_ml_acc)
+    try:
+        lift = float(report["ml_accuracy_lift"])  # type: ignore[arg-type]
+        ml_acc = float(report["ml"]["accuracy"])  # type: ignore[index]
+        base_acc = float(report["baseline"]["accuracy"])  # type: ignore[index]
+        ml_sharpe = float(report["ml"]["sharpe"])  # type: ignore[index]
+        base_sharpe = float(report["baseline"]["sharpe"])  # type: ignore[index]
+        ml_mr = float(report["ml"]["mean_return"])  # type: ignore[index]
+        base_mr = float(report["baseline"]["mean_return"])  # type: ignore[index]
+        window_end = str(report.get("window_end", "?"))
+    except (KeyError, TypeError, ValueError):
+        window_end = "?"
 
     print(
-        f"Gate M — baseline_acc={base_acc:.3f} ml_acc={ml_acc:.3f} "
-        f"lift={lift:+.3f} (min_lift={min_lift:+.3f}, min_ml_acc={min_ml_acc:.3f})"
+        f"Gate M — baseline_acc={base_acc:.3f} ml_acc={ml_acc:.3f} lift={lift:+.3f} | "
+        f"sharpe {ml_sharpe:.3f} vs {base_sharpe:.3f} | mean_ret {ml_mr:.5f} vs {base_mr:.5f} | "
+        f"window_end={window_end} (min_lift={min_lift:+.3f}, min_ml_acc={min_ml_acc:.3f})"
     )
-
-    failures = []
-    if lift < min_lift:
-        failures.append(f"ML lift {lift:+.3f} < required {min_lift:+.3f} — the ML no longer beats the rule baseline")
-    if ml_acc < min_ml_acc:
-        failures.append(f"ML accuracy {ml_acc:.3f} < floor {min_ml_acc:.3f}")
 
     if failures:
         print("Gate M FAILED — ML edge regression:")
         for f in failures:
             print(f"  • {f}")
-        print("See docs/AB_ML_VS_BASELINE.md. Investigate features/labels/model before merging.")
+        print("See docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.")
         return 1
 
-    print("Gate M PASSED — ML still beats the rule baseline on the leakage-safe OOS split.")
+    print(f"Gate M PASSED — carried by {carried}: the ML beats the rule baseline on the leakage-safe OOS split.")
     return 0
 
 

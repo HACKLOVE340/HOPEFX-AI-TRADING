@@ -4683,6 +4683,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/0058-gate-m-reads-economics-beside-accuracy.md"
+tier = "T2"
+subject = "0058-gate-m-reads-economics-beside-accuracy"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -5085,6 +5092,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0057.md"
 tier = "T2"
 subject = "0057"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0058.md"
+tier = "T2"
+subject = "0058"
 owner = "hacklove340"
 state = "draft"
 

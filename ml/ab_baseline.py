@@ -269,6 +269,17 @@ def main() -> None:
     ap.add_argument("--oos-years", type=float, default=3.0)
     ap.add_argument("--min-move", type=float, default=0.25)
     ap.add_argument(
+        "--end-date",
+        type=str,
+        default=None,
+        help=(
+            "Pin the measurement window: drop bars after this YYYY-MM-DD before the "
+            "split, so a history refresh cannot move the goalposts (ADR 0058). The "
+            "pinned date and its re-freeze policy are recorded in the ADR; unset "
+            "measures the newest data, which is what a fresh investigation wants."
+        ),
+    )
+    ap.add_argument(
         "--smoke", action="store_true", help="synthetic data, fast"
     )  # healer: ignore — argparse help text, not production data
     args = ap.parse_args()
@@ -282,6 +293,21 @@ def main() -> None:
         df = _load_csv(args.csv)
         n_est = 300
 
+    if args.end_date:
+        end = pd.Timestamp(args.end_date)
+        if end.tzinfo is None:
+            end = end.tz_localize(None)
+        before = len(df)
+        df = df[df.index <= end]
+        if df.empty:
+            raise SystemExit(f"--end-date {args.end_date}: every bar is newer; nothing to measure")
+        logger.info(
+            "Window pinned at %s — %d of %d bars measured (ADR 0058)",
+            df.index[-1].date(),
+            len(df),
+            before,
+        )
+
     report = run_ab(
         df,
         horizon=args.horizon,
@@ -289,6 +315,9 @@ def main() -> None:
         min_move_atr=args.min_move,
         n_estimators=n_est,
     )
+    # The window the measurement actually saw, so a reader (and the gate) can
+    # tell a pinned window from a drifted one without trusting the CSV mtime.
+    report["window_end"] = str(df.index[-1].date())
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(json.dumps(report, indent=2))

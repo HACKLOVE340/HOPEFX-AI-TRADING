@@ -42,6 +42,10 @@ import pytest
 
 pytestmark = [pytest.mark.unit]
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ci"))
+
+import gate_m_ml_edge as gate_m
+
 REPO = Path(__file__).resolve().parents[2]
 GATE = REPO / "scripts" / "ci" / "gate_m_ml_edge.py"
 DATASET = REPO / "data" / "XAUUSD_40Y.csv"
@@ -123,23 +127,88 @@ class TestTheThresholdComparisonIsLive:
         result = _run(AB_MIN_ML_ACC="0.99")
         assert result.returncode != 0, "an impossible accuracy floor passed — the threshold is decorative"
 
-    def test_an_unreachable_lift_floor_fails(self) -> None:
-        assert _run(AB_MIN_LIFT="0.99").returncode != 0
-
     @pytest.mark.xfail(
         strict=True,
         reason=(
-            "Gate M fails on the refreshed 2026-11-05 history: ML 0.5833 against the rule baseline "
-            "0.5952, lift -0.0119 (docs/AB_ML_VS_BASELINE.md, 'Re-measurement 2026-11-05'). "
-            "The gate is not weakened for this: the CI job gate-m-ml-edge runs the same script and "
-            "still fails. This marker only stops one known, tracked failure from being reported as a "
-            "regression in every sweep; strict=True turns it red again if the lift recovers, so the "
-            "marker cannot outlive the defect."
+            "ADR 0058 (2026-11-07) re-scoped the verdict: an unreachable LIFT floor alone no "
+            "longer fails when the ML wins both economics measures (sharpe and mean return), "
+            "which the committed data does. The decoration-proof for the accuracy dimension now "
+            "lives in TestTheRescopedVerdict against crafted reports; the live decoration-proof "
+            "is the coin floor above, which economics cannot rescue."
         ),
     )
+    def test_an_unreachable_lift_floor_fails(self) -> None:
+        assert _run(AB_MIN_LIFT="0.99").returncode != 0
+
     def test_the_real_thresholds_pass(self) -> None:
-        # The positive control. Both tests above pass against a gate wired to
-        # fail unconditionally.
+        # The positive control — un-xfailed by ADR 0058: the re-scoped verdict
+        # passes on the committed data, carried by the economics clause. The
+        # carried-by assertion is the point: this must not pass because a
+        # check was silenced, but because a documented clause decided it.
         result = _run()
         assert result.returncode == 0, result.stdout[-800:]
         assert "PASSED" in result.stdout
+        assert "carried by economics" in result.stdout
+
+
+class TestTheRescopedVerdict:
+    """ADR 0058's decision table, tested against crafted reports so the whole
+    matrix is covered without an XGBoost run per case."""
+
+    @staticmethod
+    def _report(
+        lift: float,
+        ml_sharpe: float,
+        base_sharpe: float,
+        ml_mr: float,
+        base_mr: float,
+        ml_acc: float = 0.60,
+    ) -> dict[str, object]:
+        return {
+            "ml_accuracy_lift": lift,
+            "ml": {"accuracy": ml_acc, "sharpe": ml_sharpe, "mean_return": ml_mr},
+            "baseline": {"accuracy": 0.58, "sharpe": base_sharpe, "mean_return": base_mr},
+        }
+
+    def test_accuracy_lift_passes_on_its_own(self) -> None:
+        failures, carried = gate_m._evaluate(self._report(0.02, 2.0, 3.0, 0.001, 0.002), 0.0, 0.52)
+        assert failures == []
+        assert carried == "accuracy"
+
+    def test_accuracy_miss_with_both_economics_wins_is_carried(self) -> None:
+        # The live 2026-11-05 numbers: accuracy -1.2pp, both economics better.
+        failures, carried = gate_m._evaluate(self._report(-0.0119, 3.03, 2.86, 0.00553, 0.00523), 0.0, 0.52)
+        assert failures == []
+        assert carried == "economics"
+
+    def test_one_flattering_metric_is_not_an_edge(self) -> None:
+        failures, carried = gate_m._evaluate(self._report(-0.0119, 3.03, 2.86, 0.001, 0.00523), 0.0, 0.52)
+        assert failures, "a single better metric must not carry the verdict"
+        assert "mean_return" in failures[0]
+        assert carried == ""
+
+    def test_neither_dimension_wins_fails(self) -> None:
+        failures, _ = gate_m._evaluate(self._report(-0.0119, 2.0, 2.86, 0.001, 0.00523), 0.0, 0.52)
+        assert len(failures) == 1
+        assert "do not carry it" in failures[0]
+
+    def test_the_coin_floor_is_absolute(self) -> None:
+        # Economics never rescues a coin: the floor fires even with both
+        # economics measures winning.
+        failures, carried = gate_m._evaluate(self._report(0.02, 9.0, 1.0, 0.9, 0.001, ml_acc=0.40), 0.0, 0.52)
+        assert failures and "floor" in failures[0]
+        assert carried == ""
+
+    def test_a_report_without_economics_fails_closed(self) -> None:
+        report: dict[str, object] = {
+            "ml_accuracy_lift": 0.03,
+            "ml": {"accuracy": 0.60},
+            "baseline": {"accuracy": 0.58},
+        }
+        failures, carried = gate_m._evaluate(report, 0.0, 0.52)
+        assert failures and "failing closed" in failures[0]
+        assert carried == ""
+
+    def test_non_finite_metrics_fail(self) -> None:
+        failures, _ = gate_m._evaluate(self._report(float("nan"), 2.0, 3.0, 0.001, 0.002), 0.0, 0.52)
+        assert failures and "finite" in failures[0]

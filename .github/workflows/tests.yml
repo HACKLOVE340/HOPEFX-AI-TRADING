@@ -909,6 +909,12 @@ jobs:
       - name: Install dependencies
         run: pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
       - name: Run Gate M
+        # AB_END_DATE pins the A/B measurement window (ADR 0058): a history
+        # refresh appends bars and would otherwise move the OOS window and
+        # re-litigate the verdict silently. Re-pin at the quarterly retrain
+        # lane, never silently — and re-argue the thresholds then.
+        env:
+          AB_END_DATE: "2026-10-30"
         run: python scripts/ci/gate_m_ml_edge.py
 
   gate-n-capability-boundary:

@@ -266,7 +266,7 @@ rest declared" while five of its six actions had handlers — a sentence copied 
 the other Business Operations departments when all six were stubs. `-k
 "departments or ai_core or correction_register or ai_scope"`: **466 passed, 7
 skipped** in 4m44s. `doc_metrics` 0 drifted, `docs_freshness` 0 blocking,
-`docs_registry` 0 blocking (791 documents, 40 unowned against a baseline of 75),
+`docs_registry` 0 blocking (793 documents, 40 unowned against a baseline of 75),
 `correction_register` 105 · OWNER 3 · FIXED 101, document agrees.
 
 The full unit sweep was started at `e3a640b` and **stopped at 10%** (no failures
@@ -662,7 +662,7 @@ failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
 and cannot start, stop or re-time anything) and the suite went green at
 `6d0e581`. That is the control doing the job it was built for, found by the suite
 rather than by a reviewer. `correction_register --check`: 105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 ·
-FIXED 100. `docs_registry`: 791 documents, 40 unowned. `doc_metrics --check`: 48
+FIXED 100. `docs_registry`: 793 documents, 40 unowned. `doc_metrics --check`: 48
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
 directories on disk (71; `ls` shows 74 and three are not skills).
@@ -2889,7 +2889,7 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 159 screened · **4 flagged · 4 inspected · 0 needing inspection** (2026-11-04; all four are symbol-matching false positives, recorded with a proof that expires) |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 791 registered · **40 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 793 registered · **40 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
@@ -9747,3 +9747,20 @@ GitHub-hosted job on this head failed in 2–4 seconds with zero steps
 executed — attempts included — while CodeQL (separate infrastructure)
 succeeded: a runner-fleet outage, not tree content. Rerun the failed runs
 when the fleet recovers before reading anything into their colour.
+
+**Update — Gate M re-scoped by owner decision (ADR 0058, 2026-11-07).** The
+red recorded above is closed the way §0041 demanded it be closed: by the
+owner, explicitly, choosing among the options the record set out. The gate's
+verdict is now carried by accuracy lift ≥ `AB_MIN_LIFT` **or** by the ML
+winning both post-cost economics measures (Sharpe and mean return per trade
+on the same OOS bars); a single flattering metric carries nothing, the coin
+floor is absolute, a report without economics fields fails closed, and CI
+pins the measurement window (`AB_END_DATE=2026-10-30`) with the re-freeze
+policy recorded in the ADR. On the committed data the gate exits 0 — lift
+−0.012, Sharpe 3.026 vs 2.857, mean return 0.00553 vs 0.00523 — `carried by
+economics`, with the accuracy loss still printed beside the win. The
+decision table is pinned by `TestTheRescopedVerdict`, the live positive
+control is un-xfailed, and the accuracy record itself is unchanged: the gate
+measures the same three facts and merely stopped calling one of them the
+whole verdict. The ML remains unpromoted; freshness and the model pointer
+remain owner-side.

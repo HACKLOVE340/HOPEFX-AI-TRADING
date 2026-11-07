@@ -162,7 +162,7 @@ id = "gate_m_ml_edge"
 kind = "ci_gate"
 runs = "scripts/ci/gate_m_ml_edge.py"
 evidence = "tests/unit/test_gate_m_ml_edge_injections.py"
-injected = "A missing dataset now fails instead of exiting 0 (the defect found here), malformed thresholds are refused, and unreachable accuracy and lift floors fail against the real A/B"
+injected = "A missing dataset now fails instead of exiting 0 (the defect found here), malformed thresholds and end-dates are refused, the coin floor and the ADR 0058 economics clause are tested against crafted reports (one flattering metric carries nothing; missing economics fields fail closed), and the live positive control passes naming the clause that carried it"
 
 [[gate]]
 id = "gate_package_ownership"
