@@ -135,6 +135,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/self/context` | JWT | What is running for the caller, and what recently finished (§5). | AI Core |
 | `GET` | `/api/ai-core/self/depths` | JWT | The explanation registers, and the rule they all obey (§5). | AI Core |
 | `GET` | `/api/ai-core/summary` | JWT | One request for the page header, so it does not need seven round trips. | AI Core |
+| `GET` | `/api/ai-core/tasks` | JWT |  | AI Core governed tasks |
+| `POST` | `/api/ai-core/tasks` | JWT |  | AI Core governed tasks |
+| `GET` | `/api/ai-core/tasks/{task_id}` | JWT |  | AI Core governed tasks |
+| `POST` | `/api/ai-core/tasks/{task_id}/cancel` | JWT |  | AI Core governed tasks |
+| `GET` | `/api/ai-core/tasks/{task_id}/stream` | JWT |  | AI Core governed tasks |
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
 | `GET` | `/api/ai-core/tools` | JWT | What this surface may run, and — for everything else — why not (F-76). | AI Core governed actions |
 | `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
@@ -197,7 +202,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/backtesting/results/{run_id}` | JWT | Get one of the caller's backtest results by run_id. | Backtesting |
 | `POST` | `/api/backtesting/run` | JWT | Run a backtest for the given strategy and symbol. | Backtesting |
 | `GET` | `/api/backtesting/shared/{slug}` | None | Public endpoint — no auth required (intentionally unauthenticated). | Advanced Trading (public) |
-| `GET` | `/api/backtesting/strategies` | JWT | List available strategies for backtesting. | Backtesting |
+| `GET` | `/api/backtesting/strategies` | JWT | List the strategies this deployment can actually build. | Backtesting |
 | `GET` | `/api/backtesting/walk-forward` | JWT | List all walk-forward results | Backtesting |
 | `GET` | `/api/backtesting/walk-forward/latest` | JWT | Return the most recent walk-forward result. | Backtesting |
 | `POST` | `/api/backtesting/walk-forward/run` | JWT | Trigger a walk-forward backtest. Returns run_id immediately; poll GET /walk-forward/{run_id}. | Backtesting |
@@ -1223,6 +1228,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/regime/history` | JWT | Recent regime transition history | Trading |
 | `GET` | `/api/trading/risk` | JWT | Risk metrics snapshot | Trading |
 | `GET` | `/api/trading/risk-decisions/{decision_id}` | JWT | One pre-trade decision, by id | Trading |
+| `GET` | `/api/trading/risk-limits` | JWT | The limits the pre-trade gate actually enforces | Trading |
 | `GET` | `/api/trading/risk-metrics` | JWT |  |  |
 | `GET` | `/api/trading/signals` | JWT | Active trading signals from the signal engine | Trading |
 | `GET` | `/api/trading/strategies` | JWT |  |  |

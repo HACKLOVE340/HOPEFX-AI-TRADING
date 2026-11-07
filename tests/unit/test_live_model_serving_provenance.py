@@ -106,7 +106,8 @@ def test_inference_engine_replaces_cached_predictor_when_singleton_rotates(tmp_p
     new = SimpleNamespace(version="v2", model_path=tmp_path / "new.pkl")
     inference = ie.InferenceEngine()
     inference._predictor = old
-    monkeypatch.setattr(li, "get_advanced_predictor", lambda: new)
+    # the engine always calls get_advanced_predictor(symbol=...) — the stub must accept the kwarg
+    monkeypatch.setattr(li, "get_advanced_predictor", lambda symbol=None: new)
 
     assert inference._get_predictor() is new
     assert inference._previous_model_path == old.model_path

@@ -812,8 +812,25 @@ class EventBus:
 
         # Redis path with auto-reconnect. It is its own generator so that its
         # final release is bounded and runs on every exit (see the method).
+        # The caller-isolation guard lives HERE, at the public entry: an
+        # `athrow` lands on THIS yield, not on the transport's inner one, so a
+        # guard only on the transport would be unreachable through the only
+        # seam consumers use (measured: `subscribe().athrow(RuntimeError)`
+        # escaped and killed the consumer the inner guard believed it
+        # protected). GeneratorExit and cancellation still pass through.
         async for msg in self._subscribe_redis(tuple(channels)):
-            yield msg
+            try:
+                yield msg
+            except GeneratorExit:
+                raise
+            except asyncio.CancelledError:
+                raise
+            except Exception as _caller_exc:
+                logger.exception(
+                    "EventBus: caller raised inside async-for on channels %s — subscription continues. Error: %s",
+                    channels,
+                    _caller_exc,
+                )
 
     async def _subscribe_redis(self, channels: tuple[str, ...]) -> AsyncIterator[dict[str, Any]]:
         """Redis transport for `subscribe`: reconnect, breaker, bounded release.

@@ -125,7 +125,17 @@ from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
-_REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+
+def _redis_url() -> str:
+    """The configured Redis URL — "" when none is configured (F-33).
+
+    Never a loopback default: a URL the operator did not write is a server the
+    deployment does not run, and dialling one hides a configuration gap behind
+    a connection that sometimes works.
+    """
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
 _CB_FAILURE_THRESHOLD = int(os.getenv("ORCHESTRATOR_CB_FAILURES", "5"))
 _CB_RECOVERY_TIMEOUT_S = float(os.getenv("ORCHESTRATOR_CB_RECOVERY_S", "30.0"))
 _WS_BROADCAST_QUEUE_SIZE = int(os.getenv("ORCHESTRATOR_WS_QUEUE", "256"))
@@ -468,13 +478,13 @@ class MarketDataOrchestrator:
         try:
             from redis.client import Redis
 
-            r = Redis.from_url(redis_url_with_password(_REDIS_URL), decode_responses=False)
+            r = Redis.from_url(redis_url_with_password(_redis_url()), decode_responses=False)
             r.ping()
             self._redis = r
             self._redis_store._r = r
             self._calendar._redis = r
             self._redis_healthy = True
-            logger.info("MarketDataOrchestrator: Redis connected (%s)", redact_url(_REDIS_URL))
+            logger.info("MarketDataOrchestrator: Redis connected (%s)", redact_url(_redis_url()))
         except Exception as exc:
             self._redis_healthy = False
             # Warn (not error) — degraded mode is expected in dev/offline environments.
@@ -1582,7 +1592,7 @@ class MarketDataOrchestrator:
             # Redis health is surfaced explicitly so monitoring dashboards can
             # page on degraded mode — Redis failure is NOT a silent event.
             "redis_healthy": self._redis_healthy,
-            "redis_url": _REDIS_URL,
+            "redis_url": _redis_url(),
             "redis": self._redis_store.stats(),
             "lineage": self._lineage.stats(),
         }

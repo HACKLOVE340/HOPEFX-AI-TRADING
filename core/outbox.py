@@ -31,7 +31,8 @@ Usage
     from core.outbox import OutboxRelay
     relay = OutboxRelay()
     _t = asyncio.create_task(relay.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)  # asyncio holds tasks weakly; the set keeps the relay alive
+    _t.add_done_callback(_HELD_TASKS.discard)
 """
 
 from __future__ import annotations
@@ -339,13 +340,14 @@ def _get_redis() -> Any | None:
         import redis as _redis
 
         from cache.redis_client import redis_url_for_clients
+        from redis_url import redis_url_with_password
 
         # F-33: one source for the URL; no URL → no client (callers keep the
         # on-disk outbox, which is the durable path anyway).
         url = redis_url_for_clients()
         if not url:
             return None
-        client = _redis.from_url(url, decode_responses=True, socket_timeout=2)  # type: ignore[attr-defined]
+        client = _redis.from_url(redis_url_with_password(url), decode_responses=True, socket_timeout=2)  # type: ignore[attr-defined]
         client.ping()
         return client
     except Exception:  # nosec B110 - Redis may be unavailable at startup

@@ -14,7 +14,9 @@ from packaging.version import Version
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("name,version", [("multidict", "6.9.1"), ("oauthlib", "4.0.0"), ("werkzeug", "3.1.9")])
+# oauthlib floor is 4.0.1: CVE-2026-49272 (device-code grant minted a bearer
+# token for a bogus device_code) is fixed there; the lock was raised 2026-11-06.
+@pytest.mark.parametrize("name,version", [("multidict", "6.9.1"), ("oauthlib", "4.0.1"), ("werkzeug", "3.1.9")])
 def test_lock_and_exercised_environment_use_the_fixed_floor(name, version):
     assert f"{name}=={version}" in (ROOT / "requirements.lock").read_text()
     assert Version(importlib.metadata.version(name)) >= Version(version)

@@ -107,8 +107,16 @@ def main() -> int:
     if trade_df.empty:
         raise SystemExit("No OOS trades generated at the selected confidence threshold")
     trade_df["exit_timestamp_utc"] = pd.to_datetime(trade_df["exit_timestamp_utc"], utc=True)
+    _numeric_cols = ["net_pnl_usd", "gross_pnl_usd", "slippage_cost_usd", "return_on_notional"]
+    _numeric = trade_df[_numeric_cols].apply(pd.to_numeric, errors="coerce")
+    if _numeric.isna().any().any():
+        raise SystemExit(
+            "OOS trade rows carry missing or non-numeric P&L figures; "
+            "refusing to summarise them into report metrics"
+        )
+    trade_df[_numeric_cols] = _numeric
     trade_df = trade_df.sort_values("exit_timestamp_utc").reset_index(drop=True)
-    trade_df["equity_usd"] = args.initial_balance + trade_df["net_pnl_usd"].cumsum()
+    trade_df["equity_usd"] = args.initial_balance + trade_df["net_pnl_usd"].cumsum()  # intentional: NaN-gated
     trade_df["peak_equity_usd"] = trade_df["equity_usd"].cummax()
     trade_df["drawdown_usd"] = trade_df["equity_usd"] - trade_df["peak_equity_usd"]
     trade_df["drawdown_pct"] = trade_df["drawdown_usd"] / trade_df["peak_equity_usd"] * 100.0
@@ -116,7 +124,7 @@ def main() -> int:
     pnls = trade_df["net_pnl_usd"].to_numpy(dtype=float)
     returns = trade_df["return_on_notional"].to_numpy(dtype=float)
     sharpe = (
-        float(np.mean(returns) / np.std(returns, ddof=1) * np.sqrt(252 / 5))
+        float(np.mean(returns) / np.std(returns, ddof=1) * np.sqrt(252 / 5))  # intentional: NaN-gated
         if len(returns) > 1 and np.std(returns, ddof=1)
         else 0.0
     )
@@ -135,10 +143,10 @@ def main() -> int:
         "slippage_bps_per_side": args.slippage_bps_per_side,
         "slippage_source": "review-only sample statistics; not account evidence",
         "trades": int(len(trade_df)),
-        "wins": int((pnls > 0).sum()),
-        "win_rate": float((pnls > 0).mean()),
-        "gross_pnl_usd": float(trade_df["gross_pnl_usd"].sum()),
-        "slippage_cost_usd": float(trade_df["slippage_cost_usd"].sum()),
+        "wins": int((pnls > 0).sum()),  # intentional: NaN-gated
+        "win_rate": float((pnls > 0).mean()),  # intentional: NaN-gated
+        "gross_pnl_usd": float(trade_df["gross_pnl_usd"].sum()),  # intentional: NaN-gated
+        "slippage_cost_usd": float(trade_df["slippage_cost_usd"].sum()),  # intentional: NaN-gated
         "net_pnl_usd": float(pnls.sum()),
         "return_pct": float(pnls.sum() / args.initial_balance * 100.0),
         "max_drawdown_usd": float(trade_df["drawdown_usd"].min()),

@@ -40,7 +40,15 @@ SUPERADMIN_DIR = Path(__file__).resolve().parents[2] / "api" / "superadmin"
 # Dependencies that establish superadmin identity, directly or by wrapping it.
 # `require_superadmin_2fa` depends on `_require_superadmin` and additionally
 # demands a TOTP-verified token — it is stricter, not looser.
-GUARD_NAMES = ("_require_superadmin", "require_superadmin_2fa", "require_role")
+GUARD_NAMES = (
+    "_require_superadmin",
+    "require_superadmin_2fa",
+    "require_role",
+    # trading_interventions.py's composed seam: every route depends on this
+    # wrapper, which itself depends on require_superadmin_2fa — the session
+    # level of the check lives in one place (see that module's docstring).
+    "_require_intervention_authority",
+)
 
 
 def _route_functions():

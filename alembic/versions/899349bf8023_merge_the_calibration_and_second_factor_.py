@@ -18,11 +18,11 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
+def upgrade() -> None:  # healer: ignore — merge revision: joins heads, carries no operations
     """Upgrade schema."""
     pass
 
 
-def downgrade() -> None:
+def downgrade() -> None:  # healer: ignore — merge revision: joins heads, carries no operations
     """Downgrade schema."""
     pass

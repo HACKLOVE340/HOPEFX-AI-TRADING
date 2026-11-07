@@ -92,6 +92,10 @@ if platform.system() == "Windows":
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+# Strong references for fire-and-forget tasks (asyncio keeps tasks only
+# weakly — an unreferenced task can be garbage-collected mid-flight).
+_HELD_TASKS: set[asyncio.Task[None]] = set()
+
 try:
     from infrastructure.logging import HOPEFXLogger as _HOPEFXLogger
 
@@ -677,7 +681,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         from ml.sharpe_circuit_breaker import get_sharpe_cb as _get_sharpe_cb
 
         _scb_task = asyncio.create_task(_get_sharpe_cb().run(), name="sharpe_circuit_breaker")
-        _scb_task.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_scb_task)
+        _scb_task.add_done_callback(_HELD_TASKS.discard)
         if hasattr(app_state, "background_tasks"):
             app_state.background_tasks.append(_scb_task)
         logger.info("[OK] Sharpe circuit breaker task started (lifespan)")
@@ -739,7 +744,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         _nuclear_engine = _get_chart_engine()
         mount_nuclear_routes(app, _nuclear_engine)
         _t = asyncio.create_task(_nuclear_engine.start(), name="nuclear-chart-engine")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         app.state.nuclear_available = True
         logger.info("[OK] Nuclear dashboard routes mounted (/ws/nuclear, /api/nuclear/*)")
     except Exception as _nuclear_err:

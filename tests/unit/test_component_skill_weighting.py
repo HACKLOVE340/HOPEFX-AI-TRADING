@@ -310,7 +310,7 @@ def test_hopefx_brain_does_not_trade_an_unskilled_strategy():
 
     b = hb.HOPEFXBrain()
     b.inject(strategy_manager=_Manager(_BuyNow()))
-    b._get_predictor = lambda: None
+    b._get_predictor = lambda **_: None  # production calls it with symbol=
     d = b.process_bar(_ohlcv(), symbol="XAUUSD")
     assert d.action == "hold", d.to_dict()
     assert "strategy_no_skill" in d.reason, d.reason
@@ -470,6 +470,7 @@ def test_inference_engine_does_not_blend_an_unmeasured_online_learner():
     class _Scorer:
         is_available = True
         version = "v"
+        model_path = None  # no artifact path: the staleness gate reads it and skips
         last_scored_features = pd.DataFrame({"f": [1.0]})
 
         def predict_proba(self, *a, **k):
@@ -518,6 +519,7 @@ def test_inference_engine_does_not_apply_an_unmeasured_data_layer_nudge():
     class _Scorer:
         is_available = True
         version = "v"
+        model_path = None  # no artifact path: the staleness gate reads it and skips
         last_scored_features = pd.DataFrame({"f": [1.0]})
 
         def predict_proba(self, *a, **k):

@@ -1852,7 +1852,12 @@ class InferenceEngine:
         # production behaviour: a stale model is a known-bad state.
         # STALE_MODEL_BLOCK=false: degrade to neutral (legacy warn-only mode).
         predictor = self._get_predictor(symbol=symbol)
-        stale = self._check_model_staleness(model_path=Path(predictor.model_path) if predictor is not None else None)
+        # A predictor may not carry a usable artifact path (duck-typed fakes in
+        # tests, or a predictor whose loader resolved no file). Path(None)
+        # raises; _check_model_staleness(None) is the defined "nothing to
+        # measure" answer, so route every empty case there instead.
+        _raw_model_path = getattr(predictor, "model_path", None)
+        stale = self._check_model_staleness(model_path=Path(_raw_model_path) if _raw_model_path else None)
         if stale:
             base_result["latency_ms"] = (time.perf_counter() - t0) * 1000
             base_result["model_version"] = "stale"

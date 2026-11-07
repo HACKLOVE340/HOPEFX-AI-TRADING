@@ -150,11 +150,12 @@ class _TokenBlacklist:
             kind, url = self._connection_target()
             where = self._redacted(url) if url else "<REDIS_URL unset>"
             password = os.getenv("REDIS_PASSWORD") or None
+            from redis_url import redis_url_with_password
             if kind == "url":
                 if not url:
                     raise ValueError("REDIS_URL is set but empty after whitespace")
                 client = _redis_lib.Redis.from_url(
-                    url,
+                    redis_url_with_password(url),
                     password=None,  # already in the URL, or absent by configuration
                     socket_connect_timeout=0.5,
                     socket_timeout=1.0,  # cap ping/op time, not just TCP handshake
@@ -721,6 +722,7 @@ class AuthService:
                 # the warning it logs now says why. Lockout counting is the one place where
                 # talking to the wrong server silently weakens a security control.
                 from cache.redis_client import redis_url_for_clients
+                from redis_url import redis_url_with_password
 
                 _lockout_url = redis_url_for_clients()
                 if not _lockout_url:
@@ -728,7 +730,7 @@ class AuthService:
                 from redis.client import Redis
 
                 _rc_candidate = Redis.from_url(
-                    _lockout_url,
+                    redis_url_with_password(_lockout_url),
                     decode_responses=True,
                     socket_connect_timeout=0.5,
                     socket_timeout=1,
@@ -878,6 +880,7 @@ class AuthService:
                 _clear_rc = _rc
                 if _clear_rc is None:
                     from cache.redis_client import redis_url_for_clients
+                    from redis_url import redis_url_with_password
 
                     _clear_url = redis_url_for_clients()
                     if not _clear_url:
@@ -885,7 +888,7 @@ class AuthService:
                     from redis.client import Redis
 
                     _clear_rc = Redis.from_url(
-                        _clear_url,
+                        redis_url_with_password(_clear_url),
                         decode_responses=True,
                         socket_connect_timeout=0.5,
                         socket_timeout=1,

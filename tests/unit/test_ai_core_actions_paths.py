@@ -132,7 +132,13 @@ class TestSafeTool:
     def test_a_bus_error_is_reported_as_a_refusal_with_its_type_only(self, monkeypatch):
         tool = sorted(actions._SAFE_TOOLS)[0]
         monkeypatch.setattr(actions, "build_tool_bus", lambda **kwargs: _Bus(error=PermissionError("secret path /etc")))
-        body = _run(actions.execute_safe_tool(tool, user=OPERATOR))
-        assert body["allowed"] is False
-        assert body["reason_codes"] == ["PermissionError"]
-        assert "secret" not in str(body)
+        with pytest.raises(HTTPException) as exc:
+            _run(actions.execute_safe_tool(tool, user=OPERATOR))
+        # A bus fault on an allowlisted tool is its own gate (503), typed by the
+        # exception class only — the fault's message ("secret path …") is never
+        # disclosed to the caller.
+        assert exc.value.status_code == 503
+        detail = exc.value.detail
+        assert detail["gate"] == "tool_not_invokable"
+        assert detail["reason_codes"] == ["PermissionError"]
+        assert "secret" not in str(detail)

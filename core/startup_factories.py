@@ -2751,6 +2751,7 @@ async def init_position_manager(s: Any) -> Any:
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
         from cache.redis_client import redis_url_for_clients
+        from redis_url import redis_url_with_password
 
         # F-33: one source for the URL. With none configured, say so rather than
         # dialling loopback: `_redis_url_explicit` is False here, so the handler
@@ -2776,7 +2777,7 @@ async def init_position_manager(s: Any) -> Any:
             triggered by a loop change. Measured in the full suite: 11 failures in
             `tests/unit/test_crash_recovery.py` from exactly this.
             """
-            return aioredis.from_url(redis_url, decode_responses=False, socket_connect_timeout=2)
+            return aioredis.from_url(redis_url_with_password(redis_url), decode_responses=False, socket_connect_timeout=2)
 
         redis_client = _new_async_client()
         # Inject the Redis store into the existing singleton

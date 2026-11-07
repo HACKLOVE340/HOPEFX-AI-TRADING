@@ -36,7 +36,7 @@ import os
 import sys
 from pathlib import Path
 import logging
-from redis_url import redis_url_with_password
+from redis_url import redact_redis_url, redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
@@ -259,9 +259,15 @@ def check_redis() -> None:
     try:
         from redis.client import Redis
 
-        r = Redis.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
+        from cache.redis_client import redis_url_for_clients
+
+        _configured_url = redis_url_for_clients()
+        if not _configured_url:
+            record(FAIL, "Redis", "REDIS_URL is not configured — refusing to dial a default host")
+            return
+        r = Redis.from_url(redis_url_with_password(_configured_url))
         r.ping()
-        record(OK, "Redis", f"Connected — {os.getenv('REDIS_URL', 'redis://localhost:6379/0')}")
+        record(OK, "Redis", f"Connected — {redact_redis_url(_configured_url)}")
     except ImportError:
         record(WARN, "Redis", "redis package not installed")
     except Exception as exc:

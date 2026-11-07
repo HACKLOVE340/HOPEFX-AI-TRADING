@@ -82,10 +82,8 @@ class ConfigStore:
             # schemeless REDIS_URL instead of degrading.
             from cache.redis_client import inject_redis_password
 
-            url = inject_redis_password(url, password)
-
             return _redis.from_url(  # type: ignore[attr-defined]
-                url,
+                inject_redis_password(url, password),
                 decode_responses=True,
                 socket_timeout=2,
                 socket_connect_timeout=2,

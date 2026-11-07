@@ -252,7 +252,12 @@ def check_single_entry_point() -> str:
 def check_redis() -> str:
     from redis.client import Redis
 
-    url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    from cache.redis_client import redis_url_for_clients
+
+    url = redis_url_for_clients()
+    if not url:
+        print("REDIS_URL is not configured — refusing to validate against an invented host")
+        return False
     r = Redis.from_url(redis_url_with_password(url), decode_responses=True)
     r.ping()
     r.setex("hopefx:e2e:test", 5, "ok")

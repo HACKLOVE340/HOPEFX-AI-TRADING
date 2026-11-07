@@ -132,8 +132,10 @@ class OHLCVStore:
             if not _url:
                 logger.debug("OHLCVStore: REDIS_URL is not configured — using ring buffer")
                 return None
+            from redis_url import redis_url_with_password
+
             r = _redis_lib.from_url(
-                _url,
+                redis_url_with_password(_url),
                 socket_connect_timeout=1,
                 socket_timeout=1,
                 decode_responses=False,

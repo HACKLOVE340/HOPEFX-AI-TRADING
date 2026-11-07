@@ -257,6 +257,26 @@ def active_model_weight() -> ComponentWeight:
         registry = get_registry()
         entry = registry.active_version()
         if not entry:
+            # "Nothing is registered" and "the registered record may not serve"
+            # are different answers. A quarantined incumbent is a record with
+            # evidence on file; collapsing it into _NO_MODEL_REASON sends the
+            # operator hunting for a model the manifest already names (the
+            # third caller declared_identity() documents).
+            declared = registry.declared_identity()
+            if declared is not None:
+                declared_name, _path, record = declared
+                record_metrics = record.get("metrics") if isinstance(record.get("metrics"), Mapping) else record
+                return ComponentWeight(
+                    name=str(declared_name or "model"),
+                    weight=0.0,
+                    passed=False,
+                    reason=(
+                        f"declared model is not serving (state={record.get('state')!r}): weight stays 0 "
+                        f"until an active, integrity-verified model's oos_auc_ci_low clears the bar "
+                        f"(recorded oos_auc_ci_low={record_metrics.get('oos_auc_ci_low')!r})"
+                    ),
+                    identity=record.get("sha256"),
+                )
             return ComponentWeight(name="model", weight=0.0, passed=False, reason=_NO_MODEL_REASON)
 
         integrity_ok, integrity_reason = registry.verify_active()

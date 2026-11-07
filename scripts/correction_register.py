@@ -354,6 +354,40 @@ def _p_f142() -> tuple[str, str]:
     )
 
 
+def _p_filtered_position_close_scope() -> tuple[str, str]:
+    """F143: "Close all" on the filtered positions table.
+
+    The fixed contract, all measured on comment-stripped source: each reviewed
+    position closes BY ID, the account-wide endpoint is unreachable from the
+    filtered view, the reviewed list is re-verified against the current book
+    before the first request and against the store again before every
+    subsequent one, the table is never emptied optimistically, and the
+    comparison helper still exists in the positions model.
+    """
+    table = _code("frontend/src/components/panels/PositionsTable.tsx")
+    model = _code("frontend/src/lib/positions.ts")
+    if not table or not model:
+        return UNVERIFIED, "PositionsTable.tsx / positions.ts not found"
+    problems: list[str] = []
+    if "closeAllPositions" in table:
+        problems.append("the account-wide close endpoint is reachable from the filtered table")
+    if "positionBatchUnchanged(reviewed, current.positions)" not in table:
+        problems.append("the reviewed-list guard is gone")
+    if "positionBatchUnchanged([pos], beforeSend.positions)" not in table:
+        problems.append("the per-close re-check is gone")
+    if "setPositions([])" in table:
+        problems.append("the table is emptied optimistically after a close")
+    if "positionBatchUnchanged" not in model:
+        problems.append("positions.ts no longer defines positionBatchUnchanged")
+    if problems:
+        return OPEN, "; ".join(problems)
+    return FIXED, (
+        "the filtered table closes each reviewed position by id with the feed-live "
+        "check re-run before every request; the account-wide endpoint is not reachable "
+        "from it, and nothing clears the list on the UI's own say-so"
+    )
+
+
 def _chart_env_for_argocd() -> dict[str, str] | None:
     """`.Values.env` of the chart every ArgoCD Application syncs.
 
@@ -5087,6 +5121,32 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id F135",
         _p_f135,
         [S_MONEY],
+    ),
+    Finding(
+        "F143",
+        "\"Close all\" on the filtered positions table hit the account-wide endpoint",
+        "P1",
+        "Frontend",
+        "tests/unit/test_filtered_position_close_probe.py — the merge-#392 lane pinned "
+        "this probe with four scope regressions and never wrote the probe itself; this "
+        "is that probe, so the pin measures something",
+        "Done: the filtered table closes each reviewed position BY ID "
+        "(`tradingApi.closePosition(pos.id)` inside the reviewed loop) — filters and a "
+        "review are a finite ID set, not permission to liquidate unseen or newly "
+        "arranged positions. Two guards bookend every request: the reviewed list is "
+        "compared to the current book before the first close "
+        "(`positionBatchUnchanged(reviewed, current.positions)`) and re-compared before "
+        "each subsequent one (`positionBatchUnchanged([pos], beforeSend.positions)`), so "
+        "a book that changed mid-review stops the loop instead of racing it. The table "
+        "is never emptied optimistically — `setClosingAll(false)` in the `finally`, and "
+        "only measured closes remove a row. The comparison helper lives in "
+        "`frontend/src/lib/positions.ts` where both callers import it.",
+        "Four injections, each asserted to flip the probe to OPEN: swap the per-ID close "
+        "for the account-wide endpoint; delete either guard; empty the table after a "
+        "close. Absent sources are UNVERIFIED, not FIXED.",
+        "python scripts/correction_register.py --id F143",
+        _p_filtered_position_close_scope,
+        [S_TDD, S_VBC],
     ),
     Finding(
         "F137",

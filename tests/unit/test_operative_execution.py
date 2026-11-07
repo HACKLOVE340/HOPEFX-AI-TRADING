@@ -91,7 +91,12 @@ def _registry_with(
                 device_ids=(device_id,),
                 permissions=frozenset({authority}),
                 granted_at=NOW - timedelta(days=10),
-                expires_at=default_expiry(NOW, days=20),
+                # Finite (an authority that never lapses is not a grant) but a
+                # decade out: the old 20-day window expired on 2026-11-02 and
+                # every execution test started failing on a grant that had
+                # nothing to do with what they test. Expiry semantics have
+                # their own tests.
+                expires_at=default_expiry(NOW, days=3650),
             )
         )
     if runner_reachable:
@@ -169,7 +174,9 @@ async def test_a_job_runs_and_the_action_completes_on_the_job_state() -> None:
         device_id=RUNNER_ID,
         operation="submit_job",
         owner="alice",
-        parameters={"job_type": "report", "approval_ref": "APR-2026-1013-001", "profile": "smoke"},
+        # Kit jobs carry exactly job_type + approval_ref (the runner's own
+        # model refuses caller options on kit families).
+        parameters={"job_type": "report", "approval_ref": "APR-2026-1013-001"},
         expected=(ExpectedEffect("job_state", "eq", "succeeded"),),
     )
 
@@ -196,7 +203,7 @@ async def test_what_is_submitted_is_bounded_and_paper() -> None:
         device_id=RUNNER_ID,
         operation="submit_job",
         owner="alice",
-        parameters={"job_type": "backtest", "approval_ref": "APR-1", "years": "20", "runs": "1000"},
+        parameters={"job_type": "backtest", "approval_ref": "APR-1"},
         expected=(ExpectedEffect("job_state", "eq", "succeeded"),),
     )
     payload = fake.submitted[0]
@@ -205,8 +212,9 @@ async def test_what_is_submitted_is_bounded_and_paper() -> None:
     assert payload["requested_by"] == "alice"
     assert payload["environment"] == "paper"
     assert payload["network"] == "disabled"
-    assert payload["parameters"]["years"] == "20"
-    assert payload["parameters"]["dataset_ref"] == "approved_local_snapshot"
+    # Kit submissions carry no caller options; the client fills the bounded
+    # paper defaults itself (the synthetic demo dataset, not account data).
+    assert payload["parameters"]["dataset_ref"] == "synthetic-demo-v1"
     assert payload["resources"]["timeout_seconds"] == 900
 
 

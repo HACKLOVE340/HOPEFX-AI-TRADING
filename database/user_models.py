@@ -163,6 +163,12 @@ class UserSession(Base):
     device_info = Column(String(255), nullable=True)
     ip_address = Column(String(45), nullable=True)
     created_at = Column(DateTime, default=_utcnow)
+    # Column since migration k1l2m3n4o5p6 (audit/KYC/session columns batch):
+    # updated on each authenticated request (api/auth.py) and at rotation
+    # (auth/service.py); api/mobile.py and api/superadmin/security.py read it.
+    # Omitting it from the model made every UserSession(...) write — i.e.
+    # every login and every refresh rotation — raise TypeError.
+    last_active_at = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
     is_revoked = Column(Boolean, default=False)

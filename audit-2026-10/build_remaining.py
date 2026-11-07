@@ -307,7 +307,7 @@ def review_counts() -> dict[str, int]:
         counts = data.get("counts")
         if isinstance(counts, dict):
             return {k: int(v) for k, v in counts.items() if isinstance(v, (int, float))}
-    except (urllib.error.URLError, OSError, json.JSONDecodeError, TimeoutError):
+    except (urllib.error.URLError, OSError, json.JSONDecodeError, TimeoutError):  # intentional: best-effort probe
         pass
     return {}
 

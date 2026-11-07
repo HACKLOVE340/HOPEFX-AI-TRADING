@@ -410,6 +410,9 @@ def test_timeseries_flush_deletes_all_three_series(monkeypatch: pytest.MonkeyPat
 def test_selection_prefers_redis_when_it_answers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ts, "_FORCE_BACKEND", "")
     monkeypatch.setattr(ts, "_TIMESCALEDB_URL", "")
+    # "Configured and answering" is the scenario: without a configured URL the
+    # F-33 rule sends selection straight to memory without dialling anything.
+    monkeypatch.setattr(ts, "_redis_url", lambda: "redis://localhost:6379/0")
     _install_redis(monkeypatch, _FakeTS(), [])
     assert ts.TickStore()._backend_name == "_RedisTimeSeriesBackend"
 

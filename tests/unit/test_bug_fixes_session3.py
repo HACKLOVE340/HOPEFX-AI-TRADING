@@ -283,9 +283,15 @@ class TestSocialFeedFixes:
         )
 
     def test_leaderboard_raise_from_exc(self):
-        """Leaderboard profile lookup must raise HTTPException from exc (B904)."""
+        """Leaderboard profile lookup must raise HTTPException from exc (B904).
+
+        The lookup was since split: a directory that cannot be read raises 503
+        from the storage exception (the B904 site this pin protects), and a
+        trader the directory does not name raises 404 outside any except —
+        nothing to chain there.
+        """
         src = _source("api/social_feed.py")
-        assert 'raise HTTPException(status_code=404, detail="Trader not found") from exc' in src
+        assert 'raise HTTPException(status_code=503, detail="Profile storage is unavailable.") from exc' in src
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

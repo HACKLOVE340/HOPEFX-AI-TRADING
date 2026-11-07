@@ -29,7 +29,8 @@ Start from connect_to_life.py or global_fortress.py::
     from security.self_healer import SelfHealer
     healer = SelfHealer()
     _t = asyncio.create_task(healer.run())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)  # asyncio holds tasks weakly; the set keeps the healer alive
+    _t.add_done_callback(_HELD_TASKS.discard)
 
 The FastAPI sub-router is mounted automatically when ``mount_router`` is
 called with the app instance.
@@ -62,6 +63,8 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
+
+_HELD_TASKS: set[asyncio.Task[None]] = set()
 
 # ── File-based logging (writes to logs/app.log) ───────────────────────────────
 
@@ -204,13 +207,14 @@ async def _get_redis() -> Any | None:
                 import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
                 from cache.redis_client import redis_url_for_clients
+                from redis_url import redis_url_with_password
 
                 # F-33: one source for the URL — the fallback must not dial loopback.
                 _sh_url = redis_url_for_clients()
                 if not _sh_url:
                     return None
                 _redis_client = aioredis.from_url(
-                    _sh_url,
+                    redis_url_with_password(_sh_url),
                     decode_responses=True,
                 )
             except Exception as exc:
@@ -526,7 +530,8 @@ class SelfHealer:
 
         healer = SelfHealer()
         _t = asyncio.create_task(healer.run())
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         healer.mount_router(app)
     """
 
@@ -2241,7 +2246,8 @@ async def start_healer(app: FastAPI) -> None:
     """
     healer = get_healer()
     _t = asyncio.create_task(healer.run(), name="self-healer")
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)
+    _t.add_done_callback(_HELD_TASKS.discard)
     logger.info("SelfHealer: background task started")
 
 

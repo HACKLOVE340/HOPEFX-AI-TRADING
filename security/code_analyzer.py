@@ -829,7 +829,10 @@ def _analyze_file_regex(path: Path) -> list[CodeIssue]:
                 ancestor_inits.append(candidate)
             current = current.parent
 
-        check_files = [registry_path, app_path] + ancestor_inits
+        # core/page_routes.py is a registration site in its own right: it mounts
+        # the page-level routers (e.g. core/review_surfaces.py) that never pass
+        # through router_registry.py or app.py directly.
+        check_files = [registry_path, app_path, PROJECT_ROOT / "core" / "page_routes.py"] + ancestor_inits
 
         registered = False
         for reg_file in check_files:

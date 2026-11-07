@@ -1,6 +1,6 @@
 # 0058. Gate M reads economics beside accuracy
 
-- Status: accepted (owner decision, 2026-11-07)
+- Status: accepted
 - Date: 2026-11-07
 - Requires: the 2026-11-05 history refresh finding (docs/AB_ML_VS_BASELINE.md,
   §"Re-measurement 2026-11-05"); 0041's rule that re-scoping a gate is the
@@ -64,6 +64,45 @@ newest data — what an investigation wants.
 gate output shows accuracy, Sharpe, and mean return side by side and names
 which clause carried a pass (`carried by economics`), so a green run states
 its reason and cannot be mistaken for the old gate.
+
+## Options considered
+
+- **Keep the accuracy-only verdict.** Accept that the gate stays red
+  until the labelling lift recovers. Rejected: a gate that cannot go green
+   on any data is not measuring regression any more — it is a permanent
+   failure flag, and permanent failure is ignored, which is how a real
+   regression would get in unnoticed behind it.
+- **Replace accuracy with economics.** Rejected: the labelling lift is the
+   contract the strategy trades on; economics alone would let a model pass
+   while its signal quality silently rotted.
+- **Either clause alone carries the pass** (accuracy lift OR any one
+   economics measure winning). Rejected: a single flattering metric — say a
+   Sharpe carried by one lucky outlier — is exactly the cherry-pick the gate
+   exists to refuse.
+- **Accuracy lift, OR both economics measures, with an absolute coin
+   floor and a fail-closed schema** — chosen. Both-economics is the
+   conjunction that makes cherry-picking impossible; the floor keeps "high
+   variance around a coin" from passing no matter how good the P&L looks;
+   fail-closed keeps schema drift from silently narrowing what is measured;
+   the pinned window keeps a data refresh from re-litigating a settled
+   verdict.
+
+## Consequences
+
+- Positive: the gate measures what the platform actually trades on, so a
+  green run means the ML is better than the rule on the data that matters,
+  and a red run names which clause failed. Passes are self-describing
+  (`carried by economics`).
+- Positive: the window pin converts "the data moved" from a verdict reset
+  into a recorded re-pin decision at the quarterly retrain lane.
+- Cost: two thresholds now need owner attention at each re-freeze
+  (AB_MIN_LIFT and the floor), not one, and the verdict rule is a matrix —
+  pinned by a seven-case decision table rather than one comparison.
+- Risk accepted: a model that wins on both economics measures but loses the
+  accuracy lift passes while the labelling story is bad. That is deliberate
+  (the strategy trades P&L, not labels) but it is the first thing to re-examine
+  if a passed model underperforms live; the printed side-by-side numbers keep
+  the tension visible on every run.
 
 ## What this does not do
 

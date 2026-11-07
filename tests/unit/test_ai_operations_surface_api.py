@@ -431,7 +431,7 @@ async def test_a_double_approval_by_the_same_operator_is_refused(client: httpx.A
 async def test_an_eval_that_cannot_run_reports_that_rather_than_a_score(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _explode() -> Any:
+    def _explode(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("no provider is configured")
 
     monkeypatch.setattr(eval_runner, "run_and_publish", _explode)
@@ -454,7 +454,7 @@ async def test_a_failing_report_is_filed_and_the_gate_reads_it(
 
     monkeypatch.setattr(eval_store, "save", lambda report: None)
     report = SuiteReport(score=0.0, total=1, passed=0, failed_case_ids=("case-1",), ran_at=time.time())
-    monkeypatch.setattr(eval_runner, "run_and_publish", lambda: sp.set_eval_report(report) or report)
+    monkeypatch.setattr(eval_runner, "run_and_publish", lambda **_: sp.set_eval_report(report) or report)
 
     response = await client.post("/api/safe-platform/evals/run", json={})
     assert response.status_code == 200, response.text

@@ -194,6 +194,9 @@ class TestSmokeOosYearsFix:
         args.symbol = "GC=F"
         args.no_macro = True
         args.stacking = False
+        # json.dumps has no default=str on the meta write, so an auto-created
+        # MagicMock attribute would not survive serialisation — pin it.
+        args.source_sha256 = "0" * 64
 
         report = {
             "oos": {

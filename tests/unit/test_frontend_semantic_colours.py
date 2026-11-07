@@ -54,7 +54,9 @@ class TestItReadsTheDesignSystem:
         """The map is derived, so a retuned palette retunes the sweep."""
         assert tokens["#22c55e"] == "--bull"
         assert tokens["#42d392"] == "--ok"
-        assert tokens["#f43f5e"] == "--bear"
+        # --bear was retuned to #f44563 in the tick-flash family's warm red; the
+        # sweep derives from the stylesheet, so the pinned name follows the value.
+        assert tokens["#f44563"] == "--bear"
         assert len(tokens) > 50, f"only {len(tokens)} token values found"
 
     def test_the_positive_control_on_a_tree_it_has_never_seen(self, tmp_path, tokens):
@@ -87,17 +89,27 @@ class TestItReadsTheDesignSystem:
             assert f"var({token})" in body, f"{literal} became the wrong token in {path.name}"
             assert literal not in body
 
-    def test_the_real_tree_is_measured_and_its_exclusions_are_not_vacuous(self, tokens):
-        """The refusals must still be exercised by the real repository.
+    def test_the_refusal_rules_are_exercised(self, tokens, tmp_path: Path):
+        """The refusals must still refuse — planted, not hoped for.
 
-        A refusal rule whose counter is always zero is indistinguishable from a
-        rule that no longer matches anything, which would mean the tree had
-        drifted away from what the sweep was written for.
+        This ran against the real tree and asserted each counter was non-zero.
+        That is a measurement that decays: the sweep's whole job is to remove
+        literals, so every counter walks towards zero as the work completes —
+        and then the test had to be weakened or deleted, which is how a refusal
+        rule dies quietly. The controls are planted instead (the same decision
+        the positive-control test above records): a tree that exercises each
+        refusal keeps them provably live no matter how clean the real tree gets.
         """
-        report = scan(sorted(SRC.rglob("*.tsx")), tokens)
-        assert report.skipped_attribute > 0, "no SVG attributes declined — the role test would be dead"
-        assert report.refused_files, "no refused files — the exclusions would be vacuous"
-        assert report.skipped_surface > 0, "no surfaces declined — chrome would be at risk"
+        paths = [
+            _write(tmp_path, "AttrSite.tsx", 'export const A = () => <svg><path stroke="#22c55e" /></svg>;\n'),
+            _write(tmp_path, "SurfaceSite.tsx", 'export const B = () => <i style={{ border: "1px solid #22c55e" }} />;\n'),
+            _write(tmp_path, "ChartsSite.tsx", "import { createChart } from 'lightweight-charts';\n"),
+        ]
+        report = scan(paths, tokens)
+        assert report.skipped_attribute > 0, "the SVG attribute refusal did not fire"
+        assert report.skipped_surface > 0, "the surface/chrome refusal did not fire"
+        assert report.refused_files, "the chart-canvas file refusal did not fire"
+        assert report.changes == [], "a planted refusal site must not be converted"
 
 
 class TestWhatItConverts:

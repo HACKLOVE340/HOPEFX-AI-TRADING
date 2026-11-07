@@ -117,7 +117,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
+imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.dashboard]
@@ -383,7 +383,13 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["config", "core", "redis", "security"]
+# `cache` is allowed here for one call: the rollback-history and critical-alert
+# writers (`resilience/auto_rollback.py`, `resilience/service_circuit_breakers.py`)
+# resolve the client Redis URL via `cache.redis_client.redis_url_for_clients()` so
+# an unset REDIS_URL degrades to a logged no-op instead of silently targeting
+# loopback (F-33). The imports are function-scoped, so no import cycle with
+# `cache -> resilience` materialises. Reviewed decision, 2026-11-07.
+imports = ["cache", "config", "core", "redis", "security"]
 forbidden_importers = []
 
 [package.risk]

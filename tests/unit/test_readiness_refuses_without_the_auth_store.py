@@ -57,6 +57,10 @@ async def test_redis_is_critical_in_development_too(monkeypatch) -> None:
         raise ConnectionError("Error 111 connecting to localhost:6379. Connection refused.")
 
     monkeypatch.setenv("APP_ENV", "development")
+    # The scenario under test is a CONFIGURED Redis that is stopped. Without
+    # this pin a bare environment (no REDIS_URL) answers the unset-URL branch
+    # — a different component state, pinned by F-33's own tests.
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
     monkeypatch.setattr(aioredis, "from_url", _refuse)
 
     component = await health._check_redis()
@@ -155,6 +159,9 @@ async def test_kubernetes_readiness_refuses_when_redis_is_unreachable(monkeypatc
     def _refuse(*_args, **_kwargs):
         raise ConnectionError("Error 111 connecting to localhost:6379. Connection refused.")
 
+    # Configured-but-stopped is the scenario: an unset URL is the other
+    # branch and would answer ready without ever dialling.
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
     monkeypatch.setattr(redis_sync, "from_url", _refuse)
 
     response = await _registered_readiness(_ready_app_state())()
@@ -197,6 +204,7 @@ async def test_kubernetes_readiness_still_refuses_during_a_lockdown(monkeypatch)
         def close(self):
             return None
 
+    monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")  # configured store: the lockdown branch dials it
     monkeypatch.setattr(redis_sync, "from_url", lambda *_a, **_k: _Client())
 
     response = await _registered_readiness(_ready_app_state())()

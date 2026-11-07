@@ -208,6 +208,7 @@ async def _check_redis() -> ComponentStatus:
         # canonical resolver returns "" when nothing is configured, and that is a
         # state to report — unmeasured, never zero.
         from cache.redis_client import redis_url_for_clients
+        from redis_url import redis_url_with_password
 
         redis_url = redis_url_for_clients()
         if not redis_url:
@@ -219,7 +220,7 @@ async def _check_redis() -> ComponentStatus:
             )
         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
-        client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
+        client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
         pong = await asyncio.wait_for(client.ping(), timeout=_CHECK_TIMEOUT_SEC)
         await client.aclose()  # type: ignore[attr-defined]  # redis>=5 rename; types-redis 4.6 stubs lag
         latency_ms = (time.perf_counter() - t0) * 1000
@@ -1207,6 +1208,7 @@ async def _deep_check_redis() -> DeepCheckResult:
         # F-33: same rule as _check_redis — an unconfigured deployment is reported as
         # skipped, not measured against a server it never chose.
         from cache.redis_client import redis_url_for_clients
+        from redis_url import redis_url_with_password
 
         redis_url = redis_url_for_clients()
         if not redis_url:
@@ -1215,7 +1217,7 @@ async def _deep_check_redis() -> DeepCheckResult:
                 status="skipped",
                 detail="No Redis is configured (REDIS_URL unset) — nothing to round-trip.",
             )
-        client = aioredis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
+        client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
         probe_key = "hopefx:health:deep:probe"
         probe_val = str(time.time())
         await asyncio.wait_for(client.set(probe_key, probe_val, ex=10), timeout=_CHECK_TIMEOUT_SEC)

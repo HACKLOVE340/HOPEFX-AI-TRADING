@@ -260,6 +260,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             import redis as _redis_sync
 
             from cache.redis_client import redis_url_for_clients
+            from redis_url import redis_url_with_password
 
             _lockdown_url = redis_url_for_clients()
             if not _lockdown_url:
@@ -271,7 +272,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                 lockdown = None
             else:
                 _r = _redis_sync.from_url(  # type: ignore[attr-defined]
-                    _lockdown_url,
+                    redis_url_with_password(_lockdown_url),
                     socket_connect_timeout=1,
                     socket_timeout=1,
                 )
