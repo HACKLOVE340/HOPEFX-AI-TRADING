@@ -9653,3 +9653,34 @@ batch-close flow on the positions blotter (13), the operative-surface job
 runner form (4), the Landing "Closed trades" stat block (5), and singles.
 (b) is a build, not a repair — flagged for the owner before parallel
 implementations diverge.
+
+**Update — phase 2: the inherited red is closed on this branch (d97b9f446 + 7c9959622).**
+The 57 went to **0**: the full frontend suite measures 4835/4835, tsc 0,
+eslint clean, and the correction register agrees (105 findings, OPEN 0 ·
+PARTIAL 1 · OWNER 2 · FIXED 102). The colour cluster landed as sweeps —
+no_chip's seven conditional chips inked from the theme's own on-inks,
+onfill's nine literal white inks re-pointed at the on-ink each fill names,
+theme_blind_ink's chart grounds and badge inks reading tokens at draw time,
+status_palette's LandingPage veils re-pinned (fills to `--surface` ≤13%,
+borders to the transparent-pin convention Badge.tsx already used), and
+MetricCard's value on the literal `text-strong` class. Three doctrine
+surfaces that were spec-but-not-build are built: F-100's AI ground (one
+`--ai-ground` token, the AI scope reads `--bg` from it, the scroller paints
+it), F-187's command strip (mounted at last — six figures, each a door) with
+the stat row re-grouped 2 money + 3 statistics under a 720px container
+query, and the F-173-adjacent picker split (Trading instrument vs Chart
+symbol) the two role contracts jointly demand. Backend surgical repairs rode
+along because their gates were red on the merged tree: the alembic heads
+unbranched (one merge revision), `_sync_migration_database_url` restored to
+api/health.py verbatim, the journal route's dead store now answers its own
+503, the e2e env block no longer clobbers DATABASE_URL at collection, and
+F187's register probe counts both drill-through mechanisms.
+
+**Still owner-side (recorded, not claimed):** the repository's heavy CI
+(Slow tests, Load Test, Release, Security Scan, Workers build) fails on
+`main` itself at 31f93af86 — the branch inherits that state and introduced
+none of it. `tests/unit` carries ~102 failures at HEAD a05d4c264 measured
+identical on a pristine checkout (doc-mtime ratchets, crash-recovery,
+ai-operations surface, db-store keys); none were introduced or masked by
+this branch, and they pre-date the PR's base. F61/F107, F95, device canaries,
+transformations and the gold-rig review remain recorded-not-claimed.
