@@ -289,6 +289,24 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
     setTranscript([...turn.transcript]);
   }, [turn, voice]);
 
+  // A stop that arrives without a delivered phrase — Talk clicked on silence,
+  // or the recognizer errored — must still end the turn: the voice hook
+  // promotes a final only when something was heard, `gate.press()` no-ops
+  // while held, and a turn left listening would make the next Talk click a
+  // no-op that never reopens the microphone. A phrase that was heard reaches
+  // `onCommand` from inside the recognition handlers, before React commits
+  // the listening flip this effect reads, so nothing already committed is
+  // dropped here; what this ends is a turn that was never given anything.
+  const wasListening = useRef(false);
+  useEffect(() => {
+    const before = wasListening.current;
+    wasListening.current = voice.listening;
+    if (before && !voice.listening && turn.state === 'listening') {
+      turn.userStoppedSpeaking('');
+      setTranscript([...turn.transcript]);
+    }
+  }, [voice.listening, turn]);
+
   const onStop = useCallback(() => {
     chatAbortRef.current?.abort();
     chatAbortRef.current = null;
