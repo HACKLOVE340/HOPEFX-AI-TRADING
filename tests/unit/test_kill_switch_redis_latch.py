@@ -15,6 +15,7 @@ Supplemental kill_switch.py coverage tests targeting uncovered branches:
 from __future__ import annotations
 
 import asyncio
+import logging
 import contextlib
 import json
 import os
@@ -663,8 +664,17 @@ class TestRedisBreachListenerAlreadyActive:
         assert not ks.is_active()
 
     @pytest.mark.asyncio
-    async def test_listener_outer_exception_logs_error(self, tmp_path):
-        """Cover the outer `except Exception` (unexpected listener crash)."""
+    async def test_listener_outer_exception_logs_error(self, tmp_path, caplog):
+        """Cover the outer `except Exception` (unexpected listener crash).
+
+        The listener's contract is to LOG the unexpected crash and REOPEN the
+        subscription with backoff until it is cancelled or the switch stops —
+        so the crash is observed from the log and the loop from its
+        cancellability: an F-57-class listener that swallows cancellation is a
+        shutdown that cannot finish. (Awaiting the coroutine to return, as the
+        first version did, can never terminate against a loop that reopens —
+        it timed out every run once the reopen loop landed.)
+        """
         ks = _ks(tmp_path)
         ks._running = True
 
@@ -677,7 +687,19 @@ class TestRedisBreachListenerAlreadyActive:
         mock_bus.subscribe = fake_subscribe
 
         with patch("core.event_bus.bus", mock_bus), patch("core.event_bus.CH_BREACH", "hopefx:breach"):
-            await ks._redis_breach_listener()  # should not raise
+            task = asyncio.create_task(ks._redis_breach_listener())
+            # Give the loop time to connect, crash, log and reopen once.
+            for _ in range(20):
+                await asyncio.sleep(0.05)
+                if any("redis_breach" in r.message for r in caplog.records):
+                    break
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        assert any(
+            "redis_breach" in r.message and r.levelno >= logging.ERROR for r in caplog.records
+        ), "the outer except must log the unexpected listener crash by label"
 
 
 # ---------------------------------------------------------------------------

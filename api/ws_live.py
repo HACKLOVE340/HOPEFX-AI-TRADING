@@ -1859,12 +1859,24 @@ _BROADCASTER_SPECS: list[tuple[str, Any]] = []
 # Strong references to broadcaster tasks so they are not garbage-collected.
 _broadcaster_tasks: list[asyncio.Task] = []
 
+# True between `stop_broadcasters()` and the next `start_broadcasters()`. The
+# done-callback reads it instead of re-deriving anything: without the guard,
+# a broadcaster that dies BECAUSE shutdown is underway (loop teardown, a feed
+# closing) was cheerfully restarted — a task created after the loop has taken
+# its cancellation snapshot is a task nobody cancels, which is how a process
+# that should exit in a second waits out SIGTERM (F-33).
+_broadcasters_stopping: bool = False
+
 
 def _broadcaster_done_callback(task: asyncio.Task) -> None:
-    """Restart any broadcaster that exits unexpectedly."""
+    """Restart any broadcaster that exits unexpectedly — except during shutdown."""
     name = task.get_name()
     if task.cancelled():
         logger.debug("WS broadcaster task %r was cancelled", name)
+        return
+
+    if _broadcasters_stopping:
+        logger.debug("WS broadcaster task %r exited during shutdown — not restarted", name)
         return
 
     exc = task.exception() if not task.cancelled() else None
@@ -1889,8 +1901,12 @@ def _broadcaster_done_callback(task: asyncio.Task) -> None:
 
 def start_broadcasters() -> None:
     """Start background tasks (call once from app lifespan)."""
-    global _broadcaster_tasks, _BROADCASTER_SPECS
+    global _broadcaster_tasks, _BROADCASTER_SPECS, _broadcasters_stopping
     loop = asyncio.get_running_loop()
+
+    # A second lifespan in the same process (TestClient reuse, a reload) must
+    # be able to start them again — so leaving must not be a one-way door.
+    _broadcasters_stopping = False
 
     _BROADCASTER_SPECS = [
         ("price_broadcaster", _price_broadcaster),
@@ -1907,6 +1923,42 @@ def start_broadcasters() -> None:
         _broadcaster_tasks.append(task)
 
     logger.info("WS live broadcasters started (price → account → signal → heartbeat → chart-bot)")
+
+
+async def stop_broadcasters(timeout: float = 10.0) -> list[str]:
+    """Cancel every broadcaster and report what would not stop, by name.
+
+    The counterpart `start_broadcasters()` never had (F-33): without it, the
+    only thing that ended those tasks was the interpreter destroying the event
+    loop, and the restart callback fought shutdown by recreating tasks after
+    the loop had taken its cancellation snapshot. The wait is bounded by
+    `timeout` — a broadcaster that refuses to stop is *named and reported*,
+    never waited on indefinitely, so a process that is exiting still exits.
+    """
+    global _broadcasters_stopping
+    # The flag goes up BEFORE cancelling: the done-callbacks fire as these
+    # tasks end, and a cancellation is exactly the "ended without finishing"
+    # event the restart policy exists for.
+    _broadcasters_stopping = True
+
+    tasks = [t for t in _broadcaster_tasks if not t.done()]
+    for task in tasks:
+        task.cancel()
+
+    if not tasks:
+        return []
+
+    done, pending = await asyncio.wait(tasks, timeout=timeout)
+    stragglers = sorted(t.get_name() for t in pending)
+    if stragglers:
+        logger.warning(
+            "WS broadcasters did not stop within %.1fs: %s — shutdown continues",
+            timeout,
+            ", ".join(stragglers),
+        )
+    else:
+        logger.info("WS live broadcasters stopped")
+    return stragglers
 
 
 # ─── Endpoint ─────────────────────────────────────────────────────────────────

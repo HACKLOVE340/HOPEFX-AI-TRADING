@@ -675,9 +675,10 @@ class MarketDataOrchestrator:
           5. DataLineageStore (flush queue, close SQLite)
         """
         # 0. Auxiliary feed startup (may still be waiting on an unreachable host)
-        if getattr(self, "_aux_feeds_task", None) is not None and not self._aux_feeds_task.done():
-            self._aux_feeds_task.cancel()
-            await asyncio.gather(self._aux_feeds_task, return_exceptions=True)
+        aux = getattr(self, "_aux_feeds_task", None)
+        if aux is not None and not aux.done():
+            aux.cancel()
+            await asyncio.gather(aux, return_exceptions=True)
 
         # 1. COT feed
         try:
@@ -717,9 +718,10 @@ class MarketDataOrchestrator:
                 logger.debug("NewsSentimentEngine stop error: %s", exc)
 
         # 4. Multi-symbol tick feed
-        if getattr(self, "_multi_feed", None) is not None:
+        multi = getattr(self, "_multi_feed", None)
+        if multi is not None:
             try:
-                await self._multi_feed.stop()
+                await multi.stop()
             except Exception as exc:
                 logger.debug("MultiSourceTickFeed stop error: %s", exc)
 
@@ -1586,9 +1588,10 @@ class MarketDataOrchestrator:
         }
         if self._gold_feed:
             h["gold_feed"] = self._gold_feed.health()
-        if getattr(self, "_multi_feed", None) is not None:
+        multi = getattr(self, "_multi_feed", None)
+        if multi is not None:
             try:
-                status = self._multi_feed.status()
+                status = multi.status()
             except Exception as exc:  # a feed that cannot report is not healthy
                 status = {"running": False, "error": type(exc).__name__}
             h["multi_source_feed"] = status

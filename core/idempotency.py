@@ -107,7 +107,9 @@ def _build_client() -> Any:
         raise RuntimeError("REDIS_URL is empty")
     url = inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None)
 
-    client = _redis_lib.from_url(url, decode_responses=True, socket_timeout=1.0)
+    # mypy cannot see through the repo's redis/ shim (importlib loads the real
+    # redis-py at runtime); the from_url call is real, the type error is not.
+    client = _redis_lib.from_url(url, decode_responses=True, socket_timeout=1.0)  # type: ignore[attr-defined]
     client.ping()
     return client
 
@@ -224,12 +226,11 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
         return None
 
     try:
-        existing = json.loads(existing_raw)
+        existing: dict[str, Any] = json.loads(existing_raw)
     except (TypeError, ValueError):
         logger.warning("idempotency: corrupt entry for %s — treating as first use", full)
         _overwrite(full, reservation)
         return None
-
     if existing.get("fp") != fp:
         raise IdempotencyKeyReused(
             "This Idempotency-Key was already used for a different request. Use a new key for a new order."

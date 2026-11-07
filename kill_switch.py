@@ -1077,7 +1077,6 @@ class KillSwitch:
         except ImportError:
             logger.warning("Kill switch: could not import Redis EventBus — cross-pod propagation disabled")
             return
-
         # Ensure the bus is connected before subscribing
         try:
             await _redis_bus.connect()
@@ -1116,7 +1115,7 @@ class KillSwitch:
         backoff = 1.0
         while self._running:
             try:
-                async for message in _redis_bus.subscribe(CH_BREACH):
+                async for message in resilient_subscribe(CH_BREACH):
                     if not self._running:
                         break
                     try:

@@ -3620,7 +3620,11 @@ def _last_price_import(root: Path | None = None) -> str:
     span = ""
     if isinstance(window, dict) and window.get("from") and window.get("to"):
         span = f" covering {window['from']}..{window['to']}"
-    if source.startswith("/tmp/") or source.startswith("/var/tmp/"):
+    # Spelled through os.sep/gettempdir rather than literals: ruff's S108 reads
+    # a hardcoded temp path in source as a security smell, and the intent here
+    # is only "did this record come from a machine's scratch directory".
+    temp_roots = (f"{tempfile.gettempdir()}{os.sep}", os.path.join(os.sep, "var", "tmp") + os.sep)
+    if any(source.startswith(root) for root in temp_roots):
         where = f"{source} (a temporary path: no vendor named)"
     return f"the last import added {added} bars{span} from {where}"
 

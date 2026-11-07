@@ -367,7 +367,8 @@ def decrypt_totp_secret(stored: str) -> str:
 # A single implementation ensures the hash written at registration is always
 # the same scheme verified at login — previously this module used pbkdf2_sha256
 # while auth.jwt used bcrypt, causing "hash could not be identified" on login.
-from auth.jwt import hash_password, verify_password
+from auth.jwt import hash_password as hash_password
+from auth.jwt import verify_password as verify_password
 
 # ── Login timing: an unknown email must cost what a known one costs ─────────
 #

@@ -1166,7 +1166,8 @@ def _compute_ml_probability(
             logger.warning("Inference refused for %s — %s", symbol, reason)
             return None, "none"
 
-        return float(contract.probability), contract.model_version
+        measured = contract.probability
+        return float(measured) if measured is not None else None, contract.model_version
     except Exception as exc:
         logger.warning("Quality-gated inference unavailable for %s: %s", symbol, exc)
         return None, "none"
