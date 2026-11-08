@@ -327,9 +327,9 @@ original_16 = "4.1"
 [domain-39]
 layer = "D"
 title = "Digital Twins and Physical AI"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Not present."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/twin/model.py", "ai/twin/device.py", "tests/unit/test_digital_twin.py"]
+gap = "Platform twin only: dependency graph, observed-vs-simulated state, staleness, failure/recovery what-if and precision/recall calibration. No live sync caller (snapshots must be passed in; nothing feeds core.health or the component registry into it), no committed platform dependency map, and no physical device implements the DeviceTwin contract (proposal-only; nothing dispatches proposals)."
 original_16 = "3.13"
 
 [domain-40]
