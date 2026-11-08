@@ -47,9 +47,9 @@ original_16 = "3.4"
 [domain-04]
 layer = "A"
 title = "Symbolic AI and Knowledge Representation"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No rule engine, ontology or symbolic inference module found."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/facts.py", "ai/reasoning/rules.py"]
+gap = "Rule engine with forward/backward chaining built (ai/reasoning/); no ontology, no rule set authored, no production caller."
 original_16 = "3.5"
 
 [domain-05]
@@ -159,9 +159,9 @@ original_16 = "3.13"
 [domain-18]
 layer = "B"
 title = "Logical and Mathematical Reasoning"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No theorem proving, constraint reasoning or formal verification module."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/reasoning/rules.py", "ai/reasoning/constraints.py"]
+gap = "Proof trees and a constraint checker built; no theorem proving, SAT/SMT or formal verification."
 original_16 = "3.4"
 
 [domain-19]
