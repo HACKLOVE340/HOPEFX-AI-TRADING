@@ -105,6 +105,43 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## Learning loop WP-2/3/4 — 2026-11-08
+
+Closes the code half of audit P0-2 and P2-3 (`docs/ai/AI_UNIFICATION_AUDIT.md`):
+
+- **WP-2** `ai/learning/outcomes.py`: a decision gets a label only after its
+  horizon, from bars in `(decided_at, horizon_end]`. The resolver filters again
+  whatever the bar source returns. The verifier must not be the producer.
+  Recording is idempotent and refuses a relabel. Reads are per tenant.
+- **WP-3** `ml/loop/datasets.py`: datasets for ML direction, RL reward, the
+  ensemble weighting (one P(up) column per component) and assistant rerank
+  pairs. Each component sees the others' contemporaneous outputs as features.
+  The split is purged and chronological with an embargo, and each split is
+  sha256-bound. `overlap()` reports any leak.
+- **WP-4** `ml/loop/promotion.py`: one decision record covering
+  `experiment_tracker` and the skill ledger, plus the registry through
+  `ModelRegistry.promote`, whose gates still run. A challenger needs the
+  base-rate rule and an AUC-lower-bound margin over the incumbent. Approval
+  must come from a human who is not the proposer. A tampered artifact, a loss
+  or a missing approval is refused.
+- `scripts/learning_cycle.py` is the entrypoint a schedule can run. It proposes
+  only.
+
+Evidence: 22 tests (`test_outcome_resolver.py`, `test_loop_datasets.py`,
+`test_loop_promotion.py`) pass with `--noconftest` on Python 3.13. They were
+checked against mutations: letting a bar at or after the decision through, and
+dropping the eligibility reasons in `promote`, each make tests fail.
+
+**Still open:**
+- No production caller writes `StoredDecision` rows yet. Capturing them from the
+  signal engine is not done.
+- Trainers arrive in WP-5 (`ml/trainers/`). Until then the cycle stops after
+  resolution.
+- The cycle schedules only the `ml_direction` consumer.
+- A promotion to `registry.json` still needs a current WP-1 model. It also needs
+  the registry's own gates to pass.
+- The tests have not been re-run on 3.11 or 3.12.
+
 ## AI concerns audit — 2026-11-04
 
 `AI_CONCERNS_AUDIT.md` carried eighteen dossiers, each one a finding of the shape
