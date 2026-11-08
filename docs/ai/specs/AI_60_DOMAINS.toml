@@ -255,9 +255,9 @@ original_16 = "3.5"
 [domain-30]
 layer = "C"
 title = "Recommendation and Personalization Intelligence"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No recommendation or learning-to-rank component."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/recommend/model.py", "ai/recommend/ranker.py", "ai/recommend/evaluation.py", "ai/recommend/catalogue.py", "tests/unit/test_recommendation.py"]
+gap = "Recommends platform pages only (items from platform_pages.json; never trades, sizes or instruments). Per-tenant decayed co-occurrence, popularity baseline, pairwise-logistic re-ranker, reasons + scores, consent-gated (no consent = popularity only). Evaluated offline on SYNTHETIC seeded events whose persona clusters favour co-occurrence, so the lift over popularity shows the machinery works, not how real users behave. No production caller, no real interaction-event feed, no online A/B test."
 original_16 = "3.5"
 
 [domain-31]
