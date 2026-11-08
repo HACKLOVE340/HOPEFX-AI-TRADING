@@ -56,8 +56,8 @@ original_16 = "3.5"
 layer = "A"
 title = "Probabilistic AI and Uncertainty Modelling"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ml/training.py", "ml/rl_agent.py"]
-gap = "Calibration appears in training; no Bayesian network or probabilistic-programming layer."
+evidence = ["ml/training.py", "ml/rl_agent.py", "ai/forecast/conformal.py", "ai/forecast/calibration.py"]
+gap = "Conformal intervals, pinball loss and an outcome ledger built (ai/forecast/); no Bayesian network or probabilistic-programming layer; not wired to any model."
 original_16 = "3.4"
 
 [domain-06]
@@ -320,8 +320,8 @@ original_16 = "3.13"
 layer = "D"
 title = "Simulation Intelligence"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["chaos", "replay"]
-gap = "Chaos and replay harnesses exist; no agent-based market simulator."
+evidence = ["chaos", "replay", "ai/forecast/simulation.py"]
+gap = "Seeded Monte Carlo scenarios labelled simulation by construction (ai/forecast/); no agent-based market simulator or sim-to-real validation."
 original_16 = "4.1"
 
 [domain-39]
