@@ -456,8 +456,8 @@ original_16 = "3.11"
 layer = "E"
 title = "MLOps, LLMOps, DataOps and AIOps"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ml/model_registry.py", "ai/evals/gate.py", "ml/experiment_tracker.py"]
-gap = "Hash-chained experiment tracker with baseline gates built (ml/experiment_tracker.py); no training script records runs into it yet. Skill candidates from verified experience are evaluated on held-out tasks (ai/skills_learning) in memory only, with no durable store or production evaluator."
+evidence = ["ml/model_registry.py", "ai/evals/gate.py", "ml/experiment_tracker.py", "ai/improvement/proposal.py", "ai/improvement/detector.py"]
+gap = "Hash-chained experiment tracker with baseline gates built (ml/experiment_tracker.py); no training script records runs into it yet. Skill candidates from verified experience are evaluated on held-out tasks (ai/skills_learning) in memory only, with no durable store or production evaluator. Governed improvement lifecycle (DETECTED to MONITORED, human approver distinct from proposer, evaluation evidence before release, no permission/policy changes) and a read-only register/baseline detector built (ai/improvement/); in-memory ledger, no persistence, no production caller, and no stage actually deploys anything."
 original_16 = "3.11"
 
 [domain-56]
@@ -472,8 +472,8 @@ original_16 = "3.10"
 layer = "F"
 title = "AI Security and Adversarial ML"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py", "ai/guardrails/untrusted.py", "ai/agent/credentials.py"]
-gap = "Untrusted-content guard wired into ToolResult and ResultEnvelope prompt rendering and into ai/context assembly; agent credentials refuse forgery, expiry, revocation and impersonation (no caller yet); heuristic only; no poisoning detection on ingested data."
+evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py", "ai/guardrails/untrusted.py", "ai/agent/credentials.py", "ai/supply_chain/manifest.py", "ai/supply_chain/pickle_scan.py", "ai/supply_chain/sbom.py"]
+gap = "Untrusted-content guard wired into ToolResult and ResultEnvelope prompt rendering and into ai/context assembly; agent credentials refuse forgery, expiry, revocation and impersonation (no caller yet); heuristic only; no poisoning detection on ingested data. Supply chain: HMAC-signed artifact manifests, CycloneDX-shaped SBOM and a static pickle scanner exist (ai/supply_chain/) but nothing calls them at load time or in CI; the scan of ml/ found no denylisted callable, with 3 joblib files only partly scannable; the runtime still trusts model_checksums.json alone."
 original_16 = "3.10"
 
 [domain-58]
@@ -488,8 +488,8 @@ original_16 = "3.9"
 layer = "F"
 title = "AI Governance, Privacy and Responsible AI"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/privacy", "ai/memory/governance.py"]
-gap = "No licence/terms register for data sources."
+evidence = ["ai/privacy", "ai/memory/governance.py", "ai/discovery/queue.py"]
+gap = "No licence/terms register for data sources. Discovered technologies go through a review queue that records licence and overlap with these 60 domains and installs nothing (ai/discovery/); it is in-memory, fed by hand, and covers technologies, not data-source terms."
 original_16 = "3.10"
 
 [domain-60]
