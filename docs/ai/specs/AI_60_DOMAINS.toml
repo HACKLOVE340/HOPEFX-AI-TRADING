@@ -480,8 +480,8 @@ original_16 = "3.10"
 layer = "F"
 title = "Explainable AI, Evaluation and Benchmarking"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/evals/suite.py", "ai/evals/rag_agent.py", "explainability"]
-gap = "Retrieval and agent metrics, groundedness, held-out split, bootstrap CI and regression gate exist (ai/evals/rag_agent.py) but no committed RAG or agent case sets yet."
+evidence = ["ai/evals/suite.py", "ai/evals/rag_agent.py", "ai/evals/fixtures_retrieval.py", "ai/evals/cases/retrieval_cases.json", "ai/evals/cases/agent_cases.json", "ai/evals/cases/baseline.json", "explainability"]
+gap = "Committed case sets exist (22 retrieval cases from platform_facts.md/platform_pages.json, 7 held out; 10 hand-recorded agent trajectories + 3 negative controls) with a measured baseline (retrieval recall@5 0.977, held-out 0.929; agent 1.0 on hand-recorded trajectories). Still missing: agent trajectories captured from real model runs, generation-quality/faithfulness scoring, and CI execution of the suite."
 original_16 = "3.9"
 
 [domain-59]
