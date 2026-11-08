@@ -456,8 +456,8 @@ original_16 = "3.11"
 layer = "E"
 title = "MLOps, LLMOps, DataOps and AIOps"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ml/model_registry.py", "ai/evals/gate.py"]
-gap = "No experiment tracker (MLflow-style)."
+evidence = ["ml/model_registry.py", "ai/evals/gate.py", "ml/experiment_tracker.py"]
+gap = "Hash-chained experiment tracker with baseline gates built (ml/experiment_tracker.py); no training script records runs into it yet."
 original_16 = "3.11"
 
 [domain-56]
