@@ -279,9 +279,9 @@ original_16 = "3.3"
 [domain-33]
 layer = "D"
 title = "Swarm and Collective Intelligence"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Not present."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/swarm/optimisers.py", "ai/swarm/consensus.py", "tests/unit/test_swarm.py"]
+gap = "Research utility only: PSO and differential evolution (seeded, bounded, early-stopping, full history) and consensus aggregation (weighted vote, Borda, outlier-rejecting median) with dissent levels. No ant-colony or emergent multi-agent behaviour; not wired to ai/council or ai/debate (they weigh evidence rather than vote) and must never tune live trading or risk parameters."
 original_16 = "3.3"
 
 [domain-34]
