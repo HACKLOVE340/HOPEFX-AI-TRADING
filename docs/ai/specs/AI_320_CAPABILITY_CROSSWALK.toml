@@ -319,17 +319,17 @@ gap = "Stacking and boosted ensembles; leakage guard proves calibration properti
 original_domain = "3.2"
 title = "Few-shot learning"
 maps_to = ["domain-10", "domain-12"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No few-shot learning method or evaluated few-shot prompt set; prompts are built ad hoc in ai/assistant."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/fewshot/fewshot.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Prototype (nearest-centroid) classifier, similarity example selection, fenced few-shot prompts and seeded N-way K-shot episodes vs a majority baseline; lexical bag-of-words only (no learned encoder), evaluated on synthetic text only, and ai/assistant does not use it."
 
 ["3.2.17"]
 original_domain = "3.2"
 title = "Zero-shot learning"
 maps_to = ["domain-10", "domain-12"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No zero-shot classifier or evaluated zero-shot benchmark; zero-shot behaviour is whatever the gateway model does."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/fewshot/zeroshot.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Zero-shot classification from label descriptions with abstention and a coverage/accuracy-on-answered report; lexical similarity only (no NLI or embedding model), no benchmark on platform data, no production caller."
 
 ["3.2.18"]
 original_domain = "3.2"
@@ -720,9 +720,9 @@ gap = "Approved facts and a memory graph; no semantic model beyond key facts."
 original_domain = "3.5"
 title = "Procedural memory"
 maps_to = ["domain-29"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No procedural-memory store of executable how-to steps; ai/skills_learning governs reusable skills from verified experience but stores no procedures to replay."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/procedural.py", "tests/unit/test_governed_automation.py"]
+gap = "SQLite procedural store: append-only versions, verification by a non-author before recall, tenant-scoped recall, replay only as a governed rpa ActionPlan, outcomes only from real run reports; lexical recall, not linked to ai/skills_learning, no production caller."
 
 ["3.5.06"]
 original_domain = "3.5"
@@ -752,9 +752,9 @@ gap = "Typed graph with provenance and entity resolution; not a persisted knowle
 original_domain = "3.5"
 title = "Graph databases"
 maps_to = ["domain-27", "domain-41"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No graph database; ai/memory/graph.py and ai/graph are in-process structures, with no Neo4j or equivalent dependency."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/graph/store.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Persisted SQLite property-graph store (typed nodes/edges, indexed adjacency, recursive-CTE multi-hop, shortest path, triple-pattern match, TypedGraph interop); no query language, no clustering or Neo4j-scale storage, no production caller."
 
 ["3.5.10"]
 original_domain = "3.5"
@@ -768,9 +768,9 @@ gap = "Platform-reference retrieval with a retrieval evaluation; corpus is the p
 original_domain = "3.5"
 title = "GraphRAG"
 maps_to = ["domain-28", "domain-27"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No GraphRAG (graph-community summaries feeding retrieval); ai/graph has link prediction and community detection but nothing retrieves through it."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/graph/graphrag.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Label-propagation communities with extractive summaries, community-first retrieval, can_retrieve gating and fenced results; summaries are extractive (no model), similarity is lexical, and the assistant's RAG path does not call it."
 
 ["3.5.12"]
 original_domain = "3.5"
@@ -979,9 +979,9 @@ gap = "Read-only MCP shape (initialize, tools/list, tools/call) re-implemented i
 original_domain = "3.6"
 title = "Agent2Agent communication"
 maps_to = ["domain-32"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No Agent2Agent protocol; ai/agent/credentials.py proves identity but no inter-agent message envelope or transport exists."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/a2a.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "HMAC-signed envelope bound to the sender's agent credential, intent allowlist, expiry, nonce replay and per-conversation ordering refusals, fenced bodies, audit; in-process mailboxes only (no network transport, not the Google A2A wire protocol), no registered agent uses it."
 
 ["3.6.18"]
 original_domain = "3.6"
@@ -2187,17 +2187,17 @@ gap = "AI Hub surface and workbench; not a collaborative workspace."
 original_domain = "3.14"
 title = "Computer-use agents"
 maps_to = ["domain-31"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No computer-use agent; the assistant has read-only HTTP lookups only and no desktop control is permitted."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/automation/plan.py", "tests/unit/test_governed_automation.py"]
+gap = "Governed computer action-plan contract: fixed vocabulary, dry-run default, approval by a non-proposer bound to the plan digest, every step through ToolBus with per-step bound approvals, trading surfaces refused; no desktop-control handler is registered, so nothing acts on a host."
 
 ["3.14.06"]
 original_domain = "3.14"
 title = "Browser-use agents"
 maps_to = ["domain-31"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No browser-use agent; no headless-browser tool is exposed through ToolBus."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/automation/plan.py", "tests/unit/test_governed_automation.py"]
+gap = "Governed browser action-plan contract with an https-only domain allowlist (empty allows nothing), dry-run default, human approval and ToolBus dispatch; no headless-browser handler exists or is registered, and no model plans browser steps."
 
 ["3.14.07"]
 original_domain = "3.14"
@@ -2235,9 +2235,9 @@ gap = "Fixed superadmin jobs and schedules; no user-defined AI automation."
 original_domain = "3.14"
 title = "Robotic Process Automation"
 maps_to = ["domain-51"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No RPA tooling; admin jobs are a fixed argv set (api/admin_jobs.py), not recorded UI automation."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/automation/rpa.py", "tests/unit/test_governed_automation.py"]
+gap = "Recordings with declared variables instantiate into validated rpa ActionPlans replayed only through the governed runner; there is no recorder that captures UI actions and no UI handler, so recordings are authored by hand."
 
 ["3.14.12"]
 original_domain = "3.14"
@@ -2259,9 +2259,9 @@ gap = "Assistant grounded in the platform reference; lexical retrieval only."
 original_domain = "3.14"
 title = "AI creative systems"
 maps_to = ["domain-14"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No creative-generation system (text-to-image/music); the assistant produces text only."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/creative/__init__.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Seeded procedural generators (Markov text with moderation, SVG compositions, in-scale MIDI melodies) with reproducible hashes and kind=generated provenance; no generative model (diffusion/LLM/music model), no quality evaluation, no UI."
 
 ["3.14.15"]
 original_domain = "3.14"
@@ -2275,9 +2275,9 @@ gap = "Charts and spatial views driven by platform data; the visuals are not mod
 original_domain = "3.14"
 title = "Real-time AI collaboration"
 maps_to = ["domain-40"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No real-time multi-user AI collaboration session; chat is per user."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/collab/__init__.py", "tests/unit/test_learning_graph_a2a_collab.py"]
+gap = "Server-authoritative OT session (insert/delete) with convergence, presence, tenant scoping, an op log and AI edits held as proposals until a human accepts; in-process only, not wired to a websocket, and a delete spanning a concurrent insert removes the inserted text (documented simplification)."
 
 ["3.14.17"]
 original_domain = "3.14"
@@ -2342,25 +2342,25 @@ gap = "Performance and risk analytics; no self-serve analytics layer."
 original_domain = "3.15"
 title = "Big-data processing"
 maps_to = ["domain-41"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No big-data engine (Spark/Dask); datasets fit in memory and pandas is used."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_platform/bigdata.py", "tests/unit/test_data_platform.py"]
+gap = "Chunked CSV/JSONL streaming and a disk hash-partitioned group-by with mergeable aggregates, checked exact against in-memory results; single host and single process, no Spark/Dask cluster, not run on platform data."
 
 ["3.15.05"]
 original_domain = "3.15"
 title = "Data warehousing"
 maps_to = ["domain-41"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No data warehouse; operational data lives in the application database."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_platform/warehouse.py", "tests/unit/test_data_platform.py"]
+gap = "Separate SQLite star schema with SCD type 2 dimensions, as-of surrogate-key fact loads, idempotent batch ids and a load log; no ETL from the application database, no columnar engine, no deployment."
 
 ["3.15.06"]
 original_domain = "3.15"
 title = "Data lakes and lakehouses"
 maps_to = ["domain-41"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No data lake or lakehouse (object store + table format)."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/data_platform/lake.py", "tests/unit/test_data_platform.py"]
+gap = "Root-confined local lake: content-addressed raw zone, partitioned JSONL tables with an append-only snapshot log, time travel, schema enforcement, add-column evolution and exclusive-create commits; no object store, no Parquet/Delta/Iceberg format, no compaction."
 
 ["3.15.07"]
 original_domain = "3.15"
