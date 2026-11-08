@@ -223,17 +223,17 @@ original_16 = "3.8"
 [domain-26]
 layer = "C"
 title = "Graph Machine Learning and Network Intelligence"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No GNN or link-prediction capability."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/graph/link_prediction.py", "ai/graph/community.py", "ai/graph/evaluation.py", "tests/unit/test_graph_intelligence.py"]
+gap = "Heuristic link prediction (common neighbours, Jaccard, Adamic-Adar, preferential attachment), seeded label propagation and held-out AUC only; no GNN or learned embeddings, not run on production memory data, no caller outside tests."
 original_16 = "3.5"
 
 [domain-27]
 layer = "C"
 title = "Knowledge Engineering and Knowledge Graphs"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/memory/graph.py"]
-gap = "Memory graph exists; no knowledge-graph construction, entity linking or ontology."
+evidence = ["ai/memory/graph.py", "ai/graph/view.py", "ai/graph/resolution.py", "tests/unit/test_graph_intelligence.py"]
+gap = "Typed temporal view over the memory graph and name-similarity merge proposals exist; no ontology, no extraction of entities from text, no applied merges, node types supplied by caller."
 original_16 = "3.5"
 
 [domain-28]
