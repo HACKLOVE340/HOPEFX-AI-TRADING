@@ -134,6 +134,10 @@ class PerceptionRegistry:
     def register(self, provider: PerceptionProvider) -> None:
         self._providers.append(provider)
 
+    def provider_names(self) -> list[str]:
+        """Names of registered providers. Empty means nothing can be perceived."""
+        return [str(getattr(p, "name", type(p).__name__)) for p in self._providers]
+
     def run(self, request: PerceptionRequest) -> PerceptionResult:
         request.validate()
         for p in self._providers:
@@ -145,3 +149,11 @@ class PerceptionRegistry:
         raise PerceptionUnavailable(
             request.task, "no provider with a model for this task is registered; nothing was inferred"
         )
+
+
+_PROCESS_REGISTRY = PerceptionRegistry()
+
+
+def process_registry() -> PerceptionRegistry:
+    """The one process-wide registry. Empty by default: no model ships here."""
+    return _PROCESS_REGISTRY

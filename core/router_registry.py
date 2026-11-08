@@ -225,6 +225,7 @@ def register_routers(
     from api.backtesting import _compat_router as backtesting_compat_router
     from api.backtesting import router as backtesting_router
     from api.ai_core import router as ai_core_router
+    from api.ai_presence_signals import router as ai_presence_signals_router
     from api.ai_core_actions import router as ai_core_actions_router
     from api.ai_core_jobs import router as ai_core_jobs_router
     from api.ai_core_tasks import router as ai_core_tasks_router
@@ -335,6 +336,7 @@ def register_routers(
         admin_router,
         admin_jobs_router,
         admin_improve_router,
+        ai_presence_signals_router,
         analysis_router,
         monetization_router,
         backtesting_router,

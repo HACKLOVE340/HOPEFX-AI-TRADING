@@ -82,6 +82,29 @@ MAX_ENTRIES: Final = 2000
 _ENTRIES: deque[Decision] = deque(maxlen=MAX_ENTRIES)
 _BACKEND: Any | None = None
 
+#: Called with each entry after it is appended. Observers only: a listener that
+#: raises is logged and ignored, because recording must never change a decision.
+_LISTENERS: list[Any] = []
+
+
+def add_listener(listener: Any) -> None:
+    """Observe appended entries (the presence's refusal push uses this)."""
+    if listener not in _LISTENERS:
+        _LISTENERS.append(listener)
+
+
+def remove_listener(listener: Any) -> None:
+    if listener in _LISTENERS:
+        _LISTENERS.remove(listener)
+
+
+def _notify(entry: Any) -> None:
+    for listener in list(_LISTENERS):
+        try:
+            listener(entry)
+        except Exception as exc:  # an observer must not change the record
+            logger.warning("decision ledger listener failed: %s", type(exc).__name__)
+
 
 class LedgerPersistenceUnavailable(RuntimeError):
     """A qualification-sensitive ledger write was not durably acknowledged."""
@@ -212,6 +235,7 @@ def _append(entry: Decision, *, require_durable: bool = False) -> Decision:
         _persist(entry.to_dict())
     if require_durable:
         _ENTRIES.append(entry)
+    _notify(entry)
     return entry
 
 
