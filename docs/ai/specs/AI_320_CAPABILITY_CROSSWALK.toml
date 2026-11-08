@@ -92,9 +92,9 @@ gap = "Foundation models are catalogued and consumed; none is built, pretrained 
 original_domain = "3.1"
 title = "Diffusion models"
 maps_to = ["domain-14"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No diffusion model is hosted, trained or called; no GPU and no image/time-series diffusion dependency in requirements."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/diffusion.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Tiny 1-D DDPM (per-step ridge noise predictor) trained and sampled on SYNTHETIC bimodal data only. No image/time-series diffusion, no GPU, not used for any price or signal."
 
 ["3.1.09"]
 original_domain = "3.1"
@@ -108,17 +108,17 @@ gap = "A transformer appears only as a sentence-transformers embedding encoder b
 original_domain = "3.1"
 title = "Mixture of Experts"
 maps_to = ["domain-11", "domain-08"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No Mixture-of-Experts model or router is hosted or trained; a gated ensemble would need a measured-skill case (ml/component_skill.py gives zero weight to unskilled components)."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/moe.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Softmax-gated linear MoE (top-k routing, load report) beats a single linear model on SYNTHETIC piecewise data only. Not a production model; any trading use would still need ml/component_skill.py measured skill."
 
 ["3.1.11"]
 original_domain = "3.1"
 title = "World models"
 maps_to = ["domain-38", "domain-39"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No learned world model; ai/twin and ai/forecast simulate but do not learn environment dynamics."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/world_model.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Least-squares world model of a SYNTHETIC point-mass env with random-shooting MPC in imagination. Toy linear dynamics only; no market world model."
 
 ["3.1.12"]
 original_domain = "3.1"
@@ -188,9 +188,9 @@ gap = "Screen and camera reading is delegated to a vision-capable model through 
 original_domain = "3.1"
 title = "Video understanding models"
 maps_to = ["domain-22"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No video-understanding model; ai/video does frame statistics and refuses content understanding without a vision model."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "ai/video/temporal.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers and a CUDA device (capability video_model): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 
 # ── 3.2 ─────────────────────────────────────────────────────────────
@@ -223,9 +223,9 @@ gap = "Self-training with a confidence floor; pseudo labels kept separate with t
 original_domain = "3.2"
 title = "Self-supervised learning"
 maps_to = ["domain-07", "domain-08"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No self-supervised pretraining (contrastive/masked) on price series or text; no GPU and torch is not installed."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/self_supervised.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Linear InfoNCE contrastive encoder on SYNTHETIC data; linear probe beats a random projection. No pretrained encoder, not applied to market data."
 
 ["3.2.05"]
 original_domain = "3.2"
@@ -263,17 +263,17 @@ gap = "Incremental learner with persisted state; not proven under live drift."
 original_domain = "3.2"
 title = "Transfer learning"
 maps_to = ["domain-10"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No transfer-learning pipeline (pretrained backbone + fine-tune); ml/finetune refuses because torch/transformers/peft are not installed."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/transfer.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Logistic source->target transfer with L2 pull beats scratch on SYNTHETIC tasks only. No pretrained-model transfer."
 
 ["3.2.10"]
 original_domain = "3.2"
 title = "Federated learning"
 maps_to = ["domain-10"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No federated learning: single-tenant deployment with one training site; would need secure aggregation and per-client data the platform does not have."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/federated.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "In-process FedAvg with pairwise-masked aggregation on SYNTHETIC clients; refuses on client dropout (no secret-sharing recovery). No network, no real clients."
 
 ["3.2.11"]
 original_domain = "3.2"
@@ -303,9 +303,9 @@ gap = "Differential evolution and particle swarm exist; not wired into training 
 original_domain = "3.2"
 title = "Meta-learning"
 maps_to = ["domain-10"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No meta-learning (MAML/learning-to-learn); no task distribution has been defined for it."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/meta_learning.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Reptile on SYNTHETIC linear-regression task families beats zero-init few-shot. No MAML second-order, no real task distribution."
 
 ["3.2.15"]
 original_domain = "3.2"
@@ -1014,9 +1014,9 @@ gap = "Approvals and step-up auth gate sensitive actions; no review queue UI pro
 original_domain = "3.7"
 title = "Pretraining"
 maps_to = ["domain-46"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Pretraining is refused: ml/pretraining/plan.py is a contract only and execute() refuses without a GPU cluster."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "ml/pretraining/plan.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers and a CUDA cluster (capability pretraining): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 ["3.7.02"]
 original_domain = "3.7"
@@ -1030,9 +1030,9 @@ gap = "Governed PEFT/LoRA contract only (datasets must be can_train, runs record
 original_domain = "3.7"
 title = "Instruction tuning"
 maps_to = ["domain-47"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No instruction-tuning run; ml/finetune refuses without torch/transformers/peft and no instruction dataset is cleared can_train."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers/trl (capability instruction_tuning; held-out eval split required): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 ["3.7.04"]
 original_domain = "3.7"
@@ -1054,17 +1054,17 @@ gap = "Governed PEFT/LoRA contract only (datasets must be can_train, runs record
 original_domain = "3.7"
 title = "QLoRA"
 maps_to = ["domain-47", "domain-48"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No QLoRA: needs bitsandbytes 4-bit kernels on CUDA, which are absent; ml/finetune covers LoRA config only."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without bitsandbytes 4-bit kernels on CUDA (capability qlora; bits=4, nf4/fp4): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 ["3.7.07"]
 original_domain = "3.7"
 title = "Reinforcement fine-tuning"
 maps_to = ["domain-47", "domain-09"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No reinforcement fine-tuning of a language model; the reward model in ml/label_efficiency/preference.py exists but no policy optimiser uses it."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/transformers/trl and CUDA (capability reinforcement_finetuning; named grader that is not the policy): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 ["3.7.08"]
 original_domain = "3.7"
@@ -1118,9 +1118,9 @@ gap = "Easy-to-hard ordering and staged index sets from a caller difficulty scor
 original_domain = "3.7"
 title = "Adversarial training"
 maps_to = ["domain-57"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No adversarial training loop; ai/redteam generates adversarial text variants for testing, not training."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/adversarial.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "FGSM adversarial training of logistic regression raises robust accuracy on SYNTHETIC data. Linear models only; no PGD, no deep nets."
 
 ["3.7.15"]
 original_domain = "3.7"
@@ -1142,9 +1142,9 @@ gap = "Optuna search for strategy and model parameters; not tracked as experimen
 original_domain = "3.7"
 title = "Neural architecture search"
 maps_to = ["domain-50"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No neural architecture search; ai/swarm optimisers could search hyperparameters but no architecture space or budget is defined."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/research/nas.py", "tests/unit/test_research_numpy_methods.py"]
+gap = "Seeded evolutionary search over random-feature network width/activation/ridge with full history, SYNTHETIC data only. No deep-net or GPU NAS."
 
 ["3.7.18"]
 original_domain = "3.7"
@@ -1193,25 +1193,25 @@ gap = "Image understanding by a gateway vendor with unknown as a first-class ans
 original_domain = "3.8"
 title = "Image generation"
 maps_to = ["domain-14", "domain-24"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No image generation model or provider route."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/diffusers and CUDA (capability image_generation; watermark required): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 ["3.8.04"]
 original_domain = "3.8"
 title = "Video generation"
 maps_to = ["domain-14", "domain-22"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No video generation model or provider route."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/governed_training/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without torch/diffusers and CUDA (capability video_generation; watermark required): validated config, can_train datasets, TrainerUnavailable when packages/CUDA are absent (they are here), runs recorded in ml/experiment_tracker. Nothing has been trained."
 
 ["3.8.05"]
 original_domain = "3.8"
 title = "Video understanding"
 maps_to = ["domain-22"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No video content understanding; ai/video segments frames numerically and refuses without a vision model."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "ai/video/temporal.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered video-understanding provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
 
 ["3.8.06"]
 original_domain = "3.8"
@@ -1257,17 +1257,17 @@ gap = "Voice routes and a telephony adapter; real-time duplex latency has not be
 original_domain = "3.8"
 title = "Gesture recognition"
 maps_to = ["domain-35", "domain-37"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No gesture recognition model or camera input pipeline."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered gesture provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
 
 ["3.8.12"]
 original_domain = "3.8"
 title = "Facial-expression analysis"
 maps_to = ["domain-37"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No facial-expression analysis; deliberately absent (biometric processing would need a privacy review first)."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered facial-expression provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred. Requires explicit consent + reference; identity fields refused."
 
 ["3.8.13"]
 original_domain = "3.8"
@@ -1297,25 +1297,25 @@ gap = "Device motion handling and a simulator; no generative motion model."
 original_domain = "3.8"
 title = "Object detection"
 maps_to = ["domain-21"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No object detector; ai/vision LocalStatsProvider refuses detect() without a model."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered object-detection provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
 
 ["3.8.17"]
 original_domain = "3.8"
 title = "Object tracking"
 maps_to = ["domain-21", "domain-22"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No object tracking; requires a detector (3.8.16) first."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/tracking.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Real IoU + constant-velocity Kalman multi-object tracker over supplied boxes, tested on synthetic tracks. No detector ships (3.8.16), so it tracks caller boxes only."
 
 ["3.8.18"]
 original_domain = "3.8"
 title = "OCR"
 maps_to = ["domain-21"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No OCR engine; ai/vision refuses OCR without a model and tesseract is not a dependency."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered OCR provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
 
 ["3.8.19"]
 original_domain = "3.8"
@@ -1615,9 +1615,9 @@ gap = "Declared-shape validation refuses coercion; limited to the surfaces that 
 original_domain = "3.10"
 title = "Toxicity and abuse detection"
 maps_to = ["domain-56", "domain-57"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No toxicity/abuse classifier; lexicon rules would be indefensible. ai/redteam/moderation.py covers financial-promotion abuse only."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Contract only, refuses without a registered toxicity classifier provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred. ai/redteam/moderation.py remains financial-promotion only."
 
 ["3.10.16"]
 original_domain = "3.10"
@@ -1690,9 +1690,9 @@ gap = "VPS and provider-neutral deployment assets; no managed cloud AI service i
 original_domain = "3.11"
 title = "Edge AI"
 maps_to = ["domain-54", "domain-53"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No edge deployment target; inference runs server-side only."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/compute/edge.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "int8 edge package with measured size/latency/error budget that refuses on breach; ONNX export refuses (onnx not installed). Latency is measured on this host, not a device; nothing deployed."
 
 ["3.11.05"]
 original_domain = "3.11"
@@ -1730,9 +1730,9 @@ gap = "Image and compose definitions; hosted image build is blocked while CI is 
 original_domain = "3.11"
 title = "GPU scheduling"
 maps_to = ["domain-52", "domain-53"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No GPU scheduling: there are no GPUs in the deployment."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/compute/gpu_scheduler.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Best-fit, priority-ordered bin-packing PLANNER with queue/refusal; executes nothing (no GPU here), memory-only model of devices."
 
 ["3.11.10"]
 original_domain = "3.11"
@@ -1746,9 +1746,9 @@ gap = "AI response cache and Redis cache; no model-weight caching."
 original_domain = "3.11"
 title = "Inference optimization"
 maps_to = ["domain-54"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No inference-optimisation work (compiled kernels, batching servers, speculative decoding) on any served model; ml/compression measures weight compression only."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/compute/inference_opt.py", "tests/unit/test_compute_planning_and_perception.py"]
+gap = "Measured batching (identical-output check), LRU result cache with hit rate, early-exit cascade with exit rate and agreement. Not wired into ml/inference_engine.py."
 
 ["3.11.12"]
 original_domain = "3.11"
