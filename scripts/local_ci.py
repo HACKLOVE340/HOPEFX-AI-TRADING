@@ -498,11 +498,11 @@ def plan_jobs(profile: str, interps: list[Interp], repo: Path, frontend: bool, p
     jobs.append(Job("ruff-format-check", None, [ruff or "ruff", "format", "--check", "."]))
     for it in interps:
         compile_code = (
-            "import py_compile,subprocess,sys\n"
+            "import subprocess,sys\n"
             "files=subprocess.run(['git','ls-files','*.py'],capture_output=True,text=True).stdout.split()\n"
             "bad=0\n"
             "for f in files:\n"
-            "    try: py_compile.compile(f,cfile='/dev/null',doraise=True)\n"
+            "    try: compile(open(f,'rb').read(),f,'exec',dont_inherit=True)\n"
             "    except Exception as e: bad+=1; print(e)\n"
             "print(len(files),'files',bad,'failed'); sys.exit(1 if bad else 0)\n"
         )
