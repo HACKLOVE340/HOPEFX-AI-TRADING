@@ -129,7 +129,30 @@ def check(path: Path | None = None, repo: Path | None = None) -> Report:
             report.blocking.append(
                 f"{entry.id}: VERIFIED_EXISTING needs runtime_evidence (test run or operational record)"
             )
+        report.blocking.extend(runtime_evidence_problems(entry.id, entry.status, entry.runtime_evidence, root))
     return report
+
+
+def runtime_evidence_problems(row_id: str, status: str, refs: tuple[str, ...], root: Path) -> list[str]:
+    """Every runtime_evidence entry must be a verifiable local-ci reference.
+
+    ``local-ci:<commit>:tests/<file>.py`` — the record is in the hash chain under
+    ``docs/audit/evidence/local-ci/``, its commit is an ancestor of HEAD, and that
+    test file passed on every interpreter whose pytest job ran. Checked for any
+    row that names one, so a broken pointer cannot sit on a non-verified row either.
+    """
+    if not refs:
+        return []
+    if str(REPO) not in sys.path:
+        sys.path.insert(0, str(REPO))
+    from scripts import local_ci
+
+    problems = []
+    for ref in refs:
+        reason = local_ci.check_runtime_evidence(ref, root)
+        if reason:
+            problems.append(f"{row_id}: {reason}")
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:

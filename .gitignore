@@ -1,6 +1,10 @@
 # Kill switch flag — runtime state, never commit
 kill_switch.flag
 
+# Local CI (scripts/local_ci.py): venvs, logs, junit. Evidence records live in
+# docs/audit/evidence/local-ci/ and ARE committed.
+.local_ci/
+
 # Runtime state directory — persisted state files, never commit
 state/
 

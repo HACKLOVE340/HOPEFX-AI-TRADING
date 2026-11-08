@@ -165,6 +165,7 @@ def check(path: Path | None = None, repo: Path | None = None, register: Path | N
         # Spec §18: a symbol or document alone is not proof of a working capability.
         if r.status == VERIFIED and not r.runtime_evidence:
             report.blocking.append(f"{r.id}: VERIFIED_EXISTING needs runtime_evidence (test run or operational record)")
+        report.blocking.extend(domains.runtime_evidence_problems(r.id, r.status, r.runtime_evidence, root))
     return report
 
 

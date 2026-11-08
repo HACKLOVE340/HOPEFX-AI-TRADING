@@ -2418,6 +2418,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/LOCAL_CI.md"
+tier = "T2"
+subject = "local_ci"
+owner = "hacklove340"
+state = "active"
+note = "Owner-controlled replacement for GitHub Actions while billing is blocked: scripts/local_ci.py, hash-chained evidence in docs/audit/evidence/local-ci/, runtime_evidence rule for the capability registers."
+
+[[document]]
 path = "docs/LOCAL_DEVELOPMENT.md"
 tier = "T2"
 subject = "local_development"

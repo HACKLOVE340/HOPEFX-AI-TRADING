@@ -64,6 +64,7 @@ DOC_GLOBS: Final[tuple[str, ...]] = ("docs/**/*.md", "docs/**/*.txt", "*.md", "*
 EXCLUDED: Final[tuple[str, ...]] = (
     "node_modules",
     ".venv",
+    ".local_ci",  # scripts/local_ci.py venvs and logs (gitignored)
     "__pycache__",
     "site",
     "dashboard/dist",

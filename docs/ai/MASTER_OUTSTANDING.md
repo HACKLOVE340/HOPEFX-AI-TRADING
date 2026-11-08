@@ -210,6 +210,20 @@ From `docs/ai/AI_UNIFICATION_AUDIT.md` §9.
   principal, not a human: whether a named human must approve it is §A-type
   owner decision.
 
+## GitHub CI replaced by local CI evidence — 2026-11-08
+
+GitHub Actions jobs do not start while the owner's billing is blocked, so no
+hosted run can be cited. Until billing is restored, CI evidence is
+`python scripts/local_ci.py` on a clean tree: per-job PASSED / FAILED /
+UNMEASURED results on every local interpreter, hash-chained records in
+`docs/audit/evidence/local-ci/` (`--verify` recomputes the chain), optional
+HMAC with `LOCAL_CI_SIGNING_KEY`. It is self-attested unless signed and does not
+reproduce the postgres/redis services, coverage floors, mypy, security scanners
+or e2e jobs (`docs/LOCAL_CI.md`). Register rows may become `VERIFIED_EXISTING`
+only through a `local-ci:<commit>:<test file>` reference that verifies. Owner
+decision outstanding: restore GitHub billing, or accept local evidence as the
+release gate.
+
 ## AI concerns audit — 2026-11-04
 
 `AI_CONCERNS_AUDIT.md` carried eighteen dossiers, each one a finding of the shape
