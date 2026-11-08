@@ -473,7 +473,7 @@ layer = "F"
 title = "AI Security and Adversarial ML"
 status = "PARTIALLY_IMPLEMENTED"
 evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py", "ai/guardrails/untrusted.py"]
-gap = "Untrusted-content guard built (ai/guardrails/untrusted.py) but not yet wired into ToolResult.as_prompt_data; no poisoning detection on ingested data."
+gap = "Untrusted-content guard wired into ToolResult and ResultEnvelope prompt rendering; heuristic only; no poisoning detection on ingested data."
 original_16 = "3.10"
 
 [domain-58]
