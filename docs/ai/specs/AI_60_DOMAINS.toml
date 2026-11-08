@@ -240,8 +240,8 @@ original_16 = "3.5"
 layer = "C"
 title = "RAG and Information Retrieval"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py", "ai/knowledge/registry.py"]
-gap = "Source registry with purpose flags and asset lifecycle built (ai/knowledge/); no connectors, indexing, reranking or RAG evaluation set yet."
+evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py", "ai/knowledge/registry.py", "ai/knowledge/sql_registry.py"]
+gap = "Source registry with purpose flags and asset lifecycle built and persistable (ai/knowledge/sql_registry.py, migration e7k1r2g3s4t5); no production caller constructs it, and no connectors, indexing, reranking or RAG evaluation set yet."
 original_16 = "3.5"
 
 [domain-29]
@@ -360,8 +360,8 @@ original_16 = "3.15"
 layer = "E"
 title = "Data Intelligence and Data Governance"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/jobs/lineage.py", "ai/knowledge/sources.py", "ai/knowledge/lifecycle.py"]
-gap = "Purpose flags and lifecycle states built (ai/knowledge/); not persisted to the database and source flag changes are not audited."
+evidence = ["ai/jobs/lineage.py", "ai/knowledge/sources.py", "ai/knowledge/lifecycle.py", "ai/knowledge/sql_registry.py", "alembic/versions/e7k1r2g3s4t5_knowledge_registry.py"]
+gap = "Purpose flags, lifecycle and flag-change audit persist (SqlKnowledgeRegistry; DB-unique content hash, append-only transition and flag audit tables). No production caller or API wires it, no retention enforcement, and nothing prevents a direct attribute write on an in-memory Source bypassing update_source_flags."
 original_16 = "3.15"
 
 [domain-44]

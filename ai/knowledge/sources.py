@@ -12,6 +12,7 @@ other.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum
 
 
@@ -67,3 +68,94 @@ class Source:
         self.licence_review_status = LicenceReview(self.licence_review_status)
         if self.retention_days is not None and self.retention_days < 0:
             raise ValueError("retention_days must be >= 0")
+
+
+#: Fields that change what a source permits. Every change to one of these goes
+#: through ``apply_flag_changes`` so it carries who, when, why, old and new.
+FLAG_FIELDS: frozenset[str] = frozenset(
+    {
+        "retrieval_allowed",
+        "training_allowed",
+        "commercial_use_allowed",
+        "redistribution_allowed",
+        "personal_data_present",
+        "attribution_required",
+        "licence_review_status",
+        "trust_status",
+        "retention_days",
+    }
+)
+_BOOL_FLAGS = FLAG_FIELDS - {"licence_review_status", "trust_status", "retention_days"}
+
+
+@dataclass(frozen=True)
+class FlagChange:
+    """One append-only audit entry for a source permission change."""
+
+    source_id: str
+    field: str
+    old: str
+    new: str
+    actor: str
+    reason: str
+    at: datetime
+
+
+def encode_flag(value: object) -> str:
+    """Stable text form of a flag value, as stored in the audit."""
+    if isinstance(value, Enum):
+        return str(value.value)
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def plan_flag_changes(source: Source, flags: dict[str, object]) -> dict[str, object]:
+    """Validate and coerce ``flags``; return only the fields whose value changes.
+
+    Shared by the in-memory and SQL registries so validation is never duplicated.
+    """
+    if not flags:
+        raise ValueError("no flags given")
+    unknown = set(flags) - FLAG_FIELDS
+    if unknown:
+        raise ValueError(f"not a source flag: {sorted(unknown)}")
+    planned: dict[str, object] = {}
+    for name, raw in flags.items():
+        value: object
+        if name in _BOOL_FLAGS:
+            if not isinstance(raw, bool):
+                raise ValueError(f"{name} must be a bool")
+            value = raw
+        elif name == "licence_review_status":
+            value = LicenceReview(raw)
+        elif name == "trust_status":
+            value = TrustStatus(raw)
+        else:
+            if raw is not None and (not isinstance(raw, int) or isinstance(raw, bool) or raw < 0):
+                raise ValueError("retention_days must be a non-negative int or None")
+            value = raw
+        if getattr(source, name) != value:
+            planned[name] = value
+    return planned
+
+
+def apply_flag_changes(
+    source: Source, *, actor: str, reason: str, at: datetime | None = None, **flags: object
+) -> list[FlagChange]:
+    """Apply validated flag changes to ``source`` and return their audit entries."""
+    if not actor.strip() or not reason.strip():
+        raise ValueError("actor and reason are required")
+    when = at or datetime.now(UTC)
+    if when.tzinfo is None:
+        raise ValueError("at must be timezone-aware")
+    planned = plan_flag_changes(source, flags)
+    entries = [
+        FlagChange(source.id, name, encode_flag(getattr(source, name)), encode_flag(value), actor, reason, when)
+        for name, value in sorted(planned.items())
+    ]
+    for name, value in planned.items():
+        setattr(source, name, value)
+    return entries

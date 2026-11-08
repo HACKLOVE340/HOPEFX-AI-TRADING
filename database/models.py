@@ -2630,6 +2630,80 @@ class SharedRLServingPointer(Base):
     )
 
 
+# ── Knowledge registry (AI domains 28/43) ─────────────────────────────────────
+#
+# Durable form of ai/knowledge/. Sources carry purpose flags that default to
+# "permits nothing"; assets are deduplicated by content hash IN THE DATABASE
+# (a Python check races); transitions and flag changes are append-only audit.
+
+
+class KnowledgeSourceRow(Base):
+    __tablename__ = "knowledge_sources"
+
+    id = Column(String(128), primary_key=True)
+    provider = Column(String(256), nullable=False)
+    canonical_url = Column(Text, nullable=False)
+    source_type = Column(String(32), nullable=False)
+    owner = Column(String(128), nullable=False)
+    terms_url = Column(Text, nullable=False, default="")
+    licence = Column(String(256), nullable=False, default="")
+    trust_status = Column(String(16), nullable=False, default="untrusted")
+    retrieval_allowed = Column(Boolean, nullable=False, default=False)
+    training_allowed = Column(Boolean, nullable=False, default=False)
+    commercial_use_allowed = Column(Boolean, nullable=False, default=False)
+    redistribution_allowed = Column(Boolean, nullable=False, default=False)
+    personal_data_present = Column(Boolean, nullable=False, default=False)
+    attribution_required = Column(Boolean, nullable=False, default=False)
+    licence_review_status = Column(String(16), nullable=False, default="pending")
+    retention_days = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class KnowledgeAssetRow(Base):
+    __tablename__ = "knowledge_assets"
+
+    id = Column(String(128), primary_key=True)
+    source_id = Column(String(128), ForeignKey("knowledge_sources.id", ondelete="RESTRICT"), nullable=False, index=True)
+    sha256 = Column(String(64), nullable=False)
+    state = Column(String(16), nullable=False)
+    event_time = Column(DateTime(timezone=True), nullable=True)
+    published_time = Column(DateTime(timezone=True), nullable=True)
+    ingested_time = Column(DateTime(timezone=True), nullable=False)
+    available_time = Column(DateTime(timezone=True), nullable=False)
+    revision_time = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("sha256", name="uq_knowledge_assets_sha256"),)
+
+
+class KnowledgeAssetTransitionRow(Base):
+    """Append-only: rows are inserted, never updated or deleted."""
+
+    __tablename__ = "knowledge_asset_transitions"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    asset_id = Column(String(128), ForeignKey("knowledge_assets.id", ondelete="RESTRICT"), nullable=False, index=True)
+    from_state = Column(String(16), nullable=False)
+    to_state = Column(String(16), nullable=False)
+    reason = Column(Text, nullable=False)
+    actor = Column(String(128), nullable=False)
+    at = Column(DateTime(timezone=True), nullable=False)
+
+
+class KnowledgeSourceFlagChangeRow(Base):
+    """Append-only audit of source permission changes: who, when, field, old, new, why."""
+
+    __tablename__ = "knowledge_source_flag_changes"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    source_id = Column(String(128), ForeignKey("knowledge_sources.id", ondelete="RESTRICT"), nullable=False, index=True)
+    field = Column(String(64), nullable=False)
+    old_value = Column(String(64), nullable=False)
+    new_value = Column(String(64), nullable=False)
+    actor = Column(String(128), nullable=False)
+    reason = Column(Text, nullable=False)
+    at = Column(DateTime(timezone=True), nullable=False)
+
+
 # ── Follow — the trader→trader relation ───────────────────────────────────────
 #
 # `POST /api/profiles/{id}/follow` used to be a pair of integer increments on

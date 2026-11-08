@@ -23,14 +23,19 @@ from ai.knowledge.registry import (
     can_retrieve,
     can_train,
 )
-from ai.knowledge.sources import LicenceReview, Source, SourceType, TrustStatus
+from ai.knowledge.sources import FLAG_FIELDS, FlagChange, LicenceReview, Source, SourceType, TrustStatus
+
+# The durable registry lives in ai.knowledge.sql_registry (SqlKnowledgeRegistry);
+# it is not imported here so the control layer stays free of SQLAlchemy.
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
     "APPROVED_OR_LATER",
+    "FLAG_FIELDS",
     "Asset",
     "AssetState",
     "DuplicateAsset",
+    "FlagChange",
     "IllegalTransition",
     "KnowledgeRegistry",
     "LicenceReview",

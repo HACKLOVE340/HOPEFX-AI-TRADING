@@ -16,7 +16,7 @@ from ai.knowledge.lifecycle import (
     IllegalTransition,
     Transition,
 )
-from ai.knowledge.sources import LicenceReview, Source
+from ai.knowledge.sources import FlagChange, LicenceReview, Source, apply_flag_changes
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _TIME_FIELDS = (
@@ -100,6 +100,7 @@ class KnowledgeRegistry:
         self._sources: dict[str, Source] = {}
         self._assets: dict[str, Asset] = {}
         self._by_hash: dict[str, str] = {}
+        self._flag_audit: list[FlagChange] = []
 
     def add_source(self, source: Source) -> Source:
         if source.id in self._sources:
@@ -127,3 +128,12 @@ class KnowledgeRegistry:
     def find_by_hash(self, sha256: str) -> Asset | None:
         aid = self._by_hash.get(sha256)
         return self._assets[aid] if aid else None
+
+    def update_source_flags(self, source_id: str, actor: str, reason: str, **flags: object) -> list[FlagChange]:
+        """Change source permission flags, recording who, when, field, old, new and why."""
+        entries = apply_flag_changes(self._sources[source_id], actor=actor, reason=reason, **flags)
+        self._flag_audit.extend(entries)
+        return entries
+
+    def flag_history(self, source_id: str) -> list[FlagChange]:
+        return [e for e in self._flag_audit if e.source_id == source_id]
