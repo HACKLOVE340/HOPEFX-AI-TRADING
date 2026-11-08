@@ -20,7 +20,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from ai.memory.tiers import LIMITS
+from ai.memory.provenance import content_digest
+from ai.memory.tiers import DEFAULT_CHANNEL, LIMITS, MEMORY_ENTRY_VERSION
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +163,15 @@ class SqlOperatorMemoryBackend:
                 "approved_by": operator,
                 "approved_at": approved_at,
                 "proposal_id": proposal_id,
+                # Carry the proposal's scope and provenance into the fact, as
+                # the in-process path does. A proposal written before these
+                # fields existed belongs to its operator's own workspace.
+                "workspace_id": proposal.get("workspace_id") or operator,
+                "channel": proposal.get("channel") or DEFAULT_CHANNEL,
+                "tenant_id": operator,
+                "scope": "long_term:operator",
+                "version": MEMORY_ENTRY_VERSION,
+                "digest": content_digest(proposal["value"]),
             }
             session.add(
                 OperatorMemoryEntry(
