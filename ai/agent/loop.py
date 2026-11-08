@@ -47,6 +47,7 @@ than passed in.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -178,11 +179,50 @@ def run_loop(
     operator: str,
     planner: Callable[[LoopContext], Plan],
     budget: LoopBudget | None = None,
+    agent_id: str | None = None,
+    registry: Any = None,
 ) -> LoopRun:
-    """Run one bounded Think → Execute → Monitor → Improve cycle."""
+    """Run one bounded Think → Execute → Monitor → Improve cycle.
+
+    With ``agent_id`` the run is governed by that agent's `AgentSpec` in the
+    process-wide registry (`ai.agent.registry.get_agent_registry`, or
+    ``registry`` when a caller passes one):
+
+    * the agent must resolve for execution (approved) BEFORE the planner is
+      asked anything — otherwise the run stops with ``agent_not_approved``;
+    * every tool the planner chooses must also pass ``authorize_tool`` for that
+      agent, after the department allowlist and before the bus — a denial stops
+      the run with ``agent_tool_not_permitted`` and is recorded in the trace;
+    * the spec bounds the run: ``timeout_seconds`` caps ``max_seconds`` and
+      ``max_budget`` (floored) caps ``max_tool_calls``; the stricter of spec and
+      caller wins.
+
+    Without ``agent_id`` nothing here runs and the loop behaves as before.
+    """
     budget = budget or LoopBudget()
     permitted = permitted_actions(department)
     run = LoopRun(department=department, goal=goal)
+    if agent_id is not None:
+        from ai.agent.registry import AgentRegistryError, get_agent_registry
+
+        registry = get_agent_registry() if registry is None else registry
+        try:
+            spec = registry.resolve_for_execution(agent_id)
+        except AgentRegistryError as exc:
+            run.record("govern", f"refused: agent {agent_id!r} may not run: {exc}")
+            run.stopped_reason = "agent_not_approved"
+            _remember(run)
+            return run
+        budget = LoopBudget(
+            max_steps=budget.max_steps,
+            max_tool_calls=max(0, min(budget.max_tool_calls, math.floor(spec.max_budget))),
+            max_seconds=min(budget.max_seconds, float(spec.timeout_seconds)),
+        )
+        run.record(
+            "govern",
+            f"agent {agent_id!r} v{spec.version} approved; bounds: "
+            f"{budget.max_tool_calls} tool call(s), {budget.max_seconds}s",
+        )
     context = LoopContext(
         department=department,
         goal=goal,
@@ -237,6 +277,18 @@ def run_loop(
             run.record("think", f"refused: {plan.action} is not permitted for {department}")
             run.stopped_reason = "planner_chose_a_forbidden_action"
             break
+
+        # The agent's own spec, when one governs this run. Never skipped: a
+        # denial is recorded and ends the run before anything reaches the bus.
+        if agent_id is not None:
+            from ai.agent.registry import AgentRegistryError
+
+            try:
+                registry.authorize_tool(agent_id, plan.action, raise_on_deny=True)
+            except AgentRegistryError as exc:
+                run.record("govern", f"refused: {exc}")
+                run.stopped_reason = "agent_tool_not_permitted"
+                break
 
         if run.tool_calls >= budget.max_tool_calls:
             run.stopped_reason = "tool_call_budget_exhausted"

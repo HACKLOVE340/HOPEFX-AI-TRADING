@@ -121,11 +121,12 @@ def hand_off(
         tool_bus = _default_bus()
     agent_id = _configured_agent_id() if agent_id is None else agent_id
     if agent_id and registry is None:
-        from ai.agent.registry import AgentRegistry
+        from ai.agent.registry import get_agent_registry
 
-        # A fresh registry has no specs: a configured agent that nothing has
-        # registered and approved refuses every call, which is the point.
-        registry = AgentRegistry()
+        # The process-wide registry: an agent registered and approved there is
+        # the one consulted here. It starts empty, so a configured agent that
+        # nothing has registered and approved refuses every call.
+        registry = get_agent_registry()
 
     cap = max_handoffs() if limit is None else max(1, int(limit))
     budget = handoff_timeout_s() if timeout_s is None else float(timeout_s)

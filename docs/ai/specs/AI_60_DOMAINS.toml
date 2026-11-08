@@ -265,7 +265,7 @@ layer = "D"
 title = "Agentic AI"
 status = "PARTIALLY_IMPLEMENTED"
 evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py"]
-gap = "Agent registry built (ai/agent/registry.py) but no existing agent is registered yet (owner, budget unit and model route undeclared) and the agent loop does not consult authorize_tool."
+gap = "Agent registry is consulted (process-wide get_agent_registry; run_loop(agent_id=...) resolves the agent before planning, authorizes every tool and bounds tool calls/time by the stricter of spec and caller; chat handoff uses the shared registry) but no agent is registered yet (owner, budget unit and model route undeclared), so no production caller passes agent_id."
 original_16 = "3.3"
 
 [domain-32]

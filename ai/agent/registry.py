@@ -22,7 +22,11 @@ Governance rules, all fail-closed:
 * Every state change lands in an append-only audit trail. All mutation is
   under one lock.
 
-This module is not wired into live trading or any execution path.
+Consulted by `ai.agent.loop.run_loop` (when called with `agent_id`) and by
+`ai.assistant.handoff.hand_off` (when `CHAT_ORCHESTRATOR_AGENT_ID` is set),
+both through the process-wide `get_agent_registry()`. It is not wired into
+live trading; no agent is seeded, so every named agent is refused until one
+is registered and approved.
 """
 
 from __future__ import annotations
@@ -294,6 +298,33 @@ class AgentRegistry:
 # code, but no owner, budget unit, model route or version. Seeding them would
 # mean inventing those fields, so no seed specs are registered here.
 
+# -- process-wide registry ----------------------------------------------------
+#
+# One registry per process, so that an agent registered and approved anywhere
+# is the same agent every consumer (`ai.agent.loop.run_loop`,
+# `ai.assistant.handoff.hand_off`) resolves. It starts EMPTY: with nothing
+# registered, every named agent is refused, which is the fail-closed default.
+
+_shared_lock = threading.Lock()
+_shared: AgentRegistry | None = None
+
+
+def get_agent_registry() -> AgentRegistry:
+    """The process-wide registry, created empty on first use (thread-safe)."""
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = AgentRegistry()
+        return _shared
+
+
+def reset_agent_registry(registry: AgentRegistry | None = None) -> None:
+    """Test hook: drop the shared registry, or replace it with `registry`."""
+    global _shared
+    with _shared_lock:
+        _shared = registry
+
+
 __all__ = [
     "AgentNotApproved",
     "AgentNotFound",
@@ -307,4 +338,6 @@ __all__ = [
     "MemoryPolicy",
     "SeparationOfDutiesViolation",
     "ToolNotPermitted",
+    "get_agent_registry",
+    "reset_agent_registry",
 ]
