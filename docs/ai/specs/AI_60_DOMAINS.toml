@@ -249,7 +249,7 @@ layer = "C"
 title = "Memory and Persistent Context Intelligence"
 status = "PARTIALLY_IMPLEMENTED"
 evidence = ["ai/memory/store.py", "ai/memory/governance.py", "ai/memory/provenance.py"]
-gap = "Per-workspace scoping and cross-channel recall not verified (BOPS row 7)."
+gap = "Workspace scoping and cross-channel recall verified by test on in-memory and SQLite stores (approved facts now keep their workspace); /api/ai-memory routes take no workspace yet; Telegram recorded as channel chat."
 original_16 = "3.5"
 
 [domain-30]
