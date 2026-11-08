@@ -264,8 +264,8 @@ original_16 = "3.5"
 layer = "D"
 title = "Agentic AI"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py"]
-gap = "Agent registry is consulted (process-wide get_agent_registry; run_loop(agent_id=...) resolves the agent before planning, authorizes every tool and bounds tool calls/time by the stricter of spec and caller; chat handoff uses the shared registry) but no agent is registered yet (owner, budget unit and model route undeclared), so no production caller passes agent_id."
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/jobs/durable.py"]
+gap = "Durable multi-step tasks (ai/jobs/durable.py: SQLite checkpoints, per-step idempotency keys, transient/permanent retry, duration/cost budgets escalating to a human, cancellation, dependency order, history) exist with no production caller. Agent registry is consulted (process-wide get_agent_registry; run_loop(agent_id=...) resolves the agent before planning, authorizes every tool and bounds tool calls/time by the stricter of spec and caller; chat handoff uses the shared registry) but no agent is registered yet (owner, budget unit and model route undeclared), so no production caller passes agent_id."
 original_16 = "3.3"
 
 [domain-32]
@@ -336,8 +336,8 @@ original_16 = "3.13"
 layer = "D"
 title = "Human-AI Collaboration"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/policy/roles.py", "api/ai_core.py"]
-gap = "Approval tiers exist (ADR 0031); review queues for experience learning absent."
+evidence = ["ai/policy/roles.py", "api/ai_core.py", "ai/skills_learning/skills.py"]
+gap = "Approval tiers exist (ADR 0031). Experience-to-skill candidates require approval by someone other than the proposer (ai/skills_learning), and durable tasks escalate budget breaches to a human; neither has a review queue UI, API route or production caller."
 original_16 = "4.4"
 
 [domain-41]
@@ -457,7 +457,7 @@ layer = "E"
 title = "MLOps, LLMOps, DataOps and AIOps"
 status = "PARTIALLY_IMPLEMENTED"
 evidence = ["ml/model_registry.py", "ai/evals/gate.py", "ml/experiment_tracker.py"]
-gap = "Hash-chained experiment tracker with baseline gates built (ml/experiment_tracker.py); no training script records runs into it yet."
+gap = "Hash-chained experiment tracker with baseline gates built (ml/experiment_tracker.py); no training script records runs into it yet. Skill candidates from verified experience are evaluated on held-out tasks (ai/skills_learning) in memory only, with no durable store or production evaluator."
 original_16 = "3.11"
 
 [domain-56]
@@ -496,6 +496,6 @@ original_16 = "3.10"
 layer = "F"
 title = "AI Reliability, Observability and Self-Healing"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/gateway/breakers.py", "core/health.py", "tracing"]
-gap = "CI execution blocked by GitHub billing (2026-11-08)."
+evidence = ["ai/gateway/breakers.py", "core/health.py", "tracing", "ai/jobs/durable.py"]
+gap = "CI execution blocked by GitHub billing (2026-11-08). Crash-resume for long tasks exists (ai/jobs/durable.py, restart skips completed steps) but no worker or admin job uses it; ai/jobs/runner.py still never replays."
 original_16 = "3.12"

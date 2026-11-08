@@ -69,6 +69,10 @@ Durable memory reads SQL through `ai/memory/tiers.py`; working memory stays loca
 are enforced by `ai/assistant/agentic.py`; gateway policy is refreshed per resolve,
 with readiness deduplicated only within that operation. These are not an end-to-end
 inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
+`ai/jobs/durable.py` adds resumable multi-step tasks (SQLite checkpoints, per-step
+idempotency keys, retry classification, budget escalation) beside the runner, and
+`ai/skills_learning/` turns verified experience into approval-gated candidate skills.
+Neither has a production caller.
 
 ## Key Entry Points
 
