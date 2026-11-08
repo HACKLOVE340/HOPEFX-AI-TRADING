@@ -1,0 +1,739 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and other AI assistants) working in this repository.
+
+This file is intentionally short. The authoritative, detailed guides are:
+
+- **[AGENTS.md](AGENTS.md)** — full agent guide: layout, conventions, testing, ML, workflows.
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** — canonical module map, key entry points, env flags.
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — contribution workflow.
+- **`.claude/skills/flow-by-flow/SKILL.md`** — start every development task here;
+  its sibling `flow-prototype` owns the UI/UX approval surface. Both are installed
+  and version-locked at `2.0.1`; see the Agent Skills section of AGENTS.md.
+
+Read those before any non-trivial change. The notes below are the high-signal subset.
+
+---
+
+## Picking up mid-programme — start here
+
+If you are joining this work rather than starting it, **run this first**:
+
+```bash
+python scripts/backlog_report.py        # what is left, measured from the code
+```
+
+It reads the registries, the specifications and the working tree, so its answer
+is always today's. Everything below is the shape; that command is the state.
+
+| Question | Where it is answered |
+|---|---|
+| **Did the audit branch land?** | **Yes — PR #315 merged 2026-09-18**, merge commit `9cdc37a`: 666 commits and 1,561 files, in ONE merge, not nine slices. `docs/audit/LANDING_PLAN.md` is now a RECORD, not a plan — read its top box first, because everything below it is written in the present tense about a state that no longer holds. Follow-up work continues on `claude/add-new-skills-lys862`; measure its current gap with `git rev-list --count origin/main..HEAD` and `git diff --name-only origin/main...HEAD` while checked out on that branch. The merge was verified locally on Python 3.11 and 3.12. GitHub Actions runs now exist; check the current run and readable job evidence before claiming CI passed. |
+| **What do I fix next?** | **`docs/audit/CORRECTION_REGISTER.md`** — one entry per finding, each with the fix, the test to write first and the command that proves it. Status is probed from the code by `python scripts/correction_register.py`, not typed, so it cannot quietly go stale. **Start here.** |
+| **I am picking up the frontend / AI-presence work — what is done and what is next?** | **`docs/audit/FRONTEND_HANDOVER.md`** — what was built and why it is shaped that way, what is left in the order to do it, what is deliberately NOT worth doing, and the six traps this thread actually fell into. Start there before the plan. |
+| What was the frontend plan, and which parts are done? | `docs/audit/plans/2026-09-15-frontend-ultra.md` — Tasks 1–2 landed, 3–11 open. The handover above supersedes it where they differ, because it was measured later. |
+| What is outstanding, and what must the owner decide? | `docs/ai/MASTER_OUTSTANDING.md` — §A is decisions only the owner can make |
+| What did the 2026-10-10 AI concern audit establish? | [`AI_CONCERNS_AUDIT.md`](AI_CONCERNS_AUDIT.md) — branch-aware static findings; no production execution, exploit, loss, or incident occurrence was verified. |
+| What is the AI risk-remediation and runner-isolation sequence? | [`docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md`](docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md) — P1/P2 findings, provider-neutral VPS/network design, no-backdoor constraints, and release gates; it does not authorize deployment or live model activation. |
+| Where is the capability-adapter boundary and rollout recorded? | `docs/architecture/capability-adapters.md` — CA-01 inventory, trust boundaries, deployment limits, secret flow, and the rule that every adapter stays behind `ToolBus`; implementation backlog is `docs/HARDENING_BACKLOG.md` Round 27 |
+| What is left, in what order, and how long? | `docs/ai/PROGRAMME_PLAN.md` — audit, sequence and effort, measured 2026-09-09 |
+| Where is the current AI/trading repair evidence? | `docs/audit/evidence/ai-trading-2026-10-06.json` and `ai-performance-2026-10-06.json`: durable memory, terminal jobs, canonical trading safety, measured acknowledgements, migration merge and preparation overhead; actual inference/live/device/hosted-CI proof remains open. |
+| Which spec capabilities are live, staged or planned? | `python scripts/backlog_report.py` · `ai/hub/capabilities.py` |
+| Which safety gates have been proven able to fail? | `python scripts/gate_evidence.py` · `docs/GATE_EVIDENCE.toml` |
+| How do we scan our own hosts, and what stops it being pointed elsewhere? | `docs/SECURITY_SCANS.md` · `security/authorized_scan/` — scope (registered + staging + deployment allowlist), two-person approval (expiring, single-use), a kill switch persisted to disk, and a hash-chained audit log. Mounted at `/api/superadmin/scans` behind `require_superadmin_2fa`. `pytest tests/unit/test_authorized_scan.py` · nine `authorized_scan_*` rows in `docs/GATE_EVIDENCE.toml` |
+| What does the AI OS specification require that this repo does not yet enforce? | `python scripts/aos_conformance.py` · `docs/ai/specs/AOS_INVARIANT_REGISTER.toml` |
+| What can the spatial/3D system claim, and what must it refuse to? | `docs/ai/specs/SPATIAL_INTELLIGENCE.md` · `ai/spatial/assurance.py` · `invariants/spatial.py` |
+| Which of the 60 AI domains in the HOPEFX framework exist, measured? | `python scripts/ai_domain_capabilities.py --check` · `docs/ai/specs/AI_60_DOMAINS.toml` — evidence is a path that must exist (code LOCATED, not proven running); `VERIFIED_EXISTING` is refused without `runtime_evidence`. Current 2026-11-08: 57 partial, 3 experimental, 0 not implemented, 0 verified. `pytest tests/unit/test_ai_domain_capabilities.py` |
+| Where did the original 16 domains and their 320 capabilities go? | `python scripts/ai_capability_crosswalk.py --check` · `docs/ai/specs/AI_320_CAPABILITY_CROSSWALK.toml` — owner spec Part 6 step 3: all 320 capabilities (3.1.01 to 3.16.20) kept, each mapped to at least one of the 60 domain ids, with the same status vocabulary and evidence/gap rules as the 60-domain register (evidence path must exist; `VERIFIED_EXISTING` refused without `runtime_evidence`; not-implemented rows may name no evidence). Current 2026-11-08: 272 partial, 48 not implemented, 0 verified. All twenty section 3.16 framework rows are now partial: each has an adapter in `ai/frameworks/`, and only onnxruntime has run against the real package here. `pytest --noconftest tests/unit/test_ai_capability_crosswalk.py` |
+| Which agents may run, and with which tools? | `ai/agent/registry.py` — `AgentSpec` (owner, tier from `ToolRisk`, tools from `ai.departments.all_actions()`, budget, timeout, stop condition); approval by someone other than the owner; `resolve_for_execution` refuses anything not approved. One process-wide registry (`get_agent_registry()`, empty by default). `ai/agent/loop.py::run_loop(agent_id=...)` refuses an unapproved agent before planning, denies (and records) any tool outside its spec, and takes the stricter of spec and caller for tool calls (`max_budget`, floored) and time; without `agent_id` it is unchanged. Chat handoff (`CHAT_ORCHESTRATOR_AGENT_ID`) reads the same registry. No agent is registered yet, so no production caller passes `agent_id`. `pytest tests/unit/test_agent_registry.py tests/unit/test_agent_loop_consults_registry.py` |
+| How does an agent prove who it is, and delegate? | `ai/agent/credentials.py` — `CredentialAuthority`: HMAC-SHA256 short-lived credentials bound to an APPROVED `AgentSpec` (id, version, tool subset, issuer, expiry, nonce); key from `AGENT_CREDENTIAL_SIGNING_KEY` with no default (issue/verify refuse without it); refuses tampering, expiry, revoked ids (revoking a parent revokes its delegations), unapproved agents, tools outside the credential and impersonation; subset delegation, depth-limited; rotate/revoke; every issue/verify-fail/revoke audited. `reputation()` scores only independently verified `agent_outcome_verified` events from `ai/learning`. In memory; nothing presents a credential yet. `pytest --noconftest tests/unit/test_agent_credentials.py` |
+| Can an external AI framework (LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen, Semantic Kernel, Haystack, DSPy, OpenAI Agents SDK, Transformers, vLLM, ONNX Runtime, TensorRT, Ray, W&B, JAX) be used, and what stops it bypassing governance? | `ai/frameworks/` — `Adapter` registry of all 20 section 3.16 frameworks (`available()` probes with `find_spec`, imports nothing); one thin bridge per framework that imports it only inside functions and raises `FrameworkUnavailable` with an install hint when absent. Tool-facing bridges are built from `governance.GovernedToolset`: an APPROVED `AgentSpec` re-resolved on every call, tools limited to that spec, arguments that would bind to `ToolBus.invoke` keywords (`approved`, `operator`, ...) refused, dispatch only through `ToolBus.invoke` with no approval, results fenced. ONNX/TensorRT load only manifest-verified artifacts (`ai.supply_chain`); W&B mirrors `ml/experiment_tracker.py` runs offline by default; Ray refuses without an initialised cluster instead of running serially. Optional packages: `requirements-frameworks.txt` (not in requirements.txt, the lock or the Dockerfile). Only onnxruntime is installed here; the rest are tested with injected fake modules. No production caller. `pytest --noconftest tests/unit/test_ai_frameworks.py` |
+| How is a task's context assembled within a token budget? | `ai/context/` — `assemble()`: trusted instructions first and never truncated (refuses if they alone exceed the budget), untrusted items through `ai.guardrails.untrusted.guard`, memories ranked by relevance x confidence x age decay, lowest-ranked dropped first with a record, instruction contradictions surfaced not resolved; `TaskSnapshot` JSON handoff/restore. Token count is a word-based estimate. No production caller. `pytest --noconftest tests/unit/test_context_assembler.py` |
+| May this source be searched, or trained on? | `ai/knowledge/` — `Source` purpose flags (all default False), asset lifecycle DISCOVERED→PRODUCTION, temporal fields, `can_retrieve` / `can_train`. Flag changes go through `update_source_flags(source_id, actor, reason, **flags)`, which records who/when/field/old/new/why. Durable form: `ai/knowledge/sql_registry.py::SqlKnowledgeRegistry` on four tables (migration `e7k1r2g3s4t5`) — content-hash dedup is a DB UNIQUE constraint, transitions and flag changes are append-only and commit atomically with the change. No production caller constructs it yet. `pytest tests/unit/test_knowledge_sources.py tests/unit/test_knowledge_registry_sql.py` |
+| How is retrieved or tool text kept from giving instructions? | `ai/guardrails/untrusted.py` — `guard()` fences, scans for injection indicators and marks high-severity content data-only, never dropping it. Wired into `ToolResult.as_prompt_data` and `ResultEnvelope.as_prompt_data` (invisible chars stripped, data-only notice prefixed). `pytest tests/unit/test_untrusted_content_guard.py tests/unit/test_tool_results_are_guarded.py` |
+| Can a long multi-step task survive a restart without repeating work? | `ai/jobs/durable.py` — `DurableTaskRunner` + `DurableTaskStore` (stdlib SQLite file, no ORM table/migration): states pending/running/checkpointed/succeeded/failed/cancelled/escalated, a checkpoint per step keyed by an idempotency key that is never re-executed, transient errors retried with exponential backoff and permanent ones not, `max_duration_s`/`max_cost` breaches ESCALATE to a human (`resolve_escalation`), durable cancel, dependency order, append-only `task_history`. Beside `ai/jobs/runner.py`, whose no-replay rule is unchanged. No production caller. `pytest tests/unit/test_durable_tasks.py` |
+| Can the AI turn experience into a reusable skill? | `ai/skills_learning/` — only VERIFIED experience (`payload.verification.status == "verified"` by someone other than the producing agent) can be a source; candidates are evaluated on held-out tasks that may not overlap the sources (pluggable evaluator), approved by someone other than the proposer, and get only declared permissions the approver grants — never the executing agent's. Rejected/failed candidates are kept with reasons. In memory, no production caller, not wired to trading. `pytest tests/unit/test_skills_learning.py` |
+| Where is a training run recorded, and can it be promoted? | `ml/experiment_tracker.py` — hash-chained JSONL at `data/lineage/experiments/` (gitignored); `promotion_eligible` answers yes/no only and activates nothing. `pytest tests/unit/test_experiment_tracker.py` |
+| Can the AI search over reasoning steps, and check its own arithmetic? | `ai/deliberation/` — seeded UCT `mcts` over any deterministic `Environment` (values labelled estimate), `tree_of_thoughts` beam search that records pruned branches, `ThoughtGraph` (multi-parent aggregate, refine; DAG), and `self_correct`, which never returns a draft its independent verifier failed. `ai/reasoning/arithmetic.py` evaluates an AST-whitelisted subset exactly with `Fraction` and checks `"<expr> = <number>"` claims. All proposers/verifiers are caller functions; no model call, no production caller, an AST test refuses trading imports. `pytest --noconftest tests/unit/test_deliberation.py` |
+| Can a model learn from fewer labels, or be made smaller? | `ml/label_efficiency/` (active-learning query selection, self-training with pseudo labels kept separate, curriculum stages, Bradley-Terry reward model from pairwise preferences — the reward half of RLHF only) · `ml/compression/` (int8 per-tensor/per-channel quantisation, magnitude pruning, distillation into a softmax-regression student, strict-shape weight merging, measured size/error report). numpy weight dicts only; touches no committed artifact, registers and activates nothing. `pytest --noconftest tests/unit/test_label_efficiency_and_compression.py` |
+| How are labels, human ratings, bias, memory recall and reasoning steps evaluated? | `ai/annotation/` (multi-annotator projects, Cohen/Fleiss kappa, adjudication by a non-labeller, model pre-labels never gold) · `ai/evals/human.py` (rubric ratings and blind pairwise preferences, bootstrap CIs, model raters refused) · `ai/evals/fairness.py` (parity/disparate impact/equal opportunity, small groups excluded) · `ai/evals/memory_eval.py` (recall@k, MRR, stale-over-current) · `ai/evals/reasoning_eval.py` (final answer and arithmetic steps scored separately; "lucky" answers reported). In memory; nothing has been run on platform data yet. `pytest --noconftest tests/unit/test_evaluation_and_redteam.py` |
+| Is there jailbreak detection, moderation and a red-team record? | `ai/redteam/` — `jailbreak.detect` (heuristic score over text normalised for invisible chars, leetspeak, letter-spacing and base64, on top of `ai.guardrails.untrusted.scan`), `moderation.moderate` (financial-promotion abuse only: guaranteed returns, pumps, regulator impersonation, off-platform solicitation), `adversarial.run_adversarial` (per-mutation detection and false-positive rates, every evasion returned) and `campaign.RedTeamCampaign` (closure needs a different person and a regression test). Heuristics, not classifiers; not wired into the chat path. Same test file as above |
+| Offline batch inference, memory consolidation, and finding datasets on disk? | `ml/batch_inference.py` (chunked, a bad row fails alone with `None` and its error, resumable checkpoints; does not bypass live staleness/drift gating) · `ai/memory/consolidation.py` (plans near-duplicate merges per tenant/kind with provenance, flags conflicts, deletes nothing) · `ai/data_discovery/` (root-confined CSV/JSONL profiling with sha256 and time range; registers nothing, `can_train=False`). Same test file as above |
+| How is a forecast or scenario labelled and scored? | `ai/forecast/` — `Forecast` (kind in forecast/scenario/hypothesis/simulation, never "observed"; assumptions required for scenario/hypothesis; `data_cutoff <= issued_at`), split-conformal intervals, pinball/coverage calibration, append-only `OutcomeLedger` that refuses early or repeat resolution, seeded Monte Carlo returning kind="simulation". Not wired to trading. `pytest tests/unit/test_forecast_contract.py` |
+| Is there a swarm optimiser or a way to combine several agents' answers? | `ai/swarm/` — seeded particle swarm and differential evolution (research utility; an AST test refuses imports of backtesting/risk/execution/brokers), plus weighted vote, Borda and robust median that report dissent. Not wired into council/debate, which weigh evidence rather than vote. `pytest tests/unit/test_swarm.py` |
+| What should a user open next? | `ai/recommend/` — recommends platform PAGES only (catalogue from `platform_pages.json`; trades, instruments and sizes cannot be items), per-tenant statistics, consent-gated with popularity fallback, every result carries its reason; temporal split with hit@k/nDCG@k vs a popularity baseline on SYNTHETIC data only. No production caller. `pytest tests/unit/test_recommendation.py` |
+| Is there a digital twin of the platform, and where do devices plug in? | `ai/twin/` — `TwinModel` with declared dependencies, observed state kept apart from `kind="simulation"` what-ifs, staleness, calibration of past predictions; `DeviceTwin` protocol whose commands are proposals only. No live sync caller yet. `pytest tests/unit/test_digital_twin.py` |
+| Can news text be turned into structured events? | `ai/nlp/extract.py` — deterministic extraction of central banks, instruments, indicators, quantities, rate decisions and data-release surprises, each with an evidence span and rule id. Not wired into trading (a test enforces it). `pytest tests/unit/test_news_extraction.py` |
+| Can the AI estimate cause and effect, or find links in a graph? | `ai/causal/` (backdoor adjustment, regression/IPW estimates labelled "ESTIMATE (not a fact)", refuters, E-value) · `ai/graph/` (link prediction with explanations, merge proposals never applied, label propagation, held-out AUC). Neither has a production caller. `pytest tests/unit/test_causal_toolkit.py tests/unit/test_graph_intelligence.py` |
+| Can a model score be overruled by rules, and can rule weights be learned? | `ai/neurosymbolic/` — `constrained_decision` accepts a model probability only if no `HardRule` is provable (fired rules and proof trees recorded); `SoftRule`s become 0/1 features for `LogisticCombiner`, whose learned weights recover seeded generating weights; `explain` = proof trees + top contributions. Synthetic data only, not wired into trading. `pytest tests/unit/test_neurosymbolic.py` |
+| Can we fine-tune (LoRA) a model, and does training run here? | `ml/finetune/` — governed PEFT/LoRA contract: validated config, datasets refused unless their `ai/knowledge` asset is `can_train`, every run recorded in `ml/experiment_tracker.py`, promotion only via `promotion_eligible`, never registers or activates. **Training does not run here**: torch/transformers/peft are not installed, so it refuses with `TrainerUnavailable` rather than faking. `pytest tests/unit/test_finetune_pipeline.py` |
+| Is there symbolic reasoning with explanations? | `ai/reasoning/` — facts, Horn-clause rules (forward/backward chaining with proof trees) and constraints. No production caller. `pytest tests/unit/test_symbolic_reasoning.py` |
+| Can the AI look at images, and what will it refuse to claim? | `ai/vision/` — `ImageInput` with provenance and content hash, typed `Detection`/`Classification`/`OCRResult` (confidence in [0,1]), `check_chart_image` (blank, uniform, truncated capture), dHash duplicate detection. `LocalStatsProvider` has no model and refuses detect/OCR; `GatewayVisionProvider` describes only through a sighted gateway route and never turns prose into boxes. `pytest --noconftest tests/unit/test_vision_contract.py` |
+| Can the AI segment video? | `ai/video/` — frame sampling, scene-change detection by frame difference (median+MAD threshold), segments and numeric summaries over numpy frames. Content understanding needs a vision model; the provider refuses without one. `pytest --noconftest tests/unit/test_video_temporal.py` |
+| What stops an AI driving a robot a human is near? | `ai/hri/` — shared-control arbitration (human override always wins and latches until a human releases it), speed/zone envelope (fail-closed on missing sensing), proposals needing a different human's confirmation (single-use, TTL, envelope re-checked), hash-chained audit. Executes nothing; builds on `ai/twin/device.py`. No device or caller yet. `pytest --noconftest tests/unit/test_hri_safety.py` |
+| Is there a plan for pretraining or distributed training? | `ml/pretraining/plan.py` and `ml/distributed/plan.py` — contracts only: training-cleared data mixture (via `ai.knowledge.can_train`), token budget, checkpoints, 6ND cost estimate, data/tensor/pipeline degree validation against world size. `execute()`/`launch()` refuse: no GPU cluster. `pytest --noconftest tests/unit/test_pretraining_distributed_plans.py` |
+| Are our model/dataset artifacts authentic, and what is in our dependencies and pickles? | `ai/supply_chain/` — HMAC-signed manifests (`build_manifest` / `verify_manifest`; refuses without `AI_ARTIFACT_SIGNING_KEY`; reports tampered, missing and size-changed files, never repairs), a CycloneDX-1.5-shaped SBOM from `requirements*.txt` / `requirements.lock` (no network; ranged pins carry no invented version), and a pickle scanner using `pickletools` that never unpickles (inflates zlib joblib, flags os/subprocess/sys/socket/`builtins.eval`…). Recorded scan of `ml/` (2026-11-08): 22 files scanned, 0 denylisted callables; 3 joblib files with embedded raw arrays are only partly scannable and are reported as such, not as clean. Not called at load time or in CI; the runtime still relies on `model_checksums.json`. `pytest tests/unit/test_ai_supply_chain.py` |
+| How is an AI-originated improvement tracked, and what can it never do? | `ai/improvement/` — `ImprovementLedger` with DETECTED→…→MONITORED plus kept REJECTED/FAILED (no delete). A proposal cannot touch permissions, policies or approvals (vault floor + keyword check + intent check); APPROVED needs a human who is not the proposer; EVALUATED/APPROVED/RELEASED need evaluation evidence showing improvement. `detect()` opens DETECTED proposals from the 60-domain register and eval baselines, read-only. Records only; in memory; no caller. Distinct from `ai/improve/` (code-fix drafts). `pytest tests/unit/test_governed_improvement.py` |
+| How are newly discovered technologies reviewed? | `ai/discovery/` — `DiscoveryQueue`: name, source URL, kind, licence, maturity, overlap with 60-domain register titles, and a reviewer-set classification (already-supported / improvement / new / alternative / experimental / unsuitable). Suggestions are hints only; reviewer must differ from submitter and give a rationale. Installs and fetches nothing (an AST test bans network/process imports). `pytest tests/unit/test_technology_discovery.py` |
+| Which spatial capabilities actually exist, measured? | `python scripts/spatial_capabilities.py` · `docs/ai/specs/SPATIAL_CAPABILITIES.toml` |
+| Why does the light/dark toggle change nothing *yet*? | `frontend/src/index.css` now defines both themes and the document ground follows them; the 189 files that still paint their own literals do not (201 at the audit; 1,777 literals reached the token layer on 2026-09-14). `python scripts/frontend_colour_ratchet.py --check` · `docs/FRONTEND_COLOUR_DEBT.json` |
+| Why are there still emoji where icons belong? | `python scripts/frontend_emoji_ratchet.py --check` · `docs/FRONTEND_EMOJI_DEBT.json` — **0 across 0 files — F175 is closed (2026-09-24)**, down from 1,407 at the audit, 750 on 2026-09-18 and 58 earlier on 2026-09-24. Retire them with `python scripts/frontend_emoji_codemod.py --check` · `--apply`, which converts ONLY a glyph outside every string literal in a `.tsx` file — a bare glyph there can only be JSX children, and converting one inside a string yields `'<Zap /> Plan'` rendered to the user. It emits `size="1em"`, never a pixel count, so the icon follows `data-density` exactly as the glyph did. **The last 52 were inside strings and were converted by hand:** `label: '<glyph> Text'` arrays each gained an `icon:` field for the render site to draw, and new component names were picked to shadow nothing — `MapIcon` not `Map` (`new Map()` is 1,100 lines below the import in PlatformConfiguration), `Link2` not `Link` (react-router exports one) — with regional-indicator flags becoming plain country codes. **The final 6 went by owner decision:** `useNuclearWS.ts`'s tab-title flash is now the plain text `[!]`, because a tab title cannot render an SVG; `AdminPanel.tsx`'s `KpiCard.sub` and `AutoHealingSection.tsx`'s `showMsg` text were widened to `React.ReactNode`; and the `Affiliate.tsx` medals are a `RankBadge` — a Lucide `Medal` tinted by `--rank-gold` / `--rank-silver` / `--rank-bronze` plus the numeral and an `aria-label`, so rank is never colour alone. The gate is a RANGE SWEEP, not a presentation test — it also counts `✓ ✕ ✗`, text-presentation dingbats in the icon role. **Converting a glyph can delete an accessible name:** six controls had theirs only because the glyph was their text content — `npx vitest run src/test/controls_use_icons_not_glyphs.test.tsx` fails if an icon-only button has no name. The ratchet now holds 0: any new emoji fails pre-commit |
+| How can an Unsloth-trained local model answer in the AI Hub? | Export GGUF, run `python scripts/import_unsloth_gguf.py <file.gguf> --name hopefx-assistant:trial`, then select it with `OLLAMA_MODEL` or AI Core's `llm_local_model`. `docs/AI_PROVIDER.md` explains the optional import; it does not start training inside the API. |
+| Which model answers an AI page, and does it know the platform? | `ai/assistant/` — `routing.py` asks the gateway's own chain (every AI page: assistant, support widget, strategy generator, status/health), `knowledge.py` builds the platform reference sent with every chat turn (curated `platform_facts.md`, the page catalogue derived from navConfig, live routing — names only), `service.py` is the one chat path, images included. `GET /api/chat/status` says who answers and why not — including that hosted vendors stay blocked until a superadmin saves the egress policy (§A22). `python scripts/ai_platform_catalogue.py --check` · `pytest tests/unit/test_every_ai_surface_routes_through_the_chain.py` |
+| How do OOF ML signals, PPO, market decisions and assistant feedback share learning evidence? | `docs/ai/SHARED_ML_RL_TRAINING.md`; `ml/shared_learning.py` (hash-bound OOF manifests and purged walk-forward); `ai/learning/experience_store.py` + `component_experience.py` (tenant-scoped append-only events and explicit labels); `ml/shared_candidate_serving.py` + `api/ml_ops.py` (reviewed, revocable suggestion serving). Shared datasets/provenance do not mean sharing optimizer weights or bypassing trading risk. `pytest tests/unit/test_shared_candidate_serving.py tests/unit/test_component_experience.py` |
+| Can model-written strategy code go live without running? | No. `backtesting/strategy_dry_run.py` (composed with the sandbox and security screen by `core/strategy_dry_run.py`, because of the package boundaries) runs inside `DynamicStrategyRegistry.register_strategy`, BEFORE the in-process compile, on every route that registers code — whatever `LLM_CODE_EXECUTION_ENABLED` says. Compiled through the registry's own namespace in `ai/sandbox`, backtested by `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on 500 held-out daily XAUUSD bars; refused if any bar raises, no order, net < 0% or DD > 25% (env tightens; floors −10% / 50%). `deploy-strategy` returns `status="dry_run_failed"` with the report. Until 2026-10-02 the registry could compile no class at all (`__build_class__` missing) — repaired only together with this gate (§A24). `pytest tests/unit/test_generated_strategy_must_pass_a_dry_run.py` |
+| Who may generate an AI strategy, and what bounds it? | The `professional` plan (admins bypass), the per-user AI quota at 3 units per generation, and the caller's own gateway spend ceiling — generation is billed to the user's `sub`. One `AI_STRATEGY` audit entry per request (§A23). `pytest tests/unit/test_ai_strategy_is_open_to_the_plan_it_is_sold_at.py` |
+| Why do hosted AI models work on my fresh clone but not on a fresh server? | By design (§A22): `scripts/bootstrap_dev.py` saves the egress policy (`llm_local_only: false`) on a development database with none saved; production generators never do, so a superadmin must save Platform Configuration. `pytest tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` |
+| Can the chat assistant act, and through what? | It can LOOK THINGS UP, not act: five READ-ONLY tools (chart, the user's risk snapshot, the user's balance, platform health, recent incidents), each an in-process `GET` to the route the UI reads, as the signed-in user (`ai/assistant/caller.py`) — same auth, plan gate and rate limit. A model-driven planner for `ai/agent/loop.py::run_loop` (`ai/assistant/agentic.py`), every call through `ToolBus.invoke`, results fenced, ≤3 lookups a turn, no mutating tool. `CHAT_TOOLS_ENABLED=false` turns it off. `pytest tests/unit/test_the_assistant_can_look_things_up.py` |
+| Does the AI ever speak first? | Yes, about one thing: when the account's drawdown crosses the risk manager's own amber warning (60% of the limit) or trading halts. `risk.manager.add_threshold_listener` → agent bus → enqueue-only trigger (`ai/bus/risk_threshold.py`) → `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push on the `alerts` socket. Text composed from the figures, never generated. The amber warning had never fired in production — it lived in a function nothing called — and now runs in `update_equity`. `pytest tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` |
+| How does a superadmin run training, a big backtest or the reports — is there a terminal? | `api/admin_jobs.py` — no terminal, by decision: a fixed set of jobs (`retrain_model`, `full_backtest`, `reports`, `monte_carlo`, `doc_metrics`), each a constant argv with enumerated options only, `sys.executable`, a scrubbed environment (no DB URL, secrets or proxy), its own process group killed on timeout or cancel, `require_superadmin_2fa` on every route, start/finish audited. Run state is in-process memory. `pytest tests/unit/test_admin_jobs.py` · MASTER_OUTSTANDING §A26 |
+| Can the platform's AI improve its own code? | **Draft only — ADR 0022.** The `draft_improvement` admin job (`api/admin_jobs.py`, superadmin+2FA, required `prompt`) asks the gateway-routed model for a patch with file *paths* as context, writes the reply verbatim to `drafts/<run_id>.md` (gitignored) under a `NOT APPLIED` header and returns it. It never applies, runs, branches, commits or opens a PR; a human applies it, then tests/CI/review/merge as normal. Making any later step automatic needs a new ADR. `pytest tests/unit/test_admin_draft_improvement.py` |
+| Is there a way to run a Claude agent against this repo outside a Claude Code session? | `tooling/agent_sdk/` — a **personal developer tool**, not part of HOPEFX's runtime. `run_agent.py` runs a Claude Agent SDK agent with the repo as its working directory, using a key the owner exports as `AGENT_SDK_API_KEY` (no default). It asks before every write, edit and shell/git command. It is isolated from the running app: nothing in `app.py`, `core/`, `api/` or `ai/` references it, no router or AI Hub page reaches it, and `.dockerignore` excludes `tooling/` from the image. It can do anything a developer with repo access can, so review its diffs before merging |
+| How are the four specification groups organised? | `docs/ai/BACKLOG_GROUPS.md` |
+| What binds every group? | `docs/ai/specs/GROUP4_CONSTITUTION.md` — T0, twelve Articles, INV-01…21 |
+| How do I recover the database? | `docs/runbooks/database-restore.md` |
+| How do I run or deploy it on macOS, Windows or a VPS — and why won't `.env` generate? | **`DEPLOYMENT.md`** — one table routes every target; `docs/LOCAL_DEVELOPMENT.md` is macOS + Windows. `.env` comes from `scripts/bootstrap_dev.py` (local; the `start.sh` / `start.ps1` / `start.bat` launchers call it) or `scripts/bootstrap_env.py` / `deployments/gen_env.sh` (server) — never by copying `.env.example`, whose placeholders startup validation rejects in both modes. Measured 2026-10-01 (§E60): a repo path with a space broke `source .env`, a Windows-written `.env` was CRLF, `vps_bootstrap.sh` never started the nginx its certificate step needs. `test_generated_env_loads_identically_everywhere.py` · `test_vps_env_generators_agree.py` · `test_setup_docs_name_a_working_env_generator.py`. Seven dead deployment artifacts await an owner decision — MASTER_OUTSTANDING §A21 |
+| How do I run the model without a market feed? | `python scripts/predict_offline.py` · `ml/cached_series.py` |
+| How are multi-instrument retrain candidates produced, packaged, and promoted? | `scripts/retrain_model_bundle.py` validates approved multi-year D1 inputs; `scripts/ci/package_model_bundle.py` publishes an unauthenticated review-only archive, never activation-eligible. `docs/runbooks/model-bundle-promotion.md` and MASTER_OUTSTANDING §A0 record why activation remains refused. |
+| Is the feature-drift guard running, and what is it measuring? | `python scripts/drift_guard_report.py` · ADR 0019 — most of today's z is zero-filled features, not drift |
+| Do we know the identity of the model artifacts we ship? | `python scripts/model_provenance_report.py` · `ml/saved_models/model_checksums.json` |
+| Which model loaders reach no integrity check at all? | `python scripts/model_provenance_report.py --check` · `docs/MODEL_PROVENANCE_DEBT.json` |
+| Does every ORM table have a migration, or only `create_all()`? | `python scripts/schema_migration_check.py --check` |
+| How are local npm security patches assessed? | `frontend/vendor/braces/PATCH.md` and `UPSTREAM.json`; `cd frontend && npm run security:patches`. A zero registry report alone cannot certify a file dependency. `node audit-2026-10/prove-braces-patch.cjs` injects missing checks on copies. |
+| How do audit failures differ from a clean report? | `scripts/ci/gate_dependency_audit_report.py` validates producer exit/schema/counts before policy. Errors/skips are UNMEASURED, not zero; unfixed advisories remain explicit. |
+| How can a resolved security refresh avoid numerical downgrades? | Resolve for production Python 3.12 with non-target constraints, then use `scripts/refresh_security_lock.py --resolved <generated-lock> --package <approved-name>`. It is not a resolver and refuses unrelated/downgraded/missing/extra pins; it preserves OS markers. |
+| Where do position-list filters, sorting and close scope live? | `frontend/src/lib/positions.ts` (pure view functions and ID/size review validation) · `frontend/src/components/panels/PositionsTable.tsx` (caller). A filtered table never uses the account-wide close endpoint. `npx vitest run src/test/trade_positions_are_operable.test.tsx` in `frontend/`; audit F-143. |
+| Which controls have no accessible name? | `cd frontend && npm run lint` · `frontend/a11y-debt.json` |
+| What is the standard page, and which pages are not on it yet? | `frontend/src/components/system/PageShell.tsx` — four widths replace twelve, a consistent header (or the page's own, via the `hero` slot), and a footer that is derived rather than forgotten. 61 of 62 migrated — only `/terminal` is off, by the owner's decision. `python scripts/frontend_page_shell_ratchet.py --check` · `docs/FRONTEND_PAGE_SHELL_DEBT.json`. The gate reads code, not prose: it was `"PageShell" in text` until 2026-09-15, when a `// TODO: migrate this page to PageShell` comment was shown to clear it |
+| Why did a green suite still ship a broken deployment? | `npx`-free reproduction: move `static/` aside and issue the requests a browser issues. Measured 2026-09-19 on a live server: `/` answered **302 to `/godmode/`** and served the legacy bundle committed 2026-09-05 ("HOPEFX GodMode v9.5"); `/login` and `/register` answered **200 with a meta-refresh to `/docs`**, the Swagger UI — reported by the owner as "it takes me to documents". `test_every_spa_route_serves_the_app.py` covered these exact routes and passed throughout, because it asserts `text/html` — which the stale bundle, the meta-refresh and a Jinja page all are — and because it **skips when `static/index.html` is absent**, the one state in which any of it happens. A guard that stands down in the failure condition is not a guard. `tests/unit/test_the_server_serves_the_app_it_claims.py` asserts **identity** instead (the bytes are the built shell) and exercises the unbuilt case rather than skipping it. It also pins the three live collisions the identity check found with the frontend built: `/docs` (Swagger shadows `DocsPage`), `/pricing` and `/status` (Jinja templates shadow the built React pages) — all three need an owner decision, and `test_a_pinned_collision_is_still_a_collision` fails if one is resolved and left pinned |
+| Which pages actually show live data, and which are static? | `python scripts/frontend_data_reachability.py` — measures the IMPORT GRAPH, not the page file. 70 of 73 routed pages reach live data (67 in their own file, 3 through a child or the store); the three that do not are `DocsPage`, `PrivacyPolicy` and `TermsAndRiskDisclosure`, and all three are documents. It does not block: a static page is a legitimate page. It replaced a hand-grepped list in FRONTEND_HANDOVER.md that named five already-wired pages as needing a fetch |
+| Why does every page have a "Where to next" footer now? | `PageSurface` renders one for any page that does not claim the slot, so a page cannot be a dead end. Links come from `frontend/src/lib/related.ts`, derived from navConfig. `npx vitest run src/test/no_page_is_a_dead_end.test.tsx` |
+| What is the AI presence's face doing, and what decided it? | `frontend/src/hub/headModes.ts` — eleven modes (panicking · refusing · worried · concerned · speaking · listening · mimicking · detection · reaction · awareness · dormant), each chosen by `chooseHeadMode` from the same measurements the presence machine reads. There is no `setMode`: a settable mood is a decorative live value with a face. `npx vitest run src/test/the_head_has_modes.test.ts` |
+| Why is the head a shaded hologram and not an ellipse? | `frontend/src/hub/head.ts` — `headMesh` gives it volume and orientation, `faceRelief` gives it a face (brow, sockets, nose, lips, chin), and `headSurface` gives it a lit surface. The old head was an outline, and an outline has no orientation. Colours are `--holo` / `--holo-bright` in `index.css`, read at runtime because a canvas is not the cascade. `npx vitest run src/test/the_head_has_a_skull.test.ts src/test/the_head_has_a_face.test.ts src/test/the_head_is_lit.test.ts` |
+| Why is the head's surface cached? | One head is ~900 quads, and canvas has no way to draw them but a fill and a stroke each. Twelve heads on a review page measured **3.1 FPS**; the surface is now painted once per pose into an offscreen canvas and blitted, and one 460px head measures **44.8 FPS with one `drawImage` per frame**. `PresenceCore.tsx::drawSurface` |
+| How does the head on every page know the platform is talking? | `frontend/src/hub/speechBus.ts` — speech was component state inside `useVoice`, so `PresenceAnywhere`'s mouth was painted shut on every page while the assistant spoke. `npx vitest run src/test/the_head_everywhere_hears_the_voice.test.ts` |
+| Why does the sidebar only show 14 things now? | `frontend/src/components/sidebar/navConfig.ts` — items carry a `hub`, and `frontend/src/pages/Hub.tsx` renders what is behind each one. 61 destinations, nothing removed; `npx vitest run src/test/nav_hub_reachability.test.ts` fails if any becomes unreachable |
+| How is a page's density and palette chosen? | `frontend/src/components/system/PageSurface.tsx` — one table, stamped on every route as `data-density` and `data-surface`, plus the person's own setting from `frontend/src/lib/densityPref.ts` (Settings → Appearance → Density). Tiers are `comfortable` / `promax` / `ultra`, `ultra` by default; AI routes get the instrument palette. The preference overrides the table in both directions with one floor it cannot cross: a data surface never loosens below `ultra`, because how many rows of open risk fit on screen is not a taste question |
+| Why do the terminals show flat candles, and nothing at 1h? | Two separate things, both diagnosed 2026-09-15 and neither in the chart code. **Flat candles:** the bars really are flat — measured on the daily series the platform serves offline, 62 of 500 have no body or no wicks. `frontend/src/lib/barQuality.ts` says so on all four live charts instead of drawing them silently. Timestamp conversion is `frontend/src/lib/chartTime.ts` — one copy, after five diverging ones of which two placed a pre-2001 millisecond bar in the year 32,633. **Nothing at 1h:** XAUUSD has no intraday source without a live feed — its yfinance ticker is deliberately empty (Yahoo delisted it, verified 2026-07-26; a previous hand-maintained copy served delisted `GC=F` futures as spot) and the bundled CSV is daily/weekly only. The endpoint correctly 503s with the feed to configure rather than fabricating. Do not put a yfinance ticker back. **And note the asymmetry:** `/ai-chart-dashboard` renders six panels at 1h, and five of those six symbols (EURUSD, GBPUSD, USDJPY, BTCUSD, ETHUSD) have a working yfinance ticker — XAUUSD, the instrument this platform trades, is the one that does not. The 503 now names the timeframes bundled history CAN serve, so an operator can tell a broken timeframe from a broken instrument. |
+| Why does changing the density barely change anything? | It reaches less than it should. `data-density` is real and proven live in a browser (gap 16→10→7px, body 15→13→12px, card padding 20→14→10px), but literal pixels are not in the cascade. 763 inline font sizes were converted on 2026-09-15 against the `:root` (promax) scale, and **1,367 more on 2026-09-18** against the **ultra** scale — the tier `densityPref` actually defaults a person to, and the one `:root` does not declare, which is why the three commonest literals in the tree (`fontSize: 12` ×638, `11` ×532, `10` ×257) were invisible to the codemod for three days. **716** inline sizes remain, with 1,090 numeric spacing utilities. Same defect as the colour literals, in the size dimension. `python scripts/correction_register.py --id DENSITY-CANNOT-REACH` |
+| What stops the unreachable-size count growing while that is decided? | `python scripts/frontend_size_ratchet.py --check` · `docs/FRONTEND_SIZE_DEBT.json` — **1,806** sizes the density control cannot reach (716 inline `fontSize`, 1,090 numeric spacing utilities) across 166 files, held at a baseline that may only fall. It reads code, not prose: a comment line was holding a file in the baseline for a *sentence* about a size it had already removed — the F255/F257 shape in the size dimension. Same rule as the colour ratchet, including that a file reaching zero must have its line DELETED. `scripts/correction_register.py`'s DENSITY-CANNOT-REACH probe imports its counter, so the gate and the register cannot print different numbers for the same thing |
+| Should the type scale gain a `--fs-display` tier? | It has one — `--fs-display-sm` / `--fs-display` / `--fs-display-lg`, added 2026-09-18 above `--fs-hero`, declared in `:root` and all three tiers. It exists for the **11** sites that were sizing TYPE above the old top of the scale; the ultra values (32 / 36 / 48px) are byte-identical to the literals they replaced, so nothing moved at the default tier. It is **not** for the other **29**, which size an emoji or an icon — `fontSize` is the only lever a glyph has, and each vanishes when `frontend_emoji_ratchet.py` turns it into an SVG. Those three sizes are deliberately absent from the codemod's tables, because a bulk rewrite sees `fontSize: 32` and cannot tell a price from an emoji; `tests/unit/test_size_codemod_only_touches_css.py` fails if one is added. Assign one by ROLE, by hand. `python scripts/frontend_size_ratchet.py --check` prints the split, which has THREE parts, not two — it now reads **2 glyph, 27 icon, 0 type**. The `icon` bucket arrived when the emoji codemod converted a pictograph inside `style={{ fontSize: 32 }}` to a Lucide element at `size="1em"`: the declaration still does the sizing, so it is load-bearing and is NOT a candidate for a type token, but a two-way classifier reads it as `type` and 27 sites started arguing for a display token in one commit |
+| How do I retire an inline font size? | `python scripts/frontend_size_codemod.py --check` · `--apply`, and **`--anchor ultra`**. Only substitutes a number byte-identical to a type-scale token at the chosen tier, so nothing moves at that tier and the other two gain the call sites. `--anchor root` (the default) is the promax scale `:root` declares; `--anchor ultra` is the tier `densityPref` defaults a person to and `PageSurface` stamps on every data surface. **The two tables may never share a number** — `15` is `--fs-value` at `:root` and `--fs-title` at ultra, so it is in neither, and `--selftest` fails if an overlap is ever added. Never inside a canvas or chart-option call, and never in an expression — `fontSize: 13 + offset` is arithmetic. `--check` ranks the sizes that sit BETWEEN tokens (12px ×638, 11px ×532) and need a decision per site rather than a substitution |
+| How do I retire a colour literal? | `python scripts/frontend_token_codemod.py --check` · `--apply`. Only substitutes literals that are byte-identical to a token, and never inside a canvas or chart-option call — `var()` is resolved by the cascade, and a canvas is not the cascade |
+| What colour, size, spacing or duration should I use in the frontend? | `frontend/src/index.css` — the token layer: both themes, a ten-step type scale, a pro-max density scale, and the `data-surface="ai"` instrument palette. Reach them through the Tailwind roles in `tailwind.config.ts` (`bg-surface`, `text-dim`, `text-title`, `p-card`), never a literal. `frontend/src/test/design_tokens.test.ts` holds the set complete |
+| How much does each prediction component count, and why is it zero? | `ml/component_skill.py` — weight = measured OOS skill over the base rate, 0 until it passes, never a floor. `python scripts/measure_component_skill.py --check` · `ml/component_skill_ledger.json` · `docs/audit/2026-09-25-prediction-component-audit.md`. Nothing is deleted for having no skill; it is weighted 0 and its view is still reported |
+| Which committed price history is safe to train on? | `ml.cached_series.CLEAN_SINCE` — 2020+ for XAUUSD; `scripts/clamp_ohlc.py` for the rest |
+| Which documents are authoritative, and who owns them? | `docs/REGISTRY.toml` |
+| A document states a figure — is it still true? | `python scripts/doc_metrics.py --check` · `--sync` (what `pre-commit` runs) maintains the two per-commit figures and checks the rest |
+| Why is it like this? Who decided, and what was rejected? | `python scripts/adr.py --list` · `docs/decisions/` |
+| How did that decision actually turn out? | `docs/decisions/outcomes/NNNN.md` — the ledger half of Chapter 9 (ADR 0020). `adr.py --check` refuses a missing outcome or an overdue review |
+| What did the platform decide today, and what did it refuse? | `ai/ledger/decisions.py::summary()` · refusals are first-class entries |
+| What was this release *for*? | `python -m deployment.change_records --report` · trading-path commits should carry an `Expected-Effect:` trailer — a warning, not a block |
+
+**Every number in those documents is a snapshot; every number the scripts print
+is current.** Where they disagree, the script is right and the document is stale
+— fix the document.
+
+The ratcheted checks below run in `pre-commit`, so a regression blocks rather
+than accumulating: document registry, documentation freshness, Group 4 source
+preservation, volume-index drift, gate injection evidence, stated-figure drift,
+per-module coverage, frontend colour literals, frontend sizes the density
+control cannot reach, frontend emoji, ungated model
+loaders, ORM tables without a migration, AOS invariant conformance, spatial
+capability evidence, and correction-register drift.
+
+**They only block once the hook is installed.** Until 2026-09-09 nothing
+installed it, so on a fresh clone that sentence described something that was not
+happening — every one of those gates protected only whoever remembered
+`pre-commit run --all-files` by hand. `python scripts/bootstrap_dev.py` now runs
+`pre-commit install`; if you cloned before that, run it, or run `pre-commit
+install` directly. See MASTER_OUTSTANDING §E20.
+
+### Standing rule from the owner — documentation ships with every push
+
+**Never push code without updating the documents it makes stale.** Not "when it
+seems worth it" — every push. A document that still looks current while carrying
+a number that stopped being true is worse than no document, because a reader
+acts on it without checking.
+
+Concretely, before every commit:
+
+1. If you changed what a gate, registry or ledger measures, run the script and
+   update every document that states its figure.
+   `python scripts/doc_metrics.py --check` blocks on the ones it can verify.
+2. If you added a file a contributor must find, name it in the routing table
+   above and in `ARCHITECTURE.md`.
+3. If you closed a ranked gap, strike it through in the Group 2 or Group 3 gap
+   list **with its evidence**, and update `docs/ai/MASTER_OUTSTANDING.md`.
+4. If a document and a script disagree, the script is right — fix the document.
+
+The commit message carries the reasoning; the documents carry the state. A
+successor gets both or neither.
+
+---
+
+## What this is
+
+HOPEFX is a Python/FastAPI + React/Vite AI trading platform for XAUUSD (gold):
+ML inference, risk management, and multi-broker execution. Backend is a FastAPI
+app; frontend is a React/TypeScript SPA. Status: paper trading active; live OANDA
+is the next milestone.
+
+This is a **money-moving system**. Prefer targeted, verified changes over broad
+rewrites. Never weaken a risk gate, kill switch, or staleness/drift check without
+explicit instruction.
+
+---
+
+## Canonical vs. legacy directories (common pitfall)
+
+Add new code to the **canonical** dir, never the legacy shim:
+
+| Domain | Use (canonical) | Do NOT add code to |
+|--------|-----------------|--------------------|
+| Backtesting | `backtesting/` | `backtest/` (re-export shim) |
+| Strategies | `strategies/` | `strategy/` (live ML engine only) |
+| Data pipeline | `data_layer/` for market-data *access* | *(nothing — see the note below)* |
+
+WebSocket work goes in `api/ws_live.py`. The old standalone `websocket/`
+server is **deleted** — never recreate a top-level `websocket/` package: it
+shadows the `websocket-client` library for the whole project and silently
+disables the REST fallback in `market_data/mt5_live_feed.py` (audit S13-02a).
+
+Import market-data *access* via the public surface only:
+`data_layer.orchestrator`, `data_layer.tick_store`, `data_layer.feeds.*`.
+
+**`data/` is live runtime infrastructure.** These three docs used to describe it
+as legacy data files, which was wrong and actionable: it told contributors to put
+tick-feed and depth-of-market work in `data_layer/`, splitting one subsystem
+across two packages (F216). The measured reality:
+
+| Package | LOC | Production importers | What it is |
+|---|---:|---:|---|
+| `data_layer/` | 19,610 | 86 | Market-data **access**: orchestrator, tick store, feed adapters. The canonical public surface. |
+| `data/` | 6,259 | 20 | Live **streaming and serving**: `real_time_price_engine.py`, `scheduler.py`, `depth_of_market.py`, `tick_feed.py`, `time_and_sales.py`, `streaming.py`, `feeds/macro.py`. Constructed in `core/startup_factories.py`, mounts three HTTP routers via `core/router_registry.py`, and `ml/training.py` reads its macro feed. |
+| `market_data/` | 4,031 | 6 | Broker-side feeds, e.g. `mt5_live_feed.py`. |
+
+**The boundary is now decided — ADR 0013, 2026-09-09.** It is a rule, not a
+refactor, and it describes what the code already does:
+
+* **`data/`** — live streaming and serving. The price engine, scheduler,
+  depth-of-market, tick feed, time-and-sales, streaming, macro feed.
+* **`data_layer/`** — market-data **access**. Orchestrator, tick store, feed
+  adapters. The canonical public surface.
+* **`market_data/`** — broker-side feeds.
+
+This paragraph previously said the boundary was documented nowhere and that this
+file would not invent one (F217). That was right at the time — inventing a
+boundary without the owner is how a guess becomes a convention — and it left the
+defect class live, so contributors kept splitting one subsystem across two
+packages.
+
+It does **not** authorise moving existing code across the line. A module on the
+wrong side stays there until there is a reason beyond tidiness: the 106
+production importers are the cost, and they have not changed.
+
+---
+
+## Key entry points
+
+| File | Purpose |
+|------|---------|
+| `app.py` | FastAPI app factory, startup/shutdown lifecycle |
+| `hopefx_engine.py` | Standalone engine: NuclearStreamer → Brain → Risk → Broker |
+| `run.py` | CLI runner (`--mode paper \| live \| api \| backtest`) — `engine` is NOT a mode; `run.py --help` is the source |
+| `core/decision/HOPEFXDecisionEngine.py` | Central 5-phase decision pipeline |
+| `ml/inference_engine.py` | Live inference with stale/drift gating |
+| `risk/manager.py` | Pre-trade gate, VaR/CVaR, Kelly sizing, kill switch |
+| `execution/oms.py` | Order Management System |
+| `api/server.py` | FastAPI router aggregator |
+
+---
+
+## Commands
+
+```bash
+# Backend
+python scripts/bootstrap_dev.py     # one-time: .env + dev users + install the git hooks
+python run.py --mode api            # run FastAPI (port 8000)
+
+# Tests (Python)
+pytest -m "not slow and not e2e"    # fast suite (what CI runs)
+pytest tests/unit/ -m "not slow"    # unit only
+pytest --cov=. --cov-report=term-missing
+
+# Lint / format (run before committing)
+ruff check .                        # lint — must be clean
+ruff format .                       # format
+pre-commit run --all-files          # full gate (ruff, bandit, detect-secrets, merge-conflict)
+
+# Frontend (frontend/)
+npm ci && npm run dev               # Vite dev server (port 5173)
+npm run typecheck && npm run build  # tsc --noEmit + vite build
+npm test                            # vitest
+```
+
+Test markers: `unit`, `integration`, `e2e`, `slow`, `requires_redis`, `asyncio`.
+`e2e` and `slow` are always skipped in CI.
+
+---
+
+## Before committing — non-negotiable
+
+1. `ruff check .` is clean and the files you touched **compile**
+   (`python -m py_compile <file>`).
+2. **Run the hooks** — `pre-commit run --all-files`. They are configured
+   (ruff, bandit, detect-secrets, and `check-merge-conflict`) but only protect
+   you if you actually run them. Do **not** commit with `--no-verify`:
+   that is exactly how merge-conflict markers and lint regressions slip in.
+3. No leftover conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`).
+4. Never commit secrets or real credentials. `prop_firm_mode.json` and
+   `.env.example` carry **placeholders only**.
+
+---
+
+## Sub-agent delegation and model routing
+
+**Standing instruction from the owner: never do the work yourself — always
+dispatch a sub-agent.** Every task runs through the `Agent` tool, not
+directly through the orchestrating session's own tools. Don't default every
+call to the same model — route by the tier below, and don't always reach for
+Fable.
+
+### Model routing
+
+| Tier | Work | Model |
+|---|---|---|
+| Heavy | Architecture, hard bugs, review | Opus 5.5 |
+| Medium | Edits, tests, docs, refactors | Sonnet 5 |
+| Light | Lookups, summaries | Haiku 4.5 |
+
+**Pass `model` explicitly on every `Agent` call** — never rely on whatever
+the default happens to be.
+
+### Delegation
+
+1. One sub-agent per task. Plan the task before dispatching it.
+2. Run independent sub-agents in parallel — don't serialize work that has no
+   dependency between the pieces.
+3. Read the sub-agent's report, not its files. Trust the report as the
+   interface; go to the files yourself only when the report leaves something
+   unresolved.
+
+---
+
+## Skills — use them, every time
+
+**Standing instruction from the owner (2026-09-06): use the relevant skills on
+every task, always.** Not "when it seems worth it" — every time. They exist
+because this codebase has cost real money to get wrong, and each one encodes a
+class of mistake already made here.
+
+`.claude/skills/` holds **71** skills (`licenses/`, `_vendor/` and `README.md` are
+not skills, so `ls` shows 74 entries; `scripts/verify_skill_claims.py` checks this
+number against the directories on disk). All of them are
+listed below. An earlier version of this file listed only thirteen "the ones
+that earn their keep most often" — that was wrong in a way that mattered: a
+skill nobody can see is a skill nobody loads, and the omitted 48 included every
+Python-craft, observability, threat-modelling and incident skill in the set.
+
+It held 61 until 2026-09-11. Six were removed and one added, for overlap rather
+than for irrelevance: `planning-workflows` routed to slash commands this
+repository does not have, `review-automation-orchestrator` was a dispatcher over
+skills already listed here, `skill-authoring` was merged into `writing-skills` (its one unique section — a prohibition on remote skill-fetch URLs — and all six of its reference files carried over rather than lost), and
+the four threat skills were four entry points to one activity — now
+`threat-modelling`, with all 83,746 bytes of their reference material preserved
+verbatim. Nothing was removed for being unused: a single session's log is a
+sample, not a measurement, and almost every skill's subject genuinely exists in
+this repository. See `.claude/skills/README.md` for the evidence behind each.
+
+### Always, on every task
+
+| Skill | When |
+|---|---|
+| `flow-by-flow` | **Start every development task here.** Picks mode, depth and risk floor, and names the affected flows. |
+| `brainstorming` | Before any *creative* work — a new feature, component, or behaviour change. Explores intent before implementation. |
+| `test-driven-development` | Before writing implementation code, for every feature and every bugfix. |
+| `verification-before-completion` | Before claiming anything is done, fixed, or passing. Evidence before assertions. |
+| `systematic-debugging` | The moment anything surprises you — a bug, a failing test, an unexpected result. |
+
+### HOPEFX-specific — these encode defects already made here
+
+| Skill | When |
+|---|---|
+| `hopefx-money-precision` | Prices, quantities, lot sizes, notional, P&L, balances, equity, fees, commissions; any Decimal↔float boundary; any reconciliation tolerance; any `==` on a monetary value. |
+| `hopefx-invariants` | `verify_*` / `catastrophic_*` predicates, `enforce_*` call sites, `HOPEFX_INVARIANT_MODE`, fail-closed behaviour, or a refused pre-trade check. |
+| `hopefx-dead-controls` | Any gate, guard, kill switch, health probe, alert, or "is it safe" check — **especially** when it looks correct but you have not traced that it runs. |
+| `hopefx-fix-bridge` | `brokers/ibkr_fix_bridge.py`, `execution/fix_adapter.py`, FIX 4.4 sessions, sequence numbers, logon/heartbeat/reconnect, XAUUSD symbol mapping. |
+
+### Planning and execution
+
+| Skill | When |
+|---|---|
+| `writing-plans` | A spec or multi-step task, before touching code. |
+| `executing-plans` | A written plan to execute with review checkpoints. |
+| `using-git-worktrees` | Feature work needing isolation from the current workspace. |
+
+### Review
+
+| Skill | When |
+|---|---|
+| `requesting-code-review` | Completing a task or major feature, before merging. |
+| `receiving-code-review` | Acting on review feedback — verification, not performative agreement. |
+| `code-review-excellence` | Reviewing PRs, setting review standards. |
+| `pr-review-fix` | Triaging CI failures and review comments across open PRs in batch. |
+| `codebase-audit` | Full codebase review, severity triage, issues, worktree fixes. |
+| `doc-freshness-review` | Documentation drift — `docs/`, `CLAUDE.md`, `AGENTS.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `README.md`, `DEPLOYMENT.md`. |
+
+### Python craft — reach for these by symptom
+
+| Skill | When |
+|---|---|
+| `python-resilience` | Retries, exponential backoff, timeouts, fault tolerance, transient failures. |
+| `python-error-handling` | Input validation, exception hierarchies, partial/batch failure. |
+| `python-resource-management` | Context managers, cleanup, connections, file handles, streaming. |
+| `python-background-jobs` | Task queues, workers, event-driven work, long-running operations. |
+| `async-python-patterns` | asyncio, concurrency, async/await, I/O-bound systems. |
+| `python-type-safety` | Type hints, generics, protocols, mypy/pyright configuration. |
+| `python-testing-patterns` | pytest, fixtures, mocking, test suite structure. |
+| `python-anti-patterns` | Checklist before finalising an implementation or when debugging a smell. |
+| `python-performance-optimization` | Profiling with cProfile/memory profilers; slow code, bottlenecks. |
+| `python-observability` | Structured logging, metrics, tracing, debugging production. |
+
+### Trading, ML and data
+
+| Skill | When |
+|---|---|
+| `backtesting-frameworks` | Look-ahead bias, survivorship bias, transaction costs, strategy validation. |
+| `risk-metrics-calculation` | VaR, CVaR, Sharpe, Sortino, drawdown, risk limits. |
+| `ml-pipeline-workflow` | End-to-end MLOps: data prep → training → validation → deployment. |
+| `data-quality-frameworks` | Validation rules, data contracts, tick/feed quality and freshness. |
+| `lightweight-charts` | TradingView lightweight-charts — series, scales, realtime data, plugins. |
+
+### API, data storage and services
+
+| Skill | When |
+|---|---|
+| `api-design-principles` | Designing or reviewing REST/GraphQL APIs and API standards. |
+| `fastapi-templates` | New FastAPI apps, async patterns, dependency injection. |
+| `postgresql-table-design` | PostgreSQL schema design or review — types, indexes, constraints. |
+
+### Security and compliance
+
+| Skill | When |
+|---|---|
+| `threat-modelling` | Threat modelling a system or feature, end to end: STRIDE → attack paths → controls that actually run → security requirements and test cases. Names this platform's four trust boundaries. |
+| `sast-configuration` | Static analysis / DevSecOps scanning setup. |
+| `k8s-security-policies` | NetworkPolicy, PodSecurity, RBAC. |
+| `pci-compliance` | Handling payment card data. |
+| `stripe-integration` | Stripe checkout, subscriptions, webhooks, refunds. |
+
+### Operations, observability and incidents
+
+| Skill | When |
+|---|---|
+| `prometheus-configuration` | Metric collection, storage, alerting rules. |
+| `grafana-dashboards` | Operational dashboards and metric visualisation. |
+| `distributed-tracing` | Jaeger/Tempo, request flows across services. |
+| `slo-implementation` | SLIs, SLOs, error budgets. |
+| `incident-runbook-templates` | Step-by-step runbooks, escalation paths, recovery. |
+| `on-call-handoff-patterns` | Shift handoffs, mid-incident transfer, on-call onboarding. |
+| `postmortem-writing` | Blameless postmortems, root cause, action items. |
+
+### UI, UX and frontend
+
+| Skill | When |
+|---|---|
+| `ui-ux-pro-max` | **Any UI work** — styles, palettes, typography, charts, accessibility. Has a pre-delivery checklist; run it. |
+| `flow-prototype` | Prototyping a complete interactive flow across screens and states **before** production UI. Owns the approval surface. |
+| `frontend-design` | Visual direction — typography and aesthetics that do not read as templated defaults. |
+| `e2e-testing-patterns` | Playwright/Cypress suites, flaky-test debugging. |
+| `webapp-testing` | Driving a local web app with Playwright; screenshots, browser logs. |
+
+### Skill maintenance
+
+| Skill | When |
+|---|---|
+| `writing-skills` | Creating/editing skills and verifying them before deployment. |
+| `manage-local-skills` | Standardising and syncing local skills into agent directories. |
+
+### ModelOpt (vendored, NVIDIA Model-Optimizer `d7cbff34`, Apache-2.0)
+
+Adapters for the vendored ModelOpt skills. Each one is marked **not executable
+here**: the work needs GPU hosts, SLURM or NVIDIA containers this repository does
+not have. Read the adapter first; it states the HOPEFX limits. Canonical
+instructions live under `.claude/skills/_vendor/modelopt-d7cbff34/`.
+
+| Skill | When |
+|---|---|
+| `modelopt-accessing-mlflow` | Browse and compare evaluation runs stored in MLflow (not executable in this repo). |
+| `modelopt-benchmark-model-kernels` | Plan per-rank GEMM / fused-MoE microbenchmarks for a model, GPU and TP/EP choice. |
+| `modelopt-common` | Shared ModelOpt support files; read only when another ModelOpt skill directs you here. |
+| `modelopt-compare-results` | Compare baseline vs quantized evaluation results and judge feasibility or regression. |
+| `modelopt-day0-release` | End-to-end day-0 quantized-checkpoint release driver with enforced stage gates. |
+| `modelopt-debug` | Run commands in a remote Docker/GPU container through the debugger relay. |
+| `modelopt-deployment` | Serve an LLM checkpoint as an OpenAI-compatible endpoint (vLLM, SGLang, TRT-LLM). |
+| `modelopt-evaluation` | Evaluate accuracy of LLM checkpoints with NeMo Evaluator Launcher. |
+| `modelopt-launching-evals` | Run, monitor and debug NEL evaluation jobs and export their artifacts. |
+| `modelopt-monitor` | Check status of submitted PTQ, evaluation or deployment jobs on SLURM. |
+| `modelopt-ptq` | Post-training quantization of a pretrained model to a HuggingFace checkpoint. |
+| `modelopt-qad` | Quantization-aware distillation, only when explicitly requested. |
+| `modelopt-quant-recipe-search` | Multi-candidate search for the best quantization recipe for a model. |
+| `modelopt-release-cherry-pick` | Audit merged bug-fix PRs and cherry-pick labelled PRs into a release branch. |
+| `modelopt-run-agentx` | Run the AgentX agentic serving benchmark and its concurrency sweeps. |
+| `modelopt-speculative-decoding` | Train and validate EAGLE3 / DFlash / DSpark / Domino draft models. |
+
+---
+
+Two rules that come from those skills and are worth repeating here, because
+they are the ones most often skipped under time pressure:
+
+1. **Every fix ships with a test that fails on the pre-fix tree.** Run it
+   against the old code — `git stash`, run, `git stash pop` — and watch it
+   fail. A test that has never failed proves nothing.
+2. **Prove by execution, not by reading.** Reproduce the defect by running it
+   before you fix it, and re-run the same reproduction after. Nine of the
+   defects found in this repository read as correct.
+
+## Gotchas
+
+- **Python 3.12** is the production target — it is what `Dockerfile` runs
+  (`python:3.12-slim`). CI tests **3.11 and 3.12**; the retrain workflows also
+  run 3.12 so model artifacts are pickled on the same interpreter that loads
+  them in production.
+  This previously said 3.10 "matches the Docker image", which was false in both
+  directions: the image was already 3.12, and 3.10 was tested by nothing.
+  Because the stated reason for pinning is pickle compatibility on the
+  committed `.pkl` artifacts, anyone following that advice produced artifacts
+  under an interpreter neither CI nor production ever loaded. If you change the
+  Dockerfile's Python, change the retrain workflows in the same commit.
+- Model `.pkl`/`.zip` artifacts under `ml/saved_models/` and `ml/rl_models/`
+  are **intentionally committed** (whitelisted in `.gitignore`).
+  `dashboard/dist/` is **intentionally committed** so the server can serve the
+  UI without a build step. Don't "clean these up."
+- **Only one model artifact is checksum-verified in CI.** This line used to say
+  the artifacts under both directories were, which is not what runs.
+  `ci.yml:398` runs `python -m ml.verify_model`, and that verifies the sha256 of
+  the single **active** model named in `ml/saved_models/registry.json`. Nothing
+  verifies `ml/rl_models/` at all, and no workflow or hook reads
+  `ml/saved_models/model_checksums.json`. **The runtime does, though** — this
+  bullet previously said nothing read it, which was wrong in the direction that
+  matters: `ml/__init__.py::_verify_checksum` reads the manifest on every model
+  load and is fail-closed in production. That manifest **was** wrong from its
+  first commit — 2 mismatches and 1 listed-but-absent, so two artifacts did not
+  load in production while `python -m ml.verify_model` exited 0 because it was
+  not looking at them. **Resolved: 11 entries, 11 files, all verifying under
+  `APP_ENV=production`** (§A8 has the evidence and what settled each side).
+  `python scripts/correction_register.py --id A8` re-measures it; do not take
+  this sentence's word for it.
+  **And running the suite used to break it.**
+  `tests/unit/test_coverage_boost_ml_misc.py::test_oos_eval_returns_dict` called
+  `oos_eval` without redirecting `MODEL_DIR`, so every run rewrote the committed
+  `xgb_macro_oos.pkl`. It was invisible on Python **3.11**, where the retrained
+  bytes are byte-identical to the committed ones — the tree stayed clean and the
+  provenance ratchet passed having never been exercised. On **3.12**, which is
+  what the Dockerfile runs, the bytes differ and the artifact stops verifying: a
+  green suite produced a model production refuses to load. `tests/conftest.py`
+  now refuses any write to the 11 manifest artifacts, so the next such writer
+  fails loudly. `--id SUITE-REWRITES-MODEL`. **Run the suite on 3.12 as well as
+  3.11 before trusting it** — this defect is invisible on 3.11 by construction.
+  Still true and still open: `_try_load` returns `None` for both "absent" and
+  "integrity refused", so a caller cannot tell them apart; 7 artefacts on disk
+  are in no manifest; and 12 of 14 ML modules reach no integrity check at all,
+  `ml/inference_engine.py` among them. `python
+  scripts/model_provenance_report.py --check` holds those at their baseline so
+  they cannot grow.
+- **The Dockerfile's `npm ci` carries `--legacy-peer-deps`, and that is a
+  workaround, not a preference.** npm's arborist loads the *optional* peer sets
+  of packages named in the lockfile even for `ci`, which resolves nothing and
+  should not need the registry. On 2026-09-18 that walk reached
+  `@vitest/browser-playwright@5.0.1` — an optional peer of the locked
+  `vitest@4.1.11` — which peers on `vitest@*`, resolving to the newly published
+  vitest 5, and crashed: `Cannot read properties of null (reading 'edgesOut')`.
+  Reproduced on npm 10.9.7 **and** npm 10.8.2, the version `node:20-alpine`
+  ships, so **no image could be built** — with nothing in this repository
+  changed and the full suite green hours earlier. The lockfile is sound: with
+  the flag, `npm ci` installs 738 packages at 0 version mismatches and 0
+  packages absent from the lock. Remove the flag once npm ships the fix;
+  `tests/unit/test_frontend_lockfile_installs_cleanly.py` now READS the
+  Dockerfile's flags rather than repeating them, so it proves whether removing
+  it is safe. `python scripts/correction_register.py --id DOCKER-NPM-PEER-CRASH`.
+- `WORDMAP.json` is gitignored; copy from `WORDMAP.json.example` locally.
+  `prop_firm_mode.json` is **not** — `.gitignore` commits it deliberately with
+  placeholder credentials so CI has a config to load. This file previously said
+  it was gitignored, and the file's own `_comment` said so too, which invites
+  putting real credentials in a tracked file. Keep credentials in environment
+  variables. Note it also ships `enabled: true` with the FTMO ruleset, so a
+  fresh deployment starts with those prop-firm limits active.
+- **App startup initialises an idle trading engine.** `ENGINE_AUTOSTART` now
+  defaults to `false` in paper and live modes (2026-10-05). Opening the app is
+  not consent to create orders. Market-data startup is independent. Operators
+  may explicitly opt in to the shared engine with `ENGINE_AUTOSTART=true`;
+  live mode also requires `LIVE_TRADING_ENABLED=true` and all deployment gates.
+
+  | Want | Set |
+  |---|---|
+  | API only (default) | leave `ENGINE_AUTOSTART` unset or set `false` |
+  | API + shared paper engine | `ENGINE_AUTOSTART=true` and `TRADING_MODE=paper` |
+  | Live | `ENGINE_AUTOSTART=true` and `LIVE_TRADING_ENABLED=true`, plus the kill switch and deployment gates |
+
+  `GET /health` reports the actual engine state. Personal trading pages use
+  per-user accounts, not the shared engine book. Superadmin → Trading Engine
+  now shows that book explicitly using `EngineFillHistory` and the protected
+  `/api/superadmin/trading/engine/fills` endpoint, backed by persisted CSV fills.
+  A fill is an execution record, not necessarily a closed trade. The existing
+  Resume endpoint changes the pause flag; it does not start an idle engine.
+  Paper broker settings consume the nested `/api/broker/status` contract and
+  do not replace the saved user choice with the deployment's broker.
+- **The committed model is 167 days old and the freshness gate now blocks on
+  it.** `_check_model_staleness()` used to read the artifact's filesystem
+  mtime, so deploying a stale model was how the staleness gate got cleared: the
+  clone rewrites the timestamp, the gate read "0.69 days", and the check that
+  exists to stop the platform trading on an out-of-date model passed because the
+  out-of-date model had just been copied. Age now comes from a timestamp bound
+  to the artifact's sha256 in `ml/saved_models/registry.json`, which is a
+  property of the bytes — copying, touching or re-registering cannot change it.
+  With `MODEL_MAX_AGE_DAYS=30` and `STALE_MODEL_BLOCK=true` (both defaults),
+  **inference is now refused** until a current model is registered. That is the
+  gate working. Do not raise the limit or disable the check to get trading back:
+  that restores exactly the behaviour the fix removed. See
+  `python scripts/correction_register.py --id MODEL-166-DAYS-OLD` — it measures
+  the shipped artifact, so it closes itself when a current model is registered —
+  and `--id MODEL-AGE-IS-MTIME` for the defect.
+- **Chat history is per user, not per worker.** `POST /api/brain/chat` held one
+  module-level `LLMAgent` for the whole process, so every user of a worker
+  shared one conversation — reproduced with two identities, where user A's
+  account number appeared verbatim in user B's outgoing prompt. Conversations
+  are keyed on (authenticated `sub`, client session label); `ChatRequest`
+  carries no user field, because an identity in the body is an identity the
+  caller chooses. `--id CHAT-SHARED-HISTORY`.
+- **The fiat wallet is now the ledger, and the debit side is OFF by default.**
+  ADR 0021. A confirmed Stripe payment (`payment_intent.succeeded`) credits the
+  wallet through `api/billing.py::_credit_confirmed_deposit`; a withdrawal
+  debits it through `api/payments.py::_debit_wallet_for_withdrawal`, gated on
+  `WITHDRAWAL_DEBITS_LEDGER`, **default false**.
+
+  That default is load-bearing, not cautious. `api/billing.py::get_balance`
+  promises "the authenticated user's wallet balance" and reads the **broker
+  account**, falling back to the subscription manager — never the ledger. The
+  ledger also carries no history before deposits started crediting it. With the
+  flag on today, a user the UI says has funds is refused `402`: an outage that
+  looks like a money bug, and the pressure to fix it falls on the balance check,
+  which is a real gate. Turn it on after reconciliation —
+  `python scripts/correction_register.py --id BALANCE-SOURCE-SPLIT`.
+
+  `/billing/balance` now **reports that split** instead of hiding it:
+  `balance_known`, `source`, `ledger_balance` and `sources_agree` are in the
+  response, so the two numbers can be compared. It still SHOWS the broker's
+  figure — deciding which is authoritative is the owner's call, so that finding
+  reads PARTIAL, not FIXED. Two defects were fixed on the way there: a balance
+  of exactly **zero** crashed the broker read, because
+  `getattr(a, "balance", 0) or a.get("balance", 0)` conflates "missing" with
+  "zero" when 0.0 is falsy; and every failure was logged at DEBUG, which is off
+  in production, so a user whose lookup failed was shown `0.00` in a response
+  byte-identical to a genuinely empty account. `--id BALANCE-ZERO-RAISES`.
+
+  Two things not to "tidy": the AML gate is consulted **twice** on the
+  withdrawal path (`_screen_withdrawal_for_aml`, then again inside
+  `debit_wallet`) — defence in depth, because the second cannot be bypassed by a
+  caller that forgets the first. And the ledger's eight refusals map to eight
+  different status codes on purpose: collapsing them hides a
+  balance-did-not-reconcile **corruption** event behind a `402`.
+
+  Idempotency on the credit side is enforced by the database
+  (`uq_wallet_txn_user_reference`), not by the Python check beside it — measured
+  by disabling the check and confirming a replayed webhook still writes one row.
+  Stripe delivers at least once; a double credit creates capital.
+- **A leakage guard asserted a mechanism the code no longer has.**
+  `tests/unit/test_mtf_ensemble_leakage.py` exists because
+  `CalibratedClassifierCV(cv=3)` re-trained the stacking ensemble's base
+  learners on sub-splits of the test fold and produced ~99% walk-forward
+  accuracy that was not there. The guard patched that class and checked its
+  `cv=` argument — but `cv='prefit'` was **removed in scikit-learn 1.4** and the
+  code moved to `_calibrate_prefit`, which fits an `IsotonicRegression` on the
+  base model's output. Nothing constructed a `CalibratedClassifierCV` after
+  that, so the tracking list was always empty and `for cv_arg in …` ran zero
+  times. Proven by deleting `_calibrate_prefit` from `train_xgboost` entirely
+  and watching the file stay green. It now asserts the PROPERTY — the returned
+  wrapper carries the same estimator that was fitted, fitted exactly once, and
+  the isotonic layer is handed probabilities rather than the feature matrix —
+  and every assertion is preceded by one that it observed anything at all,
+  because an empty list satisfies a `for` loop. Found because the test took
+  131s against a 120s `pytest-timeout`: flaky whenever the machine is busy,
+  which is when CI runs. `--id LEAKAGE-GUARD-CHECKED-NOTHING`.
+- **`.env.example` documented three risk limits that nothing read.** 26 of its
+  969 keys appeared in no source file, and they were near-misses of live names
+  rather than random rot — `SELF_HEAL_ENABLED` for `SELF_HEALER_ENABLED`,
+  `SPREAD_SPIKE_THRESHOLD` for `SPREAD_SPIKE_MULTIPLIER`, `TWAP_DURATION_S` for
+  `TWAP_DEFAULT_SECS`. Three sat under `# Risk limits`:
+  `RISK_DAILY_LOSS_LIMIT=500` (live: `RISK_MAX_DAILY_LOSS_PCT`, a fraction not
+  dollars), `RISK_MAX_LEVERAGE=10` (live: `MAX_LEVERAGE_RATIO`) and
+  `RISK_PER_TRADE_PCT=0.01` (live: `MAX_RISK_PCT_PER_TRADE`) — and 0.01 is also
+  the live default, so halving it to 0.005 showed a file agreeing with the risk
+  in force while changing nothing. Every dead line is now a comment naming the
+  live key. `tests/unit/test_env_example_documents_real_variables.py` blocks a
+  key that appears in no source file; its rule is a literal match rather than an
+  `os.getenv` scan, because this codebase reads env through helpers
+  (`_env_float(...)`) and tables (`_FeatureDef(...)`) and the stricter version
+  would have called eleven live strategy knobs dead.
+  `--id ENV-EXAMPLE-DEAD-KNOBS`.
+- `test-results.xml` is a CI-generated artifact — never commit it.
+</content>
+</invoke>
+
+
+## Broker-free personal paper lifecycle — 2026-10-05
+
+Personal paper accounts resolve without a shared broker or external credentials.
+Orders, open positions, balance/equity, partial/full closes and closed outcomes
+come from the authenticated user's account. Opposite fills reduce, flatten or
+reverse exposure; realized history includes both entry and exit commission.
+Price-engine callbacks enforce stored stop-loss/take-profit protection and
+preserve quote timestamps. The size gate reads the user's paper quote when the
+shared engine is absent. Standard risk assessment uses each paper account's
+starting capital and equity rather than the shared engine baseline. Configured
+limits, the deployment-wide halt and CVaR gate remain enforced. Failed paper-account creation refuses shared-book
+fallback; measured zero balances stay zero. Redis restores orders, brackets,
+entry fees and closed outcomes, and paper working state has no expiry.
+
+The normal order route is market-only; it rejects limit/stop requests with 422
+instead of silently filling them at market. The advanced-order route retains
+its separate lifecycle. Broker status distinguishes an offline simulation from
+an active market-data feed. Personal paper fills now require a fresh market-data quote by default;
+`PAPER_RAISE_ON_STALE=false` explicitly permits static offline demos. Cash balance
+changes on realized P&L or fees; open marks change equity. Personal performance,
+weekly counts, equity curves and exports derive from the same account as Positions
+and Recent Trades. Closed trades alone count as performance trades. The startup
+signal loop may execute orders only when `ENGINE_AUTOSTART=true` as well as
+`SIGNAL_ENGINE_AUTO_TRADE=true`. Memory-only accounts do not survive restart.
+
+Verification and remaining limits are recorded in
+`docs/audit/evidence/paper-lifecycle-2026-10-05.json`. This change does not certify
+the alternative paper engine, multi-worker coherence, atomic recovery during
+a Redis outage, full CI, deployed browser behavior, or live trading.
+
+
+## AI execution score boundary — 2026-10-05
+
+`core/signal_engine.py::_execute_if_approved` requires both a GOOD/STRONG grade
+and a finite numeric `signal_strength_score` in [0, 1] meeting
+`AUTOTRADE_MIN_SIGNAL_SCORE`. Missing, malformed, non-finite or out-of-range
+scores/thresholds refuse execution before risk sizing. A grade cannot override
+the threshold. Startup opt-in, live gate and risk checks remain mandatory.
+Evidence: `tests/unit/test_signal_execution_score_contract.py` and
+`docs/audit/evidence/trading-ai-followup-2026-10-05.json`.
+
+
+## Memory governance repair — 2026-10-05
+
+AI memory HTTP routes now use the real lowest authenticated role (`starter`),
+replacing the nonexistent `viewer` role that refused every account. Approval
+and rejection look only in the authenticated caller's pending proposals; even
+a superadmin cannot decide another user's personal memory. Corrections and
+pending proposal values run the existing secret scanner before state changes.
+Rejected corrections return a generic 422; failed approval writes preserve
+the proposal for retry. Approval attempts serialize within this process.
+
+Evidence: `tests/unit/test_memory_governance_boundaries.py` and
+`docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
+controls; it does not mark working/session memory writers as complete.
