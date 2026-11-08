@@ -126,6 +126,31 @@ def _restore_env():
                 os.environ.pop(_alias, None)
 
 
+@pytest.fixture(autouse=True)
+def _restore_known_secret_registry():
+    """Leave the output guardrail's known-secret registry as it was found.
+
+    ``_KNOWN`` in ``ai.guardrails.output`` is process-global by design: app
+    startup arms it from the environment (``init_env`` →
+    ``register_deployment_secrets``), and tests boot the app constantly. This
+    session's environment deliberately contains key-shaped strings —
+    ``CONFIG_ENCRYPTION_KEY`` is 64 ``a`` characters — so one app boot poisons
+    every LATER experience-store append whose payload happens to carry a
+    matching fixture id, and the refusal surfaces in a file that never touched
+    the guardrail. The registry is a global like the broadcaster registry or
+    the environment itself: snapshot before, restore after, so a test that
+    arms it affects only its own assertions.
+    """
+    import ai.guardrails.output as _guardrail_output
+
+    known = dict(_guardrail_output._KNOWN)
+    try:
+        yield
+    finally:
+        _guardrail_output._KNOWN.clear()
+        _guardrail_output._KNOWN.update(known)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _sweep_this_runs_redis_keys():
     """Delete the Redis keys this test run created, when it finishes.
