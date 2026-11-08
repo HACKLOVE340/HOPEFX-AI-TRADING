@@ -168,8 +168,8 @@ original_16 = "3.4"
 layer = "B"
 title = "Causal AI and Counterfactual Reasoning"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md", "ml/macro_store.py"]
-gap = "Causal-ensemble contract and point-in-time macro store; no causal-discovery or intervention analysis."
+evidence = ["docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md", "ml/macro_store.py", "ai/causal/graph.py", "ai/causal/estimate.py", "ai/causal/refute.py", "tests/unit/test_causal_toolkit.py"]
+gap = "ai/causal: DAG with cycle refusal, d-separation, backdoor-criterion adjustment check (refuses with reason), ATE by regression adjustment and trimmed logistic IPW with seeded bootstrap CI, placebo/random-common-cause/data-subset refuters and an E-value; results are labelled estimates carrying their graph and adjustment set. Tested on synthetic data only; no causal discovery, no counterfactual/SCM simulation, no time-series causal methods, and no production caller (not wired to trading)."
 original_16 = "3.13"
 
 [domain-20]
