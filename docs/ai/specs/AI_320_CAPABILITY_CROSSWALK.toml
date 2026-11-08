@@ -581,9 +581,9 @@ gap = "Exact (Fraction) evaluation of an AST-whitelisted arithmetic subset and c
 original_domain = "3.4"
 title = "Strategic planning"
 maps_to = ["domain-06", "domain-34"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No strategic-planning module; schedules and debate exist but neither plans."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/planning/strategic.py", "tests/unit/test_strategic_planning.py"]
+gap = "Goals with measurable objectives and deadlines, milestone/task DAG (cycles refused via ai.jobs.durable.order_steps), budget check, critical path, scenario comparison on caller criteria (labelled estimates), recorded revisions, export to unrun durable TaskSpecs; trading/order/broker/risk-limit wording refused. No plan generation from a model, no time-aware scheduling against the deadline, durations are caller estimates, in memory, no production caller."
 
 ["3.4.09"]
 original_domain = "3.4"
