@@ -259,7 +259,9 @@ def test_detector_reports_refusals_rather_than_dropping(tmp_path):
 
 
 def test_detector_against_the_real_register_opens_the_not_implemented_domains():
+    # Every domain now has code, so the default (gap statuses only) may open
+    # nothing; including PARTIAL domains must open something real.
     ledger = ImprovementLedger()
-    r = detect(ledger)
+    r = detect(ledger, include_partial=True)
     assert len(r.opened) + len(r.refused) >= 1
     assert all(p.state == State.DETECTED and p.fingerprint.startswith("gap:") for p in r.opened)
