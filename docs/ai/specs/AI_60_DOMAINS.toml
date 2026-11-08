@@ -136,8 +136,8 @@ original_16 = "3.1"
 layer = "B"
 title = "Natural Language Processing"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["api/news.py"]
-gap = "Sentiment/news handling present; no dedicated NER/extraction library."
+evidence = ["api/news.py", "ai/nlp/extract.py", "tests/unit/test_news_extraction.py"]
+gap = "Deterministic rule-based extraction of entities, quantities, dates and rate-decision/data-release events (evidence spans, rule ids, confidence) exists but is NOT wired to any caller or to trading, is English-only, and its confidences are uncalibrated rule constants; no learned NER, coreference or multilingual support, and no measured precision/recall on real headlines."
 original_16 = "3.14"
 
 [domain-16]
