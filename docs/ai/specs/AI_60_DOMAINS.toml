@@ -175,9 +175,9 @@ original_16 = "3.13"
 [domain-20]
 layer = "B"
 title = "Neuro-Symbolic and Hybrid Intelligence"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Not present."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/neurosymbolic/core.py", "ai/reasoning/rules.py", "tests/unit/test_neurosymbolic.py"]
+gap = "Hard-rule veto over a model probability with proof trees, soft rules as 0/1 logic features with weights learned by a logistic combiner (recovers seeded generating weights), and proof-tree + contribution explanations. Tested on synthetic data only; no production caller and deliberately not wired into trading. No differentiable logic or neural rule learning."
 original_16 = "3.13"
 
 [domain-21]
@@ -391,9 +391,9 @@ original_16 = "3.7"
 [domain-47]
 layer = "E"
 title = "Fine-Tuning and Model Adaptation"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No PEFT/LoRA pipeline."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/finetune/pipeline.py", "tests/unit/test_finetune_pipeline.py"]
+gap = "Governed LoRA pipeline CONTRACT only: config validation, can_train dataset gate, experiment-tracker recording, promotion via promotion_eligible, never registers/activates. Training CANNOT run here: torch, transformers and peft are not installed, so run_finetune raises TrainerUnavailable; the peft trainer path has never executed and no fine-tuned model exists."
 original_16 = "3.7"
 
 [domain-48]
