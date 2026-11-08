@@ -183,17 +183,17 @@ original_16 = "3.13"
 [domain-21]
 layer = "C"
 title = "Computer Vision"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No image classification/detection pipeline found."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/vision/contract.py", "ai/vision/stats.py", "ai/vision/providers.py", "tests/unit/test_vision_contract.py"]
+gap = "Contract, image statistics, chart-screenshot sanity checks, dHash duplicate detection and a gateway-routed description provider exist. Object detection, content classification and OCR need a trained vision model or OCR engine; none is installed and the providers refuse rather than invent. Model description needs a vision-capable gateway route (none verified configured)."
 original_16 = "3.8"
 
 [domain-22]
 layer = "C"
 title = "Video Intelligence"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Only spatial playback UI; no video understanding."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/video/temporal.py", "ai/video/providers.py", "tests/unit/test_video_temporal.py"]
+gap = "Frame sampling, scene-change detection by frame difference, segmentation and numeric summaries exist (synthetic-array tests only; no real video decoder). Understanding what happens in a video needs a vision model via a sighted gateway route; the model-backed provider refuses without one."
 original_16 = "3.8"
 
 [domain-23]
@@ -311,9 +311,9 @@ original_16 = "3.13"
 [domain-37]
 layer = "D"
 title = "Human-Robot Interaction"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Pending hardware."
+status = "EXPERIMENTAL"
+evidence = ["ai/hri/arbitration.py", "ai/hri/envelope.py", "ai/hri/proposals.py", "ai/hri/audit.py", "tests/unit/test_hri_safety.py"]
+gap = "Software safety layer only: human-override arbitration, speed/zone envelope, human-confirmed proposals, hash-chained audit log; executes nothing and has no caller. Needs a real device, its sensors (human-distance sensing) and a motion-safety review before any use; the envelope is untested against hardware."
 original_16 = "3.13"
 
 [domain-38]
@@ -383,9 +383,9 @@ original_16 = "3.15"
 [domain-46]
 layer = "E"
 title = "Foundation Model Training"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Out of scope until justified (spec §6.4)."
+status = "EXPERIMENTAL"
+evidence = ["ml/pretraining/plan.py", "tests/unit/test_pretraining_distributed_plans.py"]
+gap = "Run-plan contract only: training-approved data mixture manifest, token budget, checkpoint schedule, 6ND cost estimate from caller-supplied hardware numbers. No training code exists; execute() refuses. Needs a GPU cluster, a training stack and a justified case (spec section 6.4)."
 original_16 = "3.7"
 
 [domain-47]
@@ -407,9 +407,9 @@ original_16 = "3.7"
 [domain-49]
 layer = "E"
 title = "Distributed AI Training and HPC"
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "Single-host training only."
+status = "EXPERIMENTAL"
+evidence = ["ml/distributed/plan.py", "tests/unit/test_pretraining_distributed_plans.py"]
+gap = "Parallelism-plan contract only: data*tensor*pipeline must equal world size, tensor groups inside a node, layer/head/batch divisibility. launch() validates then refuses. Needs a multi-GPU cluster, a scheduler and a distributed training framework; none attached."
 original_16 = "3.11"
 
 [domain-50]
