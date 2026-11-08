@@ -1,0 +1,502 @@
+# Arena / HOPEFX AI Core — 60-domain capability register
+#
+# Source: ARENA UNIFIED AI INTELLIGENCE framework v1.0 (2026-11-07), Part 1 and Part 6.
+# Checked by `python scripts/arena_capabilities.py --check`.
+#
+# STATUS VOCABULARY (spec §18)
+#   VERIFIED_EXISTING      implemented, integrated, tested and demonstrated at runtime
+#   PARTIALLY_IMPLEMENTED  evidence required AND a gap
+#   PLANNED / NOT_IMPLEMENTED  NO evidence (a pointer to nothing reads as progress); gap required
+#   BLOCKED                gap must name the blocker
+#   NOT_APPLICABLE         gap must give the reviewed reason
+#   EXPERIMENTAL           evidence required; never production
+#
+# Evidence here is a path that must exist. It shows code was LOCATED, not that it
+# works. No row is VERIFIED_EXISTING: on 2026-11-08 CI jobs did not start
+# (GitHub billing), so nothing has runtime evidence from this register.
+
+[meta]
+spec = "Arena 60-domain framework v1.0"
+entries = 60
+mapped_on = "2026-11-08"
+mapped_at = "arena/d4139f7a-hopefx-ai-trading"
+
+[domain-01]
+layer = "A"
+title = "Artificial Intelligence Foundations"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/agent/orchestrator.py"]
+gap = "No explicit knowledge-representation or action-selection module; planning lives inside the agent loop."
+original_16 = "3.4"
+
+[domain-02]
+layer = "A"
+title = "Mathematical Foundations of AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/online_learner.py"]
+gap = "Mathematics is used inside models; no shared numerics/optimisation library or tests of its own."
+original_16 = "3.2"
+
+[domain-03]
+layer = "A"
+title = "Computer Science and Algorithmic Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["core/component_registry.py", "ai/bus/graph.py"]
+gap = "Graph and registry algorithms exist; no formal-methods or program-analysis capability."
+original_16 = "3.4"
+
+[domain-04]
+layer = "A"
+title = "Symbolic AI and Knowledge Representation"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "No rule engine, ontology or symbolic inference module found."
+original_16 = "3.5"
+
+[domain-05]
+layer = "A"
+title = "Probabilistic AI and Uncertainty Modelling"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/rl_agent.py"]
+gap = "Calibration appears in training; no Bayesian network or probabilistic-programming layer."
+original_16 = "3.4"
+
+[domain-06]
+layer = "A"
+title = "Search, Optimization and Automated Planning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/schedules.py", "ml/pipeline.py"]
+gap = "Scheduling and hyperparameter search exist; no SAT/SMT or general automated planner."
+original_16 = "3.4"
+
+[domain-07]
+layer = "A"
+title = "Classical Machine Learning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/training.py", "ml/regime.py"]
+gap = "Present for trading models; production freshness gate currently refuses the shipped model (MASTER_OUTSTANDING A0)."
+original_16 = "3.2"
+
+[domain-08]
+layer = "A"
+title = "Deep Learning and Neural Networks"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/models/lstm.py", "ml/models/base.py"]
+gap = "LSTM present; no transformer/GNN models in the trading stack."
+original_16 = "3.1"
+
+[domain-09]
+layer = "A"
+title = "Reinforcement Learning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/rl_agent.py", "ml/train_rl_nuclear.py"]
+gap = "PPO agent present; out-of-fold evidence tracked in docs/ai/RL_OOF_EVIDENCE.md, not a promoted model."
+original_16 = "3.2"
+
+[domain-10]
+layer = "A"
+title = "Transfer, Continual and Meta-Learning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/online_learner.py"]
+gap = "Online learning only; no transfer, federated or meta-learning."
+original_16 = "3.2"
+
+[domain-11]
+layer = "B"
+title = "Foundation Models"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/providers.py", "docs/ai/MODEL_CATALOGUE.md"]
+gap = "Catalogue and provider adapters exist; no per-task evaluation scores feeding routing."
+original_16 = "3.1"
+
+[domain-12]
+layer = "B"
+title = "Large Language Models"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/client.py", "ai/gateway/task_routing.py"]
+gap = "Gateway-routed LLM calls present; end-to-end runtime verification pending CI."
+original_16 = "3.1"
+
+[domain-13]
+layer = "B"
+title = "Small Language Models"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/local_model.py"]
+gap = "Local model path exists; no large/small routing policy evidenced."
+original_16 = "3.1"
+
+[domain-14]
+layer = "B"
+title = "Generative AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py"]
+gap = "Text generation present; image generation unverified (BOPS row 12)."
+original_16 = "3.1"
+
+[domain-15]
+layer = "B"
+title = "Natural Language Processing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/news.py"]
+gap = "Sentiment/news handling present; no dedicated NER/extraction library."
+original_16 = "3.14"
+
+[domain-16]
+layer = "B"
+title = "Speech and Conversational Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py", "ai/departments/voice_interface.py"]
+gap = "Voice routes exist; browser end-to-end pass outstanding (BOPS row 5)."
+original_16 = "3.8"
+
+[domain-17]
+layer = "B"
+title = "Cognitive Computing and Cognitive Architectures"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["brain/cognitive_engine.py", "ai/memory/tiers.py"]
+gap = "Cognitive engine and memory tiers exist; no metacognition/executive-control layer."
+original_16 = "3.13"
+
+[domain-18]
+layer = "B"
+title = "Logical and Mathematical Reasoning"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "No theorem proving, constraint reasoning or formal verification module."
+original_16 = "3.4"
+
+[domain-19]
+layer = "B"
+title = "Causal AI and Counterfactual Reasoning"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["docs/ai/CAUSAL_ENSEMBLE_CONTRACT.md", "ml/macro_store.py"]
+gap = "Causal-ensemble contract and point-in-time macro store; no causal-discovery or intervention analysis."
+original_16 = "3.13"
+
+[domain-20]
+layer = "B"
+title = "Neuro-Symbolic and Hybrid Intelligence"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Not present."
+original_16 = "3.13"
+
+[domain-21]
+layer = "C"
+title = "Computer Vision"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "No image classification/detection pipeline found."
+original_16 = "3.8"
+
+[domain-22]
+layer = "C"
+title = "Video Intelligence"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Only spatial playback UI; no video understanding."
+original_16 = "3.8"
+
+[domain-23]
+layer = "C"
+title = "Audio Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/voice.py"]
+gap = "Speech only; no sound-event or acoustic analysis."
+original_16 = "3.8"
+
+[domain-24]
+layer = "C"
+title = "Multimodal Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/adapters.py"]
+gap = "Adapter level only; no cross-modal retrieval or fusion."
+original_16 = "3.8"
+
+[domain-25]
+layer = "C"
+title = "Spatial Intelligence and 3D Computing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["docs/ai/specs/SPATIAL_CAPABILITIES.toml", "ai/spatial/world.py"]
+gap = "Tracked in its own register (scripts/spatial_capabilities.py)."
+original_16 = "3.8"
+
+[domain-26]
+layer = "C"
+title = "Graph Machine Learning and Network Intelligence"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "No GNN or link-prediction capability."
+original_16 = "3.5"
+
+[domain-27]
+layer = "C"
+title = "Knowledge Engineering and Knowledge Graphs"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/graph.py"]
+gap = "Memory graph exists; no knowledge-graph construction, entity linking or ontology."
+original_16 = "3.5"
+
+[domain-28]
+layer = "C"
+title = "RAG and Information Retrieval"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py"]
+gap = "Point-in-time knowledge lookup exists; no source registry, licence flags, reranking or RAG evaluation set."
+original_16 = "3.5"
+
+[domain-29]
+layer = "C"
+title = "Memory and Persistent Context Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/memory/store.py", "ai/memory/governance.py", "ai/memory/provenance.py"]
+gap = "Per-workspace scoping and cross-channel recall not verified (BOPS row 7)."
+original_16 = "3.5"
+
+[domain-30]
+layer = "C"
+title = "Recommendation and Personalization Intelligence"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "No recommendation or learning-to-rank component."
+original_16 = "3.5"
+
+[domain-31]
+layer = "D"
+title = "Agentic AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py"]
+gap = "No agent registry with identity, owner, budget, timeout and stop condition (spec §10, §4.5)."
+original_16 = "3.3"
+
+[domain-32]
+layer = "D"
+title = "Multi-Agent Systems"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/bus/agent_bus.py", "ai/council", "ai/debate"]
+gap = "Orchestrator has no caller from a live chat conversation (BOPS row 6)."
+original_16 = "3.3"
+
+[domain-33]
+layer = "D"
+title = "Swarm and Collective Intelligence"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Not present."
+original_16 = "3.3"
+
+[domain-34]
+layer = "D"
+title = "Autonomous Decision Systems"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["risk/manager.py"]
+gap = "Risk-gated decisions exist; no multi-objective decision layer. Live autonomy forbidden without owner gates."
+original_16 = "3.4"
+
+[domain-35]
+layer = "D"
+title = "Robotics and Embodied AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["devices/manifest.py", "devices/motion.py"]
+gap = "Device manifest only; hardware integration pending owner-supplied devices."
+original_16 = "3.13"
+
+[domain-36]
+layer = "D"
+title = "Autonomous Systems and Intelligent Control"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer/quality/engine.py"]
+gap = "No control loop or sensor fusion beyond data-quality checks."
+original_16 = "3.13"
+
+[domain-37]
+layer = "D"
+title = "Human-Robot Interaction"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Pending hardware."
+original_16 = "3.13"
+
+[domain-38]
+layer = "D"
+title = "Simulation Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["chaos", "replay"]
+gap = "Chaos and replay harnesses exist; no agent-based market simulator."
+original_16 = "4.1"
+
+[domain-39]
+layer = "D"
+title = "Digital Twins and Physical AI"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Not present."
+original_16 = "3.13"
+
+[domain-40]
+layer = "D"
+title = "Human-AI Collaboration"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/policy/roles.py", "api/ai_core.py"]
+gap = "Approval tiers exist (ADR 0031); review queues for experience learning absent."
+original_16 = "4.4"
+
+[domain-41]
+layer = "E"
+title = "Data Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["data_layer", "market_data"]
+gap = "Ingestion exists; no generic source-connector framework with quarantine."
+original_16 = "3.15"
+
+[domain-42]
+layer = "E"
+title = "Data Science and Statistical Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/pipeline.py", "risk/analytics.py"]
+gap = "Present for trading analytics."
+original_16 = "3.15"
+
+[domain-43]
+layer = "E"
+title = "Data Intelligence and Data Governance"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/jobs/lineage.py"]
+gap = "Lineage exists; no data catalogue with purpose flags (retrieval_allowed/training_allowed)."
+original_16 = "3.15"
+
+[domain-44]
+layer = "E"
+title = "Synthetic Data Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["research/pipeline/synthetic.py"]
+gap = "Present in research only; no quality/utility evaluation."
+original_16 = "3.7"
+
+[domain-45]
+layer = "E"
+title = "Feature Engineering and Feature Intelligence"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/signal_features.py", "ml/regime.py"]
+gap = "No versioned feature store."
+original_16 = "3.15"
+
+[domain-46]
+layer = "E"
+title = "Foundation Model Training"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Out of scope until justified (spec §6.4)."
+original_16 = "3.7"
+
+[domain-47]
+layer = "E"
+title = "Fine-Tuning and Model Adaptation"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "No PEFT/LoRA pipeline."
+original_16 = "3.7"
+
+[domain-48]
+layer = "E"
+title = "Model Compression and Optimization"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/__init__.py"]
+gap = "Quantisation references only; no benchmarked compression pipeline."
+original_16 = "3.7"
+
+[domain-49]
+layer = "E"
+title = "Distributed AI Training and HPC"
+status = "NOT_IMPLEMENTED"
+evidence = []
+gap = "Single-host training only."
+original_16 = "3.11"
+
+[domain-50]
+layer = "E"
+title = "AutoML and Neural Architecture Search"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_registry.py", "ml/train_advanced.py"]
+gap = "Hyperparameter search present; no NAS."
+original_16 = "3.7"
+
+[domain-51]
+layer = "E"
+title = "AI Systems Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["api/ai_core.py", "ai/gateway"]
+gap = "Present; CI cannot currently verify it."
+original_16 = "3.6"
+
+[domain-52]
+layer = "E"
+title = "GPU and Accelerated Computing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/telemetry/host.py"]
+gap = "Host telemetry only."
+original_16 = "3.11"
+
+[domain-53]
+layer = "E"
+title = "Distributed AI Infrastructure"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["k8s", "helm"]
+gap = "Manifests exist; deployment unverified."
+original_16 = "3.11"
+
+[domain-54]
+layer = "E"
+title = "Model Serving and Inference Engineering"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/live_inference.py", "ml/inference_engine.py"]
+gap = "Serving identity chain present; stale-model block refuses inference (A0)."
+original_16 = "3.11"
+
+[domain-55]
+layer = "E"
+title = "MLOps, LLMOps, DataOps and AIOps"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ml/model_registry.py", "ai/evals/gate.py"]
+gap = "No experiment tracker (MLflow-style)."
+original_16 = "3.11"
+
+[domain-56]
+layer = "F"
+title = "AI Safety and Alignment"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/guardrails/input.py", "ai/guardrails/output.py", "ai/policy/roles.py"]
+gap = "Guardrails and tiered approvals present."
+original_16 = "3.10"
+
+[domain-57]
+layer = "F"
+title = "AI Security and Adversarial ML"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py"]
+gap = "Prompt-injection defence limited; no poisoning detection on ingested data."
+original_16 = "3.10"
+
+[domain-58]
+layer = "F"
+title = "Explainable AI, Evaluation and Benchmarking"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/evals/suite.py", "explainability"]
+gap = "No RAG or agent evaluation sets."
+original_16 = "3.9"
+
+[domain-59]
+layer = "F"
+title = "AI Governance, Privacy and Responsible AI"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/privacy", "ai/memory/governance.py"]
+gap = "No licence/terms register for data sources."
+original_16 = "3.10"
+
+[domain-60]
+layer = "F"
+title = "AI Reliability, Observability and Self-Healing"
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/gateway/breakers.py", "core/health.py", "tracing"]
+gap = "CI execution blocked by GitHub billing (2026-11-08)."
+original_16 = "3.12"
