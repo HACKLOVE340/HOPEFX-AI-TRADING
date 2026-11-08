@@ -404,6 +404,15 @@ def offline_text(message: str) -> str:
             body = _CODE_REF.sub("", lifecycle.body).strip()
             return f"**{lifecycle.heading}.** {body}"
 
+    # WP-7: a cited, extractive answer by local retrieval, or an explicit
+    # abstention — never the nearest unrelated fact.
+    try:
+        from ai.assistant.retrieval import answer as retrieval_answer
+
+        return retrieval_answer(message).text
+    except Exception as exc:  # retrieval is the better answer, not the last resort
+        logger.warning("assistant retrieval failed (%s); using the plain reference", type(exc).__name__)
+
     pages = pages_matching(message, limit=4)
     parts: list[str] = []
     if facts:
@@ -473,6 +482,7 @@ def record_component_experience_output(
     images_attached: bool = False,
     request_id: str | None = None,
     store: Any = None,
+    retrieval_message: str | None = None,
 ) -> str | None:
     """Persist only assistant provenance, safe summary fields, and transient hashes.
 
@@ -576,6 +586,12 @@ def record_component_experience_output(
             structured_output={"status": "answered", "availability": safe_mode},
             output_sha256=sha256_transient_content(text),
         )
+        if retrieval_message and safe_mode == "offline":
+            # WP-8: numeric candidate features only, keyed by this output, so a
+            # later feedback label can train the reranker. No text is stored.
+            from ai.assistant.rerank import record_shown
+
+            record_shown(output.event_id, retrieval_message)
         return output.event_id
     except Exception as exc:
         # Persistence is an additive learning path. It must not take a useful

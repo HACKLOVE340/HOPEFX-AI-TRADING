@@ -189,7 +189,6 @@ async def ai_chat(
     from ai.assistant import caller as caller_mod
     from ai.assistant import routing, service
     from ai.assistant.hub_context import format_hub_context
-    from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
     hub_context = format_hub_context(body.hub_context)
@@ -218,9 +217,13 @@ async def ai_chat(
 
         if not routing.can_answer("reasoning"):
             status_now = routing.routing_status()
-            offline_reply = _keyless_chat_reply(body.message)
+            offline_reply = await _fallback_reply(body.message, request, user.sub)
             experience_event_id = service.record_component_experience_output(
-                tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                tenant_id=user.sub,
+                text=offline_reply,
+                mode="offline",
+                images_attached=bool(images),
+                retrieval_message=body.message,
             )
             try_remember_assistant_reply(
                 operator=user.sub,
@@ -266,9 +269,13 @@ async def ai_chat(
                 "LLM chat unavailable (%s) — using offline assistant",
                 type(exc).__name__,
             )
-            offline_reply = _keyless_chat_reply(body.message)
+            offline_reply = await _fallback_reply(body.message, request, user.sub)
             experience_event_id = service.record_component_experience_output(
-                tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                tenant_id=user.sub,
+                text=offline_reply,
+                mode="offline",
+                images_attached=bool(images),
+                retrieval_message=body.message,
             )
             try_remember_assistant_reply(
                 operator=user.sub,
@@ -330,6 +337,27 @@ async def ai_chat(
         tiers.end_turn(user.sub, session_id=session_key)
 
 
+async def _fallback_reply(message: str, request: Request | None, subject: str) -> str:
+    """No model answered: retrieval over the platform reference (WP-7), plus
+    the one matching read-only lookup run as the signed-in user under the
+    approved chat AgentSpec. The reference text comes from
+    ``api.brain._keyless_chat_reply`` so there is one offline wording."""
+    from api import brain
+
+    text = brain._keyless_chat_reply(message)
+    try:
+        from ai.assistant import caller as caller_mod
+        from ai.assistant.retrieval import lookup, lookup_intent
+
+        if request is not None and lookup_intent(message):
+            looked = await lookup(message, caller_mod.from_request(request, subject))
+            if looked:
+                text = f"{looked}\n\n{text}"
+    except Exception as exc:  # the offline path must always answer
+        logger.warning("offline lookup skipped (%s)", type(exc).__name__)
+    return text
+
+
 @router.post("/feedback", summary="Attach explicit feedback to one assistant answer")
 async def ai_chat_feedback(
     body: ChatFeedbackRequest,
@@ -356,6 +384,9 @@ async def ai_chat_feedback(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Assistant feedback is temporarily unavailable.",
         ) from None
+    from ai.assistant.rerank import record_label
+
+    record_label(str(body.output_event_id), body.label)
     return {"recorded": True, "feedback_event_id": event_id}
 
 
@@ -381,7 +412,6 @@ async def ai_chat_stream(
     from ai.assistant import routing, service
     from ai.assistant.hub_context import format_hub_context
     from ai.assistant.workbench import WorkbenchContextError, conversation_message
-    from api.brain import _keyless_chat_reply
 
     session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
     hub_context = format_hub_context(body.hub_context)
@@ -409,9 +439,13 @@ async def ai_chat_stream(
         try:
             if not routing.can_answer("reasoning"):
                 status_now = routing.routing_status()
-                offline_reply = _keyless_chat_reply(body.message)
+                offline_reply = await _fallback_reply(body.message, request, user.sub)
                 experience_event_id = service.record_component_experience_output(
-                    tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                    tenant_id=user.sub,
+                    text=offline_reply,
+                    mode="offline",
+                    images_attached=bool(images),
+                    retrieval_message=body.message,
                 )
                 try_remember_assistant_reply(
                     operator=user.sub,
@@ -503,9 +537,13 @@ async def ai_chat_stream(
                     )
                     return
 
-                offline_reply = _keyless_chat_reply(body.message)
+                offline_reply = await _fallback_reply(body.message, request, user.sub)
                 experience_event_id = service.record_component_experience_output(
-                    tenant_id=user.sub, text=offline_reply, mode="offline", images_attached=bool(images)
+                    tenant_id=user.sub,
+                    text=offline_reply,
+                    mode="offline",
+                    images_attached=bool(images),
+                    retrieval_message=body.message,
                 )
                 try_remember_assistant_reply(
                     operator=user.sub,
@@ -612,6 +650,20 @@ async def clear_chat_history(
     return {"cleared": True, "session_id": key}
 
 
+def _fallback_status() -> dict:
+    """What answers when no model can: local retrieval, labelled as not a model."""
+    from ai.assistant import rerank, retrieval
+
+    return {
+        "mode": "retrieval",
+        "is_language_model": False,
+        "label": retrieval.LABEL,
+        "min_confidence": retrieval.MIN_CONFIDENCE,
+        "lookups": "read-only, as the signed-in user, under the approved chat agent",
+        "reranker": rerank.status(),
+    }
+
+
 @router.get("/status", summary="AI chat readiness check")
 async def chat_status(user: TokenPayload = Depends(get_current_user)):
     """
@@ -662,6 +714,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)):
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
+        "fallback": _fallback_status(),
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),
     }

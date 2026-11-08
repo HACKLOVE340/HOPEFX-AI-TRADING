@@ -141,6 +141,32 @@ dropping the eligibility reasons in `promote`, each make tests fail.
 - A promotion to `registry.json` still needs a current WP-1 model. It also needs
   the registry's own gates to pass.
 - The tests have not been re-run on 3.11 or 3.12.
+## Assistant without a model, feedback reranker, governed chat agent — 2026-11-08 (audit WP-7, WP-8, WP-13)
+
+From `docs/ai/AI_UNIFICATION_AUDIT.md` §9.
+
+* **WP-7 closed (code).** With no reachable model, chat answers from
+  `ai/assistant/retrieval.py`: cited extractive sentences, labelled "Answered
+  by local retrieval, not a language model", abstaining when idf-weighted term
+  coverage is below 0.5; the one matching read-only lookup runs as the user.
+  `/api/chat/status` reports `fallback.mode = "retrieval"`,
+  `is_language_model: false`. Measured on 10 hand-written platform questions:
+  recall@3 1.00, MRR 0.90; 4 of 4 off-topic questions abstain
+  (`tests/unit/test_retrieval_assistant.py`). Known weak spot: "What is my
+  account balance?" without a signed-in caller quotes a prop-firm guide line
+  about account balance; with a caller the `account_balance` lookup answers.
+* **WP-8 built, not yet in use.** `ai/assistant/rerank.py` learns from feedback
+  labels; on SYNTHETIC feedback with a real preference it lifts held-out MRR
+  0.69 → 1.00, and on label noise it is refused (held-out MRR not improved).
+  No platform feedback has been recorded on retrieval answers yet, so it is
+  off (`MIN_EVENTS` = 40). Feature numbers from all tenants train one model —
+  an owner call if per-tenant ranking is wanted.
+* **WP-13 closed.** `ai/agent/specs/chat.py` registers and approves the chat
+  orchestrator (read-only tools, owner ≠ approver) at startup; live chat passes
+  `agent_id`. A tool outside the spec is denied and shown as a failed lookup
+  (`tests/unit/test_chat_agent_is_governed.py`). The approver is a platform
+  principal, not a human: whether a named human must approve it is §A-type
+  owner decision.
 
 ## AI concerns audit — 2026-11-04
 

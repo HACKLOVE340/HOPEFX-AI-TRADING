@@ -592,6 +592,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Rebuild in-memory subscription records from persisted users.plan so
     # plan gates survive process restarts (see core/startup_helpers.py).
     _seed_subscriptions_from_user_plans()
+    # WP-13: the chat orchestrator runs under an approved, read-only AgentSpec,
+    # so run_loop's registry governance applies to the live chat path.
+    try:
+        from ai.agent.specs.chat import ensure_chat_agent
+
+        ensure_chat_agent()
+    except Exception as exc:  # chat then refuses tools (fail-closed), app still starts
+        logger.error("chat agent registration failed: %s", exc)
     # Increase the default thread pool so yfinance / blocking I/O calls
     # don't starve when many background tasks are running.
     _io_executor = concurrent_futures.ThreadPoolExecutor(
