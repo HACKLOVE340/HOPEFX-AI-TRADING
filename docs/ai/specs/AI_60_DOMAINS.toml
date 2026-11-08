@@ -248,8 +248,8 @@ original_16 = "3.5"
 layer = "C"
 title = "Memory and Persistent Context Intelligence"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/memory/store.py", "ai/memory/governance.py", "ai/memory/provenance.py"]
-gap = "Workspace scoping and cross-channel recall verified by test on in-memory and SQLite stores (approved facts now keep their workspace); /api/ai-memory routes take no workspace yet; Telegram recorded as channel chat."
+evidence = ["ai/memory/store.py", "ai/memory/governance.py", "ai/memory/provenance.py", "ai/context/assembler.py"]
+gap = "Context assembler (ai/context/) ranks memories by relevance x confidence x age decay within a token budget and supports serialisable handoff snapshots, but no production caller uses it yet. Workspace scoping and cross-channel recall verified by test on in-memory and SQLite stores (approved facts now keep their workspace); /api/ai-memory routes take no workspace yet; Telegram recorded as channel chat."
 original_16 = "3.5"
 
 [domain-30]
@@ -264,8 +264,8 @@ original_16 = "3.5"
 layer = "D"
 title = "Agentic AI"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/jobs/durable.py"]
-gap = "Durable multi-step tasks (ai/jobs/durable.py: SQLite checkpoints, per-step idempotency keys, transient/permanent retry, duration/cost budgets escalating to a human, cancellation, dependency order, history) exist with no production caller. Agent registry is consulted (process-wide get_agent_registry; run_loop(agent_id=...) resolves the agent before planning, authorizes every tool and bounds tool calls/time by the stricter of spec and caller; chat handoff uses the shared registry) but no agent is registered yet (owner, budget unit and model route undeclared), so no production caller passes agent_id."
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/jobs/durable.py", "ai/agent/credentials.py"]
+gap = "Durable multi-step tasks (ai/jobs/durable.py: SQLite checkpoints, per-step idempotency keys, transient/permanent retry, duration/cost budgets escalating to a human, cancellation, dependency order, history) exist with no production caller. Agent registry is consulted (process-wide get_agent_registry; run_loop(agent_id=...) resolves the agent before planning, authorizes every tool and bounds tool calls/time by the stricter of spec and caller; chat handoff uses the shared registry) but no agent is registered yet (owner, budget unit and model route undeclared), so no production caller passes agent_id. Signed short-lived agent credentials, subset delegation (depth-limited, revocation cascades) and verified-outcome reputation exist in ai/agent/credentials.py (HMAC, key required, in-memory revocation list) but nothing presents a credential yet."
 original_16 = "3.3"
 
 [domain-32]
@@ -465,15 +465,15 @@ layer = "F"
 title = "AI Safety and Alignment"
 status = "PARTIALLY_IMPLEMENTED"
 evidence = ["ai/guardrails/input.py", "ai/guardrails/output.py", "ai/policy/roles.py"]
-gap = "Guardrails and tiered approvals present."
+gap = "Guardrails and tiered approvals present. Context assembler keeps trusted instructions first and untruncated and surfaces instruction contradictions rather than resolving them; not yet on a production prompt path."
 original_16 = "3.10"
 
 [domain-57]
 layer = "F"
 title = "AI Security and Adversarial ML"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py", "ai/guardrails/untrusted.py"]
-gap = "Untrusted-content guard wired into ToolResult and ResultEnvelope prompt rendering; heuristic only; no poisoning detection on ingested data."
+evidence = ["ai/gateway/credential_guard.py", "ai/sandbox/runner.py", "invariants/security.py", "ai/guardrails/untrusted.py", "ai/agent/credentials.py"]
+gap = "Untrusted-content guard wired into ToolResult and ResultEnvelope prompt rendering and into ai/context assembly; agent credentials refuse forgery, expiry, revocation and impersonation (no caller yet); heuristic only; no poisoning detection on ingested data."
 original_16 = "3.10"
 
 [domain-58]
