@@ -21,6 +21,7 @@ a defect this audit already found:
 from __future__ import annotations
 
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 
@@ -163,4 +164,22 @@ class PromotionGate:
         )
 
 
-__all__ = ["DEFAULT_MAX_AGE_S", "GateDecision", "PromotionGate", "PromotionRefused"]
+def check_regression(current: float, baseline: float, *, max_drop: float = 0.0, metric: str = "score") -> None:
+    """Refuse when `current` fell more than `max_drop` below `baseline`.
+
+    Used for the retrieval and agent suites (`ai.evals.rag_agent`), whose bar is
+    "no worse than the last accepted run" rather than a fixed score. A NaN or
+    infinite value refuses: a comparison against it would silently pass.
+    """
+    if max_drop < 0:
+        raise ValueError("max_drop must not be negative")
+    if not (math.isfinite(current) and math.isfinite(baseline)):
+        raise PromotionRefused(("metric_not_finite",), f"{metric} or its baseline is not a finite number")
+    if current < baseline - max_drop:
+        raise PromotionRefused(
+            ("regression",),
+            f"{metric} {current:.4f} regressed below baseline {baseline:.4f} (allowed drop {max_drop:.4f})",
+        )
+
+
+__all__ = ["DEFAULT_MAX_AGE_S", "GateDecision", "PromotionGate", "PromotionRefused", "check_regression"]

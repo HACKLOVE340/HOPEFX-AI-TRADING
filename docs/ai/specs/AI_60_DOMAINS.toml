@@ -480,8 +480,8 @@ original_16 = "3.10"
 layer = "F"
 title = "Explainable AI, Evaluation and Benchmarking"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/evals/suite.py", "explainability"]
-gap = "No RAG or agent evaluation sets."
+evidence = ["ai/evals/suite.py", "ai/evals/rag_agent.py", "explainability"]
+gap = "Retrieval and agent metrics, groundedness, held-out split, bootstrap CI and regression gate exist (ai/evals/rag_agent.py) but no committed RAG or agent case sets yet."
 original_16 = "3.9"
 
 [domain-59]
