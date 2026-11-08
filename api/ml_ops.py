@@ -617,7 +617,9 @@ async def predict_shared_rl_candidate(
     except SharedCandidateServingError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     except Exception as exc:
-        logger.warning("shared PPO prediction failed (%s)", type(exc).__name__)
+        # The type name alone made a live 503 undebuggable; the refusal message
+        # (e.g. which ExperienceValidationError fired) is the actionable part.
+        logger.warning("shared PPO prediction failed: %s: %s", type(exc).__name__, exc)
         raise HTTPException(
             status_code=503,
             detail="Shared PPO prediction is temporarily unavailable.",
