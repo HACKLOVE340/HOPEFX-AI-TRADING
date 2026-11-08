@@ -162,7 +162,7 @@ id = "gate_m_ml_edge"
 kind = "ci_gate"
 runs = "scripts/ci/gate_m_ml_edge.py"
 evidence = "tests/unit/test_gate_m_ml_edge_injections.py"
-injected = "A missing dataset now fails instead of exiting 0 (the defect found here), malformed thresholds are refused, and unreachable accuracy and lift floors fail against the real A/B"
+injected = "A missing dataset now fails instead of exiting 0 (the defect found here), malformed thresholds and end-dates are refused, the coin floor and the ADR 0058 economics clause are tested against crafted reports (one flattering metric carries nothing; missing economics fields fail closed), and the live positive control passes naming the clause that carried it"
 
 [[gate]]
 id = "gate_package_ownership"
@@ -1488,6 +1488,10 @@ kind = "report_field"
 runs = "scripts/train_multisymbol_adaptive.py:_cost_threshold_view; scripts/train_multisymbol_adaptive.py:_fold_costs"
 evidence = "tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_a_cheaper_false_long_lowers_the_bar_for_going_long;tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_a_dearer_false_long_raises_it;tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_the_two_thresholds_can_disagree_about_whether_the_model_is_worth_anything;tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_an_always_up_model_stops_being_able_to_act;tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_each_symbol_is_scored_at_its_own_threshold;tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_a_frame_without_the_cost_ratio_is_refused_by_name;tests/unit/test_candidate_is_scored_at_its_own_break_even.py::test_costs_are_measured_on_the_fit_window_and_not_pooled_across_symbols"
 injected = "Force the view's threshold to a flat 0.5 and confirm the direction and disagreement cases go red — 0.5 is the threshold the gate already uses, so a view that reproduces it reports nothing. Compute the costs over the whole panel instead of the fit window and confirm the fit-window case goes red; a cost measured on the test window is the same defect as a feature computed from it. Pool the symbol costs into one ratio and confirm the per-symbol case goes red. Drop the cost column and confirm the refusal names what is missing rather than defaulting a price nobody chose."
+
+[[gate]]
+id = "global_fortress_router_refuses_unapproved_fixes"
+kind = "runtime_guard"
 runs = "security/global_fortress.py:_build_router approve_fix; security/global_fortress.py:_build_eager_router _fixes_approve"
 evidence = "tests/unit/test_security_global_fortress_actions_and_approval.py::test_the_router_refuses_to_approve_a_fix_and_publishes_nothing; tests/unit/test_security_global_fortress_actions_and_approval.py::test_the_eager_router_refuses_to_approve_a_fix_either"
 injected = "On a copied tree: made the router copy of approve_fix return approved instead of refusing with 410. test_the_router_refuses_to_approve_a_fix_and_publishes_nothing fails. Verified 2026-10-26."

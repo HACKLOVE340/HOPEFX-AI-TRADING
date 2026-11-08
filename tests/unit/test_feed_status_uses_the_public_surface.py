@@ -39,7 +39,12 @@ def _data_layer_imports(path: str) -> list[str]:
     tree = ast.parse(pathlib.Path(path).read_text())
     found = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module is not None and node.module.startswith("data_layer"):
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.level == 0
+            and node.module is not None
+            and node.module.startswith("data_layer")
+        ):
             found.append(node.module)
         elif isinstance(node, ast.Import):
             found.extend(a.name for a in node.names if a.name.startswith("data_layer"))

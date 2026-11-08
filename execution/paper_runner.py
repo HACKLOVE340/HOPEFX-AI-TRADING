@@ -743,11 +743,15 @@ class PaperRunner:
                 provider_ts = tick["provider_ts"]
                 now_ts = time.time()
                 if not (
-                    math.isfinite(bid) and bid > 0
-                    and math.isfinite(ask) and ask > 0
-                    and math.isfinite(mid) and mid > 0
+                    math.isfinite(bid)
+                    and bid > 0
+                    and math.isfinite(ask)
+                    and ask > 0
+                    and math.isfinite(mid)
+                    and mid > 0
                     and ask >= bid
-                    and math.isfinite(provider_ts) and 0 < provider_ts <= now_ts + 5
+                    and math.isfinite(provider_ts)
+                    and 0 < provider_ts <= now_ts + 5
                 ):
                     logger.warning("PaperRunner: quote failed evidence checks — idling this interval.")
                     await asyncio.sleep(_TICK_INTERVAL_S)

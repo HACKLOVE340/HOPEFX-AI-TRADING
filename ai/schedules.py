@@ -37,6 +37,7 @@ that no longer runs.
 
 from __future__ import annotations
 
+import math
 import importlib
 import logging
 import os
@@ -78,7 +79,6 @@ class RecurringTask:
     @property
     def opt_in(self) -> bool:
         return not self.on_by_default
-
 
 
 TASKS: tuple[RecurringTask, ...] = (
@@ -260,24 +260,29 @@ def _resolve(key: str) -> tuple[float | None, str]:
         parsed = float(raw)
     except ValueError:
         return None, f"environment ({task.env_var} is not a number)"
-    if parsed <= 0 or parsed != parsed or parsed == float("inf"):
+    if parsed <= 0 or (isinstance(parsed, float) and (math.isnan(parsed) or math.isinf(parsed))):
         # The modules refuse these themselves; reporting them as a tiny interval
         # would describe a loop that does not exist.
         return None, "environment (not a positive finite interval)"
     return max(task.floor_seconds, parsed), "environment"
 
 
+#: Humanisation boundaries for `_human` — under a minute reads in seconds,
+#: under 90 minutes in minutes, under two days in hours, else days.
+_HUMAN_MINUTES_BELOW = 90
+_HUMAN_HOURS_BELOW = 5400
+_HUMAN_DAYS_BELOW = 172800
 _BY_KEY: dict[str, RecurringTask] = {task.key: task for task in TASKS}
 
 
 def _human(seconds: float | None) -> str | None:
     if seconds is None:
         return None
-    if seconds < 90:
+    if seconds < _HUMAN_MINUTES_BELOW:
         return f"{seconds:g} seconds"
-    if seconds < 5400:
+    if seconds < _HUMAN_HOURS_BELOW:
         return f"{seconds / 60:g} minutes"
-    if seconds < 172800:
+    if seconds < _HUMAN_DAYS_BELOW:
         return f"{seconds / 3600:g} hours"
     return f"{seconds / 86400:g} days"
 

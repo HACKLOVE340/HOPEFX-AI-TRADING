@@ -117,9 +117,22 @@ def test_the_audit_tools_are_inside_the_sweep_not_outside_it() -> None:
     assert skipped == [], f"the sweep is skipping {skipped} — the exclusion is back"
     for tree in ("audit-2026-10", "frontend"):
         result = subprocess.run(
-            [sys.executable, "-m", "ruff", "check", "--select", "F821", "--no-cache", "--exclude",
-             "node_modules,.venv", tree],
-            capture_output=True, text=True, cwd=str(REPO_ROOT), check=False,
+            [
+                sys.executable,
+                "-m",
+                "ruff",
+                "check",
+                "--select",
+                "F821",
+                "--no-cache",
+                "--exclude",
+                "node_modules,.venv",
+                tree,
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
+            check=False,
         )
         findings = [line for line in result.stdout.splitlines() if "F821" in line]
         assert findings == [], f"{tree} has undefined names:\n" + "\n".join(findings)

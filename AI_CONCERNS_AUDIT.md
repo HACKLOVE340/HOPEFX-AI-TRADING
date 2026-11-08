@@ -897,7 +897,7 @@ Failing-first, port only reviewed authorized-scan code rather than merging the b
 
 **Status:** `fixed` (2026-11-04) · **Review confidence:** `high`
 
-**Update 2026-11-04 — the intent is written before the broker call.** 
+**Update 2026-11-04 — the intent is written before the broker call.**
 `TradeExecutor` keeps a write-ahead intent journal: the intent is recorded before
 `place_market_order` and cleared only once the position is tracked, and
 `_refuse_if_unresolved_intent()` under `_intent_lock` refuses a new order while an

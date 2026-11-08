@@ -102,7 +102,7 @@ const FEATURES: Feature[] = [
     desc: 'Live DXY, 10Y/2Y yield spread, and CPI from FRED feed directly into the ML feature matrix.',
   },
   {
-    icon: <CreditCard size={22} />, accent: '#f59e0b',
+    icon: <CreditCard size={22} />, accent: 'var(--warn)',
     title: 'Crypto Payments',
     desc: 'Subscribe with Bitcoin, Ethereum, or USDT (TRC20/ERC20/BEP20). No card required.',
   },
@@ -400,7 +400,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Logo */}
         <a href="/" className="flex items-center gap-2 shrink-0">
-          <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
+          <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
             <Activity size={14} className="text-accent" />
           </div>
           <span className="text-lg font-bold tracking-tight text-strong">
@@ -429,7 +429,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
           </a>
           <a
             href={registerHref()}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold bg-accent text-on-accent px-4 py-2 rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-all duration-150 shadow-neon-blue"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold bg-accent text-on-accent px-4 py-2 rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] transition-all duration-150 shadow-neon-blue"
           >
             Start free trial <ArrowRight size={14} />
           </a>
@@ -475,7 +475,7 @@ function Navbar({ scrolled }: { scrolled: boolean }) {
                 </a>
                 <a
                   href={registerHref()}
-                  className="flex items-center justify-center text-sm font-semibold bg-accent text-on-accent min-h-[44px] rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-colors"
+                  className="flex items-center justify-center text-sm font-semibold bg-accent text-on-accent min-h-[44px] rounded-lg hover:bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] transition-colors"
                 >
                   Start free trial
                 </a>
@@ -497,13 +497,13 @@ function Hero() {
       <div className="absolute inset-0 bg-grid-terminal opacity-60 pointer-events-none" />
       {/* Radial glow */}
       <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-[color-mix(in_srgb,var(--accent)_5%,transparent)] blur-3xl" />
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface))] blur-3xl" />
         <div className="absolute top-1/2 left-1/4 w-[300px] h-[300px] rounded-full bg-[color-mix(in_srgb,var(--info)_5%,transparent)] blur-3xl" />
       </div>
       {/* Premium depth layer: slow-floating gold and info glows (decorative) */}
       <motion.div
         aria-hidden
-        className="absolute pointer-events-none rounded-full blur-3xl bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] w-[420px] h-[420px] -top-24 -right-16"
+        className="absolute pointer-events-none rounded-full blur-3xl bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] w-[420px] h-[420px] -top-24 -right-16"
         animate={{ y: [0, 28, 0], x: [0, -14, 0] }}
         transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
       />
@@ -520,7 +520,7 @@ function Hero() {
           initial={{ opacity: 0, scale: 0.85 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-accent text-xs font-semibold px-4 py-1.5 rounded-full mb-8 tracking-wide"
+          className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-accent text-xs font-semibold px-4 py-1.5 rounded-full mb-8 tracking-wide"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse-fast" />
           AI-Powered Trading Platform
@@ -561,7 +561,7 @@ function Hero() {
         >
           <a
             href={registerHref()}
-            className="inline-flex items-center justify-center gap-2 bg-accent text-on-accent font-bold text-base px-7 py-3.5 rounded-xl hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] transition-all duration-150 shadow-neon-blue hover:shadow-lg hover:-translate-y-0.5 w-full xs:w-auto min-h-[48px]"
+            className="inline-flex items-center justify-center gap-2 bg-accent text-on-accent font-bold text-base px-7 py-3.5 rounded-xl hover:bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] transition-all duration-150 shadow-neon-blue hover:shadow-lg hover:-translate-y-0.5 w-full xs:w-auto min-h-[48px]"
           >
             Start free trial <ArrowRight size={16} />
           </a>
@@ -707,6 +707,69 @@ function FeaturesSection() {
   );
 }
 
+// ── Public track-record bar ───────────────────────────────────────────────────
+
+interface PublicStats {
+  total_trades?: number | null;
+  equity_samples?: number | null;
+  win_rate?: number | null;
+  avg_return_pct?: number | null;
+  max_drawdown_pct?: number | null;
+  sharpe?: number | null;
+  start_date?: string | null;
+  note?: string | null;
+}
+
+/**
+ * The public track-record bar, fed by GET /performance/public. Two counts that
+ * used to share one label: CLOSED TRADES (fills that round-tripped) and EQUITY
+ * SAMPLES (curve observations — the engine writes one per bar whether or not a
+ * trade closed). Naming the sample count "trades" overstated activity, so the
+ * bar now says which is which, renders an em dash for a count the store could
+ * not provide (unmeasured is absent, never zero), and claims "Live data" only
+ * when the curve actually contributed samples.
+ */
+function TrackRecordBar() {
+  const [stats, setStats] = useState<PublicStats | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/performance/public')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((body: PublicStats) => { if (alive) setStats(body); })
+      .catch(() => { if (alive) setStats(null); });
+    return () => { alive = false; };
+  }, []);
+  const count = (v: number | null | undefined): string =>
+    typeof v === 'number' && Number.isFinite(v) ? String(v) : '—';
+  const samples = typeof stats?.equity_samples === 'number' && Number.isFinite(stats.equity_samples)
+    ? stats.equity_samples : null;
+  const live = samples !== null && samples > 0;
+  const rows: Array<[string, string]> = [
+    ['Closed trades', count(stats?.total_trades)],
+    ['Equity samples', count(stats?.equity_samples)],
+  ];
+  if (typeof stats?.win_rate === 'number') rows.push(['Win rate', `${stats.win_rate}%`]);
+  if (typeof stats?.max_drawdown_pct === 'number') rows.push(['Max drawdown', `${stats.max_drawdown_pct}%`]);
+  return (
+    <section aria-label="Public track record" data-block="track-record" className="py-10 px-4 border-t border-b border-edge bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]">
+      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline gap-2">
+            <span className="text-xs text-muted uppercase tracking-wider">{label}</span>
+            <span className="text-lg font-bold text-strong tabular-nums">{value}</span>
+          </div>
+        ))}
+        {live ? (
+          <span className="text-2xs font-bold uppercase tracking-widest px-2 py-1 rounded bg-[color-mix(in_srgb,var(--gain)_13%,var(--surface))] text-[var(--gain)]">Live data</span>
+        ) : (
+          <span className="text-2xs font-bold uppercase tracking-widest px-2 py-1 rounded bg-[color-mix(in_srgb,var(--surface-hover)_70%,transparent)] text-[var(--text-muted)]">Awaiting first sample</span>
+        )}
+        {stats?.note && <span className="text-2xs text-faint italic max-w-md text-center">{stats.note}</span>}
+      </div>
+    </section>
+  );
+}
+
 // ── How It Works ──────────────────────────────────────────────────────────────
 
 function HowItWorksSection() {
@@ -803,7 +866,7 @@ function PricingSection() {
             </button>
             <span className={`text-sm font-medium ${annual ? 'text-strong' : 'text-muted'}`}>
               Annual
-              <span className="ml-2 text-2xs font-bold text-gain bg-[color-mix(in_srgb,var(--gain)_10%,transparent)] border border-[color-mix(in_srgb,var(--gain)_30%,transparent)] px-2 py-0.5 rounded-full">
+              <span className="ml-2 text-2xs font-bold text-gain bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--gain)_30%,transparent)] px-2 py-0.5 rounded-full">
                 Save {savingsPct}%
               </span>
             </span>
@@ -845,7 +908,7 @@ function PricingSection() {
                   <motion.div
                     className={`relative rounded-2xl p-7 flex flex-col h-full ${
                       featured
-                        ? 'bg-gradient-to-b from-[color-mix(in_srgb,var(--accent)_10%,transparent)] to-[var(--surface)] border-2 border-[color-mix(in_srgb,var(--accent)_50%,transparent)] shadow-neon-blue'
+                        ? 'bg-gradient-to-b from-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] to-[var(--surface)] border-2 border-[color-mix(in_srgb,var(--accent)_50%,transparent)] shadow-neon-blue'
                         : 'bg-surface border border-edge'
                     }`}
                     whileHover={{ y: -4 }}
@@ -900,7 +963,7 @@ function PricingSection() {
                       href={plan.cta_href}
                       className={`w-full text-center text-sm font-bold py-3 rounded-xl transition-all duration-150 ${
                         featured
-                          ? 'bg-accent text-on-accent hover:bg-[color-mix(in_srgb,var(--accent)_90%,transparent)] shadow-neon-blue'
+                          ? 'bg-accent text-on-accent hover:bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] shadow-neon-blue'
                           : 'border border-edge text-ink hover:border-edge-strong hover:text-white'
                       }`}
                     >
@@ -922,11 +985,11 @@ function PricingSection() {
 function CTABand() {
   return (
     <section className="py-24 px-4 relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-[color-mix(in_srgb,var(--accent)_8%,transparent)] via-transparent to-[color-mix(in_srgb,var(--info)_8%,transparent)] pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-br from-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] via-transparent to-[color-mix(in_srgb,var(--info)_8%,transparent)] pointer-events-none" />
       <div className="absolute inset-0 bg-grid-terminal opacity-40 pointer-events-none" />
       <Reveal>
         <div className="relative max-w-3xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
+          <div className="inline-flex items-center gap-2 bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] border border-[color-mix(in_srgb,var(--warn)_30%,transparent)] text-warn text-xs font-semibold px-4 py-1.5 rounded-full mb-6 tracking-wide">
             <span className="w-1.5 h-1.5 rounded-full bg-warn animate-pulse-fast" />
             Paper trading is free to start
           </div>
@@ -940,13 +1003,13 @@ function CTABand() {
           <div className="flex flex-col xs:flex-row flex-wrap items-center justify-center gap-3 w-full">
             <a
               href={registerHref()}
-              className="inline-flex items-center justify-center gap-2 bg-gain text-on-accent font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--gain)_90%,transparent)] transition-all duration-150 shadow-neon-green hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
+              className="inline-flex items-center justify-center gap-2 bg-gain text-on-accent font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--gain)_13%,var(--surface))] transition-all duration-150 shadow-neon-green hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Create free account <ArrowRight size={16} />
             </a>
             <a
               href="/register?plan=elite"
-              className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,transparent)] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
+              className="inline-flex items-center justify-center gap-2 border border-[color-mix(in_srgb,var(--warn)_50%,transparent)] text-warn font-bold text-base px-8 py-4 rounded-xl hover:bg-[color-mix(in_srgb,var(--warn)_10%,var(--surface))] transition-all duration-150 hover:-translate-y-0.5 w-full xs:w-auto min-h-[52px]"
             >
               Unlock Elite <Eye size={16} />
             </a>
@@ -976,7 +1039,7 @@ function Footer() {
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <a href="/" className="flex items-center gap-2 mb-3 w-fit">
-              <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-[color-mix(in_srgb,var(--accent)_13%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_40%,transparent)] flex items-center justify-center">
                 <Activity size={14} className="text-accent" />
               </div>
               <span className="text-lg font-bold text-strong">
@@ -1254,6 +1317,9 @@ const LandingPage: React.FC = () => {
 
       {/* Signal strip between hero and features */}
       <SignalStrip />
+
+      {/* Public track record — closed trades vs equity samples, named */}
+      <TrackRecordBar />
 
       {/* Features */}
       <FeaturesSection />

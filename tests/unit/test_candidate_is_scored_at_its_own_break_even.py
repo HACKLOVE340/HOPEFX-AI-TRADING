@@ -20,7 +20,6 @@ from __future__ import annotations
 import pathlib
 import sys
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -28,7 +27,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.train_multisymbol_adaptive import _cost_threshold_view, _fold_costs  # noqa: E402
+from scripts.train_multisymbol_adaptive import _cost_threshold_view, _fold_costs
 
 
 def _rows(ratio: float, probs: list[float], labels: list[int], symbol: str = "XAUUSD") -> pd.DataFrame:

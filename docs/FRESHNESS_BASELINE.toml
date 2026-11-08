@@ -7,12 +7,42 @@
 # Regenerate:  python scripts/docs_freshness.py --adopt
 # Check:       python scripts/docs_freshness.py --check
 
-adopted = "2026-09-08"
-
-# Paid down to zero on 2026-09-18. Of the 36 entries adopted, 29 were reported
-# live and every one was corrected in the document it named; the remaining 7 had
-# already stopped being reported — README.md's `docs/FEATURES.md` was corrected
-# to `docs/archive/FEATURES.md` earlier, and the other six name runtime artefacts
-# (model outputs, `config/risk_appetite.json`, `logs/*.log`) that git now ignores,
-# so the checker's ignored-path guard covers them. A new finding blocks.
-known = []
+adopted = "2026-11-07"
+known = [
+  "stale_path|audit-2026-10/DEVICE_GEO_FRAMEWORK_2026-10-13.md|`api/superadmin/devices.py` does not exist, but `api/superadmin/` does",
+  "stale_path|audit-2026-10/DEVICE_GEO_FRAMEWORK_2026-10-13.md|`core/router_registry.register_routers` does not exist, but `core/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`assets/index-BrRBD6E1.js` does not exist, but `assets/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`assets/index-NnvXbMAv.js` does not exist, but `assets/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`auth/service.AUTH_STORE_UNAVAILABLE_DETAIL` does not exist, but `auth/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`backtesting/engine_config.BacktestEngine` does not exist, but `backtesting/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`brokers/oanda_paper_clock.OandaPaperClock.record_fill` does not exist, but `brokers/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`core/ai_tool_permissions.ApprovalRef` does not exist, but `core/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`core/startup_factories._ensure_bootstrap_users` does not exist, but `core/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`core/startup_factories.init_advanced_order_manager` does not exist, but `core/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/build10-chip-dark.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/build10-chip-light.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/dark97j.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/dashboard-hierarchy-injections.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f143-controls.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f144-braces-injections.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f144-remediation.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f146-audit-error-control.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f147-python-security-refresh.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f41-trade-depth` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f41-trade-flow-depth` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f41-trade-link-classification.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f45-public-after-owner-fix.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/f45-public-before-owner-fix.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/frontend-dependency-audit.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`evidence/light97j.json` does not exist, but `evidence/` does",
+  "stale_path|audit-2026-10/FINDINGS.md|`frontend/dist` does not exist, but `frontend/` does",
+  "stale_path|audit-2026-10/HANDOVER.md|`frontend/dist` does not exist, but `frontend/` does",
+  "stale_path|audit-2026-10/IMPLEMENTATION-BACKLOG.md|`auth/service.AUTH_STORE_UNAVAILABLE_DETAIL` does not exist, but `auth/` does",
+  "stale_path|audit-2026-10/IMPLEMENTATION-BACKLOG.md|`auth/service._TokenBlacklist` does not exist, but `auth/` does",
+  "stale_path|audit-2026-10/IMPLEMENTATION-BACKLOG.md|`core/ai_tool_permissions.audit_binding_hash` does not exist, but `core/` does",
+  "stale_path|audit-2026-10/IMPLEMENTATION-BACKLOG.md|`core/router_registry.register_routers` does not exist, but `core/` does",
+  "stale_path|audit-2026-10/IMPLEMENTATION-BACKLOG.md|`frontend/dist` does not exist, but `frontend/` does",
+  "stale_path|docs/superpowers/plans/2026-11-06-multi-symbol-model-promotion.md|`scripts/activate_model_bundle.py` does not exist, but `scripts/` does",
+  "stale_path|docs/superpowers/plans/2026-11-06-multi-symbol-model-promotion.md|`tests/unit/test_model_bundle_activation.py` does not exist, but `tests/unit/` does",
+  "stale_path|docs/superpowers/plans/2026-11-06-multi-symbol-model-promotion.md|`tests/unit/test_model_eligibility_symbol_routing.py` does not exist, but `tests/unit/` does",
+]

@@ -101,8 +101,7 @@ def _serving_registry_identity(symbol: str | None = None) -> tuple[Path, str, in
             path = registry.paper_serving_path()
             if name and path is not None:
                 logger.warning(
-                    "No model is promoted; paper inference is served by %s under a recorded "
-                    "caveat: %s",
+                    "No model is promoted; paper inference is served by %s under a recorded caveat: %s",
                     name,
                     paper.get("label") or paper.get("caveat", ""),
                 )
@@ -153,7 +152,12 @@ class _FeatureCache:
         try:
             import redis as _redis_lib
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            url = redis_url_for_clients()
+            if not url:
+                logger.debug("Feature cache: REDIS_URL is not configured — using in-memory LRU")
+                return
             client = _redis_lib.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             client.ping()
             self._redis = client

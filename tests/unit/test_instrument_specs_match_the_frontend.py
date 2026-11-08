@@ -137,6 +137,7 @@ def test_the_calculator_only_offers_symbols_the_server_knows():
 # select a card by index, and the strip must not renumber a trader's keys
 # depending on whether one fetch succeeded.
 
+
 def _fallback_strip() -> list[str]:
     """Parse FALLBACK_TRADEABLE_SYMBOLS out of useInstrumentSpecs.ts.
 
@@ -153,10 +154,7 @@ def _fallback_strip() -> list[str]:
 def _catalogue_strip() -> list[str]:
     """The strip the catalogue itself implies (ADR 0044/0048): six-letter
     tickers slash-joined, the rest passed through, in catalogue order."""
-    return [
-        f"{sym[:3]}/{sym[3:]}" if re.fullmatch(r"[A-Za-z]{6}", sym) else sym
-        for sym in _SYMBOL_CATALOGUE
-    ]
+    return [f"{sym[:3]}/{sym[3:]}" if re.fullmatch(r"[A-Za-z]{6}", sym) else sym for sym in _SYMBOL_CATALOGUE]
 
 
 def test_the_trade_strip_fallback_matches_the_catalogue():

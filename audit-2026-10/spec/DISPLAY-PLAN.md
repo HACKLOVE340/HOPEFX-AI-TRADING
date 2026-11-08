@@ -363,4 +363,3 @@ suite, and cannot be reached from any page. Sorted by domain, largest first.
 | `webhooks` | 1 | `/api/webhooks/tradingview` |
 
 Full list: `backend_uncalled.json` (F-36 has the method and the 1 062-endpoint denominator).
-

@@ -83,7 +83,7 @@ route	score	chars	btn	lnk	inp	frm	tbl	trows	canv	charts	tabs	cards	li	heads	mark
 /superadmin	3	2185	44	13	1	0	1	6	0	2	0	0	2	Super Admin; WHERE TO NEXT		45	0		Navigate->/master-control	True	True	True	False	pending
 /reliability	4	2457	29	14	0	0	0	0	0	1	0	0	2	System Reliability Dashboard; System Reliability Dashboard; WHERE TO NEXT	error_state	45	0		SystemReliability	True	True	True	True	pending
 /system-reliability	4	2456	29	14	0	0	0	0	0	1	0	0	2	System Reliability Dashboard; System Reliability Dashboard; WHERE TO NEXT	error_state	45	0		Navigate->/reliability	True	True	True	True	pending
-*																								
+*
 /	2	5232	2	41	0	0	0	0	0	2	0	1	36	Trade gold & forex with institutional-grade AI; Everything you need to trade smarter; AI Signal Engine; Strategy Marketplace; Institutional Risk Mgmt;		7	0		LandingPage	True	True	False	False	pending
 /landing	2	5232	2	41	0	0	0	0	0	2	0	1	36	Trade gold & forex with institutional-grade AI; Everything you need to trade smarter; AI Signal Engine; Strategy Marketplace; Institutional Risk Mgmt;		7	0		LandingPage	True	True	False	False	pending
 /login	2	156	2	6	2	1	0	0	0	1	0	0	0			0	0		Login	True	False	True	False	pending

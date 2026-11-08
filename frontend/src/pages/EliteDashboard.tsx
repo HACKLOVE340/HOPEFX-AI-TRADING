@@ -41,14 +41,14 @@ const s = {
   input:   { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', boxSizing: 'border-box' } as React.CSSProperties,
   textarea:{ width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none', resize: 'vertical', minHeight: 100, boxSizing: 'border-box' } as React.CSSProperties,
   select:  { width: '100%', padding: '9px 12px', background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', outline: 'none' } as React.CSSProperties,
-  btn:     { padding: '10px 20px', background: 'var(--warn)', color: '#0a0e1a', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
+  btn:     { padding: '10px 20px', background: 'var(--warn)', color: 'var(--on-warn)', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
   btnSec:  { padding: '10px 20px', background: 'transparent', color: 'var(--text-dim)', border: '1px solid var(--border-strong)', borderRadius: 6, fontWeight: 600, fontSize: 'var(--fs-body)', cursor: 'pointer' } as React.CSSProperties,
   field:   { marginBottom: 'var(--space-14)' } as React.CSSProperties,
   row:     { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--border)' } as React.CSSProperties,
   amRow:   { display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-10)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' } as React.CSSProperties,
   amVal:   { color: 'var(--text)', fontWeight: 500 } as React.CSSProperties,
-  success: { background: 'var(--gain)', border: '1px solid #166534', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--gain)', marginBottom: 'var(--space-16)' } as React.CSSProperties,
-  error:   { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 'var(--space-16)' } as React.CSSProperties,
+  success: { background: 'var(--raised)', border: '1px solid var(--gain)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--gain)', marginBottom: 'var(--space-16)' } as React.CSSProperties,
+  error:   { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--loss)', marginBottom: 'var(--space-16)' } as React.CSSProperties,
   gate:    { textAlign: 'center', padding: '80px 40px' } as React.CSSProperties,
 };
 
@@ -532,7 +532,7 @@ const EliteDashboard: React.FC = () => {
         <div style={s.heading}><Star size="1em" aria-hidden /> Elite Dashboard</div>
         <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
           <button onClick={() => navigate('/walk-forward')}
-            style={{ padding: '7px 14px', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'rgb(var(--ai-model-rgb) / 0.12)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 7, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <TrendingUp size="1em" aria-hidden /> Walk-Forward
           </button>
           <button onClick={() => navigate('/ai-strategy')}
@@ -540,7 +540,7 @@ const EliteDashboard: React.FC = () => {
             <Bot size="1em" aria-hidden /> AI Strategy
           </button>
           <button onClick={() => navigate('/leaderboard')}
-            style={{ padding: '7px 14px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--warn) 12%, var(--surface))', border: '1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius: 7, color: 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <Trophy size="1em" aria-hidden /> Leaderboard
           </button>
         </div>

@@ -97,6 +97,7 @@ macro_store = MacroStore()
 
 # Load OHLCV data
 import pandas as pd
+
 ohlcv_df = pd.read_csv("data/XAUUSD_H1.csv", index_col=0, parse_dates=True)
 
 # Align macro features
@@ -414,7 +415,7 @@ To add a feature to the pipeline:
 1. Add the feature computation to `ml/advanced_features.py`:
 ```python
 def add_my_feature(df: pd.DataFrame) -> pd.DataFrame:
-    df['my_feature'] = ...  # must be stationary
+    df["my_feature"] = ...  # must be stationary
     return df
 ```
 
@@ -423,8 +424,9 @@ def add_my_feature(df: pd.DataFrame) -> pd.DataFrame:
 3. Verify stationarity:
 ```python
 from ml.training import StationarityTester
+
 tester = StationarityTester()
-result = tester.test(df['my_feature'])
+result = tester.test(df["my_feature"])
 print(f"Stationary: {result.is_stationary}")
 ```
 

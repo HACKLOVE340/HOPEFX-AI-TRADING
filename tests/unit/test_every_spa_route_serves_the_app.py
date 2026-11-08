@@ -48,10 +48,7 @@ APP_TSX = ROOT / "frontend" / "src" / "App.tsx"
 #: Keep this empty unless there is a reason a user could never arrive here from
 #: outside the app — every entry is a route somebody's bookmark or email link
 #: will eventually hit.
-_NOT_DIRECTLY_REACHABLE: frozenset[str] = frozenset(
-    {
-    }
-)
+_NOT_DIRECTLY_REACHABLE: frozenset[str] = frozenset({})
 
 
 def _declared_routes() -> list[str]:

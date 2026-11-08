@@ -26,6 +26,7 @@ are still present so a pin cannot quietly disappear.
 Usage:  python3 codemod_theme_literals.py [--check]
 Exit 1 under --check when anything is left to do.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,14 +39,14 @@ SRC = ROOT / "frontend" / "src"
 
 # literal -> replacement, applied everywhere in code (not in comments)
 REPLACE: dict[str, str] = {
-    "#334155": "border-roles",          # position decides: border vs text (below)
+    "#334155": "border-roles",  # position decides: border vs text (below)
     "#33415518": "rgb(var(--slate-700-rgb) / 0.09)",
     "#374151": "var(--border-strong)",
     "#475569": "var(--text-dim)",
     "#431407": "color-mix(in srgb, var(--warn) 14%, var(--surface))",
     "#05200e": "color-mix(in srgb, var(--gain) 12%, var(--surface))",
     "#166534": "var(--gain)",
-    "#f87171": "var(--loss)",   # an ink, not a veil
+    "#f87171": "var(--loss)",  # an ink, not a veil
     "rgba(248,113,113,0.1)": "rgb(var(--loss-rgb) / 0.10)",
     "#60a5fa1a": "rgb(var(--link-rgb) / 0.10)",
     "#60a5fa3a": "rgb(var(--link-rgb) / 0.23)",
@@ -76,17 +77,17 @@ PINNED: dict[str, dict[str, str]] = {
     },
     "components/CandleChart.tsx": {
         "#334155": "lightweight-charts border price for the dark branch — a canvas "
-                   "config cannot read var(); the `isDark ?` selects the theme",
+        "config cannot read var(); the `isDark ?` selects the theme",
         "#cbd5e1": "the light branch of the same decision",
         "#475569": "chart textColor for the light branch — same canvas rule",
     },
     "hub/a11yContrast.ts": {
         "#475569": "an evidence registry: the known-bad class value with the contrast "
-                   "it measured. Replacing it would corrupt the audit table",
+        "it measured. Replacing it would corrupt the audit table",
     },
     "features/chart-bot/utils/design-tokens.ts": {
         "#fbbf24": "chart-bot canvas palette table (mid-conversion: roles are tokens, "
-                   "the panel greys are not). A canvas cannot read var()",
+        "the panel greys are not). A canvas cannot read var()",
     },
     "features/chart-bot/types/nuclear.ts": {
         "#fbbf24": "the chart-bot palette types — same canvas constraint",
@@ -160,7 +161,7 @@ def main() -> int:
         pieces: list[str] = []
         cursor = 0
         for line_no, col, literal, replacement in edits:
-            line_start = sum(len(l) + 1 for l in original.split("\n")[:line_no - 1])
+            line_start = sum(len(l) + 1 for l in original.split("\n")[: line_no - 1])
             at = line_start + col
             pieces.append(original[cursor:at])
             pieces.append(replacement)

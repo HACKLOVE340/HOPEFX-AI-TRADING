@@ -18,19 +18,19 @@ The test was sending invalid request data that didn't match the API endpoint's P
 **Incorrect Request:**
 ```python
 {
-    "symbol": "EUR_USD",      # Field not in schema
-    "price": 1.1000,          # Wrong field name
-    "method": "fixed",        # Field not in schema
-    "amount": 10000           # Field not in schema
+    "symbol": "EUR_USD",  # Field not in schema
+    "price": 1.1000,  # Wrong field name
+    "method": "fixed",  # Field not in schema
+    "amount": 10000,  # Field not in schema
 }
 ```
 
 **Expected Schema (PositionSizeRequest):**
 ```python
 class PositionSizeRequest(BaseModel):
-    entry_price: float                 # Required
-    stop_loss_price: Optional[float]   # Optional
-    confidence: float = 1.0            # Optional with default
+    entry_price: float  # Required
+    stop_loss_price: Optional[float]  # Optional
+    confidence: float = 1.0  # Optional with default
 ```
 
 ## Solution
@@ -40,9 +40,9 @@ Updated test to send correct request data matching the API schema:
 **Correct Request:**
 ```python
 {
-    "entry_price": 1.1000,        # ✅ Required field
-    "stop_loss_price": 1.0950,    # ✅ Optional field (50 pips stop)
-    "confidence": 0.8              # ✅ Optional field (80% confidence)
+    "entry_price": 1.1000,  # ✅ Required field
+    "stop_loss_price": 1.0950,  # ✅ Optional field (50 pips stop)
+    "confidence": 0.8,  # ✅ Optional field (80% confidence)
 }
 ```
 
@@ -54,12 +54,7 @@ Updated test to send correct request data matching the API schema:
 ```python
 def test_calculate_position_size(self, client):
     """Test position size calculation."""
-    request_data = {
-        "symbol": "EUR_USD",
-        "price": 1.1000,
-        "method": "fixed",
-        "amount": 10000
-    }
+    request_data = {"symbol": "EUR_USD", "price": 1.1000, "method": "fixed", "amount": 10000}
 
     response = client.post("/api/trading/position-size", json=request_data)
     assert response.status_code in [200, 500]
@@ -69,11 +64,7 @@ def test_calculate_position_size(self, client):
 ```python
 def test_calculate_position_size(self, client):
     """Test position size calculation."""
-    request_data = {
-        "entry_price": 1.1000,
-        "stop_loss_price": 1.0950,
-        "confidence": 0.8
-    }
+    request_data = {"entry_price": 1.1000, "stop_loss_price": 1.0950, "confidence": 0.8}
 
     response = client.post("/api/trading/position-size", json=request_data)
     assert response.status_code in [200, 500]

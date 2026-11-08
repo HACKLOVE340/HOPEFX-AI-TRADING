@@ -162,3 +162,24 @@ building is a rule-plus-veto configuration with its own walk-forward on a second
 series and horizon, not another attempt to push a standalone classifier past 59.5%.
 That proposal needs the owner's decision, because re-scoping what Gate M measures
 is a change to the standard, not a result measured against it.
+
+## Re-scope 2026-11-07 (ADR 0058) — the gate reads economics beside accuracy
+
+The owner chose the third option the re-measurement section set out. Gate M's
+verdict is now carried by accuracy lift ≥ `AB_MIN_LIFT` **or** by the ML
+winning **both** post-cost economics measures (Sharpe and mean return per
+trade) — a single flattering metric carries nothing, the `AB_MIN_ML_ACC` coin
+floor is absolute and economics never rescues it, and a report missing the
+economics fields fails closed. The full decision record is
+`docs/decisions/0058-gate-m-reads-economics-beside-accuracy.md`.
+
+CI also pins the measurement window (`AB_END_DATE=2026-10-30`, the newest
+committed bar, forwarded to `ml.ab_baseline --end-date`), so the next history
+refresh appends bars without moving the OOS window or silently re-litigating
+the verdict; the re-freeze policy is re-pin at the quarterly retrain lane,
+never silently. The table above is unchanged and stays the record of what the
+refresh measured: lift −1.2pp, Sharpe 3.03 vs 2.86, mean return 0.00553 vs
+0.00523 — and under the re-scoped standard that result is *carried by
+economics*, honestly: both economics measures win, the accuracy loss is still
+printed beside them, and the pass names its clause. The strict xfail that
+pinned the old failure is gone the way its own wording demanded.

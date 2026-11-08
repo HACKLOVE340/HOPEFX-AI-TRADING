@@ -21,7 +21,6 @@ The cases below are the ways a merge could go wrong and stay quiet:
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import pathlib
 import sys
@@ -31,7 +30,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import import_price_history as imp  # noqa: E402
+import import_price_history as imp
 
 HEADER = "Date,close,high,low,open,volume\n"
 

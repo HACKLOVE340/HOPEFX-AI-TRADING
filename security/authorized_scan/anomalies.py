@@ -269,7 +269,9 @@ def _default_audit_rows(since: datetime, limit: int) -> list[dict[str, Any]]:
 # ── Detection ────────────────────────────────────────────────────────────────
 
 
-def _section(provider: Callable[[], list[dict[str, Any]]], detector: Callable[[list[dict[str, Any]]], list[dict[str, Any]]]) -> dict[str, Any]:
+def _section(
+    provider: Callable[[], list[dict[str, Any]]], detector: Callable[[list[dict[str, Any]]], list[dict[str, Any]]]
+) -> dict[str, Any]:
     """Run one section, converting any failure into an explicit ``unmeasured``."""
     try:
         rows = provider()
@@ -309,12 +311,11 @@ def detect(
 
     tick_sections: dict[str, dict[str, Any]] = {}
     for symbol in symbols:
+
         def load_tick_rows(current_symbol: str = symbol) -> list[dict[str, Any]]:
             return ticks_provider(current_symbol, limit)
 
-        def detect_tick_rows(
-            rows: list[dict[str, Any]], current_symbol: str = symbol
-        ) -> list[dict[str, Any]]:
+        def detect_tick_rows(rows: list[dict[str, Any]], current_symbol: str = symbol) -> list[dict[str, Any]]:
             return tick_spikes(rows, symbol=current_symbol)
 
         tick_sections[symbol] = _section(load_tick_rows, detect_tick_rows)

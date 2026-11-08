@@ -514,9 +514,7 @@ class TestConnect:
         original = ibkr.IB
 
         class _Refuses(_FakeIB):
-            def connect(
-                self, host: str, port: int, clientId: int, readonly: bool, timeout: float
-            ) -> None:
+            def connect(self, host: str, port: int, clientId: int, readonly: bool, timeout: float) -> None:
                 raise ConnectionRefusedError("TWS is not running")
 
         ibkr.IB = _Refuses
@@ -537,9 +535,7 @@ class TestConnect:
         original = ibkr.IB
 
         class _Refuses(_FakeIB):
-            def connect(
-                self, host: str, port: int, clientId: int, readonly: bool, timeout: float
-            ) -> None:
+            def connect(self, host: str, port: int, clientId: int, readonly: bool, timeout: float) -> None:
                 raise OSError("no route to host")
 
         ibkr.IB = _Refuses
@@ -1266,6 +1262,7 @@ class TestHeartbeat:
         connector = _connected(ibkr)
         connector._ib.connected_flag = False
         reconnects: list[int] = []
+
         def reconnect() -> None:
             reconnects.append(1)
             connector._running = False

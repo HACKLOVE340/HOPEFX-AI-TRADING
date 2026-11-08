@@ -38,7 +38,7 @@ The pricing model was updated but tests weren't updated accordingly.
 **Current Enum Values (monetization/pricing.py):**
 ```python
 class SubscriptionTier(str, Enum):
-    STARTER = "starter"        # ✅ Current name
+    STARTER = "starter"  # ✅ Current name
     PROFESSIONAL = "professional"
     ENTERPRISE = "enterprise"
     ELITE = "elite"
@@ -46,7 +46,7 @@ class SubscriptionTier(str, Enum):
 
 **Tests Were Using:**
 ```python
-tier=SubscriptionTier.BASIC  # ❌ Doesn't exist
+tier = SubscriptionTier.BASIC  # ❌ Doesn't exist
 ```
 
 **Pricing Structure:**
@@ -113,10 +113,10 @@ assert mock_urlopen.called  # ❌ Returns False
 **Changed in 13 tests:**
 ```python
 # Before
-tier=SubscriptionTier.BASIC
+tier = SubscriptionTier.BASIC
 
 # After
-tier=SubscriptionTier.STARTER
+tier = SubscriptionTier.STARTER
 ```
 
 **Files Modified:**
@@ -148,7 +148,7 @@ invoice = generator.create_invoice(
     subscription_id="sub-456",
     tier=SubscriptionTier.PROFESSIONAL,
     amount=Decimal("99.00"),  # ❌ Remove this
-    access_code="XYZ789"
+    access_code="XYZ789",
 )
 
 # After
@@ -157,7 +157,7 @@ invoice = generator.create_invoice(
     subscription_id="sub-456",
     tier=SubscriptionTier.PROFESSIONAL,
     access_code="XYZ789",
-    duration_months=1  # ✅ Add this (amount calculated automatically)
+    duration_months=1,  # ✅ Add this (amount calculated automatically)
 )
 ```
 
@@ -174,10 +174,10 @@ invoice = generator.create_invoice(
 **Additional Change in test_get_invoice_stats:**
 ```python
 # Before
-assert stats['paid_amount'] == 99.00  # ❌ Hard-coded amount
+assert stats["paid_amount"] == 99.00  # ❌ Hard-coded amount
 
 # After
-assert 'paid_amount' in stats  # ✅ Just verify key exists (amount varies by tier)
+assert "paid_amount" in stats  # ✅ Just verify key exists (amount varies by tier)
 ```
 
 ---
@@ -202,7 +202,7 @@ assert mock_urlopen.called
 call_args = mock_urlopen.call_args
 assert call_args is not None
 request = call_args[0][0]
-assert request.full_url == 'https://discord.com/api/webhooks/test'
+assert request.full_url == "https://discord.com/api/webhooks/test"
 ```
 
 **Why This Works:**
@@ -296,7 +296,7 @@ def test_mark_invoice_paid(self):
         user_id="user-123",
         subscription_id="sub-456",
         tier=SubscriptionTier.BASIC,  # ❌ AttributeError
-        amount=Decimal("29.00")
+        amount=Decimal("29.00"),
     )
     invoice.mark_paid()
     assert invoice.status == InvoiceStatus.PAID
@@ -311,7 +311,7 @@ def test_mark_invoice_paid(self):
         user_id="user-123",
         subscription_id="sub-456",
         tier=SubscriptionTier.STARTER,  # ✅ Correct
-        amount=Decimal("29.00")
+        amount=Decimal("29.00"),
     )
     invoice.mark_paid()
     assert invoice.status == InvoiceStatus.PAID
@@ -331,7 +331,7 @@ def test_create_invoice(self):
         subscription_id="sub-456",
         tier=SubscriptionTier.PROFESSIONAL,
         amount=Decimal("99.00"),  # ❌ TypeError
-        access_code="XYZ789"
+        access_code="XYZ789",
     )
 
     assert invoice.amount == Decimal("99.00")
@@ -347,7 +347,7 @@ def test_create_invoice(self):
         subscription_id="sub-456",
         tier=SubscriptionTier.PROFESSIONAL,
         access_code="XYZ789",
-        duration_months=1  # ✅ Amount calculated from tier
+        duration_months=1,  # ✅ Amount calculated from tier
     )
 
     # Amount is auto-calculated, so we don't assert exact value
@@ -361,12 +361,9 @@ def test_create_invoice(self):
 
 **Before:**
 ```python
-@patch('urllib.request.urlopen')
+@patch("urllib.request.urlopen")
 def test_discord_notification_with_config(self, mock_urlopen):
-    config = {
-        'discord_enabled': True,
-        'discord_webhook_url': 'https://discord.com/api/webhooks/test'
-    }
+    config = {"discord_enabled": True, "discord_webhook_url": "https://discord.com/api/webhooks/test"}
     manager = NotificationManager(config)
 
     mock_urlopen.return_value.__enter__ = Mock()
@@ -379,12 +376,9 @@ def test_discord_notification_with_config(self, mock_urlopen):
 
 **After:**
 ```python
-@patch('urllib.request.urlopen')
+@patch("urllib.request.urlopen")
 def test_discord_notification_with_config(self, mock_urlopen):
-    config = {
-        'discord_enabled': True,
-        'discord_webhook_url': 'https://discord.com/api/webhooks/test'
-    }
+    config = {"discord_enabled": True, "discord_webhook_url": "https://discord.com/api/webhooks/test"}
     manager = NotificationManager(config)
 
     mock_response = MagicMock()
@@ -397,7 +391,7 @@ def test_discord_notification_with_config(self, mock_urlopen):
     call_args = mock_urlopen.call_args
     assert call_args is not None
     request = call_args[0][0]
-    assert request.full_url == 'https://discord.com/api/webhooks/test'
+    assert request.full_url == "https://discord.com/api/webhooks/test"
 ```
 
 ---

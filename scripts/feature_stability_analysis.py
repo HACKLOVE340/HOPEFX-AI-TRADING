@@ -168,6 +168,7 @@ def _train_fold_and_extract_importance(
     Gain is more robust to feature cardinality differences.
     """
     import xgboost as xgb
+
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score, f1_score, roc_auc_score = (
         metrics.accuracy_score,

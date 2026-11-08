@@ -522,7 +522,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 onClick={() => void send(s)}
                 style={{
                   display: 'block', width: '100%', textAlign: 'left', marginBottom: 'var(--space-8)',
-                  background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
+                  background: 'rgb(var(--info-rgb) / 0.10)', border: '1px solid rgb(var(--info-rgb) / 0.30)',
                   borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
               >
@@ -637,7 +637,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'color-mix(in srgb, var(--info) 11%, var(--bg))' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}

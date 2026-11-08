@@ -17,7 +17,6 @@ refused engine produces no order signal.
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -318,9 +317,7 @@ class TestPaperRunnerGuards:
         runner idles (gap register §25).
         """
         runner = _mod().PaperRunner()
-        assert not hasattr(runner, "_offline_tick"), (
-            "_offline_tick promoted broker seed prices into synthetic ticks"
-        )
+        assert not hasattr(runner, "_offline_tick"), "_offline_tick promoted broker seed prices into synthetic ticks"
 
     def test_shutdown_survives_router_error_and_cancels_tasks(self):
         pr = _mod()

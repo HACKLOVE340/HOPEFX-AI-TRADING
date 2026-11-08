@@ -10,13 +10,13 @@ This document describes the issues that were identified and fixed in the HOPEFX 
 **Problem:** The encryption system used a hardcoded, publicly visible salt value.
 ```python
 # BEFORE (INSECURE)
-salt=b'hopefx_ai_trading'  # Static salt - vulnerable
+salt = b"hopefx_ai_trading"  # Static salt - vulnerable
 ```
 
 **Solution:** Now uses environment variable with secure fallback
 ```python
 # AFTER (SECURE)
-salt = os.getenv('CONFIG_SALT')  # Environment-specific
+salt = os.getenv("CONFIG_SALT")  # Environment-specific
 if not salt:
     salt_bytes = hashlib.sha256(self.master_key.encode()).digest()[:16]
 ```
@@ -208,8 +208,9 @@ import pytest
 import os
 from config.config_manager import ConfigManager, EncryptionManager
 
+
 def test_encryption_roundtrip():
-    os.environ['CONFIG_ENCRYPTION_KEY'] = 'test-key-32-chars-minimum-here'
+    os.environ["CONFIG_ENCRYPTION_KEY"] = "test-key-32-chars-minimum-here"
     em = EncryptionManager()
 
     original = "sensitive-data"
@@ -225,8 +226,9 @@ def test_encryption_roundtrip():
 ### 1. Test Encryption Security
 ```python
 import os
-os.environ['CONFIG_ENCRYPTION_KEY'] = 'my-secure-key-at-least-32-chars'
-os.environ['CONFIG_SALT'] = 'random-salt-value'
+
+os.environ["CONFIG_ENCRYPTION_KEY"] = "my-secure-key-at-least-32-chars"
+os.environ["CONFIG_SALT"] = "random-salt-value"
 
 from config.config_manager import EncryptionManager
 
@@ -246,9 +248,11 @@ from cache.market_data_cache import MarketDataCache
 # Note: Requires Redis to be running
 cache = MarketDataCache()
 
+
 def worker():
     for i in range(1000):
-        cache.get_ohlcv('BTC/USD', Timeframe.ONE_MINUTE)
+        cache.get_ohlcv("BTC/USD", Timeframe.ONE_MINUTE)
+
 
 threads = [threading.Thread(target=worker) for _ in range(10)]
 for t in threads:
@@ -322,6 +326,7 @@ is_healthy = cache.health_check()
 3. **Configuration Loading**
 ```python
 from config.config_manager import get_config_manager
+
 manager = get_config_manager()
 status = manager.get_status()
 print(f"Config loaded: {status['loaded']}")

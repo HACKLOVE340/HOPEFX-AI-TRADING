@@ -22,7 +22,7 @@ The encryption system used a hardcoded, publicly-known salt value (`b'hopefx_ai_
 
 ```python
 # BEFORE (INSECURE)
-salt=b'hopefx_ai_trading'  # Static, publicly known, hardcoded
+salt = b"hopefx_ai_trading"  # Static, publicly known, hardcoded
 ```
 
 #### Solution
@@ -30,7 +30,7 @@ Implemented environment-specific salt with fallback for backward compatibility:
 
 ```python
 # AFTER (SECURE)
-salt = os.getenv('CONFIG_SALT')  # Environment-specific
+salt = os.getenv("CONFIG_SALT")  # Environment-specific
 if not salt:
     # Fallback to derived salt for backward compatibility
     salt_bytes = hashlib.sha256(self.master_key.encode()).digest()[:16]
@@ -89,8 +89,9 @@ def hash_password(self, password: str, salt: Optional[bytes] = None) -> str:
     hash_bytes = kdf.derive(password.encode())
     return f"{salt.hex()}${hash_bytes.hex()}"  # Store salt with hash
 
+
 def verify_password(self, password: str, hashed: str) -> bool:
-    salt_hex, hash_hex = hashed.split('$')
+    salt_hex, hash_hex = hashed.split("$")
     salt = bytes.fromhex(salt_hex)
     expected_hash = bytes.fromhex(hash_hex)
 
@@ -241,6 +242,7 @@ Renamed the cache class to clearly differentiate purpose:
 @dataclass
 class CachedTickData:  # Renamed from TickData
     """Tick-level market data structure for caching"""
+
     timestamp: int
     price: float
     volume: float
@@ -249,9 +251,11 @@ class CachedTickData:  # Renamed from TickData
     bid_volume: float
     ask_volume: float
 
+
 # database/models.py
 class TickData(Base):  # Remains as TickData
     """Tick-level market data"""
+
     __tablename__ = "tick_data"
     # Database model fields...
 ```
@@ -334,7 +338,7 @@ import os
 import secrets
 
 # Test with environment salt
-os.environ['CONFIG_SALT'] = secrets.token_hex(16)
+os.environ["CONFIG_SALT"] = secrets.token_hex(16)
 from config.config_manager import EncryptionManager
 
 enc = EncryptionManager()
@@ -371,9 +375,11 @@ from cache.market_data_cache import MarketDataCache
 
 cache = MarketDataCache()
 
+
 def concurrent_access():
     for _ in range(1000):
-        cache.get_ohlcv('EUR/USD', Timeframe.ONE_HOUR)
+        cache.get_ohlcv("EUR/USD", Timeframe.ONE_HOUR)
+
 
 threads = [threading.Thread(target=concurrent_access) for _ in range(10)]
 for t in threads:
@@ -395,11 +401,7 @@ from cache.market_data_cache import MarketDataCache
 
 # Test with unreachable Redis
 try:
-    cache = MarketDataCache(
-        host='invalid-host',
-        max_retries=3,
-        retry_delay=0.1
-    )
+    cache = MarketDataCache(host="invalid-host", max_retries=3, retry_delay=0.1)
 except ConnectionError as e:
     print(f"Expected failure after retries: {e}")
     # Logs should show 3 retry attempts

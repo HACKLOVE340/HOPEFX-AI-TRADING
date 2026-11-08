@@ -1,8 +1,8 @@
 # R-11 audit — Three.js — HOPEFX AI Hub deep inspection
 
-**Date:** 2026-10-25  
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Date:** 2026-10-25
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** read-only repository audit. No code was edited, no dependencies were installed, no providers were called, and no live trades were run.
 
 ## Structured disposition
@@ -28,7 +28,7 @@
 
 The supplied reference index identifies R-11 at `/home/ubuntu/upload/Pasted_content_07.txt:642-645`:
 
-> R-11 — Three.js — HOPEFX AI Hub deep inspection  
+> R-11 — Three.js — HOPEFX AI Hub deep inspection
 > Local record: `docs/ai/research/2026-10-17/deep/11-31.md`
 
 The local record does not exist in this checkout (`ls`/`sed` returned “No such file or directory”). The index’s `Full GitHub source URLs` value is concatenated. Split exactly, it contains:

@@ -418,7 +418,7 @@ function intentChipStyle(intent: string): React.CSSProperties {
 
 const lockdownBannerStyle: React.CSSProperties = {
   alignItems: 'center',
-  background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
+  background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 8,
   color: 'var(--loss)',
@@ -542,7 +542,7 @@ const ipTextStyle: React.CSSProperties = {
 };
 
 const blockedBadgeStyle: React.CSSProperties = {
-  background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))',
+  background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))',
   border: '1px solid var(--loss)',
   borderRadius: 10,
   color: 'var(--loss)',

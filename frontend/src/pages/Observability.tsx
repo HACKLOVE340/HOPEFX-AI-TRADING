@@ -130,7 +130,7 @@ const Observability: React.FC = () => {
 
       {loading && <div style={{ color: 'var(--text-muted)', padding: 'var(--space-20)' }}>Loading telemetry…</div>}
       {!loading && err && (
-        <div style={{ padding: '12px 16px', background: '#2a1215', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>{err}</div>
+        <div style={{ padding: '12px 16px', background: 'color-mix(in srgb, var(--loss) 9%, var(--bg))', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', marginBottom: 'var(--space-16)' }}>{err}</div>
       )}
 
       {!loading && (

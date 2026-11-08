@@ -331,8 +331,8 @@ def test_inference_engine_abstains_when_the_scorer_did_not_score():
     engine._predictor = _SilentScorer()
     engine._get_online_learner = lambda: _EagerOnlineLearner()
     engine._check_model_staleness = lambda *args, **kwargs: False
-    engine._build_features = (
-        lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame({"f_a": [1.0], "f_b": [2.0]}, index=ohlcv.index[-1:])
+    engine._build_features = lambda ohlcv, macro_df, mtf_df, symbol: pd.DataFrame(
+        {"f_a": [1.0], "f_b": [2.0]}, index=ohlcv.index[-1:]
     )
 
     res = engine.predict(daily, symbol="XAU_USD")

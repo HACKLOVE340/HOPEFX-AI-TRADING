@@ -103,9 +103,7 @@ def _folds(df, end_fractions, *, horizon: int, oos_years: float, n_estimators: i
         frame = df.iloc[:end]
         fold = Fold(end_fraction=fraction, bars=len(frame))
         try:
-            report = run_ab(
-                frame, horizon=horizon, oos_years=oos_years, n_estimators=n_estimators
-            )
+            report = run_ab(frame, horizon=horizon, oos_years=oos_years, n_estimators=n_estimators)
         except Exception as exc:  # a fold that cannot be read is a result, not a crash
             fold.error = f"{type(exc).__name__}: {exc}"
             logger.warning("fold %.2f unreadable: %s", fraction, fold.error)
@@ -216,9 +214,7 @@ def run(
         picked = [DEFAULT_END_FRACTIONS[min(int(i * step), len(DEFAULT_END_FRACTIONS) - 1)] for i in range(folds)]
         fractions = tuple(dict.fromkeys(picked))
 
-    measured = _folds(
-        df, fractions, horizon=horizon, oos_years=oos_years, n_estimators=n_estimators
-    )
+    measured = _folds(df, fractions, horizon=horizon, oos_years=oos_years, n_estimators=n_estimators)
     report = {
         "source": "smoke:synthetic" if smoke else str(csv),
         "bars": int(len(df)),
@@ -238,7 +234,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description="Walk the ML-as-filter split forward")
     ap.add_argument("--csv", type=str, default=None)
-    ap.add_argument("--smoke", action="store_true", help="synthetic data, fast")  # healer: ignore — argparse help text, not production data
+    ap.add_argument(
+        "--smoke", action="store_true", help="synthetic data, fast"
+    )  # healer: ignore — argparse help text, not production data
     ap.add_argument("--folds", type=int, default=None, help="how many of the anchored folds to run")
     ap.add_argument("--horizon", type=int, default=5)
     ap.add_argument("--oos-years", type=float, default=1.0)

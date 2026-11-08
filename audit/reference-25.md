@@ -1,8 +1,8 @@
 # R-25 audit — Tavus CVI — HOPEFX AI Hub reference
 
-Date: 2026-10-25  
-Repository: `/home/ubuntu/HOPEFX-AI-TRADING`  
-Branch: `arena/eeb9ce1b-hopefx-ai-trading`  
+Date: 2026-10-25
+Repository: `/home/ubuntu/HOPEFX-AI-TRADING`
+Branch: `arena/eeb9ce1b-hopefx-ai-trading`
 Audit mode: read-only; no code, dependencies, runtime services, providers, or trades were changed or run.
 
 ## Structured result

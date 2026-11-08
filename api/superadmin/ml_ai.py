@@ -504,9 +504,7 @@ async def rollback_model(model_name: str, user: TokenPayload = Depends(require_s
         versions = manifest.get("versions", {})
         active = manifest.get("active_version")
         candidates = [
-            (name, info)
-            for name, info in versions.items()
-            if _is_rollback_candidate(name, info, active=active)
+            (name, info) for name, info in versions.items() if _is_rollback_candidate(name, info, active=active)
         ]
         if not candidates:
             excluded = [

@@ -40,6 +40,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 class _User:
     def __init__(self, sub: str, role: str = "trader"):
         self.sub = sub

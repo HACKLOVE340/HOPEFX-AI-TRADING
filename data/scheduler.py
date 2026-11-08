@@ -33,7 +33,8 @@ Usage (from app startup)::
     from data.scheduler import DataScheduler
     scheduler = DataScheduler()
     _t = asyncio.create_task(scheduler.start())
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)  # asyncio holds tasks weakly; the set keeps the scheduler alive
+    _t.add_done_callback(_HELD_TASKS.discard)
 
 Environment variables::
 

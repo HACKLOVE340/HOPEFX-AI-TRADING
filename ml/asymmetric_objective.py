@@ -133,7 +133,9 @@ def measure_costs(returns: pd.Series, *, symbol: str = "") -> DirectionalCosts:
     return DirectionalCosts(false_long=false_long, false_short=1.0, symbol=symbol, rationale=rationale)
 
 
-def cost_profiles(panel: pd.DataFrame, *, price_column: str = "close", symbol_column: str = "symbol") -> dict[str, DirectionalCosts]:
+def cost_profiles(
+    panel: pd.DataFrame, *, price_column: str = "close", symbol_column: str = "symbol"
+) -> dict[str, DirectionalCosts]:
     """One measured cost profile per symbol in a long price panel."""
     if symbol_column not in panel or price_column not in panel:
         raise ValueError(f"panel needs {symbol_column!r} and {price_column!r}")

@@ -19,10 +19,14 @@ tests/unit/test_async_engine_delayed_fill.py); ``brain/brain.py`` (2 sites, held
 tests/unit/test_brain_control_loop.py and tests/unit/test_brain_decisions_and_regimes.py);
 ``core/acceleration/__init__.py`` (1 site, held in ``_HELD_TASKS``; tests in
 tests/unit/test_core_acceleration_engines.py). The streamer's module-docstring example
-now holds its task. The scheduler's docstring example stays until that 924-line module
-has tests (it measures 17%). So 4 remain: 3 runtime sites in 2 modules (app x2,
-trader_full) and the scheduler docstring. Each waits for its module's tests, since those
-modules are below the per-module coverage gate. The baseline is 4.
+now holds its task. Closed 2026-11-07 (inherited-debt closure before the overhaul
+audit): the last 11 sites — app x2 (sharpe circuit breaker, nuclear chart engine),
+trader_full telegram send, global_fortress 24/7 monitor, self_healer runtime spawn,
+and the six docstring examples in core/outbox, data/scheduler, security/self_healer
+and security/global_fortress (module + start_brain), which taught the unsafe pattern
+to every reader — all hold the task in a module ``_HELD_TASKS`` set with
+``add_done_callback(_HELD_TASKS.discard)``. The baseline is 0: every
+``create_task`` without a strong reference is a defect on sight, not a backlog.
 It may only fall.
 When a site is converted, lower ``BASELINE`` in the same commit.
 """
@@ -34,7 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-BASELINE = 4
+BASELINE = 0
 
 _UNSAFE = re.compile(r"add_done_callback\(lambda _: None\)")
 _SKIP_DIRS = {".claude", "node_modules", "tests", ".git", "frontend", "build", "dist", "venv", ".venv"}

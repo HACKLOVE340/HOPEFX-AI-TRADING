@@ -389,8 +389,13 @@ class TestFIXRouterPaperMode:
             ({"bid": float("nan"), "ask": 3300.1, "quote_ts": None}, "quote_evidence_non_finite"),
             ({"bid": 3300.2, "ask": 3300.1, "quote_ts": None}, "quote_spread_inverted"),
             ({"bid": 3299.9, "ask": 3300.1, "quote_ts": None, "quote_source": "synthetic"}, "quote_source_untrusted"),
-            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": time.time() + 999}, "quote_timestamp_future_or_invalid"),
-            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": time.time() - 10_000}, "quote_stale"),
+            # The timestamps are CALLABLES on purpose: parametrize arguments are
+            # evaluated at collection, and in a full-suite run the test body may
+            # execute close to an hour later — a "future" stamp captured then is
+            # no longer future (and the stale stamp has drifted). Resolved at
+            # test time below, so the refusal windows mean what they say.
+            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() + 999}, "quote_timestamp_future_or_invalid"),
+            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() - 10_000}, "quote_stale"),
         ],
     )
     async def test_send_paper_refuses_bad_evidence(self, evidence, reason):
@@ -402,11 +407,10 @@ class TestFIXRouterPaperMode:
         importlib.reload(fr_mod)
         router = fr_mod.FIXRouter()
         request = {"mid": 3300.0, "quote_source": "oanda_rest_poll"}
+        evidence = {k: (v() if callable(v) else v) for k, v in evidence.items()}
         request.update({k: v for k, v in evidence.items() if v is not None or k != "quote_ts"})
         with pytest.raises(fr_mod.PaperQuoteRefused) as exc_info:
-            await router._send_paper(
-                symbol="XAU/USD", direction="BUY", units=1000.0, order_request=request
-            )
+            await router._send_paper(symbol="XAU/USD", direction="BUY", units=1000.0, order_request=request)
         assert exc_info.value.reason == reason
 
     async def test_route_publishes_fill_confirmation(self):
@@ -512,8 +516,7 @@ class TestPaperRunnerHelpers:
         runner._router._paper_broker.market_prices["XAUUSD"] = 3350.0
 
         assert not hasattr(runner, "_offline_tick"), (
-            "_offline_tick promoted broker seed prices into synthetic ticks — "
-            "it must stay gone"
+            "_offline_tick promoted broker seed prices into synthetic ticks — it must stay gone"
         )
 
     def test_ensure_clock_started_stamps_when_missing(self, tmp_path):

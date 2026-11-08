@@ -301,9 +301,9 @@ const StatusPage: React.FC = () => {
             onClick={() => navigate('/dashboard')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold
                        text-[var(--link)] cursor-pointer transition-colors duration-150
-                       hover:bg-[rgba(59,130,246,0.25)] focus-visible:outline-none
+                       hover:bg-[color-mix(in_srgb,var(--link)_22%,var(--surface))] focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)' }}
+            style={{ background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)' }}
           >
             <LayoutDashboard size={14} strokeWidth={1.75} aria-hidden /> Dashboard
           </button>
@@ -336,8 +336,8 @@ const StatusPage: React.FC = () => {
           {liveGate && (
             <div style={{
               display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)',
-              background: liveGate.allowed ? 'rgba(34,197,94,0.08)' : 'rgba(251,191,36,0.08)',
-              border: `1px solid ${liveGate.allowed ? 'rgba(34,197,94,0.3)' : 'rgba(251,191,36,0.3)'}`,
+              background: liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.08)' : 'rgb(var(--warn-rgb) / 0.08)',
+              border: `1px solid ${liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.3)' : 'rgb(var(--warn-rgb) / 0.3)'}`,
               borderRadius: 10, padding: '12px 16px', marginBottom: 'var(--space-10)',
             }}>
               {liveGate.allowed

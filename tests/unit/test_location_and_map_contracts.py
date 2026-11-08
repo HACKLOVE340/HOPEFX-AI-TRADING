@@ -317,7 +317,18 @@ def test_reverse_geocoding_says_when_the_provider_knows_nothing() -> None:
 
     filled = reverse_geocode(
         ABUJA,
-        [PlaceContext(ABUJA[0], ABUJA[1], "Millennium Park", "public_park", "fixture", NOW, accuracy_m=50.0, admin_areas=("FCT",))],
+        [
+            PlaceContext(
+                ABUJA[0],
+                ABUJA[1],
+                "Millennium Park",
+                "public_park",
+                "fixture",
+                NOW,
+                accuracy_m=50.0,
+                admin_areas=("FCT",),
+            )
+        ],
     )
     row = filled["contexts"][0]
     assert row["label"] == "Millennium Park"
@@ -343,7 +354,9 @@ def test_revocation_and_expiry_are_different_states() -> None:
     ok, refusal, _ = revoked.check(recipient="bob", device_id="car-1", now=NOW)
     assert ok is False and refusal.value == "share_revoked"
 
-    expired = LocationShare("sh-2", "alice", "bob", ("car-1",), NOW - timedelta(days=2), expires_at=NOW - timedelta(hours=1))
+    expired = LocationShare(
+        "sh-2", "alice", "bob", ("car-1",), NOW - timedelta(days=2), expires_at=NOW - timedelta(hours=1)
+    )
     assert expired.state(NOW) == "expired"
     ok, refusal, _ = expired.check(recipient="bob", device_id="car-1", now=NOW)
     assert ok is False and refusal.value == "share_expired"
@@ -464,7 +477,9 @@ def test_the_default_layer_set_is_empty_and_explains_itself() -> None:
 
 @pytest.mark.unit
 def test_a_live_layer_budget_is_checked_before_the_subscription_opens() -> None:
-    layers = [_layer(layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, cost_per_1k_requests=2.5, configured=True)]
+    layers = [
+        _layer(layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, cost_per_1k_requests=2.5, configured=True)
+    ]
     result = check_layer_budget(layers, monthly_request_budget=1000, projected_requests={"overlay.traffic": 5000})
     assert result["state"] == LayerState.OVER_BUDGET.value
     assert result["over_budget_layers"][0]["layer_id"] == "overlay.traffic"
@@ -488,8 +503,12 @@ def test_an_unmeasured_layer_cost_is_none_and_never_zero() -> None:
 def test_a_mixed_cost_projection_has_no_total_and_is_not_called_estimated() -> None:
     """One priced layer and one unpriced one used to produce a partial sum labelled "estimated"."""
     layers = [
-        _layer(layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, configured=True, cost_per_1k_requests=2.5),
-        _layer(layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True, cost_per_1k_requests=None),
+        _layer(
+            layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, configured=True, cost_per_1k_requests=2.5
+        ),
+        _layer(
+            layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True, cost_per_1k_requests=None
+        ),
     ]
     result = check_layer_budget(
         layers,
@@ -506,8 +525,12 @@ def test_a_mixed_cost_projection_has_no_total_and_is_not_called_estimated() -> N
 @pytest.mark.unit
 def test_a_fully_priced_projection_still_gives_a_measured_total() -> None:
     layers = [
-        _layer(layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, configured=True, cost_per_1k_requests=2.5),
-        _layer(layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True, cost_per_1k_requests=1.0),
+        _layer(
+            layer_id="overlay.traffic", kind=LayerKind.TRAFFIC, live=True, configured=True, cost_per_1k_requests=2.5
+        ),
+        _layer(
+            layer_id="overlay.weather", kind=LayerKind.WEATHER, live=True, configured=True, cost_per_1k_requests=1.0
+        ),
     ]
     result = check_layer_budget(
         layers, monthly_request_budget=10000, projected_requests={"overlay.traffic": 4000, "overlay.weather": 2000}
@@ -535,8 +558,12 @@ def test_a_live_overlay_without_an_observation_time_shows_nothing() -> None:
 
 @pytest.mark.unit
 def test_a_live_overlay_age_decides_whether_it_calls_itself_live() -> None:
-    fresh = live_overlay(layer=_layer(kind=LayerKind.TRAFFIC), observed_at=NOW - timedelta(minutes=5), source_value="slow", now=NOW)
-    stale = live_overlay(layer=_layer(kind=LayerKind.TRAFFIC), observed_at=NOW - timedelta(hours=3), source_value="slow", now=NOW)
+    fresh = live_overlay(
+        layer=_layer(kind=LayerKind.TRAFFIC), observed_at=NOW - timedelta(minutes=5), source_value="slow", now=NOW
+    )
+    stale = live_overlay(
+        layer=_layer(kind=LayerKind.TRAFFIC), observed_at=NOW - timedelta(hours=3), source_value="slow", now=NOW
+    )
     assert fresh["freshness"] == "fresh"
     assert stale["freshness"] == "stale"
     assert "not live unless its age says so" in stale["statement"]

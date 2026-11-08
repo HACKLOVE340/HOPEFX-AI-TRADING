@@ -73,7 +73,7 @@ class ConnectedStore:
     def get(self, key: str):
         return self.data.get(key)
 
-    def set(self, key: str, value: str, ex: int | None = None):  # noqa: ARG002
+    def set(self, key: str, value: str, ex: int | None = None):
         self.data[key] = value
         self.set_calls.append((key, value))
         return True
@@ -86,7 +86,7 @@ def _user() -> types.SimpleNamespace:
 
 def _install(monkeypatch, client):
     """Point every reader/writer at ``client`` for the duration of one test."""
-    import cache.redis_client as redis_client
+    from cache import redis_client
 
     monkeypatch.setattr(redis_client, "get_sync_redis_client", lambda: client, raising=True)
     return client
@@ -150,34 +150,24 @@ class TestAnUnreadableStoreIsNotAnEmptyOne:
         assert entries == []
         assert unavailable == "redis_substitute_not_connected"
 
-    async def test_the_list_reports_unavailable_rather_than_measured(
-        self, monkeypatch
-    ):
+    async def test_the_list_reports_unavailable_rather_than_measured(self, monkeypatch):
         _install(monkeypatch, _get_or_create_fakeredis())
-        payload = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
         assert payload["availability"] == "unavailable"
         assert payload["measurement_status"] == "unmeasured"
         assert payload["unavailable_reason"] == "redis_substitute_not_connected"
 
-    async def test_the_list_does_not_state_a_count_it_did_not_measure(
-        self, monkeypatch
-    ):
+    async def test_the_list_does_not_state_a_count_it_did_not_measure(self, monkeypatch):
         # 0 here would read as "the store holds nothing"; the store was never read.
         _install(monkeypatch, _get_or_create_fakeredis())
-        payload = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
         assert payload["total_unfiltered"] is None
 
     async def test_a_single_incident_is_503_not_404(self, monkeypatch):
         # 404 is a claim about the incident. The store is gone; nothing is claimed.
         _install(monkeypatch, _get_or_create_fakeredis())
         with pytest.raises(HTTPException) as caught:
-            await alerting.get_fired_incident(
-                event_id="anything", severity=None, rule_id=None, limit=100, user=_user()
-            )
+            await alerting.get_fired_incident(event_id="anything", severity=None, rule_id=None, limit=100, user=_user())
         assert caught.value.status_code == 503
         assert caught.value.detail["error"] == "alert_history_unavailable"
         assert caught.value.detail["reason"] == "redis_substitute_not_connected"
@@ -186,9 +176,7 @@ class TestAnUnreadableStoreIsNotAnEmptyOne:
     async def test_a_rules_incidents_are_503_not_an_empty_list(self, monkeypatch):
         _install(monkeypatch, _get_or_create_fakeredis())
         with pytest.raises(HTTPException) as caught:
-            await alerting.get_rule_incidents(
-                rule_id="ar_drawdown_10", limit=100, user=_user()
-            )
+            await alerting.get_rule_incidents(rule_id="ar_drawdown_10", limit=100, user=_user())
         assert caught.value.status_code == 503
         assert caught.value.detail["reason"] == "redis_substitute_not_connected"
 
@@ -198,9 +186,7 @@ class TestAnUnreadableStoreIsNotAnEmptyOne:
         assert entries == []
         assert unavailable == "history_corrupt"
 
-    async def test_a_store_holding_the_wrong_shape_is_not_an_empty_store(
-        self, monkeypatch
-    ):
+    async def test_a_store_holding_the_wrong_shape_is_not_an_empty_store(self, monkeypatch):
         _install(monkeypatch, ConnectedStore({alerting._HISTORY_KEY: json.dumps({"a": 1})}))
         entries, unavailable = alerting._read_alert_history()
         assert entries == []
@@ -249,9 +235,7 @@ class TestAFiringThatWasNotRecordedSaysSo:
         assert payload["history_recorded"] is True
         assert payload["history_note"] is None
 
-    async def test_a_recorded_firing_is_then_readable_as_an_incident(
-        self, monkeypatch
-    ):
+    async def test_a_recorded_firing_is_then_readable_as_an_incident(self, monkeypatch):
         # End to end over one store: fire, then read the incident that fire created.
         store = _install(monkeypatch, ConnectedStore())
         _silence_notifications(monkeypatch)
@@ -304,9 +288,7 @@ class TestTheIncidentView:
         assert payload["trace"]["trace_id"] is None
         assert "no trace or correlation id" in payload["trace"]["reason"]
 
-    async def test_a_recorded_trace_id_is_passed_through_and_not_listed_unstated(
-        self, monkeypatch
-    ):
+    async def test_a_recorded_trace_id_is_passed_through_and_not_listed_unstated(self, monkeypatch):
         _install(monkeypatch, _history_client([_entry(trace_id="4bf92f3577b34da6")]))
         payload = await alerting.get_fired_incident(
             event_id="evt-1", severity=None, rule_id=None, limit=100, user=_user()
@@ -329,9 +311,7 @@ class TestTheIncidentView:
     async def test_an_unknown_incident_lists_what_is_known(self, monkeypatch):
         _install(monkeypatch, _history_client([_entry("evt-1"), _entry("evt-2")]))
         with pytest.raises(HTTPException) as caught:
-            await alerting.get_fired_incident(
-                event_id="evt-9", severity=None, rule_id=None, limit=100, user=_user()
-            )
+            await alerting.get_fired_incident(event_id="evt-9", severity=None, rule_id=None, limit=100, user=_user())
         assert caught.value.status_code == 404
         assert caught.value.detail["error"] == "unknown_incident"
         assert caught.value.detail["known_incident_count"] == 2
@@ -341,12 +321,8 @@ class TestTheIncidentView:
         entry = _entry()
         del entry["event_id"]
         _install(monkeypatch, _history_client([entry]))
-        first = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
-        second = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
+        first = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
+        second = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
         got = first["fired"][0]
         # Derived, always the same, and labelled as derived rather than presented
         # as the durable id it is not.
@@ -367,16 +343,12 @@ class TestTheReverseLink:
                 ]
             ),
         )
-        payload = await alerting.get_rule_incidents(
-            rule_id="ar_drawdown_10", limit=100, user=_user()
-        )
+        payload = await alerting.get_rule_incidents(rule_id="ar_drawdown_10", limit=100, user=_user())
         assert [i["event_id"] for i in payload["incidents"]] == ["evt-1", "evt-3"]
         assert payload["total"] == 2
         assert payload["total_matching"] == 2
 
-    async def test_a_disagreement_between_the_counter_and_the_history_is_surfaced(
-        self, monkeypatch
-    ):
+    async def test_a_disagreement_between_the_counter_and_the_history_is_surfaced(self, monkeypatch):
         # `fire_count` lives on the rule and the firings live in the history; they
         # are written separately, so they can disagree. Saying so beats showing a
         # count that the list beneath it contradicts.
@@ -401,9 +373,7 @@ class TestTheReverseLink:
             }
         )
         _install(monkeypatch, store)
-        payload = await alerting.get_rule_incidents(
-            rule_id="ar_drawdown_10", limit=100, user=_user()
-        )
+        payload = await alerting.get_rule_incidents(rule_id="ar_drawdown_10", limit=100, user=_user())
         assert payload["rule_fire_count"] == 7
         assert payload["total"] == 1
         assert payload["fire_count_disagrees_with_history"] is True
@@ -431,35 +401,25 @@ class TestTheListScope:
                 ]
             ),
         )
-        payload = await alerting.get_alert_history(
-            severity="warning", rule_id=None, limit=100, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity="warning", rule_id=None, limit=100, user=_user())
         assert payload["total"] == 2
         assert payload["total_unfiltered"] == 3
         assert {e["event_id"] for e in payload["fired"]} == {"evt-2", "evt-3"}
         assert payload["scope"]["severity"] == "warning"
 
-    async def test_limit_bounds_the_rows_without_hiding_the_store_size(
-        self, monkeypatch
-    ):
+    async def test_limit_bounds_the_rows_without_hiding_the_store_size(self, monkeypatch):
         _install(
             monkeypatch,
             _history_client([_entry(f"evt-{i}") for i in range(10)]),
         )
-        payload = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=3, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity=None, rule_id=None, limit=3, user=_user())
         assert len(payload["fired"]) == 3
         assert payload["total"] == 3
         assert payload["total_unfiltered"] == 10
 
-    async def test_the_keys_the_existing_frontend_reads_are_unchanged(
-        self, monkeypatch
-    ):
+    async def test_the_keys_the_existing_frontend_reads_are_unchanged(self, monkeypatch):
         _install(monkeypatch, _history_client([_entry()]))
-        payload = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
         # `history`, `fired` and `total` are what /superadmin already reads.
         assert payload["history"] == payload["fired"]
         assert payload["total"] == len(payload["history"]) == 1
@@ -474,18 +434,14 @@ class TestTheSubstituteCheckIsLoadBearing:
     measured live on a server started with a closed-port `REDIS_URL`.
     """
 
-    async def test_without_the_check_the_endpoint_asserts_a_measurement(
-        self, monkeypatch
-    ):
-        import cache.redis_client as redis_client
+    async def test_without_the_check_the_endpoint_asserts_a_measurement(self, monkeypatch):
+        from cache import redis_client
 
         _install(monkeypatch, _get_or_create_fakeredis())
         monkeypatch.setattr(redis_client, "is_redis_substitute", lambda client: False)
         monkeypatch.setattr(alerting, "is_redis_substitute", None, raising=False)
 
-        payload = await alerting.get_alert_history(
-            severity=None, rule_id=None, limit=100, user=_user()
-        )
+        payload = await alerting.get_alert_history(severity=None, rule_id=None, limit=100, user=_user())
         # The exact pre-fix response: "measured", and zero alerts.
         assert payload["availability"] == "measured"
         assert payload["unavailable_reason"] is None
@@ -494,15 +450,13 @@ class TestTheSubstituteCheckIsLoadBearing:
         assert payload["fired"] == []
 
     async def test_without_the_check_an_unknown_incident_is_404(self, monkeypatch):
-        import cache.redis_client as redis_client
+        from cache import redis_client
 
         _install(monkeypatch, _get_or_create_fakeredis())
         monkeypatch.setattr(redis_client, "is_redis_substitute", lambda client: False)
 
         with pytest.raises(HTTPException) as caught:
-            await alerting.get_fired_incident(
-                event_id="evt-1", severity=None, rule_id=None, limit=100, user=_user()
-            )
+            await alerting.get_fired_incident(event_id="evt-1", severity=None, rule_id=None, limit=100, user=_user())
         # 404 unknown_incident, out of a store that was never connected.
         assert caught.value.status_code == 404
         assert caught.value.detail["error"] == "unknown_incident"

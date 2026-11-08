@@ -5,6 +5,7 @@ never updates expert parameters online. Regime statistics and routing weights
 can only use observations available at the current bar; target labels are
 shifted by one row before they influence prior-shift features.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -57,10 +58,9 @@ class CausalRegimeEncoder(BaseEstimator):
             }
             self.global_base_rate_ = float(labels.mean())
         else:
-            self.base_rates_ = {symbol: 0.5 for symbol in self.symbols_}
+            self.base_rates_ = dict.fromkeys(self.symbols_, 0.5)
             self.global_base_rate_ = 0.5
-        self.feature_names_out_ = tuple(
-            [
+        self.feature_names_out_ = (
                 "trend_score",
                 "volatility_score",
                 "liquidity_score",
@@ -72,8 +72,7 @@ class CausalRegimeEncoder(BaseEstimator):
                 "correlation_state",
                 "prior_shift_state",
                 "regime_code",
-            ]
-        )
+            )
         return self
 
     def transform(self, panel: pd.DataFrame, y: pd.Series | None = None) -> pd.DataFrame:
@@ -92,9 +91,9 @@ class CausalRegimeEncoder(BaseEstimator):
         vol_short = grouped["ret_1"].transform(lambda s: s.rolling(w_short, min_periods=self.min_periods).std())
         vol_long = grouped["ret_1"].transform(lambda s: s.rolling(w_long, min_periods=self.min_periods).std())
         work["trend_score"] = (mean_short / vol_long.replace(0, np.nan)).clip(-8, 8).fillna(0.0)
-        work["volatility_score"] = np.log(
-            (vol_short / vol_long.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
-        ).clip(-8, 8).fillna(0.0)
+        work["volatility_score"] = (
+            np.log((vol_short / vol_long.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)).clip(-8, 8).fillna(0.0)
+        )
 
         if "volume" in work:
             volume = pd.to_numeric(work["volume"], errors="coerce").replace(0, np.nan)
@@ -129,14 +128,26 @@ class CausalRegimeEncoder(BaseEstimator):
             work["prior_shift_score"] = 0.0
 
         work["trend_state"] = np.select([work.trend_score > 0.5, work.trend_score < -0.5], [1, -1], 0).astype(int)
-        work["volatility_state"] = np.select([work.volatility_score > 0.25, work.volatility_score < -0.25], [1, -1], 0).astype(int)
-        work["liquidity_state"] = np.select([work.liquidity_score > 1.0, work.liquidity_score < -1.0], [1, -1], 0).astype(int)
+        work["volatility_state"] = np.select(
+            [work.volatility_score > 0.25, work.volatility_score < -0.25], [1, -1], 0
+        ).astype(int)
+        work["liquidity_state"] = np.select(
+            [work.liquidity_score > 1.0, work.liquidity_score < -1.0], [1, -1], 0
+        ).astype(int)
         work["correlation_state"] = np.select([work.correlation_score > -0.5], [1], 0).astype(int)
-        work["prior_shift_state"] = np.select([work.prior_shift_score > 0.5, work.prior_shift_score < -0.5], [1, -1], 0).astype(int)
+        work["prior_shift_state"] = np.select(
+            [work.prior_shift_score > 0.5, work.prior_shift_score < -0.5], [1, -1], 0
+        ).astype(int)
         work["regime_code"] = (
-            work["trend_state"].astype(str) + ":" + work["volatility_state"].astype(str) + ":" +
-            work["liquidity_state"].astype(str) + ":" + work["correlation_state"].astype(str) + ":" +
-            work["prior_shift_state"].astype(str)
+            work["trend_state"].astype(str)
+            + ":"
+            + work["volatility_state"].astype(str)
+            + ":"
+            + work["liquidity_state"].astype(str)
+            + ":"
+            + work["correlation_state"].astype(str)
+            + ":"
+            + work["prior_shift_state"].astype(str)
         )
         # Preserve the caller's row order and index; calculations were made
         # in sorted causal order only. Unique row indices are required so a
@@ -191,10 +202,12 @@ class SpecialistExpert(BaseEstimator, ClassifierMixin):
         self.selected_features_ = tuple(self._select(frame.columns))
         if not self.selected_features_:
             self.selected_features_ = self.feature_names_in_
-        self.model_ = Pipeline([
-            ("scaler", StandardScaler()),
-            ("classifier", LogisticRegression(C=self.C, max_iter=self.max_iter, class_weight="balanced")),
-        ])
+        self.model_ = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("classifier", LogisticRegression(C=self.C, max_iter=self.max_iter, class_weight="balanced")),
+            ]
+        )
         labels = np.asarray(list(y), dtype=int)
         if np.unique(labels).size < 2:
             raise ValueError(f"{self.spec.name} expert needs both target classes")
@@ -211,7 +224,9 @@ class SpecialistExpert(BaseEstimator, ClassifierMixin):
         confidence = np.maximum(p, 1 - p)
         abstain = confidence < self.spec.abstain_threshold
         signal = np.where(abstain, 0, np.where(p >= 0.5, 1, -1))
-        return pd.DataFrame({"prob_up": p, "confidence": confidence, "signal": signal, "abstain": abstain}, index=X.index)
+        return pd.DataFrame(
+            {"prob_up": p, "confidence": confidence, "signal": signal, "abstain": abstain}, index=X.index
+        )
 
     def _select(self, columns: Iterable[str]) -> list[str]:
         cols = list(columns)
@@ -241,9 +256,7 @@ class AdaptiveSpecialistEnsemble(BaseEstimator, ClassifierMixin):
 
     def predict_proba(self, X: pd.DataFrame, regime: pd.DataFrame | None = None) -> np.ndarray:
         self._check_fitted()
-        probs = np.column_stack([
-            self.experts_[spec.name].predict_proba(X)[:, 1] for spec in EXPERT_SPECS
-        ])
+        probs = np.column_stack([self.experts_[spec.name].predict_proba(X)[:, 1] for spec in EXPERT_SPECS])
         weights = np.array([self.weights_[spec.name] for spec in EXPERT_SPECS], dtype=float)
         combined = probs @ weights / weights.sum()
         if regime is not None and "volatility_state" in regime:
@@ -256,7 +269,9 @@ class AdaptiveSpecialistEnsemble(BaseEstimator, ClassifierMixin):
                 excess = max(0.0, weights[vol_idx] - self.max_expert_weight)
                 if excess:
                     combined[transition] = (
-                        combined[transition] - excess * probs[transition, vol_idx] + excess * probs[transition, defensive_idx]
+                        combined[transition]
+                        - excess * probs[transition, vol_idx]
+                        + excess * probs[transition, defensive_idx]
                     )
         return np.column_stack([1 - combined, combined])
 
@@ -264,9 +279,19 @@ class AdaptiveSpecialistEnsemble(BaseEstimator, ClassifierMixin):
         p = self.predict_proba(X, regime=regime)[:, 1]
         # NaN-safe: entropy over probabilities clipped away from 0 and 1; the
         # clip is what bounds the log, and a NaN probability is meant to propagate.
-        entropy = -(p * np.log(np.clip(p, 1e-8, 1)) + (1 - p) * np.log(np.clip(1 - p, 1e-8, 1)))  # healer: ignore (nan_leak)
+        entropy = -(
+            p * np.log(np.clip(p, 1e-8, 1)) + (1 - p) * np.log(np.clip(1 - p, 1e-8, 1))
+        )  # healer: ignore (nan_leak)
         abstain = (np.maximum(p, 1 - p) < 0.60) | (entropy > 0.67)
-        return pd.DataFrame({"prob_up": p, "entropy": entropy, "signal": np.where(abstain, 0, np.where(p >= 0.5, 1, -1)), "abstain": abstain}, index=X.index)
+        return pd.DataFrame(
+            {
+                "prob_up": p,
+                "entropy": entropy,
+                "signal": np.where(abstain, 0, np.where(p >= 0.5, 1, -1)),
+                "abstain": abstain,
+            },
+            index=X.index,
+        )
 
     def _check_fitted(self):
         if not hasattr(self, "experts_"):

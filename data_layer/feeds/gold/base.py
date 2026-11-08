@@ -112,8 +112,10 @@ class GoldFeedBase(ABC):
                     return Counter(name, doc, labels or [])
                 except ValueError:
                     collector = REGISTRY._names_to_collectors.get(name)
-                    if collector is not None and callable(getattr(collector, "inc", None)) and callable(
-                        getattr(collector, "labels", None)
+                    if (
+                        collector is not None
+                        and callable(getattr(collector, "inc", None))
+                        and callable(getattr(collector, "labels", None))
                     ):
                         return cast(_CounterMetric, collector)
                     return None

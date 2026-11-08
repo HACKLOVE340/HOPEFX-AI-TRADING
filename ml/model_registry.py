@@ -930,7 +930,9 @@ class ModelRegistry:
             digests.add(digest)
 
         if set(candidate_by_symbol) != set(canonical_symbols):
-            raise RuntimeError("Promotion gate BLOCKED: candidate symbol set is incomplete or does not match expected symbol set")
+            raise RuntimeError(
+                "Promotion gate BLOCKED: candidate symbol set is incomplete or does not match expected symbol set"
+            )
 
         xau_name = candidate_by_symbol["XAUUSD"]
         old_manifest = json.loads(json.dumps(manifest))
@@ -1446,9 +1448,7 @@ class ModelRegistry:
         if not isinstance(active_models, dict):
             return None
         matches = [
-            name
-            for key, name in active_models.items()
-            if isinstance(key, str) and _canonical_symbol(key) == requested
+            name for key, name in active_models.items() if isinstance(key, str) and _canonical_symbol(key) == requested
         ]
         if len(matches) != 1 or not isinstance(matches[0], str):
             return None

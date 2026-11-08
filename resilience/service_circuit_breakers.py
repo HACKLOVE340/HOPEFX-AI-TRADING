@@ -278,8 +278,14 @@ class ServiceCircuitBreaker:
                 _redis_sync: Any = importlib.import_module("redis")
                 import os as _os
 
+                from cache.redis_client import redis_url_for_clients
+
+                _configured_url = redis_url_for_clients()
+                if not _configured_url:
+                    logger.debug("alerts:critical not written — REDIS_URL is not configured")
+                    return
                 _rc = _redis_sync.from_url(
-                    redis_url_with_password(_os.getenv("REDIS_URL", "redis://localhost:6379/0")),
+                    redis_url_with_password(_configured_url),
                     decode_responses=True,
                     socket_connect_timeout=2,
                 )

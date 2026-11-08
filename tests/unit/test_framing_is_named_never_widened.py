@@ -20,17 +20,17 @@ from core import middleware
 @pytest.mark.parametrize(
     "value",
     [
-        None,            # unset — the default
+        None,  # unset — the default
         "",
         "none",
         "NONE",
         "'none'",
-        "*",             # a wildcard is not a name
-        "'self'",        # self-framing is not the case this exists for
+        "*",  # a wildcard is not a name
+        "'self'",  # self-framing is not the case this exists for
         "javascript:alert(1)",
         "data:text/html,<script>",
-        "http://a.example http://b.example *",   # one wildcard inside a list
-        "https://a.example/*/b",                 # more than one wildcard
+        "http://a.example http://b.example *",  # one wildcard inside a list
+        "https://a.example/*/b",  # more than one wildcard
     ],
 )
 def test_anything_that_does_not_name_a_host_stays_none(monkeypatch, value):

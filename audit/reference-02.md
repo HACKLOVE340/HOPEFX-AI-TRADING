@@ -1,7 +1,7 @@
 # R-02 Audit — LangGraph — HOPEFX AI Hub deep inspection
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** Read-only repository audit; no code, dependency, configuration, or runtime changes were made. No live trade or provider call was performed.
 
 ## Structured row

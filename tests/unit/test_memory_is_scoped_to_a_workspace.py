@@ -28,10 +28,7 @@ from ai.memory import tiers
 @pytest.fixture(autouse=True)
 def _clean_tiers():
     """Each test writes into the process-global tier store, so clear what it wrote."""
-    before = {
-        tier: list(tiers.recall(tier, operator="op-a", limit=tiers.LIMITS[tier]))
-        for tier in tiers.TIERS
-    }
+    before = {tier: list(tiers.recall(tier, operator="op-a", limit=tiers.LIMITS[tier])) for tier in tiers.TIERS}
     yield
     for tier in tiers.TIERS:
         kept = {entry["id"] for entry in before[tier]}

@@ -48,11 +48,7 @@ _REQUIRED_NUMERIC = (
 
 
 def _finite_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-    )
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
 
 def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
@@ -128,8 +124,7 @@ def evaluate_candidate(candidate_dir: Path) -> tuple[bool, str]:
     if age_days > max_age_days:
         return (
             False,
-            f"stale training data: data_end={data_end_date} age={age_days}d "
-            f"> MODEL_MAX_AGE_DAYS={max_age_days}",
+            f"stale training data: data_end={data_end_date} age={age_days}d > MODEL_MAX_AGE_DAYS={max_age_days}",
         )
 
     return (
@@ -166,10 +161,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--candidate-dir",
-        help=(
-            "Directory containing advanced_oos.pkl and advanced_oos_meta.json "
-            "from this retrain run."
-        ),
+        help=("Directory containing advanced_oos.pkl and advanced_oos_meta.json from this retrain run."),
     )
     mode.add_argument(
         "--bundle-dir",

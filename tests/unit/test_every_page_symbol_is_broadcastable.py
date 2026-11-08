@@ -72,10 +72,7 @@ def _strip_symbols() -> set[str]:
     unchanged — the catalogue is exactly the offerable set."""
     from api.trading import _SYMBOL_CATALOGUE
 
-    strip = {
-        f"{s[:3]}/{s[3:]}" if re.fullmatch(r"[A-Za-z]{6}", s) else s
-        for s in _SYMBOL_CATALOGUE
-    }
+    strip = {f"{s[:3]}/{s[3:]}" if re.fullmatch(r"[A-Za-z]{6}", s) else s for s in _SYMBOL_CATALOGUE}
     assert strip, "catalogue has no members — the derivation has gone stale"
     return strip
 

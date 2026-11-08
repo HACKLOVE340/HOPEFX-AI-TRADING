@@ -39,45 +39,45 @@ JForex 4 — one platform for market analysis and trading
 [Geneva](https://www.dukascopy.com/swiss/english/about/offices/) [Hong Kong](https://www.dukascopy.com/swiss/english/about/offices/) [Riga](https://www.dukascopy.com/swiss/english/about/offices/) [Tokyo](https://www.dukascopy.com/swiss/english/about/offices/)
 
 * [Forex Trading](https://www.dukascopy.com/swiss/english/forex/trading/)
-  
+
   ### Dukascopy recommends
-  
+
   [Open demo account](https://www.dukascopy.com/swiss/english/forex/demo-fx-account/) [Open live account](https://www.dukascopy.com/swiss/english/forex/fx-interbank-account/)
-  
-  Already trading with us? 
+
+  Already trading with us?
 * [Crypto](https://www.dukascopy.com/swiss/english/crypto/cryptocurrency-services/)
-  
+
   ### Try Swiss forex marketplace
-  
+
   [Open demo account](https://www.dukascopy.com/swiss/english/forex/demo-fx-account/?richCrypto) [Open live account](https://www.dukascopy.com/swiss/english/forex/FX-Interbank-Account/)
 * [Banking](https://www.dukascopy.com/swiss/english/banking/general/)
-  
-  Visit [www.dukascopy.bank](https://www.dukascopy.bank/?lang=en) to find the full range of services  
+
+  Visit [www.dukascopy.bank](https://www.dukascopy.bank/?lang=en) to find the full range of services
   and conditions offered by Dukascopy retail banking service
-  
+
   ### Keep funds in Switzerland
-  
+
   [Open Multi-Currency Account](https://www.dukascopy.bank/swiss/open-mca-account/?lang=en)
 * [B2B](https://www.dukascopy.com/swiss/english/ia/wl/white-label/)
-  
+
   ## White Labels
-  
+
     + [White label program](https://www.dukascopy.com/swiss/english/ia/wl/white-label/)
     + [White label partners](https://www.dukascopy.com/swiss/english/ia/wl/wl-prtners/)
-  
+
     + [Cooperation with Dukascopy](https://www.dukascopy.com/swiss/english/ia/cooperation/)
     + [Business introducer program](https://www.dukascopy.com/swiss/english/ia/classicia/)
     + [External service providers](https://www.dukascopy.com/swiss/english/ia/external-service-providers/)
-  
+
   ### Business introducer program
-  
+
   [Register now!](https://live-login.dukascopy.com/rto-bi/?lang=en)
 * [About](https://www.dukascopy.com/swiss/english/about/dukascopy-group/)
-  
+
   ### Dukascopy awards
-  
+
   View why Dukascopy stays ahead of the competition!
-  
+
   [Learn more](https://www.dukascopy.com/swiss/english/about/awards/)
 
 * [JP](https://www.dukascopy.jp/)
@@ -91,7 +91,7 @@ Open accounts
 * [Online news](https://www.dukascopy.com/news/?languages=en)
 * [Online news for webmasters](https://www.dukascopy.com/swiss/english/marketwatch/online-news-widget/)
 * [Articles](https://www.dukascopy.com/swiss/english/marketwatch/articles/)
-  
+
     + [Smart Money Concept](https://www.dukascopy.com/swiss/english/marketwatch/articles/smart-money-concept/)
     + [ICT Trading](https://www.dukascopy.com/swiss/english/marketwatch/articles/ict-trading/)
     + [Long Position vs. Short Position](https://www.dukascopy.com/swiss/english/marketwatch/articles/long-position-vs-short-position/)
@@ -220,14 +220,14 @@ Open accounts
     + [Introduction to Forex Trading](https://www.dukascopy.com/swiss/english/marketwatch/articles/what-is-forex-trading/)
     + [Forex Carry Trade](https://www.dukascopy.com/swiss/english/marketwatch/articles/forex-carry-trade/)
 * [Analytics](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Fundamental-Analysis/)
-  
+
     + [Market News and Research](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Market-News-and-Research/)
     + [Fundamental analysis](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Fundamental-Analysis/)
     + [Technical Analysis](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Technical-Analysis/)
     + [Stock Analysis](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Stock-Analysis/)
     + [Trade Pattern Ideas](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Trade-Pattern-Ideas/)
     + [Trading ideas](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Trading-Ideas/)
-        
+
         - [EUR/USD](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Trading-Ideas/EUR-USD/)
         - [GBP/USD](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Trading-Ideas/GBP-USD/)
         - [USD/JPY](https://www.dukascopy.com/swiss/english/marketwatch/market-news/Trading-Ideas/USD-JPY/)
@@ -244,7 +244,7 @@ Open accounts
 * [Technical indicators](https://www.dukascopy.com/swiss/english/marketwatch/technical-indicators/)
 * [Movers & shakers forex](https://www.dukascopy.com/swiss/english/marketwatch/movers-and-shakers-fx/)
 * [Calendars](https://www.dukascopy.com/swiss/english/marketwatch/calendars/eccalendar/)
-  
+
     + [Economic Calendar](https://www.dukascopy.com/swiss/english/marketwatch/calendars/eccalendar/)
     + [CFD Adjustment Calendar](https://www.dukascopy.com/swiss/english/marketwatch/calendars/cfd-price-adjustment-calendar/)
     + [CFD dividends adjustment calendar](https://www.dukascopy.com/swiss/english/marketwatch/calendars/cfd-dividends-adjustment-calendar/)
@@ -253,18 +253,18 @@ Open accounts
     + [Dividends Calendar](https://www.dukascopy.com/swiss/english/marketwatch/calendars/dividends-calendar/)
 * [FX market hours](https://www.dukascopy.com/swiss/english/marketwatch/fx-market-hours/)
 * [Currency exchange](https://www.dukascopy.com/swiss/english/marketwatch/converter/currency-exchange/)
-  
+
     + [Currency exchange](https://www.dukascopy.com/swiss/english/marketwatch/converter/currency-exchange/)
     + [Exchange board](https://www.dukascopy.com/swiss/english/marketwatch/converter/exchange-board/)
 * [Forex calculators](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/)
-  
+
     + [Forex Calculator](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/forex-calculator/)
     + [Margin Calculator](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/margin/)
     + [Overnight Calculator](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/overnight-calculator/)
     + [Pip Calculator](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/pip/)
     + [Position size calculator](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/position-size-calculator/)
     + [Currency Converter](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/forex-currency-converter/)
-        
+
         - [Convert EUR to USD](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/forex-currency-converter/eur/)
         - [Convert JPY to USD](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/forex-currency-converter/jpy/)
         - [Convert GBP to USD](https://www.dukascopy.com/swiss/english/marketwatch/forexcalc/forex-currency-converter/gbp/)
@@ -353,7 +353,7 @@ Something went wrong. Please, refresh the page and try one more time.
 
 ### Error occured!
 
-Demo Registration is currently unavailable due to technical reasons. Please refresh the page in a few minutes and try again.  
+Demo Registration is currently unavailable due to technical reasons. Please refresh the page in a few minutes and try again.
 We apologise for the inconvenience caused.
 
 * [Home Page](https://www.dukascopy.com/swiss/english/home/)
@@ -402,8 +402,8 @@ There are a few ways to get forex data into Google Sheets or Excel:
 
 Once you have the data in your spreadsheet, you can use various functions and formulas to analyze and visualize it. For example, you can calculate moving averages, create charts and perform other technical analysis techniques.
 
-Dukascopy Bank SA https://www.dukascopy.com https://www.dukascopy.com/static/swiss/images/about/offices/geneva23.jpg Logo of Dukascopy Bank SA ICC, Entrance H, Route de Pré-Bois 20 , 1215 Geneva 15, Switzerland  
-tel: \+41 22 555 0500 ,  
+Dukascopy Bank SA https://www.dukascopy.com https://www.dukascopy.com/static/swiss/images/about/offices/geneva23.jpg Logo of Dukascopy Bank SA ICC, Entrance H, Route de Pré-Bois 20 , 1215 Geneva 15, Switzerland
+tel: \+41 22 555 0500 ,
 fax: \+41 22 799 4880
 
 Head Office
@@ -430,41 +430,41 @@ Search
 * [](https://www.linkedin.com/company/dukascopy-bank-sa/)
 * [](http://weibo.com/DukascopySA)
 
-CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage.  
-**75\.14% of retail clients accounts lose money when trading CFDs.  
-1\.01% of retail clients accounts lost all their margin at the closure of their positions.  
-0\.21% of retail clients accounts had to deposit funds to offset a negative balance.**  
+CFDs are complex instruments and come with a high risk of losing money rapidly due to leverage.
+**75\.14% of retail clients accounts lose money when trading CFDs.
+1\.01% of retail clients accounts lost all their margin at the closure of their positions.
+0\.21% of retail clients accounts had to deposit funds to offset a negative balance.**
 You should consider whether you understand how CFDs work and whether you can afford to take the high risk of losing your money.
 
-  
-On-line Currency forex trading with Swiss Forex Broker - ECN Forex Brokerage,  
-Managed Forex Accounts, introducing forex brokers, Currency Forex Data Feed and News  
-Currency Forex Trading Platform provided on-line by Dukascopy.com  
-All trading related information on the Dukascopy website is not intended to solicit residents of Belgium, Israel, Russian Federation, Turkey, Canada (including Québec) and the UK. In general, this website is not intended to solicit visitors to engage in trading activities. Leveraged margin trading and binary options entail a high risk of losing money rapidly.  
-  
-An error correcting system is functioning on our website. If you find a mistake you are able to send us a notification.  
+
+On-line Currency forex trading with Swiss Forex Broker - ECN Forex Brokerage,
+Managed Forex Accounts, introducing forex brokers, Currency Forex Data Feed and News
+Currency Forex Trading Platform provided on-line by Dukascopy.com
+All trading related information on the Dukascopy website is not intended to solicit residents of Belgium, Israel, Russian Federation, Turkey, Canada (including Québec) and the UK. In general, this website is not intended to solicit visitors to engage in trading activities. Leveraged margin trading and binary options entail a high risk of losing money rapidly.
+
+An error correcting system is functioning on our website. If you find a mistake you are able to send us a notification.
 Simply highlight the error and press Ctrl + Enter and then follow the instructions.
 
 Agree
 
-To learn more about Dukascopy Bank CFD / Forex trading platform, SWFX and other trading related information,  
+To learn more about Dukascopy Bank CFD / Forex trading platform, SWFX and other trading related information,
 please call us or make callback request.
 
-For further information regarding potential cooperation,  
+For further information regarding potential cooperation,
 please call us or make callback request.
 
 To learn more about Dukascopy Bank Binary Options
-/ Forex trading platform, SWFX and other trading related information,  
+/ Forex trading platform, SWFX and other trading related information,
 please call us or make callback request.
 
-To learn more about Dukascopy Bank CFD / Forex trading platform, SWFX and other trading related information,  
+To learn more about Dukascopy Bank CFD / Forex trading platform, SWFX and other trading related information,
 please call us or make callback request.
 
-To learn more about Crypto Trading / CFD / Forex trading platform, SWFX and other trading related information,  
+To learn more about Crypto Trading / CFD / Forex trading platform, SWFX and other trading related information,
 please call us or make callback request.
 
-To learn more about Business Introducer and other trading related information,  
+To learn more about Business Introducer and other trading related information,
 please call us or make callback request.
 
-For further information regarding potential cooperation,  
+For further information regarding potential cooperation,
 please call us or make callback request.

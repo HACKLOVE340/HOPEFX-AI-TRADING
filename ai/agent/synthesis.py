@@ -289,9 +289,7 @@ def synthesise(*, subject: str, findings: list[Finding]) -> Recommendation:
                     f"{concern.summary} — while {clear.department} reports it clear: {clear.summary}"
                 )
         if omitted:
-            disagreements.append(
-                f"and {omitted} further contradictory pair(s) on the same question, not listed"
-            )
+            disagreements.append(f"and {omitted} further contradictory pair(s) on the same question, not listed")
 
     # Confidence is a statement about how much the departments agree, not about
     # how bad the situation is. A split verdict is genuinely less certain and

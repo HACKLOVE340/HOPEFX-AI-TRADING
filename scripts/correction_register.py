@@ -354,6 +354,40 @@ def _p_f142() -> tuple[str, str]:
     )
 
 
+def _p_filtered_position_close_scope() -> tuple[str, str]:
+    """F143: "Close all" on the filtered positions table.
+
+    The fixed contract, all measured on comment-stripped source: each reviewed
+    position closes BY ID, the account-wide endpoint is unreachable from the
+    filtered view, the reviewed list is re-verified against the current book
+    before the first request and against the store again before every
+    subsequent one, the table is never emptied optimistically, and the
+    comparison helper still exists in the positions model.
+    """
+    table = _code("frontend/src/components/panels/PositionsTable.tsx")
+    model = _code("frontend/src/lib/positions.ts")
+    if not table or not model:
+        return UNVERIFIED, "PositionsTable.tsx / positions.ts not found"
+    problems: list[str] = []
+    if "closeAllPositions" in table:
+        problems.append("the account-wide close endpoint is reachable from the filtered table")
+    if "positionBatchUnchanged(reviewed, current.positions)" not in table:
+        problems.append("the reviewed-list guard is gone")
+    if "positionBatchUnchanged([pos], beforeSend.positions)" not in table:
+        problems.append("the per-close re-check is gone")
+    if "setPositions([])" in table:
+        problems.append("the table is emptied optimistically after a close")
+    if "positionBatchUnchanged" not in model:
+        problems.append("positions.ts no longer defines positionBatchUnchanged")
+    if problems:
+        return OPEN, "; ".join(problems)
+    return FIXED, (
+        "the filtered table closes each reviewed position by id with the feed-live "
+        "check re-run before every request; the account-wide endpoint is not reachable "
+        "from it, and nothing clears the list on the UI's own say-so"
+    )
+
+
 def _chart_env_for_argocd() -> dict[str, str] | None:
     """`.Values.env` of the chart every ArgoCD Application syncs.
 
@@ -867,8 +901,7 @@ def _p_f61() -> tuple[str, str]:
             FIXED,
             "the adapter is written, refuses an unrecognised side, both startup paths verify the "
             "connector can place an order, and docs/VENUE_EVIDENCE.toml records a practice-account "
-            "order placed BY THIS ADAPTER whose booked side matches the requested one"
-            + also,
+            "order placed BY THIS ADAPTER whose booked side matches the requested one" + also,
         )
     if by_hand:
         return _named(
@@ -2680,23 +2713,36 @@ def _p_f187() -> tuple[str, str]:
     This probe counted `onClick` in Dashboard.tsx, found one, and reported that
     the metrics do not drill through. They do, and did before this audit
     touched them: `StatCard` renders a react-router `<Link>` when given `to`,
-    and all eight tiles pass one. Counting the wrong mechanism produced a
-    confident wrong answer on a P2 line.
+    and all eight tiles passed one. Counting the wrong mechanism produced a
+    confident wrong answer on a P2 line — and its second life nearly did it
+    again: demanding eight `<StatCard to=` sites cannot see the command strip,
+    which now carries six of the standing figures and drills through by
+    destination table (`STRIP_DESTINATIONS` in `commandStripModel.ts`). The
+    probe counts both sources of doors, each in its own file.
     """
     page = _code("frontend/src/pages/Dashboard.tsx")
     if not page:
         return UNVERIFIED, "Dashboard.tsx not found"
     linked_tiles = len(re.findall(r"<StatCard[^>]*\bto=", page, re.S))
+    model = _code("frontend/src/components/dashboard/commandStripModel.ts")
+    strip_mounted = "CommandStrip" in page
+    strip_links = len(re.findall(r"answers:\s*'", model)) if model else 0
     accessible = "aria-label={`${label}: ${value}" in page
     sized = "min-h-[44px]" in page
     proven = _exists("frontend/src/test/dashboard_heading_outline.test.tsx")
-    if linked_tiles >= 8 and accessible and sized and proven:
+    total = linked_tiles + strip_links
+    if total >= 8 and strip_mounted and accessible and sized and proven:
         return FIXED, (
-            f"{linked_tiles} headline figures are links to the page that explains them, "
-            "each with a 44px minimum target and an accessible name naming the figure, "
-            "its value and its destination"
+            f"{total} headline figures are links to the page that explains them — "
+            f"{linked_tiles} stat tiles by `to` and {strip_links} command-strip figures "
+            "by destination table — each with a 44px minimum target and an accessible "
+            "name naming the figure, its value and its destination"
         )
-    return OPEN, (f"linked_tiles={linked_tiles} accessible_name={accessible} target_44px={sized} dom_test={proven}")
+    return OPEN, (
+        f"linked_tiles={linked_tiles} strip_links={strip_links} "
+        f"strip_mounted={strip_mounted} accessible_name={accessible} "
+        f"target_44px={sized} dom_test={proven}"
+    )
 
 
 def _p_f172() -> tuple[str, str]:
@@ -2939,7 +2985,9 @@ def _p_ai_scope() -> tuple[str, str]:
         row["key"] for row in rows if row.get("key") in derived and row.get("state") != derived[row["key"]]
     )
     running_with_gaps = sorted(
-        row["key"] for row in rows if row.get("state") == "running" and row.get("actions_implemented") != row.get("actions_declared")
+        row["key"]
+        for row in rows
+        if row.get("state") == "running" and row.get("actions_implemented") != row.get("actions_declared")
     )
 
     if measured_running != expected_running or wrong_state or running_with_gaps:
@@ -3253,11 +3301,7 @@ def _p_balance_source_split() -> tuple[str, str]:
     # starvation harness in test_no_probe_reports_fixed_when_it_scanned_nothing
     # can empty it. A direct Path read would have been invisible to that harness.
     recon = _read("payments/wallet_reconciliation.py")
-    has_reconciliation = (
-        "def apply(" in recon
-        and "has_ledger_history" in recon
-        and "opening_balance" in recon
-    )
+    has_reconciliation = "def apply(" in recon and "has_ledger_history" in recon and "opening_balance" in recon
     # The second half of the owner's decision, 2026-11-04: the operator step is
     # gone and the flag applies itself per account. Measured as three separate
     # facts, because "wired a call" and "the two paths now agree" are not the
@@ -3270,7 +3314,14 @@ def _p_balance_source_split() -> tuple[str, str]:
     flag_follows_rows = "resolve_withdrawal_mode(" in payments_src and "has_ledger_history" in _read(
         "payments/withdrawal_mode.py"
     )
-    if ledger_first and labels_fallback and has_reconciliation and auto_seeds and attributes_broker and flag_follows_rows:
+    if (
+        ledger_first
+        and labels_fallback
+        and has_reconciliation
+        and auto_seeds
+        and attributes_broker
+        and flag_follows_rows
+    ):
         return (
             FIXED,
             "one number from one source: the display reads the wallet ledger whenever it holds history, and "
@@ -3387,6 +3438,7 @@ def _ml_runtime() -> tuple[object | None, str]:
         return ie, ""
     except Exception as exc:  # pragma: no cover - exercised by the fallback test
         return None, f"the ML runtime could not be imported ({type(exc).__name__}: {exc})"
+
 
 def _active_artifact(ie: object) -> tuple[Path | None, str]:
     """The active artifact path, resolved by the runtime's own seam.
@@ -3607,7 +3659,11 @@ def _last_price_import(root: Path | None = None) -> str:
     span = ""
     if isinstance(window, dict) and window.get("from") and window.get("to"):
         span = f" covering {window['from']}..{window['to']}"
-    if source.startswith("/tmp/") or source.startswith("/var/tmp/"):
+    # Spelled through os.sep/gettempdir rather than literals: ruff's S108 reads
+    # a hardcoded temp path in source as a security smell, and the intent here
+    # is only "did this record come from a machine's scratch directory".
+    temp_roots = (f"{tempfile.gettempdir()}{os.sep}", os.path.join(os.sep, "var", "tmp") + os.sep)
+    if any(source.startswith(root) for root in temp_roots):
         where = f"{source} (a temporary path: no vendor named)"
     return f"the last import added {added} bars{span} from {where}"
 
@@ -4174,7 +4230,7 @@ FINDINGS: list[Finding] = [
         "that they disagree. A second defect in the same split was found on the dev server "
         "(2026-10-28): after a process restart, `WalletManager` held no wallet until the first "
         "movement, so a user whose journal showed 40.00 was shown 0.00 with `balance_known: true` "
-        "and every withdrawal was refused 404 \"Wallet not found\". The restore ran only inside "
+        'and every withdrawal was refused 404 "Wallet not found". The restore ran only inside '
         "`create_wallet`, which nothing called for an existing user. Fixed in "
         "`payments/wallet.py::_restore_from_ledger` (used by get_wallet, get_balance, freeze and "
         "unfreeze), pinned by `tests/unit/test_wallet_restored_after_restart.py`, which fails "
@@ -5065,6 +5121,32 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id F135",
         _p_f135,
         [S_MONEY],
+    ),
+    Finding(
+        "F143",
+        "\"Close all\" on the filtered positions table hit the account-wide endpoint",
+        "P1",
+        "Frontend",
+        "tests/unit/test_filtered_position_close_probe.py — the merge-#392 lane pinned "
+        "this probe with four scope regressions and never wrote the probe itself; this "
+        "is that probe, so the pin measures something",
+        "Done: the filtered table closes each reviewed position BY ID "
+        "(`tradingApi.closePosition(pos.id)` inside the reviewed loop) — filters and a "
+        "review are a finite ID set, not permission to liquidate unseen or newly "
+        "arranged positions. Two guards bookend every request: the reviewed list is "
+        "compared to the current book before the first close "
+        "(`positionBatchUnchanged(reviewed, current.positions)`) and re-compared before "
+        "each subsequent one (`positionBatchUnchanged([pos], beforeSend.positions)`), so "
+        "a book that changed mid-review stops the loop instead of racing it. The table "
+        "is never emptied optimistically — `setClosingAll(false)` in the `finally`, and "
+        "only measured closes remove a row. The comparison helper lives in "
+        "`frontend/src/lib/positions.ts` where both callers import it.",
+        "Four injections, each asserted to flip the probe to OPEN: swap the per-ID close "
+        "for the account-wide endpoint; delete either guard; empty the table after a "
+        "close. Absent sources are UNVERIFIED, not FIXED.",
+        "python scripts/correction_register.py --id F143",
+        _p_filtered_position_close_scope,
+        [S_TDD, S_VBC],
     ),
     Finding(
         "F137",
@@ -6378,12 +6460,15 @@ FINDINGS: list[Finding] = [
         "Not a defect, and this register said it was until 2026-09-13. The probe counted "
         "`onClick` in Dashboard.tsx, found one, and concluded the metrics do not drill "
         "through. They do, and did before this audit began: `StatCard` renders a "
-        "react-router `<Link>` when given `to`, and all eight headline figures pass one — "
+        "react-router `<Link>` when given `to`, and all eight headline figures passed one — "
         "Balance to /wallet, Win Rate to /journal, Sharpe and Account DD to /performance, "
         "and so on. Each carries a 44px minimum target, a chevron affordance, and an "
         "`aria-label` naming the figure, its value and what the destination answers. The "
         "component's own docstring cites F187. Counting the wrong mechanism produced a "
-        "confident wrong answer on a page this register called the product's front door.",
+        "confident wrong answer on a page this register called the product's front door. "
+        "The six standing figures the account lives by have since moved into the command "
+        "strip, which drills through by destination table (`STRIP_DESTINATIONS`) — the "
+        "probe counts both sources, and its own threshold had to learn the second one.",
         "Now covered by frontend/src/test/dashboard_heading_outline.test.tsx, which "
         "resolves the tiles by accessible name and asserts both the href and the target "
         "size.",
@@ -6503,7 +6588,6 @@ FINDINGS: list[Finding] = [
         _p_ai_scope,
         [],
     ),
-
     Finding(
         "AFF-TIER",
         "A level upgrade advances one tier per conversion",

@@ -483,7 +483,7 @@ def main() -> int:
     raw_df = load_ohlcv()
 
     if args.oos_only:
-        raw_df = raw_df.loc[pd.Timestamp("2019-04-12"):]
+        raw_df = raw_df.loc[pd.Timestamp("2019-04-12") :]
         logger.info("OOS-only mode: %d bars from 2019-04-12", len(raw_df))
 
     logger.info("Building feature matrix …")

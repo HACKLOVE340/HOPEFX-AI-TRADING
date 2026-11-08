@@ -38,7 +38,6 @@ is shown to be able to fail, rather than merely observed green.
 
 from __future__ import annotations
 
-import ast
 import logging
 import re
 from pathlib import Path
@@ -155,8 +154,8 @@ def test_broker_and_registry_agree_on_every_setting(monkeypatch) -> None:
         resolver = getattr(reg, "resolve", None)
         if resolver is not None:
             monkeypatch.setattr(PaperTradingBroker, "_init_redis_state", lambda self: None)
-            resolved = asyncio.get_event_loop_policy().new_event_loop().run_until_complete(
-                resolver(f"flag-probe-{value}")
+            resolved = (
+                asyncio.get_event_loop_policy().new_event_loop().run_until_complete(resolver(f"flag-probe-{value}"))
             )
             assert resolved.broker._raise_on_stale is expected, f"registry disagrees for {value!r}"
 
@@ -280,7 +279,6 @@ def test_the_log_line_no_longer_formats_a_nullable_float() -> None:
 def test_stale_price_maps_to_an_actionable_409(monkeypatch) -> None:
     """The route, called with a broker that refuses: 409 with the reason."""
     import asyncio
-    from types import SimpleNamespace
 
     from fastapi import HTTPException
 
@@ -294,9 +292,7 @@ def test_stale_price_maps_to_an_actionable_409(monkeypatch) -> None:
     async def _refuse(*_a, **_k):
         from brokers.paper_trading import StalePriceError
 
-        raise StalePriceError(
-            "ORDER on XAUUSD using hardcoded fallback price 3300.00000 — no live feed tick received"
-        )
+        raise StalePriceError("ORDER on XAUUSD using hardcoded fallback price 3300.00000 — no live feed tick received")
 
     monkeypatch.setattr(trading, "_user_broker_call", _refuse)
 

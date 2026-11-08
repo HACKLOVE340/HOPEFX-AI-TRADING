@@ -56,7 +56,7 @@ class ConfigStore:
 
     # ── Redis helpers ─────────────────────────────────────────────────────────
 
-    def _redis(self):
+    def _redis(self) -> Any | None:
         """
         Return a synchronous Redis client, or None if unavailable.
 
@@ -82,10 +82,8 @@ class ConfigStore:
             # schemeless REDIS_URL instead of degrading.
             from cache.redis_client import inject_redis_password
 
-            url = inject_redis_password(url, password)
-
-            return _redis.from_url(
-                url,
+            return _redis.from_url(  # type: ignore[attr-defined]
+                inject_redis_password(url, password),
                 decode_responses=True,
                 socket_timeout=2,
                 socket_connect_timeout=2,
@@ -99,7 +97,7 @@ class ConfigStore:
 
     # ── DB helpers ────────────────────────────────────────────────────────────
 
-    def _db_session(self):
+    def _db_session(self) -> Any | None:
         """Return a SQLAlchemy session, or None if DB unavailable."""
         try:
             from core.app_state import app_state

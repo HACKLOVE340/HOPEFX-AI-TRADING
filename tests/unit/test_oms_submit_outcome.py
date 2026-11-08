@@ -27,9 +27,7 @@ class _RaisingBroker:
 
 class TestOMSSubmitOutcome(unittest.TestCase):
     def _pending_order(self, oms: OMS):
-        order = oms.create_order(
-            symbol="XAUUSD", side="BUY", order_type="MARKET", quantity=Decimal("0.01")
-        )
+        order = oms.create_order(symbol="XAUUSD", side="BUY", order_type="MARKET", quantity=Decimal("0.01"))
         self.assertTrue(oms._transition(order, OrderStatus.PENDING_NEW))
         return order
 

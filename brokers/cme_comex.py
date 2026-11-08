@@ -600,6 +600,7 @@ class CMEComexConnector(BrokerConnector):
         try:
             import redis as _redis_lib
             from cache.redis_client import redis_url_for_clients
+            from redis_url import redis_url_with_password
             from market_data.redis_cache import MarketDataCache
 
             # F-33: one source for the URL. Raising here (rather than dialling loopback)
@@ -609,7 +610,7 @@ class CMEComexConnector(BrokerConnector):
             if not _url:
                 raise RuntimeError("REDIS_URL is not configured")
             r = _redis_lib.from_url(
-                _url,
+                redis_url_with_password(_url),
                 socket_connect_timeout=1,
                 socket_timeout=1,
                 decode_responses=False,

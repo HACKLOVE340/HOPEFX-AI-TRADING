@@ -223,10 +223,10 @@ Fix all critical and medium severity security issues
 **Fix:**
 ```python
 # Before
-host = os.getenv('API_HOST', '0.0.0.0')
+host = os.getenv("API_HOST", "0.0.0.0")
 
 # After
-host = os.getenv('API_HOST', '127.0.0.1')
+host = os.getenv("API_HOST", "127.0.0.1")
 ```
 
 **Impact:**
@@ -265,7 +265,7 @@ Note:
 **Fix:**
 ```python
 # Added validation
-if not webhook_url.startswith('https://'):
+if not webhook_url.startswith("https://"):
     logger.error("Discord webhook URL must use HTTPS")
     return
 urllib.request.urlopen(req, timeout=10)  # nosec - URL validated
@@ -285,7 +285,7 @@ urllib.request.urlopen(req, timeout=10)  # nosec - URL validated
 **Fix:**
 ```python
 # Added strict validation
-if not url.startswith('https://api.telegram.org/'):
+if not url.startswith("https://api.telegram.org/"):
     logger.error("Telegram API URL must use HTTPS and be from api.telegram.org")
     return
 urllib.request.urlopen(req, timeout=10)  # nosec - URL validated

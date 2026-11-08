@@ -190,9 +190,7 @@ def _imported_names(node: ast.Import | ast.ImportFrom) -> set[str]:
     return names
 
 
-def _walk_imports(
-    node: ast.AST, guarded: bool = False
-) -> list[tuple[ast.Import | ast.ImportFrom, bool]]:
+def _walk_imports(node: ast.AST, guarded: bool = False) -> list[tuple[ast.Import | ast.ImportFrom, bool]]:
     """Every import statement, flagged with whether a fallback could cover it."""
     found: list[tuple[ast.Import | ast.ImportFrom, bool]] = []
     if isinstance(node, ast.Try):

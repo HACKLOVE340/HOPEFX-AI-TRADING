@@ -834,8 +834,16 @@ def _read_presence_market() -> tuple[str, dict[str, Any], list[str], str]:
             try:
                 quote = get_display_quote(symbol)
             except Exception as exc:  # one symbol's failure is not the market's
-                rows.append({"symbol": symbol, "quoted": False, "live": False, "source": None,
-                             "price": None, "error": type(exc).__name__})
+                rows.append(
+                    {
+                        "symbol": symbol,
+                        "quoted": False,
+                        "live": False,
+                        "source": None,
+                        "price": None,
+                        "error": type(exc).__name__,
+                    }
+                )
                 continue
             rows.append(
                 {

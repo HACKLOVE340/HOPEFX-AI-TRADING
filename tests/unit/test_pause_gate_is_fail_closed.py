@@ -122,9 +122,7 @@ class _Store:
 
 def test_pause_refuses_when_the_flag_could_not_be_written(monkeypatch):
     store = _Store(write_ok=False)
-    response = _platform_client(monkeypatch, store).post(
-        "/api/engine/pause", json={"reason": "drill"}
-    )
+    response = _platform_client(monkeypatch, store).post("/api/engine/pause", json={"reason": "drill"})
     assert response.status_code == 503
     assert "not persisted" in response.json()["detail"]
 

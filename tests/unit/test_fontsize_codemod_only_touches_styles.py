@@ -71,7 +71,7 @@ def _apply(tmp_path: Path, body: str) -> tuple[str, subprocess.CompletedProcess[
 
 
 def test_a_jsx_style_attribute_becomes_a_token(tmp_path):
-    out, result = _apply(tmp_path, 'export const A = () => <p style={{ fontSize: 12 }}>hi</p>;\n')
+    out, result = _apply(tmp_path, "export const A = () => <p style={{ fontSize: 12 }}>hi</p>;\n")
     assert "fontSize: 'var(--fs-small)'" in out
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -136,10 +136,7 @@ def test_an_asserted_object_literal_is_typed_enough(tmp_path):
 def test_an_arrow_returning_css_properties_is_typed(tmp_path):
     """`const badge = (v: string): React.CSSProperties => ({ … })` — as in
     ProfessionalControlPlane. The variable has no type; the arrow does."""
-    body = (
-        "const badge = (v: string): React.CSSProperties => ({ fontSize: 11, color: v });\n"
-        "export default badge;\n"
-    )
+    body = "const badge = (v: string): React.CSSProperties => ({ fontSize: 11, color: v });\nexport default badge;\n"
     out, _ = _apply(tmp_path, body)
     assert "fontSize: 'var(--fs-tiny)'" in out
 
@@ -159,10 +156,7 @@ def test_a_chart_option_object_is_left_alone(tmp_path):
     `--check` rather than being guessed at. This is the case the first version
     of the script got wrong.
     """
-    body = (
-        "const options = { xAxis: { tick: { fontSize: 12 } } };\n"
-        "export default options;\n"
-    )
+    body = "const options = { xAxis: { tick: { fontSize: 12 } } };\nexport default options;\n"
     out, result = _apply(tmp_path, body)
     assert "fontSize: 12" in out
     assert "var(--fs" not in out
@@ -196,10 +190,10 @@ def test_a_value_with_no_step_is_reported_and_blocks_check(tmp_path):
 def test_an_icon_wrapper_hands_the_size_to_the_svg(tmp_path):
     body = (
         "import { Link2 } from 'lucide-react';\n"
-        "export const A = () => <div style={{ fontSize: 36 }}><Link2 size=\"1em\" /></div>;\n"
+        'export const A = () => <div style={{ fontSize: 36 }}><Link2 size="1em" /></div>;\n'
     )
     out, _ = _apply(tmp_path, body)
-    assert '<Link2 size={36} />' in out
+    assert "<Link2 size={36} />" in out
     assert "fontSize" not in out
     assert "style=" not in out
 
@@ -212,7 +206,7 @@ def test_an_icon_wrapper_keeps_the_other_properties(tmp_path):
         ");\n"
     )
     out, _ = _apply(tmp_path, body)
-    assert '<Link2 size={32} />' in out
+    assert "<Link2 size={32} />" in out
     assert 'color: "#888"' in out
     assert "fontSize" not in out
 
@@ -221,7 +215,7 @@ def test_a_jsx_element_icon_is_also_rewritten(tmp_path):
     """The first version of this lane required a JsxElement and matched nothing."""
     body = (
         "import { Zap } from 'lucide-react';\n"
-        "export const A = () => <div style={{ fontSize: 40 }}><Zap size=\"1em\"></Zap></div>;\n"
+        'export const A = () => <div style={{ fontSize: 40 }}><Zap size="1em"></Zap></div>;\n'
     )
     out, _ = _apply(tmp_path, body)
     assert "size={40}" in out

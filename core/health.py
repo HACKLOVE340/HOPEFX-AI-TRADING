@@ -20,6 +20,7 @@ import os
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ class HealthResponse(BaseModel):
     status: str
     version: str
     environment: str
-    components: dict
+    components: dict[str, str]
 
 
 class StatusResponse(BaseModel):
@@ -47,9 +48,9 @@ def _schema_verified(app_state: Any) -> bool:
     return getattr(getattr(app_state, "schema_state", None), "verified", False) is True
 
 
-def _probe_components(app_state: Any, kill_switch: Any) -> dict:
+def _probe_components(app_state: Any, kill_switch: Any) -> dict[str, str]:
     """Probe each component and return a status dict."""
-    components: dict = {"api": "healthy"}
+    components: dict[str, str] = {"api": "healthy"}
 
     components["config"] = "healthy" if app_state.config else "unavailable"
 
@@ -154,7 +155,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
     """Mount /health and /status endpoints on *app*."""
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
-    async def health_check():
+    async def health_check() -> HealthResponse:
         """Health check — probes each component and reports real status."""
         components = _probe_components(app_state, kill_switch)
 
@@ -171,7 +172,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
         )
 
     @app.get("/api/system/status", response_model=StatusResponse, tags=["System"], include_in_schema=False)
-    async def get_status():
+    async def get_status() -> StatusResponse:
         """System status — returns component availability summary (JSON)."""
         cache_connected = False
         if app_state.cache is not None:
@@ -190,8 +191,11 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             api_configs=len(app_state.config.api_configs) if app_state.config else 0,
         )
 
-    @app.get("/ready", tags=["System"], include_in_schema=False)
-    async def readiness_probe():
+    # response_model=None: the probe answers JSON on success and 503
+    # JSONResponse on every refusal, so no single pydantic model derives
+    # from the annotation (a Response union is not a valid field type).
+    @app.get("/ready", tags=["System"], include_in_schema=False, response_model=None)
+    async def readiness_probe() -> dict[str, Any] | Response:
         """
         Kubernetes readiness probe — faster than /health.
 
@@ -256,6 +260,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             import redis as _redis_sync
 
             from cache.redis_client import redis_url_for_clients
+            from redis_url import redis_url_with_password
 
             _lockdown_url = redis_url_for_clients()
             if not _lockdown_url:
@@ -266,8 +271,8 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                 logger.debug("Readiness: REDIS_URL is not configured — lockdown state not consulted")
                 lockdown = None
             else:
-                _r = _redis_sync.from_url(
-                    _lockdown_url,
+                _r = _redis_sync.from_url(  # type: ignore[attr-defined]
+                    redis_url_with_password(_lockdown_url),
                     socket_connect_timeout=1,
                     socket_timeout=1,
                 )

@@ -177,8 +177,7 @@ def test_the_committed_baseline_still_describes_the_tree():
     baseline = json.loads((REPO / mod.BASELINE_REL).read_text(encoding="utf-8"))
     assert baseline["_total"] == sum(baseline["files"].values())
     assert baseline["files"] == {}, (
-        "the size debt is recorded as non-zero again; that is a regression unless the "
-        "baseline was adopted deliberately"
+        "the size debt is recorded as non-zero again; that is a regression unless the baseline was adopted deliberately"
     )
     assert mod.check(REPO) == 0
 

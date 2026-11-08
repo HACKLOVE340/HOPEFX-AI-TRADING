@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from api.auth import TokenPayload, get_current_user, require_kyc
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
 from monetization.payment_processor import to_cents
-from payments.withdrawal_mode import resolve_withdrawal_mode, withdrawals_debit_ledger
+from payments.withdrawal_mode import resolve_withdrawal_mode
 
 # ── Withdrawal rate limit ─────────────────────────────────────────────────────
 # Enforced via Depends() on the /withdraw route so it appears in OpenAPI docs

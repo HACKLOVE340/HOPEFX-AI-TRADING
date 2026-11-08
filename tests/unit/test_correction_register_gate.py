@@ -552,8 +552,19 @@ def _starved(cr):
     return cr
 
 
-def test_no_probe_reports_fixed_when_it_scanned_nothing():
+def test_no_probe_reports_fixed_when_it_scanned_nothing(monkeypatch):
     cr = _starved(_register_module())
+    # The provenance probes read the model directory through the runtime's own
+    # `_SAVED` seam (`_active_artifact` resolves paths with `ie._saved` on
+    # purpose — measuring bytes the platform never loads was the defect). The
+    # readers above cannot reach that seam, so a real agreeing artifact on
+    # disk would be measured right through the starvation and reported FIXED.
+    # Point the seam at nothing, the same way _provenance_dir redirects it.
+    import pathlib
+
+    ie, why = cr._ml_runtime()
+    if ie is not None:
+        monkeypatch.setattr(ie, "_SAVED", pathlib.Path("/nonexistent/starved-model-dir"))
     probes = {n: f for n, f in vars(cr).items() if n.startswith("_p_") and callable(f)}
     assert len(probes) > 50, "almost no probes were collected; this assertion would be vacuous"
 
@@ -813,10 +824,8 @@ def test_the_balance_probe_needs_both_the_display_path_and_the_reconciliation():
     try:
         # Half the fix: the reconciliation module stands, the display path does
         # not prefer the ledger.
-        cr._read = (
-            lambda rel: billing_source.replace("if ledger_mature:", "if False:")
-            if rel == "api/billing.py"
-            else real_read(rel)
+        cr._read = lambda rel: (
+            billing_source.replace("if ledger_mature:", "if False:") if rel == "api/billing.py" else real_read(rel)
         )
         status, evidence = cr._p_balance_source_split()
     finally:

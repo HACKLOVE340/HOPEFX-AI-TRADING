@@ -47,13 +47,13 @@ const DevicesSection         = lazy(() => import('./superadmin/DevicesSection'))
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
-  { label: 'Audit Log',          href: '/audit',              icon: Search, color: '#a78bfa' },
-  { label: 'Security Dashboard', href: '/security',           icon: Shield, color: '#f59e0b' },
-  { label: 'Auto-Heal',          href: '/auto-heal',          icon: Stethoscope, color: '#4ade80' },
-  { label: 'Whitelabel Admin',   href: '/whitelabel',         icon: Tag, color: '#f97316' },
-  { label: 'System Reliability', href: '/system-reliability', icon: Microscope, color: '#38bdf8' },
-  { label: 'System Status',      href: '/status',             icon: CircleDot, color: '#34d399' },
-  { label: 'Docs',               href: '/docs',               icon: BookOpen, color: '#94a3b8' },
+  { label: 'Audit Log',          href: '/audit',              icon: Search, color: 'var(--ai-model)' },
+  { label: 'Security Dashboard', href: '/security',           icon: Shield, color: 'var(--warn)' },
+  { label: 'Auto-Heal',          href: '/auto-heal',          icon: Stethoscope, color: 'var(--gain)' },
+  { label: 'Whitelabel Admin',   href: '/whitelabel',         icon: Tag, color: 'var(--degraded)' },
+  { label: 'System Reliability', href: '/system-reliability', icon: Microscope, color: 'var(--info)' },
+  { label: 'System Status',      href: '/status',             icon: CircleDot, color: 'var(--gain)' },
+  { label: 'Docs',               href: '/docs',               icon: BookOpen, color: 'var(--text-muted)' },
 ];
 interface TabDef { id: SuperAdminTab; label: string; icon: React.ReactNode; description: string; accent: string; group: 'core'|'compliance'|'risk'|'ops'; }
 
@@ -63,28 +63,28 @@ const OVERVIEW_TAB: TabDef = { id: 'overview', label: 'Overview', icon: <Globe s
 
 const TABS: TabDef[] = [
   OVERVIEW_TAB,
-  { id: 'users',             label: 'Users',          icon: <Users size={16} aria-hidden />, description: 'User management & roles',         accent: '#22c55e', group: 'core' },
+  { id: 'users',             label: 'Users',          icon: <Users size={16} aria-hidden />, description: 'User management & roles',         accent: 'var(--gain)', group: 'core' },
   { id: 'platform',          label: 'Platform',       icon: <Settings size={16} aria-hidden />, description: 'Config, maintenance, banners',    accent: 'var(--accent)', group: 'core' },
-  { id: 'ml-ai',             label: 'ML / AI',        icon: <Brain size={16} aria-hidden />, description: 'Models, RL agent, metrics',       accent: '#a78bfa', group: 'core' },
-  { id: 'trading-engine',    label: 'Trading Engine', icon: <TrendingUp size={16} aria-hidden />, description: 'Engine, kill switch, risk',       accent: '#ef4444', group: 'core' },
-  { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: '#f59e0b', group: 'core' },
-  { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: '#dc2626', group: 'core' },
+  { id: 'ml-ai',             label: 'ML / AI',        icon: <Brain size={16} aria-hidden />, description: 'Models, RL agent, metrics',       accent: 'var(--ai-model)', group: 'core' },
+  { id: 'trading-engine',    label: 'Trading Engine', icon: <TrendingUp size={16} aria-hidden />, description: 'Engine, kill switch, risk',       accent: 'var(--loss)', group: 'core' },
+  { id: 'financial',         label: 'Financial',      icon: <Banknote size={16} aria-hidden />, description: 'Revenue, payments, refunds',      accent: 'var(--warn)', group: 'core' },
+  { id: 'security',          label: 'Security',       icon: <Shield size={16} aria-hidden />, description: 'Events, IPs, sessions',           accent: 'var(--loss)', group: 'core' },
   { id: 'logs',              label: 'Logs',           icon: <ClipboardList size={16} aria-hidden />, description: 'System logs & log levels',        accent: 'var(--link)', group: 'core' },
   { id: 'self-improvement',  label: 'Self-Improvement', icon: <Brain size={16} aria-hidden />, description: 'Loop status, run once, halt', accent: 'var(--accent)', group: 'core' },
-  { id: 'feature-flags',     label: 'Feature Flags',  icon: <Flag size={16} aria-hidden />, description: 'Global flags & overrides',        accent: '#f59e0b', group: 'core' },
-  { id: 'compliance',        label: 'Compliance',     icon: <Scale size={16} aria-hidden />, description: 'KYC, AML, sanctions',             accent: '#fbbf24', group: 'compliance' },
-  { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: '#a78bfa', group: 'compliance' },
+  { id: 'feature-flags',     label: 'Feature Flags',  icon: <Flag size={16} aria-hidden />, description: 'Global flags & overrides',        accent: 'var(--warn)', group: 'core' },
+  { id: 'compliance',        label: 'Compliance',     icon: <Scale size={16} aria-hidden />, description: 'KYC, AML, sanctions',             accent: 'var(--warn)', group: 'compliance' },
+  { id: 'audit-trail',       label: 'Audit Trail',    icon: <Link2 size={16} aria-hidden />, description: 'Immutable hash-chained log',      accent: 'var(--ai-model)', group: 'compliance' },
   { id: 'gdpr',              label: 'GDPR',           icon: <Lock size={16} aria-hidden />, description: 'Data subject requests, erasure',  accent: 'var(--focus)', group: 'compliance' },
-  { id: 'risk-management',   label: 'Risk',           icon: <Zap size={16} aria-hidden />, description: 'Circuit breakers, VaR, stress',   accent: '#f97316', group: 'risk' },
-  { id: 'nuclear-controls',  label: 'Nuclear',        icon: <OctagonAlert size={16} aria-hidden />, description: 'Emergency halt, hedge, override', accent: '#ef4444', group: 'risk' },
-  { id: 'broker-management', label: 'Brokers',        icon: <Landmark size={16} aria-hidden />, description: 'Health, TCA, routing',            accent: '#22c55e', group: 'risk' },
+  { id: 'risk-management',   label: 'Risk',           icon: <Zap size={16} aria-hidden />, description: 'Circuit breakers, VaR, stress',   accent: 'var(--degraded)', group: 'risk' },
+  { id: 'nuclear-controls',  label: 'Nuclear',        icon: <OctagonAlert size={16} aria-hidden />, description: 'Emergency halt, hedge, override', accent: 'var(--loss)', group: 'risk' },
+  { id: 'broker-management', label: 'Brokers',        icon: <Landmark size={16} aria-hidden />, description: 'Health, TCA, routing',            accent: 'var(--gain)', group: 'risk' },
   { id: 'whitelabel',        label: 'White-Label',    icon: <Building2 size={16} aria-hidden />, description: 'Tenants, branding, API keys',     accent: 'var(--accent)', group: 'ops' },
-  { id: 'alerting',          label: 'Alerting',       icon: <Bell size={16} aria-hidden />, description: 'Alert rules, Prometheus',         accent: '#fbbf24', group: 'ops' },
+  { id: 'alerting',          label: 'Alerting',       icon: <Bell size={16} aria-hidden />, description: 'Alert rules, Prometheus',         accent: 'var(--warn)', group: 'ops' },
   { id: 'rate-limiting',     label: 'Rate Limits',    icon: <Lock size={16} aria-hidden />, description: 'Per-endpoint throttling',         accent: 'var(--focus)', group: 'ops' },
-  { id: 'reporting',         label: 'Reporting',      icon: <BarChart3 size={16} aria-hidden />, description: 'Generate & download reports',     accent: '#22c55e', group: 'ops' },
-  { id: 'security-infra',    label: 'Sec. Infra',     icon: <Wrench size={16} aria-hidden />, description: 'SelfHealer, HSM, Antivirus',      accent: '#f97316', group: 'ops' },
+  { id: 'reporting',         label: 'Reporting',      icon: <BarChart3 size={16} aria-hidden />, description: 'Generate & download reports',     accent: 'var(--gain)', group: 'ops' },
+  { id: 'security-infra',    label: 'Sec. Infra',     icon: <Wrench size={16} aria-hidden />, description: 'SelfHealer, HSM, Antivirus',      accent: 'var(--degraded)', group: 'ops' },
   { id: 'system-health',     label: 'System Health',  icon: <Laptop size={16} aria-hidden />, description: 'Services, backups, jobs',         accent: 'var(--link)', group: 'ops' },
-  { id: 'auto-healing',      label: 'Auto Healing',   icon: <Shield size={16} aria-hidden />, description: 'Autonomous healing engine',       accent: '#22c55e', group: 'ops' },
+  { id: 'auto-healing',      label: 'Auto Healing',   icon: <Shield size={16} aria-hidden />, description: 'Autonomous healing engine',       accent: 'var(--gain)', group: 'ops' },
   { id: 'reliability',       label: 'Reliability',    icon: <Microscope size={16} aria-hidden />, description: 'E2E connectivity & health probes', accent: 'var(--link)', group: 'ops' },
   { id: 'devices',           label: 'Devices',        icon: <Plug size={16} aria-hidden />, description: 'Operate: bounded jobs, adapters, evidence', accent: 'var(--accent)', group: 'ops' },
 ];
@@ -120,7 +120,7 @@ const KillSwitchConfirm: React.FC<{
             : 'This will immediately halt all trading activity, close open positions, and block new orders.'}
         </div>
         {statusUnknown && (
-          <div className="bg-amber-950/50 border border-amber-700 rounded-lg px-3 py-2 mb-4 text-amber-300 text-xs leading-relaxed" role="alert">
+          <div className="bg-[var(--raised)] border border-[var(--warn)] rounded-lg px-3 py-2 mb-4 text-[var(--warn)] text-xs leading-relaxed" role="alert">
             The engine status could not be read, so the current kill-switch state is unknown. This
             action will <strong>halt</strong> trading — the safe direction. Resume is unavailable until
             status can be confirmed.
@@ -148,7 +148,7 @@ const KillSwitchConfirm: React.FC<{
           <button onClick={onConfirm} disabled={typed !== required}
             className={`flex-1 py-2.5 rounded-lg border-0 text-sm font-bold cursor-pointer transition-colors disabled:cursor-not-allowed ${
               typed === required
-                ? currentlyActive ? 'bg-green-700 hover:bg-green-600 text-white' : 'bg-red-700 hover:bg-red-600 text-white'
+                ? currentlyActive ? 'bg-green-700 hover:bg-green-600 text-[var(--on-gain)]' : 'bg-red-700 hover:bg-red-600 text-[var(--on-danger)]'
                 : 'bg-terminal-raised text-[var(--text-muted)]'
             }`}>
             {currentlyActive
@@ -444,7 +444,7 @@ const SuperAdminDashboard: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h1 className="text-[var(--text-strong)] text-lg sm:text-xl font-black m-0 tracking-tight">Super Admin</h1>
-                      <span className="text-2xs font-black px-2 py-0.5 rounded bg-red-950 border border-red-700 text-red-300 tracking-widest">
+                      <span className="text-2xs font-black px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--loss)] text-[var(--loss)] tracking-widest">
                         MASTER CONTROL
                       </span>
                     </div>
@@ -566,8 +566,8 @@ const SuperAdminDashboard: React.FC = () => {
                         : 'Activate the kill switch and halt all trading'}
                       className={`inline-flex min-h-[44px] items-center gap-1.5 px-3.5 rounded-lg border-0 text-2xs font-bold cursor-pointer transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${
                         killSwitchActive
-                          ? 'bg-green-950 text-green-400 hover:bg-green-900 focus-visible:ring-green-500'
-                          : 'bg-red-950 text-red-400 hover:bg-red-900 focus-visible:ring-red-500'
+                          ? 'bg-[var(--raised)] text-[var(--gain)] hover:bg-[var(--raised)] focus-visible:ring-green-500'
+                          : 'bg-[var(--raised)] text-[var(--loss)] hover:bg-[var(--raised)] focus-visible:ring-red-500'
                       }`}
                     >
                       {killSwitchActive

@@ -332,6 +332,7 @@ python -m execution.execution
 import asyncio
 from execution.execution import ExecutionSystem
 
+
 async def main():
     def my_inference(features: dict) -> tuple:
         # returns (direction, confidence, probability)
@@ -346,6 +347,7 @@ async def main():
     except KeyboardInterrupt:
         await system.stop()
 
+
 asyncio.run(main())
 ```
 
@@ -358,13 +360,16 @@ from execution.execution import ExecutionSystem
 app = FastAPI()
 system = ExecutionSystem()
 
+
 @app.on_event("startup")
 async def startup():
     await system.start()
 
+
 @app.on_event("shutdown")
 async def shutdown():
     await system.stop()
+
 
 @app.get("/health")
 def health():
@@ -378,6 +383,7 @@ def health():
 ```python
 from execution.execution import ExecutionSystem
 
+
 def my_model(features: dict) -> tuple:
     """
     features keys (from orchestrator):
@@ -388,10 +394,11 @@ def my_model(features: dict) -> tuple:
       Macro/Calendar: macro_impact_score, hours_to_next_event
       FRED:           dxy_level, us10y_yield, vix_level, cpi_yoy, ...
     """
-    ofi  = features.get("order_flow_imbalance", 0.0)
+    ofi = features.get("order_flow_imbalance", 0.0)
     sent = features.get("news_sentiment_score", 0.0)
     # ... your model logic ...
-    return "long", 0.72, 0.68   # direction, confidence, probability
+    return "long", 0.72, 0.68  # direction, confidence, probability
+
 
 system = ExecutionSystem(ml_inference_fn=my_model)
 ```

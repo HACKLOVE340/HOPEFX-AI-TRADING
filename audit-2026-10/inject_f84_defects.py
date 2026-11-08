@@ -152,7 +152,6 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
         ],
         ["an unreachable policy is an outage, not an empty policy"],
     ),
-
     (
         "the refusal claims zero checks failed instead of saying no check ran",
         [

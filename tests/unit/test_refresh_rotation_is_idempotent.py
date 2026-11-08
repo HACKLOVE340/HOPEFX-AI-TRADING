@@ -268,9 +268,7 @@ class TestTheRouteHealsAStaleBodyToken:
         assert second.status_code == 200
         assert second.json()["access_token"] == first.json()["access_token"]
 
-    def test_a_stale_body_token_with_a_valid_cookie_succeeds(
-        self, client, svc, user_id, auth_service_grace_zero
-    ):
+    def test_a_stale_body_token_with_a_valid_cookie_succeeds(self, client, svc, user_id, auth_service_grace_zero):
         # Tab A rotated; tab B still holds the old token in memory but the
         # browser carries the newly rotated cookie. Before the fix this was a
         # 401, i.e. a forced logout for a session that was perfectly valid.

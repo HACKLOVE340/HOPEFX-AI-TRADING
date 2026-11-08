@@ -49,7 +49,7 @@ the same category of error as a fallback that hides an outage. Pass the
 deployment's password and the stand-in enforces exactly it:
 
     .venv/bin/python audit-2026-10/redis_protocol_standin.py \
-        --requirepass "$(grep -m1 '^REDIS_PASSWORD=' .env | cut -d= -f2-)"
+        --requirepass "$(grep -m1 "^REDIS_PASSWORD" .env | cut -d= -f2-)"
 
 With no `--requirepass` and no `REDIS_PASSWORD` in the environment it serves
 unauthenticated, as it always did; with one it refuses a wrong password with
@@ -109,9 +109,39 @@ def build_server(host: str, port: int, requirepass: str = "") -> object:
     """
     fakeredis = _require_fakeredis()
     server = fakeredis.TcpFakeServer((host, port))
+    # fakeredis checks AUTH against `requirepass` in the server's config dict,
+    # which covers the RESP2 `AUTH` command — but redis-py >= 8 handshakes
+    # with `HELLO 3 AUTH default <pw>`, and fakeredis's HELLO handler calls the
+    # password check and ignores its verdict, so a wrong or absent password
+    # passed the handshake silently. A credential check that accepts
+    # everything is not a credential check: wrap HELLO and enforce the
+    # window ourselves. Installed for BOTH configurations: with a requirepass
+    # the credential must match; without one, a client presenting a password
+    # is refused — a credential configured on one side and not the other is
+    # the incident this stand-in exists to reproduce, not a state to wave
+    # through.
+    from fakeredis._commands import SimpleError  # noqa: PLC0415 — audit tool, lazy import deliberate
+    from fakeredis._msgs import AUTH_FAILURE  # noqa: PLC0415
+    from fakeredis.commands_mixins import connection_mixin as _conn_mixin  # noqa: PLC0415
+
+    _real_hello = _conn_mixin.ConnectionCommandsMixin.hello
+    _required = requirepass.encode() if requirepass else None
+
+    def _enforcing_hello(self, *args: bytes, **kwargs):
+        for i in range(1, len(args) - 2):
+            if args[i] == b"AUTH":
+                user, password = args[i + 1], args[i + 2]
+                if user in (None, b"default"):
+                    ok = _required is not None and password == _required
+                else:
+                    ok = _required is not None and bool(self._server.acl.get_user_acl(user).check_password(password))
+                if not ok:
+                    raise SimpleError(AUTH_FAILURE)
+                break
+        return _real_hello(self, *args, **kwargs)
+
+    _conn_mixin.ConnectionCommandsMixin.hello = _enforcing_hello
     if requirepass:
-        # fakeredis checks AUTH against `requirepass` in the server's config
-        # dict, which is where a real server keeps it too.
         server.fake_server.config[b"requirepass"] = requirepass.encode()
     return server
 

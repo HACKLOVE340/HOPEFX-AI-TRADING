@@ -48,14 +48,10 @@ class TestNonFiniteSizingFailsClosed:
         return rm
 
     def _assert_refused(self, result, expected_reason: str) -> None:
-        assert result.quantity == 0.0, (
-            f"a non-finite input sized {result.quantity!r} — it must refuse"
-        )
+        assert result.quantity == 0.0, f"a non-finite input sized {result.quantity!r} — it must refuse"
         assert not math.isfinite(result.quantity) or result.quantity == 0.0
         assert result.approved is False
-        assert not getattr(result, "risk_approval_token", ""), (
-            "a refused sizing must not carry a risk-approval token"
-        )
+        assert not getattr(result, "risk_approval_token", ""), "a refused sizing must not carry a risk-approval token"
         assert result.reason == expected_reason
 
     def test_nan_entry_price_sizes_nothing(self):

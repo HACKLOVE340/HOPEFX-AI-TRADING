@@ -290,11 +290,11 @@ from strategies import MovingAverageCrossover, StrategyConfig
 from brokers import BrokerFactory
 
 # Create strategy
-config = StrategyConfig(name='MA', symbol='EUR/USD', timeframe='H1')
+config = StrategyConfig(name="MA", symbol="EUR/USD", timeframe="H1")
 strategy = MovingAverageCrossover(config)
 
 # Connect to broker
-broker = BrokerFactory.create_broker('oanda', oanda_config)
+broker = BrokerFactory.create_broker("oanda", oanda_config)
 broker.connect()
 
 # Start trading
@@ -307,7 +307,7 @@ from backtesting import DataHandler, YahooFinanceSource, BacktestEngine
 
 # Setup data
 data_source = YahooFinanceSource()
-data_handler = DataHandler(data_source, ['AAPL'], '2020-01-01', '2023-12-31')
+data_handler = DataHandler(data_source, ["AAPL"], "2020-01-01", "2023-12-31")
 
 # Run backtest
 engine = BacktestEngine(data_handler, strategy, initial_capital=100000)
@@ -318,9 +318,9 @@ engine.print_results()
 ### Multi-Broker Trading
 ```python
 # Connect to multiple brokers
-oanda = BrokerFactory.create_broker('oanda', oanda_config)
-binance = BrokerFactory.create_broker('binance', binance_config)
-alpaca = BrokerFactory.create_broker('alpaca', alpaca_config)
+oanda = BrokerFactory.create_broker("oanda", oanda_config)
+binance = BrokerFactory.create_broker("binance", binance_config)
+alpaca = BrokerFactory.create_broker("alpaca", alpaca_config)
 
 # Trade on all markets
 oanda.place_order("EUR/USD", OrderSide.BUY, 1000)

@@ -59,8 +59,7 @@ def _nvml() -> Any | None:
         return None
     except Exception as exc:
         _NVML_FAILURE_REASON = (
-            "pynvml is installed, but the NVML shared library/driver is unavailable: "
-            f"{type(exc).__name__}: {exc}"
+            f"pynvml is installed, but the NVML shared library/driver is unavailable: {type(exc).__name__}: {exc}"
         )
         return None
 

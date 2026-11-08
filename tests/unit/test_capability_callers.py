@@ -180,9 +180,9 @@ def test_a_symbol_named_only_in_markdown_has_no_production_caller(tmp_path: Path
     assert _files_naming("NAMED_IN_PROSE", exclude_tests=True, repo=tmp_path) == [], (
         "a document naming a symbol made it look like production code calling it"
     )
-    assert _files_naming("NAMED_IN_CODE", exclude_tests=True, repo=tmp_path) == [
-        str(tmp_path / "implementation.py")
-    ], "documentation must not add to a symbol's caller count"
+    assert _files_naming("NAMED_IN_CODE", exclude_tests=True, repo=tmp_path) == [str(tmp_path / "implementation.py")], (
+        "documentation must not add to a symbol's caller count"
+    )
     assert _files_naming("NAMED_IN_TYPESCRIPT", exclude_tests=True, repo=tmp_path) == [
         str(tmp_path / "interface.ts")
     ], "the source scope is source, not Python only"
@@ -196,8 +196,7 @@ def test_the_row_this_hid_stays_flagged() -> None:
     """
     files = _files_naming("DEFAULT_MAX_CONCURRENT", exclude_tests=True, repo=REPO)
     assert len(files) == 1, (
-        "only ai/jobs/runner.py names this symbol in source; anything else counted "
-        f"here is not a caller: {files}"
+        f"only ai/jobs/runner.py names this symbol in source; anything else counted here is not a caller: {files}"
     )
 
 

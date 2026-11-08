@@ -199,7 +199,7 @@ const SocialFeed: React.FC = () => {
                         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500
                         focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]
                         ${optedIn
-                          ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-inset ring-emerald-500/40 hover:bg-emerald-500/25'
+                          ? 'bg-[var(--raised)] text-[var(--gain)] ring-1 ring-inset ring-emerald-500/40 hover:bg-[var(--raised)]'
                           : 'text-[var(--text-dim)] ring-1 ring-inset ring-[var(--border)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-strong)]'}`}
           >
             {optLoading
@@ -260,7 +260,7 @@ const SocialFeed: React.FC = () => {
           <div key={item.signal_id} style={s.card}>
             <div style={s.cardTop}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
-                <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)' }}>
+                <span style={{ ...s.dirBadge, background: item.direction === 'BUY' ? 'var(--gain)' : 'var(--loss)', color: item.direction === 'BUY' ? 'var(--on-gain)' : 'var(--on-danger)' }}>
                   {item.direction}
                 </span>
                 <span style={s.symbol}>{item.symbol}</span>
@@ -325,8 +325,8 @@ const SocialFeed: React.FC = () => {
                             focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
                             focus-visible:ring-offset-[var(--surface)]
                             ${item.direction === 'BUY'
-                              ? 'bg-emerald-500/12 text-emerald-400 ring-1 ring-inset ring-emerald-500/40 hover:bg-emerald-500/22 focus-visible:ring-emerald-500'
-                              : 'bg-red-500/12 text-red-400 ring-1 ring-inset ring-red-500/40 hover:bg-red-500/22 focus-visible:ring-red-500'}`}
+                              ? 'bg-[var(--raised)] text-[var(--gain)] ring-1 ring-inset ring-emerald-500/40 hover:bg-[var(--raised)] focus-visible:ring-emerald-500'
+                              : 'bg-[var(--raised)] text-[var(--loss)] ring-1 ring-inset ring-red-500/40 hover:bg-[var(--raised)] focus-visible:ring-red-500'}`}
               >
                 <Zap size={13} strokeWidth={2} aria-hidden /> Trade {item.direction}
               </button>
@@ -398,7 +398,7 @@ const s: Record<string, React.CSSProperties> = {
   title:          { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 4px' },
   subtitle:       { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   toggleBtn:      { border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '8px 16px', transition: 'background 0.2s' },
-  errorBox:       { background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--loss)' },
+  errorBox:       { background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--loss)' },
   empty:          { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-48)' },
   feed:           { display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' },
   card:           { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
@@ -414,7 +414,7 @@ const s: Record<string, React.CSSProperties> = {
   commentsSection:{ borderTop: '1px solid var(--border-strong)', marginTop: 'var(--space-12)', paddingTop: 'var(--space-12)' },
   comment:        { padding: '6px 0', borderBottom: '1px solid var(--hairline)' },
   commentInput:   { flex: 1, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', padding: '6px 10px', outline: 'none' },
-  commentBtn:     { background: 'var(--link)', border: 'none', borderRadius: 6, color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
+  commentBtn:     { background: 'var(--link)', border: 'none', borderRadius: 6, color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 14px' },
   dim:            { color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', padding: 'var(--space-24)' },
   loadMoreBtn:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '10px 28px' },
   infoBanner:     { marginTop: 'var(--space-24)', background: 'var(--raised)', borderRadius: 8, padding: '12px 16px', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', border: '1px solid var(--border-strong)' },

@@ -44,7 +44,7 @@ if str(REPO) not in sys.path:
 if str(REPO / "audit-2026-10") not in sys.path:
     sys.path.insert(0, str(REPO / "audit-2026-10"))
 
-from core.review_surfaces import _findings_rows, _status_kind, class_cell  # noqa: E402
+from core.review_surfaces import _findings_rows, _status_kind, class_cell
 
 
 def _cells(line: str) -> list[str]:
@@ -162,12 +162,29 @@ class TestTheServedDocumentIsCurrent:
 
     @pytest.mark.parametrize("name", ["remaining"])
     def test_the_generated_document_matches_a_fresh_build(self, name: str) -> None:
+        import re
+
         import build_remaining as br
 
         path = REPO / "audit-2026-10" / "REMAINING.md"
         assert path.exists(), "REMAINING.md is missing — the app serves a 404 for /review/doc/remaining"
-        fresh = br.build()
-        assert fresh == path.read_text(encoding="utf-8"), (
+
+        def _mask_live_probe_row(text: str) -> str:
+            # The live-counts row reads `/review/summary.json` off whatever app
+            # is answering on :8000 at build time — an ops reading, not one of
+            # the document's sources. A dev server running during one build and
+            # not the next made this comparison flip with the environment, so
+            # the row is masked in both texts: everything the document DERIVES
+            # must match; the probe row says whatever the machine said.
+            return re.sub(
+                r"^\| the running app's own counts \|.*/review/summary\.json.*\|$",
+                "| the running app's own counts | <masked live probe> | /review/summary.json |",
+                text,
+                flags=re.MULTILINE,
+            )
+
+        fresh = _mask_live_probe_row(br.build())
+        assert fresh == _mask_live_probe_row(path.read_text(encoding="utf-8")), (
             "REMAINING.md is stale. Run: python audit-2026-10/build_remaining.py"
         )
 

@@ -37,6 +37,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 def _make_broker(
     initial_balance: float = 10_000.0,
     commission_per_lot: float = 0.0,

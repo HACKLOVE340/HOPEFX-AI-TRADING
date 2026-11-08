@@ -154,7 +154,7 @@ async def test_the_orders_record_route_returns_the_record_and_404s_otherwise(mon
     still leave the drill-down broken, which is exactly the failure the audit
     looks for — so the positive case is load-bearing, not decoration.
     """
-    import api.trading as trading
+    from api import trading
     from api.auth import TokenPayload
 
     mine = "fae7c60d-4c7f-4143-a811-48656d007199"
@@ -226,7 +226,7 @@ def test_the_journal_can_return_a_row_it_has_stored():
     note cannot supply; the assertion that the trade fields come back as
     ``None`` is the part that keeps "absent" from being rendered as a zero.
     """
-    import api.journal as journal
+    from api import journal
     from api.auth import TokenPayload
 
     row = {

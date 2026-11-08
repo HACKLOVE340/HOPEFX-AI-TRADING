@@ -573,7 +573,7 @@ export default function BotOperations() {
               ].map(([label, value]) => (
                 <div key={label}>
                   <div style={{ ...dim, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
-                  <div style={{ fontSize: 'var(--fs-h3, 1.05rem)', color: 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+                  <div style={{ fontSize: 'var(--fs-h3, var(--fs-title))', color: 'var(--text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
                 </div>
               ))}
             </div>

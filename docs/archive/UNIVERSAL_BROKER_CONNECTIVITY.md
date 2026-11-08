@@ -32,12 +32,12 @@ from brokers import BrokerFactory
 
 # Connect to ANY MT5 broker
 config = {
-    'server': 'ICMarkets-Demo',  # Your broker's server
-    'login': 12345678,            # Your account number
-    'password': 'your_password'   # Your password
+    "server": "ICMarkets-Demo",  # Your broker's server
+    "login": 12345678,  # Your account number
+    "password": "your_password",  # Your password
 }
 
-broker = BrokerFactory.create_broker('mt5', config)
+broker = BrokerFactory.create_broker("mt5", config)
 broker.connect()
 ```
 
@@ -46,42 +46,38 @@ broker.connect()
 #### FTMO
 ```python
 config = {
-    'login': 12345678,
-    'password': 'ftmo_password',
-    'challenge_type': 'demo'  # or 'live'
+    "login": 12345678,
+    "password": "ftmo_password",
+    "challenge_type": "demo",  # or 'live'
 }
-broker = BrokerFactory.create_broker('ftmo', config)
+broker = BrokerFactory.create_broker("ftmo", config)
 ```
 
 #### TopstepTrader
 ```python
 config = {
-    'login': 12345678,
-    'password': 'topstep_password',
-    'server': 'TopstepTrader-Server01',
-    'account_type': 'combine'  # or 'funded'
+    "login": 12345678,
+    "password": "topstep_password",
+    "server": "TopstepTrader-Server01",
+    "account_type": "combine",  # or 'funded'
 }
-broker = BrokerFactory.create_broker('topstep', config)
+broker = BrokerFactory.create_broker("topstep", config)
 ```
 
 #### The5ers
 ```python
 config = {
-    'login': 12345678,
-    'password': 'the5ers_password',
-    'program': 'high_stakes'  # or 'boot_camp', 'instant_funding'
+    "login": 12345678,
+    "password": "the5ers_password",
+    "program": "high_stakes",  # or 'boot_camp', 'instant_funding'
 }
-broker = BrokerFactory.create_broker('the5ers', config)
+broker = BrokerFactory.create_broker("the5ers", config)
 ```
 
 #### MyForexFunds
 ```python
-config = {
-    'login': 12345678,
-    'password': 'mff_password',
-    'account_size': 100000
-}
-broker = BrokerFactory.create_broker('myforexfunds', config)
+config = {"login": 12345678, "password": "mff_password", "account_size": 100000}
+broker = BrokerFactory.create_broker("myforexfunds", config)
 ```
 
 ### 3. Interactive Brokers (Multi-Asset)
@@ -90,45 +86,45 @@ Supports: Stocks, Options, Futures, Forex, Bonds, Crypto
 
 ```python
 config = {
-    'host': '127.0.0.1',
-    'port': 7497,  # Paper: 7497, Live: 7496
-    'client_id': 1,
-    'paper': True
+    "host": "127.0.0.1",
+    "port": 7497,  # Paper: 7497, Live: 7496
+    "client_id": 1,
+    "paper": True,
 }
-broker = BrokerFactory.create_broker('ib', config)
+broker = BrokerFactory.create_broker("ib", config)
 ```
 
 ### 4. OANDA (Forex)
 
 ```python
 config = {
-    'api_key': 'your-oanda-token',
-    'account_id': 'your-account-id',
-    'environment': 'practice'  # or 'live'
+    "api_key": "your-oanda-token",
+    "account_id": "your-account-id",
+    "environment": "practice",  # or 'live'
 }
-broker = BrokerFactory.create_broker('oanda', config)
+broker = BrokerFactory.create_broker("oanda", config)
 ```
 
 ### 5. Binance (Cryptocurrency)
 
 ```python
 config = {
-    'api_key': 'your-binance-api-key',
-    'api_secret': 'your-binance-secret',
-    'testnet': True  # or False for live
+    "api_key": "your-binance-api-key",
+    "api_secret": "your-binance-secret",
+    "testnet": True,  # or False for live
 }
-broker = BrokerFactory.create_broker('binance', config)
+broker = BrokerFactory.create_broker("binance", config)
 ```
 
 ### 6. Alpaca (US Stocks)
 
 ```python
 config = {
-    'api_key': 'your-alpaca-key',
-    'api_secret': 'your-alpaca-secret',
-    'paper': True  # or False for live
+    "api_key": "your-alpaca-key",
+    "api_secret": "your-alpaca-secret",
+    "paper": True,  # or False for live
 }
-broker = BrokerFactory.create_broker('alpaca', config)
+broker = BrokerFactory.create_broker("alpaca", config)
 ```
 
 ## How to Connect to ANY Broker
@@ -150,11 +146,7 @@ For MT5 brokers, you need:
 ### Step 3: Create Configuration
 
 ```python
-config = {
-    'server': 'YOUR_BROKER_SERVER',
-    'login': YOUR_ACCOUNT_NUMBER,
-    'password': 'YOUR_PASSWORD'
-}
+config = {"server": "YOUR_BROKER_SERVER", "login": YOUR_ACCOUNT_NUMBER, "password": "YOUR_PASSWORD"}
 ```
 
 ### Step 4: Connect
@@ -162,7 +154,7 @@ config = {
 ```python
 from brokers import BrokerFactory
 
-broker = BrokerFactory.create_broker('mt5', config)
+broker = BrokerFactory.create_broker("mt5", config)
 if broker.connect():
     print("Connected successfully!")
     account = broker.get_account_info()
@@ -180,7 +172,7 @@ order = broker.place_order(
     symbol="EURUSD",
     side=OrderSide.BUY,
     quantity=0.01,  # 0.01 lots = 1 micro lot
-    order_type=OrderType.MARKET
+    order_type=OrderType.MARKET,
 )
 ```
 
@@ -194,7 +186,7 @@ order = broker.place_order(
     order_type=OrderType.LIMIT,
     price=1.2500,
     stop_loss=1.2450,
-    take_profit=1.2600
+    take_profit=1.2600,
 )
 ```
 
@@ -220,30 +212,18 @@ Connect to multiple brokers simultaneously:
 
 ```python
 # Connect to retail broker
-mt5_config = {
-    'server': 'ICMarkets-Demo',
-    'login': 12345,
-    'password': 'pass1'
-}
-mt5_broker = BrokerFactory.create_broker('mt5', mt5_config)
+mt5_config = {"server": "ICMarkets-Demo", "login": 12345, "password": "pass1"}
+mt5_broker = BrokerFactory.create_broker("mt5", mt5_config)
 mt5_broker.connect()
 
 # Connect to prop firm
-ftmo_config = {
-    'login': 67890,
-    'password': 'pass2',
-    'challenge_type': 'demo'
-}
-ftmo_broker = BrokerFactory.create_broker('ftmo', ftmo_config)
+ftmo_config = {"login": 67890, "password": "pass2", "challenge_type": "demo"}
+ftmo_broker = BrokerFactory.create_broker("ftmo", ftmo_config)
 ftmo_broker.connect()
 
 # Connect to stocks broker
-alpaca_config = {
-    'api_key': 'key',
-    'api_secret': 'secret',
-    'paper': True
-}
-alpaca_broker = BrokerFactory.create_broker('alpaca', alpaca_config)
+alpaca_config = {"api_key": "key", "api_secret": "secret", "paper": True}
+alpaca_broker = BrokerFactory.create_broker("alpaca", alpaca_config)
 alpaca_broker.connect()
 
 # Now trade on all simultaneously!
@@ -257,7 +237,7 @@ alpaca_broker.place_order("AAPL", OrderSide.BUY, 10)
 ### FTMO Compliance Checking
 
 ```python
-ftmo = BrokerFactory.create_broker('ftmo', config)
+ftmo = BrokerFactory.create_broker("ftmo", config)
 ftmo.connect()
 
 # Get FTMO rules
@@ -267,7 +247,7 @@ print(f"Profit target: {rules['profit_target']}")
 
 # Check compliance
 compliance = ftmo.check_ftmo_compliance()
-if compliance['compliant']:
+if compliance["compliant"]:
     print("✓ Trading within FTMO rules")
 else:
     print("✗ Violating FTMO rules!")
@@ -349,10 +329,11 @@ pip install ib_insync
 2. **Use environment variables**:
    ```python
    import os
+
    config = {
-       'login': int(os.getenv('MT5_LOGIN')),
-       'password': os.getenv('MT5_PASSWORD'),
-       'server': os.getenv('MT5_SERVER')
+       "login": int(os.getenv("MT5_LOGIN")),
+       "password": os.getenv("MT5_PASSWORD"),
+       "server": os.getenv("MT5_SERVER"),
    }
    ```
 

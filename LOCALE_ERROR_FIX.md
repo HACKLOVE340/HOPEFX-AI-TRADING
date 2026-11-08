@@ -27,6 +27,7 @@ The error likely occurred due to **invalid or missing locale configuration** in 
 # Before (line 2398):
 locale = Column(String(10), nullable=True, default="en")
 
+
 # After:
 @validates("locale")
 def _validate_locale(self, key, value):
@@ -128,6 +129,7 @@ def test_locale_validation():
     """Test that invalid locales are rejected."""
     # Test cases
     pass
+
 
 def test_date_formatting():
     """Test that date formatting works across locales."""

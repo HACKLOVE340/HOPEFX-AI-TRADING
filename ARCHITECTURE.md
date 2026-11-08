@@ -251,6 +251,7 @@ back to built-in values. Severity scores are floats from 0.0 (no impact) to
 
 ```python
 from news.nuclear_wordmap_scorer import NuclearWordMapScorer
+
 scorer = NuclearWordMapScorer()
 severity, action, score, meta = scorer.score_event("Central bank raises rates amid geopolitical tensions")
 print(severity, meta["category_scores"])

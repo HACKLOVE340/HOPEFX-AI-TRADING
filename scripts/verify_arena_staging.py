@@ -6,13 +6,13 @@ places orders, promotes models, changes flags, or accepts a loopback/mock URL.
 It intentionally does not prove authorization; the operator must supply the
 non-secret authorization reference in the resulting evidence record.
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import os
 import socket
-import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from ipaddress import ip_address
@@ -55,20 +55,60 @@ def check_config() -> list[Check]:
     checks.append(Check("base URL configured", bool(base), base or "ARENA_STAGING_BASE_URL is empty"))
     checks.append(Check("HTTPS endpoint", parsed.scheme == "https", f"scheme={parsed.scheme or '(missing)'}"))
     host = parsed.hostname or ""
-    checks.append(Check("non-loopback host", bool(host) and not _is_loopback_or_private(host), host or "hostname missing"))
-    checks.append(Check("staging environment", _env("APP_ENV").lower() == "staging" and _env("ENVIRONMENT").lower() == "staging", f"APP_ENV={_env('APP_ENV')!r} ENVIRONMENT={_env('ENVIRONMENT')!r}"))
-    checks.append(Check("paper broker", _env("BROKER_TYPE").lower() == "paper" and _env("BROKER").lower() == "paper", f"BROKER_TYPE={_env('BROKER_TYPE')!r} BROKER={_env('BROKER')!r}"))
-    checks.append(Check("paper trading enabled", _env("PAPER_TRADING").lower() == "true" and _env("TRADING_MODE").lower() == "paper", f"PAPER_TRADING={_env('PAPER_TRADING')!r} TRADING_MODE={_env('TRADING_MODE')!r}"))
-    checks.append(Check("live trading disabled", _env("FEATURE_LIVE_TRADING").lower() == "false", f"FEATURE_LIVE_TRADING={_env('FEATURE_LIVE_TRADING')!r}"))
-    checks.append(Check("stale-model block enabled", _env("STALE_MODEL_BLOCK", "true").lower() == "true", f"STALE_MODEL_BLOCK={_env('STALE_MODEL_BLOCK', 'true')!r}"))
-    for name in ("ARENA_STAGING_AUTHORIZATION_OWNER", "ARENA_STAGING_AUTHORIZATION_SOURCE", "ARENA_STAGING_TEST_IDENTITY_REFERENCE"):
+    checks.append(
+        Check("non-loopback host", bool(host) and not _is_loopback_or_private(host), host or "hostname missing")
+    )
+    checks.append(
+        Check(
+            "staging environment",
+            _env("APP_ENV").lower() == "staging" and _env("ENVIRONMENT").lower() == "staging",
+            f"APP_ENV={_env('APP_ENV')!r} ENVIRONMENT={_env('ENVIRONMENT')!r}",
+        )
+    )
+    checks.append(
+        Check(
+            "paper broker",
+            _env("BROKER_TYPE").lower() == "paper" and _env("BROKER").lower() == "paper",
+            f"BROKER_TYPE={_env('BROKER_TYPE')!r} BROKER={_env('BROKER')!r}",
+        )
+    )
+    checks.append(
+        Check(
+            "paper trading enabled",
+            _env("PAPER_TRADING").lower() == "true" and _env("TRADING_MODE").lower() == "paper",
+            f"PAPER_TRADING={_env('PAPER_TRADING')!r} TRADING_MODE={_env('TRADING_MODE')!r}",
+        )
+    )
+    checks.append(
+        Check(
+            "live trading disabled",
+            _env("FEATURE_LIVE_TRADING").lower() == "false",
+            f"FEATURE_LIVE_TRADING={_env('FEATURE_LIVE_TRADING')!r}",
+        )
+    )
+    checks.append(
+        Check(
+            "stale-model block enabled",
+            _env("STALE_MODEL_BLOCK", "true").lower() == "true",
+            f"STALE_MODEL_BLOCK={_env('STALE_MODEL_BLOCK', 'true')!r}",
+        )
+    )
+    for name in (
+        "ARENA_STAGING_AUTHORIZATION_OWNER",
+        "ARENA_STAGING_AUTHORIZATION_SOURCE",
+        "ARENA_STAGING_TEST_IDENTITY_REFERENCE",
+    ):
         value = _env(name)
-        checks.append(Check(f"{name} configured", bool(value) and not value.startswith("REPLACE_WITH_"), value or "missing"))
+        checks.append(
+            Check(f"{name} configured", bool(value) and not value.startswith("REPLACE_WITH_"), value or "missing")
+        )
     return checks
 
 
 def get_json(url: str, timeout: float) -> tuple[int, object]:
-    request = Request(url, headers={"Accept": "application/json", "User-Agent": "Arena-Staging-Preflight/1.0"}, method="GET")
+    request = Request(
+        url, headers={"Accept": "application/json", "User-Agent": "Arena-Staging-Preflight/1.0"}, method="GET"
+    )
     with urlopen(request, timeout=timeout) as response:  # nosec B310 - URL is operator-supplied HTTPS staging endpoint
         body = response.read(1_000_000)
         try:
@@ -86,12 +126,18 @@ def main() -> int:
     checks = check_config()
     if not args.skip_network and all(check.passed for check in checks):
         base = _env("ARENA_STAGING_BASE_URL").rstrip("/")
-        paths = [_env("ARENA_STAGING_HEALTH_PATH", "/api/health/live"), _env("ARENA_STAGING_READY_PATH", "/api/health/ready"), _env("ARENA_STAGING_READ_ONLY_PATH", "/api/health/detailed")]
+        paths = [
+            _env("ARENA_STAGING_HEALTH_PATH", "/api/health/live"),
+            _env("ARENA_STAGING_READY_PATH", "/api/health/ready"),
+            _env("ARENA_STAGING_READ_ONLY_PATH", "/api/health/detailed"),
+        ]
         for path in paths:
             url = f"{base}/{path.lstrip('/')}"
             try:
                 status, payload = get_json(url, args.timeout)
-                checks.append(Check(f"GET {path}", status == 200, f"HTTP {status}; response_type={type(payload).__name__}"))
+                checks.append(
+                    Check(f"GET {path}", status == 200, f"HTTP {status}; response_type={type(payload).__name__}")
+                )
             except Exception as exc:
                 checks.append(Check(f"GET {path}", False, f"{type(exc).__name__}: {exc}"))
     elif args.skip_network:

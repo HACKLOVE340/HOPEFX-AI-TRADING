@@ -378,12 +378,14 @@ def scan_secrets(*, scan: Callable[[], list[dict[str, Any]]] | None = None, **_:
     digests = sum(
         1
         for f in findings
-        if f.get("confirmed") is not True and _classify_digest(str(f.get("filename", "")), f.get("line_number", 0), root)
+        if f.get("confirmed") is not True
+        and _classify_digest(str(f.get("filename", "")), f.get("line_number", 0), root)
     )
     stale = [
         f
         for f in findings
-        if f.get("confirmed") is not True and _counts_as_stale(str(f.get("filename", "")), f.get("line_number", 0), root)
+        if f.get("confirmed") is not True
+        and _counts_as_stale(str(f.get("filename", "")), f.get("line_number", 0), root)
     ]
     return {
         "available": True,

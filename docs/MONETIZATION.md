@@ -277,20 +277,15 @@ marketplace = StrategyMarketplace()
 
 # Browse strategies
 strategies = marketplace.list_strategies(
-    category='trend_following',
-    min_win_rate=0.6,
-    min_sharpe_ratio=1.5,
-    sort_by='performance'
+    category="trend_following", min_win_rate=0.6, min_sharpe_ratio=1.5, sort_by="performance"
 )
 
 # Purchase strategy
-strategy = marketplace.purchase(
-    strategy_id='strategy_id',
-    payment_method='card'
-)
+strategy = marketplace.purchase(strategy_id="strategy_id", payment_method="card")
 
 # Deploy strategy
 from strategies import load_strategy
+
 my_strategy = load_strategy(strategy.code)
 ```
 
@@ -403,33 +398,20 @@ from payments import PaymentGateway
 gateway = PaymentGateway()
 
 # Credit/Debit cards (Visa, Mastercard, Amex)
-gateway.charge_card(
-    amount=4500.00,
-    currency='USD',
-    card_token='tok_xxx',
-    subscription_plan='professional'
-)
+gateway.charge_card(amount=4500.00, currency="USD", card_token="tok_xxx", subscription_plan="professional")
 
 # Bank transfer (Wire)
-gateway.charge_bank_transfer(
-    amount=4500.00,
-    currency='USD',
-    bank_details={...}
-)
+gateway.charge_bank_transfer(amount=4500.00, currency="USD", bank_details={...})
 
 # Cryptocurrency (Bitcoin, USDT, Ethereum)
 gateway.charge_crypto(
     amount=4500.00,
-    currency='USD',
-    crypto='USDT'  # BTC, ETH, USDT accepted
+    currency="USD",
+    crypto="USDT",  # BTC, ETH, USDT accepted
 )
 
 # PayPal Business
-gateway.charge_paypal(
-    amount=4500.00,
-    currency='USD',
-    paypal_token='xxx'
-)
+gateway.charge_paypal(amount=4500.00, currency="USD", paypal_token="xxx")
 ```
 
 ### Stripe Integration
@@ -464,31 +446,27 @@ manager = SubscriptionManager()
 
 # Create new subscription (payment required)
 subscription = manager.create(
-    user_id='user_123',
-    plan='professional',   # $4,500/month
-    billing_cycle='monthly',  # or 'annual' for 2 months free
-    payment_method='card'
+    user_id="user_123",
+    plan="professional",  # $4,500/month
+    billing_cycle="monthly",  # or 'annual' for 2 months free
+    payment_method="card",
 )
 
 # Upgrade plan (immediate, prorated)
 manager.upgrade(
     subscription_id=subscription.id,
-    new_plan='enterprise',  # $7,500/month
-    prorate=True            # Credit unused portion of current period
+    new_plan="enterprise",  # $7,500/month
+    prorate=True,  # Credit unused portion of current period
 )
 
 # Downgrade plan (effective next billing cycle)
 manager.downgrade(
     subscription_id=subscription.id,
-    new_plan='starter'      # $1,800/month
+    new_plan="starter",  # $1,800/month
 )
 
 # Cancel subscription (access until end of paid period)
-manager.cancel(
-    subscription_id=subscription.id,
-    at_period_end=True,
-    reason='optional feedback'
-)
+manager.cancel(subscription_id=subscription.id, at_period_end=True, reason="optional feedback")
 ```
 
 ### Via API
@@ -580,9 +558,7 @@ license_manager = LicenseManager()
 
 # Validate license on startup
 is_valid = license_manager.validate(
-    license_key='HOPEFX-PRO-A7B9C2D4-X8Y2',
-    machine_id=get_machine_id(),
-    user_id='user_123'
+    license_key="HOPEFX-PRO-A7B9C2D4-X8Y2", machine_id=get_machine_id(), user_id="user_123"
 )
 
 if not is_valid:
@@ -591,7 +567,7 @@ if not is_valid:
     exit(1)
 
 # Check subscription status
-status = license_manager.get_status(user_id='user_123')
+status = license_manager.get_status(user_id="user_123")
 # Returns: active | expired | cancelled | past_due | trial | suspended
 ```
 
@@ -601,18 +577,14 @@ status = license_manager.get_status(user_id='user_123')
 # Create promotional code (Elite clients and admins)
 code = license_manager.create_promo_code(
     discount_percent=10,  # 10% off
-    valid_plans=['professional', 'enterprise'],
+    valid_plans=["professional", "enterprise"],
     max_uses=50,
-    expires_at='2026-12-31',
-    code='HOPEFX-LAUNCH-10'
+    expires_at="2026-12-31",
+    code="HOPEFX-LAUNCH-10",
 )
 
 # Apply promotional code
-result = license_manager.apply_code(
-    code='HOPEFX-LAUNCH-10',
-    user_id='user_123',
-    plan='professional'
-)
+result = license_manager.apply_code(code="HOPEFX-LAUNCH-10", user_id="user_123", plan="professional")
 # New price: $4,500 → $4,050/month
 ```
 

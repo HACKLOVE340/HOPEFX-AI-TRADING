@@ -7382,10 +7382,10 @@ Recorded because the mechanisms are the audit's own, turned on the fix.
 `self._running` *after* the new method's `return`:
 
 ```python
-    def has_channel(self) -> bool:
-        return any(self.channels.values())
-        self.queue: asyncio.Queue = asyncio.Queue()   # unreachable
-        self._running = False                         # unreachable
+def has_channel(self) -> bool:
+    return any(self.channels.values())
+    self.queue: asyncio.Queue = asyncio.Queue()  # unreachable
+    self._running = False  # unreachable
 ```
 
 `ruff check` passed — unreachable code is not a default rule — and a
@@ -7426,7 +7426,7 @@ Found while fixing F81, in the same function pair, and the worse half of the
 two.
 
 ```python
-self._hedge_positions.clear()      # unconditional
+self._hedge_positions.clear()  # unconditional
 self._hedge_active = False
 ```
 
@@ -8117,6 +8117,7 @@ requires `cryptocurrency=` and neither address method exists. Every call raised
 ```python
 try:
     from hdwallet import HDWallet as _HDWallet
+
     ...
     _HDWALLET_AVAILABLE = True
 except ImportError:
@@ -8198,8 +8199,8 @@ Found by an AST sweep while fixing an instance of it in
 traceback itself, so the `exc` argument was dropped and the `: %s` left behind:
 
 ```python
-logger.exception("Stripe PaymentIntent failed: %s")            # 1 placeholder, 0 args
-logger.exception("Order placement failed for %s: %s", user_id) # 2 placeholders, 1 arg
+logger.exception("Stripe PaymentIntent failed: %s")  # 1 placeholder, 0 args
+logger.exception("Order placement failed for %s: %s", user_id)  # 2 placeholders, 1 arg
 ```
 
 **1 × an unescaped literal percent**, in `brain/brain.py`:
@@ -8541,8 +8542,8 @@ lockdown switch, is told the platform is locked down, and orders keep flowing.*
 `security.lockdown.get_lockdown_manager()`:
 
 ```python
-mgr.activate(reason=req.reason, activated_by=user.sub)   # line 252
-mgr.clear(cleared_by=user.sub)                           # lines 236, 294
+mgr.activate(reason=req.reason, activated_by=user.sub)  # line 252
+mgr.clear(cleared_by=user.sub)  # lines 236, 294
 ```
 
 `LockdownManager` defines neither. It has `trigger(reason, triggered_by)` and
@@ -9047,12 +9048,12 @@ Found because a mutation survived. Flattening the crossover confidence from
 question back to the arithmetic:
 
 ```python
-if prev_macd <= prev_signal and current_macd > current_signal:   # bullish crossover
+if prev_macd <= prev_signal and current_macd > current_signal:  # bullish crossover
     confidence = 0.75
     if current_macd < 0:
-        confidence = 0.85              # "from oversold"
+        confidence = 0.85  # "from oversold"
     if current_hist > prev_hist:
-        confidence = min(0.95, confidence + 0.1)   # "with momentum"
+        confidence = min(0.95, confidence + 0.1)  # "with momentum"
 ```
 
 A crossing **is** the histogram changing sign: `prev_macd <= prev_signal` makes
@@ -9189,8 +9190,8 @@ surface as F284.
 rather than to the fill:
 
 ```python
-stop_loss=lower * 0.99,   # buy
-stop_loss=upper * 1.01,   # sell
+stop_loss = (lower * 0.99,)  # buy
+stop_loss = (upper * 1.01,)  # sell
 ```
 
 The entry condition is `current < lower`, so the stop is below a buy entry only

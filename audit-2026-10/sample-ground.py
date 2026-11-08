@@ -21,6 +21,7 @@ foreground. Then classify:
 
 Usage: .venv/bin/python sample-ground.py <contrast.json> <shots_dir>
 """
+
 import json
 import os
 import sys
@@ -44,7 +45,7 @@ INDISTINGUISHABLE_LEVELS = 25
 
 def hex_to_rgb(h):
     h = h.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
 
 
 def lin(c):
@@ -115,24 +116,34 @@ def main():
             if within:
                 verdict = "indistinguishable"
             elif sampled >= floor:
-                verdict = "resolved"          # computed-style false positive
+                verdict = "resolved"  # computed-style false positive
             elif near or sampled < floor:
                 verdict = "confirmed"
             cls[verdict] += 1
-            rows.append({"text": e.get("text"), "fg": e["fg"], "computed_bg": e["bg"],
-                         "sampled_ground": "#{:02x}{:02x}{:02x}".format(*ground), "computed_ratio": e["ratio"],
-                         "sampled_ratio": round(sampled, 2), "verdict": verdict})
+            rows.append(
+                {
+                    "text": e.get("text"),
+                    "fg": e["fg"],
+                    "computed_bg": e["bg"],
+                    "sampled_ground": "#{:02x}{:02x}{:02x}".format(*ground),
+                    "computed_ratio": e["ratio"],
+                    "sampled_ratio": round(sampled, 2),
+                    "verdict": verdict,
+                }
+            )
         out.append({"route": p["route"], "counts": dict(cls), "rows": rows})
         tot = sum(cls.values())
-        print(f"  {p['route']:<14} {tot:3d} checked | confirmed {cls['confirmed']:3d} | "
-      f"resolved {cls['resolved']:3d} | indistinguishable {cls['indistinguishable']:3d} | "
-      f"out-of-range {cls['out-of-range']:2d}")
+        print(
+            f"  {p['route']:<14} {tot:3d} checked | confirmed {cls['confirmed']:3d} | "
+            f"resolved {cls['resolved']:3d} | indistinguishable {cls['indistinguishable']:3d} | "
+            f"out-of-range {cls['out-of-range']:2d}"
+        )
     with open(os.path.join(HERE, "colour", "ground-sampling.json"), "w", encoding="utf-8") as fh:
         json.dump({"pages": out}, fh, indent=1)
     tc = sum(sum(v for k, v in p["counts"].items() if k == "confirmed") for p in out)
     tr = sum(sum(v for k, v in p["counts"].items() if k == "resolved") for p in out)
     ti = sum(sum(v for k, v in p["counts"].items() if k == "indistinguishable") for p in out)
-    print(f'\nTOTAL confirmed {tc:d} | resolved-as-passing {tr:d} | indistinguishable {ti:d}')
+    print(f"\nTOTAL confirmed {tc:d} | resolved-as-passing {tr:d} | indistinguishable {ti:d}")
     print("wrote colour/ground-sampling.json")
     return 0
 

@@ -149,7 +149,14 @@ def check_redis() -> bool:
     try:
         redis_module = import_module("redis")
 
-        r = redis_module.from_url(redis_url_with_password(os.getenv("REDIS_URL", "redis://localhost:6379/0")))
+        from cache.redis_client import redis_url_for_clients
+
+        _configured_url = redis_url_for_clients()
+        if not _configured_url:
+            print(f"  {WARN}  REDIS_URL is not configured — skipping the Redis check")
+            r = None
+        else:
+            r = redis_module.from_url(redis_url_with_password(_configured_url))
         r.ping()
         return True
     except Exception:
@@ -189,8 +196,10 @@ def main() -> int:
     # ── Redis ─────────────────────────────────────────────────────────────────
     logger.info("\n=== Redis ===")
     if check_redis():
+        from cache.redis_client import redis_url_for_clients
+
         logger.info(
-            "  %s  Redis connected — %s", OK, redact_redis_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"))
+            "  %s  Redis connected — %s", OK, redact_redis_url(redis_url_for_clients())
         )
     else:
         logger.warning("  %s  Redis not reachable — start with: redis-server", WARN)

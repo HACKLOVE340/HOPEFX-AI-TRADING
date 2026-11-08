@@ -400,7 +400,6 @@ INJECTIONS: list[tuple[str, str, str, str, list[str]]] = [
 ]
 
 
-
 def git(*args: str) -> None:
     subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
 

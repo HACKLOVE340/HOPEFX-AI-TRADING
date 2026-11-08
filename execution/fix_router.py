@@ -411,8 +411,7 @@ class FIXRouter:
         lives to price the next order properly.
         """
         logger.warning(
-            "FIXRouter: paper order refused on quote evidence — order=%d symbol=%s "
-            "direction=%s reason=%s",
+            "FIXRouter: paper order refused on quote evidence — order=%d symbol=%s direction=%s reason=%s",
             self._order_count,
             symbol,
             direction,
@@ -713,9 +712,7 @@ class FIXRouter:
         # Submit the observation through the broker's timestamp-aware gate —
         # the same checks the broker applies to any live tick. A refusal here
         # means the broker itself does not believe this quote.
-        observation = SimpleNamespace(
-            symbol=paper_symbol, bid=bid, ask=ask, mid=mid_price, timestamp=quote_ts
-        )
+        observation = SimpleNamespace(symbol=paper_symbol, bid=bid, ask=ask, mid=mid_price, timestamp=quote_ts)
         if not broker.observe_tick(observation, symbol=paper_symbol):
             raise PaperQuoteRefused("quote_rejected_by_broker")
 

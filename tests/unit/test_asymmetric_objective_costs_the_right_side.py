@@ -124,7 +124,7 @@ def test_costs_are_measured_from_the_returns_that_were_actually_realised():
     assert costs.false_long == pytest.approx(2.0, rel=1e-6)
     assert costs.false_short == pytest.approx(1.0)
     assert costs.threshold == pytest.approx(2 / 3)
-    assert "ETHUSD" == costs.symbol
+    assert costs.symbol == "ETHUSD"
 
 
 def test_the_measurement_is_clamped_so_one_observation_cannot_become_policy():

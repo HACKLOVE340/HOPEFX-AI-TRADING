@@ -1063,9 +1063,7 @@ class NuclearStreamer:
         return {
             "symbol": self.symbol,
             "last_price": self._last_price,
-            "last_accepted_quote": (
-                dict(self._last_accepted_quote) if self._last_accepted_quote is not None else None
-            ),
+            "last_accepted_quote": (dict(self._last_accepted_quote) if self._last_accepted_quote is not None else None),
             "anomaly_counts": dict(self._anomaly_counts),
             "dedup_counts": dict(self._dedup_counts),
             "seq_gap_counts": dict(self._seq_gap_counts),

@@ -6,12 +6,14 @@ canaries. It inventories the supplied catalogue, checks whether each local
 research record exists, searches the checkout for relevant implementation
 mentions, and writes reports with an explicit ``static-only`` disposition.
 """
+
 from __future__ import annotations
 
 import argparse
 import re
 from pathlib import Path
 from typing import TypedDict
+
 
 class CatalogueItem(TypedDict):
     id: str
@@ -22,8 +24,22 @@ class CatalogueItem(TypedDict):
 
 
 STOP_WORDS = {
-    "the", "and", "for", "with", "reference", "research", "evaluation", "notes",
-    "item", "source", "archive", "relevance", "api", "web", "community", "use",
+    "the",
+    "and",
+    "for",
+    "with",
+    "reference",
+    "research",
+    "evaluation",
+    "notes",
+    "item",
+    "source",
+    "archive",
+    "relevance",
+    "api",
+    "web",
+    "community",
+    "use",
 }
 
 
@@ -41,13 +57,15 @@ def parse_catalogue(path: Path) -> list[CatalogueItem]:
         block = "\n".join(lines[start:end])
         record = re.search(r"Local record:\s*([^\s]+)", block, re.I)
         urls = re.findall(r"https?://[^\s|`]+", block)
-        rows.append({
-            "id": f"R-{int(match.group(1)):02d}",
-            "number": int(match.group(1)),
-            "title": match.group(2).strip(),
-            "local_record": record.group(1).rstrip(".,)") if record else None,
-            "source_url_count": len(urls),
-        })
+        rows.append(
+            {
+                "id": f"R-{int(match.group(1)):02d}",
+                "number": int(match.group(1)),
+                "title": match.group(2).strip(),
+                "local_record": record.group(1).rstrip(".,)") if record else None,
+                "source_url_count": len(urls),
+            }
+        )
     return rows
 
 
@@ -100,19 +118,23 @@ def report(item: CatalogueItem, repo: Path, hits: list[str]) -> str:
         "",
     ]
     if hits:
-        lines.extend(["The following files contain one or more title terms; a mention is not an implementation claim:", ""])
+        lines.extend(
+            ["The following files contain one or more title terms; a mention is not an implementation claim:", ""]
+        )
         lines.extend(f"- `{hit}`" for hit in hits)
     else:
         lines.append("- No relevant repository mention was found by the deterministic term scan.")
-    lines.extend([
-        "",
-        "## Required next evidence",
-        "",
-        "- Read and normalize the local research record if it exists.",
-        "- Verify named upstream sources and license terms from authoritative sources.",
-        "- Add focused implementation and runtime/canary evidence before calling this capability integrated.",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Required next evidence",
+            "",
+            "- Read and normalize the local research record if it exists.",
+            "- Verify named upstream sources and license terms from authoritative sources.",
+            "- Add focused implementation and runtime/canary evidence before calling this capability integrated.",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 

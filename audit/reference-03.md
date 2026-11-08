@@ -1,7 +1,7 @@
 # R-03 Audit — React Flow — HOPEFX AI Hub deep inspection
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** Read-only repository audit. No code, dependency, configuration, or runtime state was changed. No live trade, broker action, or provider call was performed.
 
 ## Structured row

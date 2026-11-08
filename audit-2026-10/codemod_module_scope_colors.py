@@ -44,9 +44,7 @@ SRC: Final = REPO / "frontend" / "src"
 
 #: `const s: React.CSSProperties = {` / `export const pg: Record<string, CSSProperties> = {`
 #: `const s: React.CSSProperties = {` / `const pg: Record<string, React.CSSProperties> = {`
-OPEN_RE: Final = re.compile(
-    r"^(export\s+)?const\s+(\w+)\s*:\s*[^=]*CSSProperties[^=]*=\s*\{"
-)
+OPEN_RE: Final = re.compile(r"^(export\s+)?const\s+(\w+)\s*:\s*[^=]*CSSProperties[^=]*=\s*\{")
 CALL_RE: Final = re.compile(r"tokenColor\(\s*'(--[a-z0-9-]+)'\s*(?:,\s*('[^']*')\s*)?\)")
 
 
@@ -58,7 +56,7 @@ def rewritten(line: str) -> tuple[str, int]:
         if not m:
             out += line[pos:]
             break
-        out += line[pos:m.start()]
+        out += line[pos : m.start()]
         token, fallback = m.group(1), m.group(2)
         inner = f"var({token}{', ' + fallback if fallback else ''})"
         # Inside a template literal the substitution must stay bare; in an object
@@ -116,8 +114,11 @@ def main() -> int:
         touched.append((str(path.relative_to(REPO)), len(hits)))
 
     if args.check:
-        print(f"\n{total} eagerly-resolved colours in module-scope style maps"
-              if total else "\n0 eagerly-resolved colours in module-scope style maps")
+        print(
+            f"\n{total} eagerly-resolved colours in module-scope style maps"
+            if total
+            else "\n0 eagerly-resolved colours in module-scope style maps"
+        )
         return 1 if total else 0
     for rel, n in touched:
         print(f"  {rel}: {n}")

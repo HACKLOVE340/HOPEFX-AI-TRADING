@@ -262,9 +262,7 @@ async def test_a_pubsub_that_stops_answering_goes_through_reconnect(monkeypatch)
     )
     await _cancel_and_await(task)
 
-    assert bus.metrics()["errors"] >= 1, (
-        "a poll that never answers must be counted as a transport failure"
-    )
+    assert bus.metrics()["errors"] >= 1, "a poll that never answers must be counted as a transport failure"
 
 
 class _IdleTimeoutPubsub:

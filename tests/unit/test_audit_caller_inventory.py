@@ -93,9 +93,7 @@ def test_consequential_tool_is_refused_before_handler_when_audit_sink_is_down(tm
     calls: list[str] = []
     bus = ToolBus(registry)
     bus.register("paper_order", lambda: calls.append("ran"), allowed_actions={"paper_order"})
-    approval = registry.issue_approval(
-        "paper_order", parameters={}, requester="paper-test", scope="account:paper"
-    )
+    approval = registry.issue_approval("paper_order", parameters={}, requester="paper-test", scope="account:paper")
     context = ApprovalInvocationContext(
         requester="paper-test", scope="account:paper", parameters_hash=parameters_hash({})
     )

@@ -36,7 +36,10 @@ def test_regime_encoder_is_causal_when_future_bar_is_appended():
     encoder = CausalRegimeEncoder().fit(panel, y=y)
     before = encoder.transform(panel, y=y)
     future = panel.iloc[-2:].copy()
-    future["timestamp"] = [panel["timestamp"].max() + pd.Timedelta(days=1), panel["timestamp"].max() + pd.Timedelta(days=2)]
+    future["timestamp"] = [
+        panel["timestamp"].max() + pd.Timedelta(days=1),
+        panel["timestamp"].max() + pd.Timedelta(days=2),
+    ]
     future["close"] += 50
     extended = pd.concat([panel, future], ignore_index=True)
     y_extended = pd.concat([y, pd.Series([0, 1], index=[len(panel), len(panel) + 1])])
@@ -63,10 +66,14 @@ def test_local_regime_features_are_symbol_isolated():
     panel = _panel(80, symbols=("XAUUSD",))
     encoder = CausalRegimeEncoder().fit(panel)
     one = encoder.transform(panel)
-    both_panel = pd.concat([panel, _panel(80, symbols=("EURUSD",)).assign(close=lambda x: x.close + 1000)], ignore_index=True)
+    both_panel = pd.concat(
+        [panel, _panel(80, symbols=("EURUSD",)).assign(close=lambda x: x.close + 1000)], ignore_index=True
+    )
     both = encoder.transform(both_panel)
     local = ["trend_score", "volatility_score", "liquidity_score"]
-    pd.testing.assert_frame_equal(one[local].reset_index(drop=True), both.loc[: len(panel) - 1, local].reset_index(drop=True))
+    pd.testing.assert_frame_equal(
+        one[local].reset_index(drop=True), both.loc[: len(panel) - 1, local].reset_index(drop=True)
+    )
 
 
 def test_four_specialists_and_ensemble_output_contract():

@@ -10,6 +10,7 @@ replaced by a scripted fake, so the loop runs deterministically.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 
 import pytest
@@ -18,7 +19,15 @@ import core.event_bus as ev
 
 
 class _ScriptedPubSub:
-    """Yields the scripted messages, then cancels the subscription."""
+    """Yields the scripted messages.
+
+    When the script runs dry it raises ``CancelledError``: production reads
+    each poll in its own task and reports a cancelled reader as an EMPTY poll
+    (redis-py's timeout shim cancels its reader routinely, so cancellation is
+    not an end-of-stream signal). The stream therefore ends the way a real
+    one ends — the consumer takes its messages and closes the subscription —
+    which is what ``_collect(..., stop_after=n)`` does via ``aclose()``.
+    """
 
     def __init__(self, script: list) -> None:
         self._script = list(script)
@@ -58,10 +67,22 @@ def _install(monkeypatch: pytest.MonkeyPatch, script: list) -> _ScriptedPubSub:
     return pubsub
 
 
-async def _collect(bus: ev.EventBus, *channels: str) -> list[dict]:
+async def _collect(bus: ev.EventBus, *channels: str, stop_after: int) -> list[dict]:
+    """Take `stop_after` messages, then close the subscription.
+
+    The consumer stops; it does not wait for the stream to end (a live
+    subscription never does). `aclose()` drives the generator's finally, which
+    releases the pubsub — the same bounded teardown every real exit passes
+    through — and the deadline turns a script that cannot deliver its count
+    into a fast, named failure instead of a wedged test.
+    """
     out: list[dict] = []
-    async for msg in bus.subscribe(*channels):
-        out.append(msg)
+    async with contextlib.aclosing(bus.subscribe(*channels)) as stream:
+        async with asyncio.timeout(10):
+            async for msg in stream:
+                out.append(msg)
+                if len(out) >= stop_after:
+                    break
     return out
 
 
@@ -79,7 +100,7 @@ def test_subscribe_yields_decoded_messages_and_skips_control_frames(monkeypatch:
         ],
     )
     bus = ev.EventBus()
-    got = asyncio.run(_collect(bus, ev.CH_TICK, ev.CH_SIGNAL))
+    got = asyncio.run(_collect(bus, ev.CH_TICK, ev.CH_SIGNAL, stop_after=2))
     assert [m["bid"] for m in got] == [1923.5, 1923.7]
     assert pubsub.subscribed == (ev.CH_TICK, ev.CH_SIGNAL)
     assert pubsub.unsubscribed is True
@@ -94,13 +115,13 @@ def test_subscribe_skips_a_malformed_frame_and_keeps_going(monkeypatch: pytest.M
             _message({"ok": True}),
         ],
     )
-    got = asyncio.run(_collect(ev.EventBus(), ev.CH_TICK))
+    got = asyncio.run(_collect(ev.EventBus(), ev.CH_TICK, stop_after=1))
     assert got == [{"ok": True}]
 
 
 def test_subscribe_restores_the_publisher_trace_context(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, [_message({"x": 1, "_trace": {"traceparent": "00-abc-def-01"}})])
-    got = asyncio.run(_collect(ev.EventBus(), ev.CH_TICK))
+    got = asyncio.run(_collect(ev.EventBus(), ev.CH_TICK, stop_after=1))
     assert "_trace" not in got[0]  # popped from the payload
     assert got[0]["x"] == 1
 
@@ -112,12 +133,19 @@ def test_a_subscriber_that_raises_does_not_stop_the_stream(monkeypatch: pytest.M
 
     async def _consume():
         agen = bus.subscribe(ev.CH_TICK)
-        async for msg in agen:
-            seen.append(msg["n"])
-            if msg["n"] == 1:
-                # The caller's error is isolated by the loop; the next message still arrives.
-                # athrow returns the next message the loop yields after recovering.
-                seen.append((await agen.athrow(RuntimeError("caller bug")))["n"])
+        try:
+            async for msg in agen:
+                seen.append(msg["n"])
+                if msg["n"] == 1:
+                    # The caller's error is isolated by the loop; the next message still arrives.
+                    # athrow returns the next message the loop yields after recovering.
+                    seen.append((await agen.athrow(RuntimeError("caller bug")))["n"])
+                    # Both messages taken: end the subscription the way a real
+                    # consumer ends one — by closing it, not by waiting for a
+                    # live stream to end on its own.
+                    break
+        finally:
+            await agen.aclose()
 
     asyncio.run(_consume())
     assert seen == [1, 2]
@@ -126,7 +154,7 @@ def test_a_subscriber_that_raises_does_not_stop_the_stream(monkeypatch: pytest.M
 def test_a_timeout_on_an_idle_channel_resubscribes_quietly(monkeypatch: pytest.MonkeyPatch) -> None:
     timeouts = [TimeoutError("idle"), _message({"after": "timeout"})]
     _install(monkeypatch, timeouts)
-    got = asyncio.run(_collect(ev.EventBus(), ev.CH_TICK))
+    got = asyncio.run(_collect(ev.EventBus(), ev.CH_TICK, stop_after=1))
     assert got == [{"after": "timeout"}]
 
 
@@ -146,7 +174,7 @@ def test_a_redis_failure_is_counted_and_retried(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(asyncio, "sleep", _no_sleep)
     bus = ev.EventBus()
-    got = asyncio.run(_collect(bus, ev.CH_TICK))
+    got = asyncio.run(_collect(bus, ev.CH_TICK, stop_after=1))
     assert got == [{"recovered": True}]
     assert bus._metrics["errors"] >= 1
 

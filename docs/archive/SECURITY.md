@@ -72,10 +72,10 @@ APP_ENV=production
 
 ```python
 # Old (INSECURE):
-salt=b'hopefx_ai_trading'  # Static, publicly known
+salt = b"hopefx_ai_trading"  # Static, publicly known
 
 # New (SECURE):
-salt = os.getenv('CONFIG_SALT')  # Environment-specific
+salt = os.getenv("CONFIG_SALT")  # Environment-specific
 if not salt:
     # Fallback for backward compatibility
     salt_bytes = hashlib.sha256(self.master_key.encode()).digest()[:16]
@@ -115,12 +115,7 @@ with self._stats_lock:
 
 ```python
 # Now supports:
-MarketDataCache(
-    host='localhost',
-    port=6379,
-    max_retries=3,
-    retry_delay=1.0
-)
+MarketDataCache(host="localhost", port=6379, max_retries=3, retry_delay=1.0)
 ```
 
 ## Best Practices
@@ -210,10 +205,7 @@ safe_message = log_sanitizer.sanitize("API key: sk_live_abc123xyz")
 # Output: "API key: [REDACTED]"
 
 # Sanitize a dictionary
-safe_dict = log_sanitizer.sanitize_dict({
-    "username": "john",
-    "password": "secret123"
-})
+safe_dict = log_sanitizer.sanitize_dict({"username": "john", "password": "secret123"})
 # Output: {"username": "john", "password": "se...[REDACTED]"}
 ```
 
@@ -224,10 +216,7 @@ from utils.security import security_auditor, AuditEventType
 
 # Log a security event
 security_auditor.log_event(
-    event_type=AuditEventType.CREDENTIAL_ACCESS,
-    resource="api_key",
-    action="read",
-    user_id="user123"
+    event_type=AuditEventType.CREDENTIAL_ACCESS, resource="api_key", action="read", user_id="user123"
 )
 ```
 

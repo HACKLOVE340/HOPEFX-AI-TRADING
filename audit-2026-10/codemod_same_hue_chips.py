@@ -86,7 +86,7 @@ def transform(text: str, path: str) -> tuple[str, list[str]]:
         # against, which is what makes the meaning readable.
         new_chunk = chunk.replace(fill_decl, fill_decl.replace(f"var(--{hue})", FILL), 1)
         notes.append(f"{path}: fill var(--{hue}) -> {FILL} (ink stays var(--{hue}))")
-        out = out[: m.start()] + new_chunk + out[m.end():]
+        out = out[: m.start()] + new_chunk + out[m.end() :]
     return out, notes
 
 
@@ -104,11 +104,23 @@ def transform(text: str, path: str) -> tuple[str, list[str]]:
 # Both take the same fix as the style-object form: the neutral ground, the hue
 # for the ink, the hue for the edge.
 FAMILY_TOKEN = {
-    "green": "gain", "emerald": "gain", "teal": "gain", "lime": "gain",
-    "red": "loss", "rose": "loss", "pink": "loss",
-    "amber": "warn", "yellow": "warn", "orange": "warn",
-    "blue": "link", "sky": "link", "cyan": "link", "indigo": "link",
-    "purple": "ai-model", "violet": "ai-model", "fuchsia": "ai-model",
+    "green": "gain",
+    "emerald": "gain",
+    "teal": "gain",
+    "lime": "gain",
+    "red": "loss",
+    "rose": "loss",
+    "pink": "loss",
+    "amber": "warn",
+    "yellow": "warn",
+    "orange": "warn",
+    "blue": "link",
+    "sky": "link",
+    "cyan": "link",
+    "indigo": "link",
+    "purple": "ai-model",
+    "violet": "ai-model",
+    "fuchsia": "ai-model",
 }
 CLASS_STRING = re.compile(r"""(['"])((?:(?!\1)[^\n]){0,400}?)\1""")
 
@@ -142,24 +154,25 @@ def transform_classes(text: str, where: str) -> tuple[str, list[str]]:
         quote, body = m.group(1), m.group(2)
         bgs = {f for f, _ in re.findall(r"\bbg-([a-z]+)-(\d{2,3})(?:/\d+)?", body)}
         txs = {f for f, _ in re.findall(r"\btext-([a-z]+)-(\d{2,3})", body)}
-        hues = {FAMILY_TOKEN[f] for f in bgs if f in FAMILY_TOKEN} & {
-            FAMILY_TOKEN[f] for f in txs if f in FAMILY_TOKEN
-        }
+        hues = {FAMILY_TOKEN[f] for f in bgs if f in FAMILY_TOKEN} & {FAMILY_TOKEN[f] for f in txs if f in FAMILY_TOKEN}
         if not hues:
             return m.group(0)
         hue = sorted(hues)[0]
         out = body
         out = re.sub(
             rf"\bbg-({'|'.join(f for f, t in FAMILY_TOKEN.items() if t == hue)})-\d{{2,3}}(?:/\d+)?",
-            "bg-[var(--raised)]", out,
+            "bg-[var(--raised)]",
+            out,
         )
         out = re.sub(
             rf"\btext-({'|'.join(f for f, t in FAMILY_TOKEN.items() if t == hue)})-\d{{2,3}}",
-            f"text-[var(--{hue})]", out,
+            f"text-[var(--{hue})]",
+            out,
         )
         out = re.sub(
             rf"\bborder-({'|'.join(f for f, t in FAMILY_TOKEN.items() if t == hue)})-\d{{2,3}}(?:/\d+)?",
-            f"border-[var(--{hue})]", out,
+            f"border-[var(--{hue})]",
+            out,
         )
         if out == body:
             return m.group(0)
@@ -190,8 +203,9 @@ def main() -> int:
 
     for n in notes:
         print("  " + n)
-    print(f"\n{len(notes)} rewrite(s) across {changed} file(s)"
-          + ("  (--check: nothing written)" if args.check else ""))
+    print(
+        f"\n{len(notes)} rewrite(s) across {changed} file(s)" + ("  (--check: nothing written)" if args.check else "")
+    )
     if args.check and notes:
         return 1
     return 0

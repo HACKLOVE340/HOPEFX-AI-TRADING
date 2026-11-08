@@ -44,6 +44,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 def _make_broker(seed=42, initial_balance=100_000.0, **kwargs):
     return PaperTradingBroker(initial_balance=initial_balance, seed=seed, **kwargs)
 

@@ -63,7 +63,6 @@ from typing import Any, Protocol
 
 from core.ai_tool_permissions import authorization_binding_hash, parameters_hash
 from infrastructure.logging import get_logger
-from persistence.step_up_store import StepUpStore, StepUpStorageUnavailable
 
 logger = get_logger(__name__)
 
@@ -87,6 +86,91 @@ DEFAULT_MATCH_THRESHOLD = 0.80
 
 STEP_UP_MODES = ("off", "either", "enforce")
 DEFAULT_STEP_UP_MODE = "either"
+
+
+# ── The storage contract ─────────────────────────────────────────────────────
+
+
+class StepUpStorageUnavailable(RuntimeError):
+    """The step-up ledger could not be read or written. Never silently degraded."""
+
+
+class StepUpStorage(Protocol):
+    """What a step-up ledger must do.
+
+    ``core`` owns this contract; ``persistence.step_up_store.StepUpStore`` is
+    the shipped implementation and is injected into `StepUpService`. Declaring
+    the seam here keeps core independent of its own storage — the ownership
+    gate refuses a ``core -> persistence`` import, because a contract that
+    imports its implementation is not a contract.
+    """
+
+    def create_challenge(
+        self,
+        *,
+        user_ref: str,
+        session_ref: str,
+        action: str,
+        parameters_hash: str,
+        binding_hash: str,
+        scope: str,
+        nonce_hash: str,
+        factors: Sequence[str],
+        ttl_seconds: float,
+        now: datetime | None = None,
+    ) -> dict[str, Any]: ...
+
+    def challenge(self, challenge_id: str) -> dict[str, Any] | None: ...
+
+    def mark_challenge_consumed(self, challenge_id: str, *, now: datetime | None = None) -> bool: ...
+
+    def issue_proof(
+        self,
+        *,
+        challenge_id: str,
+        user_ref: str,
+        session_ref: str,
+        action: str,
+        parameters_hash: str,
+        binding_hash: str,
+        scope: str,
+        factors: Sequence[str],
+        matcher: str,
+        matcher_kind: str,
+        ttl_seconds: float,
+        now: datetime | None = None,
+    ) -> dict[str, Any]: ...
+
+    def consume_proof(
+        self,
+        proof_id: str,
+        *,
+        user_ref: str,
+        session_ref: str,
+        action: str,
+        parameters_hash: str,
+        binding_hash: str,
+        scope: str,
+        now: datetime | None = None,
+    ) -> bool: ...
+
+    def record_attempt(
+        self,
+        *,
+        challenge_id: str,
+        user_ref: str,
+        action: str,
+        factor: str,
+        outcome: str,
+        reason: str,
+        score: float | None = None,
+        detail: dict[str, Any] | None = None,
+        now: datetime | None = None,
+    ) -> dict[str, Any]: ...
+
+    def attempts(self, challenge_id: str) -> list[dict[str, Any]]: ...
+
+    def reference(self, user_ref: str) -> dict[str, Any] | None: ...
 
 
 def step_up_mode() -> str:
@@ -334,7 +418,7 @@ class StepUpService:
 
     def __init__(
         self,
-        store: StepUpStore,
+        store: StepUpStorage,
         *,
         matcher: FaceMatcher | None = None,
         second_factor: Callable[[str, str | None], tuple[bool, str]] | None = None,

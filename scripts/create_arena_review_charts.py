@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Create review-only PNG charts from Arena candidate and simulation artifacts."""
+
 from __future__ import annotations
 
 import argparse
@@ -50,16 +51,37 @@ def main():
     oos = cand["oos"]
 
     fig, ax = plt.subplots(figsize=(9, 5))
-    style(ax, "OOS directional accuracy", "Fresh approved-spot candidate | 2024-10-29 → 2026-10-25 | lower is better only for the baseline gap")
+    style(
+        ax,
+        "OOS directional accuracy",
+        "Fresh approved-spot candidate | 2024-10-29 → 2026-10-25 | lower is better only for the baseline gap",
+    )
     labels = ["Candidate", "Majority baseline", "Balanced baseline"]
     vals = [oos["accuracy"], oos["majority_baseline_accuracy"], 0.4742]
     bars = ax.bar(labels, [v * 100 for v in vals], color=[BLUE, ORANGE, "#778da9"], width=0.58)
     ax.axhline(50, color=MUTED, linestyle="--", linewidth=0.8)
     ax.set_ylabel("Accuracy (%)", color=MUTED)
     ax.set_ylim(0, 75)
-    for bar, val in zip(bars, vals):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1.2, f"{val*100:.1f}%", ha="center", color=TEXT, fontsize=11, fontweight="bold")
-    ax.text(0.99, 0.03, "Candidate does not beat majority baseline", transform=ax.transAxes, ha="right", color=RED, fontsize=10, fontweight="bold")
+    for bar, val in zip(bars, vals, strict=False):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 1.2,
+            f"{val * 100:.1f}%",
+            ha="center",
+            color=TEXT,
+            fontsize=11,
+            fontweight="bold",
+        )
+    ax.text(
+        0.99,
+        0.03,
+        "Candidate does not beat majority baseline",
+        transform=ax.transAxes,
+        ha="right",
+        color=RED,
+        fontsize=10,
+        fontweight="bold",
+    )
     save(fig, args.out_dir / "oos_accuracy.png")
 
     fig, ax = plt.subplots(figsize=(9, 5))
@@ -68,9 +90,25 @@ def main():
     bars = ax.bar(list(stats), list(stats.values()), color=[BLUE, "#8fb3ff", ORANGE, RED], width=0.58)
     ax.set_ylabel("Slippage (bps per side)", color=MUTED)
     ax.set_ylim(0, 4.5)
-    for bar, val in zip(bars, stats.values()):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.12, f"{val:.2f}", ha="center", color=TEXT, fontsize=11, fontweight="bold")
-    ax.text(0.99, 0.03, "Synthetic review input used only in the simulation", transform=ax.transAxes, ha="right", color=ORANGE, fontsize=9)
+    for bar, val in zip(bars, stats.values(), strict=False):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 0.12,
+            f"{val:.2f}",
+            ha="center",
+            color=TEXT,
+            fontsize=11,
+            fontweight="bold",
+        )
+    ax.text(
+        0.99,
+        0.03,
+        "Synthetic review input used only in the simulation",
+        transform=ax.transAxes,
+        ha="right",
+        color=ORANGE,
+        fontsize=9,
+    )
     save(fig, args.out_dir / "slippage_statistics.png")
 
     fig, ax = plt.subplots(figsize=(9, 5))
@@ -80,20 +118,47 @@ def main():
     bars = ax.bar(labels, vals, color=[ORANGE, BLUE], width=0.58)
     ax.set_ylabel("Score", color=MUTED)
     ax.set_ylim(0, max(vals) * 1.35)
-    for bar, val in zip(bars, vals):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.006, f"{val:.3f}", ha="center", color=TEXT, fontsize=11, fontweight="bold")
+    for bar, val in zip(bars, vals, strict=False):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 0.006,
+            f"{val:.3f}",
+            ha="center",
+            color=TEXT,
+            fontsize=11,
+            fontweight="bold",
+        )
     ax.text(0.99, 0.03, f"OOS n={cal['n_samples']}", transform=ax.transAxes, ha="right", color=MUTED, fontsize=9)
     save(fig, args.out_dir / "calibration_metrics.png")
 
     trades = pd.read_csv(args.simulation / "trades.csv", parse_dates=["exit_timestamp_utc"])
     fig, ax = plt.subplots(figsize=(10, 5.5))
-    style(ax, "Simulated OOS equity trajectory", "Research simulation only | 571 trades | fixed 5-bar hold | review-only slippage assumption")
+    style(
+        ax,
+        "Simulated OOS equity trajectory",
+        "Research simulation only | 571 trades | fixed 5-bar hold | review-only slippage assumption",
+    )
     ax.plot(trades["exit_timestamp_utc"], trades["equity_usd"], color=GREEN, linewidth=1.8, label="Simulated equity")
-    ax.fill_between(trades["exit_timestamp_utc"], trades["peak_equity_usd"], trades["equity_usd"], color=RED, alpha=0.16, label="Drawdown")
+    ax.fill_between(
+        trades["exit_timestamp_utc"],
+        trades["peak_equity_usd"],
+        trades["equity_usd"],
+        color=RED,
+        alpha=0.16,
+        label="Drawdown",
+    )
     ax.axhline(100000, color=MUTED, linestyle="--", linewidth=0.8)
     ax.set_ylabel("Equity (USD)", color=MUTED)
     ax.legend(frameon=False, labelcolor=TEXT, loc="upper left")
-    ax.text(0.99, 0.03, f"Net P&L ${sim['net_pnl_usd']:+,.0f} | Max DD {sim['max_drawdown_pct']:.1f}%", transform=ax.transAxes, ha="right", color=TEXT, fontsize=10)
+    ax.text(
+        0.99,
+        0.03,
+        f"Net P&L ${sim['net_pnl_usd']:+,.0f} | Max DD {sim['max_drawdown_pct']:.1f}%",
+        transform=ax.transAxes,
+        ha="right",
+        color=TEXT,
+        fontsize=10,
+    )
     fig.autofmt_xdate()
     save(fig, args.out_dir / "pnl_trajectory.png")
 

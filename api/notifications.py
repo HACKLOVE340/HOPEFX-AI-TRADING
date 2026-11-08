@@ -34,13 +34,14 @@ def _redis():
         import redis as _r
 
         from cache.redis_client import redis_url_for_clients
+        from redis_url import redis_url_with_password
 
         # F-33: one source for the URL; with none configured the in-process store
         # below is the whole store, rather than a loopback server nobody chose.
         url = redis_url_for_clients()
         if not url:
             return None
-        c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+        c = _r.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
         c.ping()
         return c
     except Exception:

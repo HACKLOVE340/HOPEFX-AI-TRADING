@@ -30,9 +30,7 @@ class TestCanonicalFrontendArtifact:
         assert canonical["runtime_artifact"] == frontend_artifact.mounted_directory(REPO_ROOT) + "/"
         assert canonical["build_output"] == canonical["runtime_artifact"]
 
-        assert {
-            key: value for key, value in canonical.items() if key != "build_output"
-        } == {
+        assert {key: value for key, value in canonical.items() if key != "build_output"} == {
             "source": "frontend/",
             "build_command": "npm run build",
             "runtime_artifact": canonical["runtime_artifact"],

@@ -48,17 +48,17 @@
 
 ```python
 def test_defensive_intelligence_never_turns_missing_measurement_into_zero(client, admin_token):
-    response = client.get('/api/ai-core/defensive-intelligence', headers=admin_token)
+    response = client.get("/api/ai-core/defensive-intelligence", headers=admin_token)
     assert response.status_code == 200
     body = response.json()
-    assert body['status'] in {'measured', 'degraded', 'unmeasured'}
-    assert all(item['reason'] for item in body['unmeasured'])
-    assert all(item.get('value') not in (0, 0.0) for item in body['unmeasured'])
+    assert body["status"] in {"measured", "degraded", "unmeasured"}
+    assert all(item["reason"] for item in body["unmeasured"])
+    assert all(item.get("value") not in (0, 0.0) for item in body["unmeasured"])
 ```
 
 ```python
 def test_defensive_intelligence_is_unavailable_to_non_admin(client, user_token):
-    response = client.get('/api/ai-core/defensive-intelligence', headers=user_token)
+    response = client.get("/api/ai-core/defensive-intelligence", headers=user_token)
     assert response.status_code in {401, 403}
 ```
 

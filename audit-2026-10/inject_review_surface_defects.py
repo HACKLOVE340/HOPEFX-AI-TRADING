@@ -143,8 +143,7 @@ INJECTIONS: list[tuple[str, list[tuple[str, str, str]], list[str]]] = [
                 SURFACES,
                 '                "bad": payload.get("bad"),\n'
                 '                "verdict": _verdict_text(payload.get("verdict")),',
-                '                "bad": payload.get("bad"),\n'
-                '                "verdict": payload.get("verdict"),',
+                '                "bad": payload.get("bad"),\n                "verdict": payload.get("verdict"),',
             ),
             (
                 SURFACES,
@@ -280,6 +279,7 @@ def _make_worktree_runnable() -> None:
     if not stub.exists():
         stub.parent.mkdir(parents=True, exist_ok=True)
         stub.write_text("<!doctype html><title>worktree stub</title>\n", encoding="utf-8")
+
 
 def build_worktree() -> None:
     if WORKTREE.exists():

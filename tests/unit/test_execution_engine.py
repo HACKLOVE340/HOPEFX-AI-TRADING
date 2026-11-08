@@ -43,6 +43,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 @pytest.fixture(autouse=True)
 def _data_layer_reports_safe(monkeypatch):
     """Give every test in this file a data layer that says it is safe to trade.

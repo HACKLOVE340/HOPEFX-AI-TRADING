@@ -323,7 +323,7 @@ const TradeHistory: React.FC = () => {
   const wins     = filtered.filter((t) => t.pnl >= 0).length;
 
   const FILTERS: { id: TradeFilter; label: string; icon?: React.ReactNode; color: string }[] = [
-    { id: 'all',   label: 'ALL',     color: '#64748b' },
+    { id: 'all',   label: 'ALL',     color: 'var(--text-muted)' },
     { id: 'long',  label: '▲ LONG',  color: 'var(--gain)' },
     { id: 'short', label: '▼ SHORT', color: 'var(--loss)' },
     { id: 'win',   label: 'WINS',    icon: <Check size="1em" aria-hidden="true" />, color: 'var(--gain)' },
@@ -460,8 +460,8 @@ const TradeHistory: React.FC = () => {
                         className={cn(
                           'inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                           isLong
-                            ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-                            : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                            ? 'bg-[var(--raised)] text-[var(--bull)]'
+                            : 'bg-[var(--raised)] text-[var(--bear)]',
                         )}
                       >
                         {isLong ? '▲ Long' : '▼ Short'}
@@ -475,8 +475,8 @@ const TradeHistory: React.FC = () => {
                         className={cn(
                           'inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold tabular-nums',
                           pnlPos
-                            ? 'bg-[var(--bull)]/10 text-[var(--bull)]'
-                            : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                            ? 'bg-[var(--raised)] text-[var(--bull)]'
+                            : 'bg-[var(--raised)] text-[var(--bear)]',
                         )}
                       >
                         {fmtPnl(t.pnl)}
@@ -501,7 +501,7 @@ const TradeHistory: React.FC = () => {
 
 // ── Allocation pie chart (SVG) ────────────────────────────────────────────────
 
-const PIE_COLORS = ['var(--link)','var(--gain)','#f59e0b','#a78bfa','#f87171','#38bdf8','#fb923c'];
+const PIE_COLORS = ['var(--link)','var(--gain)','var(--warn)','var(--ai-model)','var(--loss)','#38bdf8','var(--degraded)'];
 
 const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: number }[] }> = ({ slices }) => {
   const R = 60; const CX = 80; const CY = 80;
@@ -522,7 +522,7 @@ const AllocationPie: React.FC<{ slices: { label: string; value: number; pct: num
     const d = isSingleFullSlice
       ? `M${CX},${CY - R} A${R},${R} 0 1,1 ${CX - 0.01},${CY - R} Z`
       : `M${CX},${CY} L${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z`;
-    return { d, color: PIE_COLORS[i % PIE_COLORS.length] ?? '#64748b', label: s.label, pct: s.pct };
+    return { d, color: PIE_COLORS[i % PIE_COLORS.length] ?? 'var(--text-muted)', label: s.label, pct: s.pct };
   });
 
   return (
@@ -623,7 +623,7 @@ const SymbolPnLSparklines: React.FC = () => {
               </div>
               <div className="flex gap-1 flex-wrap">
                 {entries.map((e, i) => (
-                  <span key={i} className={cn('text-[9px] px-1 py-0.5 rounded', e.side === 'long' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span key={i} className={cn('text-[9px] px-1 py-0.5 rounded', e.side === 'long' ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {e.side === 'long' ? '▲' : '▼'} {Number.isFinite(e.pnl) ? `$${e.pnl.toFixed(2)}` : '—'}
                   </span>
                 ))}
@@ -752,7 +752,7 @@ const Portfolio: React.FC = () => {
             onClick={handleExport}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-[11px]
                        font-semibold bg-accent-soft text-[var(--link)] ring-1 ring-inset ring-accent
-                       cursor-pointer transition-colors duration-150 hover:bg-[#1d4ed8]/30
+                       cursor-pointer transition-colors duration-150 hover:bg-[rgb(var(--info-rgb)/0.3)]
                        focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             <Download size={13} strokeWidth={1.75} aria-hidden />
@@ -778,7 +778,7 @@ const Portfolio: React.FC = () => {
       <AccountSummary />
 
       {equityQuery.isError && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] text-[12px]">
           <span><AlertTriangle size="1em" aria-hidden /></span>
           <span>
             Equity curve unavailable — {extractApiError(equityQuery.error, 'check your connection')}
@@ -802,10 +802,10 @@ const Portfolio: React.FC = () => {
 
       <CrossLinkBar title="Related" links={[
         { label: 'AI Charts',       href: '/ai-chart',        icon: TrendingUp, color: 'var(--link)' },
-        { label: 'Performance',     href: '/performance',     icon: BarChart3, color: '#4ade80' },
-        { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: '#f59e0b' },
-        { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: '#f87171' },
-        { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: '#a78bfa' },
+        { label: 'Performance',     href: '/performance',     icon: BarChart3, color: 'var(--gain)' },
+        { label: 'P&L Dashboard',   href: '/pnl',             icon: Banknote, color: 'var(--warn)' },
+        { label: 'Risk Calculator', href: '/risk-calculator', icon: Shield, color: 'var(--loss)' },
+        { label: 'Trade Journal',   href: '/journal',         icon: NotebookPen, color: 'var(--ai-model)' },
         { label: 'Watchlist',       href: '/watchlist',       icon: Eye, color: 'var(--focus)' },
       ]} />
 

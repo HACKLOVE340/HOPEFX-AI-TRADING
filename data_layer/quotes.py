@@ -103,9 +103,7 @@ def get_multisource_quote(symbol: str) -> Quote | None:
     return None
 
 
-def get_display_quote(
-    symbol: str, *, price_engine: Any | None = None, broker: Any | None = None
-) -> Quote | None:
+def get_display_quote(symbol: str, *, price_engine: Any | None = None, broker: Any | None = None) -> Quote | None:
     """Same observed quote as execution; else a non-live paper reference."""
     symbol = canonical_symbol(symbol)
     tick = price_engine.get_last_price(symbol) if price_engine else get_market_quote(symbol)

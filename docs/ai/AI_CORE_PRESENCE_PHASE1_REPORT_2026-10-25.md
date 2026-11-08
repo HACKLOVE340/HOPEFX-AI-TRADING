@@ -1,7 +1,7 @@
 # AI Core Presence — Phase 1 Evidence Report
 
-Date: 2026-10-25  
-Baseline: latest selected `arena/*` branch in `HACKLOVE340/HOPEFX-AI-TRADING`  
+Date: 2026-10-25
+Baseline: latest selected `arena/*` branch in `HACKLOVE340/HOPEFX-AI-TRADING`
 Specification: `/home/ubuntu/upload/Pasted_content_04.txt` (read in full: 1,578 lines)
 
 ## Scope
@@ -74,28 +74,28 @@ After installing the declared test dependencies needed for collection, `python3 
 
 No external project code, asset, model, or dependency was copied or installed for the backend evidence join. The visual Presence work uses the user-supplied HOPEFX artwork and existing repository assets. External references remain patterns only; HOPEFX route, authorization, risk, freshness, audit, and trading contracts remain authoritative.
 
-Reference: R-07 — D-ID Agents — deep inspection for HOPEFX AI Hub  
-Local evidence: referenced by the supplied index as `docs/ai/research/2026-10-17/deep/07-07.md` (record is not present in this checkout; no D-ID code was used)  
-Upstream source: https://github.com/de-id/agents-sdk  
-Evidence level: source  
-Use in HOPEFX: reject for this backend phase; presentation/agent references do not establish operational evidence  
-Rights action: unresolved for this phase; no code or assets redistributed  
+Reference: R-07 — D-ID Agents — deep inspection for HOPEFX AI Hub
+Local evidence: referenced by the supplied index as `docs/ai/research/2026-10-17/deep/07-07.md` (record is not present in this checkout; no D-ID code was used)
+Upstream source: https://github.com/de-id/agents-sdk
+Evidence level: source
+Use in HOPEFX: reject for this backend phase; presentation/agent references do not establish operational evidence
+Rights action: unresolved for this phase; no code or assets redistributed
 HOPEFX validation still required: yes
 
-Reference: R-11 — Three.js — HOPEFX AI Hub deep inspection  
-Local evidence: referenced by the supplied index as `docs/ai/research/2026-10-17/deep/11-31.md` (record is not present in this checkout; no new Three.js code was added in this phase)  
-Upstream source: https://github.com/mrdoob/three.js/blob/dev/LICENSE  
-Evidence level: source  
-Use in HOPEFX: bounded dependency / existing UI only; not used as backend truth  
-Rights action: license reviewed in the supplied reference index; no new redistribution in this phase  
+Reference: R-11 — Three.js — HOPEFX AI Hub deep inspection
+Local evidence: referenced by the supplied index as `docs/ai/research/2026-10-17/deep/11-31.md` (record is not present in this checkout; no new Three.js code was added in this phase)
+Upstream source: https://github.com/mrdoob/three.js/blob/dev/LICENSE
+Evidence level: source
+Use in HOPEFX: bounded dependency / existing UI only; not used as backend truth
+Rights action: license reviewed in the supplied reference index; no new redistribution in this phase
 HOPEFX validation still required: yes
 
-Reference: R-13 — WAI-ARIA Authoring Practices Guide  
-Local evidence: referenced by the supplied index as `docs/ai/research/2026-10-17/deep/13-67.md` (record is not present in this checkout; existing dialog/focus behavior was preserved and tested)  
-Upstream source: https://github.com/w3c/aria-practices/blob/0f765e4dc33e966026114ac12a8380db1de3b787/content/patterns/dialog-modal/dialog-modal-pattern.html  
-Evidence level: accessibility  
-Use in HOPEFX: adapt  
-Rights action: license reviewed in the supplied reference index; no upstream code copied  
+Reference: R-13 — WAI-ARIA Authoring Practices Guide
+Local evidence: referenced by the supplied index as `docs/ai/research/2026-10-17/deep/13-67.md` (record is not present in this checkout; existing dialog/focus behavior was preserved and tested)
+Upstream source: https://github.com/w3c/aria-practices/blob/0f765e4dc33e966026114ac12a8380db1de3b787/content/patterns/dialog-modal/dialog-modal-pattern.html
+Evidence level: accessibility
+Use in HOPEFX: adapt
+Rights action: license reviewed in the supplied reference index; no upstream code copied
 HOPEFX validation still required: yes
 
 ## Remaining work before push

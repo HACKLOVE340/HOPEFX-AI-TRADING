@@ -396,14 +396,13 @@ def test_the_anthropic_adapter_reads_content_blocks(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")  # pragma: allowlist secret
     _install_fake_transport(
         monkeypatch,
-        lambda *_a, **_kw:
-            _Response(
-                200,
-                {
-                    "content": [{"type": "text", "text": "ranging"}, {"type": "thinking", "text": "ignored"}],
-                    "usage": {"input_tokens": 11, "output_tokens": 5},
-                },
-            ),
+        lambda *_a, **_kw: _Response(
+            200,
+            {
+                "content": [{"type": "text", "text": "ranging"}, {"type": "thinking", "text": "ignored"}],
+                "usage": {"input_tokens": 11, "output_tokens": 5},
+            },
+        ),
     )
     result = adapters.AnthropicAdapter().complete(model="claude-opus-5", prompt="regime?", timeout_s=5.0)
     assert result.text == "ranging"
@@ -414,9 +413,7 @@ def test_the_ollama_adapter_reads_its_own_shape(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
     _install_fake_transport(
         monkeypatch,
-        lambda *_a, **_kw: _Response(
-            200, {"response": "ranging"}
-        ),
+        lambda *_a, **_kw: _Response(200, {"response": "ranging"}),
     )
     result = adapters.OllamaAdapter().complete(model="llama3", prompt="regime?", timeout_s=5.0)
     assert result.text == "ranging"

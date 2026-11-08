@@ -107,11 +107,15 @@ def test_the_url_is_upgraded_to_tls_only_when_forced(monkeypatch, env, url_in, e
     assert rp._resolve_redis_url() == expected
 
 
-def test_the_default_url_is_localhost_when_nothing_is_set(monkeypatch):
+def test_nothing_configured_is_empty_not_loopback(monkeypatch):
+    """F-33: the resolver delegates to the canonical module, whose answer for
+    "nothing is configured" is "" — never an invented localhost server. The
+    old loopback default here was the second copy of the URL rule that had
+    already drifted once; this pins the delegation, not the default."""
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.delenv("IS_FORCE_TLS", raising=False)
     monkeypatch.delenv("REDIS_FORCE_TLS", raising=False)
-    assert rp._resolve_redis_url() == "redis://localhost:6379/0"
+    assert rp._resolve_redis_url() == ""
 
 
 # ── Sync pool and client ──────────────────────────────────────────────────

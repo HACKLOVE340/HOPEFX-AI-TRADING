@@ -75,7 +75,7 @@ This document summarizes the "Continue fixing" session where we addressed failin
 ### Dataclass Access Pattern
 ```python
 # ❌ Wrong - Dictionary access
-assert order['symbol'] == "EUR_USD"
+assert order["symbol"] == "EUR_USD"
 
 # ✅ Correct - Attribute access
 assert order.symbol == "EUR_USD"
@@ -87,6 +87,7 @@ assert order.symbol == "EUR_USD"
 @pytest.fixture
 def client():
     return TestClient(app)
+
 
 # ✅ Correct - Triggers startup/shutdown events
 @pytest.fixture
@@ -100,6 +101,7 @@ def client():
 # ❌ Wrong - Broker not connected
 def paper_broker():
     return PaperTradingBroker(config)
+
 
 # ✅ Correct - Broker connected
 def paper_broker():

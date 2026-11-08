@@ -769,6 +769,11 @@ class WalkForwardRequest(BaseModel):
     strategy: str = Field(..., description="Strategy name to walk-forward test")
     symbol: str = Field(..., min_length=1, max_length=20)
     initial_capital: float = Field(10000.0, gt=0)
+    # Bar size the folds are measured on. The executor passes it to
+    # `_load_strategy` (same field name and default as `BacktestRequest`);
+    # without it every walk-forward run died on AttributeError before the
+    # first fold and the run row stayed "running" forever.
+    data_frequency: str = Field("1d", description="'1d', '1h', '15m'")
     n_splits: int = Field(5, ge=2, le=20, description="Number of train/test folds")
     train_ratio: float = Field(0.7, gt=0.0, lt=1.0, description="Fraction of each fold used for training")
     purge_days: int = Field(

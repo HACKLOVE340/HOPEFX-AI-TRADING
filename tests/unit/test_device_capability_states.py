@@ -46,7 +46,6 @@ from devices.catalog_defaults import (
     documented_plug,
     documented_vehicle,
     simulator_light,
-    simulator_rover,
 )
 from devices.authority import Enrollment, Grant, default_expiry
 from devices.manifest import Authority, CapabilityState, Certification, DeviceClass, RegionError

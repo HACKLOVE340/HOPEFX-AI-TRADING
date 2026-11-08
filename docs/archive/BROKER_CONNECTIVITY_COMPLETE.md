@@ -42,11 +42,11 @@ Successfully implemented **UNIVERSAL BROKER CONNECTIVITY** as requested.
 **Usage:**
 ```python
 config = {
-    'server': 'AnyBroker-Demo',  # ANY broker server name
-    'login': 12345678,
-    'password': 'your_password'
+    "server": "AnyBroker-Demo",  # ANY broker server name
+    "login": 12345678,
+    "password": "your_password",
 }
-broker = BrokerFactory.create_broker('mt5', config)
+broker = BrokerFactory.create_broker("mt5", config)
 broker.connect()
 ```
 
@@ -78,18 +78,10 @@ broker.connect()
 **Usage:**
 ```python
 # FTMO
-broker = BrokerFactory.create_broker('ftmo', {
-    'login': 12345,
-    'password': 'pass',
-    'challenge_type': 'demo'
-})
+broker = BrokerFactory.create_broker("ftmo", {"login": 12345, "password": "pass", "challenge_type": "demo"})
 
 # TopstepTrader
-broker = BrokerFactory.create_broker('topstep', {
-    'login': 67890,
-    'password': 'pass',
-    'account_type': 'combine'
-})
+broker = BrokerFactory.create_broker("topstep", {"login": 67890, "password": "pass", "account_type": "combine"})
 ```
 
 ---
@@ -106,11 +98,7 @@ broker = BrokerFactory.create_broker('topstep', {
 
 **Usage:**
 ```python
-broker = BrokerFactory.create_broker('ib', {
-    'host': '127.0.0.1',
-    'port': 7497,
-    'paper': True
-})
+broker = BrokerFactory.create_broker("ib", {"host": "127.0.0.1", "port": 7497, "paper": True})
 ```
 
 ---
@@ -193,14 +181,10 @@ pip install ib_insync    # For Interactive Brokers
 from brokers import BrokerFactory, OrderSide, OrderType
 
 # Configure broker (example: IC Markets)
-config = {
-    'server': 'ICMarkets-Demo',
-    'login': 12345678,
-    'password': 'your_password'
-}
+config = {"server": "ICMarkets-Demo", "login": 12345678, "password": "your_password"}
 
 # Create and connect
-broker = BrokerFactory.create_broker('mt5', config)
+broker = BrokerFactory.create_broker("mt5", config)
 if broker.connect():
     print("Connected!")
 
@@ -209,30 +193,21 @@ if broker.connect():
     print(f"Balance: ${account.balance:.2f}")
 
     # Place trade
-    order = broker.place_order(
-        symbol="EURUSD",
-        side=OrderSide.BUY,
-        quantity=0.01,
-        order_type=OrderType.MARKET
-    )
+    order = broker.place_order(symbol="EURUSD", side=OrderSide.BUY, quantity=0.01, order_type=OrderType.MARKET)
 ```
 
 ### 2. Connect to Prop Firm
 
 ```python
 # FTMO example
-config = {
-    'login': 12345678,
-    'password': 'ftmo_password',
-    'challenge_type': 'demo'
-}
+config = {"login": 12345678, "password": "ftmo_password", "challenge_type": "demo"}
 
-broker = BrokerFactory.create_broker('ftmo', config)
+broker = BrokerFactory.create_broker("ftmo", config)
 broker.connect()
 
 # Check compliance
 compliance = broker.check_ftmo_compliance()
-if compliance['compliant']:
+if compliance["compliant"]:
     print("✓ Within FTMO rules")
 else:
     print(f"✗ Warning: {compliance['total_loss_percent']:.2f}% loss")
@@ -242,9 +217,9 @@ else:
 
 ```python
 # Connect to 3 brokers simultaneously
-mt5 = BrokerFactory.create_broker('mt5', mt5_config)
-ftmo = BrokerFactory.create_broker('ftmo', ftmo_config)
-alpaca = BrokerFactory.create_broker('alpaca', alpaca_config)
+mt5 = BrokerFactory.create_broker("mt5", mt5_config)
+ftmo = BrokerFactory.create_broker("ftmo", ftmo_config)
+alpaca = BrokerFactory.create_broker("alpaca", alpaca_config)
 
 mt5.connect()
 ftmo.connect()
@@ -310,10 +285,11 @@ The `mt5` connector works with **ANY** of these (and many more):
 2. **Use environment variables:**
    ```python
    import os
+
    config = {
-       'login': int(os.getenv('MT5_LOGIN')),
-       'password': os.getenv('MT5_PASSWORD'),
-       'server': os.getenv('MT5_SERVER')
+       "login": int(os.getenv("MT5_LOGIN")),
+       "password": os.getenv("MT5_PASSWORD"),
+       "server": os.getenv("MT5_SERVER"),
    }
    ```
 3. **Test on demo accounts first**

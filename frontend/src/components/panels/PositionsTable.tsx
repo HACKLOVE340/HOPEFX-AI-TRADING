@@ -237,7 +237,6 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
   // expand an existing reviewed batch: only the captured IDs are ever sent.
   useEffect(() => setCloseSnapshot(null), [symbol, stateFilter, sideFilter, search]);
   const resetFilters = () => { setStateFilter('all'); setSideFilter('all'); setSearch(''); };
-  const hasFilters = stateFilter !== 'all' || sideFilter !== 'all' || search.trim() !== '';
   const busy = closingAll || closingId !== null || partialClosingId !== null;
 
   // Scope before filtering, so “1 of 3” never uses another instrument's book
@@ -390,8 +389,6 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
             <option value="all">Both sides</option><option value="long">Long / buy</option><option value="short">Short / sell</option><option value="unknown">Not reported</option>
           </select>
         </label>
-        <button type="button" disabled={!hasFilters} onClick={resetFilters}
-          className="min-h-touch rounded px-2 text-[11px] font-semibold text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--accent)]">Reset filters</button>
         {filtered.length > 0 && <CloseBtn label={`Close displayed (${filtered.length})`} buttonRef={closeButton}
           onClick={() => { setError(null); setCloseSnapshot(filtered.map((p) => ({ ...p }))); }} loading={closingAll} disabled={busy || !positionsKnown} danger />}
         <span role="status" aria-live="polite" className="basis-full text-[11px] text-[var(--text-dim)]">

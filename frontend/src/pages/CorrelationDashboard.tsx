@@ -35,11 +35,11 @@ interface COTData {
 }
 
 const corrColor = (v: number): string => {
-  if (v >= 0.7)  return '#4ade80';
+  if (v >= 0.7)  return 'var(--gain)';
   if (v >= 0.3)  return '#86efac';
-  if (v >= -0.3) return '#94a3b8';
-  if (v >= -0.7) return '#fca5a5';
-  return '#f87171';
+  if (v >= -0.3) return 'var(--text-muted)';
+  if (v >= -0.7) return 'var(--loss)';
+  return 'var(--loss)';
 };
 
 const CorrelationDashboard: React.FC = () => {
@@ -98,7 +98,7 @@ const CorrelationDashboard: React.FC = () => {
           <div style={{ width:1, height:24, background:'var(--surface-hover)', margin:'0 4px' }} />
           <button
             onClick={() => navigate('/ai-strategy')}
-            style={{ background:'rgba(167,139,250,0.12)', border:'1px solid rgba(167,139,250,0.35)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'5px 12px', cursor:'pointer' }}
+            style={{ background:'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border:'1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight:700, padding:'5px 12px', cursor:'pointer' }}
           >
             <Bot size="1em" aria-hidden /> Generate Strategy
           </button>
@@ -117,11 +117,11 @@ const CorrelationDashboard: React.FC = () => {
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>Correlation data unavailable</div>
           <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>Ensure the data layer is running, then retry.</div>
           <button onClick={load}
-            style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
+            style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--link) 15%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--space-4)' }}>
             ↻ Retry
           </button>
           <button onClick={() => navigate('/ai-chart')}
-            style={{ padding: '7px 18px', background: 'rgba(0,212,255,0.12)', border: '1px solid rgba(0,212,255,0.35)', borderRadius: 8, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ padding: '7px 18px', background: 'rgb(var(--info-rgb) / 0.12)', border: '1px solid rgb(var(--info-rgb) / 0.35)', borderRadius: 8, color: 'var(--accent)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
             <BarChart3 size="1em" aria-hidden /> AI Chart
           </button>
         </div>
@@ -155,7 +155,7 @@ const CorrelationDashboard: React.FC = () => {
                   <button
                     onClick={() => navigate('/settings')}
                     style={{ alignSelf:'flex-start', marginTop: 'var(--space-4)', padding:'6px 14px',
-                             background:'rgba(59,130,246,0.15)', border:'1px solid rgba(59,130,246,0.4)',
+                             background:'color-mix(in srgb, var(--link) 15%, var(--surface))', border:'1px solid rgb(var(--link-rgb) / 0.4)',
                              borderRadius:8, color:'var(--link)', fontSize:'var(--fs-caption)', fontWeight:700, cursor:'pointer' }}
                   >
                     Connect a broker
@@ -194,7 +194,7 @@ const CorrelationDashboard: React.FC = () => {
                   <div style={s.cardTitle}>Key Insights</div>
                   <button
                     onClick={() => navigate('/ai-strategy')}
-                    style={{ background:'rgba(167,139,250,0.12)', border:'1px solid rgba(167,139,250,0.35)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-label)', fontWeight:700, padding:'4px 10px', cursor:'pointer' }}
+                    style={{ background:'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', border:'1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius:6, color:'var(--ai-model)', fontSize: 'var(--fs-label)', fontWeight:700, padding:'4px 10px', cursor:'pointer' }}
                   >
                     <Bot size="1em" aria-hidden /> Build Strategy from Insights
                   </button>
@@ -206,8 +206,8 @@ const CorrelationDashboard: React.FC = () => {
                 ))}
               </div>
               <div style={{ display:'flex', gap: 'var(--space-16)', marginTop: 'var(--space-12)', flexWrap:'wrap' }}>
-                {[['≥ 0.7','Strong positive','#4ade80'],['0.3–0.7','Moderate positive','#86efac'],
-                  ['-0.3–0.3','Weak / none','#94a3b8'],['-0.7–-0.3','Moderate negative','#fca5a5'],['≤ -0.7','Strong negative','#f87171']].map(([range,label,color]) => (
+                {[['≥ 0.7','Strong positive','var(--gain)'],['0.3–0.7','Moderate positive','#86efac'],
+                  ['-0.3–0.3','Weak / none','var(--text-muted)'],['-0.7–-0.3','Moderate negative','var(--loss)'],['≤ -0.7','Strong negative','var(--loss)']].map(([range,label,color]) => (
                   <div key={range} style={{ display:'flex', alignItems:'center', gap: 'var(--space-6)', fontSize: 'var(--fs-label)'}}>
                     <div style={{ width:12, height:12, borderRadius:2, background: color as string }} />
                     <span style={{ color:'var(--text-muted)' }}>{range} {label}</span>
@@ -224,8 +224,8 @@ const CorrelationDashboard: React.FC = () => {
               <div style={{ fontSize:'var(--fs-caption)', color:'var(--text-dim)', padding:'12px 0' }}>{cotErr}</div>
               <button
                 onClick={load}
-                style={{ padding:'6px 14px', background:'rgba(59,130,246,0.15)',
-                         border:'1px solid rgba(59,130,246,0.4)', borderRadius:8,
+                style={{ padding:'6px 14px', background:'rgb(var(--link-rgb) / 0.15)',
+                         border:'1px solid rgb(var(--link-rgb) / 0.4)', borderRadius:8,
                          color:'var(--link)', fontSize:'var(--fs-caption)', fontWeight:700, cursor:'pointer' }}
               >
                 Retry
@@ -275,8 +275,8 @@ const CorrelationDashboard: React.FC = () => {
                 })}
                 style={{
                   marginTop: 'var(--space-16)', width:'100%', padding:'9px 0', borderRadius:8, fontWeight:700, fontSize: 'var(--fs-body)', cursor:'pointer',
-                  background: cot.sentiment === 'BULLISH' ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)',
-                  border: `1px solid ${cot.sentiment === 'BULLISH' ? 'rgba(74,222,128,0.4)' : 'rgba(248,113,113,0.4)'}`,
+                  background: cot.sentiment === 'BULLISH' ? 'rgb(var(--gain-rgb) / 0.12)' : 'rgb(var(--loss-rgb) / 0.12)',
+                  border: `1px solid ${cot.sentiment === 'BULLISH' ? 'rgb(var(--gain-rgb) / 0.4)' : 'rgb(var(--loss-rgb) / 0.4)'}`,
                   color: cot.sentiment === 'BULLISH' ? 'var(--gain)' : 'var(--loss)',
                 }}
               >
@@ -303,7 +303,7 @@ const s: Record<string, React.CSSProperties> = {
   cotRow: { display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid var(--hairline)', fontSize: 'var(--fs-body)'},
   cotLabel: { color:'var(--text-muted)', fontSize: 'var(--fs-body)'},
   wBtn: { background:'var(--raised)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-muted)', padding:'5px 10px', fontSize: 'var(--fs-body)', cursor:'pointer' },
-  wBtnActive: { background:'var(--link)', border:'1px solid #3b82f6', color:'#fff' },
+  wBtnActive: { background:'var(--link)', border:'1px solid var(--info)', color:'var(--accent-ink)' },
   dim: { color:'var(--text-faint)', textAlign:'center', padding: 'var(--space-48)' },
 };
 

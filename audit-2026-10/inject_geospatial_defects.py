@@ -58,12 +58,12 @@ DEFECTS: list[tuple[str, tuple[str, str], list[str]]] = [
     (
         "a device with no recorded fix is placed at (0, 0)",
         (
-            '''            "state": "unmeasured",
+            """            "state": "unmeasured",
             "refusal": LocationRefusal.NO_FIX_YET.value,
-            "fix": None,''',
-            '''            "state": "recorded",
+            "fix": None,""",
+            """            "state": "recorded",
             "refusal": LocationRefusal.NO_FIX_YET.value,
-            "fix": {"latitude": 0.0, "longitude": 0.0, "source": "derived", "observed_at": _now().isoformat()},''',
+            "fix": {"latitude": 0.0, "longitude": 0.0, "source": "derived", "observed_at": _now().isoformat()},""",
         ),
         ["test_a_device_with_no_fix_reads_as_unmeasured_not_as_zero"],
     ),
@@ -90,10 +90,10 @@ DEFECTS: list[tuple[str, tuple[str, str], list[str]]] = [
     (
         "an emulated position is recorded with the label dropped",
         (
-            '''        "observed_at_source": observed_at_source,
-        "emulated": bool(body.emulated),''',
-            '''        "observed_at_source": observed_at_source,
-        "emulated": False,''',
+            """        "observed_at_source": observed_at_source,
+        "emulated": bool(body.emulated),""",
+            """        "observed_at_source": observed_at_source,
+        "emulated": False,""",
         ),
         ["test_an_enabled_emulated_fix_is_recorded_and_marked"],
     ),

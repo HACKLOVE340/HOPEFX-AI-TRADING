@@ -7,6 +7,7 @@ Why: the 2026-10-12 audit measured 98 routes; the artifact holding that list was
 lost with the sandbox reset. This regenerates it from the router source so the
 denominator is reproducible and reviewable.
 """
+
 from __future__ import annotations
 
 import re

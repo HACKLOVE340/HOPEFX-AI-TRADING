@@ -33,7 +33,6 @@ the responses rather than hidden, and it is recorded in the implementation backl
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -151,8 +150,9 @@ def get_runtime() -> DeviceRuntime:
     registry = default_registry()
     dispatcher = Dispatcher()
     ledger = OperationLedger()
-    base_url = os.environ.get("AI_JOB_RUNNER_BASE_URL", "").strip()
-    secret = os.environ.get("AI_JOB_RUNNER_SECRET", "").strip()
+    from ai.job_runner_client import runner_wiring_from_env
+
+    base_url, secret, _runner_remedy = runner_wiring_from_env()
     executor = (
         JobRunnerExecutor(base_url=base_url, secret=secret)
         if (base_url and secret)
@@ -240,6 +240,9 @@ async def device_operative_catalog(_: TokenPayload = Depends(_admin)) -> dict[st
     runtime = get_runtime()
     await runtime.actuator.prepare()
     executor = runtime.actuator.executor
+    from ai.job_runner_client import runner_wiring_from_env
+
+    _base_url, _secret, _runner_remedy = runner_wiring_from_env()
     available, reason = executor.available()
     live_types = list(getattr(executor, "live_job_types", ()) or ())
     return {
@@ -261,8 +264,7 @@ async def device_operative_catalog(_: TokenPayload = Depends(_admin)) -> dict[st
         "remedy": None
         if available
         else (
-            "Set AI_JOB_RUNNER_BASE_URL and AI_JOB_RUNNER_SECRET to a reviewed runner and restart; until then "
-            "this deployment can describe and refuse, but not operate."
+            _runner_remedy or "No job runner is configured for this deployment."
         ),
     }
 

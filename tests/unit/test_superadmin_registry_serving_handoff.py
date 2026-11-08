@@ -27,8 +27,15 @@ async def test_rollback_selects_qualified_retired_model_and_requires_reload(tmp_
     from ml.model_registry import ModelRegistry
 
     registry = ModelRegistry(tmp_path / "registry.json")
+    # Artifacts live beside, not in, the registry directory: `current.pkl` in
+    # the registry dir IS the serving symlink, and a regular file occupying
+    # that slot is exactly what the pointer guard refuses (a promotion that
+    # cannot capture the link must not pretend the pointer moved). Production
+    # keeps artifacts elsewhere for the same reason.
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
     for name in ("previous", "current", "new_staging"):
-        artifact = tmp_path / f"{name}.pkl"
+        artifact = artifacts / f"{name}.pkl"
         artifact.write_bytes(name.encode())
         registry.register(name, artifact)
     manifest = registry._load()

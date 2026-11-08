@@ -41,6 +41,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 class _StaticPriceFeed(PriceFeedBase):
     """Real PriceFeedBase implementation that serves a fixed bid/ask tick.
 

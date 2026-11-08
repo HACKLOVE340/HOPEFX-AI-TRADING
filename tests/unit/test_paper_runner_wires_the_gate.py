@@ -76,9 +76,7 @@ async def test_gate_refuses_non_finite_risk_sizes(quantity):
                 sizing=SimpleNamespace(quantity=quantity),
             )
 
-    decision = await RiskManagerGate(RiskManagerWithNonFiniteSize()).check(
-        {"symbol": "XAUUSD", "direction": "BUY"}
-    )
+    decision = await RiskManagerGate(RiskManagerWithNonFiniteSize()).check({"symbol": "XAUUSD", "direction": "BUY"})
 
     assert decision.allowed is False
     assert decision.reason == "non_finite_size"

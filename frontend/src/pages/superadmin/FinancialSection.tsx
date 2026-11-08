@@ -68,8 +68,8 @@ const Flash: React.FC<{ msg: string; ok: boolean; onClear: () => void }> = ({ ms
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '11px 16px', borderRadius: 8, marginBottom: 'var(--space-12)',
       background: isErr ? 'var(--loss)' : 'var(--gain)',
-      color: isErr ? 'var(--loss)' : 'var(--gain)',
-      fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? '#dc262633' : '#16a34a33'}`,
+      color: isErr ? 'var(--on-danger)' : 'var(--on-gain)',
+      fontSize: 'var(--fs-body)', fontWeight: 600, border: `1px solid ${isErr ? 'rgb(var(--loss-rgb) / 0.2)' : 'rgb(var(--gain-rgb) / 0.2)'}`,
     }}>
       <span>{msg}</span>
       <button onClick={onClear} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 'var(--fs-value)', marginLeft: 'var(--space-12)' }}>×</button>
@@ -205,7 +205,7 @@ const ChargebacksPanel: React.FC = () => {
               {items.map(c => (
                 <tr key={c.chargeback_id} className="sa-row" style={{ borderBottom: '1px solid var(--hairline)' }}>
                   <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-strong)' }}>{c.username}</td>
-                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#fb923c' }}>{fmtMoney2(c.amount, c.currency)}</td>
+                  <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--degraded)' }}>{fmtMoney2(c.amount, c.currency)}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', fontSize: 'var(--fs-body)'}}>{c.provider}</td>
                   <td style={{ padding: '10px 12px', color: 'var(--text-dim)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.reason}</td>
                   <td style={{ padding: '10px 12px' }}>
@@ -306,7 +306,7 @@ const TaxReportsPanel: React.FC = () => {
     >
       {msg && <Flash msg={msg} ok={msgOk} onClear={() => setMsg('')} />}
       {creating && (
-        <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-end', marginBottom: 'var(--space-16)', padding: '14px 16px', background: '#0f1f35', borderRadius: 8, border: '1px solid #1e3a5f' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-end', marginBottom: 'var(--space-16)', padding: '14px 16px', background: 'color-mix(in srgb, var(--info) 8%, var(--bg))', borderRadius: 8, border: '1px solid #1e3a5f' }}>
           <Input label="Period (e.g. 2025-Q1)" value={newPeriod} onChange={e => setNewPeriod(e.target.value)} placeholder="2025-Q1" />
           <Input label="Jurisdiction" value={newJurisdiction} onChange={e => setNewJurisdiction(e.target.value)} placeholder="US-Federal" />
           <ActionBtn label="Create" onClick={create} variant="primary" loading={busy === 'create'} />
@@ -673,7 +673,7 @@ const RefundPolicyPanel: React.FC = () => {
         style={{
           display: 'flex', gap: 'var(--space-10)', alignItems: 'flex-start',
           padding: '12px 14px', marginBottom: 'var(--space-18)',
-          background: '#f59e0b14', border: '1px solid #f59e0b3a', borderRadius: 10,
+          background: 'rgb(var(--warn-rgb) / 0.08)', border: '1px solid rgb(var(--warn-rgb) / 0.23)', borderRadius: 10,
         }}
       >
         <AlertTriangle size={16} color="var(--warn)" style={{ flexShrink: 0, marginTop: 'var(--space-1)' }} aria-hidden="true" />
@@ -707,8 +707,8 @@ const RefundPolicyPanel: React.FC = () => {
                   // 44px minimum target height — the whole row is the control,
                   // not just the radio dot.
                   minHeight: 44, padding: '14px 16px',
-                  background: active ? '#f59e0b14' : 'var(--surface)',
-                  border: `1px solid ${active ? '#f59e0b66' : 'var(--raised)'}`,
+                  background: active ? 'rgb(var(--warn-rgb) / 0.08)' : 'var(--surface)',
+                  border: `1px solid ${active ? 'rgb(var(--warn-rgb) / 0.4)' : 'var(--raised)'}`,
                   borderRadius: 10, cursor: 'pointer',
                   transition: 'background 200ms, border-color 200ms',
                 }}
@@ -732,7 +732,7 @@ const RefundPolicyPanel: React.FC = () => {
                     {opt.recommended === 'true' && (
                       <span style={{
                         fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
-                        color: 'var(--gain)', background: '#22c55e1a', border: '1px solid #22c55e3a',
+                        color: 'var(--gain)', background: 'color-mix(in srgb, var(--gain) 10%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.23)',
                         borderRadius: 999, padding: '2px 8px',
                       }}>
                         Recommended
@@ -743,7 +743,7 @@ const RefundPolicyPanel: React.FC = () => {
                       <span style={{
                         display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
                         fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
-                        color: 'var(--link)', background: '#60a5fa1a', border: '1px solid #60a5fa3a',
+                        color: 'var(--link)', background: 'color-mix(in srgb, var(--link) 10%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.23)',
                         borderRadius: 999, padding: '2px 8px',
                       }}>
                         <Check size={10} aria-hidden="true" /> Current

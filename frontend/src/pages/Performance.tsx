@@ -240,7 +240,7 @@ function TradeBreakdown({ trades }: { trades: Trade[] }) {
   const maxAbsPnl = Math.max(...symbolRows.map(([, d]) => Math.abs(d.pnl ?? 0)), 1);
 
   const rows = [
-    { label: 'Closed trades',  value: closed.length.toString(),                                    color: '#f1f5f9' },
+    { label: 'Closed trades',  value: closed.length.toString(),                                    color: 'var(--text)' },
     { label: 'Wins',           value: wins.length.toString(),                                       color: 'var(--gain)' },
     { label: 'Losses',         value: losses.length.toString(),                                     color: 'var(--loss)' },
     { label: 'Total P&L',      value: fmtPnl(totalPnl),                                            color: totalPnl >= 0 ? 'var(--gain)' : 'var(--loss)' },
@@ -435,7 +435,7 @@ const Performance: React.FC = () => {
               aria-label="Refresh performance data"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs
                          font-semibold text-[var(--text)] ring-1 ring-inset ring-[var(--border)] cursor-pointer
-                         transition-colors duration-150 hover:bg-[#243447]
+                         transition-colors duration-150 hover:bg-raised
                          disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none
                          focus-visible:ring-2 focus-visible:ring-sky-500"
             >
@@ -470,7 +470,7 @@ const Performance: React.FC = () => {
               description="Make your first trade to start tracking equity curve, Sharpe ratio, win rate, and drawdown metrics."
               action={
                 <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
-                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
+                  <Link to="/trade" style={{ padding: '8px 18px', background: 'var(--link)', border: 'none', borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                     <Zap size="1em" aria-hidden /> Start Trading
                   </Link>
                   <Link to="/ai-strategy" style={{ padding: '8px 18px', background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', textDecoration: 'none', display: 'inline-block' }}>
@@ -686,11 +686,11 @@ const Performance: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-24)' }} links={[
         { label: 'P&L Dashboard', icon: Banknote,  href: '/pnl',           color: 'var(--focus)' },
-        { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',     color: '#a78bfa' },
-        { label: 'Trade Journal', icon: NotebookPen,   href: '/journal',       color: '#fbbf24' },
-        { label: 'TCA', icon: BarChart3,             href: '/tca',           color: '#34d399' },
-        { label: 'AI Strategy', icon: Bot,     href: '/ai-strategy',   color: '#f97316' },
-        { label: 'Walk-Forward', icon: TrendingUp,    href: '/walk-forward',  color: '#4ade80' },
+        { label: 'Portfolio', icon: Briefcase,       href: '/portfolio',     color: 'var(--ai-model)' },
+        { label: 'Trade Journal', icon: NotebookPen,   href: '/journal',       color: 'var(--warn)' },
+        { label: 'TCA', icon: BarChart3,             href: '/tca',           color: 'var(--gain)' },
+        { label: 'AI Strategy', icon: Bot,     href: '/ai-strategy',   color: 'var(--degraded)' },
+        { label: 'Walk-Forward', icon: TrendingUp,    href: '/walk-forward',  color: 'var(--gain)' },
       ]}/>
 
     </PageShell>
@@ -705,9 +705,9 @@ const s: Record<string, React.CSSProperties> = {
   title:       { fontSize: 'var(--fs-head)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 6px' },
   subtitle:    { fontSize: 'var(--fs-body)', color: 'var(--text-muted)', margin: 0 },
   tabBtn:      { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-muted)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid #3b82f6', color: 'var(--link)' },
+  tabBtnActive:{ background: 'var(--accent-soft)', border: '1px solid var(--info)', color: 'var(--link)' },
   refreshBtn:  { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', padding: '6px 12px' },
-  errorBox:    { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 'var(--space-16)' },
+  errorBox:    { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', padding: '12px 16px', marginBottom: 'var(--space-16)' },
   statsGrid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-20)' },
   statCard:    { background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, padding: '14px 16px' },
   statLabel:   { fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginBottom: 'var(--space-6)', textTransform: 'uppercase', letterSpacing: '0.08em' },

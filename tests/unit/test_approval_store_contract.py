@@ -50,9 +50,7 @@ def _store(tmp_path, clock: _Clock | None = None) -> DurableApprovalStore:
     return DurableApprovalStore(tmp_path / "approvals.sqlite3", clock=clock or _Clock())
 
 
-def _issue(
-    store: DurableApprovalStore, *, expires_at: float = 2_000.0, **overrides: Any
-) -> dict[str, Any]:
+def _issue(store: DurableApprovalStore, *, expires_at: float = 2_000.0, **overrides: Any) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "ref": "ref-1",
         "action": ACTION,

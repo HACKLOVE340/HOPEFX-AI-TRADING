@@ -113,7 +113,9 @@ class _StubFeed:
 
 class TestNewsFeedBaseRetry:
     @pytest.mark.asyncio
-    async def test_rate_limit_exhaustion_raises_instead_of_returning_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_rate_limit_exhaustion_raises_instead_of_returning_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         from unittest.mock import AsyncMock, Mock
 
         from data_layer.feeds.news.base import NewsFeedBase

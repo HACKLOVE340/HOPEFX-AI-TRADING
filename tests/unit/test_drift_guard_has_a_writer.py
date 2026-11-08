@@ -646,12 +646,7 @@ def test_not_measured_still_says_no_training_stats_when_the_artifact_is_absent(t
 
 def test_a_cold_guard_does_not_blame_the_artifact_in_the_warning():
     """The sentence an operator reads must not send them to retrain."""
-    text = _warning(
-        {"active": False, "reason": "not_measured", "buffer": 3, "window": 50,
-         "covered": 0, "total": 0}
-    )
-    assert "feature_stats.json" not in text, (
-        f"a cold guard named the artifact, which it has: {text}"
-    )
+    text = _warning({"active": False, "reason": "not_measured", "buffer": 3, "window": 50, "covered": 0, "total": 0})
+    assert "feature_stats.json" not in text, f"a cold guard named the artifact, which it has: {text}"
     assert "3 of 50" in text
     assert "predictions" in text

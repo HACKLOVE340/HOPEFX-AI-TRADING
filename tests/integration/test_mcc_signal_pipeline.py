@@ -50,6 +50,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 @pytest.fixture(autouse=True)
 def flush_broker_redis_state():
     """Flush persisted broker positions/orders from Redis before each test."""

@@ -216,9 +216,7 @@ def run_backtest(*, strategy: str = "", symbol: str = "XAUUSD", **kwargs: Any) -
     return {"available": True, "strategy": strategy, "symbol": symbol, "report": report}
 
 
-def walk_forward_validate(
-    *, symbol: str | None = None, bars: int = 300, n_splits: int = 2, **_: Any
-) -> dict[str, Any]:
+def walk_forward_validate(*, symbol: str | None = None, bars: int = 300, n_splits: int = 2, **_: Any) -> dict[str, Any]:
     """Walk-forward validation on one instrument's approved export.
 
     Two defects lived in this handler until 2026-11-05, and the second hid the

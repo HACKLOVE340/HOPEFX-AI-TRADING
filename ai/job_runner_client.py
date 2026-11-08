@@ -75,6 +75,33 @@ def _expected_commit(value: str | None = None) -> str | None:
     return configured if re.fullmatch(r"[0-9a-f]{40}", configured) else None
 
 
+def runner_wiring_from_env() -> tuple[str, str, str]:
+    """Read the runner endpoint wiring, in exactly one place (the bridge).
+
+    api/devices.py used to read AI_JOB_RUNNER_BASE_URL/SECRET itself — a second
+    consumer of the runner endpoint outside this reviewed module. The wiring
+    (where the runner is, what proves it, and what an operator is told when it
+    is absent) now has one owner: callers wire the executor from what this
+    function returns. Returns ``(base_url, secret, remedy)``; base_url and
+    secret are "" when unset, and the remedy is the operator-facing sentence
+    for that state.
+    """
+    import os
+
+    base_url = os.environ.get("AI_JOB_RUNNER_BASE_URL", "").strip()
+    secret = os.environ.get("AI_JOB_RUNNER_SECRET", "").strip()
+    available = bool(base_url and secret)
+    remedy = (
+        ""
+        if available
+        else (
+            "Set AI_JOB_RUNNER_BASE_URL and AI_JOB_RUNNER_SECRET to a reviewed runner and restart; "
+            "until then this deployment can describe and refuse, but not operate."
+        )
+    )
+    return base_url, secret, remedy
+
+
 def trust_root(runner_commit: str | None = None) -> dict[str, Any]:
     return {
         "type": TRUST_ROOT_TYPE,

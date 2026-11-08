@@ -245,17 +245,14 @@ class TelegramBot:
             if decision.gate == "ask" and decision.command is not None:
                 queued = file_request(decision.identity, decision.command)
                 queued_line = (
-                    "It is in your review queue." if queued
+                    "It is in your review queue."
+                    if queued
                     else "It could not be stored durably, so treat this as not filed."
                 )
-                await update.message.reply_text(
-                    _ASKED.format(name=decision.command.name, queued_line=queued_line)
-                )
+                await update.message.reply_text(_ASKED.format(name=decision.command.name, queued_line=queued_line))
                 return
             if decision.gate == "refuse":
-                await update.message.reply_text(
-                    "That command is not one this bot may run. Nothing has happened."
-                )
+                await update.message.reply_text("That command is not one this bot may run. Nothing has happened.")
                 return
             await fn(update, context)
 

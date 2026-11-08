@@ -24,6 +24,7 @@ produced numbers that had to be retracted:
     that fetches nothing makes every click match the idle set; `idle_evidence` is
     reported only when the click made at least one request).
 """
+
 import json
 import os
 from pathlib import Path
@@ -79,8 +80,14 @@ def main():
                 c["noop"] += 1
                 noop_labels[k.get("label", "?")] += 1
             if k.get("late_bounce"):
-                late_bounces.append({"route": p["route"], "label": k.get("label"),
-                                     "to": k.get("to_path"), "back_to": k.get("path_after2")})
+                late_bounces.append(
+                    {
+                        "route": p["route"],
+                        "label": k.get("label"),
+                        "to": k.get("to_path"),
+                        "back_to": k.get("path_after2"),
+                    }
+                )
             if k.get("label_matches_click") is False:
                 mismatched_labels += 1
         for s in skips:
@@ -96,92 +103,116 @@ def main():
         if rendered != p["route"]:
             aliased.append((p["route"], rendered))
 
-        rows.append({
-            # explicit zero defaults: `c` only carries the keys that occurred, and
-            # a route with no in-place click must read 0, not KeyError (it did).
-            "route": p["route"], "rendered": rendered,
-            "left": c.get("left", 0), "in_place": c.get("in_place", 0), "noop": c.get("noop", 0),
-            "controls_all": p.get("controls_all"), "controls_eligible": p.get("control_count"),
-            "clicks": len(clicks), "skipped": len(skips),
-            "relogins": p.get("session_recoveries") or 0,
-            "logged_out_on_entry": bool(p.get("logged_out_on_entry")),
-            "idle_reqs": len(p.get("idle_reqs") or []),
-            "error": p.get("error"),
-        })
+        rows.append(
+            {
+                # explicit zero defaults: `c` only carries the keys that occurred, and
+                # a route with no in-place click must read 0, not KeyError (it did).
+                "route": p["route"],
+                "rendered": rendered,
+                "left": c.get("left", 0),
+                "in_place": c.get("in_place", 0),
+                "noop": c.get("noop", 0),
+                "controls_all": p.get("controls_all"),
+                "controls_eligible": p.get("control_count"),
+                "clicks": len(clicks),
+                "skipped": len(skips),
+                "relogins": p.get("session_recoveries") or 0,
+                "logged_out_on_entry": bool(p.get("logged_out_on_entry")),
+                "idle_reqs": len(p.get("idle_reqs") or []),
+                "error": p.get("error"),
+            }
+        )
 
     total = sum(tot.values())
     L = []
-    L += ["# Operating-page test — does a click produce its result here?",
-          "",
-          f"Source: `drilldown/drilldown.json` — **{len(pages):d} routes probed, {total:d} clicks recorded** "
-          "(content-scoped, superadmin, destructive labels never clicked, sidebar / footer / "
-          "\"WHERE TO NEXT\" navigation excluded from the click set).",
-          "",
-          "## Coverage (denominators, so an empty cell is never read as a pass)",
-          "",
-          "| Measure | Count |",
-          "|---|---|",
-          f'| Routes probed | {len(pages):d} |',
-          f'| Controls enumerated inside `<main>` (before filters) | {enumerated:d} |',
-          f'| Controls eligible after removing chrome and destructive labels | {eligible:d} |',
-          f'| Clicks attempted and measured | {clicked:d} |',
-          f'| Controls skipped (could not be re-found / restored) | {skipped:d} |',
-          f'| Clicks whose recorded label did not match the element actually clicked | {mismatched_labels:d} |',
-          f'| Session re-logins required mid-sweep | {d.get("session_recoveries") or 0:d} |',
-          "",
-          ]
+    L += [
+        "# Operating-page test — does a click produce its result here?",
+        "",
+        f"Source: `drilldown/drilldown.json` — **{len(pages):d} routes probed, {total:d} clicks recorded** "
+        "(content-scoped, superadmin, destructive labels never clicked, sidebar / footer / "
+        '"WHERE TO NEXT" navigation excluded from the click set).',
+        "",
+        "## Coverage (denominators, so an empty cell is never read as a pass)",
+        "",
+        "| Measure | Count |",
+        "|---|---|",
+        f"| Routes probed | {len(pages):d} |",
+        f"| Controls enumerated inside `<main>` (before filters) | {enumerated:d} |",
+        f"| Controls eligible after removing chrome and destructive labels | {eligible:d} |",
+        f"| Clicks attempted and measured | {clicked:d} |",
+        f"| Controls skipped (could not be re-found / restored) | {skipped:d} |",
+        f"| Clicks whose recorded label did not match the element actually clicked | {mismatched_labels:d} |",
+        f"| Session re-logins required mid-sweep | {d.get('session_recoveries') or 0:d} |",
+        "",
+    ]
     if skip_reasons:
         L += ["| Skip reason | Controls |", "|---|---|"]
         for k, v in skip_reasons.most_common():
-            L.append(f'| `{k}` | {v:d} |')
+            L.append(f"| `{k}` | {v:d} |")
         L.append("")
 
-    L += ["## Outcome of every measured click",
-          "",
-          "| Outcome | Clicks | Share |",
-          "|---|---|---|",
-          f'| **Left the page** (control navigated away) | {tot["left"]:d} | {pct(tot["left"], total)} |',
-          f'| Showed its result on the page | {tot["in_place"]:d} | {pct(tot["in_place"], total)} |',
-          f'| No visible change | {tot["noop"]:d} | {pct(tot["noop"], total)} |',
-          ""]
+    L += [
+        "## Outcome of every measured click",
+        "",
+        "| Outcome | Clicks | Share |",
+        "|---|---|---|",
+        f"| **Left the page** (control navigated away) | {tot['left']:d} | {pct(tot['left'], total)} |",
+        f"| Showed its result on the page | {tot['in_place']:d} | {pct(tot['in_place'], total)} |",
+        f"| No visible change | {tot['noop']:d} | {pct(tot['noop'], total)} |",
+        "",
+    ]
 
     if dests:
         L += ["## Where the away-clicks sent the user", "", "| Destination | Clicks |", "|---|---|"]
         for k, v in dests.most_common(20):
-            L.append(f'| `{k}` | {v:d} |')
+            L.append(f"| `{k}` | {v:d} |")
         L.append("")
         L += ["| Control label that sent the user away | Clicks |", "|---|---|"]
         for k, v in away_labels.most_common(15):
-            L.append(f'| {esc(k)} | {v:d} |')
+            L.append(f"| {esc(k)} | {v:d} |")
         L.append("")
 
     # The user's criterion: a page must be operable on its own.
     dead = [r for r in rows if r["clicks"] > 0 and r["in_place"] == 0 and r["left"] > 0]
     if dead:
-        L += ["## Pages where every measured control left the page",
-              "",
-              "Every click that produced anything navigated the user elsewhere; nothing on the page "
-              "showed a result in place. This is the reported complaint, measured per page.",
-              "",
-              "| Route | Rendered as | Clicks | Away | No visible change |", "|---|---|---|---|---|"]
+        L += [
+            "## Pages where every measured control left the page",
+            "",
+            "Every click that produced anything navigated the user elsewhere; nothing on the page "
+            "showed a result in place. This is the reported complaint, measured per page.",
+            "",
+            "| Route | Rendered as | Clicks | Away | No visible change |",
+            "|---|---|---|---|---|",
+        ]
         for r in sorted(dead, key=lambda r: -r["left"]):
-            L.append(f'| `{r["route"]}` | `{r["rendered"]}` | {r["clicks"]:d} | {r["left"]:d} | {r["noop"]:d} |')
+            L.append(f"| `{r['route']}` | `{r['rendered']}` | {r['clicks']:d} | {r['left']:d} | {r['noop']:d} |")
         L.append("")
 
     if noop_labels:
-        L += ["## Controls that produced no visible change (most common labels)", "",
-              "A control that neither navigates nor changes the page it is on. Some are genuinely "
-              "disabled or waiting on data (this environment serves several 503s by design — see MC-7); "
-              "each still has to be justified, because from the user's seat it is a dead button.",
-              "", "| Label | Clicks |", "|---|---|"]
+        L += [
+            "## Controls that produced no visible change (most common labels)",
+            "",
+            "A control that neither navigates nor changes the page it is on. Some are genuinely "
+            "disabled or waiting on data (this environment serves several 503s by design — see MC-7); "
+            "each still has to be justified, because from the user's seat it is a dead button.",
+            "",
+            "| Label | Clicks |",
+            "|---|---|",
+        ]
         for k, v in noop_labels.most_common(20):
-            L.append(f'| {esc(k)} | {v:d} |')
+            L.append(f"| {esc(k)} | {v:d} |")
         L.append("")
 
     if late_bounces:
-        L += ["## Clicks that navigated and then came back", "",
-              "The path 5.5 s after the click differed from the path 4 s after it — the app moved the "
-              "user a second time without another click.", "", "| Route | Label | To | Ended on |", "|---|---|---|---|"]
+        L += [
+            "## Clicks that navigated and then came back",
+            "",
+            "The path 5.5 s after the click differed from the path 4 s after it — the app moved the "
+            "user a second time without another click.",
+            "",
+            "| Route | Label | To | Ended on |",
+            "|---|---|---|---|",
+        ]
         for b in late_bounces[:20]:
             L.append("| `{}` | {} | `{}` | `{}` |".format(b["route"], esc(b["label"], 40), b["to"], b["back_to"]))
         L.append("")
@@ -192,38 +223,48 @@ def main():
             L.append(f"| `{a}` | `{b}` |")
         L.append("")
 
-    L += ["## Per-route detail", "",
-          "`Rendered` is the path the route actually displays (an alias renders a different page). "
-          "`Skipped` counts controls the probe could not re-find or restore — a coverage loss, never a result.",
-          "",
-          "| Route | Rendered as | Controls (all / eligible) | Clicked | In place | Away | No change | Skipped | Re-logins |",
-          "|---|---|---|---|---|---|---|---|---|"]
+    L += [
+        "## Per-route detail",
+        "",
+        "`Rendered` is the path the route actually displays (an alias renders a different page). "
+        "`Skipped` counts controls the probe could not re-find or restore — a coverage loss, never a result.",
+        "",
+        "| Route | Rendered as | Controls (all / eligible) | Clicked | In place | Away | No change | Skipped | Re-logins |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
     for r in rows:
         L.append(
-    f'| `{r["route"]}` | `{r["rendered"]}` | {r["controls_all"]} / {r["controls_eligible"]} | '
-    f'{r["clicks"]} | {r["in_place"]} | {r["left"]} | {r["noop"]} | {r["skipped"]} | {r["relogins"]}'
-    f'{" ⚠" if r["logged_out_on_entry"] else ""} |'
+            f"| `{r['route']}` | `{r['rendered']}` | {r['controls_all']} / {r['controls_eligible']} | "
+            f"{r['clicks']} | {r['in_place']} | {r['left']} | {r['noop']} | {r['skipped']} | {r['relogins']}"
+            f"{' ⚠' if r['logged_out_on_entry'] else ''} |"
         )
     L.append("")
 
     if d.get("routes_logged_out_on_entry"):
-        L += ["## Routes entered already logged out", "",
-              "The session was dropped before the route was measured, so the probe re-authenticated. "
-              "The mid-sweep session drop is recorded as evidence in its own right; here it is a caveat "
-              "on the affected rows.", ""]
+        L += [
+            "## Routes entered already logged out",
+            "",
+            "The session was dropped before the route was measured, so the probe re-authenticated. "
+            "The mid-sweep session drop is recorded as evidence in its own right; here it is a caveat "
+            "on the affected rows.",
+            "",
+        ]
         for r in d["routes_logged_out_on_entry"]:
             L.append(f"- `{r}`")
         L.append("")
 
-    L += ["## What this does not claim", "",
-          "- Not every control on every page was clicked: at most ten per route (the priority list), "
-          "and the skipped counts above are unresolved coverage, not passes.",
-          "- Environment: paper account with no orders and no reachable market data, so a control whose "
-          "result depends on live data can look inert here for reasons unrelated to its design (MC-6, MC-7).",
-          "- 'No visible change' means no change in `<main>`'s text, dialogs, rows, canvases or API calls "
-          "within 5.5 s. A change invisible to those five measures (a colour, a caret) would be missed.",
-          "- Clicking was programmatic (`el.click()`), which bypasses pointer-only affordances.",
-          ""]
+    L += [
+        "## What this does not claim",
+        "",
+        "- Not every control on every page was clicked: at most ten per route (the priority list), "
+        "and the skipped counts above are unresolved coverage, not passes.",
+        "- Environment: paper account with no orders and no reachable market data, so a control whose "
+        "result depends on live data can look inert here for reasons unrelated to its design (MC-6, MC-7).",
+        "- 'No visible change' means no change in `<main>`'s text, dialogs, rows, canvases or API calls "
+        "within 5.5 s. A change invisible to those five measures (a colour, a caret) would be missed.",
+        "- Clicking was programmatic (`el.click()`), which bypasses pointer-only affordances.",
+        "",
+    ]
 
     md = "\n".join(L)
     Path(OUT).write_text(md + "\n", encoding="utf-8")

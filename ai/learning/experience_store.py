@@ -147,7 +147,11 @@ def _validate_content_for_storage(value: Any, *, kind: str) -> tuple[str, str]:
 
         scan_output(encoded)
     except GuardrailViolation as exc:
-        raise ExperienceValidationError("credential-like content is prohibited") from exc
+        # The guardrail's refusal names only the LABEL (never the value), so
+        # propagating it keeps the refusal actionable without reproducing the
+        # secret — "which registered credential matched" is the question any
+        # investigator asks next.
+        raise ExperienceValidationError(f"credential-like content is prohibited ({exc})") from exc
     return encoded, _sha256(encoded)
 
 

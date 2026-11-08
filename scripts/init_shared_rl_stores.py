@@ -4,6 +4,7 @@ This creates schemas only. It deliberately does not register a dataset manifest:
 a manifest is valid only after source candles, feature rows, OOF predictions,
 labels, and their immutable hashes have been persisted together.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -17,8 +18,20 @@ from ai.learning.experience_store import DurableExperienceStore
 from database.models import Base
 
 DEFAULT_SYMBOLS = (
-    "XAU_USD", "XAG_USD", "EUR_USD", "GBP_USD", "USD_JPY", "AUD_USD", "NZD_USD",
-    "USD_CAD", "USD_CHF", "BTC_USD", "ETH_USD", "CL_F", "SI_F", "GC_F",
+    "XAU_USD",
+    "XAG_USD",
+    "EUR_USD",
+    "GBP_USD",
+    "USD_JPY",
+    "AUD_USD",
+    "NZD_USD",
+    "USD_CAD",
+    "USD_CHF",
+    "BTC_USD",
+    "ETH_USD",
+    "CL_F",
+    "SI_F",
+    "GC_F",
 )
 
 
@@ -34,7 +47,16 @@ def main() -> None:
         Base.metadata.create_all(engine)
         factory = sessionmaker(bind=engine, expire_on_commit=False)
         store = DurableExperienceStore(factory, tenant_id=f"hopefx:{symbol}")
-        stores.append({"symbol": symbol, "tenant_id": store.tenant_id, "database": str(database), "manifests": 0, "events": 0, "status": "initialized"})
+        stores.append(
+            {
+                "symbol": symbol,
+                "tenant_id": store.tenant_id,
+                "database": str(database),
+                "manifests": 0,
+                "events": 0,
+                "status": "initialized",
+            }
+        )
     inventory = {
         "schema": "shared-rl-store-inventory-v1",
         "stores": stores,

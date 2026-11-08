@@ -36,6 +36,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -72,7 +73,7 @@ def _number(raw: str, column: str, line: int) -> float:
         value = float(raw)
     except (TypeError, ValueError) as exc:
         raise Refused(f"line {line}: {column}={raw!r} is not a number") from exc
-    if value != value or value in (float("inf"), float("-inf")):
+    if not math.isfinite(value):
         raise Refused(f"line {line}: {column}={raw!r} is not finite")
     if value <= 0:
         raise Refused(f"line {line}: {column}={value} is not a positive price")

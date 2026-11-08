@@ -5,6 +5,7 @@ This is research-only: it uses historical OHLCV, a fixed five-bar hold, a
 probability threshold, and an explicitly supplied slippage assumption. It
 never changes the model registry and does not create account evidence.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -86,33 +87,47 @@ def main() -> int:
         gross = (exit_price - entry_price) * direction * args.unit_value_usd
         cost = (entry_price + exit_price) * args.unit_value_usd * (args.slippage_bps_per_side / 10000.0)
         net = gross - cost
-        trades.append({
-            "signal_timestamp_utc": timestamp.isoformat(),
-            "entry_timestamp_utc": raw.index[index + 1].isoformat(),
-            "exit_timestamp_utc": raw.index[index + 5].isoformat(),
-            "side": "BUY" if direction == 1 else "SELL",
-            "prob_up": float(probabilities[X.index.get_loc(timestamp)]),
-            "entry_price": entry_price,
-            "exit_price": exit_price,
-            "gross_pnl_usd": gross,
-            "slippage_cost_usd": cost,
-            "net_pnl_usd": net,
-            "return_on_notional": net / notional if notional else 0.0,
-        })
+        trades.append(
+            {
+                "signal_timestamp_utc": timestamp.isoformat(),
+                "entry_timestamp_utc": raw.index[index + 1].isoformat(),
+                "exit_timestamp_utc": raw.index[index + 5].isoformat(),
+                "side": "BUY" if direction == 1 else "SELL",
+                "prob_up": float(probabilities[X.index.get_loc(timestamp)]),
+                "entry_price": entry_price,
+                "exit_price": exit_price,
+                "gross_pnl_usd": gross,
+                "slippage_cost_usd": cost,
+                "net_pnl_usd": net,
+                "return_on_notional": net / notional if notional else 0.0,
+            }
+        )
 
     trade_df = pd.DataFrame(trades)
     if trade_df.empty:
         raise SystemExit("No OOS trades generated at the selected confidence threshold")
     trade_df["exit_timestamp_utc"] = pd.to_datetime(trade_df["exit_timestamp_utc"], utc=True)
+    _numeric_cols = ["net_pnl_usd", "gross_pnl_usd", "slippage_cost_usd", "return_on_notional"]
+    _numeric = trade_df[_numeric_cols].apply(pd.to_numeric, errors="coerce")
+    if _numeric.isna().any().any():
+        raise SystemExit(
+            "OOS trade rows carry missing or non-numeric P&L figures; "
+            "refusing to summarise them into report metrics"
+        )
+    trade_df[_numeric_cols] = _numeric
     trade_df = trade_df.sort_values("exit_timestamp_utc").reset_index(drop=True)
-    trade_df["equity_usd"] = args.initial_balance + trade_df["net_pnl_usd"].cumsum()
+    trade_df["equity_usd"] = args.initial_balance + trade_df["net_pnl_usd"].cumsum()  # intentional: NaN-gated
     trade_df["peak_equity_usd"] = trade_df["equity_usd"].cummax()
     trade_df["drawdown_usd"] = trade_df["equity_usd"] - trade_df["peak_equity_usd"]
     trade_df["drawdown_pct"] = trade_df["drawdown_usd"] / trade_df["peak_equity_usd"] * 100.0
 
     pnls = trade_df["net_pnl_usd"].to_numpy(dtype=float)
     returns = trade_df["return_on_notional"].to_numpy(dtype=float)
-    sharpe = float(np.mean(returns) / np.std(returns, ddof=1) * np.sqrt(252 / 5)) if len(returns) > 1 and np.std(returns, ddof=1) else 0.0
+    sharpe = (
+        float(np.mean(returns) / np.std(returns, ddof=1) * np.sqrt(252 / 5))  # intentional: NaN-gated
+        if len(returns) > 1 and np.std(returns, ddof=1)
+        else 0.0
+    )
     metrics = {
         "schema_version": 1,
         "simulation_only": True,
@@ -128,10 +143,10 @@ def main() -> int:
         "slippage_bps_per_side": args.slippage_bps_per_side,
         "slippage_source": "review-only sample statistics; not account evidence",
         "trades": int(len(trade_df)),
-        "wins": int((pnls > 0).sum()),
-        "win_rate": float((pnls > 0).mean()),
-        "gross_pnl_usd": float(trade_df["gross_pnl_usd"].sum()),
-        "slippage_cost_usd": float(trade_df["slippage_cost_usd"].sum()),
+        "wins": int((pnls > 0).sum()),  # intentional: NaN-gated
+        "win_rate": float((pnls > 0).mean()),  # intentional: NaN-gated
+        "gross_pnl_usd": float(trade_df["gross_pnl_usd"].sum()),  # intentional: NaN-gated
+        "slippage_cost_usd": float(trade_df["slippage_cost_usd"].sum()),  # intentional: NaN-gated
         "net_pnl_usd": float(pnls.sum()),
         "return_pct": float(pnls.sum() / args.initial_balance * 100.0),
         "max_drawdown_usd": float(trade_df["drawdown_usd"].min()),
@@ -141,7 +156,12 @@ def main() -> int:
     }
     trade_df.to_csv(args.out_dir / "trades.csv", index=False)
     (args.out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
-    log.info("Simulation complete: trades=%d net_pnl=$%+.2f max_dd=$%+.2f", len(trade_df), metrics["net_pnl_usd"], metrics["max_drawdown_usd"])
+    log.info(
+        "Simulation complete: trades=%d net_pnl=$%+.2f max_dd=$%+.2f",
+        len(trade_df),
+        metrics["net_pnl_usd"],
+        metrics["max_drawdown_usd"],
+    )
     print(json.dumps(metrics, indent=2))
     return 0
 

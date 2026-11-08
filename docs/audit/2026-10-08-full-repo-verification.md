@@ -78,7 +78,7 @@ The repository contains an exceptional control apparatus — 18 CI gates, 27,719
 def _count_execution_errors() -> int:
     log_path = _ROOT / "logs" / "paper_trading.log"
     if not log_path.exists():
-        return 0                      # ← no log  ⇒  "zero errors"  ⇒  PASS
+        return 0  # ← no log  ⇒  "zero errors"  ⇒  PASS
 ```
 
 `run_checks` then asserts `error_count == 0`. An absent log — or an unreadable one (second `except Exception: return 0`) — is reported as a **passing prerequisite**.
@@ -473,7 +473,7 @@ else is taken from this section, write the document — or delete the citation.*
 ### Edge 1 — `execution/redis_state.py:186` → `redis` (not allowed)
 
 ```python
-from redis.exceptions import WatchError     # inside a function, on the retry path
+from redis.exceptions import WatchError  # inside a function, on the retry path
 ```
 
 | Evidence | Finding |
@@ -497,7 +497,7 @@ may name raw client exceptions.
 ### Edge 2 — `ml/drift_detector.py:427` → `cache` (not allowed)
 
 ```python
-from cache.redis_client import get_redis      # inside a function
+from cache.redis_client import get_redis  # inside a function
 ```
 
 | Evidence | Finding |

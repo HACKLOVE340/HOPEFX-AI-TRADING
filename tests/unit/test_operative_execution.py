@@ -65,7 +65,9 @@ RUNNER_VERSION = "hopefx-job-runner/1.0"
 ALL_AUTHORITY = frozenset({Authority.READ, Authority.CONTROL, Authority.SENSITIVE, Authority.MOTION})
 
 
-def _registry_with(*, light_firmware: str = "sim-1.0", runner_reachable: bool = True, authority: Authority = Authority.MOTION) -> PlatformRegistry:
+def _registry_with(
+    *, light_firmware: str = "sim-1.0", runner_reachable: bool = True, authority: Authority = Authority.MOTION
+) -> PlatformRegistry:
     registry = default_registry()
     for device_id, cls, firmware in (
         (LIGHT_ID, simulator_light(), light_firmware),
@@ -89,7 +91,12 @@ def _registry_with(*, light_firmware: str = "sim-1.0", runner_reachable: bool = 
                 device_ids=(device_id,),
                 permissions=frozenset({authority}),
                 granted_at=NOW - timedelta(days=10),
-                expires_at=default_expiry(NOW, days=20),
+                # Finite (an authority that never lapses is not a grant) but a
+                # decade out: the old 20-day window expired on 2026-11-02 and
+                # every execution test started failing on a grant that had
+                # nothing to do with what they test. Expiry semantics have
+                # their own tests.
+                expires_at=default_expiry(NOW, days=3650),
             )
         )
     if runner_reachable:
@@ -167,7 +174,9 @@ async def test_a_job_runs_and_the_action_completes_on_the_job_state() -> None:
         device_id=RUNNER_ID,
         operation="submit_job",
         owner="alice",
-        parameters={"job_type": "report", "approval_ref": "APR-2026-1013-001", "profile": "smoke"},
+        # Kit jobs carry exactly job_type + approval_ref (the runner's own
+        # model refuses caller options on kit families).
+        parameters={"job_type": "report", "approval_ref": "APR-2026-1013-001"},
         expected=(ExpectedEffect("job_state", "eq", "succeeded"),),
     )
 
@@ -194,7 +203,7 @@ async def test_what_is_submitted_is_bounded_and_paper() -> None:
         device_id=RUNNER_ID,
         operation="submit_job",
         owner="alice",
-        parameters={"job_type": "backtest", "approval_ref": "APR-1", "years": "20", "runs": "1000"},
+        parameters={"job_type": "backtest", "approval_ref": "APR-1"},
         expected=(ExpectedEffect("job_state", "eq", "succeeded"),),
     )
     payload = fake.submitted[0]
@@ -203,8 +212,9 @@ async def test_what_is_submitted_is_bounded_and_paper() -> None:
     assert payload["requested_by"] == "alice"
     assert payload["environment"] == "paper"
     assert payload["network"] == "disabled"
-    assert payload["parameters"]["years"] == "20"
-    assert payload["parameters"]["dataset_ref"] == "approved_local_snapshot"
+    # Kit submissions carry no caller options; the client fills the bounded
+    # paper defaults itself (the synthetic demo dataset, not account data).
+    assert payload["parameters"]["dataset_ref"] == "synthetic-demo-v1"
     assert payload["resources"]["timeout_seconds"] == 900
 
 
@@ -241,7 +251,12 @@ async def test_the_actuator_refuses_an_unenrolled_device() -> None:
 @pytest.mark.asyncio
 async def test_the_actuator_refuses_another_accounts_device() -> None:
     actuator = Actuator(Dispatcher(), RefusingExecutor(), _registry_with())
-    result = await actuator.run(device_id=RUNNER_ID, operation="submit_job", owner="mallory", parameters={"job_type": "report", "approval_ref": "X"})
+    result = await actuator.run(
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        owner="mallory",
+        parameters={"job_type": "report", "approval_ref": "X"},
+    )
     assert result.action.refusal is Refusal.OUT_OF_SCOPE
     assert "another owner" in result.action.refusal_reasons[0]
 
@@ -257,7 +272,10 @@ async def test_the_actuator_refuses_when_the_grant_lacks_the_authority() -> None
         _registry_with(authority=Authority.READ),
     )
     result = await actuator.run(
-        device_id=RUNNER_ID, operation="submit_job", owner="alice", parameters={"job_type": "report", "approval_ref": "X"}
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        owner="alice",
+        parameters={"job_type": "report", "approval_ref": "X"},
     )
     assert result.action.refusal is Refusal.PERMISSION_MISSING
     assert "control is not granted" in result.action.refusal_reasons[0]
@@ -270,7 +288,10 @@ async def test_a_service_reporting_an_unproven_version_is_refused_as_stale_proof
     fake = FakeRunner(statuses=["succeeded"], version="hopefx-job-runner/9.9")
     actuator = Actuator(Dispatcher(), _runner_executor(fake), _registry_with())
     result = await actuator.run(
-        device_id=RUNNER_ID, operation="submit_job", owner="alice", parameters={"job_type": "report", "approval_ref": "APR-9"}
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        owner="alice",
+        parameters={"job_type": "report", "approval_ref": "APR-9"},
     )
     assert result.action.refusal is Refusal.STALE_PROOF
     assert "hopefx-job-runner/9.9" in result.action.refusal_reasons[0]
@@ -286,7 +307,10 @@ async def test_a_deployment_with_no_runner_refuses_and_never_claims_it_sent() ->
     registry = _registry_with(runner_reachable=False)
     actuator = Actuator(Dispatcher(), JobRunnerExecutor(), registry)
     result = await actuator.run(
-        device_id=RUNNER_ID, operation="submit_job", owner="alice", parameters={"job_type": "report", "approval_ref": "APR-3"}
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        owner="alice",
+        parameters={"job_type": "report", "approval_ref": "APR-3"},
     )
     assert result.action.refusal in {Refusal.NO_EXECUTOR, Refusal.UNREACHABLE}
     assert result.action.state is ActionState.PROPOSED, "a refusal before the send must not read as sent"
@@ -334,9 +358,7 @@ async def test_the_refusing_executor_is_an_honest_default() -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_a_refusal_is_recorded_so_it_can_be_reviewed() -> None:
-    actuator = Actuator(
-        Dispatcher(), RefusingExecutor(), _registry_with()
-    )
+    actuator = Actuator(Dispatcher(), RefusingExecutor(), _registry_with())
     result = await actuator.run(device_id=LIGHT_ID, operation="turn_on", owner="alice", parameters={})
     ledger = OperationLedger()
     ledger.record_result(adapter_id="simulator.dimmable_light", operation="turn_on", result=result)
@@ -354,7 +376,7 @@ def test_the_allowed_job_types_come_from_the_runners_own_model() -> None:
     from ai.job_runner_client import RunnerJobRequest
 
     literal = RunnerJobRequest.model_fields["job_type"].annotation
-    assert RUNNER_JOB_TYPES == tuple(str(a) for a in getattr(literal, "__args__", ()))
+    assert tuple(str(a) for a in getattr(literal, "__args__", ())) == RUNNER_JOB_TYPES
     assert set(RUNNER_JOB_TYPES) == {"report", "backtest", "walk_forward", "monte_carlo", "test_suite", "docs_check"}
 
     cls = job_runner_class()
@@ -368,7 +390,10 @@ async def test_a_job_type_outside_the_allowlist_is_refused_by_the_manifest_gate(
     fake = FakeRunner(statuses=["succeeded"])
     actuator = Actuator(Dispatcher(), _runner_executor(fake), _registry_with())
     result = await actuator.run(
-        device_id=RUNNER_ID, operation="submit_job", owner="alice", parameters={"job_type": "shell", "approval_ref": "APR-4"}
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        owner="alice",
+        parameters={"job_type": "shell", "approval_ref": "APR-4"},
     )
     assert result.action.refusal is Refusal.PARAMETERS_INVALID
     assert "must be one of" in result.action.refusal_reasons[0]
@@ -384,7 +409,10 @@ async def test_a_job_type_the_live_runner_does_not_list_is_refused_naming_its_li
     executor = _runner_executor(fake)
     await executor.prepare()
     ok, why, refusal = executor.preflight(
-        device_id=RUNNER_ID, operation="submit_job", parameters={"job_type": "backtest", "approval_ref": "A"}, owner="alice"
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        parameters={"job_type": "backtest", "approval_ref": "A"},
+        owner="alice",
     )
     assert ok is False
     assert refusal is Refusal.UNSUPPORTED
@@ -412,7 +440,9 @@ async def test_an_unnamed_job_type_is_refused_rather_than_guessed() -> None:
 async def test_a_missing_approval_reference_blocks_submission_with_a_reason() -> None:
     fake = FakeRunner(statuses=["succeeded"])
     actuator = Actuator(Dispatcher(), _runner_executor(fake), _registry_with())
-    result = await actuator.run(device_id=RUNNER_ID, operation="submit_job", owner="alice", parameters={"job_type": "report"})
+    result = await actuator.run(
+        device_id=RUNNER_ID, operation="submit_job", owner="alice", parameters={"job_type": "report"}
+    )
     assert result.action.refusal is Refusal.APPROVAL_REQUIRED
     assert result.action.state is ActionState.PROPOSED
     assert "inventing a placeholder would defeat exactly that" in result.action.refusal_reasons[0]
@@ -425,7 +455,10 @@ async def test_a_blank_approval_reference_counts_as_missing() -> None:
     executor = _runner_executor(FakeRunner(statuses=["succeeded"]))
     await executor.prepare()
     ok, why, refusal = executor.preflight(
-        device_id=RUNNER_ID, operation="submit_job", parameters={"job_type": "report", "approval_ref": "   "}, owner="alice"
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        parameters={"job_type": "report", "approval_ref": "   "},
+        owner="alice",
     )
     assert ok is False
     assert refusal is Refusal.APPROVAL_REQUIRED
@@ -437,7 +470,10 @@ def test_an_unhandshaken_executor_refuses_rather_than_assuming() -> None:
     """Pre-flight before prepare() must not guess a version."""
     executor = _runner_executor(FakeRunner(statuses=["succeeded"]))
     ok, why, refusal = executor.preflight(
-        device_id=RUNNER_ID, operation="submit_job", parameters={"job_type": "report", "approval_ref": "A"}, owner="alice"
+        device_id=RUNNER_ID,
+        operation="submit_job",
+        parameters={"job_type": "report", "approval_ref": "A"},
+        owner="alice",
     )
     assert ok is False
     assert refusal is Refusal.NO_EXECUTOR
@@ -571,7 +607,11 @@ async def test_the_actuator_drives_a_device_and_completes_on_its_own_state() -> 
         _registry_with(),
     )
     result = await actuator.run(
-        device_id=LIGHT_ID, operation="turn_on", owner="alice", parameters={}, expected=(ExpectedEffect("on", "eq", True),)
+        device_id=LIGHT_ID,
+        operation="turn_on",
+        owner="alice",
+        parameters={},
+        expected=(ExpectedEffect("on", "eq", True),),
     )
     assert result.action.refusal is Refusal.UNPROVEN, "a simulated device must not dispatch as if it were real"
     assert device.state["on"] is False, "nothing reached the device"
@@ -614,7 +654,11 @@ async def test_a_device_dispatches_once_its_proof_covers_it() -> None:
         registry,
     )
     result = await actuator.run(
-        device_id=LIGHT_ID, operation="turn_on", owner="alice", parameters={}, expected=(ExpectedEffect("on", "eq", True),)
+        device_id=LIGHT_ID,
+        operation="turn_on",
+        owner="alice",
+        parameters={},
+        expected=(ExpectedEffect("on", "eq", True),),
     )
     assert result.state is ActionState.COMPLETED
     assert device.state["on"] is True
@@ -628,9 +672,24 @@ async def test_a_batch_runs_sequentially_and_each_request_is_reported_separately
     actuator = Actuator(Dispatcher(), _runner_executor(fake), _registry_with())
     results = await actuator.run_many(
         [
-            {"device_id": RUNNER_ID, "operation": "submit_job", "parameters": {"job_type": "report", "approval_ref": "A"}, "expected": (ExpectedEffect("job_state", "eq", "succeeded"),)},
-            {"device_id": RUNNER_ID, "operation": "submit_job", "parameters": {"job_type": "test_suite", "approval_ref": "B"}, "expected": (ExpectedEffect("job_state", "eq", "succeeded"),)},
-            {"device_id": RUNNER_ID, "operation": "submit_job", "parameters": {"job_type": "shell", "approval_ref": "C"}, "expected": ()},
+            {
+                "device_id": RUNNER_ID,
+                "operation": "submit_job",
+                "parameters": {"job_type": "report", "approval_ref": "A"},
+                "expected": (ExpectedEffect("job_state", "eq", "succeeded"),),
+            },
+            {
+                "device_id": RUNNER_ID,
+                "operation": "submit_job",
+                "parameters": {"job_type": "test_suite", "approval_ref": "B"},
+                "expected": (ExpectedEffect("job_state", "eq", "succeeded"),),
+            },
+            {
+                "device_id": RUNNER_ID,
+                "operation": "submit_job",
+                "parameters": {"job_type": "shell", "approval_ref": "C"},
+                "expected": (),
+            },
         ],
         owner="alice",
     )
@@ -681,7 +740,16 @@ def test_the_ledger_cannot_promote_a_certification() -> None:
     ledger = OperationLedger()
     for _ in range(1000):
         bucket = ledger.records.setdefault(cls.adapter_id, {}).setdefault(
-            "turn_on", {"completed": 0, "failed": 0, "unknown": 0, "refused": 0, "observed_total": 0, "last": None, "last_at": None}
+            "turn_on",
+            {
+                "completed": 0,
+                "failed": 0,
+                "unknown": 0,
+                "refused": 0,
+                "observed_total": 0,
+                "last": None,
+                "last_at": None,
+            },
         )
         bucket["completed"] += 1
         bucket["observed_total"] += 1

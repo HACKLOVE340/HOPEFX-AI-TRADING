@@ -316,42 +316,32 @@ from monetization import (
     access_code_generator,
     invoice_generator,
     payment_processor,
-    SubscriptionTier
+    SubscriptionTier,
 )
 
 # Create subscription
 subscription = subscription_manager.create_subscription(
-    user_id="user123",
-    tier=SubscriptionTier.PROFESSIONAL,
-    duration_days=30
+    user_id="user123", tier=SubscriptionTier.PROFESSIONAL, duration_days=30
 )
 
 # Generate access code
-code = access_code_generator.generate_code(
-    tier=SubscriptionTier.PROFESSIONAL
-)
+code = access_code_generator.generate_code(tier=SubscriptionTier.PROFESSIONAL)
 
 # Create invoice
 invoice = invoice_generator.create_invoice(
     user_id="user123",
     subscription_id=subscription.subscription_id,
     tier=SubscriptionTier.PROFESSIONAL,
-    access_code=code.code
+    access_code=code.code,
 )
 
 # Process payment
 payment, invoice, code = payment_processor.create_payment(
-    user_id="user123",
-    subscription_id=subscription.subscription_id,
-    tier=SubscriptionTier.PROFESSIONAL
+    user_id="user123", subscription_id=subscription.subscription_id, tier=SubscriptionTier.PROFESSIONAL
 )
 
 # Activate subscription
-access_code_generator.activate_code(
-    code=code.code,
-    user_id="user123",
-    subscription_id=subscription.subscription_id
-)
+access_code_generator.activate_code(code=code.code, user_id="user123", subscription_id=subscription.subscription_id)
 ```
 
 ### Calculating Commission
@@ -366,7 +356,7 @@ commission = commission_tracker.calculate_commission(
     subscription_id="SUB-XXXX",
     tier=SubscriptionTier.PROFESSIONAL,
     trade_id="TRD-001",
-    trade_amount=Decimal("10000.00")
+    trade_amount=Decimal("10000.00"),
 )
 
 # Commission details
@@ -401,10 +391,7 @@ print(f"ML Features: {has_ml}")
 print(f"API Access: {has_api}")
 
 # Check usage limits
-can_add_strategy = license_validator.check_strategy_limit(
-    "user123",
-    current_strategies=2
-)
+can_add_strategy = license_validator.check_strategy_limit("user123", current_strategies=2)
 ```
 
 ---

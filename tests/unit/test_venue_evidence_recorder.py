@@ -36,7 +36,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import record_venue_evidence as rec  # noqa: E402
+import record_venue_evidence as rec
 
 
 def _evidence(**overrides):

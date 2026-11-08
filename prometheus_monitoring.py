@@ -261,20 +261,12 @@ def _sync_trading_gauges() -> None:
                 "Configured daily loss limit as a fraction",
             )
             current_drawdown = getattr(rm, "current_drawdown", None)
-            if (
-                dd_gauge is not None
-                and isinstance(current_drawdown, (int, float))
-                and math.isfinite(current_drawdown)
-            ):
+            if dd_gauge is not None and isinstance(current_drawdown, (int, float)) and math.isfinite(current_drawdown):
                 dd_gauge.set(float(current_drawdown))
 
             risk_config = getattr(rm, "config", None)
             max_drawdown = getattr(risk_config, "max_drawdown_pct", None)
-            if (
-                max_dd_gauge is not None
-                and isinstance(max_drawdown, (int, float))
-                and math.isfinite(max_drawdown)
-            ):
+            if max_dd_gauge is not None and isinstance(max_drawdown, (int, float)) and math.isfinite(max_drawdown):
                 max_dd_gauge.set(float(max_drawdown))
 
             daily_pnl = getattr(rm, "daily_pnl", None)

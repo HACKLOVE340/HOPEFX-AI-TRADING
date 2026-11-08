@@ -124,12 +124,14 @@ class TestAReadFailureIsAnnounced:
         by another worker pass as valid."""
         bl, fake = blacklist
         bl.revoke("jti-abc", 60)
+        fake.fail = True
 
         with pytest.raises(_revocation_error(bl)):
             bl.is_revoked("jti-abc")
 
+
 class TestAReadFailureRefusesInsteadOfFailingOpen:
-    def test_a_read_failure_refuses_the_request(self, blacklist):
+    def test_a_read_failure_refuses_the_request(self, blacklist, caplog):
         """The defect was here: this used to return False — "not revoked" — for a
         token that another worker had revoked."""
         bl, fake = blacklist

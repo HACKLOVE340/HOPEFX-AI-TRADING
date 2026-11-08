@@ -60,11 +60,14 @@ A registry entry's `trained_at` must not be trusted unless the data behind it is
 import datetime as dt, pytest
 from ml.model_registry import ModelRegistry
 
+
 def _reg(tmp_path, monkeypatch):
     monkeypatch.setenv("MODEL_MAX_AGE_DAYS", "30")
-    art = tmp_path / "m.pkl"; art.write_bytes(b"x")
+    art = tmp_path / "m.pkl"
+    art.write_bytes(b"x")
     r = ModelRegistry(tmp_path / "registry.json")
     return r, art
+
 
 def test_promote_refuses_model_trained_on_old_data(tmp_path, monkeypatch):
     r, art = _reg(tmp_path, monkeypatch)
@@ -72,6 +75,7 @@ def test_promote_refuses_model_trained_on_old_data(tmp_path, monkeypatch):
     r.register("cand", art, data_end=old, sharpe_gate_passed=True)
     with pytest.raises(ValueError, match="training data ends"):
         r.promote("cand")
+
 
 def test_promote_refuses_when_data_end_unknown(tmp_path, monkeypatch):
     r, art = _reg(tmp_path, monkeypatch)

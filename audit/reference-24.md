@@ -1,7 +1,7 @@
 # R-24 audit — HeyGen Interactive Avatar / LiveAvatar
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** read-only repository inspection. No code, dependency, configuration, provider, browser, runtime, or trading operation was executed or changed. The only requested artifact written is this report.
 
 ## Structured result

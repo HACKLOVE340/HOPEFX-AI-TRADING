@@ -124,7 +124,7 @@ const AmountForm: React.FC<{
           <button key={v} onClick={() => setAmount(v)}
             className={`px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
               amount === v
-                ? 'bg-blue-500/20 border-blue-500 text-blue-400'
+                ? 'bg-[var(--raised)] border-[var(--link)] text-[var(--link)]'
                 : 'bg-terminal-raised border-terminal-border text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}>
             ${v}
@@ -134,15 +134,15 @@ const AmountForm: React.FC<{
       {msg && (
         <div className={`text-xs rounded px-3 py-2 mb-3 ${
           msg.includes('failed') || msg.includes('valid')
-            ? 'bg-red-950/40 border border-red-900 text-red-400'
-            : 'bg-green-950/40 border border-green-900 text-green-400'
+            ? 'bg-[var(--raised)] border border-[var(--loss)] text-[var(--loss)]'
+            : 'bg-[var(--raised)] border border-[var(--gain)] text-[var(--gain)]'
         }`}>{msg}</div>
       )}
       <div className="flex gap-2">
         <button
           onClick={handle}
           disabled={busy || !amount}
-          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold cursor-pointer transition-colors disabled:opacity-50 border-0"
+          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold cursor-pointer transition-colors disabled:opacity-50 border-0"
         >
           {busy ? 'Processing…' : 'Confirm'}
         </button>
@@ -309,11 +309,11 @@ const Wallet: React.FC = () => {
         actions={
           <div className="flex gap-2 flex-wrap">
             <Link to="/trade"
-              className="px-3 py-1.5 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-xs font-bold no-underline hover:bg-green-500/20 transition-colors">
+              className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--gain)] rounded-lg text-[var(--gain)] text-xs font-bold no-underline hover:bg-[var(--raised)] transition-colors">
               <Zap size="1em" aria-hidden /> Trade
             </Link>
             <Link to="/pricing"
-              className="px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-400 text-xs font-bold no-underline hover:bg-amber-500/20 transition-colors">
+              className="px-3 py-1.5 bg-[var(--raised)] border border-[var(--warn)] rounded-lg text-[var(--warn)] text-xs font-bold no-underline hover:bg-[var(--raised)] transition-colors">
               <Star size="1em" aria-hidden /> Upgrade
             </Link>
           </div>
@@ -321,11 +321,11 @@ const Wallet: React.FC = () => {
     >
 
       <CrossLinkBar links={[
-        { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: '#4ade80' },
+        { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: 'var(--gain)' },
         { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
-        { label: 'Settings', icon: Settings, href: '/settings',   color: '#a78bfa' },
-        { label: 'Pricing', icon: ClipboardList,   href: '/pricing',    color: '#fbbf24' },
-        { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: '#34d399' },
+        { label: 'Settings', icon: Settings, href: '/settings',   color: 'var(--ai-model)' },
+        { label: 'Pricing', icon: ClipboardList,   href: '/pricing',    color: 'var(--warn)' },
+        { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: 'var(--gain)' },
       ]} className="mb-5" />
 
       {balanceErr && <ErrorBanner message={balanceErr} onDismiss={() => setBalanceErr('')} />}
@@ -366,7 +366,7 @@ const Wallet: React.FC = () => {
           <div className="flex gap-2 sm:flex-shrink-0">
             <button
               onClick={() => { setActionMode('deposit'); setActionMsg(''); }}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-bold cursor-pointer transition-colors border-0"
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-green-600 hover:bg-green-500 text-[var(--on-gain)] rounded-lg text-sm font-bold cursor-pointer transition-colors border-0"
             >
               ↓ Deposit
             </button>
@@ -384,7 +384,7 @@ const Wallet: React.FC = () => {
           neither deposit nor withdrawal completes anything here, and a green
           tick next to "your balance is unchanged" reads as a contradiction. */}
       {actionMsg && (
-        <div role="status" className="bg-blue-950/40 border border-blue-900 rounded-lg px-4 py-3 text-blue-200 text-sm mb-4">
+        <div role="status" className="bg-[var(--raised)] border border-[var(--link)] rounded-lg px-4 py-3 text-[var(--link)] text-sm mb-4">
           {actionMsg}
           <button onClick={() => setActionMsg('')} aria-label="Dismiss" className="ml-3 text-blue-400 hover:text-blue-200 bg-transparent border-0 cursor-pointer text-base leading-none">×</button>
         </div>
@@ -409,7 +409,7 @@ const Wallet: React.FC = () => {
                 ? 'text-blue-400 border-b-blue-500'
                 : 'text-[var(--text-muted)] border-b-transparent hover:text-[var(--text)]'
             }`}
-            style={{ borderBottom: tab === t.id ? '2px solid #3b82f6' : '2px solid transparent' }}
+            style={{ borderBottom: tab === t.id ? '2px solid var(--info)' : '2px solid transparent' }}
           >
             <span className="text-xs">{t.icon}</span>
             <span>{t.label}</span>
@@ -498,7 +498,7 @@ const Wallet: React.FC = () => {
               description="Subscribe to unlock AI signals, copy trading, and advanced analytics."
               action={
                 <Link to="/pricing"
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold no-underline transition-colors">
+                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold no-underline transition-colors">
                   View Plans
                 </Link>
               }
@@ -539,7 +539,7 @@ const Wallet: React.FC = () => {
               )}
               <div className="border-t border-terminal-border pt-4 flex gap-2 flex-wrap">
                 <Link to="/pricing"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-bold no-underline transition-colors">
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[var(--accent-ink)] rounded-lg text-sm font-bold no-underline transition-colors">
                   Upgrade Plan
                 </Link>
                 {subscription.status === 'active' && (
@@ -565,7 +565,7 @@ const Wallet: React.FC = () => {
                         setSubErr(extractApiError(e, 'Failed to cancel subscription.'));
                       }
                     }}
-                    className="px-4 py-2 bg-transparent border border-red-900 text-red-400 rounded-lg text-sm font-semibold cursor-pointer hover:bg-red-950/40 transition-colors">
+                    className="px-4 py-2 bg-transparent border border-[var(--loss)] text-[var(--loss)] rounded-lg text-sm font-semibold cursor-pointer hover:bg-[var(--raised)] transition-colors">
                     Cancel Subscription
                   </button>
                 )}
@@ -603,7 +603,7 @@ const Wallet: React.FC = () => {
                     </div>
                   </div>
                   {pm.is_default && (
-                    <span className="text-2xs font-bold px-2 py-0.5 rounded bg-green-500/10 border border-green-500/30 text-green-400 flex-shrink-0">
+                    <span className="text-2xs font-bold px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--gain)] text-[var(--gain)] flex-shrink-0">
                       Default
                     </span>
                   )}
@@ -617,7 +617,7 @@ const Wallet: React.FC = () => {
             // subscription. Cards are attached via Stripe.js on the billing
             // settings panel, which is where this now points.
             <Link to="/settings?tab=billing"
-              className="inline-block px-4 py-2.5 bg-blue-950 border border-blue-500/40 text-blue-400 rounded-lg text-sm font-semibold cursor-pointer hover:bg-blue-900/40 transition-colors no-underline">
+              className="inline-block px-4 py-2.5 bg-[var(--raised)] border border-[var(--link)] text-[var(--link)] rounded-lg text-sm font-semibold cursor-pointer hover:bg-[var(--raised)] transition-colors no-underline">
               + Add Payment Method
             </Link>
           )}
@@ -625,11 +625,11 @@ const Wallet: React.FC = () => {
       )}
 
       <CrossLinkBar title="Related" className="mt-8" links={[
-        { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: '#4ade80' },
+        { label: 'Affiliate', icon: Handshake, href: '/affiliate', color: 'var(--gain)' },
         { label: 'KYC', icon: IdCard,       href: '/kyc',        color: 'var(--focus)' },
-        { label: 'Upgrade', icon: Star,   href: '/pricing',    color: '#fbbf24' },
-        { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: '#34d399' },
-        { label: 'Settings', icon: Settings, href: '/settings',   color: '#94a3b8' },
+        { label: 'Upgrade', icon: Star,   href: '/pricing',    color: 'var(--warn)' },
+        { label: 'Portfolio', icon: Briefcase, href: '/portfolio',  color: 'var(--gain)' },
+        { label: 'Settings', icon: Settings, href: '/settings',   color: 'var(--text-muted)' },
       ]} />
       <RelatedPages
         links={[

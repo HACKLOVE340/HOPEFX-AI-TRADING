@@ -50,13 +50,16 @@ def test_a_paper_tool_runs_with_a_bound_approval(tmp_path) -> None:
         "paper.order", parameters=parameters, requester="operator-1", scope="account:paper"
     )
 
-    assert registry.review(
-        "paper.order",
-        approved=approval,
-        parameters=parameters,
-        requester="operator-1",
-        scope="account:paper",
-    ).allowed is True
+    assert (
+        registry.review(
+            "paper.order",
+            approved=approval,
+            parameters=parameters,
+            requester="operator-1",
+            scope="account:paper",
+        ).allowed
+        is True
+    )
 
 
 def test_an_unregistered_read_tool_still_needs_a_registration(tmp_path) -> None:

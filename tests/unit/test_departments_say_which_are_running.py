@@ -27,7 +27,8 @@ def _dept(*handlers: object) -> Department:
         status="whatever somebody typed",
         agents=(),
         actions=tuple(
-            DepartmentAction(name=f"probe.a{i}", risk=ToolRisk.READ_ONLY, summary="", handler=h) for i, h in enumerate(handlers)
+            DepartmentAction(name=f"probe.a{i}", risk=ToolRisk.READ_ONLY, summary="", handler=h)
+            for i, h in enumerate(handlers)
         ),
         memory=(),
         awareness=(),

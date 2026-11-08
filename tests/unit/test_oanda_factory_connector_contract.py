@@ -84,10 +84,7 @@ def test_every_registered_broker_name_satisfies_the_executor():
 
     BrokerFactory._ensure_registered()
     incomplete = {
-        name: cls.__name__
-        for name, cls in BrokerFactory._brokers.items()
-        for m in REQUIRED
-        if not hasattr(cls, m)
+        name: cls.__name__ for name, cls in BrokerFactory._brokers.items() for m in REQUIRED if not hasattr(cls, m)
     }
     assert not incomplete, f"registered brokers missing the executor interface: {incomplete}"
 
@@ -210,9 +207,7 @@ async def test_brackets_reach_the_wire_and_are_reported():
     c.session = session
     c.connected = True
 
-    result = await c.place_market_order(
-        symbol="XAU_USD", side="buy", quantity=1, stop_loss=3290.0, take_profit=3320.0
-    )
+    result = await c.place_market_order(symbol="XAU_USD", side="buy", quantity=1, stop_loss=3290.0, take_profit=3320.0)
     body = session.post.call_args.kwargs["json"]["order"]
     assert body["stopLossOnFill"]["price"] == "3290.00000"
     assert body["takeProfitOnFill"]["price"] == "3320.00000"

@@ -10,7 +10,7 @@
 
 import React, { memo } from 'react';
 import { useNuclearStore } from '../store/nuclear-store';
-import { severityColor, actionColor } from '../types/nuclear';
+import { severityColor, actionColor, actionInk } from '../types/nuclear';
 import type { NuclearState, NuclearRiskData, NuclearEvent } from '../types/nuclear';
 import NuclearDecisionTrace from './NuclearDecisionTrace';
 import { Shield } from 'lucide-react';
@@ -44,7 +44,7 @@ const RLDecisionCard = memo(({ nuclear }: { nuclear: NuclearState }) => {
     <div style={{ ...s.card, borderColor: color }}>
       <div style={s.cardHeader}>
         <span style={s.cardTitle}>RL DECISION</span>
-        <span style={{ ...s.rlBadge, background: color, color: '#000' }}>
+        <span style={{ ...s.rlBadge, background: color, color: actionInk(nuclear.action) }}>
           {nuclear.rl_action_label}
         </span>
       </div>

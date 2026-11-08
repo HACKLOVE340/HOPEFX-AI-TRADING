@@ -1338,4 +1338,3 @@ Total pages specified: 96
   - `B3.4` Evaluation panel: walk-forward folds, out-of-sample window, benchmark model comparison
   - `B4.6` Runbook link per strategy state and per alert
   - `B6.5` Explicit loading / empty / error / denied states on every async region
-

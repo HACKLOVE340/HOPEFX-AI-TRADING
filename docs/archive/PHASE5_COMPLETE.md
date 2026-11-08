@@ -107,32 +107,19 @@ Phase 5 has been successfully completed, delivering a production-ready backtesti
 ### Basic Backtest
 
 ```python
-from backtesting import (
-    DataHandler,
-    YahooFinanceSource,
-    BacktestEngine
-)
+from backtesting import DataHandler, YahooFinanceSource, BacktestEngine
 from strategies import MovingAverageCrossover, StrategyConfig
 
 # 1. Setup data
-data_source = YahooFinanceSource(interval='1d')
-data_handler = DataHandler(
-    data_source=data_source,
-    symbols=['AAPL'],
-    start_date='2020-01-01',
-    end_date='2023-12-31'
-)
+data_source = YahooFinanceSource(interval="1d")
+data_handler = DataHandler(data_source=data_source, symbols=["AAPL"], start_date="2020-01-01", end_date="2023-12-31")
 
 # 2. Create strategy
-config = StrategyConfig(name='MA', symbol='AAPL', timeframe='1D')
+config = StrategyConfig(name="MA", symbol="AAPL", timeframe="1D")
 strategy = MovingAverageCrossover(config)
 
 # 3. Run backtest
-engine = BacktestEngine(
-    data_handler=data_handler,
-    strategy=strategy,
-    initial_capital=100000
-)
+engine = BacktestEngine(data_handler=data_handler, strategy=strategy, initial_capital=100000)
 
 results = engine.run()
 engine.print_results()
@@ -143,22 +130,13 @@ engine.print_results()
 ```python
 from backtesting import ParameterOptimizer
 
-optimizer = ParameterOptimizer(
-    strategy_class=MovingAverageCrossover,
-    data_handler=data_handler
-)
+optimizer = ParameterOptimizer(strategy_class=MovingAverageCrossover, data_handler=data_handler)
 
 # Define parameter grid
-param_grid = {
-    'short_period': [10, 20, 30],
-    'long_period': [50, 100, 200]
-}
+param_grid = {"short_period": [10, 20, 30], "long_period": [50, 100, 200]}
 
 # Optimize for Sharpe ratio
-results = optimizer.grid_search(
-    param_grid=param_grid,
-    metric='sharpe_ratio'
-)
+results = optimizer.grid_search(param_grid=param_grid, metric="sharpe_ratio")
 
 print(f"Best parameters: {results['best_params']}")
 print(f"Best Sharpe ratio: {results['best_score']:.2f}")
@@ -171,12 +149,12 @@ from backtesting import ReportGenerator, PerformancePlotter
 
 # Text report
 report = ReportGenerator(results)
-report.save_to_file('backtest_report.txt')
+report.save_to_file("backtest_report.txt")
 
 # Visualizations
 plotter = PerformancePlotter(results)
-plotter.plot_equity_curve('equity_curve.png')
-plotter.plot_drawdown('drawdown.png')
+plotter.plot_equity_curve("equity_curve.png")
+plotter.plot_drawdown("drawdown.png")
 ```
 
 ---
@@ -314,12 +292,7 @@ python examples/backtest_example.py
 
 ```python
 # Test any strategy
-from strategies import (
-    RSIStrategy,
-    BollingerBandsStrategy,
-    SMCICTStrategy,
-    ITS8OSStrategy
-)
+from strategies import RSIStrategy, BollingerBandsStrategy, SMCICTStrategy, ITS8OSStrategy
 
 # Just swap the strategy
 strategy = RSIStrategy(config)

@@ -74,7 +74,7 @@ function highlightFormula(formula: string): React.ReactNode[] {
 
 const FormulaHighlight: React.FC<{ formula: string }> = ({ formula }) => (
   <div style={{
-    background: '#0a0f1a', border: '1px solid var(--raised)', borderRadius: 6,
+    background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', border: '1px solid var(--raised)', borderRadius: 6,
     padding: '8px 12px', fontFamily: 'monospace', fontSize: 'var(--fs-body)', lineHeight: 1.6,
     marginTop: 'var(--space-6)', minHeight: 36, wordBreak: 'break-all',
   }}>
@@ -203,7 +203,7 @@ const CustomIndicators: React.FC = () => {
         actions={
           <div style={{ display:'flex', gap: 'var(--space-8)', alignItems:'center' }}>
             <Link to="/ai-chart"
-              style={{ background:'rgba(59,130,246,0.12)', border:'1px solid rgba(59,130,246,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--link-rgb) / 0.12)', border:'1px solid rgb(var(--link-rgb) / 0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/ai-strategy"
@@ -211,11 +211,11 @@ const CustomIndicators: React.FC = () => {
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <Link to="/walk-forward"
-              style={{ background:'rgba(96,165,250,0.12)', border:'1px solid rgba(96,165,250,0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--link-rgb) / 0.12)', border:'1px solid rgb(var(--link-rgb) / 0.35)', borderRadius:7, color:'var(--link)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/pattern-detector"
-              style={{ background:'rgba(251,191,36,0.12)', border:'1px solid rgba(251,191,36,0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
+              style={{ background:'rgb(var(--warn-rgb) / 0.12)', border:'1px solid rgb(var(--warn-rgb) / 0.35)', borderRadius:7, color:'var(--warn)', fontSize: 'var(--fs-body)', fontWeight:600, padding:'6px 12px', textDecoration:'none' }}>
               <Search size="1em" aria-hidden /> Patterns
             </Link>
           </div>
@@ -316,7 +316,7 @@ const CustomIndicators: React.FC = () => {
 
       <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-8)' }} links={[
         { label: 'AI Strategy',     href: '/ai-strategy',      icon: Bot, color: tokenColor('--ai-model') },
-        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: '#06b6d4' },
+        { label: 'AI Charts',       href: '/ai-chart',         icon: TrendingUp, color: 'var(--info)' },
         { label: 'Pattern Detector',href: '/pattern-detector', icon: Search, color: tokenColor('--warn') },
         { label: 'Walk-Forward',    href: '/walk-forward',     icon: BarChart3, color: tokenColor('--link') },
         { label: 'Marketplace',     href: '/marketplace',      icon: ShoppingCart, color: tokenColor('--warn') },
@@ -329,20 +329,20 @@ const s: Record<string, React.CSSProperties> = {
   // `page`, `header`, `title` and `subtitle` were deleted on 2026-09-18 —
   // unread since this page moved to PageShell, which draws its own header.
   grid: { display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))', gap: 'var(--space-20)', marginBottom: 'var(--space-20)' },
-  card: { background:tokenColor('--raised'), borderRadius:12, padding: 'var(--space-24)', border:'1px solid #334155', marginBottom: 'var(--space-20)' },
-  cardTitle: { fontSize:'var(--fs-body)', fontWeight:600, color:tokenColor('--text-dim'), textTransform:'uppercase', letterSpacing:'0.05em', marginBottom: 'var(--space-16)' },
-  label: { fontSize:'var(--fs-small)', color:tokenColor('--text-dim'), display:'block', marginBottom: 'var(--space-6)', marginTop: 'var(--space-12)' },
-  textarea: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'10px 12px', fontSize:'var(--fs-body)', outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
-  input: { width:'100%', background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
-  select: { flex:1, background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:8, color:tokenColor('--text-strong'), padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
-  btn: { width:'100%', background:tokenColor('--link'), border:'none', borderRadius:8, color:'#fff', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
-  exBtn: { background:tokenColor('--sunken'), border:'1px solid #334155', borderRadius:6, color:tokenColor('--text-dim'), padding:'4px 10px', fontSize:'var(--fs-tiny)', cursor:'pointer' },
-  divider: { height:1, background:tokenColor('--border-strong'), margin:'16px 0' },
-  error: { background:'rgba(248,113,113,0.1)', border:'1px solid #f87171', borderRadius:6, padding:'6px 10px', fontSize:'var(--fs-small)', color:tokenColor('--loss'), marginTop: 'var(--space-8)' },
-  success: { background:'rgba(74,222,128,0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:'var(--fs-small)', color:tokenColor('--gain'), marginTop: 'var(--space-8)' },
-  placeholder: { color:tokenColor('--text-muted'), fontSize:'var(--fs-body)', textAlign:'center', padding: 'var(--space-32)' },
+  card: { background:'var(--raised)', borderRadius:12, padding: 'var(--space-24)', border:'1px solid var(--border-strong)', marginBottom: 'var(--space-20)' },
+  cardTitle: { fontSize:'var(--fs-body)', fontWeight:600, color:'var(--text-dim)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom: 'var(--space-16)' },
+  label: { fontSize:'var(--fs-small)', color:'var(--text-dim)', display:'block', marginBottom: 'var(--space-6)', marginTop: 'var(--space-12)' },
+  textarea: { width:'100%', background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'10px 12px', fontSize:'var(--fs-body)', outline:'none', resize:'vertical', boxSizing:'border-box', fontFamily:'monospace' },
+  input: { width:'100%', background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none', boxSizing:'border-box' },
+  select: { flex:1, background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:8, color:'var(--text-strong)', padding:'9px 12px', fontSize: 'var(--fs-body)', outline:'none' },
+  btn: { width:'100%', background:'var(--link)', border:'none', borderRadius:8, color:'var(--accent-ink)', padding:'10px', fontSize: 'var(--fs-body)', cursor:'pointer', fontWeight:600 },
+  exBtn: { background:'var(--sunken)', border:'1px solid var(--border-strong)', borderRadius:6, color:'var(--text-dim)', padding:'4px 10px', fontSize:'var(--fs-tiny)', cursor:'pointer' },
+  divider: { height:1, background:'var(--border-strong)', margin:'16px 0' },
+  error: { background:'rgb(var(--loss-rgb) / 0.1)', border:'1px solid var(--loss)', borderRadius:6, padding:'6px 10px', fontSize:'var(--fs-small)', color:'var(--loss)', marginTop: 'var(--space-8)' },
+  success: { background:'rgb(var(--gain-rgb) / 0.1)', border:'1px solid #4ade80', borderRadius:6, padding:'6px 10px', fontSize:'var(--fs-small)', color:'var(--gain)', marginTop: 'var(--space-8)' },
+  placeholder: { color:'var(--text-muted)', fontSize:'var(--fs-body)', textAlign:'center', padding: 'var(--space-32)' },
   indRow: { display:'flex', alignItems:'center', gap: 'var(--space-12)', padding:'10px 0', borderBottom:'1px solid #0f172a' },
-  delBtn: { background:'transparent', border:'1px solid #334155', borderRadius:5, color:tokenColor('--loss'), padding:'3px 8px', fontSize:'var(--fs-tiny)', cursor:'pointer' },
+  delBtn: { background:'transparent', border:'1px solid var(--border-strong)', borderRadius:5, color:'var(--loss)', padding:'3px 8px', fontSize:'var(--fs-tiny)', cursor:'pointer' },
 };
 
 export default CustomIndicators;

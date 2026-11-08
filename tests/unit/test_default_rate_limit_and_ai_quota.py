@@ -160,10 +160,15 @@ class TestDefaultRateLimit:
         key = mw._key(Request(scope))
         assert "super-secret-jwt" not in key, f"raw token leaked into the rate-limit key: {key}"
 
-    def test_middleware_is_registered_by_register_all(self):
+    def test_middleware_is_registered_by_register_all(self, monkeypatch):
         """The middleware existing is not the same as it being installed."""
         import core.middleware as cm
 
+        # Several suites disable the default limiter with a MODULE-LEVEL
+        # `os.environ` write, which fires at collection and therefore leaks
+        # into every test in a full-session run — including this one. This
+        # test's subject is the enabled path, so it pins the switch itself.
+        monkeypatch.setenv("RATE_LIMIT_DEFAULT_ENABLED", "true")
         app = FastAPI()
         cm.register_all(app)
         classes = {m.cls for m in app.user_middleware}

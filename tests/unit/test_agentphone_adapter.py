@@ -136,14 +136,20 @@ def test_other_events_are_ignored(payload):
 # ── E.164 and outbound gate ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("number,ok", [("+14155551234", True), ("4155551234", False), ("+1 415 555 1234", False), ("", False)])
+@pytest.mark.parametrize(
+    "number,ok", [("+14155551234", True), ("4155551234", False), ("+1 415 555 1234", False), ("", False)]
+)
 def test_e164(number, ok):
     assert ap.is_e164(number) is ok
 
 
 def test_outbound_refuses_when_flag_off():
     with pytest.raises(ap.TelephonyDisabled):
-        asyncio.run(ap.place_outbound_call("+14155551234", settings=_settings(enabled=False, number_id="num_1"), system_prompt="x"))
+        asyncio.run(
+            ap.place_outbound_call(
+                "+14155551234", settings=_settings(enabled=False, number_id="num_1"), system_prompt="x"
+            )
+        )
 
 
 def test_outbound_refuses_without_a_provisioned_number():
@@ -217,7 +223,11 @@ def _post(client, payload: dict, *, ts: str | None = None, secret: str = SECRET,
     return client.post("/api/telephony/agentphone/webhook", content=body, headers=headers)
 
 
-VOICE = {"event": "agent.message", "channel": "voice", "data": {"callId": "c1", "from": "+15559876543", "transcript": "hi"}}
+VOICE = {
+    "event": "agent.message",
+    "channel": "voice",
+    "data": {"callId": "c1", "from": "+15559876543", "transcript": "hi"},
+}
 
 
 def test_route_is_503_while_flag_is_off(client, monkeypatch):
