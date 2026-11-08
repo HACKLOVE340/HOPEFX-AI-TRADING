@@ -272,8 +272,8 @@ original_16 = "3.3"
 layer = "D"
 title = "Multi-Agent Systems"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/bus/agent_bus.py", "ai/council", "ai/debate"]
-gap = "Orchestrator has no caller from a live chat conversation (BOPS row 6)."
+evidence = ["ai/bus/agent_bus.py", "ai/council", "ai/debate", "ai/assistant/handoff.py"]
+gap = "Chat can hand read-only steps to the orchestrator behind CHAT_ORCHESTRATOR_ENABLED (default off), recorded per operator; no live chat route declares steps yet."
 original_16 = "3.3"
 
 [domain-33]
