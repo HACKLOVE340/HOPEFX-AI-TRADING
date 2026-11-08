@@ -1992,9 +1992,9 @@ gap = "Self-healer, rollback and hot standby modules; untested against real fail
 original_domain = "3.13"
 title = "AGI research"
 maps_to = ["domain-01", "domain-17"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No AGI research programme; out of scope for a trading platform."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/breadth.py", "tests/unit/test_frontier_research.py"]
+gap = "Only a breadth-evaluation harness over five narrow HOPEFX checks; it states and enforces that it is not AGI (is_agi is always False). No AGI exists here and none is claimed."
 
 ["3.13.02"]
 original_domain = "3.13"
@@ -2008,9 +2008,9 @@ gap = "A cognitive engine module and tiered memory; not a cognitive architecture
 original_domain = "3.13"
 title = "Computational neuroscience"
 maps_to = ["domain-17"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No computational-neuroscience work; out of scope for a trading platform."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/neuro.py", "ai/frontier/neuromorphic.py", "tests/unit/test_frontier_research.py"]
+gap = "Research models only: Oja Hebbian PCA, a linear predictive-coding network and LIF/STDP neurons on synthetic data; no biological data, no validation against neural recordings, not wired to trading."
 
 ["3.13.04"]
 original_domain = "3.13"
@@ -2040,9 +2040,9 @@ gap = "Causal toolkit and a causal ensemble contract; not wired to trading decis
 original_domain = "3.13"
 title = "Embodied AI"
 maps_to = ["domain-35"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No embodied agent; ai/hri defines safety envelopes but no robot or simulator body exists."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/embodied.py", "ai/hri/envelope.py", "tests/unit/test_frontier_research.py"]
+gap = "A grid-world agent whose every move is gated by the ai/hri safety envelope (refusals recorded, missing sensing halts); simulated body only, no real device, physics or learned policy."
 
 ["3.13.08"]
 original_domain = "3.13"
@@ -2072,9 +2072,9 @@ gap = "Risk-gated decisions with a kill switch; live trading is not enabled."
 original_domain = "3.13"
 title = "Artificial life research"
 maps_to = ["domain-33"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No artificial-life research; out of scope."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/alife.py", "tests/unit/test_frontier_research.py"]
+gap = "Elementary CA, Game of Life and a bit-string evolving population with measured fitness/diversity against a drift control; a toy research simulation, no open-ended evolution."
 
 ["3.13.12"]
 original_domain = "3.13"
@@ -2088,9 +2088,9 @@ gap = "Consensus and debate primitives; no collective-intelligence experiment."
 original_domain = "3.13"
 title = "Swarm robotics"
 maps_to = ["domain-35", "domain-33"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No swarm robotics; ai/swarm is numerical optimisation only and there is no robot hardware."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/swarm_robotics.py", "ai/swarm/consensus.py", "tests/unit/test_frontier_research.py"]
+gap = "2-D boids flocking with measured polarisation and fault-tolerant sensor consensus via ai.swarm.robust_median; simulated point robots only, no hardware, no communication model."
 
 ["3.13.14"]
 original_domain = "3.13"
@@ -2120,17 +2120,17 @@ gap = "Spatial scene model and playback; no AR or XR computing."
 original_domain = "3.13"
 title = "Neuromorphic computing"
 maps_to = ["domain-48", "domain-52"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No neuromorphic hardware or spiking-network simulation."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/neuromorphic.py", "tests/unit/test_frontier_research.py"]
+gap = "Software LIF spiking layer with pair-based STDP (rate checked against the closed form); no neuromorphic hardware, research simulation only."
 
 ["3.13.18"]
 original_domain = "3.13"
 title = "Quantum machine learning research"
 maps_to = ["domain-08"]
-status = "NOT_IMPLEMENTED"
-evidence = []
-gap = "No quantum ML; no quantum hardware or simulator dependency."
+status = "PARTIALLY_IMPLEMENTED"
+evidence = ["ai/frontier/quantum.py", "tests/unit/test_frontier_research.py"]
+gap = "A CLASSICAL numpy statevector simulation and a parameter-shift variational classifier on tiny synthetic data; no quantum hardware or SDK and no quantum advantage."
 
 ["3.13.19"]
 original_domain = "3.13"
