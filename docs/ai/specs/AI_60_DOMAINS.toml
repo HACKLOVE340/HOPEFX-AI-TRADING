@@ -264,8 +264,8 @@ original_16 = "3.5"
 layer = "D"
 title = "Agentic AI"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py"]
-gap = "No agent registry with identity, owner, budget, timeout and stop condition (spec §10, §4.5)."
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py"]
+gap = "Agent registry built (ai/agent/registry.py) but no existing agent is registered yet (owner, budget unit and model route undeclared) and the agent loop does not consult authorize_tool."
 original_16 = "3.3"
 
 [domain-32]
