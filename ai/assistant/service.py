@@ -67,6 +67,10 @@ class AssistantReply:
     #: The tools this turn called (`ai/assistant/agentic.py`), in order:
     #: {tool, ok, data, error}. Empty when none were called.
     tools: tuple[dict[str, Any], ...] = ()
+    #: What a specialist handoff did (`ai/assistant/handoff.py`): results are
+    #: fenced text, refusals are named. None unless CHAT_ORCHESTRATOR_ENABLED
+    #: is on and the route declared steps for this turn.
+    handoff: dict[str, Any] | None = None
 
 
 def chat_timeout_s() -> float:
@@ -86,6 +90,40 @@ def chat_timeout_s() -> float:
 def chat_tools_enabled() -> bool:
     """Whether chat may call its read-only lookup tools. On unless switched off."""
     return os.getenv("CHAT_TOOLS_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+async def _maybe_hand_off(message: str, steps: Any, caller: Any) -> dict[str, Any] | None:
+    """Run declared specialist steps for this turn, or None.
+
+    None — with nothing imported and nothing published — unless the route
+    declared steps, a signed-in caller is bound, and CHAT_ORCHESTRATOR_ENABLED
+    is on. The flag is read through the handoff module only after the cheap
+    checks, so a default deployment never loads it.
+    """
+    if not steps or caller is None:
+        return None
+    from ai.assistant import handoff as handoff_mod
+
+    if not handoff_mod.chat_orchestrator_enabled():
+        return None
+    import asyncio
+
+    operator = caller.subject
+    budget = handoff_mod.handoff_timeout_s()
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(handoff_mod.hand_off, message[:200] or "chat turn", tuple(steps), operator=operator),
+            timeout=budget + 2.0,
+        )
+    except Exception as exc:
+        logger.warning("chat handoff did not complete (%s)", type(exc).__name__)
+        return {
+            "request": message[:200],
+            "results": {},
+            "refused": [{"task_id": "*", "why": type(exc).__name__}],
+            "missing": [],
+            "complete": False,
+        }
 
 
 def parse_images(raw: list[Any] | None) -> tuple[Any, ...]:
@@ -139,6 +177,7 @@ async def converse(
     *,
     extra_context: str = "",
     caller: Any = None,
+    handoff_steps: Any = (),
 ) -> AssistantReply:
     """One turn on `agent`, routed, grounded and attributed.
 
@@ -157,6 +196,12 @@ async def converse(
     tools: list[dict[str, Any]] = []
     agent.last_response = None
     agent.last_error = None
+
+    handoff = await _maybe_hand_off(message, handoff_steps, caller)
+    if handoff is not None:
+        from ai.assistant.handoff import as_context
+
+        extra_context = (extra_context + "\n\n" if extra_context else "") + as_context(handoff)
 
     send_message, send_images = message, images
     if images:
@@ -193,7 +238,9 @@ async def converse(
     if response is None:
         # Something answered that does not report its author (a test double,
         # an older agent). Say so rather than inventing a provider.
-        return AssistantReply(text=text, mode="model", images_seen=images_seen, notice=notice, tools=tuple(tools))
+        return AssistantReply(
+            text=text, mode="model", images_seen=images_seen, notice=notice, tools=tuple(tools), handoff=handoff
+        )
 
     downgraded = getattr(response, "downgraded_from", None)
     if downgraded and not notice:
@@ -210,6 +257,7 @@ async def converse(
         notice=notice,
         images_seen=images_seen,
         tools=tuple(tools),
+        handoff=handoff,
     )
 
 
@@ -221,6 +269,7 @@ async def converse_stream(
     extra_context: str = "",
     caller: Any = None,
     emit: Any,
+    handoff_steps: Any = (),
 ) -> AssistantReply:
     """Stream one turn while preserving routing, tools, history and attribution."""
     from ai.assistant.routing import VISION_HELP, vision_leg
@@ -230,6 +279,12 @@ async def converse_stream(
     tools: list[dict[str, Any]] = []
     agent.last_response = None
     agent.last_error = None
+
+    handoff = await _maybe_hand_off(message, handoff_steps, caller)
+    if handoff is not None:
+        from ai.assistant.handoff import as_context
+
+        extra_context = (extra_context + "\n\n" if extra_context else "") + as_context(handoff)
 
     send_message, send_images = message, images
     if images:
@@ -274,6 +329,7 @@ async def converse_stream(
                 notice=f"The model stream ended before a complete answer: {failure}",
                 images_seen=images_seen,
                 tools=tuple(tools),
+                handoff=handoff,
             )
         return offline_reply(message, detail=str(failure), images_seen=False if images else None)
 
@@ -286,6 +342,7 @@ async def converse_stream(
             notice=notice,
             images_seen=images_seen,
             tools=tuple(tools),
+            handoff=handoff,
         )
 
     downgraded = getattr(response, "downgraded_from", None)
@@ -303,6 +360,7 @@ async def converse_stream(
         notice=notice,
         images_seen=images_seen,
         tools=tuple(tools),
+        handoff=handoff,
     )
 
 
