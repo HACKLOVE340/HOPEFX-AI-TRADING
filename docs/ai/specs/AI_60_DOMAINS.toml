@@ -240,8 +240,8 @@ original_16 = "3.5"
 layer = "C"
 title = "RAG and Information Retrieval"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py"]
-gap = "Point-in-time knowledge lookup exists; no source registry, licence flags, reranking or RAG evaluation set."
+evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py", "ai/knowledge/registry.py"]
+gap = "Source registry with purpose flags and asset lifecycle built (ai/knowledge/); no connectors, indexing, reranking or RAG evaluation set yet."
 original_16 = "3.5"
 
 [domain-29]
@@ -360,8 +360,8 @@ original_16 = "3.15"
 layer = "E"
 title = "Data Intelligence and Data Governance"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/jobs/lineage.py"]
-gap = "Lineage exists; no data catalogue with purpose flags (retrieval_allowed/training_allowed)."
+evidence = ["ai/jobs/lineage.py", "ai/knowledge/sources.py", "ai/knowledge/lifecycle.py"]
+gap = "Purpose flags and lifecycle states built (ai/knowledge/); not persisted to the database and source flag changes are not audited."
 original_16 = "3.15"
 
 [domain-44]
