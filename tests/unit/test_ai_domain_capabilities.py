@@ -1,10 +1,10 @@
-"""The Arena 60-domain register must resolve, and its rules must be able to fail."""
+"""The HOPEFX 60-domain AI register must resolve, and its rules must be able to fail."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from scripts import arena_capabilities as ac
+from scripts import ai_domain_capabilities as ac
 
 
 def _row(i: int, status: str, evidence: str = "", gap: str = "x", extra: str = "") -> str:

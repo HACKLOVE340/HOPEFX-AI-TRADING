@@ -1,13 +1,13 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""The Arena 60-domain capability register, resolved instead of read.
+"""The HOPEFX 60-domain AI capability register, resolved instead of read.
 
-    python scripts/arena_capabilities.py            # report
-    python scripts/arena_capabilities.py --check    # fail on a broken claim
+    python scripts/ai_domain_capabilities.py            # report
+    python scripts/ai_domain_capabilities.py --check    # fail on a broken claim
 
 Same discipline as ``scripts/spatial_capabilities.py``: statuses live in
-``docs/ai/specs/ARENA_60_DOMAINS.toml``, every claim that something exists names
+``docs/ai/specs/AI_60_DOMAINS.toml``, every claim that something exists names
 evidence, and this script checks it. Evidence is a repository path that must
 exist. A resolving row means code was located — not that it runs, and not that a
 production caller reaches it.
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-REGISTER = REPO / "docs" / "ai" / "specs" / "ARENA_60_DOMAINS.toml"
+REGISTER = REPO / "docs" / "ai" / "specs" / "AI_60_DOMAINS.toml"
 
 VERIFIED = "VERIFIED_EXISTING"
 PARTIAL = "PARTIALLY_IMPLEMENTED"

@@ -1,7 +1,7 @@
-# Arena / HOPEFX AI Core — 60-domain capability register
+# HOPEFX AI Core — 60-domain capability register
 #
-# Source: ARENA UNIFIED AI INTELLIGENCE framework v1.0 (2026-11-07), Part 1 and Part 6.
-# Checked by `python scripts/arena_capabilities.py --check`.
+# Source: owner-supplied 60-domain AI framework v1.0 (2026-11-07), Part 1 and Part 6.
+# Checked by `python scripts/ai_domain_capabilities.py --check`.
 #
 # STATUS VOCABULARY (spec §18)
 #   VERIFIED_EXISTING      implemented, integrated, tested and demonstrated at runtime
@@ -16,10 +16,9 @@
 # (GitHub billing), so nothing has runtime evidence from this register.
 
 [meta]
-spec = "Arena 60-domain framework v1.0"
+spec = "HOPEFX 60-domain AI framework v1.0 (owner-supplied, 2026-11-07)"
 entries = 60
 mapped_on = "2026-11-08"
-mapped_at = "arena/d4139f7a-hopefx-ai-trading"
 
 [domain-01]
 layer = "A"
