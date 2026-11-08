@@ -1,0 +1,27 @@
+# OPTIONAL external AI frameworks bridged by ai/frameworks/ (spec section 3.16).
+#
+# NOT installed by requirements.txt, requirements.lock or the Dockerfile, and
+# must not be added to them without an owner decision: several are large
+# (torch/CUDA wheels via vllm and tensorrt), and none is needed at runtime.
+# Versions are deliberately unpinned by us: install into a separate developer
+# environment, then pin there if you adopt one. Each bridge refuses with
+# FrameworkUnavailable when its package is missing.
+#
+#   pip install -r requirements-frameworks.txt          # everything
+#   pip install onnxruntime                             # or just one
+jax
+transformers
+langchain-core
+langgraph
+llama-index-core
+crewai
+autogen-core
+semantic-kernel
+haystack-ai
+vllm            # Linux + NVIDIA GPU
+onnxruntime     # already pinned as a security pin in requirements.txt
+tensorrt        # NVIDIA only
+ray
+wandb
+dspy
+openai-agents
