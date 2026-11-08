@@ -1202,7 +1202,13 @@ class GatewayClient:
         Ordinary model and embedding calls use explicit low-impact best effort.
         Risk-sensitive callers opt into the acknowledgement-required path; no
         gateway call silently inherits the legacy unclassified mode.
+
+        Every call also emits one OpenTelemetry GenAI span (no content; best
+        effort, never raises) -- `ai/gateway/genai_semconv.py`.
         """
+        from ai.gateway.genai_semconv import emit_call_span
+
+        emit_call_span(kwargs)
         if require_durable:
             return audit.record_high_impact_call(**kwargs)
         return audit.record_low_impact_call(**kwargs)
