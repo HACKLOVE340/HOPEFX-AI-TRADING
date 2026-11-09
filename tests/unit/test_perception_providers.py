@@ -154,7 +154,10 @@ def test_toxicity_classifier_has_measured_skill():
     assert prov.metrics["n_test"] > 4000
 
 
-@pytest.mark.skipif(not _has("mediapipe"), reason="mediapipe not installed")
+@pytest.mark.skipif(
+    P.mediapipe_legacy_solutions_reason() is not None,
+    reason="mediapipe with the legacy solutions API is not installed",
+)
 def test_mediapipe_finds_no_hand_in_blank_frames():
     reg = PerceptionRegistry()
     reg.register(P.MediaPipeHandsProvider())
@@ -163,7 +166,10 @@ def test_mediapipe_finds_no_hand_in_blank_frames():
     assert res.labels == ()
 
 
-@pytest.mark.skipif(not _has("mediapipe"), reason="mediapipe not installed")
+@pytest.mark.skipif(
+    P.mediapipe_legacy_solutions_reason() is not None,
+    reason="mediapipe with the legacy solutions API is not installed",
+)
 def test_expression_needs_consent_and_emits_no_identity():
     from ai.perception.contract import IDENTITY_FIELDS, PerceptionContractError
 
@@ -238,3 +244,14 @@ def test_every_artifact_records_licence_and_source():
     for b in W.BUNDLED:
         assert b.licence and b.licence_source.startswith("https://") and len(b.sha256) == 64
     assert W.PINS["davidson_labeled_data.csv"].needs_review
+
+
+def test_registration_skips_mediapipe_without_legacy_solutions(monkeypatch):
+    """A mediapipe that is importable but lacks mp.solutions must be SKIPPED with the reason,
+    not registered to fail on first use."""
+    monkeypatch.setattr(P, "mediapipe_legacy_solutions_reason", lambda: "mediapipe 9.9 lacks the legacy solutions API")
+    names = {type(p).__name__ for p in P.available_providers()}
+    assert "MediaPipeHandsProvider" not in names
+    assert "MediaPipeFaceExpressionProvider" not in names
+    assert "legacy solutions" in P.SKIPPED["mediapipe_hands"]
+    assert "legacy solutions" in P.SKIPPED["mediapipe_face_expression"]

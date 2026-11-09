@@ -240,6 +240,7 @@ def test_register_available_and_kill_switch(monkeypatch, tmp_path):
 
     monkeypatch.setenv("HOPEFX_MODEL_CACHE", str(tmp_path))
     monkeypatch.setattr(P, "_has", lambda m: m in {"rapidocr_onnxruntime", "mediapipe"})
+    monkeypatch.setattr(P, "mediapipe_legacy_solutions_reason", lambda: None)  # pretend the legacy API exists
     reg = PerceptionRegistry()
     added = P.register_available(reg)
     assert added == ["rapidocr", "mediapipe_hands", "mediapipe_face_expression"]

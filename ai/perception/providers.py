@@ -30,6 +30,7 @@ import csv
 import importlib.util
 import logging
 import os
+import sys
 import threading
 from collections.abc import Sequence
 from typing import Any
@@ -136,6 +137,26 @@ def _has(module: str) -> bool:
         return importlib.util.find_spec(module) is not None
     except (ImportError, ValueError):
         return False
+
+
+def mediapipe_legacy_solutions_reason() -> str | None:
+    """None when mediapipe exposes the legacy ``solutions`` API the hand/face providers use.
+
+    Newer mediapipe releases removed ``mp.solutions``; ``requirements-perception.txt`` pins a
+    release that has it. Returns the reason string when the API is missing, so registration can
+    record it in ``SKIPPED`` instead of registering a provider that fails on first use.
+    """
+    if not _has("mediapipe"):
+        return "mediapipe is not installed"
+    try:
+        import mediapipe as mp
+
+        solutions = mp.solutions
+        solutions.hands, solutions.face_mesh  # noqa: B018 - attribute probe
+    except Exception as exc:  # ImportError/AttributeError, or a broken native build
+        version = getattr(sys.modules.get("mediapipe"), "__version__", "unknown")
+        return f"mediapipe {version} lacks the legacy solutions API ({type(exc).__name__}); install the version pinned in requirements-perception.txt"
+    return None
 
 
 def _rgb(frame: np.ndarray) -> np.ndarray:
@@ -507,11 +528,12 @@ def available_providers() -> list[Any]:
             skip("yolox_onnx", str(exc))
     else:
         skip("yolox_onnx", "onnxruntime is not installed")
-    if _has("mediapipe"):
+    mp_reason = mediapipe_legacy_solutions_reason()
+    if mp_reason is None:
         found.extend([MediaPipeHandsProvider(), MediaPipeFaceExpressionProvider()])
     else:
-        skip("mediapipe_hands", "mediapipe is not installed")
-        skip("mediapipe_face_expression", "mediapipe is not installed")
+        skip("mediapipe_hands", mp_reason)
+        skip("mediapipe_face_expression", mp_reason)
     if _has("sklearn"):
         try:
             weights.locate("davidson_labeled_data.csv")

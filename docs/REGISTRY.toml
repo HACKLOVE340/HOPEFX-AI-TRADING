@@ -2772,6 +2772,30 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/ai/AI_PRESENCE_ACTUAL.md"
+tier = "T2"
+subject = "ai_presence_actual"
+owner = "hacklove340"
+state = "active"
+note = "What the AI presence actually is, measured from code and Chromium. Shape only; the presence signals route holds the live state."
+
+[[document]]
+path = "docs/ai/AI_UNIFICATION_AUDIT.md"
+tier = "T2"
+subject = "ai_unification_audit"
+owner = "hacklove340"
+state = "active"
+note = "Inventory of the AI components, P0-P3 defects and the WP-1..WP-14 plan that bonds them. Snapshot; scripts and tests hold the current state."
+
+[[document]]
+path = "docs/ai/REFERENCE_UTILIZATION.md"
+tier = "T2"
+subject = "reference_utilization"
+owner = "hacklove340"
+state = "active"
+note = "Which references the AI actually uses, checked against code with file:line, and the ranked unused techniques."
+
+[[document]]
 path = "docs/ai/REFERENCE_RESEARCH.md"
 tier = "T2"
 subject = "reference_research"

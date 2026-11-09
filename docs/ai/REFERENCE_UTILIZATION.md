@@ -11,9 +11,9 @@ the code is recorded.
 
 ## Findings the documents get wrong
 
-1. **`research/validation/` does not exist.** `QUANT_VALIDATION_RESEARCH_2026-10-09.md` §4 states that
+1. **research/validation/ does not exist.** `QUANT_VALIDATION_RESEARCH_2026-10-09.md` §4 states that
    `research/validation/{sharpe,purged_cv,pbo}.py` were built with 49 passing tests. `git log --all -- research/validation`
-   returns nothing and `tests/unit/test_research_validation_sharpe.py` is absent. The only DSR in the tree was
+   returns nothing and test_research_validation_sharpe.py (under tests/unit) is absent. The only DSR in the tree was
    an untested in-script helper (`scripts/research/a0_target_research.py:718`). No PBO and no purged k-fold existed.
    **Built in this change as `ml/validation/` (see below).**
 2. **`scripts/ai_reference_audit.py` is network-dependent.** Run here it printed `blocked 78, reference-only 12,
@@ -21,10 +21,10 @@ the code is recorded.
    a row degrades to `blocked`. Its JSON should say *unmeasured (no network)*, not `blocked`, so the two cannot
    be confused. Not changed here (the register is generated; regenerate with network access).
 3. **`scripts/static_reference_audit.py` cannot run as checked in:** `--catalogue` is required and no catalogue
-   file is in the repository; the 91 `audit/reference-NN.md` reports were generated from a file that is not here.
+   file is in the repository; the 91 audit reference reports (audit/reference-NN.md) were generated from a file that is not here.
    Its "Repository evidence" lists every file containing a title word (e.g. `.coveragerc` for OpenHands): it is a
    word-hit inventory and must not be read as usage.
-4. **Local research records: 0 of 91** exist (`docs/ai/research/2026-10-17/` is absent), as the register says.
+4. **Local research records: 0 of 91** exist (the 2026-10-17 research directory under docs/ai/research is absent), as the register says.
 5. **OTel GenAI (R-64)** was marked "dependency declared" (`opentelemetry-api/sdk`) but no `gen_ai.*` attribute
    existed anywhere. **Built in this change** (see below).
 
@@ -72,7 +72,7 @@ Relevance key: LLM · RL · ML · agents · loop (learning loop) · presence · 
 
 Ranked by value to the AI (honesty of model/strategy promotion first, then observability of the LLM path).
 None overlaps the in-flight areas: `ml/loop`, `ml/trainers`, `ai/perception`, `frontend/src/hub`,
-assistant retrieval, `scripts/local_ci.py`.
+assistant retrieval, scripts/local_ci.py (local CI runner, not merged yet).
 
 | Rank | WP | Technique | Files | Tests | Acceptance | Status |
 |---|---|---|---|---|---|---|
