@@ -133,14 +133,45 @@ checked against mutations: letting a bar at or after the decision through, and
 dropping the eligibility reasons in `promote`, each make tests fail.
 
 **Still open:**
-- No production caller writes `StoredDecision` rows yet. Capturing them from the
-  signal engine is not done.
+- ~~No production caller writes `StoredDecision` rows yet.~~ **Closed
+  2026-11-09** — see "Decision capture" below.
 - Trainers arrive in WP-5 (`ml/trainers/`). Until then the cycle stops after
   resolution.
 - The cycle schedules only the `ml_direction` consumer.
 - A promotion to `registry.json` still needs a current WP-1 model. It also needs
   the registry's own gates to pass.
 - The tests have not been re-run on 3.11 or 3.12.
+
+## Decision capture for the learning loop — 2026-11-09
+
+- `ai/learning/decision_capture.py`: every signal-engine decision (executed,
+  refused or failed) is written as one `StoredDecision` per component
+  (`strategy_brain`, `ml_model` when a measured P(up) exists, `signal_engine`
+  final), all at one `decided_at`, plus a price mark. Append-only stdlib SQLite
+  (`LEARNING_CAPTURE_DB`, default `data/lineage/loop/captured_decisions.sqlite`),
+  tenant-scoped (`LEARNING_CAPTURE_TENANT`, default `platform`), horizon
+  `LEARNING_CAPTURE_HORIZON_S` (3600), off with `LEARNING_CAPTURE_ENABLED=false`.
+- `core/signal_engine.py::_execute_and_capture` captures AFTER
+  `_execute_if_approved` returns (which now returns `executed` /
+  `refused:<reason>` / `failed:order_error`), in a thread with a 2 s timeout;
+  any capture error is ERROR-logged and swallowed. No gate changed.
+- Labels come from later captured marks only, through `OutcomeResolver`'s
+  `(decided_at, horizon_end]` filter.
+- Admin job `learning_resolve` runs `scripts/learning_cycle.py --from-capture
+  --stages resolve,datasets` — never trains, approves or promotes.
+- `GET /api/ai/presence/signals` `learning_loop` block reports captured,
+  resolved, pending and last-cycle time once data exists.
+- Evidence: `tests/unit/test_learning_decision_capture.py` (7, fail on the
+  pre-change tree, pass after; `--noconftest`, Python 3).
+
+Still open: no automatic schedule (the job is operator-started); the admin job
+child gets a scrubbed env, so a non-default `LEARNING_CAPTURE_DB` is not seen
+by it; marks are taken at signal-tick cadence, so a horizon shorter than the
+tick interval stays pending; `HOPEFXDecisionEngine` has no production
+constructor and assistant answers carry no direction/horizon, so neither is
+captured (assistant feedback already feeds `assistant_rerank`); the
+`ai/ledger/decisions` presence entries are unchanged.
+
 ## Assistant without a model, feedback reranker, governed chat agent — 2026-11-08 (audit WP-7, WP-8, WP-13)
 
 From `docs/ai/AI_UNIFICATION_AUDIT.md` §9.

@@ -139,6 +139,18 @@ JOBS: dict[str, Job] = {
             option_argv={"runs": {"200": ("--mc-runs", "200"), "1000": ("--mc-runs", "1000")}},
         ),
         Job(
+            id="learning_resolve",
+            title="Learning loop: resolve captured decisions",
+            description=(
+                "scripts/learning_cycle.py --capture-db — labels signal-engine decisions whose horizon "
+                "has passed from later captured prices, then builds datasets. Never trains, approves "
+                "or promotes."
+            ),
+            script="scripts/learning_cycle.py",
+            timeout_s=900,
+            option_argv={"stages": {"resolve_datasets": ("--from-capture", "--stages", "resolve,datasets")}},
+        ),
+        Job(
             id="doc_metrics",
             title="Documentation figures",
             description=(

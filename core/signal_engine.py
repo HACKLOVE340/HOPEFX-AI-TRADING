@@ -2010,7 +2010,7 @@ async def _execute_if_approved(
     symbol: str,
     signal_payload: dict[str, Any],
     data: dict[str, Any] | None = None,
-) -> None:
+) -> str:
     """
     Apply risk filter and execute an auto-trade if approved.
 
@@ -2022,32 +2022,32 @@ async def _execute_if_approved(
       _place_order_and_notify()    — order placement + post-fill side-effects
     """
     if not _AUTO_TRADE:
-        return
+        return "refused:auto_trade_off"
 
     # Strategy-brain consensus is publishable for review, but is not a substitute
     # for the measured, quality-gated model result required for order intent.
     if signal_payload.get("prediction_measured") is not True:
         logger.warning("Auto-trade blocked for %s: no measured quality-gated prediction", symbol)
-        return
+        return "refused:prediction_unmeasured"
 
     # The signal loop is started for read-only analysis even when the shared
     # trading engine is idle. Require the same explicit startup opt-in before
     # it may submit orders to the deployment's shared broker.
     if os.getenv("ENGINE_AUTOSTART", "false").lower() != "true":
-        return
+        return "refused:engine_autostart_off"
 
     if not _check_live_trading_gate():
-        return
+        return "refused:live_trading_gate"
 
     broker: Any = getattr(app_state, "broker", None)
     risk_manager: Any = getattr(app_state, "risk_manager", None)
 
     if broker is None:
-        return
+        return "refused:no_broker"
 
     direction = signal_payload["direction"].upper()
     if direction not in ("BUY", "SELL"):
-        return
+        return "refused:no_direction"
 
     # ── Signal grade gate ─────────────────────────────────────────────────────
     # Only auto-trade STRONG and GOOD signals (composite score ≥ 0.60).
@@ -2061,7 +2061,7 @@ async def _execute_if_approved(
         _min_auto_score = float(os.getenv("AUTOTRADE_MIN_SIGNAL_SCORE", "0.60"))
     except (TypeError, ValueError):
         logger.warning("Auto-trade blocked for %s: invalid signal score or threshold", symbol)
-        return
+        return "refused:invalid_score"
     if (
         not math.isfinite(_score)
         or not math.isfinite(_min_auto_score)
@@ -2077,28 +2077,30 @@ async def _execute_if_approved(
             _score,
             _min_auto_score,
         )
-        return
+        return "refused:signal_grade_gate"
 
     if risk_manager is None:
         logger.error(
             "Auto-trade blocked for %s: risk_manager not initialised — cannot size without risk controls.",
             symbol,
         )
-        return
+        return "refused:no_risk_manager"
 
     try:
         quantity = await _assess_risk_and_size(broker, risk_manager, symbol, direction, signal_payload, data)
     except Exception as exc:
         logger.error("Risk assessment failed in signal engine for %s: %s", symbol, exc)
-        return
+        return "refused:risk_assessment_error"
 
     if quantity is None:
-        return
+        return "refused:risk_manager"
 
     try:
         await _place_order_and_notify(broker, app_state, symbol, direction, quantity, signal_payload)
     except Exception as exc:
         logger.error("Auto-trade order failed for %s: %s", symbol, exc)
+        return "failed:order_error"
+    return "executed"
 
 
 _SL_ATR_MULT_DEFAULT = 1.5
@@ -2371,7 +2373,33 @@ async def _tick(app_state: Any) -> None:
 
         await _attach_shared_rl_advisory(app_state, symbol, data)
         await _publish_and_broadcast(app_state, symbol, signal_payload)
-        await _execute_if_approved(app_state, symbol, signal_payload, data=data)
+        await _execute_and_capture(app_state, symbol, signal_payload, data=data)
+
+
+async def _execute_and_capture(
+    app_state: Any,
+    symbol: str,
+    signal_payload: dict[str, Any],
+    data: dict[str, Any] | None = None,
+) -> str:
+    """Decide (and maybe execute), THEN record the decision for the learning loop.
+
+    Capture runs strictly after ``_execute_if_approved`` has returned, so it can
+    neither delay nor alter the order or refusal. A capture failure is logged at
+    ERROR (it is lost learning evidence) and swallowed; the outcome is returned
+    unchanged either way.
+    """
+    outcome = await _execute_if_approved(app_state, symbol, signal_payload, data=data)
+    try:
+        from ai.learning.decision_capture import capture_signal_decision
+
+        await asyncio.wait_for(
+            asyncio.to_thread(capture_signal_decision, signal_payload, outcome, data=data),
+            timeout=float(os.getenv("LEARNING_CAPTURE_TIMEOUT_S", "2.0")),
+        )
+    except Exception as exc:
+        logger.error("Learning capture failed for %s (decision %s stands, not recorded): %r", symbol, outcome, exc)
+    return outcome
 
 
 async def _attach_shared_rl_advisory(

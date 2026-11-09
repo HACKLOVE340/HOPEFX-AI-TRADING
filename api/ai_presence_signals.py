@@ -128,10 +128,22 @@ UNRECORDED_REFUSAL_SOURCES: Final = (
 
 
 def read_learning_loop() -> dict[str, Any]:
-    return _absent(
-        "ml/loop (AI_UNIFICATION_AUDIT WP-2..WP-4)",
-        "no process-wide learning loop runs yet; outcome resolution, datasets and promotion are open",
-    )
+    """Real counts from the signal-engine decision capture store, else absent."""
+    source = "ai.learning.decision_capture"
+    try:
+        from ai.learning.decision_capture import learning_loop_status
+
+        status = learning_loop_status()
+    except Exception as exc:
+        return _absent(source, f"the decision capture store could not be read: {type(exc).__name__}")
+    if status is None:
+        return _absent(source, "no signal-engine decision has been captured yet")
+    return {
+        "status": "measured",
+        "value": status,
+        "source": source,
+        "at": status.get("last_cycle_at") or status.get("latest_decision_at"),
+    }
 
 
 async def read_risk(user: TokenPayload) -> dict[str, Any]:

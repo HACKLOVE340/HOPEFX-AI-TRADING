@@ -12,6 +12,10 @@ Inputs:
   --decisions  JSONL of stored decisions (fields of ai.learning.outcomes.StoredDecision;
                ``horizon_s`` in seconds, ISO ``decided_at``)
   --bars       CSV with a timestamp column (timestamp/date/time) and ``close``
+  --from-capture  read decisions AND later price marks from the signal engine's
+               capture store (ai.learning.decision_capture) instead of files.
+  --stages     comma list from resolve,datasets,train (default resolve,datasets):
+               training/evaluation/proposal only run when "train" is named.
 Trainers come from ``ml.trainers`` (WP-5); with none installed, the cycle stops
 after building datasets and says so.
 """
@@ -21,6 +25,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -84,14 +89,42 @@ def _git_commit() -> str:
 
 
 def run_cycle(args: argparse.Namespace) -> dict:
-    summary: dict = {"tenant": args.tenant, "proposals": [], "notes": []}
-    resolver = OutcomeResolver(verifier=args.verifier, bars=bars_from_series(load_bars(Path(args.bars))))
+    stages = {x.strip() for x in str(getattr(args, "stages", "resolve,datasets")).split(",") if x.strip()}
+    summary: dict = {"tenant": args.tenant, "stages": sorted(stages), "proposals": [], "notes": []}
     ledger = OutcomeLedger(Path(args.outcomes))
-    rep = resolve_all(resolver, ledger, (d for d in load_decisions(Path(args.decisions)) if d.tenant_id == args.tenant))
-    summary["resolution"] = {"resolved": len(rep.resolved), "pending": len(rep.pending), "refused": rep.refused}
+    if getattr(args, "from_capture", False):
+        from ai.learning.decision_capture import DecisionCaptureStore, run_resolve_cycle
+
+        store = DecisionCaptureStore(Path(args.capture_db))
+        if "resolve" in stages:
+            summary["resolution"] = run_resolve_cycle(
+                store, tenant_id=args.tenant, ledger=ledger, verifier=args.verifier
+            )
+    elif "resolve" in stages:
+        if not args.decisions or not args.bars:
+            raise SystemExit("--decisions and --bars are required without --from-capture")
+        resolver = OutcomeResolver(verifier=args.verifier, bars=bars_from_series(load_bars(Path(args.bars))))
+        rep = resolve_all(
+            resolver, ledger, (d for d in load_decisions(Path(args.decisions)) if d.tenant_id == args.tenant)
+        )
+        summary["resolution"] = {"resolved": len(rep.resolved), "pending": len(rep.pending), "refused": rep.refused}
+    if "datasets" in stages:
+        labelled = ledger.labelled(args.tenant)
+        components = sorted({o.component_name for o in labelled})
+        summary["datasets"] = {}
+        for comp in components:
+            try:
+                ds = build_direction_dataset(labelled, tenant_id=args.tenant, component=comp)
+                summary["datasets"][comp] = {"train": len(ds.train), "holdout": len(ds.holdout), "sha256": ds.sha256}
+            except DatasetError as exc:
+                summary["datasets"][comp] = {"refused": str(exc)}
+    if "train" not in stages:
+        summary["notes"].append("training not requested (stages exclude 'train'); nothing proposed")
+        summary["notes"].append("nothing was approved or promoted: a human approver must act")
+        return summary
     trainers = discover_trainers()
     if not trainers:
-        summary["notes"].append("no trainers installed (ml.trainers absent): stopped after resolution")
+        summary["notes"].append("no trainers installed (ml.trainers absent): stopped after datasets")
         return summary
     workdir = Path(args.workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -122,9 +155,14 @@ def run_cycle(args: argparse.Namespace) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--tenant", required=True)
-    p.add_argument("--decisions", required=True)
-    p.add_argument("--bars", required=True)
+    p.add_argument("--tenant", default=os.getenv("LEARNING_CAPTURE_TENANT", "platform"))
+    p.add_argument("--decisions")
+    p.add_argument("--bars")
+    p.add_argument("--from-capture", action="store_true")
+    p.add_argument(
+        "--capture-db", default=os.getenv("LEARNING_CAPTURE_DB", "data/lineage/loop/captured_decisions.sqlite")
+    )
+    p.add_argument("--stages", default="resolve,datasets")
     p.add_argument("--component", default="direction")
     p.add_argument("--verifier", default="outcome-resolver")
     p.add_argument("--proposer", default="learning-cycle")
