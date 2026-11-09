@@ -261,6 +261,21 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'Governance', label: 'Governance' },
 ];
 
+/**
+ * The AI Core tab an in-page path names (`/ai-core?tab=Model%20chain`), or null.
+ *
+ * The presence artwork's Model Route and Agents hotspots used to open plain
+ * `/ai-core` — the page they are drawn on — so clicking them did nothing
+ * (measured in Chromium 2026-11-09). They now name a tab, and this page
+ * switches to it instead of navigating to itself.
+ */
+export function tabFromPath(path: string): Tab | null {
+  const [route, query = ''] = path.split('?');
+  if (route !== '/ai-core') return null;
+  const wanted = new URLSearchParams(query).get('tab');
+  return TABS.find(({ key }) => key === wanted)?.key ?? null;
+}
+
 export const AICore: React.FC = () => {
   const transparentOperatorPrototype = import.meta.env.DEV
     && typeof window !== 'undefined'
@@ -413,7 +428,7 @@ export const AICore: React.FC = () => {
             marketSymbol={marketLabel}
             feedFreshness={p?.market?.value.freshness ?? null}
             onExit={() => setTab('Overview')}
-            onOpenPath={(path) => navigate(path)}
+            onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
           />)}
 

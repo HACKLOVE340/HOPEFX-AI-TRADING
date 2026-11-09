@@ -91,8 +91,8 @@ interface Hotspot {
  */
 const PANELS: Hotspot[] = [
   { id: 'presence', label: 'Presence: open the AI Assistant', path: '/ai-workspace?tab=assistant', box: [13.4, 16.0, 23.8, 23.2] },
-  { id: 'model-route', label: 'Model Route: open AI Core routing', path: '/ai-core', box: [61.0, 11.0, 25.6, 24.4] },
-  { id: 'agents', label: 'Agents: open AI Core controls', path: '/ai-core', box: [13.4, 40.4, 24.0, 21.0] },
+  { id: 'model-route', label: 'Model Route: open AI Core routing', path: '/ai-core?tab=Model%20chain', box: [61.0, 11.0, 25.6, 24.4] },
+  { id: 'agents', label: 'Agents: open AI Core controls', path: '/ai-core?tab=Overview', box: [13.4, 40.4, 24.0, 21.0] },
   { id: 'risk', label: 'Risk: open the Risk Calculator', path: '/risk-calculator', box: [62.4, 40.4, 27.2, 24.8] },
   { id: 'market', label: 'Market: open Research', path: '/research', box: [32.4, 62.2, 35.2, 19.2] },
 ];
