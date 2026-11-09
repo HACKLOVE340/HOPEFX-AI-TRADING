@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import sys
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -14,11 +15,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ai.perception import weights
 
 
+def _open(url: str, timeout: float, max_bytes: int) -> bytes:
+    with urllib.request.urlopen(url, timeout=timeout) as resp:  # nosec B310 - URL comes from weights.PINS, content verified by pinned sha256
+        return resp.read(max_bytes)
+
+
 def main() -> int:
     failed = 0
     for name, pin in weights.PINS.items():
         try:
-            path = weights.fetch(name)
+            path = weights.fetch(name, opener=_open)
             print(f"ok   {name}  sha256={pin.sha256[:16]}…  licence={pin.licence}  -> {path}")
         except Exception as exc:  # report every artifact, then fail
             failed += 1

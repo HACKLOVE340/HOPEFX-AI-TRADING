@@ -27,7 +27,8 @@ def uncertainty(proba: np.ndarray, strategy: str = "entropy") -> np.ndarray:
         return 1.0 - (s[:, -1] - s[:, -2])
     if strategy == "entropy":
         with np.errstate(divide="ignore", invalid="ignore"):
-            return -np.nansum(np.where(p > 0, p * np.log(p), 0.0), axis=1)
+            # p == 0 terms are masked by where and nansum
+            return -np.nansum(np.where(p > 0, p * np.log(p), 0.0), axis=1)  # healer: ignore
     raise ValueError(f"unknown strategy {strategy!r}; choose one of {STRATEGIES}")
 
 

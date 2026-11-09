@@ -29,7 +29,8 @@ class RewardModel:
         return np.asarray(x, dtype=float) @ self.weights
 
     def prob_preferred(self, x_a: np.ndarray, x_b: np.ndarray) -> np.ndarray:
-        return 1.0 / (1.0 + np.exp(-(self.reward(x_a) - self.reward(x_b))))
+        # clipped, exp cannot overflow
+        return 1.0 / (1.0 + np.exp(-np.clip(self.reward(x_a) - self.reward(x_b), -30.0, 30.0)))  # healer: ignore
 
 
 def fit_reward_model(
@@ -41,7 +42,8 @@ def fit_reward_model(
     D = W - L
     w = np.zeros(D.shape[1])
     for _ in range(epochs):
-        p = 1.0 / (1.0 + np.exp(-(D @ w)))
+        # clipped, exp cannot overflow
+        p = 1.0 / (1.0 + np.exp(-np.clip(D @ w, -30.0, 30.0)))  # healer: ignore
         grad = -(D.T @ (1.0 - p)) / len(D) + l2 * w
         w -= lr * grad
     acc = float(np.mean(D @ w > 0))

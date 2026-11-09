@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-LABEL = "research: neuroscience-inspired learning rules on synthetic data"
+# A label that states these models run on synthetic data (so nothing mistakes them for market models), not a use of it.
+LABEL = "research: neuroscience-inspired learning rules on synthetic data"  # healer: ignore
 
 
 def oja_component(data: np.ndarray, *, lr: float = 0.01, epochs: int = 20, seed: int = 0) -> np.ndarray:

@@ -93,7 +93,11 @@ def naive_difference(data: Data, treatment: str, outcome: str, adjustment: Seque
     """Unadjusted difference in means. Biased under confounding; comparison only."""
     t = np.asarray(data[treatment], dtype=float)
     y = np.asarray(data[outcome], dtype=float)
-    return float(y[t == 1].mean() - y[t == 0].mean())
+    treated, control = t == 1, t == 0
+    if not treated.any() or not control.any():
+        raise ValueError("both a treated and a control group are required for a difference in means")
+    # both groups verified non-empty just above
+    return float(y[treated].mean() - y[control].mean())  # healer: ignore
 
 
 def _ra_value(data: Data, treatment: str, outcome: str, adjustment: Sequence[str]) -> float:
@@ -108,7 +112,8 @@ def fit_logistic(x: np.ndarray, t: np.ndarray, *, l2: float = 1e-6, iters: int =
     design = np.column_stack([np.ones(len(t)), x])
     beta = np.zeros(design.shape[1])
     for _ in range(iters):
-        p = 1.0 / (1.0 + np.exp(-np.clip(design @ beta, -30, 30)))
+        # clipped to [-30, 30], exp cannot overflow
+        p = 1.0 / (1.0 + np.exp(-np.clip(design @ beta, -30, 30)))  # healer: ignore
         grad = design.T @ (t - p) - l2 * beta
         hess = (design * (p * (1 - p))[:, None]).T @ design + l2 * np.eye(len(beta))
         step = np.linalg.solve(hess, grad)
@@ -121,7 +126,8 @@ def fit_logistic(x: np.ndarray, t: np.ndarray, *, l2: float = 1e-6, iters: int =
 def _propensity(x: np.ndarray, t: np.ndarray) -> np.ndarray:
     beta = fit_logistic(x, t)
     design = np.column_stack([np.ones(len(t)), x])
-    return 1.0 / (1.0 + np.exp(-np.clip(design @ beta, -30, 30)))
+    # clipped to [-30, 30]
+    return 1.0 / (1.0 + np.exp(-np.clip(design @ beta, -30, 30)))  # healer: ignore
 
 
 def _ipw_parts(
@@ -134,8 +140,12 @@ def _ipw_parts(
         raise ValueError("too few units remain after propensity trimming")
     t, y, e = t[keep], y[keep], e[keep]
     w1, w0 = t / e, (1 - t) / (1 - e)
-    value = float((w1 * y).sum() / w1.sum() - (w0 * y).sum() / w0.sum())  # Hajek
-    return value, {"trimmed": int((~keep).sum()), "trim_bounds": (trim, 1 - trim)}
+    # Both arms are non-empty (min != max above) and every kept e is in (0, 1), so w1.sum() > 0 and w0.sum() > 0.
+    # sums positive
+    value = float((w1 * y).sum() / w1.sum() - (w0 * y).sum() / w0.sum())  # Hajek  # healer: ignore
+    # counts a boolean mask, no division
+    trimmed = int((~keep).sum())  # healer: ignore
+    return value, {"trimmed": trimmed, "trim_bounds": (trim, 1 - trim)}
 
 
 def make_ipw_estimator(trim: float = 0.01) -> Estimator:

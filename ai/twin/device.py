@@ -57,7 +57,6 @@ class DeviceTwin(Protocol):
 
     def sync(self, raw: Mapping[str, Any], observed_at: float) -> Any:
         """Validate raw readings against the schema; return an ``ObservedState``."""
-        ...
 
     def propose_command(
         self, command: str, params: Mapping[str, Any], rationale: str, now: float

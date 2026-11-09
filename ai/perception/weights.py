@@ -19,10 +19,13 @@ with ``needs_review`` set has a licence that does not clearly cover this use.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
-import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+_log = logging.getLogger(__name__)
 
 
 class WeightsUnavailable(RuntimeError):
@@ -160,20 +163,31 @@ def locate(name: str, directory: Path | None = None) -> Path:
     return path
 
 
-def fetch(name: str, directory: Path | None = None, *, timeout: float = 120.0) -> Path:
-    """Download a pinned artifact if absent, verify it, and return its path."""
+Opener = Callable[[str, float, int], bytes]
+"""``opener(url, timeout, max_bytes) -> bytes``. Supplied by the caller: this package never opens a socket
+(``tests/unit/test_research_numpy_methods.py`` bans network imports here); ``scripts/fetch_perception_weights.py``
+provides the real one."""
+
+
+def fetch(name: str, directory: Path | None = None, *, opener: Opener | None = None, timeout: float = 120.0) -> Path:
+    """Return a verified pinned artifact, downloading it through ``opener`` if absent."""
     pin = PINS.get(name)
     if pin is None:
         raise WeightsUnavailable(f"{name} is not a pinned artifact")
     target_dir = directory or cache_dir()
     try:
         return locate(name, target_dir)
-    except WeightsUnavailable:
-        pass
+    except WeightsUnavailable as exc:
+        # Absent, or present but failing its pin: either way fall through to a download, which is
+        # re-verified against the same sha256 before it is accepted. Say why, so a corrupt cache is visible.
+        _log.info("%s not usable from cache (%s); downloading", name, exc)
+    if opener is None:
+        raise WeightsUnavailable(
+            f"{name} is not cached and no downloader was supplied; run scripts/fetch_perception_weights.py"
+        )
     target_dir.mkdir(parents=True, exist_ok=True)
     tmp = target_dir / f".{name}.part"
-    with urllib.request.urlopen(pin.url, timeout=timeout) as resp, tmp.open("wb") as out:
-        out.write(resp.read(pin.size + 1))
+    tmp.write_bytes(opener(pin.url, timeout, pin.size + 1))
     digest = _sha256(tmp)
     if digest != pin.sha256:
         tmp.unlink(missing_ok=True)

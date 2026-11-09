@@ -18,7 +18,8 @@ from ml.research import SYNTHETIC
 
 def _softmax(z: np.ndarray) -> np.ndarray:
     z = z - z.max(axis=1, keepdims=True)
-    e = np.exp(z)
+    # max-subtracted, z <= 0
+    e = np.exp(z)  # healer: ignore
     return e / e.sum(axis=1, keepdims=True)
 
 

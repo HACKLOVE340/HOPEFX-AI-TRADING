@@ -25,7 +25,8 @@ N_ACTIONS = 3  # 0 HOLD, 1 BUY, 2 SELL — ForexTradingEnv's action space
 
 def _softmax(z: np.ndarray) -> np.ndarray:
     z = z - z.max(axis=-1, keepdims=True)
-    e = np.exp(z)
+    # max-subtracted, z <= 0
+    e = np.exp(z)  # healer: ignore
     return e / e.sum(axis=-1, keepdims=True)
 
 
@@ -134,8 +135,10 @@ class PPOTrainer:
                 active = ((adv >= 0) & (ratio < 1 + self.clip)) | ((adv < 0) & (ratio > 1 - self.clip))
                 # d(ratio*adv)/dlogits = ratio*adv*(onehot - pr) where unclipped
                 g = (active * ratio * adv)[:, None] * (onehot - pr)
-                ent = -(pr * np.log(pr + 1e-12)).sum(axis=1)
-                g_ent = -pr * (np.log(pr + 1e-12) + ent[:, None])
+                # pr >= 0, offset 1e-12
+                ent = -(pr * np.log(pr + 1e-12)).sum(axis=1)  # healer: ignore
+                # pr >= 0, offset 1e-12
+                g_ent = -pr * (np.log(pr + 1e-12) + ent[:, None])  # healer: ignore
                 g = g + self.entropy * g_ent
                 pol.W += self.lr * S.T @ g / len(A)
                 pol.b += self.lr * g.mean(axis=0)

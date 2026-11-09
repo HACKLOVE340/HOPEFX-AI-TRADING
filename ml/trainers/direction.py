@@ -49,15 +49,21 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
     h = frame["high"].astype(float)
     lo = frame["low"].astype(float)
     o = frame["open"].astype(float)
-    r = np.log(c).diff()
+    # leading NaN rows are dropped by DirectionDataset.from_frame (notna/isfinite mask)
+    r = np.log(c).diff()  # healer: ignore
     out = pd.DataFrame(index=frame.index)
     for k in (1, 2, 3, 5, 10, 20):
-        out[f"ret_{k}"] = np.log(c / c.shift(k))
-    out["vol_5"] = r.rolling(5).std()
-    out["vol_20"] = r.rolling(20).std()
+        # leading NaN rows are dropped by DirectionDataset.from_frame (notna/isfinite mask)
+        out[f"ret_{k}"] = np.log(c / c.shift(k))  # healer: ignore
+    # leading NaN rows are dropped by DirectionDataset.from_frame (notna/isfinite mask)
+    out["vol_5"] = r.rolling(5).std()  # healer: ignore
+    # leading NaN rows are dropped by DirectionDataset.from_frame (notna/isfinite mask)
+    out["vol_20"] = r.rolling(20).std()  # healer: ignore
     out["vol_ratio"] = out["vol_5"] / out["vol_20"]
-    out["close_sma20"] = c / c.rolling(20).mean() - 1.0
-    out["close_sma50"] = c / c.rolling(50).mean() - 1.0
+    # leading NaN rows are dropped by DirectionDataset.from_frame (notna/isfinite mask)
+    out["close_sma20"] = c / c.rolling(20).mean() - 1.0  # healer: ignore
+    # leading NaN rows are dropped by DirectionDataset.from_frame (notna/isfinite mask)
+    out["close_sma50"] = c / c.rolling(50).mean() - 1.0  # healer: ignore
     out["range_hl"] = (h - lo) / c
     out["body"] = (c - o) / c
     delta = c.diff()

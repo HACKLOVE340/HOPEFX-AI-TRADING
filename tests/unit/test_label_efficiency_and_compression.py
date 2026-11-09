@@ -126,3 +126,22 @@ def test_packages_do_not_import_trading():
                     raise AssertionError(f"{f} imports {node.module}")
                 if isinstance(node, ast.Import):
                     assert not any(a.name.startswith(banned) for a in node.names)
+
+
+def test_softening_refuses_a_non_positive_temperature():
+    from ml.compression.distill import soften
+
+    p = np.array([[0.7, 0.3]])
+    for bad in (0.0, -1.0, float("nan")):
+        with pytest.raises(ValueError, match="temperature"):
+            soften(p, bad)
+
+
+def test_preference_probability_does_not_overflow_on_a_huge_reward_gap():
+    from ml.label_efficiency.preference import RewardModel
+
+    m = RewardModel(weights=np.array([1.0]), train_accuracy=1.0, n_comparisons=1)
+    with np.errstate(over="raise", invalid="raise"):
+        p = m.prob_preferred(np.array([[1e4]]), np.array([[-1e4]]))
+        q = m.prob_preferred(np.array([[-1e4]]), np.array([[1e4]]))
+    assert p[0] == pytest.approx(1.0) and q[0] == pytest.approx(0.0, abs=1e-12)

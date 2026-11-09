@@ -289,11 +289,13 @@ class YoloxOnnxProvider:
         grid = np.concatenate(grids)
         st = np.concatenate(strides)
         xy = (out[:, :2] + grid) * st
-        wh = np.exp(out[:, 2:4]) * st
+        with np.errstate(over="ignore"):
+            # a non-finite size is masked out below, never emitted
+            wh = np.exp(out[:, 2:4]) * st  # healer: ignore
         cls = out[:, 5:] * out[:, 4:5]
         cid = cls.argmax(1)
         score = cls[np.arange(len(cls)), cid]
-        m = score >= self.score_threshold
+        m = (score >= self.score_threshold) & np.isfinite(xy).all(axis=1) & np.isfinite(wh).all(axis=1)
         if not m.any():
             return []
         xy, wh, cid, score = xy[m], wh[m], cid[m], score[m]

@@ -14,7 +14,8 @@ import numpy as np
 
 
 def _sig(z: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-np.clip(z, -30, 30)))
+    # clipped to [-30, 30]
+    return 1.0 / (1.0 + np.exp(-np.clip(z, -30, 30)))  # healer: ignore
 
 
 def fit_logistic(

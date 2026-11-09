@@ -189,3 +189,17 @@ def test_new_packages_do_not_import_trading_or_network():
                     mods = [a.name for a in node.names]
                 for m in mods:
                     assert m.split(".")[0] not in banned and not m.startswith("urllib"), f"{f}: {m}"
+
+
+def test_info_nce_refuses_a_non_positive_temperature():
+    z = np.eye(3)
+    for bad in (0.0, -0.5, float("nan")):
+        with pytest.raises(ValueError, match="tau"):
+            self_supervised.info_nce(z, z, bad)
+
+
+def test_diffusion_refuses_betas_that_make_the_sampler_divide_by_zero():
+    n = 4
+    for betas in (np.array([0.0, 0.1]), np.array([0.1, 1.0]), np.array([0.1, np.nan])):
+        with pytest.raises(ValueError, match="betas"):
+            diffusion.Diffusion1D(betas, np.zeros((1, n)), np.zeros((1, n)), np.zeros((len(betas), n + 2)))

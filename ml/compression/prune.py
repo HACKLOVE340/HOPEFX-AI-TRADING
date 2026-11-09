@@ -43,5 +43,6 @@ def magnitude_prune(
 
 def sparsity_of(weights: dict[str, np.ndarray]) -> float:
     total = sum(np.asarray(v).size for v in weights.values())
-    zeros = sum(int((np.asarray(v) == 0).sum()) for v in weights.values())
+    # boolean count
+    zeros = sum(int((np.asarray(v) == 0).sum()) for v in weights.values())  # healer: ignore
     return zeros / total if total else 0.0

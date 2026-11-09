@@ -182,3 +182,11 @@ def test_hook_installs_and_refuses_foreign(repo: Path) -> None:
     hook.write_text("#!/bin/sh\necho mine\n")
     with pytest.raises(local_ci.EvidenceBroken):
         local_ci.install_hook(repo)
+
+
+def test_an_unparseable_junit_report_is_logged_not_swallowed(tmp_path, caplog):
+    junit = tmp_path / "junit.xml"
+    junit.write_text("<testsuite><testcase")  # truncated mid-write
+    with caplog.at_level("WARNING"):
+        assert local_ci._failing_ids(junit) == []
+    assert any("could not parse junit report" in r.getMessage() for r in caplog.records)

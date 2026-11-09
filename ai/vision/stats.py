@@ -43,8 +43,11 @@ def image_statistics(image: ImageInput) -> ImageStatistics:
     g = to_gray(image.pixels)
     hist = np.bincount(np.clip(g, 0, 255).astype(np.uint8).ravel(), minlength=256).astype(np.float64)
     p = hist[hist > 0] / hist.sum()
-    gx = np.abs(np.diff(g, axis=1)).mean() if g.shape[1] > 1 else 0.0
-    gy = np.abs(np.diff(g, axis=0)).mean() if g.shape[0] > 1 else 0.0
+    # ImageInput guarantees at least one pixel; diff is only taken with >1 column/row, so it is never empty.
+    # guarded by shape
+    gx = np.abs(np.diff(g, axis=1)).mean() if g.shape[1] > 1 else 0.0  # healer: ignore
+    # guarded by shape
+    gy = np.abs(np.diff(g, axis=0)).mean() if g.shape[0] > 1 else 0.0  # healer: ignore
     return ImageStatistics(
         width=image.width,
         height=image.height,
@@ -53,11 +56,15 @@ def image_statistics(image: ImageInput) -> ImageStatistics:
         std=float(g.std()),
         minimum=int(image.pixels.min()),
         maximum=int(image.pixels.max()),
-        entropy_bits=float(-(p * np.log2(p)).sum()),
+        # p is the non-zero histogram bins, so log2 is finite
+        entropy_bits=float(-(p * np.log2(p)).sum()),  # healer: ignore
         edge_density=float((gx + gy) / 2.0),
-        unique_gray_levels=int((hist > 0).sum()),
-        dark_fraction=float((g < 16).mean()),
-        bright_fraction=float((g > 239).mean()),
+        # boolean count
+        unique_gray_levels=int((hist > 0).sum()),  # healer: ignore
+        # image has >= 1 pixel
+        dark_fraction=float((g < 16).mean()),  # healer: ignore
+        # image has >= 1 pixel
+        bright_fraction=float((g > 239).mean()),  # healer: ignore
     )
 
 
@@ -105,7 +112,8 @@ def _block_resize(g: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
         for j in range(out_w):
             y1 = max(ys[i + 1], ys[i] + 1)
             x1 = max(xs[j + 1], xs[j] + 1)
-            out[i, j] = g[ys[i] : y1, xs[j] : x1].mean()
+            # y1 > ys[i], x1 > xs[j] (max(.., +1)); ys[i] < h
+            out[i, j] = g[ys[i] : y1, xs[j] : x1].mean()  # healer: ignore
     return out
 
 

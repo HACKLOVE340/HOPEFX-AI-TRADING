@@ -67,9 +67,12 @@ def bias_report(
         tpr = fpr = None
         if yt is not None:
             pos, neg = m & (yt == 1), m & (yt == 0)
-            tpr = float(yp[pos].mean()) if pos.any() else None
-            fpr = float(yp[neg].mean()) if neg.any() else None
-        stats[name] = GroupStats(int(m.sum()), float(yp[m].mean()), tpr, fpr)
+            # guarded by pos.any()
+            tpr = float(yp[pos].mean()) if pos.any() else None  # healer: ignore
+            # guarded by neg.any()
+            fpr = float(yp[neg].mean()) if neg.any() else None  # healer: ignore
+        # group is non-empty (name comes from g)
+        stats[name] = GroupStats(int(m.sum()), float(yp[m].mean()), tpr, fpr)  # healer: ignore
     sel = [s.selection_rate for s in stats.values()]
     tprs = [s.tpr for s in stats.values() if s.tpr is not None]
     fprs = [s.fpr for s in stats.values() if s.fpr is not None]

@@ -119,3 +119,12 @@ def test_e_value() -> None:
     assert e_value(1.0, outcome_sd=2.0) > 1.0
     with pytest.raises(ValueError):
         e_value(1.0)
+
+
+def test_naive_difference_refuses_when_a_group_is_empty() -> None:
+    """An empty arm used to return NaN (mean of nothing) instead of refusing."""
+    data = {"T": np.ones(10), "Y": np.arange(10.0)}
+    with pytest.raises(ValueError, match="treated and a control"):
+        naive_difference(data, "T", "Y")
+    with pytest.raises(ValueError, match="treated and a control"):
+        naive_difference({"T": np.zeros(10), "Y": np.arange(10.0)}, "T", "Y")

@@ -40,7 +40,8 @@ class PairwiseRanker:
         w = np.zeros(diff.shape[1])
         for _ in range(epochs):
             z = np.clip(diff @ w, -30, 30)
-            g = -(diff * (1.0 / (1.0 + np.exp(z)))[:, None]).mean(axis=0) + l2 * w
+            # z clipped to [-30, 30]; diff non-empty (checked above)
+            g = -(diff * (1.0 / (1.0 + np.exp(z)))[:, None]).mean(axis=0) + l2 * w  # healer: ignore
             w -= lr * g
         self.w = w
         self.trained = True

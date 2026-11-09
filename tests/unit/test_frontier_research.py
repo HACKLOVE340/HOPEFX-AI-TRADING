@@ -245,3 +245,15 @@ def test_frontier_imports_nothing_trading_or_network():
                 names = [node.module]
             for n in names:
                 assert n.split(".")[0] not in BANNED, f"{f.name} imports {n}"
+
+
+def test_rotation_gates_refuse_a_non_finite_angle():
+    import math
+
+    from ai.frontier import quantum
+
+    for bad in (float("nan"), math.inf):
+        with pytest.raises(ValueError, match="finite"):
+            quantum.rz(bad)
+        with pytest.raises(ValueError, match="finite"):
+            quantum.ry(bad)

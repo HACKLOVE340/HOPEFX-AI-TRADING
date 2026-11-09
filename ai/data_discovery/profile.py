@@ -8,7 +8,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -38,25 +38,26 @@ class DatasetProfile:
     notes: tuple[str, ...] = field(default_factory=tuple)
 
 
+def _parses(parse: Callable[[str], object], s: str) -> bool:
+    """True when ``parse(s)`` succeeds. A ValueError here is the answer ("not that type"), not a fault."""
+    try:
+        parse(s)
+    except ValueError:
+        return False
+    return True
+
+
 def _kind(v: str) -> str:
     s = v.strip()
     if s.lower() in ("true", "false"):
         return "bool"
-    try:
-        int(s)
+    if _parses(int, s):
         return "int"
-    except ValueError:
-        pass
-    try:
-        float(s)
+    if _parses(float, s):
         return "float"
-    except ValueError:
-        pass
-    try:
-        datetime.fromisoformat(s.replace("Z", "+00:00"))
+    if _parses(lambda x: datetime.fromisoformat(x.replace("Z", "+00:00")), s):
         return "datetime"
-    except ValueError:
-        return "string"
+    return "string"
 
 
 def _merge(kinds: set[str]) -> str:

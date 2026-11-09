@@ -31,13 +31,17 @@ class LinearEncoder:
 
 def _softmax_rows(S: np.ndarray) -> np.ndarray:
     S = S - S.max(axis=1, keepdims=True)
-    E = np.exp(S)
+    # max-subtracted, S <= 0
+    E = np.exp(S)  # healer: ignore
     return E / E.sum(axis=1, keepdims=True)
 
 
 def info_nce(Za: np.ndarray, Zb: np.ndarray, tau: float) -> float:
+    if not np.isfinite(tau) or tau <= 0:
+        raise ValueError("tau must be finite and > 0")
     P = _softmax_rows(Za @ Zb.T / tau)
-    return float(-np.mean(np.log(np.diag(P) + 1e-12)))
+    # probabilities >= 0, offset 1e-12
+    return float(-np.mean(np.log(np.diag(P) + 1e-12)))  # healer: ignore
 
 
 def fit_contrastive(

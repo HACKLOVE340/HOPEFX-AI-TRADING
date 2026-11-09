@@ -158,7 +158,8 @@ class LogisticCombiner:
         reg[0] = 0.0
         self.converged_ = False
         for _ in range(self.max_iter):
-            p = 1.0 / (1.0 + np.exp(-np.clip(Z @ w, -500, 500)))
+            # clipped; exp(500) is finite
+            p = 1.0 / (1.0 + np.exp(-np.clip(Z @ w, -500, 500)))  # healer: ignore
             grad = Z.T @ (p - y) + reg * w
             H = (Z * (p * (1 - p))[:, None]).T @ Z + np.diag(reg) + 1e-12 * np.eye(Z.shape[1])
             step = np.linalg.solve(H, grad)
@@ -179,7 +180,8 @@ class LogisticCombiner:
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         coef = self._check()
         z = np.asarray(X, dtype=float) @ coef + self.intercept_
-        return 1.0 / (1.0 + np.exp(-np.clip(z, -500, 500)))
+        # clipped; exp(500) is finite
+        return 1.0 / (1.0 + np.exp(-np.clip(z, -500, 500)))  # healer: ignore
 
     @property
     def weights(self) -> dict[str, float]:

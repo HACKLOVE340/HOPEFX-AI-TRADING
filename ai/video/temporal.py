@@ -35,6 +35,8 @@ class FrameSequence:
         if not self.source.strip():
             raise VideoError("a sequence needs a source")
         first = self.frames[0]
+        if not isinstance(first, np.ndarray) or first.size == 0:
+            raise VideoError("frames must contain pixels")
         for f in self.frames:
             if not isinstance(f, np.ndarray) or f.dtype != np.uint8 or f.ndim not in (2, 3):
                 raise VideoError("frames must be uint8 numpy arrays (HxW or HxWxC)")
@@ -74,7 +76,10 @@ def frame_difference(a: np.ndarray, b: np.ndarray) -> float:
     """Mean absolute luma difference scaled to [0, 1]."""
     if a.shape != b.shape:
         raise VideoError("frames differ in shape")
-    return float(np.abs(to_gray(a) - to_gray(b)).mean() / 255.0)
+    if a.size == 0:
+        raise VideoError("frames contain no pixels")
+    # non-empty checked above
+    return float(np.abs(to_gray(a) - to_gray(b)).mean() / 255.0)  # healer: ignore
 
 
 def difference_series(seq: FrameSequence) -> list[float]:
@@ -133,7 +138,8 @@ def segment_sequence(seq: FrameSequence, cuts: Sequence[int] | None = None) -> l
                 last,
                 seq.timestamps[s],
                 seq.timestamps[last],
-                float(np.mean([to_gray(seq.frames[i]).mean() for i in range(s, e)])),
+                # e > s (cuts unique, inside (0, n)); frames non-empty
+                float(np.mean([to_gray(seq.frames[i]).mean() for i in range(s, e)])),  # healer: ignore
                 float(np.mean(within)) if within else 0.0,
                 (s + last) // 2,
             )

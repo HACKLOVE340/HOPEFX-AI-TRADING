@@ -5,7 +5,6 @@ tests live in test_perception_providers.py and skip when those are absent."""
 from __future__ import annotations
 
 import hashlib
-import io
 import sys
 import types
 from types import SimpleNamespace
@@ -274,23 +273,30 @@ def _pin(monkeypatch, data, sha=None):
         "f.bin", "https://example.invalid/f", sha or hashlib.sha256(data).hexdigest(), len(data), "t"
     )
     monkeypatch.setitem(W.PINS, "f.bin", pin)
-    monkeypatch.setattr(W.urllib.request, "urlopen", lambda *_a, **_k: io.BytesIO(data))
     return pin
+
+
+def _opener(data):
+    return lambda _url, _timeout, _max: data
 
 
 def test_fetch_downloads_verifies_and_reuses(monkeypatch, tmp_path):
     _pin(monkeypatch, b"payload")
-    path = W.fetch("f.bin", tmp_path)
+    path = W.fetch("f.bin", tmp_path, opener=_opener(b"payload"))
     assert path.read_bytes() == b"payload" and not (tmp_path / ".f.bin.part").exists()
-    monkeypatch.setattr(W.urllib.request, "urlopen", lambda *_a, **_k: pytest.fail("re-downloaded"))
-    assert W.fetch("f.bin", tmp_path) == path
+    assert W.fetch("f.bin", tmp_path, opener=lambda *_a: pytest.fail("re-downloaded")) == path
 
 
 def test_fetch_discards_hash_mismatch(monkeypatch, tmp_path):
     _pin(monkeypatch, b"payload", sha="0" * 64)
     with pytest.raises(W.WeightsUnavailable, match="discarded"):
-        W.fetch("f.bin", tmp_path)
+        W.fetch("f.bin", tmp_path, opener=_opener(b"payload"))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_fetch_without_a_downloader_refuses_instead_of_reaching_the_network(tmp_path):
+    with pytest.raises(W.WeightsUnavailable, match="no downloader"):
+        W.fetch("yolox_nano.onnx", tmp_path)
 
 
 def test_unpinned_and_tampered_are_refused(monkeypatch, tmp_path):
@@ -302,3 +308,40 @@ def test_unpinned_and_tampered_are_refused(monkeypatch, tmp_path):
     (tmp_path / "f.bin").write_bytes(b"tampered")
     with pytest.raises(W.WeightsUnavailable, match="refusing"):
         W.locate("f.bin", tmp_path)
+
+
+# --------------------------------------------------------------------------- YOLOX decode
+def test_yolox_drops_predictions_with_non_finite_box_size():
+    """exp() of a huge log-size is inf; that must not become a full-frame detection."""
+    prov = P.YoloxOnnxProvider()
+    s = prov.input_size
+    n = sum((s // st) ** 2 for st in (8, 16, 32))
+    out = np.zeros((n, 85), np.float32)
+    out[:, 4] = 0.0  # objectness 0 everywhere: below any threshold
+    out[10, :2], out[10, 2:4], out[10, 4], out[10, 5] = (5.0, 5.0), (np.log(3.0), np.log(3.0)), 1.0, 1.0
+    out[20, :2], out[20, 2:4], out[20, 4], out[20, 5] = (5.0, 5.0), (1000.0, 1000.0), 1.0, 1.0  # exp -> inf
+
+    class FakeSession:
+        def get_inputs(self):
+            return [SimpleNamespace(name="images")]
+
+        def run(self, _outputs, _feed):
+            return [out[None]]
+
+    prov._session = FakeSession()
+    res = prov.run(PerceptionRequest(PerceptionTask.OBJECT_DETECTION, frames=(_frame(s, s),)))
+    assert len(res) == 1
+
+
+def test_fetch_says_why_a_cached_artifact_was_rejected(tmp_path, caplog, monkeypatch):
+    name = "yolox_nano.onnx"
+    (tmp_path / name).write_bytes(b"corrupt")
+
+    def offline(*_a):
+        raise OSError("offline")
+
+    with caplog.at_level("INFO", logger="ai.perception.weights"), pytest.raises(OSError):
+        W.fetch(name, tmp_path, opener=offline)
+    assert any(
+        "not usable from cache" in r.getMessage() and "refusing to load" in r.getMessage() for r in caplog.records
+    )

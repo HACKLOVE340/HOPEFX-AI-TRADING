@@ -18,9 +18,12 @@ import numpy as np
 
 
 def _softmax(z: np.ndarray, t: float = 1.0) -> np.ndarray:
+    if not np.isfinite(t) or t <= 0:
+        raise ValueError("temperature must be finite and > 0")
     z = z / t
     z = z - z.max(axis=1, keepdims=True)
-    e = np.exp(z)
+    # max-subtracted, so z <= 0 and exp cannot overflow
+    e = np.exp(z)  # healer: ignore
     return e / e.sum(axis=1, keepdims=True)
 
 
@@ -38,7 +41,8 @@ class Student:
 
 def soften(teacher_proba: np.ndarray, temperature: float) -> np.ndarray:
     p = np.clip(np.asarray(teacher_proba, dtype=float), 1e-12, 1.0)
-    return _softmax(np.log(p), temperature)
+    # p clipped to >= 1e-12 above
+    return _softmax(np.log(p), temperature)  # healer: ignore
 
 
 def distill(

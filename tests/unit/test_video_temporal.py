@@ -87,3 +87,11 @@ def test_providers():
     assert model.capabilities() == {"segment"}
     with pytest.raises(CapabilityUnavailable, match="no gateway client"):
         model.understand(three_scene_clip(), "what happens")
+
+
+def test_zero_pixel_frames_are_refused_not_averaged_to_nan():
+    empty = np.zeros((0, 4), np.uint8)
+    with pytest.raises(VideoError):
+        FrameSequence((empty,), (0.0,), "t")
+    with pytest.raises(VideoError):
+        frame_difference(empty, empty)

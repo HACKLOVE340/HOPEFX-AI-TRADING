@@ -26,6 +26,11 @@ class Diffusion1D:
     coefs: np.ndarray  # (T, n_features)
     data: str = SYNTHETIC
 
+    def __post_init__(self) -> None:
+        b = np.asarray(self.betas, dtype=float)
+        if not (np.all(np.isfinite(b)) and np.all(b > 0) and np.all(b < 1)):
+            raise ValueError("betas must be finite and strictly inside (0, 1)")
+
     @property
     def alphas_bar(self) -> np.ndarray:
         return np.cumprod(1.0 - self.betas)
@@ -44,9 +49,11 @@ class Diffusion1D:
         x = rng.normal(size=n)
         for t in range(len(self.betas) - 1, -1, -1):
             eps = self.predict_noise(x, t)
-            x = (x - self.betas[t] / np.sqrt(1 - ab[t]) * eps) / np.sqrt(a[t])
+            # betas in (0, 1) (validated), so ab, 1-ab, a > 0
+            x = (x - self.betas[t] / np.sqrt(1 - ab[t]) * eps) / np.sqrt(a[t])  # healer: ignore
             if t > 0:
-                x = x + np.sqrt(self.betas[t]) * rng.normal(size=n)
+                # betas > 0 (validated)
+                x = x + np.sqrt(self.betas[t]) * rng.normal(size=n)  # healer: ignore
         return x
 
 
@@ -71,7 +78,8 @@ def fit_diffusion(
     xs = np.tile(x0, copies)
     for t in range(steps):
         eps = rng.normal(size=xs.size)
-        x_t = np.sqrt(ab[t]) * xs + np.sqrt(1 - ab[t]) * eps
+        # 0 < ab < 1 (betas validated)
+        x_t = np.sqrt(ab[t]) * xs + np.sqrt(1 - ab[t]) * eps  # healer: ignore
         F = model._features(x_t)
         model.coefs[t] = np.linalg.solve(F.T @ F + ridge * np.eye(F.shape[1]), F.T @ eps)
     return model

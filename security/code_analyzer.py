@@ -976,6 +976,10 @@ _SKIP_DIRS = {
     "data",
     "logs",
     "quarantine",
+    # `scripts/local_ci.py --setup` builds py3.11/py3.12 virtualenvs under
+    # `.local_ci/`. Those are installed third-party packages, not HOPEFX code;
+    # scanning them made the zero-findings gate fail once local CI existed.
+    ".local_ci",
     # Vendored agent-skill assets (.claude/skills/**) are third-party reference
     # material, not HOPEFX production code: upstream templates deliberately ship
     # `...` placeholders for a developer to fill in, and their helper scripts are

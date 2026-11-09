@@ -11,6 +11,7 @@ offers no quantum advantage. Trained only on tiny synthetic data.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -22,13 +23,22 @@ H = np.array([[1, 1], [1, -1]], dtype=complex) / np.sqrt(2)
 X = np.array([[0, 1], [1, 0]], dtype=complex)
 
 
+def _finite_angle(theta: float) -> float:
+    if not math.isfinite(theta):
+        raise ValueError("rotation angle must be finite")
+    return theta
+
+
 def ry(theta: float) -> np.ndarray:
+    theta = _finite_angle(theta)
     c, s = np.cos(theta / 2), np.sin(theta / 2)
     return np.array([[c, -s], [s, c]], dtype=complex)
 
 
 def rz(theta: float) -> np.ndarray:
-    return np.array([[np.exp(-1j * theta / 2), 0], [0, np.exp(1j * theta / 2)]], dtype=complex)
+    theta = _finite_angle(theta)
+    # exp of a purely imaginary argument has modulus 1, so it cannot overflow.
+    return np.array([[np.exp(-1j * theta / 2), 0], [0, np.exp(1j * theta / 2)]], dtype=complex)  # healer: ignore
 
 
 class Statevector:
@@ -65,7 +75,8 @@ class Statevector:
     def expect_z(self, qubit: int) -> float:
         probs = self.probabilities().reshape([2] * self.n)
         p = np.moveaxis(probs, qubit, 0)
-        return float(p[0].sum() - p[1].sum())
+        # sums of probabilities, no division
+        return float(p[0].sum() - p[1].sum())  # healer: ignore
 
     def sample(self, shots: int, seed: int = 0) -> dict[str, int]:
         rng = np.random.default_rng(seed)

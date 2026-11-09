@@ -97,7 +97,8 @@ class _State:
             for a in nz:
                 c[a, nz] += np.minimum(x[a], x[nz])
         np.fill_diagonal(c, 0.0)
-        d = np.sqrt(np.outer(mass, mass))
+        # mass >= 0 (weights > 0); zero handled by where=d > 0
+        d = np.sqrt(np.outer(mass, mass))  # healer: ignore
         self.C = np.divide(c, d, out=np.zeros_like(c), where=d > 0)
         self.groups = [it.group for it in items]
         self.group_names = sorted(set(self.groups))

@@ -40,6 +40,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import logging
 import os
 import platform
 import re
@@ -57,6 +58,7 @@ REPO = Path(__file__).resolve().parent.parent
 EVIDENCE_DIR = Path("docs") / "audit" / "evidence" / "local-ci"
 INDEX_NAME = "INDEX.jsonl"
 WORK_DIR = Path(".local_ci")
+_log = logging.getLogger(__name__)
 SCHEMA = "hopefx.local-ci/1"
 GENESIS = "0" * 64
 LOG_TAIL = 4000
@@ -484,8 +486,9 @@ def _failing_ids(junit_path: Path) -> list[str]:
                 if child.tag in ("failure", "error"):
                     msg = (child.get("message") or "").splitlines()[0:1]
                     out.append(f"{case.get('classname')}::{case.get('name')} [{child.tag}] {''.join(msg)[:200]}")
-    except ET.ParseError:
-        pass
+    except ET.ParseError as exc:
+        # The job's status stays FAILED (exit code 1); only the list of failing ids is incomplete.
+        _log.warning("could not parse junit report %s (%s); failing test ids may be incomplete", junit_path, exc)
     return out
 
 
