@@ -564,9 +564,14 @@ def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, t
         print(f"[local-ci] {job.name} {job.python or ''}", flush=True)
         if job.name == "pytest-fast":
             junit = run_dir / f"junit-{job.python}.xml"
-            job.argv = [*job.argv, f"--junitxml={junit}"]
+            # The suite's tmp_path trees reached ~4 GB per interpreter and filled
+            # the shared /tmp on the first full run; keep them in the run dir and
+            # remove them once the job's result is read.
+            basetemp = run_dir / f"tmp-{job.python}"
+            job.argv = [*job.argv, f"--junitxml={junit}", f"--basetemp={basetemp}"]
             run_job(job, repo, run_dir, env, timeout)
             classify_pytest(job, junit)
+            shutil.rmtree(basetemp, ignore_errors=True)
             job.extra["junit_path"] = str(junit.relative_to(repo))
         else:
             run_job(job, repo, run_dir, env, timeout)
