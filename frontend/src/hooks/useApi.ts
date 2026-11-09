@@ -595,6 +595,8 @@ export const mlApi = {
     api.get(`/ml/feature-importance/${encodeURIComponent(modelName)}`, { params: { top_n: topN } }),
   /** Feature-drift report; explains itself in `message` when it lacks samples. */
   driftReport: ()            => api.get('/ml/drift-report'),
+  /** Light drift summary (z-score max vs threshold); admin role. `drift_z_max` is 0 until the window fills. */
+  driftStatus: ()            => api.get('/ml/drift/status'),
 };
 
 // ── AI Core ───────────────────────────────────────────────────────────────────

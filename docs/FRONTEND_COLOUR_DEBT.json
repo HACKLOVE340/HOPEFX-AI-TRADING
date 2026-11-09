@@ -1,6 +1,6 @@
 {
  "_comment": "Hardcoded colour literals per file in frontend/src. This number may only fall. See scripts/frontend_colour_ratchet.py for why these literals keep three finished features dead, and for the rule that a file reaching zero must be DELETED from this list rather than left at 0 \u2014 an entry describing nothing is how a ratchet stops being one.",
- "_total": 626,
+ "_total": 618,
  "files": {
   "frontend/src/components/AppBackground.tsx": 3,
   "frontend/src/components/CandleChart.tsx": 20,
@@ -36,7 +36,7 @@
   "frontend/src/hub/vizPalette.ts": 34,
   "frontend/src/lib/subscription.ts": 1,
   "frontend/src/lib/tokenColor.ts": 23,
-  "frontend/src/pages/AIIntelligence.tsx": 28,
+  "frontend/src/pages/AIIntelligence.tsx": 21,
   "frontend/src/pages/AIStrategyGenerator.tsx": 2,
   "frontend/src/pages/Academy.tsx": 4,
   "frontend/src/pages/AdminPanel.tsx": 1,
@@ -95,7 +95,7 @@
   "frontend/src/test/status_palette_tokens.test.ts": 17,
   "frontend/src/test/the_ground_follows_the_theme.test.ts": 7,
   "frontend/src/test/theme_blind_ink.test.ts": 18,
-  "frontend/src/test/theme_literals.test.ts": 43,
+  "frontend/src/test/theme_literals.test.ts": 42,
   "frontend/src/test/theme_token_sweep.test.ts": 8,
   "frontend/src/test/token_color_scope.test.ts": 28,
   "frontend/src/test/trade_symbol_and_confidence.test.tsx": 1,

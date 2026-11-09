@@ -613,3 +613,24 @@ The user-approved spatial redesign lives in the existing Super Admin `/ai` Hub o
 The prior caution “do not replace the procedural head with Three.js” remains valid for shared `PresenceCore` and trading-page surfaces. This is a page-scoped, lazy-loaded spatial scene; it does not replace the shared head. The 3D canvas is decorative/`aria-hidden`; semantic controls and drill-downs remain DOM-based. The visual background is a static concept image plus procedural orbital/citadel geometry, not a complete 3D city model.
 
 Preserve the exact D5 policy: the Hub endpoints remain Super Admin role-gated but not TOTP-gated by owner decision; the existing `api/superadmin/*` operations routes now enforce TOTP and keep the verified claim across refresh. `/ai-core` remains separately Admin/Super Admin. No deployment was performed.
+
+
+---
+
+## 2026-11-09 - the AI command centre stopped printing figures nothing measured
+
+`frontend/src/pages/AIIntelligence.tsx` rendered literals as if live, beside LIVE / READY badges: `GC JUN26 2,381.40`, `XAUUSD 2,379.88`, `rollover 11d`, `DRIFT 0.18σ`, `LEAKAGE CHECK PASS`, scorecard `1.84 R` / `8.6%` / `+0.42R` / `0.13R` / `2 of 2 required`, a 24-point forecast polyline under a consensus-percentage badge, `LIVE TICKS`, required-controls `fresh · 1.2s` / `complete` / `paper-safe` / `2 pending`, header `data 1.2s ago` and a `PAPER MODE` badge, settlement ids `TRD-20418` / `FUT-0097`, an operations timeline asserting a completed assessment and a verified heartbeat, and a `5 selected` strategy count. None read a source.
+
+Each now comes from `frontend/src/lib/aiIntelligenceLive.ts` (pure functions: a value, or `Unavailable` with the reason):
+
+| Was | Now |
+|---|---|
+| spot price, LIVE badge | `GET /trading/prices` quote; `market_live` / `stale` / `paper_only` / `age_s` decide the label; a paper reference is never "live" |
+| futures / options rows, settlement queue | `Unavailable` - no futures, chain or settlement source exists |
+| `DRIFT 0.18σ` | `GET /ml/drift/status` `drift_z_max` vs `drift_z_threshold`. The server initialises z to 0.0 before the window fills, so an exact zero is "no reading", not `0.00σ` (admin role; a refusal reads Unavailable) |
+| `1.84 R`, `8.6%`, ... | latest completed `GET /backtesting/walk-forward` summary: OOS Sharpe, OOS return, worst-fold drawdown, folds completed; calibration from `/ml/health`; expectancy, slippage, approval quorum are Unavailable (not served) |
+| required controls | market data from quote age, model evidence from `/ml/health`, risk from `/trading/risk` (`available:false` is not a reading), approvals and settlement Unavailable |
+| `PAPER MODE`, `Mode: Paper` | `BRAIN: <mode>` from `/trading/brain-state`, or Unavailable; the mode selector is gone |
+| forecast chart | removed: no timestamped prediction series is served. The surface shows the quote or says there is none |
+
+Guard: `frontend/src/test/ai_pages_show_no_fake_live_figures.test.ts` greps `pages/AI*`, `pages/Intelligence*`, `components/ai`, `components/intelligence` and `hub` for the known-fake literals (add to its list, never remove) and unit-tests the derivations. The checker reads source text, so a comment quoting a fake trips it - reword the comment. `hub/presenceDemo.ts` is exempt because it is badged "demo evidence - not live" and the test asserts the label stays. The sweep of the other AI pages and components found no further hard-coded live figures.
