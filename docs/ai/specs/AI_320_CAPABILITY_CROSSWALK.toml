@@ -1258,16 +1258,16 @@ original_domain = "3.8"
 title = "Gesture recognition"
 maps_to = ["domain-35", "domain-37"]
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
-gap = "Contract only, refuses without a registered gesture provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "Provider registered when mediapipe is installed: mediapipe solutions.hands (Apache-2.0) landmarks + rule-based gesture classifier. Accuracy UNMEASURED: only blank frames run (0 false labels); no labelled hand images evaluated. Optional dependency (requirements-perception.txt)."
 
 ["3.8.12"]
 original_domain = "3.8"
 title = "Facial-expression analysis"
 maps_to = ["domain-37"]
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
-gap = "Contract only, refuses without a registered facial-expression provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred. Requires explicit consent + reference; identity fields refused."
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "Provider registered when mediapipe is installed: face_mesh (Apache-2.0) + geometric expression heuristic, not a trained expression model. Accuracy UNMEASURED: only blank frames run (0 false labels). Consent + reference still required; identity fields refused."
 
 ["3.8.13"]
 original_domain = "3.8"
@@ -1298,24 +1298,24 @@ original_domain = "3.8"
 title = "Object detection"
 maps_to = ["domain-21"]
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
-gap = "Contract only, refuses without a registered object-detection provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "yolox_nano ONNX (Apache-2.0, sha256-pinned, gitignored cache) registered when onnxruntime and the weights are present. Measured 2026-11-09 on two public sample photos only: bus 0.89 + 3 persons, 2 persons + tie; 0 false positives on 10 noise frames; 24-75 ms CPU. No mAP computed. A missing weights file is reported in providers.SKIPPED and logged, not dropped silently."
 
 ["3.8.17"]
 original_domain = "3.8"
 title = "Object tracking"
 maps_to = ["domain-21", "domain-22"]
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/perception/tracking.py", "tests/unit/test_compute_planning_and_perception.py"]
-gap = "Real IoU + constant-velocity Kalman multi-object tracker over supplied boxes, tested on synthetic tracks. No detector ships (3.8.16), so it tracks caller boxes only."
+evidence = ["ai/perception/tracking.py", "ai/perception/providers.py", "tests/unit/test_compute_planning_and_perception.py", "tests/unit/test_perception_providers.py"]
+gap = "Real IoU + constant-velocity Kalman multi-object tracker; yolox_nano (3.8.16) can now supply boxes, but detector-to-tracker has not been evaluated on video. Tracker tested on synthetic tracks only."
 
 ["3.8.18"]
 original_domain = "3.8"
 title = "OCR"
 maps_to = ["domain-21"]
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
-gap = "Contract only, refuses without a registered OCR provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred."
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "rapidocr-onnxruntime 1.4.4 (Apache-2.0; PaddleOCR PP-OCRv4 weights, Apache-2.0, sha256s recorded) registered when installed. Measured on 30 synthetic rendered strings: 73% exact match, 100% character recall (misses are dropped spaces), ~1.1 s/call CPU. Not measured on real chart screenshots."
 
 ["3.8.19"]
 original_domain = "3.8"
@@ -1616,8 +1616,8 @@ original_domain = "3.10"
 title = "Toxicity and abuse detection"
 maps_to = ["domain-56", "domain-57"]
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/perception/contract.py", "tests/unit/test_compute_planning_and_perception.py"]
-gap = "Contract only, refuses without a registered toxicity classifier provider (PerceptionUnavailable); outputs validated (confidence, boxes, labels). No model ships and nothing has been inferred. ai/redteam/moderation.py remains financial-promotion only."
+evidence = ["ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "TF-IDF + logistic regression trained at load on Davidson 2017 tweets (sha256-pinned). Held-out 4,957: toxic AUC 0.98, F1 0.96 -- F1 inflated by the 83% toxic class balance; hate AUC 0.85, F1 0.41 (weak, not for decisions). Licence NEEDS REVIEW: repo is MIT but tweets are third-party content. ai/redteam/moderation.py remains financial-promotion only."
 
 ["3.10.16"]
 original_domain = "3.10"

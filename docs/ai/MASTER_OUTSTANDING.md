@@ -105,6 +105,17 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## Perception providers — 2026-11-09
+
+Real providers now back `ai/perception/` when optional packages and pinned weights are present (`ai/perception/providers.py`, `ai/perception/weights.py`, evidence `docs/audit/evidence/perception-providers-2026-11-09.json`). Crosswalk rows 3.8.11, 3.8.12, 3.8.16, 3.8.17, 3.8.18 and 3.10.15 updated. Still open:
+
+- **Owner decision — toxicity data licence.** The Davidson repository is MIT, but the tweet text is third-party content under X/Twitter terms. The provider is marked `needs_review`; decide whether it may be trained and served, or replace the corpus.
+- **Hand-gesture and facial-expression accuracy is unmeasured.** Only blank frames have been run. Both are heuristics over mediapipe landmarks, not trained classifiers.
+- **Hate-speech label is weak** (F1 0.41); toxic F1 0.96 is inflated by the 83% toxic class balance (AUC 0.98 is the honest figure).
+- **Detection has no mAP**; checked on two public sample photos and noise only. Detector-to-tracker (3.8.17) not evaluated on video.
+- **OCR measured on synthetic text only**, not on real chart screenshots.
+- Not in `requirements.txt`, the lock or the Dockerfile; nothing in production calls a provider except `register_available()` at startup.
+
 ## Learning loop WP-2/3/4 — 2026-11-08
 
 Closes the code half of audit P0-2 and P2-3 (`docs/ai/AI_UNIFICATION_AUDIT.md`):

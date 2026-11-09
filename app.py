@@ -559,6 +559,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     from ai.gateway.adapters import start_http_clients
 
     start_http_clients()
+    try:  # optional CPU perception models; registration loads no weights
+        from ai.perception.providers import register_available
+
+        _perception = register_available()
+        if _perception:
+            logger.info("Perception providers registered: %s", ", ".join(_perception))
+    except Exception as _pe:  # perception is optional; never blocks startup
+        logger.warning("Perception provider registration failed: %s", _pe)
     _mark_control_plane_component("configuration", "ready")
     _mark_control_plane_component("startup", "starting")
 

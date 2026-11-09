@@ -156,6 +156,7 @@ Neither has a production caller.
 | `ai/agent/specs/chat.py` | The chat orchestrator's approved READ-ONLY `AgentSpec`, registered at startup; every live chat `run_loop` passes its `agent_id` |
 | `ai/assistant/proactive.py` | What the AI says first: notices posted unprompted when the account crosses a risk threshold, composed from the measured figures (never generated), queued per user (`GET /api/chat/notices`) and pushed on the `alerts` WebSocket channel |
 | `ai/bus/risk_threshold.py` | The risk-threshold trigger: `RiskManager` listeners → agent bus → an enqueue-only trigger (`ai/bus/triggers.py`) → drained into the proactive feed. Wired by `core/startup_factories.py::init_ai_risk_notices` |
+| `ai/perception/providers.py` · `ai/perception/weights.py` | Optional perception providers (rapidocr OCR, yolox_nano detection, mediapipe gesture/expression heuristics, TF-IDF toxicity) registered at startup only when their package and sha256-pinned weights are present; skipped providers are recorded in `providers.SKIPPED`. Weights cache `<repo>/.cache/hopefx-models` (gitignored, `HOPEFX_MODEL_CACHE` overrides); licences and sources pinned beside each sha256. Evidence: `docs/audit/evidence/perception-providers-2026-11-09.json` |
 | `invariants/registry.py` | Discovers the 339 `verify_*` / `catastrophic_*` predicates |
 
 ---
