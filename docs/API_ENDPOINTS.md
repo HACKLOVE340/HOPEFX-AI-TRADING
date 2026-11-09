@@ -160,6 +160,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-notifications/watches` | JWT | This operator's watches. There is no listing that spans operators. | AI Notifications |
 | `POST` | `/api/ai-notifications/watches` | JWT | Add a threshold watch, owned by the caller. | AI Notifications |
 | `POST` | `/api/ai-notifications/{key}/acknowledge` | JWT | Stop a notification escalating. Acknowledging is a statement that it was seen. | AI Notifications |
+| `GET` | `/api/ai/presence/signals` | JWT |  | ai, presence |
 | `GET` | `/api/alerts/` | JWT | List all alerts, optionally filtered by symbol or status. Requires: authenticated user. | Alerts |
 | `POST` | `/api/alerts/` | JWT | Create a price alert. Requires: authenticated user. | Alerts |
 | `GET` | `/api/alerts/active` | JWT | Return only active (non-paused, non-expired) alerts. Requires: authenticated user. | Alerts |
