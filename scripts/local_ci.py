@@ -643,6 +643,7 @@ def setup_venvs(repo: Path) -> int:
             "-m",
             "pip",
             "install",
+            "--no-cache-dir",
             "--retries",
             "5",
             "--timeout",
