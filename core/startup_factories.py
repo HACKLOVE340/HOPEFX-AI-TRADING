@@ -1087,6 +1087,19 @@ async def init_ai_risk_notices(s: Any) -> Any:
     return wiring
 
 
+async def init_shared_rl_advisory(s: Any) -> Any:
+    """WP-6: assign the shared-PPO advisory hooks the signal engine reads.
+
+    Inert unless SHARED_RL_ADVISORY_ENABLED and SHARED_RL_ADVISORY_TENANT_ID are
+    set. Advisory only: the sink buffers recommendations and places no order.
+    """
+    from core.shared_rl_advisory_wiring import wire
+
+    wired = wire(s)
+    logger.info("Shared PPO advisory hooks %s", "wired" if wired else "not wired (disabled or no tenant)")
+    return wired or None
+
+
 async def init_ai_triggered_tasks(s: Any) -> Any:
     """Drain reviewed agent-bus triggers into the bounded JobRunner.
 
@@ -3945,6 +3958,7 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
             required=False,
             deps=["macro_store", "mtf_store", "model_registry"],
         )
+        .register("shared_rl_advisory", F.init_shared_rl_advisory, required=False, deps=["database"])
         .register(
             "signal_engine",
             F.init_signal_engine,

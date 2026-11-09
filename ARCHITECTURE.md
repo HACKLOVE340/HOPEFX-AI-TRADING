@@ -85,6 +85,8 @@ Neither has a production caller.
 | `core/decision/HOPEFXDecisionEngine.py` | Central 5-phase decision pipeline: Signal → ML Enrichment → Risk Gate → Execution → Post-Trade |
 | `core/startup_factories.py` | Component factory functions wired into FastAPI startup sequence |
 | `ml/inference_engine.py` | Live inference: feature build → stale check → drift check → predict |
+| `ml/trainers/` | CPU trainers for the learning loop (`get_trainers()` → `ml.loop.interfaces.Trainer`): sklearn direction model with purged walk-forward (`direction.py`), numpy PPO on `ForexTradingEnv` (`rl_policy.py`), optional-GPU detection (`hardware.py`). Writes artifacts and metrics; registers nothing |
+| `core/shared_rl_advisory_wiring.py` | Assigns the signal engine's shared-PPO advisory hooks at startup when `SHARED_RL_ADVISORY_ENABLED` and `SHARED_RL_ADVISORY_TENANT_ID` are set; recommendation-only sink, no order path |
 | `ml/train_advanced.py` | Offline training: XGBoost + LightGBM + RF + ET stacking, walk-forward CV |
 | `scripts/retrain_model_bundle.py` | Isolated six-year/two-year-OOS candidates for the exact approved D1 symbol set; validates source/artifact digests and never promotes |
 | `scripts/ci/package_model_bundle.py` | Deterministic, review-only bundle archive; explicitly unauthenticated and not eligible for activation. See `docs/runbooks/model-bundle-promotion.md` |
