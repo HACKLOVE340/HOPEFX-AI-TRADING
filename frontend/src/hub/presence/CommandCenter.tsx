@@ -132,7 +132,22 @@ export function CommandCenter({
         ))}
       </div>
 
-      <div style={{ gridColumn: '1 / -1', gridRow: '1 / -1', position: 'relative', zIndex: 1 }}>
+      <div
+        style={{
+          gridColumn: '1 / -1',
+          gridRow: '1 / -1',
+          position: 'relative',
+          zIndex: 1,
+          // The slots are grid lines, so this layer must itself be the grid:
+          // without it every panel stacked full-width over the figure
+          // (measured in Chromium 2026-11-09).
+          display: 'grid',
+          gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+          gridTemplateRows: 'repeat(9, minmax(0, 1fr))',
+          gap: 'inherit',
+          minHeight: 0,
+        }}
+      >
         {shown.map((panel, i) => (
           <Panel
             key={panel.id}
@@ -367,9 +382,10 @@ function Chrome({
         <span style={{ fontSize: 'var(--fs-plane-micro)', letterSpacing: '0.18em', color: 'rgba(150,175,215,0.5)' }}>AI HUB</span>
       </div>
 
-      <span style={{ ...corner, top: 14, right: 16 }}>secure channel</span>
+      {/* Only a label nothing has to measure. "secure channel" and "paper
+          execution" used to sit in these corners as if they were state; no
+          source backs either, so they are gone (2026-11-09). */}
       <span style={{ ...corner, top: '48%', left: 8, writingMode: 'vertical-rl' }}>operator view</span>
-      <span style={{ ...corner, bottom: 12, right: 16 }}>paper execution</span>
 
       <div
         style={{
@@ -387,6 +403,7 @@ function Chrome({
         <button
           type="button"
           onClick={onSummon}
+          disabled={!onSummon}
           style={{
             appearance: 'none',
             border: '1px solid rgba(150,190,255,0.3)',

@@ -41,6 +41,8 @@ const KNOWN_FAKES: Array<[string, string]> = [
   ['settlement id', 'FUT-0097'],
   ['live ticks badge', '>LIVE TICKS<'],
   ['strategy count', '5 selected'],
+  ['unmeasured channel claim', '>secure channel<'],
+  ['unmeasured execution mode', '>paper execution<'],
 ];
 
 function aiPageFiles(): string[] {
@@ -54,6 +56,7 @@ function aiPageFiles(): string[] {
   walk('components/ai', () => true);
   walk('components/intelligence', () => true);
   walk('hub', (n) => n !== 'presenceDemo.ts'); // labelled demo harness
+  walk('hub/presence', () => true);
   return out;
 }
 

@@ -29,6 +29,8 @@ import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
 import { CommandCenter } from './presence/CommandCenter';
+import { LayoutSwitch } from './presence/LayoutSwitch';
+import type { PresenceLayout } from '../lib/presenceLayout';
 import type { PlaneFacts } from './presence/panelField';
 import { PresenceCore } from './PresenceCore';
 import { PresenceReferenceCards } from './PresenceReferenceCards';
@@ -119,6 +121,13 @@ export interface PresenceStageProps {
   composition?: 'stage' | 'command_center';
   /** What the hosting page measured, for the ambient field's statuses. */
   planeFacts?: PlaneFacts;
+  /**
+   * The operator's layout choice (stage or command center). When
+   * `onLayoutChange` is given the stage draws the switch; the hosting page
+   * owns persistence and the deep link.
+   */
+  presenceLayout?: PresenceLayout;
+  onLayoutChange?: (layout: PresenceLayout) => void;
   focusedId: string | null;
   listening: boolean;
   muted: boolean;
@@ -200,7 +209,7 @@ export interface PresenceStageProps {
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
   presence, channels, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
-  composition = 'stage', planeFacts,
+  composition = 'stage', planeFacts, presenceLayout, onLayoutChange,
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
@@ -908,6 +917,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
               {`${budget.fidelity} fidelity`}
             </span>
           )}
+          {onLayoutChange && (
+            <LayoutSwitch layout={presenceLayout ?? 'stage'} onChange={onLayoutChange} />
+          )}
           <button
             type="button"
             ref={exitRef}
@@ -919,6 +931,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         </div>
       </header>}
 
+      {referenceArtwork && onLayoutChange && (
+        <LayoutSwitch
+          layout={presenceLayout ?? 'stage'}
+          onChange={onLayoutChange}
+          style={{ position: 'absolute', zIndex: 5, top: 16, right: 110 }}
+        />
+      )}
       {referenceArtwork && (
         <button
           type="button"

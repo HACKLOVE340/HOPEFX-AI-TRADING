@@ -38,10 +38,16 @@ There are two presence surfaces. Both are **Super Admin only**.
    - **Hands and camera.** Both are opt-in and off by default
      (PresenceStage.tsx:609-619: `useHandGestures`, `handDetector`,
      `handRuntime`). The camera opens only after the operator enables it.
-   - `CommandCenter` (`hub/presence/CommandCenter.tsx`) exists, but **no
-     production caller can show it**. It needs `composition="command_center"`,
-     and AICore never passes `composition`, so the default `stage` is always
-     used (PresencePanel.tsx:142).
+   - **Layout switch (2026-11-09, owner decision).** The stage carries a
+     "Presence layout" group (Stage / Command center, native buttons with
+     `aria-pressed`). Command center renders `hub/presence/CommandCenter.tsx`:
+     the figure ringed by five panels (Presence, Model route, Agents, Risk,
+     Market) whose states and values come only from `planeFacts`
+     (`/api/ai-core/presence` via AICore); unmeasured facts show a stated
+     reason, never a number. Choice: `?layout=command|stage` deep link, then
+     localStorage `hopefx.presence.layout` (try/catch), then the stage
+     (`lib/presenceLayout.ts`). Screenshot
+     `presence-evidence/2026-11-09-command-center-layout.png`.
 2. **PresenceAnywhere: the overlay on every other page.** It is mounted in
    App.tsx:772 for superadmins only, through `PresenceAnywhereMount`. The mount
    checks the role a second time. On `/ai-core` the overlay steps aside
@@ -96,7 +102,7 @@ The client reports the 503 honestly ("Feed status unavailable (HTTP 503)").
 | 2 | **The Model Route and Agents hotspots were dead.** Both opened `/ai-core`, the page they are drawn on, so nothing happened. | Clicked in Chromium: the URL and dialog were unchanged. | **Fixed**: they name a tab (`/ai-core?tab=Model%20chain` / `Overview`). `AICore.tabFromPath` switches to that tab. Screenshot `2026-11-09-model-route-hotspot.png`. |
 | 3 | **Three face modes could never fire.** No production caller passed `refused`, `visionLive` or a reaction age, and `PresenceCore` had no reaction prop. So `refusing`, `reaction` and `mimicking` existed only in tests. | grep of every `<PresenceCore` call site | **Fixed for refusing and reaction**: `presenceSignals.ts` reads `/api/ai/presence/signals` (`latest_event`), then feeds the overlay and the stage. A ledger refusal colours the face for 30s. `mimicking` remains open (see below). |
 | 4 | **`GET /api/ai/presence/signals` had no consumer.** The ledger push frame `presence_signals_changed` was dropped by the socket hook. | grep, `useWebSocket.ts` switch | **Fixed**: the hook polls every 15s and re-reads when the push frame arrives. |
-| 5 | `CommandCenter` is unreachable in the app. AICore never passes `composition`. | PresencePanel.tsx:142 | Open. This is an owner design decision: wire it, or delete it. |
+| 5 | `CommandCenter` was unreachable in the app: AICore never passed `composition`. Inside it, the panel layer was not a grid, so every panel stacked full-width over the figure; the corners claimed "secure channel" and "paper execution" with nothing measuring either. | PresencePanel.tsx:142; Chromium 1440x900 | **Fixed** 2026-11-09: selectable layout, panel layer is a grid, unmeasured corner claims removed (and added to the fake-literal list), Summon disabled when it has no handler. `src/test/presence_layout_switch.test.tsx` (6 of 8 fail on the old tree). |
 | 6 | `mimicking` needs `visionLive` (frames are actually arriving). The stage knows its camera state but never passes it. The backend says no perception provider is registered. | PresenceStage `selectSource`; signals `vision.available=false` | Open. Pass the hand-camera frame state only once it is measured per frame. |
 | 7 | The overlay hard-codes `micOpen: false`. The overlay has no mic, so `listening` cannot show off `/ai-core`. | PresenceAnywhereMount.tsx | Open, by design (the mic lives in the Presence tab). |
 | 8 | `?presenceDemo=1` works in production builds. | presenceDemo.ts | Open, low risk: it is labelled on the face and feeds nothing. |

@@ -25,6 +25,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PresenceLayout } from '../../lib/presenceLayout';
 
 import { PresenceStage } from '../../hub/PresenceStage';
 import type { PlaneFacts } from '../../hub/presence/panelField';
@@ -110,6 +111,9 @@ export interface PresencePanelProps {
    * three days and was reversed.
    */
   composition?: 'stage' | 'command_center';
+  /** The operator's layout choice; with `onLayoutChange` the stage shows the switch. */
+  presenceLayout?: PresenceLayout;
+  onLayoutChange?: (layout: PresenceLayout) => void;
   /** The operator's monthly AI spend ceiling, from the server. Null when not loaded. */
   aiBudget?: AiBudgetReading | null;
 }
@@ -140,6 +144,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   onOpenPath,
   aiBudget,
   composition = 'stage',
+  presenceLayout,
+  onLayoutChange,
 }) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
@@ -933,6 +939,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
       // for the picture. Callers may still ask for the field explicitly.
       composition={composition}
       planeFacts={planeFacts}
+      presenceLayout={presenceLayout}
+      onLayoutChange={onLayoutChange}
       surfaces={surfaces}
       focusedId={focusedId}
       listening={voice.listening}

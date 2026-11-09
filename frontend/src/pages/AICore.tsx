@@ -27,7 +27,10 @@
  */
 
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  compositionFor, initialPresenceLayout, storePresenceLayout, type PresenceLayout,
+} from '../lib/presenceLayout';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash, Clock,
@@ -298,6 +301,19 @@ export const AICore: React.FC = () => {
   const tabs = TABS.filter(({ key }) => key !== 'Presence' || hubOperator);
   const [tab, setTab] = useState<Tab>(hubOperator ? 'Presence' : 'Overview');
   const navigate = useNavigate();
+  const location = useLocation();
+  // Presence layout: `?layout=command` deep link, then the viewer's remembered
+  // choice, then the approved stage (owner decision 2026-11-09).
+  const [presenceLayout, setPresenceLayout] = useState<PresenceLayout>(() => initialPresenceLayout(location.search));
+  const chooseLayout = (next: PresenceLayout) => {
+    setPresenceLayout(next);
+    storePresenceLayout(next);
+    const params = new URLSearchParams(location.search);
+    if (params.has('layout')) {
+      params.set('layout', next);
+      navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true });
+    }
+  };
 
   const summary = useQuery<Summary>({
     queryKey: ['ai-core', 'summary'],
@@ -427,6 +443,9 @@ export const AICore: React.FC = () => {
             activeAgents={typeof p?.agents?.value.running === 'number' ? p.agents.value.running : null}
             marketSymbol={marketLabel}
             feedFreshness={p?.market?.value.freshness ?? null}
+            composition={compositionFor(presenceLayout)}
+            presenceLayout={presenceLayout}
+            onLayoutChange={chooseLayout}
             onExit={() => setTab('Overview')}
             onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}

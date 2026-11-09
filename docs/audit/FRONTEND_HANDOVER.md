@@ -634,3 +634,18 @@ Each now comes from `frontend/src/lib/aiIntelligenceLive.ts` (pure functions: a 
 | forecast chart | removed: no timestamped prediction series is served. The surface shows the quote or says there is none |
 
 Guard: `frontend/src/test/ai_pages_show_no_fake_live_figures.test.ts` greps `pages/AI*`, `pages/Intelligence*`, `components/ai`, `components/intelligence` and `hub` for the known-fake literals (add to its list, never remove) and unit-tests the derivations. The checker reads source text, so a comment quoting a fake trips it - reword the comment. `hub/presenceDemo.ts` is exempt because it is badged "demo evidence - not live" and the test asserts the label stays. The sweep of the other AI pages and components found no further hard-coded live figures.
+
+## 2026-11-09 - CommandCenter is a selectable Presence layout
+
+Owner decision: the `CommandCenter` composition, which no production caller could
+render, is now the second layout of the AI Core Presence tab (superadmin only),
+beside the default artwork stage. Switch: "Presence layout" group in the stage
+header (`hub/presence/LayoutSwitch.tsx`, `aria-pressed`, keyboard operable).
+Choice order: `?layout=command|stage`, then localStorage
+`hopefx.presence.layout` (guarded), then the stage (`lib/presenceLayout.ts`).
+Fixed on the way: the panel layer was not a CSS grid (panels stacked over the
+figure), and two corner labels claimed unmeasured state ("secure channel",
+"paper execution"); both removed and added to the fake-literal list, which now
+also scans `hub/presence/`. Evidence:
+`docs/ai/presence-evidence/2026-11-09-command-center-layout.png`,
+`npx vitest run src/test/presence_layout_switch.test.tsx`.
