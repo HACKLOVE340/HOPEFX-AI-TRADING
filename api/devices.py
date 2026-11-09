@@ -261,11 +261,7 @@ async def device_operative_catalog(_: TokenPayload = Depends(_admin)) -> dict[st
         ),
         "environment": "paper",
         "network": "disabled",
-        "remedy": None
-        if available
-        else (
-            _runner_remedy or "No job runner is configured for this deployment."
-        ),
+        "remedy": None if available else (_runner_remedy or "No job runner is configured for this deployment."),
     }
 
 

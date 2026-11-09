@@ -151,6 +151,7 @@ class _TokenBlacklist:
             where = self._redacted(url) if url else "<REDIS_URL unset>"
             password = os.getenv("REDIS_PASSWORD") or None
             from redis_url import redis_url_with_password
+
             if kind == "url":
                 if not url:
                     raise ValueError("REDIS_URL is set but empty after whitespace")

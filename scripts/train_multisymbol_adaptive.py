@@ -178,7 +178,9 @@ def build_macro_institutional_features(
         if not selected:
             raise RuntimeError(f"no macro/order-flow/institutional columns were produced for {symbol}")
         extended = extended.loc[:, selected].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-        timestamp_to_row = {pd.Timestamp(ts): int(idx) for idx, ts in zip(group.index, group["timestamp"], strict=False)}
+        timestamp_to_row = {
+            pd.Timestamp(ts): int(idx) for idx, ts in zip(group.index, group["timestamp"], strict=False)
+        }
         ids = [timestamp_to_row.get(pd.Timestamp(ts)) for ts in extended.index]
         keep = [i is not None for i in ids]
         ids = [i for i, ok in zip(ids, keep, strict=False) if ok]
@@ -515,7 +517,9 @@ def main() -> int:
     parser.add_argument("--calibration-fraction", type=float, default=0.20)
     parser.add_argument("--output-dir", default=os.path.join(tempfile.gettempdir(), "arena-multisymbol-adaptive"))
     parser.add_argument("--register", action="store_true")
-    parser.add_argument("--registry-path", default=os.path.join(tempfile.gettempdir(), "arena-multisymbol-registry.json"))
+    parser.add_argument(
+        "--registry-path", default=os.path.join(tempfile.gettempdir(), "arena-multisymbol-registry.json")
+    )
     parser.add_argument("--model-name", default="adaptive_multisymbol_staging")
     args = parser.parse_args()
     report = run(args)

@@ -394,7 +394,10 @@ class TestFIXRouterPaperMode:
             # execute close to an hour later — a "future" stamp captured then is
             # no longer future (and the stale stamp has drifted). Resolved at
             # test time below, so the refusal windows mean what they say.
-            ({"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() + 999}, "quote_timestamp_future_or_invalid"),
+            (
+                {"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() + 999},
+                "quote_timestamp_future_or_invalid",
+            ),
             ({"bid": 3299.9, "ask": 3300.1, "quote_ts": lambda: time.time() - 10_000}, "quote_stale"),
         ],
     )

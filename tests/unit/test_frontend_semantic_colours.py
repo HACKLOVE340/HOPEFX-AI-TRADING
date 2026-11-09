@@ -102,7 +102,9 @@ class TestItReadsTheDesignSystem:
         """
         paths = [
             _write(tmp_path, "AttrSite.tsx", 'export const A = () => <svg><path stroke="#22c55e" /></svg>;\n'),
-            _write(tmp_path, "SurfaceSite.tsx", 'export const B = () => <i style={{ border: "1px solid #22c55e" }} />;\n'),
+            _write(
+                tmp_path, "SurfaceSite.tsx", 'export const B = () => <i style={{ border: "1px solid #22c55e" }} />;\n'
+            ),
             _write(tmp_path, "ChartsSite.tsx", "import { createChart } from 'lightweight-charts';\n"),
         ]
         report = scan(paths, tokens)

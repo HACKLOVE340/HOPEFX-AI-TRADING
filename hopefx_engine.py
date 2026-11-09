@@ -2156,7 +2156,6 @@ class HopeFXEngine:
             return list(history[-n:])
         return []
 
-
     def _get_status(self) -> dict:
         tl_stats: dict[str, Any] = self._trade_logger.stats if self._trade_logger else {}
         brain_stats = self._brain_stats()

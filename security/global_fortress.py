@@ -668,7 +668,6 @@ def _build_router(brain: HOPEFXBrain) -> APIRouter:
     # GET/POST /api/security/lockdown and POST /api/security/lockdown/clear.
     # The duplicates that used to live here predated that split and raced it.
 
-
     @router.get("/blocked-ips")
     async def get_blocked_ips():
         """Return list of currently blocked IPs."""

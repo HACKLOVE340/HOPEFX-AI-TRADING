@@ -701,10 +701,7 @@ def create_replay_router():
                 start_ts = _pd.Timestamp(start_date)
                 end_ts = _pd.Timestamp(end_date)
                 index = frame.index
-                if index.tz is None:
-                    index = index.tz_localize("UTC")
-                else:
-                    index = index.tz_convert("UTC")
+                index = index.tz_localize("UTC") if index.tz is None else index.tz_convert("UTC")
                 if start_ts.tzinfo is None:
                     start_ts = start_ts.tz_localize("UTC")
                 if end_ts.tzinfo is None:
@@ -726,7 +723,9 @@ def create_replay_router():
         except Exception:
             # The store failing is worth one line: a silent fallthrough made the
             # synthetic walk below indistinguishable from loaded data.
-            logger.warning("Replay: OHLCV store unavailable for %s %s — falling back to synthetic bars", symbol, timeframe)
+            logger.warning(
+                "Replay: OHLCV store unavailable for %s %s — falling back to synthetic bars", symbol, timeframe
+            )
 
         # Synthetic fallback — realistic random walk
         SEED_PRICES = {

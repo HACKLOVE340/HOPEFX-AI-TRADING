@@ -196,7 +196,9 @@ def test_the_staged_blob_is_scanned_even_when_the_worktree_file_is_removed(sandb
     path.write_text(f'API_KEY: "{SECRET}"\n')
     _git(sandbox, "add", path.name)
     path.unlink()
-    result = subprocess.run(["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        ["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, check=False
+    )
     assert result.returncode == 1, "a missing worktree file concealed the committed index blob"
     assert SECRET not in result.stdout, "a secret guard must not print the blocked value into logs"
 

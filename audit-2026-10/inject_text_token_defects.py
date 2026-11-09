@@ -217,7 +217,6 @@ def main() -> int:
 
     ca_code, _ = run_audit()
     gate_code, _ = run_gate()
-    restored = ca_code == 0 and gate_code == 0
     print(
         f"\nafter restore: audit {'green' if ca_code == 0 else 'RED'}, "
         f"gate {'green' if gate_code == 0 else 'RED'}  hash matches: {digest(STYLES) == before}"

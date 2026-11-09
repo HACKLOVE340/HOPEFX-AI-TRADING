@@ -5124,7 +5124,7 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "F143",
-        "\"Close all\" on the filtered positions table hit the account-wide endpoint",
+        '"Close all" on the filtered positions table hit the account-wide endpoint',
         "P1",
         "Frontend",
         "tests/unit/test_filtered_position_close_probe.py — the merge-#392 lane pinned "

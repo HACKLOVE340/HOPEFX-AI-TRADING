@@ -1177,7 +1177,9 @@ class DiagnosticsEngine:
                     )
                 )
             else:
-                client = aioredis.from_url(redis_url_with_password(url), decode_responses=True, socket_connect_timeout=3)
+                client = aioredis.from_url(
+                    redis_url_with_password(url), decode_responses=True, socket_connect_timeout=3
+                )
                 try:
                     found_feeds: list[str] = []
                     stale_feeds: list[str] = []

@@ -107,10 +107,7 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
         ml_mr = float(report["ml"]["mean_return"])  # type: ignore[index]
         base_mr = float(report["baseline"]["mean_return"])  # type: ignore[index]
     except (KeyError, TypeError, ValueError) as exc:
-        return [
-            "report is missing a required metric — failing closed rather than measuring half a model: "
-            f"{exc}"
-        ], ""
+        return [f"report is missing a required metric — failing closed rather than measuring half a model: {exc}"], ""
 
     metrics = (lift, ml_acc, base_acc, ml_sharpe, base_sharpe, ml_mr, base_mr)
     if any(not math.isfinite(value) for value in metrics):
@@ -133,8 +130,7 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
         if ml_mr <= base_mr:
             misses.append(f"mean_return {ml_mr:.5f} <= baseline {base_mr:.5f}")
         failures.append(
-            f"ML lift {lift:+.3f} < required {min_lift:+.3f} and the economics do not carry it "
-            f"({'; '.join(misses)})"
+            f"ML lift {lift:+.3f} < required {min_lift:+.3f} and the economics do not carry it ({'; '.join(misses)})"
         )
     return failures, carried
 

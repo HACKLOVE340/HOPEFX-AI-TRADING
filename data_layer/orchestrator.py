@@ -136,6 +136,8 @@ def _redis_url() -> str:
     from cache.redis_client import redis_url_for_clients
 
     return redis_url_for_clients()
+
+
 _CB_FAILURE_THRESHOLD = int(os.getenv("ORCHESTRATOR_CB_FAILURES", "5"))
 _CB_RECOVERY_TIMEOUT_S = float(os.getenv("ORCHESTRATOR_CB_RECOVERY_S", "30.0"))
 _WS_BROADCAST_QUEUE_SIZE = int(os.getenv("ORCHESTRATOR_WS_QUEUE", "256"))

@@ -198,9 +198,7 @@ def main() -> int:
     if check_redis():
         from cache.redis_client import redis_url_for_clients
 
-        logger.info(
-            "  %s  Redis connected — %s", OK, redact_redis_url(redis_url_for_clients())
-        )
+        logger.info("  %s  Redis connected — %s", OK, redact_redis_url(redis_url_for_clients()))
     else:
         logger.warning("  %s  Redis not reachable — start with: redis-server", WARN)
         logger.info("       Paper trading will work without Redis but caching is disabled")

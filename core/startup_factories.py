@@ -2790,7 +2790,9 @@ async def init_position_manager(s: Any) -> Any:
             triggered by a loop change. Measured in the full suite: 11 failures in
             `tests/unit/test_crash_recovery.py` from exactly this.
             """
-            return aioredis.from_url(redis_url_with_password(redis_url), decode_responses=False, socket_connect_timeout=2)
+            return aioredis.from_url(
+                redis_url_with_password(redis_url), decode_responses=False, socket_connect_timeout=2
+            )
 
         redis_client = _new_async_client()
         # Inject the Redis store into the existing singleton
