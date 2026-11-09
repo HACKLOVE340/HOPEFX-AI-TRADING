@@ -199,7 +199,7 @@ export function latestWalkForward(payload: unknown): WfResult | null {
   const results = (payload as { results?: unknown } | null | undefined)?.results;
   if (!Array.isArray(results)) return null;
   const done = (results as WfResult[]).filter((r) => r && r.status === 'completed' && r.summary);
-  return done.length ? done[0]! : null;
+  return done[0] ?? null;
 }
 
 const signed = (n: number, digits: number, unit: string) => `${n > 0 ? '+' : ''}${n.toFixed(digits)}${unit}`;
