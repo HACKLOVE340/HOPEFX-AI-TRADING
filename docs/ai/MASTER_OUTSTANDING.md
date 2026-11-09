@@ -6604,6 +6604,8 @@ mean a genuine order being refused as somebody else's replay. `trade_executor`'s
 
 ## §A8 — RESOLVED 2026-09-14: the manifest now describes exactly what ships
 
+> **2026-11-09 amendment (owner decision).** The manifest briefly listed `advanced_oos.dc7454d8b0ca.pkl`, a content-addressed archive that `ml/train_advanced.py` writes on a retrain and `.gitignore` excludes. It is absent on every fresh clone, so `test_the_manifest_describes_exactly_what_ships` failed there. The owner chose to drop the entry (precedent: `lstm_signal.pt`). Its bytes stay covered by the `advanced_oos.pkl` and `current.pkl` entries, which carry the same sha256. Measured afterwards: `python scripts/correction_register.py --id A8` reads FIXED with 10 of 10 artifacts matching, and `--check` reports the headline agrees (PARTIAL 1, FIXED 103). A retrain on a machine that archives a new hash-named copy must have it recorded before production will load it; that is the fail-closed behaviour working, not a gap.
+
 **Resolution, measured rather than declared.**
 `python scripts/correction_register.py --id A8` reads FIXED:
 *all 11 listed artifacts match their recorded sha256*.
