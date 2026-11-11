@@ -1125,22 +1125,25 @@ class Mutation:
         )
 
     @strawberry.mutation(description="Cancel a pending order")
-    def cancel_order(self, info: Info, order_id: str) -> CancelResult:
+    async def cancel_order(self, info: Info, order_id: str) -> CancelResult:
         """Report what actually happened.
 
         This returned ``cancelled=True`` whether or not the broker call
         succeeded, and even when no broker was attached — see ``place_order``
-        above for the same defect on the placement path.
+        above for the same defect on the placement path. It was also a plain
+        ``def`` that called the async broker method without awaiting it, so
+        against an async adapter nothing reached the venue (HFX-OMS-017). It now
+        delegates to the REST helper, which acts on the caller's own account,
+        awaits the broker, and reports a cancel only on broker confirmation.
         """
         user = _require_auth(info)
-        broker = _broker_or_none()
-        if broker is None:
-            raise ValueError("Broker unavailable — order not cancelled")
+
+        from api.trading import cancel_order_for_user
 
         try:
-            broker.cancel_order(order_id)
+            await cancel_order_for_user(order_id, str(user.get("sub", "")))
         except Exception as exc:
-            logger.warning("Broker cancel_order failed: %s", exc)
+            logger.warning("GraphQL cancelOrder not confirmed: %s", exc)
             raise _as_graphql_error(exc) from None
 
         logger.info("GraphQL cancelOrder user=%s: %s", user.get("sub", "?"), order_id)

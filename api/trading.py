@@ -2813,23 +2813,26 @@ async def hedge_position(
 # ---------------------------------------------------------------------------
 
 
-@router.delete(
-    "/orders/{order_id}",
-    summary="Cancel a pending or open order",
-)
-async def cancel_order(
-    order_id: str,
-    user: TokenPayload = Depends(require_role("trader")),
-) -> Any:
-    """Cancel a pending order. Requires: role >= 'trader'."""
+async def cancel_order_for_user(order_id: str, user_sub: str) -> dict[str, Any]:
+    """Cancel ``order_id`` on the caller's own account; return only on a confirmed cancel.
+
+    Shared by ``DELETE /orders/{id}`` and the GraphQL ``cancelOrder`` mutation so
+    the two cannot drift. A cancellation is reported only when the broker
+    confirmed it (HFX-OMS-016/017): ``False`` is "not cancelled" (409), ``None``
+    or any unrecognised result is "unknown" (502), and a timeout is "unknown" too
+    (504) — in every non-confirmed case the order may still be working and the
+    caller is told to check its status rather than assume it is gone.
+    """
+    from brokers.cancel_outcome import CancelOutcome, interpret_cancel_result
+
     _check_kill_switch()
-    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
+    if not app_state or (not app_state.broker and not (await _resolve_account(user_sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Broker not initialised.",
+            detail="Broker not initialised — order not cancelled.",
         )
 
-    resolution = await _resolve_account(user.sub)
+    resolution = await _resolve_account(user_sub)
     broker = resolution.broker
     if not resolution.isolated:
         raise HTTPException(status_code=403, detail="This operation requires an isolated user account")
@@ -2850,13 +2853,55 @@ async def cancel_order(
             timeout=10.0,
         )
     except TimeoutError:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Broker timeout.") from None
+        logger.warning("cancel_order timed out: user=%s order_id=%s (outcome unknown)", user_sub, order_id)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=(
+                "Broker timeout — the cancellation outcome is unknown and the order may still be "
+                "working. Check its status before retrying."
+            ),
+        ) from None
     except Exception as exc:
         logger.exception("cancel_order failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
-    logger.info("Order cancelled: user=%s order_id=%s", user.sub, order_id)
-    return result or {"status": "cancelled", "order_id": order_id}
+    outcome = interpret_cancel_result(result)
+    if outcome is CancelOutcome.CONFIRMED:
+        logger.info("Order cancelled: user=%s order_id=%s", user_sub, order_id)
+        return {"status": "cancelled", "order_id": order_id}
+    if outcome is CancelOutcome.NOT_CANCELLED:
+        logger.warning("Broker did not confirm cancel: user=%s order_id=%s", user_sub, order_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Cancellation not confirmed by the broker — the order may still be working "
+                "(or may already have filled). Check its status before retrying."
+            ),
+        )
+    logger.warning("Unrecognised cancel result: user=%s order_id=%s type=%s", user_sub, order_id, type(result).__name__)
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=(
+            "The broker returned no usable cancellation result — the outcome is unknown. Do not "
+            "assume the order was cancelled; check its status before retrying."
+        ),
+    )
+
+
+@router.delete(
+    "/orders/{order_id}",
+    summary="Cancel a pending or open order",
+)
+async def cancel_order(
+    order_id: str,
+    user: TokenPayload = Depends(require_role("trader")),
+) -> Any:
+    """Cancel a pending order. Requires: role >= 'trader'.
+
+    Returns 200 only when the broker confirmed the cancellation; 409 when it
+    refused; 502/504 when the outcome is unknown.
+    """
+    return await cancel_order_for_user(order_id, user.sub)
 
 
 @router.patch(

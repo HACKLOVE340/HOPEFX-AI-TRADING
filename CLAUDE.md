@@ -771,3 +771,26 @@ the proposal for retry. Approval attempts serialize within this process.
 Evidence: `tests/unit/test_memory_governance_boundaries.py` and
 `docs/audit/evidence/ai-memory-governance-2026-10-05.json`. This repairs existing
 controls; it does not mark working/session memory writers as complete.
+
+
+## Order cancellation requires broker confirmation — 2026-11-11
+
+`DELETE /api/trading/orders/{id}` and GraphQL `cancelOrder` now share
+`api/trading.py::cancel_order_for_user` and report a cancellation only when the
+broker confirmed it (`brokers/cancel_outcome.py::interpret_cancel_result`:
+`True`, `{"success": True}` or `{"status": "cancelled"}`). A `False` result is
+409 "not confirmed" and `None` or any unrecognised result is 502 "outcome
+unknown"; a timeout is 504 "outcome unknown". Previously `result or
+{"status": "cancelled"}` turned a refused cancel into a fabricated success
+(audit HFX-OMS-016), and the GraphQL resolver never awaited the async broker
+method, ignored its result and acted on the process-wide broker (HFX-OMS-017).
+The kill-switch check, the isolated-account requirement, the 501 for adapters
+without `cancel_order` and the 10 s timeout are unchanged.
+
+Evidence: `tests/unit/test_order_cancel_requires_confirmation.py` (failed on the
+pre-fix tree: false/None returned 200 "cancelled" and the async broker was
+awaited 0 times). Not covered: `modify_order`, `partial_close` and close-all
+still return success-shaped fallbacks; Binance `cancel_order` needs a symbol the
+route does not pass and now surfaces honestly as "not confirmed". Source audits:
+`HOPEFX_CONTINUED_ORDER_CANCEL_POSITION_AUDIT_2026-11-11.md`. No runtime or
+practice-venue cancel has been exercised.
