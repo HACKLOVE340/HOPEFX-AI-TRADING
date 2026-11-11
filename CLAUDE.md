@@ -794,3 +794,29 @@ still return success-shaped fallbacks; Binance `cancel_order` needs a symbol the
 route does not pass and now surfaces honestly as "not confirmed". Source audits:
 `HOPEFX_CONTINUED_ORDER_CANCEL_POSITION_AUDIT_2026-11-11.md`. No runtime or
 practice-venue cancel has been exercised.
+
+
+## Broker-adopted positions use BUY/SELL and are never invented — 2026-11-11
+
+`PositionManager._position_from_broker` stored `"long"`/`"short"`, but
+`close_position` and `get_unrealized_pnl` treat only the exact string `"BUY"` as
+long, so a broker-only LONG adopted at restart was valued as a SHORT (audit
+HFX-POS-012). Adoption now maps every spelling (`long`/`buy`, `short`/`sell`,
+any case, enum values) to the canonical `"BUY"`/`"SELL"`
+(`execution/position_manager.py::_canonical_side`). It also no longer defaults a
+missing side to long or a missing quantity / entry price to `0.0`
+(HFX-EXEC-009, HFX-RECON-003): a record without a recognisable side, a positive
+finite quantity and a positive finite entry price is NOT adopted, is logged
+CRITICAL, and is listed by `PositionManager.unadopted_broker_positions()`.
+`_reconcile_with_broker` now also takes the broker's side and entry price for a
+persisted position, not only its quantity (HFX-POS-013), and normalises a legacy
+persisted `"long"`/`"short"`.
+
+Evidence: `tests/unit/test_broker_adopted_positions_use_canonical_sides.py` (39
+of 42 failed on the pre-fix tree; the adopted-long P&L tests had the wrong
+sign) and 892 passing tests across the 27 files that touch the position manager.
+`tests/unit/test_oanda_reconciliation_contract.py` previously asserted the
+inverted spelling (`side == "short"`) and now asserts `"SELL"`. Not done:
+nothing yet blocks new risk while `unadopted_broker_positions()` is non-empty
+(wire it into the reconciliation-health latch), and the position map is still
+keyed by symbol (HFX-EXEC-010). No broker or practice-venue run.

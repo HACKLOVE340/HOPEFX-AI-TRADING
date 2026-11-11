@@ -38,6 +38,39 @@ logger = logging.getLogger(__name__)
 UTC = timezone.utc
 
 
+_BUY_SPELLINGS = frozenset({"buy", "long"})
+_SELL_SPELLINGS = frozenset({"sell", "short"})
+
+
+def _canonical_side(raw: Any) -> str | None:
+    """Map a broker's side spelling to the canonical ``"BUY"`` / ``"SELL"``, else ``None``.
+
+    P&L, risk and the position map treat only the exact string ``"BUY"`` as long,
+    so a broker-adopted position must carry the canonical spelling (HFX-POS-012).
+    An unrecognisable value is ``None``: a missing or unknown side is not
+    evidence of a long.
+    """
+    if not isinstance(raw, str):
+        return None
+    spelling = raw.strip().lower()
+    if spelling in _BUY_SPELLINGS:
+        return "BUY"
+    if spelling in _SELL_SPELLINGS:
+        return "SELL"
+    return None
+
+
+def _positive_finite_or_none(value: Any) -> float | None:
+    """Return *value* as a positive finite float, or ``None`` when it is not one."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number > 0 else None
+
+
 def _require_positive_finite(value: float, name: str) -> None:
     """Reject invalid accounting measurements before a lifecycle mutation."""
     try:
@@ -259,6 +292,7 @@ class PositionManager:
         # audit's result was computed and dropped, so the only trace of a
         # possibly-live unmanaged position was a log line.
         self._last_order_intent_audit: list[dict] = []
+        self._unadopted_broker_positions: list[dict[str, Any]] = []
 
         if redis_client is not None:
             try:
@@ -815,6 +849,8 @@ class PositionManager:
             logger.error("PositionManager: broker reconciliation failed (%s) — restored state is UNVERIFIED", exc)
             return parsed
 
+        self._unadopted_broker_positions = []
+
         live_by_symbol: dict[str, Any] = {}
         for p in live or []:
             symbol = _broker_field(p, "symbol")
@@ -845,13 +881,56 @@ class PositionManager:
                     broker_qty,
                 )
                 pos.quantity = float(broker_qty)
+
+            # Side and entry basis too (HFX-POS-013): a position reversed or
+            # re-priced while the process was down kept its stale direction and
+            # basis, and every later P&L figure inherited the error. A record
+            # that omits a field must not erase what we already know.
+            persisted_side = _canonical_side(pos.side)
+            if persisted_side is not None:
+                pos.side = persisted_side  # also normalises a legacy "long"/"short"
+            broker_side = _canonical_side(_broker_field(broker_pos, "side"))
+            if broker_side is not None and broker_side != persisted_side:
+                logger.warning(
+                    "PositionManager: %s side mismatch — persisted=%s broker=%s; taking the broker's",
+                    symbol,
+                    pos.side,
+                    broker_side,
+                )
+                pos.side = broker_side
+            broker_entry = _positive_finite_or_none(_broker_field(broker_pos, "entry_price"))
+            if broker_entry is not None and abs(broker_entry - pos.entry_price) > 1e-9:
+                logger.warning(
+                    "PositionManager: %s entry price mismatch — persisted=%s broker=%s; taking the broker's",
+                    symbol,
+                    pos.entry_price,
+                    broker_entry,
+                )
+                pos.entry_price = broker_entry
             reconciled[symbol] = pos
 
         for symbol, broker_pos in live_by_symbol.items():
             if symbol in reconciled:
                 continue
-            adopted = self._position_from_broker(broker_pos, symbol)
+            adopted, problems = self._parse_broker_position(broker_pos, symbol)
             if adopted is None:
+                # Exposure exists at the venue that this process cannot track.
+                # Do not invent a side, a zero quantity or a zero basis for it.
+                self._unadopted_broker_positions.append(
+                    {
+                        "symbol": symbol,
+                        "problems": problems,
+                        "side": repr(_broker_field(broker_pos, "side"))[:80],
+                        "quantity": repr(_broker_field(broker_pos, "quantity"))[:80],
+                        "entry_price": repr(_broker_field(broker_pos, "entry_price"))[:80],
+                    }
+                )
+                logger.critical(
+                    "PositionManager: the broker holds %s but its record is unusable (%s) — exposure "
+                    "exists that this process cannot track; it was NOT adopted and needs an operator",
+                    symbol,
+                    "; ".join(problems),
+                )
                 continue
             logger.warning(
                 "PositionManager: adopting %s held by the broker but absent from persisted state — "
@@ -862,23 +941,55 @@ class PositionManager:
 
         return reconciled
 
+    def unadopted_broker_positions(self) -> list[dict[str, Any]]:
+        """Broker-held positions the last reconciliation could not adopt, with why.
+
+        Each entry means real exposure that this manager does not track. A caller
+        that gates new risk on reconciliation health should treat a non-empty
+        list as unverified.
+        """
+        return list(getattr(self, "_unadopted_broker_positions", []))
+
     @staticmethod
-    def _position_from_broker(broker_pos: Any, symbol: str) -> Position | None:
-        """Build a Position from a broker position object, or None if unusable."""
-        try:
-            side = str(_broker_field(broker_pos, "side") or "long").lower()
-            side = "short" if "short" in side or "sell" in side else "long"
-            return Position(
+    def _parse_broker_position(broker_pos: Any, symbol: str) -> tuple[Position | None, list[str]]:
+        """Build a Position from a broker record; ``(None, problems)`` when it is unusable.
+
+        Requires a recognisable side, a positive finite quantity and a positive
+        finite entry price. Nothing is defaulted: a missing side is not a long
+        and a missing quantity or basis is not zero (HFX-POS-012,
+        HFX-EXEC-009, HFX-RECON-003).
+        """
+        problems: list[str] = []
+        side = _canonical_side(_broker_field(broker_pos, "side"))
+        if side is None:
+            problems.append("side missing or not recognised")
+        quantity = _positive_finite_or_none(_broker_field(broker_pos, "quantity"))
+        if quantity is None:
+            problems.append("quantity missing or not a positive finite number")
+        entry_price = _positive_finite_or_none(_broker_field(broker_pos, "entry_price"))
+        if entry_price is None:
+            problems.append("entry price missing or not a positive finite number")
+        if problems or side is None or quantity is None or entry_price is None:
+            return None, problems
+        return (
+            Position(
                 position_id=str(_broker_field(broker_pos, "id") or f"broker-{symbol}"),
                 symbol=symbol,
                 side=side,
-                quantity=float(_broker_field(broker_pos, "quantity") or 0.0),
-                entry_price=float(_broker_field(broker_pos, "entry_price") or 0.0),
+                quantity=quantity,
+                entry_price=entry_price,
                 strategy_id="broker_reconciliation",
-            )
-        except Exception as exc:
-            logger.error("PositionManager: could not adopt broker position %s: %s", symbol, exc)
-            return None
+            ),
+            [],
+        )
+
+    @staticmethod
+    def _position_from_broker(broker_pos: Any, symbol: str) -> Position | None:
+        """Build a Position from a broker position object, or None if unusable."""
+        position, problems = PositionManager._parse_broker_position(broker_pos, symbol)
+        if position is None:
+            logger.error("PositionManager: could not adopt broker position %s: %s", symbol, "; ".join(problems))
+        return position
 
 
 def _broker_field(record: Any, name: str) -> Any:
