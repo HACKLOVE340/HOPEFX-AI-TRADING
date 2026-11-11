@@ -849,3 +849,40 @@ routes — an owner decision); a client that retries with a NEW key is warned in
 the response but not blocked; the broker is not asked for the order's real
 state by client order ID (HFX-EXEC-006); the engine, SmartRouter, mobile and
 copy-trading routes have their own submit paths. No broker run.
+
+
+## Modify, partial close, close and close-all require broker confirmation — 2026-11-11
+
+The cancel fix above left four sibling paths returning success-shaped answers
+(audit HFX-OMS-011/015, POS-012/013, CLOSE-001). All now read the broker's answer
+through one rule, `brokers/cancel_outcome.py::interpret_broker_ack` (the cancel
+reader is now a call to it; `CancelOutcome.REFUSED` is an alias of
+`NOT_CANCELLED`, not a second vocabulary), via `api/trading.py::_require_broker_ack`:
+an explicit refusal is 409 "not confirmed", `None`/`{}`/an unknown status is 502
+"outcome unknown", a timeout is 504 "outcome unknown".
+
+* `PATCH /orders/{id}` and GraphQL `modifyOrder` share
+  `api/trading.py::modify_order_for_user`. They returned `result or {"status":
+  "ok"}`; GraphQL was a sync resolver that never awaited an async broker, ignored
+  its answer, skipped the kill switch and used the process-wide broker.
+* `PATCH /positions/{id}` and `POST /positions/{id}/partial-close` returned the
+  same fallback, so `False`, `None` and MT5's truthy `{"success": False}` were 200.
+* `DELETE /positions/{id}` tested `if not success`; OANDA's truthy
+  `{"status": "rejected"}` was reported `"success"`. `False` keeps its 404.
+* `DELETE /positions` counted that rejected dict as closed and returned
+  `"success"` with failures logged only, so the UI toasted "All positions
+  closed." On a shared venue it now returns 409/502 naming the refused/unknown
+  ids; on an isolated account it reads positions back and returns 502 if any
+  remain (BaseBroker's close-all swallows per-position errors).
+
+Kill switch, isolated-account requirement, 501s and 10 s timeouts are unchanged;
+close and close-all still do not consult the kill switch (closing reduces risk).
+Evidence: `tests/unit/test_modify_and_close_require_confirmation.py` (41 of 48
+failed on the pre-fix tree, e.g. `False` → 200 `{"status":"ok"}`, GraphQL await
+count 0). `tests/unit/test_trading_ml_outcome_handoff.py` faked close results
+as a bare `{"realized_pnl": ...}` or an object, a shape no adapter's `close_position`
+returns (bool, OANDA `{"status": ...}`, IBKR `{"success": ...}`); its fakes now carry
+an explicit confirmation and a new case pins that an unconfirmed result is 502 and
+never trains. Not done: the paper broker's partial close ignores its `place_order`
+return (a market fill raises or fills today, so not reproducible); hedge and the
+engine/SmartRouter paths were not examined; no broker or practice-venue run.
