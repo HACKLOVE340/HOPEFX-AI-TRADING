@@ -975,7 +975,21 @@ class TradeExecutor:
         # executed close fill below when the broker reports one.
         close_fill_price = position.current_price
         try:
-            success = await self.broker.close_position(position_id)
+            # Read the answer, never its truthiness: OANDA refuses with a truthy
+            # {"status": "rejected"} and MT5 with {"success": False}; booking
+            # either removed a still-open position and its P&L.
+            from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED, CancelOutcome, interpret_broker_ack
+
+            _close_raw = await self.broker.close_position(position_id)
+            _close_outcome = interpret_broker_ack(_close_raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
+            success = _close_outcome is CancelOutcome.CONFIRMED
+            if not success:
+                logger.error(
+                    "TradeExecutor: close of %s NOT confirmed (%s: %r) — position kept; reconcile with the broker",
+                    position_id,
+                    _close_outcome.name,
+                    _close_raw,
+                )
             if success:
                 # Prefer the broker's real executed fill price over the cached
                 # mark so realised P&L is booked at what actually filled.
@@ -1380,10 +1394,18 @@ class TradeExecutor:
         async with self._lock:
             for order_id in list(self._pending_orders):
                 try:
-                    success = await self.broker.cancel_order(order_id)
-                    if success:
+                    from brokers.cancel_outcome import CancelOutcome, interpret_cancel_result
+
+                    _cancel_raw = await self.broker.cancel_order(order_id)
+                    if interpret_cancel_result(_cancel_raw) is CancelOutcome.CONFIRMED:
                         cancelled.append(order_id)
                         del self._pending_orders[order_id]
+                    else:
+                        logger.error(
+                            "Cancel of %s NOT confirmed (%r) — order kept as pending; reconcile with the broker",
+                            order_id,
+                            _cancel_raw,
+                        )
                 except (TimeoutError, RuntimeError, ConnectionError) as exc:
                     logger.error("Error cancelling order %s: %s", order_id, exc)
         return cancelled
