@@ -1154,7 +1154,7 @@ class Mutation:
         )
 
     @strawberry.mutation(description="Modify stop-loss or take-profit on an open position")
-    def modify_order(
+    async def modify_order(
         self,
         info: Info,
         order_id: str,
@@ -1164,24 +1164,24 @@ class Mutation:
         """Report what actually happened — see ``cancel_order``.
 
         Moving a stop-loss is a risk decision: a client told the stop moved
-        when it did not is worse off than one told the call failed.
+        when it did not is worse off than one told the call failed. This was a
+        plain ``def`` that called the broker without awaiting it (an async
+        adapter received nothing), ignored its answer, skipped the kill switch
+        and acted on the process-wide broker (HFX-OMS-011/015). It now delegates
+        to the REST helper, which acts on the caller's own account and reports a
+        change only on broker confirmation.
         """
         user = _require_auth(info)
         if stop_loss is None and take_profit is None:
             raise ValueError("Provide at least one of stop_loss or take_profit")
 
-        broker = _broker_or_none()
-        if broker is None:
-            raise ValueError("Broker unavailable — order not modified")
+        from api.trading import ModifyOrderRequest, modify_order_for_user
 
         try:
-            broker.modify_order(
-                order_id,
-                stop_loss=stop_loss,
-                take_profit=take_profit,
-            )
+            changes = ModifyOrderRequest(stop_loss=stop_loss, take_profit=take_profit).model_dump()
+            await modify_order_for_user(order_id, str(user.get("sub", "")), changes)
         except Exception as exc:
-            logger.warning("Broker modify_order failed: %s", exc)
+            logger.warning("GraphQL modifyOrder not confirmed: %s", exc)
             raise _as_graphql_error(exc) from None
 
         logger.info(

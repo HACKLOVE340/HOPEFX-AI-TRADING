@@ -15,9 +15,12 @@ pytestmark = pytest.mark.unit
     [
         True,
         {"status": "closed"},
-        SimpleNamespace(realized_pnl=True),
-        SimpleNamespace(realized_pnl=float("nan")),
-        {"realized_pnl": float("inf")},
+        # A close result must carry an explicit confirmation to be a close at all
+        # (HFX-OMS-016 class; ``brokers/cancel_outcome.py::interpret_broker_ack``):
+        # a bare ``{"realized_pnl": ...}`` or an object is "outcome unknown" (502).
+        {"status": "closed", "realized_pnl": True},
+        {"success": True, "realized_pnl": float("nan")},
+        {"status": "closed", "realized_pnl": float("inf")},
     ],
     ids=["boolean-success", "missing-pnl", "boolean-pnl", "nan-pnl", "infinite-pnl"],
 )
@@ -40,7 +43,9 @@ async def test_close_without_finite_numeric_realized_pnl_does_not_train(monkeypa
     notify.assert_not_called()
 
 
-@pytest.mark.parametrize("close_result", [{"realized_pnl": 0.0}, SimpleNamespace(realized_pnl=-12.5)])
+@pytest.mark.parametrize(
+    "close_result", [{"status": "closed", "realized_pnl": 0.0}, {"success": True, "realized_pnl": -12.5}]
+)
 @pytest.mark.asyncio
 async def test_close_with_finite_numeric_realized_pnl_notifies_learner(monkeypatch, close_result):
     from core import signal_engine
@@ -58,9 +63,7 @@ async def test_close_with_finite_numeric_realized_pnl_notifies_learner(monkeypat
     await trading.close_position("position-1", user=SimpleNamespace(sub="user-1", role="trader"))
 
     notify.assert_called_once()
-    assert notify.call_args.kwargs["realized_pnl"] == (
-        close_result["realized_pnl"] if isinstance(close_result, dict) else close_result.realized_pnl
-    )
+    assert notify.call_args.kwargs["realized_pnl"] == close_result["realized_pnl"]
 
 
 @pytest.mark.asyncio
@@ -88,3 +91,23 @@ async def test_position_close_publishes_on_the_shared_event_bus_contract(monkeyp
         CH_SYSTEM,
         {"type": "POSITION_CLOSED", "source": "trading_api", "position_id": "position-1", "user_id": "user-1"},
     )
+
+
+@pytest.mark.asyncio
+async def test_a_close_result_without_confirmation_is_unknown_and_does_not_train(monkeypatch):
+    """A P&L figure is not evidence the venue closed the position."""
+    from fastapi import HTTPException
+
+    from core import signal_engine
+
+    notify = Mock()
+    monkeypatch.setattr(signal_engine, "notify_trade_close", notify)
+    monkeypatch.setattr(trading, "app_state", SimpleNamespace(broker=object()), raising=False)
+    monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=True)))
+    monkeypatch.setattr(trading, "_user_broker_call", AsyncMock(return_value=SimpleNamespace(realized_pnl=-12.5)))
+
+    with pytest.raises(HTTPException) as caught:
+        await trading.close_position("position-1", user=SimpleNamespace(sub="user-1", role="trader"))
+
+    assert caught.value.status_code == 502
+    notify.assert_not_called()

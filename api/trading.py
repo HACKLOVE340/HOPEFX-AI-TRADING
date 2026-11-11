@@ -2570,12 +2570,24 @@ async def close_position(
             detail="Position ownership could not be verified for this user",
         )
 
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED
+
     success = await _user_broker_call(user.sub, "close_position", position_id)
-    if not success:
+    if success is False:
+        # BaseBroker contract: False means there was no such position to close.
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Position not found",
         )
+    # A truthy result is not a close: OANDA answers {"status": "rejected"}.
+    _require_broker_ack(
+        success,
+        action="close",
+        confirmed=CLOSE_CONFIRMED,
+        refused=CLOSE_REFUSED,
+        user_sub=user.sub,
+        ref=position_id,
+    )
 
     logger.info("Position closed: user=%s position_id=%s", user.sub, position_id)
 
@@ -2666,8 +2678,32 @@ async def close_all_positions(
     if resolution.isolated:
         # The account holds this user's positions and nobody else's, so
         # close-all means exactly what it says and cannot reach another book.
+        # BaseBroker.close_all_positions swallows per-position failures and
+        # returns only what it closed, so "done" is measured, not assumed: the
+        # account is read back and anything still open is reported (CLOSE-001).
         closed = await _call_on(resolution.broker, "close_all_positions")
         count = len(closed) if isinstance(closed, list) else closed
+        try:
+            remaining = await _call_on(resolution.broker, "get_positions")
+            remaining_ids = [str(getattr(p, "id", None) or getattr(p, "symbol", "?")) for p in (remaining or [])]
+        except Exception as exc:
+            logger.error("close_all: could not read back positions for user=%s: %s", user.sub, exc)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    f"Closed {count} position(s) but could not read the account back — whether any remain "
+                    "open is unknown. Check positions before retrying."
+                ),
+            ) from exc
+        if remaining_ids:
+            logger.warning("close_all left positions open: user=%s remaining=%s", user.sub, remaining_ids)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    f"Closed {count} position(s); still open after close-all: {', '.join(remaining_ids)}. "
+                    "The reason is unknown — check positions before retrying."
+                ),
+            )
         logger.info("All own positions closed: user=%s count=%s", user.sub, count)
         return {"status": "success", "closed_positions": count}
 
@@ -2675,30 +2711,105 @@ async def close_all_positions(
     # liquidate every other trader's book as well — a destructive cross-user
     # action reachable from the "Close All" button — so close only the positions
     # attributable to this user.
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED, CancelOutcome, interpret_broker_ack
+
     owned = _owned_position_ids(user)
     if not owned:
         return {"status": "success", "closed_positions": 0}
 
     closed = 0
-    failed: list[str] = []
+    refused: list[str] = []
+    unknown: list[str] = []
     for pos_id in owned:
         try:
-            if await _user_broker_call(user.sub, "close_position", pos_id):
-                closed += 1
-            else:
-                failed.append(pos_id)
+            raw = await _user_broker_call(user.sub, "close_position", pos_id)
         except Exception as exc:
-            failed.append(pos_id)
+            unknown.append(pos_id)
             logger.warning("close_all: could not close position=%s for user=%s: %s", pos_id, user.sub, exc)
-    if failed:
+            continue
+        outcome = interpret_broker_ack(raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
+        if outcome is CancelOutcome.CONFIRMED:
+            closed += 1
+        elif outcome is CancelOutcome.REFUSED:
+            refused.append(pos_id)
+        else:
+            unknown.append(pos_id)
+    if refused or unknown:
         logger.warning(
-            "close_all partially completed: user=%s closed=%d failed=%d",
+            "close_all partially completed: user=%s closed=%d refused=%s unknown=%s",
             user.sub,
             closed,
-            len(failed),
+            refused,
+            unknown,
+        )
+        parts = [f"Closed {closed} of {len(owned)} position(s)."]
+        if refused:
+            parts.append(f"Refused by the broker: {', '.join(sorted(refused))}.")
+        if unknown:
+            parts.append(f"Outcome unknown: {', '.join(sorted(unknown))}.")
+        parts.append("Check positions before retrying.")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY if unknown else status.HTTP_409_CONFLICT,
+            detail=" ".join(parts),
         )
     logger.info("Own positions closed: user=%s count=%d", user.sub, closed)
     return {"status": "success", "closed_positions": closed}
+
+
+# ---------------------------------------------------------------------------
+# Broker acknowledgement (HFX-OMS-011/015, POS-012/013, CLOSE-001)
+# ---------------------------------------------------------------------------
+
+
+def _require_broker_ack(
+    result: Any,
+    *,
+    action: str,
+    confirmed: frozenset[str],
+    refused: frozenset[str],
+    user_sub: str,
+    ref: str,
+) -> None:
+    """Return only when the broker confirmed *action*; otherwise raise.
+
+    The same reading rule as ``cancel_order_for_user``
+    (``brokers/cancel_outcome.py``): an explicit refusal is 409 "not confirmed",
+    anything unrecognised — ``None``, ``{}``, an unknown status — is 502
+    "outcome unknown". Truthiness is never evidence: ``{"success": False}`` and
+    OANDA's ``{"status": "rejected"}`` are truthy refusals.
+    """
+    from brokers.cancel_outcome import CancelOutcome, interpret_broker_ack
+
+    outcome = interpret_broker_ack(result, confirmed, refused)
+    if outcome is CancelOutcome.CONFIRMED:
+        return
+    if outcome is CancelOutcome.REFUSED:
+        logger.warning("Broker refused %s: user=%s ref=%s", action, user_sub, ref)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"{action.capitalize()} not confirmed by the broker — nothing is known to have changed. "
+                "Check the current state before retrying."
+            ),
+        )
+    logger.warning("Unrecognised %s result: user=%s ref=%s type=%s", action, user_sub, ref, type(result).__name__)
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=(
+            f"The broker returned no usable {action} result — the outcome is unknown. Do not assume it "
+            "took effect; check the current state before retrying."
+        ),
+    )
+
+
+def _timeout_unknown(action: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+        detail=(
+            f"Broker timeout — the {action} outcome is unknown and may or may not have taken effect. "
+            "Check the current state before retrying."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2747,7 +2858,7 @@ async def modify_position(
             timeout=10.0,
         )
     except TimeoutError:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Broker timeout.") from None
+        raise _timeout_unknown("position modification") from None
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Position not found in your account.") from exc
     except ValueError as exc:
@@ -2755,6 +2866,17 @@ async def modify_position(
     except Exception as exc:
         logger.exception("modify_position failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
+
+    from brokers.cancel_outcome import MODIFY_CONFIRMED, MODIFY_REFUSED
+
+    _require_broker_ack(
+        result,
+        action="position modification",
+        confirmed=MODIFY_CONFIRMED,
+        refused=MODIFY_REFUSED,
+        user_sub=user.sub,
+        ref=position_id,
+    )
 
     logger.info(
         "Position modified: user=%s position_id=%s sl=%s tp=%s trail=%s",
@@ -2764,7 +2886,7 @@ async def modify_position(
         req.take_profit,
         req.trailing_stop,
     )
-    return result or {"status": "ok", "position_id": position_id}
+    return result if isinstance(result, dict) else {"status": "ok", "position_id": position_id}
 
 
 @router.post(
@@ -2802,7 +2924,7 @@ async def partial_close_position(
             timeout=10.0,
         )
     except TimeoutError:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Broker timeout.") from None
+        raise _timeout_unknown("partial close") from None
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Position not found in your account.") from exc
     except ValueError as exc:
@@ -2811,13 +2933,26 @@ async def partial_close_position(
         logger.exception("partial_close_position failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED
+
+    _require_broker_ack(
+        result,
+        action="partial close",
+        confirmed=CLOSE_CONFIRMED,
+        refused=CLOSE_REFUSED,
+        user_sub=user.sub,
+        ref=position_id,
+    )
+
     logger.info(
         "Partial close: user=%s position_id=%s quantity=%s",
         user.sub,
         position_id,
         req.quantity,
     )
-    return result or {"status": "ok", "position_id": position_id, "closed_quantity": req.quantity}
+    if isinstance(result, dict):
+        return result
+    return {"status": "ok", "position_id": position_id, "closed_quantity": req.quantity}
 
 
 @router.post(
@@ -2966,24 +3101,24 @@ async def cancel_order(
     return await cancel_order_for_user(order_id, user.sub)
 
 
-@router.patch(
-    "/orders/{order_id}",
-    summary="Modify price, quantity, SL, or TP on a pending order",
-)
-async def modify_order(
-    order_id: str,
-    req: ModifyOrderRequest,
-    user: TokenPayload = Depends(require_role("trader")),
-) -> Any:
-    """Modify a pending order. Requires: role >= 'trader'."""
+async def modify_order_for_user(order_id: str, user_sub: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """Modify ``order_id`` on the caller's own account; return only on broker confirmation.
+
+    Shared by ``PATCH /orders/{id}`` and the GraphQL ``modifyOrder`` mutation so
+    the two cannot drift (HFX-OMS-011/015). Moving a stop is a risk decision: a
+    refusal is 409, an unrecognised answer is 502 and a timeout is 504 — in each
+    the caller is told the outcome is not confirmed rather than ``{"status": "ok"}``.
+    """
+    from brokers.cancel_outcome import MODIFY_CONFIRMED, MODIFY_REFUSED
+
     _check_kill_switch()
-    if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
+    if not app_state or (not app_state.broker and not (await _resolve_account(user_sub)).isolated):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Broker not initialised.",
+            detail="Broker not initialised — order not modified.",
         )
 
-    resolution = await _resolve_account(user.sub)
+    resolution = await _resolve_account(user_sub)
     broker = resolution.broker
     if not resolution.isolated:
         raise HTTPException(status_code=403, detail="This operation requires an isolated user account")
@@ -2994,7 +3129,7 @@ async def modify_order(
             detail="Connected broker does not support order modification.",
         )
 
-    kwargs = {k: v for k, v in req.model_dump().items() if v is not None}
+    kwargs = {k: v for k, v in changes.items() if v is not None}
     try:
         result = await asyncio.wait_for(
             (
@@ -3005,13 +3140,39 @@ async def modify_order(
             timeout=10.0,
         )
     except TimeoutError:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Broker timeout.") from None
+        logger.warning("modify_order timed out: user=%s order_id=%s (outcome unknown)", user_sub, order_id)
+        raise _timeout_unknown("order modification") from None
     except Exception as exc:
         logger.exception("modify_order failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
-    logger.info("Order modified: user=%s order_id=%s changes=%s", user.sub, order_id, kwargs)
-    return result or {"status": "ok", "order_id": order_id}
+    _require_broker_ack(
+        result,
+        action="order modification",
+        confirmed=MODIFY_CONFIRMED,
+        refused=MODIFY_REFUSED,
+        user_sub=user_sub,
+        ref=order_id,
+    )
+    logger.info("Order modified: user=%s order_id=%s changes=%s", user_sub, order_id, kwargs)
+    return {"status": "ok", "order_id": order_id}
+
+
+@router.patch(
+    "/orders/{order_id}",
+    summary="Modify price, quantity, SL, or TP on a pending order",
+)
+async def modify_order(
+    order_id: str,
+    req: ModifyOrderRequest,
+    user: TokenPayload = Depends(require_role("trader")),
+) -> Any:
+    """Modify a pending order. Requires: role >= 'trader'.
+
+    Returns 200 only when the broker confirmed the change; 409 when it refused;
+    502/504 when the outcome is unknown.
+    """
+    return await modify_order_for_user(order_id, user.sub, req.model_dump())
 
 
 # ---------------------------------------------------------------------------
