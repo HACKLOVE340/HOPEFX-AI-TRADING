@@ -79,6 +79,43 @@ except ImportError:
 # ── Data classes ──────────────────────────────────────────────────────────────
 
 
+def _read_order_answer(result: Any) -> tuple[str | None, str | None]:
+    """Return ``(order_id, failure)`` for a broker's answer to a hedge order.
+
+    Read with ``brokers.cancel_outcome.interpret_broker_ack`` (one vocabulary):
+    ``None``, ``False``, ``{"success": False}`` and a refused status — on a dict
+    or on an order object's ``status`` — are failures. Anything else must name
+    an order id (``id`` / ``order_id``). ``str(result)`` is never an id: it made
+    ``None`` the order ``"None"``.
+    """
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED, CancelOutcome, interpret_broker_ack
+
+    if result is None:
+        return None, "broker returned no answer"
+    if isinstance(result, dict):
+        answer: Any = result
+        raw_id = result.get("id") or result.get("order_id")
+    elif isinstance(result, (bool, str, int, float)):
+        answer, raw_id = result, None
+    else:
+        raw_status = getattr(result, "status", None)
+        status_text = getattr(raw_status, "value", raw_status)
+        answer = {"status": status_text} if isinstance(status_text, str) else {}
+        raw_id = getattr(result, "id", None) or getattr(result, "order_id", None)
+    if interpret_broker_ack(answer, CLOSE_CONFIRMED, CLOSE_REFUSED) is CancelOutcome.REFUSED:
+        return None, f"broker refused the order: {result!r}"
+    if isinstance(answer, str) and answer.strip().lower() in CLOSE_REFUSED | {"rejected", "cancelled", "canceled"}:
+        return None, f"broker refused the order: {result!r}"
+    if isinstance(answer, dict) and str(answer.get("status", "")).strip().lower() in {"cancelled", "canceled"}:
+        return None, f"broker cancelled the order: {result!r}"
+    order_id = str(raw_id).strip() if raw_id is not None else ""
+    if not order_id:
+        # An empty response is not a fill. Recording a position with
+        # order_id=None is how an unplaced hedge became a tracked one.
+        return None, "broker returned no order id"
+    return order_id, None
+
+
 @dataclass
 class HedgePosition:
     """Tracks an open hedge position."""
@@ -338,14 +375,8 @@ class RiskOrchestrator:
                         order_type="MARKET",
                         label="NUCLEAR_HEDGE",
                     )
-                    order_id = str(result.get("id", "")) if isinstance(result, dict) else str(result)
-                    if not order_id:
-                        # An empty response is not a fill. Recording a position
-                        # with order_id=None is how an unplaced hedge became a
-                        # tracked one.
-                        order_id = None
-                        failure = "broker returned no order id"
-                    else:
+                    order_id, failure = _read_order_answer(result)
+                    if failure is None:
                         logger.info("Hedge order placed: %s", order_id)
                 except Exception as exc:
                     failure = f"{type(exc).__name__}: {exc}"
@@ -441,14 +472,26 @@ class RiskOrchestrator:
                     continue
                 try:
                     # Close by placing opposite order
-                    await broker.place_order(
+                    close_result = await broker.place_order(
                         symbol=pos.symbol,
                         units=pos.units,  # positive = buy back short
                         order_type="MARKET",
                         label="NUCLEAR_HEDGE_CLOSE",
                     )
+                    # The answer used to be discarded, so a refused or silent
+                    # close dropped a still-open short from tracking.
+                    _close_id, close_failure = _read_order_answer(close_result)
+                    if close_failure is not None:
+                        logger.error(
+                            "Hedge close on %s NOT confirmed (%s) — the short is STILL OPEN",
+                            pos.symbol,
+                            close_failure,
+                        )
+                        self._alert_hedge_failure(pos.symbol, f"close not confirmed: {close_failure}")
+                        still_open.append(pos)
+                        continue
                     closed.append(pos.symbol)
-                    logger.info("Hedge closed on %s", pos.symbol)
+                    logger.info("Hedge closed on %s (order %s)", pos.symbol, _close_id)
                 except Exception as exc:
                     logger.error("Failed to close hedge on %s: %s — the short is STILL OPEN", pos.symbol, exc)
                     self._alert_hedge_failure(pos.symbol, f"close failed: {type(exc).__name__}: {exc}")
