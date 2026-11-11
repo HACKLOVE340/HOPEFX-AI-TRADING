@@ -128,7 +128,18 @@ async def test_hedge_route_builds_a_complete_market_order_request(monkeypatch):
         assert operation == "get_positions"
         return [SimpleNamespace(id="position-1", side="long", quantity=1.25, symbol="XAUUSD")]
 
-    route = AsyncMock(return_value={"order_id": "hedge-1"})
+    # A confirmed fill, as ``place_market_order`` returns one. A bare
+    # ``{"order_id": ...}`` (no status, no executed quantity or price) is not a
+    # shape any adapter returns, and the hedge route now refuses to call it a fill.
+    route = AsyncMock(
+        return_value={
+            "order_id": "hedge-1",
+            "status": "filled",
+            "filled_quantity": 1.25,
+            "average_fill_price": 2000.0,
+        }
+    )
+    monkeypatch.setattr(trading, "_notify_paper_gate_and_online_learner", lambda *a, **k: None)
     monkeypatch.setattr(trading, "_check_kill_switch", lambda: None)
     monkeypatch.setattr(trading, "app_state", SimpleNamespace(broker=object()))
     monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=True)))

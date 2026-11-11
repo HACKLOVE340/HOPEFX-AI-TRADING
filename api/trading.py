@@ -2963,7 +2963,20 @@ async def hedge_position(
     position_id: str,
     user: TokenPayload = Depends(require_role("trader")),
 ) -> Any:
-    """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'."""
+    """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'.
+
+    The side comes from ``core.side.normalise_side``: ``brokers.base.Position``
+    stores ``OrderSide.BUY``, whose ``str()`` is ``"OrderSide.BUY"``, and the
+    previous ``str(side).lower() in ("long", "buy")`` read that as short and
+    hedged a LONG with another BUY. A position whose side is not recognised is
+    refused (409) rather than guessed. The broker's answer is read by
+    ``_record_fill`` exactly as for ``POST /orders``: a rejection is 400, an
+    unverifiable fill is 502 "outcome unknown", an accepted-but-unfilled order
+    is 202 with its status, and only a verified fill is ``"ok"`` (or
+    ``"partial"``).
+    """
+    from core.side import UnknownSideError, normalise_side
+
     _check_kill_switch()
     if not app_state or (not app_state.broker and not (await _resolve_account(user.sub)).isolated):
         raise HTTPException(
@@ -2977,7 +2990,20 @@ async def hedge_position(
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Position not found.") from None
 
-    hedge_side = "sell" if str(getattr(target, "side", "long")).lower() in ("long", "buy") else "buy"
+    try:
+        position_side = normalise_side(getattr(target, "side", None))
+    except UnknownSideError:
+        logger.error(
+            "Hedge refused: position %s has unrecognised side %r (user=%s)",
+            position_id,
+            getattr(target, "side", None),
+            user.sub,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Position side is not recognised; refusing to guess the hedge direction.",
+        ) from None
+    hedge_side = "sell" if position_side == "BUY" else "buy"
     hedge_qty = float(getattr(target, "quantity", getattr(target, "size", 0)))
     if hedge_qty <= 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Position has zero size.") from None
@@ -2995,14 +3021,39 @@ async def hedge_position(
         comment=None,
     )
     result = await _route_to_broker(hedge_order, user.sub)
+    placed = await _record_fill(hedge_order, result, user.sub)
+    placed_status = str(placed.get("status") or "")
+    if placed_status == "uncertain":
+        raise OrderOutcomeUnknown(
+            detail=(
+                "The hedge order was sent but its fill could not be verified, so its outcome is "
+                "unknown: do not hedge again until the position has been checked."
+            ),
+        )
     logger.info(
-        "Hedge placed: user=%s position_id=%s hedge_side=%s qty=%s",
+        "Hedge %s: user=%s position_id=%s hedge_side=%s qty=%s filled=%s",
+        placed_status,
         user.sub,
         position_id,
         hedge_side,
         hedge_qty,
+        placed.get("filled_quantity"),
     )
-    return {"status": "ok", "hedge_order": result, "hedged_position_id": position_id}
+    if placed_status not in ("success", "partial"):
+        # Accepted by the venue but not (yet) filled: say so, never "ok".
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED,
+            content=jsonable_encoder(
+                {"status": placed_status, "hedge_order": placed, "hedged_position_id": position_id}
+            ),
+        )
+    return {
+        "status": "ok" if placed_status == "success" else "partial",
+        "hedge_order": placed,
+        "hedged_position_id": position_id,
+    }
 
 
 # ---------------------------------------------------------------------------
