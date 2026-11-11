@@ -89,12 +89,35 @@ from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
+import math
 from typing import Any
+
 
 UTC = timezone.utc
 
 # Type alias for the async broker submission callable
 BrokerSubmitFn = Callable[..., Coroutine[Any, Any, Any]]
+
+# How a child order's answer is read (brokers/cancel_outcome.py, one rule):
+# {"success": True} or status "filled" is a fill; {"success": False} or a
+# refused status is a refusal; anything else is UNKNOWN and stops the algo.
+_CHILD_FILLED = frozenset({"filled"})
+_CHILD_REFUSED = frozenset({"rejected", "failed", "error"})
+
+
+class AlgoChildOutcomeUnknown(RuntimeError):
+    """A child order may or may not have executed; the algo must stop."""
+
+
+def _positive_finite(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number > 0 else None
+
 
 import numpy as np
 
@@ -178,6 +201,9 @@ class AlgoOrder(ABC):
         self.child_orders: list[ChildOrder] = []
         self._fill_prices: list[tuple[float, float]] = []  # (qty, price)
         self._started_at: float | None = None
+        # Set when a child's outcome is unknown; run() loops stop on it so the
+        # child's quantity (still in remaining_quantity) is never sent again.
+        self._outcome_unknown: str | None = None
         self._completed_at: float | None = None
         self._task: asyncio.Task[AlgoFillReport] | None = None
 
@@ -268,43 +294,67 @@ class AlgoOrder(ABC):
                     "strategy_id": self.strategy_id,
                 },
             )
-            if result and result.get("success"):
-                fill_price = result.get("fill_price", 0.0)
-                filled_qty = result.get("filled_quantity", quantity)
-                if not (fill_price > 0):
-                    logger.warning(
-                        "AlgoOrder %s: child fill_price invalid (%.6f) — skipping fill record",
-                        self.algo_id,
-                        fill_price,
-                    )
-                    child.status = "rejected"
-                    return child
-                if not (filled_qty > 0):
-                    logger.warning(
-                        "AlgoOrder %s: child filled_qty invalid (%.6f) — skipping fill record",
-                        self.algo_id,
-                        filled_qty,
-                    )
-                    child.status = "rejected"
-                    return child
-                child.fill_price = fill_price
-                child.filled_quantity = filled_qty
-                child.status = "filled"
-                self.record_fill(filled_qty, fill_price)
-                logger.debug(
-                    "AlgoOrder %s: child filled %.4f @ %.4f",
-                    self.algo_id,
-                    filled_qty,
-                    fill_price,
-                )
-            else:
-                child.status = "rejected"
-                logger.warning("AlgoOrder %s: child order rejected: %s", self.algo_id, result)
         except (TimeoutError, RuntimeError, ConnectionError, ValueError) as exc:
-            child.status = "error"
-            logger.error("AlgoOrder %s: child submit error: %s", self.algo_id, exc)
+            # The child was handed to the venue path; it may have filled.
+            return self._child_outcome_unknown(child, f"{type(exc).__name__}: {exc}", status="error")
+
+        from brokers.cancel_outcome import CancelOutcome, interpret_broker_ack
+
+        outcome = interpret_broker_ack(result, _CHILD_FILLED, _CHILD_REFUSED)
+        if outcome is CancelOutcome.REFUSED:
+            child.status = "rejected"
+            logger.warning("AlgoOrder %s: child order rejected: %s", self.algo_id, result)
+            return child
+        if outcome is not CancelOutcome.CONFIRMED:
+            return self._child_outcome_unknown(child, f"unrecognised answer {result!r}", status="unknown")
+
+        fill_price = _positive_finite(result.get("fill_price"))
+        filled_qty = _positive_finite(result.get("filled_quantity"))
+        if filled_qty is None:
+            filled_qty = _positive_finite(result.get("quantity"))
+        if fill_price is None or filled_qty is None or filled_qty > quantity + 1e-9:
+            # A fill without its executed size and price cannot be booked, and
+            # leaving it unbooked would resend it: refuse to record it and stop.
+            return self._child_outcome_unknown(
+                child, f"fill without verifiable size/price {result!r}", status="rejected"
+            )
+        child.fill_price = fill_price
+        child.filled_quantity = filled_qty
+        child.status = "filled"
+        self.record_fill(filled_qty, fill_price)
+        logger.debug(
+            "AlgoOrder %s: child filled %.4f @ %.4f",
+            self.algo_id,
+            filled_qty,
+            fill_price,
+        )
 
         return child
+
+    def _child_outcome_unknown(self, child: ChildOrder, reason: str, *, status: str) -> ChildOrder:
+        """Record that *child* may have executed, and stop this algo.
+
+        Its quantity stays in ``remaining_quantity``, so carrying on would send
+        it again (Iceberg's refill, TWAP's last-slice remainder): a duplicate
+        order. ``status`` keeps the child's existing label ("error" for an
+        exception, "rejected" for an unbookable fill, "unknown" for an
+        unrecognised answer); ``run()`` stops with ``AlgoStatus.ERROR``.
+        """
+        child.status = status
+        self._outcome_unknown = reason
+        logger.critical(
+            "AlgoOrder %s: child %.4f %s %s outcome UNKNOWN (%s) — algo stopped; reconcile before resuming",
+            self.algo_id,
+            child.quantity,
+            self.side,
+            self.symbol,
+            reason,
+        )
+        return child
+
+    def _stop_if_outcome_unknown(self) -> None:
+        if self._outcome_unknown is not None:
+            raise AlgoChildOutcomeUnknown(f"{self.algo_id}: {self._outcome_unknown}")
 
 
 class TWAPOrder(AlgoOrder):
@@ -359,6 +409,7 @@ class TWAPOrder(AlgoOrder):
 
                 if qty >= ALGO_MIN_CHILD_SIZE:
                     await self._submit_child(qty)
+                    self._stop_if_outcome_unknown()
 
                 if i < self.num_slices - 1:
                     # Add jitter to avoid predictable timing
@@ -511,6 +562,7 @@ class VWAPOrder(AlgoOrder):
 
                 if qty >= ALGO_MIN_CHILD_SIZE:
                     await self._submit_child(qty)
+                    self._stop_if_outcome_unknown()
 
                 if i < len(slice_quantities) - 1:
                     jitter = self._interval * ALGO_TWAP_JITTER * (_JITTER_RNG.random() - 0.5)
@@ -585,6 +637,7 @@ class IcebergOrder(AlgoOrder):
                 slice_qty = min(self.peak_size, self.remaining_quantity)
                 self._visible_qty = slice_qty
                 await self._submit_child(slice_qty)
+                self._stop_if_outcome_unknown()
                 self._visible_qty = 0.0
 
                 if self.remaining_quantity >= ALGO_MIN_CHILD_SIZE:
