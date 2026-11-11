@@ -40,7 +40,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .top-meta { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
 .pill { display:inline-flex; align-items:center; gap:7px; padding:7px 10px; border:1px solid var(--line); border-radius:999px; background:var(--presence-glass); }
 .pill-dot { width:7px; height:7px; border-radius:50%; background:var(--warn); box-shadow:0 0 10px currentColor; }
-.workspace-layout { display:grid; grid-template-columns:minmax(0,1fr) 0; align-items:start; gap:14px; transition:grid-template-columns .28s ease; }.workspace-layout.has-workspace { grid-template-columns:minmax(0,1fr) 340px; }
+.workspace-layout { display:grid; grid-template-columns:minmax(0,1fr) 0; align-items:start; gap:14px; transition:grid-template-columns 200ms ease-in; }.workspace-layout.has-workspace { grid-template-columns:minmax(0,1fr) 340px; transition:grid-template-columns 240ms var(--ease-out); }
 .stage-wrap { min-width:0; }
 .stage { position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; isolation:isolate; border:1px solid var(--presence-edge); border-radius:var(--radius); background:var(--ai-ground); box-shadow:0 24px 70px var(--e-3), 0 0 44px var(--presence-glow-soft); }
 .stage-art { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; user-select:none; }
@@ -117,13 +117,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+ :root[data-motion="reduced"] .workspace-layout,:root[data-motion="reduced"] .workspace-layout.has-workspace {transition:none!important}
 </style>
 </head>
 <body>
 <div class="page" id="page">
   <header class="topline">
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>HOPEFX</span><span style="color:var(--muted);font-weight:600">AI CORE / PRESENCE</span></div>
-    <div class="top-meta"><span class="pill"><span class="pill-dot" aria-hidden="true"></span><span id="stateLabel">SIMULATED · IDLE</span></span><span>Read-only prototype</span></div>
+    <div class="top-meta"><span class="pill"><span class="pill-dot" aria-hidden="true"></span><span id="stateLabel">SIMULATED · STANDBY</span></span><span>Read-only prototype</span></div>
   </header>
 
   <main class="workspace-layout" id="workspaceLayout">
@@ -162,14 +163,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
   <section class="review" id="review" hidden aria-label="Deterministic prototype review controls">
     <h2>Deterministic review controls</h2>
-    <p>All controls below are local simulations. No HOPEFX API, model, provider, camera, microphone, task runner, broker, database or external service is contacted.</p>
+    <p>All controls below are local simulations. These controls change only this preview. They do not contact your account or devices.</p>
     <div class="review-grid">
       <div class="control"><label for="stateSelect">Simulated presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="degraded">Degraded</option><option value="alerting">Alert</option><option value="stale">Stale evidence</option><option value="unknown">Unknown evidence</option><option value="offline">Offline</option></select></div>
       <div class="control"><span class="label">Motion preference</span><label class="checkline"><input type="checkbox" id="reducedMotion"> Reduced motion</label></div>
       <div class="control"><span class="label">Workspace transition</span><button class="action secondary" id="openDemoWorkspace" type="button">Open demo workspace</button></div>
       <div class="control"><label for="micState">Microphone permission · simulated</label><select id="micState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div><div class="control"><label for="cameraState">Camera permission · simulated</label><select id="cameraState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
     </div>
-    <div class="review-note"><strong>Body-rig boundary:</strong> the approved reference is a static WebP. This prototype animates evidence light and the chamber atmosphere without replacing the figure. It does not yet provide skeletal limb motion. A source-derived GLB/rig is a separate generation, fidelity, cost and integration decision; no generation credits are spent here.</div>
+    <div class="review-note"><strong>About movement:</strong> the original picture is still artwork. This preview animates light around the figure, but the figure itself does not move yet. A real moving full-body model is a separate build step. No generation credits are spent.</div>
     <div class="control" style="margin-top:14px"><label for="reviewNotes">Your review notes</label><textarea id="reviewNotes" placeholder="What should change in the composition or workspace transition?"></textarea></div>
     <div class="decision"><button class="primary" data-decision="APPROVE">Approve this flow</button><button data-decision="REVISE">Request revision</button><button data-decision="REJECT">Reject this flow</button></div>
     <div class="review-result" id="reviewResult" aria-live="polite">No decision recorded.</div>
@@ -318,18 +319,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     const panelNames={presence:'Presence and Ask',route:'Model Route',agents:'Agents',risk:'Risk',market:'Market'};
     document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>{if(panelNames[button.dataset.panel]===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
     const descriptions = {
-      'Presence and Ask':'The single conversation surface. In production this remains on the same AI Core session and governed chat route.',
-      'Model Route':'Shows the selected model route only when configuration and recent successful-call evidence are available.',
-      'Agents':'Separates implemented handlers from measured running jobs. No agent activity is inferred from code coverage.',
-      'Risk':'Shows account risk only when the account snapshot is available, fresh and measured. Missing data stays unknown.',
-      'Market':'Shows the feed source, symbol and freshness. Stale or missing market data is never drawn as healthy.',
-      'Summoned workspace':'A local-only example of a workspace request. Production creation must go through the governed ToolBus and Surface contract.'
+      'Presence and Ask':'Keep talking to the same assistant. Opening this panel does not start a second conversation.',
+      'Model Route':'See which model handled the request and whether its last call succeeded. A saved key alone does not mean the service is online.',
+      'Agents':'See which agents are available and which jobs are actually running. A listed capability is not proof of activity.',
+      'Risk':'See risk only when the account snapshot is current and available. Missing or old data stays unknown.',
+      'Market':'See the price source, symbol and update time. Missing or old prices are never shown as live.',
+      'Summoned workspace':'Describe the information you need. This preview does not create or send anything.'
     };
     $('panelBody').innerHTML='<p>'+ (descriptions[name] || descriptions['Summoned workspace']) +'</p>'+
       '<div class="evidence-row"><span>Data source</span><strong>Not connected</strong></div>'+
-      '<div class="evidence-row"><span>Evidence status</span><strong>SIMULATED / UNKNOWN</strong></div>'+
+      '<div class="evidence-row"><span>Evidence status</span><strong>Preview only · no live data</strong></div>'+
       '<div class="evidence-row"><span>External actions</span><strong>Disabled</strong></div>'+
-      '<div class="not-live">Prototype-only content. No real account, market, model, agent or risk values are loaded.</div>';
+      '<div class="not-live">Preview only. No account, market, model, agent or risk data is connected.</div>';
     panel.hidden=false;
     $('workspaceLayout').setAttribute('aria-label','Canonical Presence with an open workspace panel');
     $('closePanel').focus();
@@ -361,7 +362,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     $('panelContent').hidden=false;
     $('panelEyebrow').textContent='LOCAL SUMMON · SIMULATED';
     $('panelTitle').textContent='Summon a workspace';
-    $('panelBody').innerHTML='<p>Describe the workspace you want to open. This prototype keeps the request local and does not create a real workspace.</p><form class="summon-form" id="summonForm"><input id="summonInput" aria-label="Workspace request" placeholder="e.g. Show me model performance and recent drift"><button class="action" type="submit">Preview request</button></form><div class="not-live">Local simulation only. Production workspace creation requires a governed ToolBus manifest and approval policy.</div>';
+    $('panelBody').innerHTML='<p>Describe what you want to see. This preview does not send the request or create anything.</p><form class="summon-form" id="summonForm"><input id="summonInput" aria-label="Workspace request" placeholder="e.g. Show me model performance and recent drift"><button class="action" type="submit">Preview request</button></form><div class="not-live">Preview only. Nothing is sent or created.</div>';
     panel.hidden=false;
     $('summonForm').addEventListener('submit', function(e) {
       e.preventDefault();
@@ -376,7 +377,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
   $('openDemoWorkspace').addEventListener('click',()=>openWorkspace('Presence and Ask',false));
   $('stateSelect').addEventListener('change',e=>{setState(e.target.value);startLoop();});
-  reduced.addEventListener('change',()=>{if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});
+  reduced.addEventListener('change',()=>{document.documentElement.dataset.motion=reduced.checked?'reduced':'full';if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});
   ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
   $('reviewToggle').addEventListener('click',()=>{
     const open=$('review').hidden;
@@ -404,6 +405,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   window.addEventListener('resize',resize);
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(stage);
   reduced.checked=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  document.documentElement.dataset.motion=reduced.checked?'reduced':'full';
   resize();
   setState('idle');
   startLoop();
