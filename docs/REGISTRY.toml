@@ -5233,6 +5233,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/prototypes/ai-presence-unified/index.html"
+tier = "T2"
+subject = "ai-presence-unified-flow-prototype"
+owner = "hacklove340"
+state = "draft"
+note = "Read-only owner review prototype; remove or absorb after approval."
+
+[[document]]
 path = "docs/roadmap.md"
 tier = "T2"
 subject = "roadmap"
