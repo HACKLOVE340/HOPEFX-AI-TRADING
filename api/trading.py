@@ -1391,6 +1391,20 @@ def _stale_price_error() -> type[BaseException]:
 _StalePriceError = _stale_price_error()
 
 
+class OrderOutcomeUnknown(HTTPException):
+    """The broker was asked to place an order and we cannot say whether it exists.
+
+    Distinct from every other ``HTTPException`` on the order path, which is a
+    refusal raised BEFORE the venue was asked and therefore proves nothing was
+    submitted. This one must keep the idempotency key reserved and block a
+    replacement order (HFX-EXEC-005); a 502, not a 4xx, because it is not the
+    client's request that was wrong.
+    """
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
+
+
 async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
     """
     Submit the order to the broker and return the fill result.
@@ -1466,9 +1480,12 @@ async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
             ORDERS_TOTAL.labels(symbol=order.symbol, side=order.side, status="error").inc()
         except Exception as _exc:
             logger.debug("Suppressed exception: %s", _exc)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Order submission failed — check server logs",
+        raise OrderOutcomeUnknown(
+            detail=(
+                "Order submission failed — check server logs. The broker was asked, so the order's "
+                "outcome is unknown: do not resubmit it, with this Idempotency-Key or a new one, "
+                "until its status has been checked."
+            ),
         ) from None
 
 
@@ -1890,14 +1907,59 @@ async def place_order(
             ),
         ) from exc
 
+    # Releasing the key is correct ONLY for a failure that proves the order was
+    # not submitted (HFX-EXEC-005). Once the broker has been asked, a timeout, a
+    # reset or a failure while recording its answer leaves the order possibly
+    # live; freeing the key then let the client's retry place a second one. Those
+    # cases keep the key reserved as "outcome unknown" and refuse a retry.
     try:
         _log_compliance(order, user.sub)
-        result = await _route_to_broker(order, user.sub)
-        placed = await _record_fill(order, result, user.sub)
     except Exception:
         if idempotency_key:
             _idem.release(user.sub, idempotency_key)
         raise
+
+    try:
+        result = await _route_to_broker(order, user.sub)
+    except OrderOutcomeUnknown:
+        if idempotency_key:
+            _idem.mark_unknown(user.sub, idempotency_key, body)
+        raise
+    except HTTPException:
+        # A refusal raised before the venue was asked: nothing was submitted.
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise
+    except Exception as exc:
+        if idempotency_key:
+            _idem.mark_unknown(user.sub, idempotency_key, body)
+        raise OrderOutcomeUnknown(
+            detail=(
+                "The broker was asked and the order's outcome is unknown: do not resubmit it, with "
+                "this Idempotency-Key or a new one, until its status has been checked."
+            ),
+        ) from exc
+
+    try:
+        placed = await _record_fill(order, result, user.sub)
+    except HTTPException:
+        # `_record_fill` raises 400 for a DEFINITIVE broker rejection
+        # (status rejected/error/cancelled): the broker answered "no", so the
+        # order is not live and the key may be reused.
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise
+    except Exception as exc:
+        # The broker already answered, so the order may exist even though
+        # recording it failed.
+        if idempotency_key:
+            _idem.mark_unknown(user.sub, idempotency_key, body)
+        raise OrderOutcomeUnknown(
+            detail=(
+                "The broker answered but the order could not be recorded, so it may exist: do not "
+                "resubmit it, with this Idempotency-Key or a new one, until its status has been checked."
+            ),
+        ) from exc
 
     # Bind the order to the decision that permitted it. Insert-once: a second
     # permit for the same order id does not replace the first. A link failure

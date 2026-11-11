@@ -820,3 +820,30 @@ inverted spelling (`side == "short"`) and now asserts `"SELL"`. Not done:
 nothing yet blocks new risk while `unadopted_broker_positions()` is non-empty
 (wire it into the reconciliation-health latch), and the position map is still
 keyed by symbol (HFX-EXEC-010). No broker or practice-venue run.
+
+
+## An ambiguous broker outcome keeps the Idempotency-Key reserved — 2026-11-11
+
+`POST /api/trading/orders` claimed the `Idempotency-Key` before the broker call
+and released it on ANY exception, so a timeout or reset after the venue had
+accepted the order let the client's retry place a second one (audit
+HFX-EXEC-005; reproduced: on the pre-fix tree the retry reached the broker and
+succeeded). The key is now freed ONLY when the failure proves nothing was
+submitted: a gate refusal, the designed 409 stale-price refusal, any HTTP
+refusal raised before the broker was asked, or `_record_fill`'s 400 for a
+definitive broker rejection. A non-HTTP failure from the broker call, or from
+recording the broker's answer, raises `api/trading.py::OrderOutcomeUnknown`
+(502), calls `core.idempotency.mark_unknown`, and a retry with that key is
+refused with "outcome UNKNOWN — do not retry with this key or a new one until
+the order's state has been checked". `core.idempotency.release` after verifying
+the order is how an operator frees such a key; entries expire with the normal
+24 h TTL.
+
+Evidence: `tests/unit/test_order_idempotency_survives_ambiguous_outcomes.py`
+(6 of 9 failed on the pre-fix tree) plus the neighbouring order, auth and
+idempotency suites. Not covered: a request WITHOUT an Idempotency-Key still
+has no duplicate protection (the audit asks for the key to be required on live
+routes — an owner decision); a client that retries with a NEW key is warned in
+the response but not blocked; the broker is not asked for the order's real
+state by client order ID (HFX-EXEC-006); the engine, SmartRouter, mobile and
+copy-trading routes have their own submit paths. No broker run.

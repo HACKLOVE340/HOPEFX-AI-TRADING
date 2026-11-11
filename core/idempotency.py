@@ -72,6 +72,9 @@ _TTL_SECONDS = int(os.getenv("IDEMPOTENCY_TTL_SECONDS", str(24 * 3600)))
 # Reserved marker for "started but not finished".
 _IN_FLIGHT = "__in_flight__"
 
+# Reserved marker for "the broker was asked and the outcome cannot be proven".
+_UNKNOWN = "unknown"
+
 # In-process fallback: key -> (expires_at, payload)
 _local: dict[str, tuple[float, str]] = {}
 
@@ -241,6 +244,13 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
             "This Idempotency-Key was already used for a different request. Use a new key for a new order."
         )
 
+    if existing.get("state") == _UNKNOWN:
+        raise IdempotencyConflict(
+            "The outcome of the first request with this Idempotency-Key is UNKNOWN: the broker was asked "
+            "and we cannot say whether the order exists. Do not retry it, with this key or a new one, "
+            "until the order's real state has been checked with the broker."
+        )
+
     if existing.get("state") == _IN_FLIGHT:
         raise IdempotencyConflict(
             "A request with this Idempotency-Key is still being processed. Retry shortly; do not submit a new order."
@@ -275,12 +285,27 @@ def complete(user_id: str, key: str, body: Any, response: Any) -> None:
     _overwrite(full, payload)
 
 
+def mark_unknown(user_id: str, key: str, body: Any) -> None:
+    """Keep *key* reserved because the broker was asked and the outcome is unknown.
+
+    ``release`` is only correct for a failure that PROVES the order was not
+    submitted. After a timeout, a connection reset, or a failure while recording
+    a fill the broker may already have made, the order may exist; freeing the key
+    would let the client's retry place a second one (HFX-EXEC-005). A retry of an
+    unknown key is refused with an explicit message until someone has checked the
+    order's real state and calls ``release``.
+    """
+    full = _full_key(user_id, key)
+    _overwrite(full, json.dumps({"state": _UNKNOWN, "fp": _fingerprint(body)}))
+
+
 def release(user_id: str, key: str) -> None:
     """Drop the reservation after a failed request.
 
     A failure must not be cached as though it were a result: the caller is
     entitled to retry the same key and actually have the order attempted. Only
-    successful responses are replayable.
+    successful responses are replayable. Call this ONLY when the failure proves
+    the order was not submitted; otherwise use ``mark_unknown``.
     """
     full = _full_key(user_id, key)
     r = _redis()
