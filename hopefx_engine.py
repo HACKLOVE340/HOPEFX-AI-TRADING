@@ -1829,9 +1829,39 @@ class HopeFXEngine:
                                 symbol,
                                 side,
                             )
-                            if hasattr(broker, "close_position"):
-                                _close = broker.close_position(symbol)
-                                await _close if _inspect.isawaitable(_close) else _close
+                            if not hasattr(broker, "close_position"):
+                                logger.error(
+                                    "Broker cannot close the opposite %s %s — reversal to %s refused",
+                                    pos_side,
+                                    symbol,
+                                    side,
+                                )
+                                return
+                            _close = broker.close_position(symbol)
+                            _close_raw = await _close if _inspect.isawaitable(_close) else _close
+                            # The answer used to be discarded: a refused close
+                            # (False, OANDA's truthy {"status": "rejected"}) was
+                            # reported to risk as closed and the reversal was
+                            # placed on top of the position that stayed open.
+                            from brokers.cancel_outcome import (
+                                CLOSE_CONFIRMED,
+                                CLOSE_REFUSED,
+                                CancelOutcome,
+                                interpret_broker_ack,
+                            )
+
+                            _close_outcome = interpret_broker_ack(_close_raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
+                            if _close_outcome is not CancelOutcome.CONFIRMED:
+                                logger.error(
+                                    "Close of opposite %s %s NOT confirmed (%s: %r) — reversal to %s refused; "
+                                    "reconcile the position before retrying",
+                                    pos_side,
+                                    symbol,
+                                    _close_outcome.name,
+                                    _close_raw,
+                                    side,
+                                )
+                                return
                             risk_manager.notify_position_closed(symbol)
 
             if not hasattr(broker, "place_order"):
@@ -1962,7 +1992,12 @@ class HopeFXEngine:
             if isinstance(result, dict):
                 result_status = str(result.get("status", "")).lower()
                 raw_price = result.get("fill_price")
-                raw_quantity = result.get("filled_quantity", quantity if result_status == "filled" else 0)
+                # The EXECUTED size, never the requested one. SmartRouter
+                # verifies and returns it as ``quantity``; adapters use
+                # ``filled_quantity``. A fill that states neither is not booked.
+                raw_quantity = result.get("filled_quantity")
+                if raw_quantity is None:
+                    raw_quantity = result.get("quantity")
             else:
                 status = getattr(result, "status", None)
                 result_status = str(getattr(status, "value", status)).lower()
@@ -1984,6 +2019,7 @@ class HopeFXEngine:
                 or not math.isfinite(filled_quantity)
                 or fill_price <= 0
                 or filled_quantity <= 0
+                or filled_quantity > float(quantity)
             ):
                 logger.error("Broker returned invalid fill details for %s — reconcile before retry", symbol)
                 return
