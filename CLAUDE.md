@@ -886,3 +886,57 @@ an explicit confirmation and a new case pins that an unconfirmed result is 502 a
 never trains. Not done: the paper broker's partial close ignores its `place_order`
 return (a market fill raises or fills today, so not reproducible); hedge and the
 engine/SmartRouter paths were not examined; no broker or practice-venue run.
+
+
+## Hedge, engine and router outcomes require broker confirmation — 2026-11-11
+
+The modify/close repair above did not examine the hedge, engine or routing paths.
+Five defects there recorded success the venue had not confirmed; each now reads
+the answer through `brokers/cancel_outcome.py::interpret_broker_ack` or the
+order route's `_record_fill`, and sides through `core/side.py::normalise_side`.
+
+* `POST /positions/{id}/hedge` read the side with `str(side).lower() in ("long",
+  "buy")`; `brokers.base.Position.side` is `OrderSide.BUY`, whose `str()` is
+  `"OrderSide.BUY"`, so **every long was "hedged" with another BUY** (exposure
+  doubled), and REJECTED/unverified/unfilled answers returned `"ok"`. Now: unknown
+  side 409, rejection 400, unverifiable fill 502, unfilled 202, fill `"ok"`/`"partial"`.
+* `hopefx_engine._execute_decision` (fallback path) booked the REQUESTED size for a
+  dict fill (SmartRouter returns the verified size as `quantity`, not
+  `filled_quantity`), and discarded the answer of the close-before-reversal, telling
+  risk the position closed and placing the reversal on top of it.
+* `execution/trade_executor.py`: `_execute_close` and `cancel_all_pending` tested
+  truthiness, so OANDA's `{"status": "rejected"}` / MT5's `{"success": False}`
+  removed a still-open position (booking its P&L) or a still-working order.
+* `risk/orchestrator.py`: `str(result)` made `None` the order id `"None"`; a
+  rejected order object or dict was recorded as a hedge; the hedge-close answer was
+  discarded.
+* `execution/algo_orders.py`: an ambiguous child (timeout, `None`, unknown status,
+  even SmartRouter's `{"status": "filled"}` without `success`) was filed rejected and
+  its quantity **resent**; it now stops the algo (`AlgoStatus.ERROR`).
+
+Evidence (failed on the pre-fix tree → pass): `test_hedge_route_requires_confirmation.py`
+(9/15), `test_engine_books_only_confirmed_outcomes.py` (6/9),
+`test_trade_executor_reads_close_and_cancel_answers.py` (6/13),
+`test_hedge_orchestrator_reads_the_broker_answer.py` (9/11),
+`test_algo_child_outcome_unknown_stops_the_algo.py` (6/8).
+`test_trading_unavailable_guards.py`'s hedge fake returned a bare `{"order_id": ...}`
+(no status or fill) and now returns a confirmed fill; its assertions are unchanged.
+
+Already correct, unchanged: `execution/smart_router.py::_execute_with_fallback`
+(re-routes only on `"rejected"`, timeout/exception → `unknown`, fill needs id,
+price, quantity), the engine's router refusal/unknown handling, and
+`execution/fix_adapter.py::send_order`'s live-backend outcome typing.
+**Owner decisions, not changed:** (1) the hedge route bypasses the order route's
+risk checks, ledger and `Idempotency-Key`, and on a netting venue (OANDA) a "hedge"
+is a close — gate it like `POST /orders`, or redefine it per venue; (2)
+`RiskOrchestrator` calls `place_order(symbol=, units=, order_type=, label=)`, which no
+engine adapter accepts, so every real hedge activation fails (honestly) with
+TypeError — wire it to an adapter API or retire it; (3) `SmartRouter` wires
+`_submit_child_order(dict)` but `AlgoOrder` calls it with keywords, so large routed
+orders never send a child — fix the wiring or keep large orders refused;
+(4) `FIXAdapter` with the `simplefix` or no backend (simplefix is in
+`requirements.txt`) answers `send_order` with a synthetic fill at the limit price or
+1950 — refuse outside tests, or keep simulation; (5) `execution/oms.py` maps a
+broker exception after submission to `REJECTED`, not an unknown state.
+`execution/order_algorithms.py` and `brokers/smart_router.py` have no production
+caller. No broker or practice-venue run.
