@@ -162,7 +162,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
         <button class="hotspot h-summon" id="summonHotspot" type="button" aria-label="Summon a workspace" title="Summon any workspace"></button>
       </div>
       <nav class="mobile-destinations" aria-label="Presence destinations on mobile"><button data-panel="presence" type="button">Presence</button><button data-panel="route" type="button">Model Route</button><button data-panel="agents" type="button">Agents</button><button data-panel="risk" type="button">Risk</button><button data-panel="market" type="button">Market</button><button id="mobileSummon" type="button">Summon</button></nav>
-      <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five original hotspots · up to six AI-selected surfaces</span></div>
+      <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five original panels · up to six information panels</span></div>
     </section>
 
     <aside class="workspace-panel" id="workspacePanel" aria-label="Workspace detail" aria-live="polite" hidden>
@@ -186,8 +186,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     <p>Local-only preview. Nothing here contacts your account, devices, broker, model provider, database, or task runner.</p>
     <div class="review-grid">
       <div class="control"><label for="stateSelect">Simulated Presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="explaining">Explaining</option><option value="alerting">Alert</option><option value="degraded">Degraded</option><option value="offline">Offline</option></select></div>
-      <div class="control"><label for="surfaceCount">AI-selected workspace surfaces</label><select id="surfaceCount"><option value="0">0 · scene only</option><option value="1" selected>1 surface</option><option value="2">2 surfaces</option><option value="3">3 surfaces</option><option value="4">4 surfaces</option><option value="5">5 surfaces</option><option value="6">6 surfaces</option></select></div>
-      <div class="control"><label for="surfaceState">Simulated surface status</label><select id="surfaceState"><option value="empty" selected>Empty · no data connected</option><option value="loading">Loading</option><option value="nominal">Nominal · preview only</option><option value="stale">Stale</option><option value="refused">Refused</option><option value="error">Error</option><option value="locked">Locked</option></select></div>
+      <div class="control"><label for="surfaceCount">AI-opened information panels</label><select id="surfaceCount"><option value="0">0 · scene only</option><option value="1" selected>1 surface</option><option value="2">2 surfaces</option><option value="3">3 surfaces</option><option value="4">4 surfaces</option><option value="5">5 surfaces</option><option value="6">6 surfaces</option></select></div>
+      <div class="control"><label for="surfaceState">Simulated panel status</label><select id="surfaceState"><option value="empty" selected>Empty · no data connected</option><option value="loading">Loading</option><option value="nominal">Nominal · preview only</option><option value="stale">Stale</option><option value="refused">Refused</option><option value="error">Error</option><option value="locked">Locked</option></select></div>
       <div class="control"><span class="label">Motion preference</span><label class="checkline"><input type="checkbox" id="reducedMotion"> Reduced motion</label></div>
       <div class="control"><label for="micState">Microphone permission · simulated</label><select id="micState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
       <div class="control"><label for="cameraState">Camera permission · simulated</label><select id="cameraState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
@@ -204,7 +204,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       </div>
       <div class="channel-readouts" id="channelReadouts" aria-live="polite">All five channels are set to present but still for this preview.</div>
     </div>
-    <div class="review-note"><strong>What already exists:</strong> the production <code>PresencePicture</code> already animates evidence-driven light, channel pulses, the core, voice response and attention parallax through <code>usePresenceLife</code>. This prototype does not create a second animation loop; it focuses on keeping that same full-body artwork visible while variable workspace surfaces open.</div>
+    <div class="review-note"><strong>What already exists:</strong> the production <code>PresencePicture</code> already animates evidence-driven light, channel pulses, the core, voice response and attention parallax through <code>usePresenceLife</code>. This prototype does not create a second animation loop; it focuses on keeping that same full-body artwork visible while variable information panels open.</div>
     <div class="review-note"><strong>Full-body movement boundary:</strong> the approved image contains the complete figure, but its limbs are not rigged. The current procedural 3D figure is a different avatar and must not replace this image. A faithful moving rig is a separate asset decision and is not generated here.</div>
     <div class="control" style="margin-top:14px"><label for="reviewNotes">Your review notes</label><textarea id="reviewNotes" placeholder="What should change in the composition or workspace transition?"></textarea></div>
     <div class="decision"><button class="primary" data-decision="APPROVE">Approve this flow</button><button data-decision="REVISE">Request revision</button><button data-decision="REJECT">Reject this flow</button></div>
@@ -310,10 +310,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     panel.hidden=false;
     $('emptyPanel').hidden=true;
     $('panelContent').hidden=false;
-    $('panelEyebrow').textContent=isSummon?'LOCAL SUMMON · PREVIEW':'SAME PRESENCE · WORKSPACE';
+    $('panelEyebrow').textContent=isSummon?'LOCAL SUMMON · PREVIEW':'SAME PRESENCE · PANEL';
     $('panelTitle').textContent=name;
     renderSurfaces();
-    layout.setAttribute('aria-label','Full-body Presence with '+Number($('surfaceCount').value)+' workspace surfaces open');
+    layout.setAttribute('aria-label','Full-body Presence with '+Number($('surfaceCount').value)+' information panels open');
     $('closePanel').focus();
   }
   function closeWorkspace(){
