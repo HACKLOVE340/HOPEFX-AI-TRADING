@@ -182,6 +182,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   const stage = $('stage');
   const canvas = $('lifeCanvas');
   const ctx = canvas.getContext('2d');
+  const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const rgb = {presence:token('--presence-rgb'),bright:token('--presence-hi-rgb'),glow:token('--presence-glow-rgb')};
   const panel = $('workspacePanel');
   const stateSelect = $('stateSelect');
   const reduced = $('reducedMotion');
@@ -243,14 +245,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     if (current.label === 'OFFLINE' || current.label === 'UNKNOWN') return;
     const cx=core.x*width, cy=core.y*height;
     const halo=ctx.createRadialGradient(cx,cy,2,cx,cy,Math.min(width,height)*.19);
-    halo.addColorStop(0,'rgba(132,194,255,'+(current.intensity*.10)+')');
-    halo.addColorStop(1,'rgba(132,194,255,0)');
+    halo.addColorStop(0,'rgba('+rgb.presence+','+(current.intensity*.10)+')');
+    halo.addColorStop(1,'rgba('+rgb.presence+',0)');
     ctx.fillStyle=halo; ctx.fillRect(0,0,width,height);
     points.forEach((p,i) => {
       const level=current.channels[i];
       if (!level) return;
       ctx.beginPath(); ctx.moveTo(p.x*width,p.y*height); ctx.lineTo(cx,cy);
-      ctx.strokeStyle='rgba(139,194,255,'+(level*.15)+')'; ctx.lineWidth=1;
+      ctx.strokeStyle='rgba('+rgb.presence+','+(level*.15)+')'; ctx.lineWidth=1;
       ctx.setLineDash([3,7]); ctx.stroke(); ctx.setLineDash([]);
     });
   }
@@ -263,9 +265,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     const cx=core.x*width, cy=core.y*height;
     const breath=(Math.sin(now/1150)+1)/2;
     const aura=ctx.createRadialGradient(cx,cy,2,cx,cy,Math.min(width,height)*(.12+breath*.09));
-    aura.addColorStop(0,'rgba(143,207,255,'+(.08+current.intensity*.10)+')');
-    aura.addColorStop(.42,'rgba(105,166,239,'+(.025+current.intensity*.035)+')');
-    aura.addColorStop(1,'rgba(105,166,239,0)');
+    aura.addColorStop(0,'rgba('+rgb.presence+','+(.08+current.intensity*.10)+')');
+    aura.addColorStop(.42,'rgba('+rgb.glow+','+(.025+current.intensity*.035)+')');
+    aura.addColorStop(1,'rgba('+rgb.glow+',0)');
     ctx.fillStyle=aura; ctx.fillRect(0,0,width,height);
 
     points.forEach((p,i) => {
@@ -273,19 +275,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       if (!level) return;
       const x=p.x*width, y=p.y*height;
       ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(cx,cy);
-      ctx.strokeStyle='rgba(142,198,255,'+(level*.18)+')'; ctx.lineWidth=1.1;
+      ctx.strokeStyle='rgba('+rgb.presence+','+(level*.18)+')'; ctx.lineWidth=1.1;
       ctx.setLineDash([4,9]); ctx.stroke(); ctx.setLineDash([]);
       const phase=((now/2300)+(i*.19))%1;
       const px=x+(cx-x)*phase, py=y+(cy-y)*phase;
       const g=ctx.createRadialGradient(px,py,0,px,py,8);
-      g.addColorStop(0,'rgba(210,239,255,'+(.75*level)+')'); g.addColorStop(1,'rgba(122,185,255,0)');
+      g.addColorStop(0,'rgba('+rgb.bright+','+(.75*level)+')'); g.addColorStop(1,'rgba('+rgb.presence+',0)');
       ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,8,0,Math.PI*2); ctx.fill();
     });
 
     particles.forEach((p) => {
       const x=(p.x + now*p.speed + Math.sin(now/4500+p.phase)*.008)%1*width;
       const y=(p.y + Math.cos(now/5200+p.phase)*.009)*height;
-      ctx.fillStyle='rgba(173,211,255,.25)';
+      ctx.fillStyle='rgba('+rgb.bright+',.25)';
       ctx.beginPath(); ctx.arc(x,y,1.05,0,Math.PI*2); ctx.fill();
     });
 
@@ -295,7 +297,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       const x=(point.x+(core.x-point.x)*progress)*width;
       const y=(point.y+(core.y-point.y)*progress)*height;
       const radius=3+Math.sin(progress*Math.PI)*7;
-      ctx.strokeStyle='rgba(190,228,255,'+((1-progress)*.75*p.strength)+')';
+      ctx.strokeStyle='rgba('+rgb.bright+','+((1-progress)*.75*p.strength)+')';
       ctx.lineWidth=1.4; ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.stroke();
     });
     frame=requestAnimationFrame(draw);
