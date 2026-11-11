@@ -44,9 +44,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .stage-wrap { min-width:0; }
 .stage { position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; isolation:isolate; border:1px solid var(--presence-edge); border-radius:var(--radius); background:var(--ai-ground); box-shadow:0 24px 70px var(--e-3), 0 0 44px var(--presence-glow-soft); }
 .stage-art { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; user-select:none; }
-.life-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.stage-status { position:absolute; z-index:3; top:2.4%; left:2.2%; display:flex; align-items:center; gap:8px; padding:6px 9px; border:1px solid var(--presence-edge); border-radius:999px; background:var(--presence-glass); backdrop-filter:blur(8px); font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
-.stage-status .pill-dot { background:var(--presence); }
+.stage-status { position:absolute; z-index:3; top:23.6%; left:17.2%; width:8.6%; min-height:4.2%; box-sizing:border-box; display:flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid var(--presence-edge); border-radius:5px; background:var(--presence-glass); backdrop-filter:blur(6px); color:var(--presence-hue-hi); font-size:clamp(7px,.65vw,10px); letter-spacing:.08em; text-transform:uppercase; pointer-events:none; }
+.stage-risk { position:absolute; z-index:3; left:80.7%; top:50.8%; width:5.6%; min-height:6.9%; box-sizing:border-box; display:grid; place-items:center; padding:4px; border:1px solid var(--presence-edge); border-radius:5px; background:var(--presence-glass); color:var(--text-muted); font-size:clamp(6px,.55vw,9px); letter-spacing:.05em; text-align:center; pointer-events:none; }
+.stage-status .pill-dot { width:6px; height:6px; flex:0 0 6px; border-radius:50%; background:var(--presence); }
 .hotspot { position:absolute; z-index:4; border:1px solid transparent; border-radius:10px; background:transparent; cursor:pointer; }
 .hotspot:hover, .hotspot:focus-visible { border-color:var(--presence-edge-strong); background:var(--presence-hover); box-shadow:0 0 18px var(--presence-hover-strong); }
 .h-presence { left:13.4%; top:16%; width:23.8%; height:23.2%; }
@@ -118,6 +118,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
  :root[data-motion="reduced"] .workspace-layout,:root[data-motion="reduced"] .workspace-layout.has-workspace {transition:none!important}
+
+.surface-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:9px; margin-top:12px; }
+.surface-card { min-width:0; min-height:126px; padding:12px; border:1px solid var(--presence-edge); border-radius:11px; background:var(--presence-glass); box-shadow:var(--e-2); display:grid; align-content:start; gap:8px; }
+.surface-card h3 { margin:0; font-size:12px; line-height:1.3; color:var(--text); overflow-wrap:anywhere; }
+.surface-card p { margin:0; color:var(--text-muted); font-size:11px; line-height:1.5; }
+.surface-kicker { color:var(--text-muted); font-size:8px; letter-spacing:.14em; text-transform:uppercase; }
+.surface-state { justify-self:start; padding:4px 7px; border:1px solid var(--presence-edge); border-radius:999px; color:var(--text-muted); font-size:8px; letter-spacing:.08em; text-transform:uppercase; }
+.surface-state[data-state="nominal"] { color:var(--gain); border-color:var(--presence-success-edge); }
+.surface-state[data-state="stale"],.surface-state[data-state="loading"] { color:var(--warn); border-color:var(--presence-warning-edge); }
+.surface-state[data-state="refused"],.surface-state[data-state="error"] { color:var(--loss); }
+.surface-empty { border:1px dashed var(--presence-edge); border-radius:10px; padding:16px; color:var(--text-muted); font-size:12px; line-height:1.55; }
+.panel-summary { margin:0; color:var(--text-muted); font-size:10px; line-height:1.5; }
+.channel-review { margin-top:14px; padding:12px; border:1px solid var(--presence-edge); border-radius:10px; }
+.channel-review h3 { margin:0 0 5px; font-size:12px; }
+.channel-review p { margin:0 0 10px; color:var(--text-muted); font-size:10px; line-height:1.5; }
+.channel-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:8px; }
+.channel-grid label { display:grid; gap:5px; color:var(--text-muted); font-size:10px; }
+.channel-grid select { min-width:0; width:100%; }
+.channel-readouts { margin-top:10px; color:var(--text-muted); font-size:10px; line-height:1.5; }
+:root[data-motion="reduced"] .workspace-layout,:root[data-motion="reduced"] .workspace-layout.has-workspace { transition:none!important; }
 </style>
 </head>
 <body>
@@ -131,8 +151,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     <section class="stage-wrap" aria-label="Canonical full-body AI Presence composition">
       <div class="stage" id="stage">
         <img class="stage-art" src="../../../frontend/public/hub/ai-core-presence.webp" alt="The approved HOPEFX AI HUB composition: full-body holographic figure in the circular chamber, five floating glass panels and the summon-workspace band." draggable="false">
-        <canvas class="life-canvas" id="lifeCanvas" aria-hidden="true"></canvas>
-        <div class="stage-status"><span class="pill-dot" id="stageDot" aria-hidden="true"></span><span id="stageStatus" aria-live="polite">Presence idle</span></div>
+        
+        <div class="stage-status"><span class="pill-dot" id="stageDot" aria-hidden="true"></span><span id="stageStatus" aria-live="polite">PREVIEW · IDLE</span></div><div class="stage-risk" id="stageRisk" aria-live="polite">RISK · NOT MEASURED</div>
 
         <button class="hotspot h-presence" data-panel="presence" type="button" aria-label="Open Presence and Ask workspace" title="Presence and Ask"></button>
         <button class="hotspot h-route" data-panel="route" type="button" aria-label="Open Model Route workspace" title="Model Route"></button>
@@ -142,7 +162,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
         <button class="hotspot h-summon" id="summonHotspot" type="button" aria-label="Summon a workspace" title="Summon any workspace"></button>
       </div>
       <nav class="mobile-destinations" aria-label="Presence destinations on mobile"><button data-panel="presence" type="button">Presence</button><button data-panel="route" type="button">Model Route</button><button data-panel="agents" type="button">Agents</button><button data-panel="risk" type="button">Risk</button><button data-panel="market" type="button">Market</button><button id="mobileSummon" type="button">Summon</button></nav>
-      <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five hotspots · one workspace session</span></div>
+      <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five original hotspots · up to six AI-selected surfaces</span></div>
     </section>
 
     <aside class="workspace-panel" id="workspacePanel" aria-label="Workspace detail" aria-live="polite" hidden>
@@ -163,222 +183,211 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
   <section class="review" id="review" hidden aria-label="Deterministic prototype review controls">
     <h2>Deterministic review controls</h2>
-    <p>All controls below are local simulations. These controls change only this preview. They do not contact your account or devices.</p>
+    <p>Local-only preview. Nothing here contacts your account, devices, broker, model provider, database, or task runner.</p>
     <div class="review-grid">
-      <div class="control"><label for="stateSelect">Simulated presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="degraded">Degraded</option><option value="alerting">Alert</option><option value="stale">Stale evidence</option><option value="unknown">Unknown evidence</option><option value="offline">Offline</option></select></div>
+      <div class="control"><label for="stateSelect">Simulated Presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="explaining">Explaining</option><option value="alerting">Alert</option><option value="degraded">Degraded</option><option value="offline">Offline</option></select></div>
+      <div class="control"><label for="surfaceCount">AI-selected workspace surfaces</label><select id="surfaceCount"><option value="0">0 · scene only</option><option value="1" selected>1 surface</option><option value="2">2 surfaces</option><option value="3">3 surfaces</option><option value="4">4 surfaces</option><option value="5">5 surfaces</option><option value="6">6 surfaces</option></select></div>
+      <div class="control"><label for="surfaceState">Simulated surface status</label><select id="surfaceState"><option value="empty" selected>Empty · no data connected</option><option value="loading">Loading</option><option value="nominal">Nominal · preview only</option><option value="stale">Stale</option><option value="refused">Refused</option><option value="error">Error</option><option value="locked">Locked</option></select></div>
       <div class="control"><span class="label">Motion preference</span><label class="checkline"><input type="checkbox" id="reducedMotion"> Reduced motion</label></div>
-      <div class="control"><span class="label">Workspace transition</span><button class="action secondary" id="openDemoWorkspace" type="button">Open demo workspace</button></div>
-      <div class="control"><label for="micState">Microphone permission · simulated</label><select id="micState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div><div class="control"><label for="cameraState">Camera permission · simulated</label><select id="cameraState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
+      <div class="control"><label for="micState">Microphone permission · simulated</label><select id="micState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
+      <div class="control"><label for="cameraState">Camera permission · simulated</label><select id="cameraState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
     </div>
-    <div class="review-note"><strong>About movement:</strong> the original picture is still artwork. This preview animates light around the figure, but the figure itself does not move yet. A real moving full-body model is a separate build step. No generation credits are spent.</div>
+    <div class="channel-review">
+      <h3>Five evidence channels · simulated</h3>
+      <p>Production uses the existing channel derivation: flowing (1), present but still (0.5), or dark (0). This preview does not connect to live inputs.</p>
+      <div class="channel-grid">
+        <label>Presence<select data-channel="presence"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Model Route<select data-channel="modelRoute"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Agents<select data-channel="agents"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Risk<select data-channel="risk"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+        <label>Market<select data-channel="market"><option value="0.5" selected>Present but still</option><option value="1">Flowing</option><option value="0">Dark</option></select></label>
+      </div>
+      <div class="channel-readouts" id="channelReadouts" aria-live="polite">All five channels are set to present but still for this preview.</div>
+    </div>
+    <div class="review-note"><strong>What already exists:</strong> the production <code>PresencePicture</code> already animates evidence-driven light, channel pulses, the core, voice response and attention parallax through <code>usePresenceLife</code>. This prototype does not create a second animation loop; it focuses on keeping that same full-body artwork visible while variable workspace surfaces open.</div>
+    <div class="review-note"><strong>Full-body movement boundary:</strong> the approved image contains the complete figure, but its limbs are not rigged. The current procedural 3D figure is a different avatar and must not replace this image. A faithful moving rig is a separate asset decision and is not generated here.</div>
     <div class="control" style="margin-top:14px"><label for="reviewNotes">Your review notes</label><textarea id="reviewNotes" placeholder="What should change in the composition or workspace transition?"></textarea></div>
     <div class="decision"><button class="primary" data-decision="APPROVE">Approve this flow</button><button data-decision="REVISE">Request revision</button><button data-decision="REJECT">Reject this flow</button></div>
     <div class="review-result" id="reviewResult" aria-live="polite">No decision recorded.</div>
   </section>
 </div>
 
-<script>
-(function () {
+<script>(() => {
   const $ = (id) => document.getElementById(id);
-  const stage = $('stage');
-  const canvas = $('lifeCanvas');
-  const ctx = canvas.getContext('2d');
-  const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const rgb = {presence:token('--presence-rgb'),bright:token('--presence-hi-rgb'),glow:token('--presence-glow-rgb')};
-  const panel = $('workspacePanel');
-  const stateSelect = $('stateSelect');
-  const reduced = $('reducedMotion');
-  let previousFocus = null;
-  const stageStates = {
-    idle:      { label:'IDLE', tone:'ok',      channels:[1,1,1,1,1], intensity:.34, caption:'Presence idle' },
-    listening: { label:'LISTENING', tone:'info', channels:[1,.5,1,.5,.5], intensity:.52, caption:'Listening' },
-    thinking:  { label:'THINKING', tone:'info', channels:[.5,1,1,.5,1], intensity:.72, caption:'Thinking' },
-    speaking:  { label:'SPEAKING', tone:'info', channels:[1,1,.5,1,.5], intensity:.82, caption:'Speaking' },
-    degraded:  { label:'DEGRADED', tone:'warn', channels:[.5,0,.5,0,.5], intensity:.24, caption:'Degraded · some evidence unavailable' },
-    alerting:  { label:'ALERT', tone:'bad', channels:[1,.5,.5,1,.5], intensity:.9, caption:'Alert · operator attention required' },
-    stale:     { label:'STALE', tone:'warn', channels:[0,0,0,0,0], intensity:.1, caption:'Stale · evidence age not measured in this preview' },
-    unknown:   { label:'UNKNOWN', tone:'dead', channels:[0,0,0,0,0], intensity:0, caption:'Unknown · no current evidence' },
-    offline:   { label:'OFFLINE', tone:'dead', channels:[0,0,0,0,0], intensity:0, caption:'Offline · life layer stopped' }
+  const layout=$('workspaceLayout');
+  const panel=$('workspacePanel');
+  const body=$('panelBody');
+  const stage=$('stage');
+  const stageStatus=$('stageStatus');
+  const stageDot=$('stageDot');
+  let previousFocus=null;
+  let currentPrimary='Presence and Ask';
+  let currentIntent='';
+  const presenceStates={
+    idle:{label:'IDLE',tone:'--gain'},
+    listening:{label:'LISTENING',tone:'--presence-hue'},
+    thinking:{label:'THINKING',tone:'--presence-hue'},
+    speaking:{label:'SPEAKING',tone:'--presence-hue'},
+    explaining:{label:'EXPLAINING',tone:'--presence-hue'},
+    alerting:{label:'ALERT',tone:'--loss'},
+    degraded:{label:'DEGRADED',tone:'--warn'},
+    offline:{label:'OFFLINE',tone:'--text-muted'}
   };
-  const points = [
-    {x:.253,y:.276},{x:.738,y:.232},{x:.254,y:.509},{x:.760,y:.528},{x:.500,y:.718}
+  const catalog=[
+    {id:'presence',title:'Presence and Ask',body:'The same assistant conversation and current response state.'},
+    {id:'route',title:'Model Route',body:'The selected model, provider status and last successful call.'},
+    {id:'agents',title:'Agents',body:'Registered agents and jobs that are actually running.'},
+    {id:'risk',title:'Risk',body:'The latest measured account snapshot and risk headroom.'},
+    {id:'market',title:'Market',body:'The quoted symbol, source and market-feed freshness.'},
+    {id:'tasks',title:'Task Progress',body:'Current task steps and verified progress.'}
   ];
-  const core = {x:.5,y:.47};
-  let current = stageStates.idle;
-  let pulses = [];
-  let frame = 0;
-  let lastTime = 0;
-  let width = 0, height = 0, dpr = 1;
-  let paused = false;
-  let workspaceName = '';
-  const particles = Array.from({length:42}, (_,i) => ({
-    x:((i*37)%101)/101, y:((i*61)%97)/97, phase:(i*17)%23, speed:.000035+((i*7)%8)*.000006
-  }));
-
-  function setState(name) {
-    current = stageStates[name] || stageStates.idle;
-    $('stateLabel').textContent = 'SIMULATED · ' + current.label;
-    $('stageStatus').textContent = current.caption;
-    const color = current.tone === 'ok' ? 'var(--ok)' : current.tone === 'warn' ? 'var(--warn)' : current.tone === 'bad' ? 'var(--bad)' : current.tone === 'dead' ? 'var(--muted)' : 'var(--presence)';
-    $('stageDot').style.background = color;
-    $('stageDot').style.boxShadow = '0 0 10px ' + color;
-    if (name !== 'offline') {
-      current.channels.forEach((level,i) => { if (level > 0) pulses.push({i, start:performance.now(), strength:level}); });
-    } else {
-      pulses = [];
+  const panelStates={
+    nominal:{label:'Nominal · simulated',body:'A current reading would be available in the live product. Values are intentionally omitted here.'},
+    loading:{label:'Loading',body:'Waiting for the first reading. No value is presented as current.'},
+    stale:{label:'Stale',body:'The last reading is old. Do not act on it until a fresh reading arrives.'},
+    refused:{label:'Refused',body:'The request was refused. No value is shown.'},
+    empty:{label:'Empty · preview only',body:'No live data is connected to this prototype.'},
+    error:{label:'Error',body:'The source could not be read. The last known value is not presented as current.'},
+    locked:{label:'Locked',body:'Access to this information is restricted for the current role.'}
+  };
+  function setPresenceState(value){
+    const item=presenceStates[value]||presenceStates.idle;
+    stage.dataset.state=value;
+    stageStatus.textContent='PREVIEW · '+item.label;
+    stageDot.style.background='var('+item.tone+')';
+    stageDot.style.boxShadow='0 0 8px var('+item.tone+')';
+  }
+  function renderSurfaces(){
+    body.replaceChildren();
+    const count=Number($('surfaceCount').value);
+    const state=panelStates[$('surfaceState').value]||panelStates.empty;
+    const summary=document.createElement('p');
+    summary.className='panel-summary';
+    summary.textContent=count+' workspace surface'+(count===1?'':'s')+' · preview only · maximum six';
+    body.append(summary);
+    if(count===0){
+      const empty=document.createElement('div');
+      empty.className='surface-empty';
+      empty.textContent='No workspace surfaces are open. The original full-body scene remains in focus.';
+      body.append(empty);
+      return;
     }
-    drawStatic();
-  }
-
-  function resize() {
-    const rect = stage.getBoundingClientRect();
-    width = rect.width; height = rect.height; dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.round(width*dpr));
-    canvas.height = Math.max(1, Math.round(height*dpr));
-    canvas.style.width = width+'px'; canvas.style.height = height+'px';
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    drawStatic();
-  }
-
-  function drawStatic() {
-    if (!ctx || !width || !height) return;
-    ctx.clearRect(0,0,width,height);
-    if (current.label === 'OFFLINE' || current.label === 'UNKNOWN') return;
-    const cx=core.x*width, cy=core.y*height;
-    const halo=ctx.createRadialGradient(cx,cy,2,cx,cy,Math.min(width,height)*.19);
-    halo.addColorStop(0,'rgba('+rgb.presence+','+(current.intensity*.10)+')');
-    halo.addColorStop(1,'rgba('+rgb.presence+',0)');
-    ctx.fillStyle=halo; ctx.fillRect(0,0,width,height);
-    points.forEach((p,i) => {
-      const level=current.channels[i];
-      if (!level) return;
-      ctx.beginPath(); ctx.moveTo(p.x*width,p.y*height); ctx.lineTo(cx,cy);
-      ctx.strokeStyle='rgba('+rgb.presence+','+(level*.15)+')'; ctx.lineWidth=1;
-      ctx.setLineDash([3,7]); ctx.stroke(); ctx.setLineDash([]);
-    });
-  }
-
-  function draw(now) {
-    if (paused || document.hidden || reduced.checked || current.label === 'OFFLINE' || current.label === 'UNKNOWN') {
-      drawStatic(); frame=0; return;
+    const grid=document.createElement('div');
+    grid.className='surface-grid';
+    let items;
+    if(currentIntent){
+      items=[{id:'requested',title:'Requested workspace',body:'Your request: '+currentIntent},...catalog];
+    }else{
+      const primary=catalog.find(x=>x.title===currentPrimary)||{id:'primary',title:currentPrimary,body:'A workspace opened from the original Presence scene.'};
+      items=[primary,...catalog.filter(x=>x.id!==primary.id)];
     }
-    ctx.clearRect(0,0,width,height);
-    const cx=core.x*width, cy=core.y*height;
-    const breath=(Math.sin(now/1150)+1)/2;
-    const aura=ctx.createRadialGradient(cx,cy,2,cx,cy,Math.min(width,height)*(.12+breath*.09));
-    aura.addColorStop(0,'rgba('+rgb.presence+','+(.08+current.intensity*.10)+')');
-    aura.addColorStop(.42,'rgba('+rgb.glow+','+(.025+current.intensity*.035)+')');
-    aura.addColorStop(1,'rgba('+rgb.glow+',0)');
-    ctx.fillStyle=aura; ctx.fillRect(0,0,width,height);
-
-    points.forEach((p,i) => {
-      const level=current.channels[i];
-      if (!level) return;
-      const x=p.x*width, y=p.y*height;
-      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(cx,cy);
-      ctx.strokeStyle='rgba('+rgb.presence+','+(level*.18)+')'; ctx.lineWidth=1.1;
-      ctx.setLineDash([4,9]); ctx.stroke(); ctx.setLineDash([]);
-      const phase=((now/2300)+(i*.19))%1;
-      const px=x+(cx-x)*phase, py=y+(cy-y)*phase;
-      const g=ctx.createRadialGradient(px,py,0,px,py,8);
-      g.addColorStop(0,'rgba('+rgb.bright+','+(.75*level)+')'); g.addColorStop(1,'rgba('+rgb.presence+',0)');
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,8,0,Math.PI*2); ctx.fill();
+    items.slice(0,count).forEach((item,index)=>{
+      const card=document.createElement('article');
+      card.className='surface-card';
+      const kicker=document.createElement('span');
+      kicker.className='surface-kicker';
+      kicker.textContent='SURFACE '+(index+1);
+      const heading=document.createElement('h3');
+      heading.textContent=item.title;
+      const status=document.createElement('span');
+      status.className='surface-state';
+      status.dataset.state=$('surfaceState').value;
+      status.textContent=state.label;
+      const description=document.createElement('p');
+      description.textContent=item.body;
+      const note=document.createElement('p');
+      note.textContent=state.body;
+      card.append(kicker,heading,status,description,note);
+      grid.append(card);
     });
-
-    particles.forEach((p) => {
-      const x=(p.x + now*p.speed + Math.sin(now/4500+p.phase)*.008)%1*width;
-      const y=(p.y + Math.cos(now/5200+p.phase)*.009)*height;
-      ctx.fillStyle='rgba('+rgb.bright+',.25)';
-      ctx.beginPath(); ctx.arc(x,y,1.05,0,Math.PI*2); ctx.fill();
-    });
-
-    pulses=pulses.filter(p => now-p.start<1250);
-    pulses.forEach(p => {
-      const point=points[p.i], progress=Math.min(1,(now-p.start)/1250);
-      const x=(point.x+(core.x-point.x)*progress)*width;
-      const y=(point.y+(core.y-point.y)*progress)*height;
-      const radius=3+Math.sin(progress*Math.PI)*7;
-      ctx.strokeStyle='rgba('+rgb.bright+','+((1-progress)*.75*p.strength)+')';
-      ctx.lineWidth=1.4; ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.stroke();
-    });
-    frame=requestAnimationFrame(draw);
+    body.append(grid);
   }
-
-  function startLoop() {
-    if (frame || paused || document.hidden || reduced.checked || current.label === 'OFFLINE' || current.label === 'UNKNOWN') return;
-    frame=requestAnimationFrame(draw);
-  }
-  function openWorkspace(name, isSummon, rememberFocus=true) {
-    if (rememberFocus) previousFocus=document.activeElement;
-    workspaceName=name;
-    $('workspaceLayout').classList.add('has-workspace');
+  function openWorkspace(name,isSummon=false,rememberFocus=true,intent=''){
+    if(rememberFocus)previousFocus=document.activeElement;
+    currentPrimary=name;
+    currentIntent=intent;
+    layout.classList.add('has-workspace');
+    panel.hidden=false;
     $('emptyPanel').hidden=true;
     $('panelContent').hidden=false;
-    $('panelEyebrow').textContent=isSummon?'LOCAL SUMMON · SIMULATED':'AI CORE WORKSPACE · SIMULATED';
+    $('panelEyebrow').textContent=isSummon?'LOCAL SUMMON · PREVIEW':'SAME PRESENCE · WORKSPACE';
     $('panelTitle').textContent=name;
-    const panelNames={presence:'Presence and Ask',route:'Model Route',agents:'Agents',risk:'Risk',market:'Market'};
-    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>{if(panelNames[button.dataset.panel]===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
-    const descriptions = {
-      'Presence and Ask':'Keep talking to the same assistant. Opening this panel does not start a second conversation.',
-      'Model Route':'See which model handled the request and whether its last call succeeded. A saved key alone does not mean the service is online.',
-      'Agents':'See which agents are available and which jobs are actually running. A listed capability is not proof of activity.',
-      'Risk':'See risk only when the account snapshot is current and available. Missing or old data stays unknown.',
-      'Market':'See the price source, symbol and update time. Missing or old prices are never shown as live.',
-      'Summoned workspace':'Describe the information you need. This preview does not create or send anything.'
-    };
-    $('panelBody').innerHTML='<p>'+ (descriptions[name] || descriptions['Summoned workspace']) +'</p>'+
-      '<div class="evidence-row"><span>Data source</span><strong>Not connected</strong></div>'+
-      '<div class="evidence-row"><span>Evidence status</span><strong>Preview only · no live data</strong></div>'+
-      '<div class="evidence-row"><span>External actions</span><strong>Disabled</strong></div>'+
-      '<div class="not-live">Preview only. No account, market, model, agent or risk data is connected.</div>';
-    panel.hidden=false;
-    $('workspaceLayout').setAttribute('aria-label','Canonical Presence with an open workspace panel');
+    renderSurfaces();
+    layout.setAttribute('aria-label','Full-body Presence with '+Number($('surfaceCount').value)+' workspace surfaces open');
     $('closePanel').focus();
   }
-  function closeWorkspace() {
+  function closeWorkspace(){
     panel.hidden=true;
-    $('workspaceLayout').classList.remove('has-workspace');
-    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>button.removeAttribute('aria-current'));
+    layout.classList.remove('has-workspace');
     $('emptyPanel').hidden=false;
     $('panelContent').hidden=true;
-    workspaceName='';
-    $('workspaceLayout').setAttribute('aria-label','Canonical full-body AI Presence composition');
-    if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>button.removeAttribute('aria-current'));
+    currentPrimary='Presence and Ask';
+    currentIntent='';
+    layout.setAttribute('aria-label','Canonical full-body AI Presence composition');
+    if(previousFocus&&typeof previousFocus.focus==='function')previousFocus.focus();
     previousFocus=null;
   }
-
-  document.querySelectorAll('[data-panel]').forEach(button => {
-    button.addEventListener('click', () => {
-      const map={presence:'Presence and Ask',route:'Model Route',agents:'Agents',risk:'Risk',market:'Market'};
-      openWorkspace(map[button.dataset.panel],false);
-    });
-  });
-  $('mobileSummon').addEventListener('click',()=>$('summonHotspot').click());
-  $('summonHotspot').addEventListener('click', () => {
+  function openSummon(){
     previousFocus=document.activeElement;
-    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>button.removeAttribute('aria-current'));
-    $('workspaceLayout').classList.add('has-workspace');
+    layout.classList.add('has-workspace');
+    panel.hidden=false;
     $('emptyPanel').hidden=true;
     $('panelContent').hidden=false;
-    $('panelEyebrow').textContent='LOCAL SUMMON · SIMULATED';
-    $('panelTitle').textContent='Summon a workspace';
-    $('panelBody').innerHTML='<p>Describe what you want to see. This preview does not send the request or create anything.</p><form class="summon-form" id="summonForm"><input id="summonInput" aria-label="Workspace request" placeholder="e.g. Show me model performance and recent drift"><button class="action" type="submit">Preview request</button></form><div class="not-live">Preview only. Nothing is sent or created.</div>';
-    panel.hidden=false;
-    $('summonForm').addEventListener('submit', function(e) {
-      e.preventDefault();
-      const value=$('summonInput').value.trim();
-      if (!value) return;
-      openWorkspace('Summoned workspace',true,false);
-      $('panelBody').insertAdjacentHTML('afterbegin','<p><strong>Local request:</strong> '+value.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>');
+    $('panelEyebrow').textContent='LOCAL SUMMON · PREVIEW';
+    $('panelTitle').textContent='Summon any workspace';
+    body.replaceChildren();
+    const copy=document.createElement('p');
+    copy.className='panel-summary';
+    copy.textContent='Describe the information you want to see. This request stays in this preview.';
+    const form=document.createElement('form');
+    form.className='summon-form';
+    const input=document.createElement('input');
+    input.id='summonInput';
+    input.setAttribute('aria-label','Workspace request');
+    input.placeholder='e.g. Compare model performance and recent drift';
+    input.required=true;
+    const submit=document.createElement('button');
+    submit.className='action';
+    submit.type='submit';
+    submit.textContent='Preview request';
+    form.append(input,submit);
+    const note=document.createElement('div');
+    note.className='not-live';
+    note.textContent='Preview only. Nothing is sent or created.';
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const value=input.value.trim();
+      if(!value)return;
+      openWorkspace('Summoned workspace',true,false,value);
     });
-    $('summonInput').focus();
+    body.append(copy,form,note);
+    layout.setAttribute('aria-label','Full-body Presence with local workspace request preview');
+    input.focus();
+  }
+  const panelNames={presence:'Presence and Ask',route:'Model Route',agents:'Agents',risk:'Risk',market:'Market'};
+  document.querySelectorAll('[data-panel]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      const name=panelNames[button.dataset.panel];
+      if(!name)return;
+      document.querySelectorAll('.mobile-destinations [data-panel]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.panel===button.dataset.panel)?'page':'false'));
+      openWorkspace(name,false);
+    });
   });
+  $('summonHotspot').addEventListener('click',openSummon);
+  $('mobileSummon').addEventListener('click',openSummon);
   $('closePanel').addEventListener('click',closeWorkspace);
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
-  $('openDemoWorkspace').addEventListener('click',()=>openWorkspace('Presence and Ask',false));
-  $('stateSelect').addEventListener('change',e=>{setState(e.target.value);startLoop();});
-  reduced.addEventListener('change',()=>{document.documentElement.dataset.motion=reduced.checked?'reduced':'full';if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});
-  ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
+  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden)closeWorkspace();});
+  $('surfaceCount').addEventListener('change',()=>{if(!panel.hidden&&$('panelContent').hidden===false&&$('summonInput')===null)renderSurfaces();});
+  $('surfaceState').addEventListener('change',()=>{if(!panel.hidden&&$('panelContent').hidden===false&&$('summonInput')===null)renderSurfaces();});
+  $('stateSelect').addEventListener('change',event=>setPresenceState(event.target.value));
+  document.querySelectorAll('[data-channel]').forEach(select=>select.addEventListener('change',()=>{
+    const entries=[...document.querySelectorAll('[data-channel]')].map(item=>item.dataset.channel+': '+(item.value==='1'?'flowing':item.value==='0.5'?'present but still':'dark'));
+    $('channelReadouts').textContent=entries.join(' · ');
+  }));
+  $('micState').addEventListener('change',()=>{$('reviewResult').textContent='Microphone preview: '+$('micState').selectedOptions[0].textContent+'. No browser permission request was made.';});
+  $('cameraState').addEventListener('change',()=>{$('reviewResult').textContent='Camera preview: '+$('cameraState').selectedOptions[0].textContent+'. No browser permission request was made.';});
+  $('reducedMotion').addEventListener('change',()=>{document.documentElement.dataset.motion=$('reducedMotion').checked?'reduced':'full';});
   $('reviewToggle').addEventListener('click',()=>{
     const open=$('review').hidden;
     $('review').hidden=!open;
@@ -389,27 +398,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     const on=$('page').classList.toggle('mobile-preview');
     $('mobileToggle').setAttribute('aria-pressed',String(on));
     $('mobileToggle').textContent=on?'Return to desktop width':'Preview mobile width';
-    setTimeout(resize,30);
   });
-  document.querySelectorAll('[data-decision]').forEach(button=>{
-    button.addEventListener('click',()=>{
-      const notes=$('reviewNotes').value.trim();
-      $('reviewResult').textContent=button.dataset.decision+' · local only · '+(notes||'No notes added.');
-    });
-  });
-  document.addEventListener('visibilitychange',()=>{
-    paused=document.hidden;
-    if(paused&&frame){cancelAnimationFrame(frame);frame=0;}
-    else startLoop();
-  });
-  window.addEventListener('resize',resize);
-  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(stage);
-  reduced.checked=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  document.documentElement.dataset.motion=reduced.checked?'reduced':'full';
-  resize();
-  setState('idle');
-  startLoop();
-})();
-</script>
+  document.querySelectorAll('[data-decision]').forEach(button=>button.addEventListener('click',()=>{
+    const notes=$('reviewNotes').value.trim();
+    $('reviewResult').textContent=button.dataset.decision+' · local only · '+(notes||'No notes added.');
+  }));
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('reducedMotion').checked=!!reduce;
+  document.documentElement.dataset.motion=reduce?'reduced':'full';
+  setPresenceState('idle');
+  $('channelReadouts').textContent='All five channels are set to present but still for this preview.';
+})();</script>
 </body>
 </html>
