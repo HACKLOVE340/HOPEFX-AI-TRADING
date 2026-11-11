@@ -802,8 +802,10 @@ practice-venue cancel has been exercised.
 `close_position` and `get_unrealized_pnl` treat only the exact string `"BUY"` as
 long, so a broker-only LONG adopted at restart was valued as a SHORT (audit
 HFX-POS-012). Adoption now maps every spelling (`long`/`buy`, `short`/`sell`,
-any case, enum values) to the canonical `"BUY"`/`"SELL"`
-(`execution/position_manager.py::_canonical_side`). It also no longer defaults a
+any case, enum values) to the canonical `"BUY"`/`"SELL"` through the owner's
+single vocabulary, `core/side.py::normalise_side` (§A9) —
+`execution/position_manager.py::_canonical_side` only turns its
+`UnknownSideError` into `None` and adds no spellings. It also no longer defaults a
 missing side to long or a missing quantity / entry price to `0.0`
 (HFX-EXEC-009, HFX-RECON-003): a record without a recognisable side, a positive
 finite quantity and a positive finite entry price is NOT adopted, is logged

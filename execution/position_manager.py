@@ -33,13 +33,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from core.side import UnknownSideError, normalise_side
+
 logger = logging.getLogger(__name__)
 
 UTC = timezone.utc
-
-
-_BUY_SPELLINGS = frozenset({"buy", "long"})
-_SELL_SPELLINGS = frozenset({"sell", "short"})
 
 
 def _canonical_side(raw: Any) -> str | None:
@@ -47,17 +45,15 @@ def _canonical_side(raw: Any) -> str | None:
 
     P&L, risk and the position map treat only the exact string ``"BUY"`` as long,
     so a broker-adopted position must carry the canonical spelling (HFX-POS-012).
-    An unrecognisable value is ``None``: a missing or unknown side is not
-    evidence of a long.
+    The vocabulary is the owner's single one, ``core.side.normalise_side``
+    (MASTER_OUTSTANDING §A9) — this wrapper adds no spellings of its own. An
+    unrecognisable value is ``None``: a missing or unknown side is not evidence
+    of a long.
     """
-    if not isinstance(raw, str):
+    try:
+        return normalise_side(raw)
+    except UnknownSideError:
         return None
-    spelling = raw.strip().lower()
-    if spelling in _BUY_SPELLINGS:
-        return "BUY"
-    if spelling in _SELL_SPELLINGS:
-        return "SELL"
-    return None
 
 
 def _positive_finite_or_none(value: Any) -> float | None:
