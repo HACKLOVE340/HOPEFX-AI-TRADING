@@ -18,10 +18,27 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-__all__ = ["CancelOutcome", "interpret_cancel_result"]
+__all__ = [
+    "CLOSE_CONFIRMED",
+    "CLOSE_REFUSED",
+    "MODIFY_CONFIRMED",
+    "MODIFY_REFUSED",
+    "CancelOutcome",
+    "interpret_broker_ack",
+    "interpret_cancel_result",
+]
 
 _CONFIRMED_STATUSES = frozenset({"cancelled", "canceled"})
 _REFUSED_STATUSES = frozenset({"rejected", "failed", "error", "not_cancelled", "filled"})
+
+# The same rule read for the other order/position actions that used to return
+# ``result or {"status": "ok"}`` (HFX-OMS-011/015, POS-012/013, CLOSE-001).
+# ``"filled"`` confirms a close but refuses a cancel, so each action names its
+# own status words; the reading rule itself is shared.
+MODIFY_CONFIRMED = frozenset({"ok", "modified", "success"})
+MODIFY_REFUSED = frozenset({"rejected", "failed", "error", "not_modified"})
+CLOSE_CONFIRMED = frozenset({"ok", "closed", "partially_closed", "filled", "success"})
+CLOSE_REFUSED = frozenset({"rejected", "failed", "error", "not_closed"})
 
 
 class CancelOutcome(str, Enum):
@@ -30,10 +47,27 @@ class CancelOutcome(str, Enum):
     CONFIRMED = "cancelled"
     NOT_CANCELLED = "not_cancelled"
     UNKNOWN = "unknown"
+    # Alias of NOT_CANCELLED for non-cancel actions (modify, close): the broker
+    # explicitly refused. ``CancelOutcome.REFUSED is CancelOutcome.NOT_CANCELLED``.
+    REFUSED = "not_cancelled"  # noqa: PIE796 — deliberate alias, one vocabulary
 
 
 def interpret_cancel_result(raw: Any) -> CancelOutcome:
     """Classify a broker's ``cancel_order`` return value."""
+    return interpret_broker_ack(raw, _CONFIRMED_STATUSES, _REFUSED_STATUSES)
+
+
+def interpret_broker_ack(
+    raw: Any,
+    confirmed_statuses: frozenset[str],
+    refused_statuses: frozenset[str],
+) -> CancelOutcome:
+    """Classify a broker's answer to an order/position action.
+
+    ``True`` / ``{"success": True}`` / a confirmed status word is CONFIRMED;
+    ``False`` / ``{"success": False}`` / a refused status word is REFUSED;
+    anything else — ``None``, ``{}``, an unknown status, a number — is UNKNOWN.
+    """
     # ``is`` checks, not truthiness: 1, "ok" and [] must never read as success.
     if raw is True:
         return CancelOutcome.CONFIRMED
@@ -48,8 +82,8 @@ def interpret_cancel_result(raw: Any) -> CancelOutcome:
         status = raw.get("status")
         if isinstance(status, str):
             normalised = status.strip().lower()
-            if normalised in _CONFIRMED_STATUSES:
+            if normalised in confirmed_statuses:
                 return CancelOutcome.CONFIRMED
-            if normalised in _REFUSED_STATUSES:
+            if normalised in refused_statuses:
                 return CancelOutcome.NOT_CANCELLED
     return CancelOutcome.UNKNOWN
