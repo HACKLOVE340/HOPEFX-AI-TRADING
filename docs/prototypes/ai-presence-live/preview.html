@@ -139,7 +139,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five hotspots · one workspace session</span></div>
     </section>
 
-    <aside class="workspace-panel" id="workspacePanel" aria-label="Workspace detail" hidden>
+    <aside class="workspace-panel" id="workspacePanel" aria-label="Workspace detail" aria-live="polite" hidden>
       <div class="empty-panel" id="emptyPanel">
         <div><div class="eyebrow">Workspace surface</div><p>Choose one of the five panels or summon a workspace. The approved full-body composition stays visible.</p></div>
       </div>
@@ -180,13 +180,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   const panel = $('workspacePanel');
   const stateSelect = $('stateSelect');
   const reduced = $('reducedMotion');
-  let previousFocus = null;\n  const stageStates = {
+  let previousFocus = null;
+  const stageStates = {
     idle:      { label:'IDLE', tone:'ok',      channels:[1,1,1,1,1], intensity:.34, caption:'Presence idle' },
     listening: { label:'LISTENING', tone:'info', channels:[1,.5,1,.5,.5], intensity:.52, caption:'Listening' },
     thinking:  { label:'THINKING', tone:'info', channels:[.5,1,1,.5,1], intensity:.72, caption:'Thinking' },
     speaking:  { label:'SPEAKING', tone:'info', channels:[1,1,.5,1,.5], intensity:.82, caption:'Speaking' },
     degraded:  { label:'DEGRADED', tone:'warn', channels:[.5,0,.5,0,.5], intensity:.24, caption:'Degraded · some evidence unavailable' },
     alerting:  { label:'ALERT', tone:'bad', channels:[1,.5,.5,1,.5], intensity:.9, caption:'Alert · operator attention required' },
+    stale:     { label:'STALE', tone:'warn', channels:[0,0,0,0,0], intensity:.1, caption:'Stale · evidence age not measured in this preview' },
+    unknown:   { label:'UNKNOWN', tone:'dead', channels:[0,0,0,0,0], intensity:0, caption:'Unknown · no current evidence' },
     offline:   { label:'OFFLINE', tone:'dead', channels:[0,0,0,0,0], intensity:0, caption:'Offline · life layer stopped' }
   };
   const points = [
@@ -232,7 +235,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   function drawStatic() {
     if (!ctx || !width || !height) return;
     ctx.clearRect(0,0,width,height);
-    if (current.label === 'OFFLINE') return;
+    if (current.label === 'OFFLINE' || current.label === 'UNKNOWN') return;
     const cx=core.x*width, cy=core.y*height;
     const halo=ctx.createRadialGradient(cx,cy,2,cx,cy,Math.min(width,height)*.19);
     halo.addColorStop(0,'rgba(132,194,255,'+(current.intensity*.10)+')');
@@ -248,7 +251,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   }
 
   function draw(now) {
-    if (paused || document.hidden || reduced.checked || current.label === 'OFFLINE') {
+    if (paused || document.hidden || reduced.checked || current.label === 'OFFLINE' || current.label === 'UNKNOWN') {
       drawStatic(); frame=0; return;
     }
     ctx.clearRect(0,0,width,height);
@@ -294,11 +297,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   }
 
   function startLoop() {
-    if (frame || paused || document.hidden || reduced.checked || current.label === 'OFFLINE') return;
+    if (frame || paused || document.hidden || reduced.checked || current.label === 'OFFLINE' || current.label === 'UNKNOWN') return;
     frame=requestAnimationFrame(draw);
   }
-  function openWorkspace(name, isSummon) {
+  function openWorkspace(name, isSummon, rememberFocus=true) {
+    if (rememberFocus) previousFocus=document.activeElement;
     workspaceName=name;
+    $('workspaceLayout').classList.add('has-workspace');
     $('emptyPanel').hidden=true;
     $('panelContent').hidden=false;
     $('panelEyebrow').textContent=isSummon?'LOCAL SUMMON · SIMULATED':'AI CORE WORKSPACE · SIMULATED';
@@ -318,13 +323,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       '<div class="not-live">Prototype-only content. No real account, market, model, agent or risk values are loaded.</div>';
     panel.hidden=false;
     $('workspaceLayout').setAttribute('aria-label','Canonical Presence with an open workspace panel');
+    $('closePanel').focus();
   }
   function closeWorkspace() {
     panel.hidden=true;
+    $('workspaceLayout').classList.remove('has-workspace');
     $('emptyPanel').hidden=false;
     $('panelContent').hidden=true;
     workspaceName='';
     $('workspaceLayout').setAttribute('aria-label','Canonical full-body AI Presence composition');
+    if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+    previousFocus=null;
   }
 
   document.querySelectorAll('[data-panel]').forEach(button => {
@@ -334,6 +343,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     });
   });
   $('summonHotspot').addEventListener('click', () => {
+    previousFocus=document.activeElement;
+    $('workspaceLayout').classList.add('has-workspace');
     $('emptyPanel').hidden=true;
     $('panelContent').hidden=false;
     $('panelEyebrow').textContent='LOCAL SUMMON · SIMULATED';
@@ -347,11 +358,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       openWorkspace('Summoned workspace',true,false);
       $('panelBody').insertAdjacentHTML('afterbegin','<p><strong>Local request:</strong> '+value.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>');
     });
+    $('summonInput').focus();
   });
-  $('closePanel').addEventListener('click',closeWorkspace);\n  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
+  $('closePanel').addEventListener('click',closeWorkspace);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
   $('openDemoWorkspace').addEventListener('click',()=>openWorkspace('Presence and Ask',false));
   $('stateSelect').addEventListener('change',e=>{setState(e.target.value);startLoop();});
-  reduced.addEventListener('change',()=>{if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});\n  ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
+  reduced.addEventListener('change',()=>{if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});
+  ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
+  ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
   $('reviewToggle').addEventListener('click',()=>{
     const open=$('review').hidden;
     $('review').hidden=!open;
@@ -377,6 +393,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   });
   window.addEventListener('resize',resize);
   if ('ResizeObserver' in window) new ResizeObserver(resize).observe(stage);
+  reduced.checked=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   resize();
   setState('idle');
   startLoop();
