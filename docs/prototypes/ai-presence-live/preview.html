@@ -333,6 +333,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   function closeWorkspace() {
     panel.hidden=true;
     $('workspaceLayout').classList.remove('has-workspace');
+    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>button.removeAttribute('aria-current'));
     $('emptyPanel').hidden=false;
     $('panelContent').hidden=true;
     workspaceName='';
@@ -350,6 +351,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   $('mobileSummon').addEventListener('click',()=>$('summonHotspot').click());
   $('summonHotspot').addEventListener('click', () => {
     previousFocus=document.activeElement;
+    document.querySelectorAll('.mobile-destinations [data-panel]').forEach(button=>button.removeAttribute('aria-current'));
     $('workspaceLayout').classList.add('has-workspace');
     $('emptyPanel').hidden=true;
     $('panelContent').hidden=false;
@@ -368,11 +370,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   });
   $('closePanel').addEventListener('click',closeWorkspace);
   window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
   $('openDemoWorkspace').addEventListener('click',()=>openWorkspace('Presence and Ask',false));
   $('stateSelect').addEventListener('change',e=>{setState(e.target.value);startLoop();});
   reduced.addEventListener('change',()=>{if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});
-  ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
   ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
   $('reviewToggle').addEventListener('click',()=>{
     const open=$('review').hidden;
