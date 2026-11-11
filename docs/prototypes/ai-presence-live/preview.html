@@ -53,7 +53,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .h-risk { left:62.4%; top:40.4%; width:27.2%; height:24.8%; }
 .h-market { left:32.4%; top:62.2%; width:35.2%; height:19.2%; }
 .h-summon { left:25%; top:88.5%; width:50%; height:10.5%; }
-.stage-caption { margin:9px 2px 0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:11px; }
+.mobile-destinations {display:none;gap:6px;overflow-x:auto;padding:9px 1px}.mobile-destinations button {flex:0 0 auto;min-height:40px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;background:rgba(255,255,255,.035);color:var(--muted);font-size:10px}.stage-caption { margin:9px 2px 0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:11px; }
 .stage-caption strong { color:var(--ink); font-weight:650; }
 .workspace-panel { min-height:260px; border:1px solid var(--line); border-radius:var(--radius); background:linear-gradient(155deg, rgba(20,34,55,.94), rgba(9,16,29,.96)); box-shadow:0 18px 50px rgba(0,0,0,.25); overflow:hidden; }
 .workspace-panel[hidden] { display:none; }.workspace-layout.has-workspace .workspace-panel { display:block; }
@@ -105,6 +105,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .top-meta { flex-wrap:wrap; justify-content:flex-end; font-size:9px; }
   .workspace-layout, .workspace-layout.has-workspace { grid-template-columns:1fr; gap:10px; }
   .stage { border-radius:10px; }
+  .mobile-destinations {display:flex}
   .stage-status { top:1.5%; left:1.5%; padding:4px 6px; font-size:8px; }
   .stage-caption { font-size:10px; }
   .workspace-panel { min-height:220px; }
@@ -127,7 +128,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       <div class="stage" id="stage">
         <img class="stage-art" src="../../../frontend/public/hub/ai-core-presence.webp" alt="The approved HOPEFX AI HUB composition: full-body holographic figure in the circular chamber, five floating glass panels and the summon-workspace band." draggable="false">
         <canvas class="life-canvas" id="lifeCanvas" aria-hidden="true"></canvas>
-        <div class="stage-status"><span class="pill-dot" id="stageDot" aria-hidden="true"></span><span id="stageStatus">Presence idle</span></div>
+        <div class="stage-status"><span class="pill-dot" id="stageDot" aria-hidden="true"></span><span id="stageStatus" aria-live="polite">Presence idle</span></div>
 
         <button class="hotspot h-presence" data-panel="presence" type="button" aria-label="Open Presence and Ask workspace" title="Presence and Ask"></button>
         <button class="hotspot h-route" data-panel="route" type="button" aria-label="Open Model Route workspace" title="Model Route"></button>
@@ -136,6 +137,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
         <button class="hotspot h-market" data-panel="market" type="button" aria-label="Open Market workspace" title="Market"></button>
         <button class="hotspot h-summon" id="summonHotspot" type="button" aria-label="Summon a workspace" title="Summon any workspace"></button>
       </div>
+      <nav class="mobile-destinations" aria-label="Presence destinations on mobile"><button data-panel="presence" type="button">Presence</button><button data-panel="route" type="button">Model Route</button><button data-panel="agents" type="button">Agents</button><button data-panel="risk" type="button">Risk</button><button data-panel="market" type="button">Market</button><button id="mobileSummon" type="button">Summon</button></nav>
       <div class="stage-caption"><span><strong>One Presence identity.</strong> The full reference remains in place when work opens.</span><span>Five hotspots · one workspace session</span></div>
     </section>
 
@@ -342,6 +344,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       openWorkspace(map[button.dataset.panel],false);
     });
   });
+  $('mobileSummon').addEventListener('click',()=>$('summonHotspot').click());
   $('summonHotspot').addEventListener('click', () => {
     previousFocus=document.activeElement;
     $('workspaceLayout').classList.add('has-workspace');
