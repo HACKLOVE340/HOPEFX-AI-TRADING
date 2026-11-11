@@ -2766,6 +2766,14 @@ state = "draft"
 note = "Versioned plan for the 2026-10-20 platform operationalization pass: discovery, route inventory, gates. Drafted by the agent; not yet approved by the owner."
 
 [[document]]
+path = "docs/ai/prototypes/ai-core-presence-live-flow.html"
+tier = "T2"
+subject = "ai-core-presence-live-flow-prototype"
+owner = "hacklove340"
+state = "draft"
+note = "Read-only interactive review prototype using the canonical full-body artwork; state transitions are local simulations, not live integrations."
+
+[[document]]
 path = "docs/ai/PRESENCE_COMMAND_CENTER.md"
 tier = "T2"
 subject = "presence_command_center"
