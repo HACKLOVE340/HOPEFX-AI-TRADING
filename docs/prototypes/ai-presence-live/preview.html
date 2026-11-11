@@ -38,7 +38,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .top-meta { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:11px; letter-spacing:.1em; text-transform:uppercase; }
 .pill { display:inline-flex; align-items:center; gap:7px; padding:7px 10px; border:1px solid var(--line); border-radius:999px; background:rgba(8,14,25,.72); }
 .pill-dot { width:7px; height:7px; border-radius:50%; background:var(--warn); box-shadow:0 0 10px currentColor; }
-.workspace-layout { display:grid; grid-template-columns:minmax(0,1fr) 340px; align-items:start; gap:14px; }
+.workspace-layout { display:grid; grid-template-columns:minmax(0,1fr) 0; align-items:start; gap:14px; transition:grid-template-columns .28s ease; }.workspace-layout.has-workspace { grid-template-columns:minmax(0,1fr) 340px; }
 .stage-wrap { min-width:0; }
 .stage { position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; isolation:isolate; border:1px solid rgba(151,187,237,.28); border-radius:var(--radius); background:#050a13; box-shadow:0 24px 70px rgba(0,0,0,.42), 0 0 44px rgba(87,143,214,.08); }
 .stage-art { position:absolute; inset:0; width:100%; height:100%; display:block; object-fit:cover; user-select:none; }
@@ -56,7 +56,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .stage-caption { margin:9px 2px 0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; color:var(--muted); font-size:11px; }
 .stage-caption strong { color:var(--ink); font-weight:650; }
 .workspace-panel { min-height:260px; border:1px solid var(--line); border-radius:var(--radius); background:linear-gradient(155deg, rgba(20,34,55,.94), rgba(9,16,29,.96)); box-shadow:0 18px 50px rgba(0,0,0,.25); overflow:hidden; }
-.workspace-panel[hidden] { display:none; }
+.workspace-panel[hidden] { display:none; }.workspace-layout.has-workspace .workspace-panel { display:block; }
 .panel-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:16px 16px 13px; border-bottom:1px solid var(--line); }
 .eyebrow { color:var(--presence-bright); font-size:9px; letter-spacing:.18em; text-transform:uppercase; }
 .panel-head h2 { margin:5px 0 0; font-size:17px; font-weight:650; letter-spacing:-.02em; }
@@ -103,7 +103,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .page { padding:12px 10px 28px; }
   .topline { align-items:flex-start; }
   .top-meta { flex-wrap:wrap; justify-content:flex-end; font-size:9px; }
-  .workspace-layout { grid-template-columns:1fr; gap:10px; }
+  .workspace-layout, .workspace-layout.has-workspace { grid-template-columns:1fr; gap:10px; }
   .stage { border-radius:10px; }
   .stage-status { top:1.5%; left:1.5%; padding:4px 6px; font-size:8px; }
   .stage-caption { font-size:10px; }
@@ -159,10 +159,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     <h2>Deterministic review controls</h2>
     <p>All controls below are local simulations. No HOPEFX API, model, provider, camera, microphone, task runner, broker, database or external service is contacted.</p>
     <div class="review-grid">
-      <div class="control"><label for="stateSelect">Simulated presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="degraded">Degraded</option><option value="alerting">Alert</option><option value="offline">Offline</option></select></div>
+      <div class="control"><label for="stateSelect">Simulated presence state</label><select id="stateSelect"><option value="idle">Idle</option><option value="listening">Listening</option><option value="thinking">Thinking</option><option value="speaking">Speaking</option><option value="degraded">Degraded</option><option value="alerting">Alert</option><option value="stale">Stale evidence</option><option value="unknown">Unknown evidence</option><option value="offline">Offline</option></select></div>
       <div class="control"><span class="label">Motion preference</span><label class="checkline"><input type="checkbox" id="reducedMotion"> Reduced motion</label></div>
       <div class="control"><span class="label">Workspace transition</span><button class="action secondary" id="openDemoWorkspace" type="button">Open demo workspace</button></div>
-      <div class="control"><span class="label">Voice and vision</span><div class="checkline">Mic off · Camera off</div></div>
+      <div class="control"><label for="micState">Microphone permission · simulated</label><select id="micState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div><div class="control"><label for="cameraState">Camera permission · simulated</label><select id="cameraState"><option value="off">Off (default)</option><option value="prompt">Permission prompt</option><option value="allowed">Allowed (simulated)</option><option value="denied">Denied (simulated)</option></select></div>
     </div>
     <div class="review-note"><strong>Body-rig boundary:</strong> the approved reference is a static WebP. This prototype animates evidence light and the chamber atmosphere without replacing the figure. It does not yet provide skeletal limb motion. A source-derived GLB/rig is a separate generation, fidelity, cost and integration decision; no generation credits are spent here.</div>
     <div class="control" style="margin-top:14px"><label for="reviewNotes">Your review notes</label><textarea id="reviewNotes" placeholder="What should change in the composition or workspace transition?"></textarea></div>
@@ -180,7 +180,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   const panel = $('workspacePanel');
   const stateSelect = $('stateSelect');
   const reduced = $('reducedMotion');
-  const stageStates = {
+  let previousFocus = null;\n  const stageStates = {
     idle:      { label:'IDLE', tone:'ok',      channels:[1,1,1,1,1], intensity:.34, caption:'Presence idle' },
     listening: { label:'LISTENING', tone:'info', channels:[1,.5,1,.5,.5], intensity:.52, caption:'Listening' },
     thinking:  { label:'THINKING', tone:'info', channels:[.5,1,1,.5,1], intensity:.72, caption:'Thinking' },
@@ -344,14 +344,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
       e.preventDefault();
       const value=$('summonInput').value.trim();
       if (!value) return;
-      openWorkspace('Summoned workspace',true);
+      openWorkspace('Summoned workspace',true,false);
       $('panelBody').insertAdjacentHTML('afterbegin','<p><strong>Local request:</strong> '+value.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</p>');
     });
   });
-  $('closePanel').addEventListener('click',closeWorkspace);
+  $('closePanel').addEventListener('click',closeWorkspace);\n  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)closeWorkspace();});
   $('openDemoWorkspace').addEventListener('click',()=>openWorkspace('Presence and Ask',false));
   $('stateSelect').addEventListener('change',e=>{setState(e.target.value);startLoop();});
-  reduced.addEventListener('change',()=>{if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});
+  reduced.addEventListener('change',()=>{if(reduced.checked){if(frame)cancelAnimationFrame(frame);frame=0;drawStatic();}else startLoop();});\n  ['micState','cameraState'].forEach(id=>$(id).addEventListener('change',()=>{const name=id==='micState'?'Microphone':'Camera';$('reviewResult').textContent=name+' permission preview: '+$(id).selectedOptions[0].textContent+'. No browser permission request was made.';}));
   $('reviewToggle').addEventListener('click',()=>{
     const open=$('review').hidden;
     $('review').hidden=!open;
