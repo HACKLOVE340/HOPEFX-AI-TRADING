@@ -91,30 +91,46 @@ _runtime: DeviceRuntime | None = None
 #: property of the operative API rather than of whoever remembered to call it.
 _journal_installed = False
 
+#: The last install/health-check failure, or ``None``. A non-``None`` value
+#: means an attempt was made and failed, so :func:`get_runtime` retries it.
+_journal_last_error: str | None = None
+
 
 def ensure_action_journal() -> dict[str, Any]:
     """Install the durable action journal once, and report its observed health (F-52).
 
-    Idempotent. Called by :func:`get_runtime` so the operative surface cannot
-    send a command without the journal first being available — the point of the
-    finding being that everything the surface did was remembered in process
-    memory and a restart took it away.
+    Idempotent once it succeeds. Called by :func:`get_runtime` so the operative
+    surface cannot send a command without the journal first being available —
+    the point of the finding being that everything the surface did was
+    remembered in process memory and a restart took it away.
+
+    ``_journal_installed`` is set only after the install AND a writability
+    health check pass. A failure (a volume not yet mounted, a read-only path)
+    is logged at ERROR and retried on the next call; meanwhile device actions
+    stay refused, because the journal seam refuses an unrecorded action.
     """
-    global _journal_installed
+    global _journal_installed, _journal_last_error
     from devices import action_journal
 
     if not _journal_installed:
         try:
             health = action_journal.install_durable_store()
+            action_journal.verify_durable_store()
+        except Exception as exc:
+            _journal_last_error = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                "operative action journal could not be installed (device actions stay refused; will retry): %s",
+                exc,
+            )
+        else:
+            _journal_installed = True
+            _journal_last_error = None
             logger.info(
                 "operative action journal installed at %s (state=%s, reconciled=%s)",
                 health.get("path"),
                 health.get("state"),
                 health.get("reconciled"),
             )
-        except Exception as exc:
-            logger.error("operative action journal could not be installed: %s", exc)
-        _journal_installed = True
     return action_journal.journal_health()
 
 
@@ -140,6 +156,10 @@ def get_runtime() -> DeviceRuntime:
     """
     global _runtime
     if _runtime is not None:
+        if not _journal_installed and _journal_last_error is not None:
+            # An earlier install failed; the runtime is cached, so retry here or
+            # the journal would stay unavailable until a restart.
+            ensure_action_journal()
         return _runtime
 
     from devices.catalog_defaults import default_registry
