@@ -324,10 +324,17 @@ class ToolBus:
         # handler so a sink outage cannot become an unaudited action.
         success_reasons = ("permission_granted", "approval_consumed") if approval_consumed else ("permission_granted",)
         self._record(tool, operator, True, success_reasons)
-        if registered.wants_operator:
-            value = registered.handler(**context, operator=operator)
-        else:
-            value = registered.handler(**context)
+        try:
+            if registered.wants_operator:
+                value = registered.handler(**context, operator=operator)
+            else:
+                value = registered.handler(**context)
+        except BaseException as exc:
+            # The "allowed" entry above says only that dispatch was permitted.
+            # Without a terminal outcome the trail reads as if the action ran.
+            # The exception is re-raised unchanged to the caller.
+            self._record_handler_failure(tool, operator, exc)
+            raise
         return ToolResult(tool=tool, allowed=True, value=value, reason_codes=("permission_granted",))
 
     def _record(self, tool: str, operator: str, allowed: bool, reason_codes: tuple[str, ...]) -> None:
@@ -390,6 +397,45 @@ class ToolBus:
         with self._audit_lock:
             if refused_for_durability is not None:
                 entry["dispatch"] = refused_for_durability
+            self._audit.append(entry)
+            del self._audit[:-_AUDIT_LIMIT]
+
+    def _record_handler_failure(self, tool: str, operator: str, exc: BaseException) -> None:
+        """Record a terminal ``handler_failed`` outcome; never raises.
+
+        Only the exception TYPE is kept. Its message and traceback can carry
+        credentials or account data from whatever the handler called, and the
+        audit trail is read by people who must not see those. Best effort: an
+        audit-sink failure here must not replace the handler's own exception.
+        """
+        entry = {
+            "at": datetime.now(UTC).isoformat(),
+            "tool": tool,
+            "operator": operator,
+            "allowed": True,
+            "outcome": "handler_failed",
+            "error_type": type(exc).__name__,
+            "reason_codes": ["handler_failed"],
+            "permission_version": self._registry.version,
+        }
+        try:
+            audit.record_low_impact_call(
+                operator=operator,
+                role="tool",
+                prompt=f"tool:{tool}",
+                attempts=[{"provider": "tool_bus", "reason": f"handler_failed:{type(exc).__name__}"}],
+                served_by=None,
+                model=None,
+                latency_ms=0.0,
+                cost_usd=0.0,
+                tokens_in=0,
+                tokens_out=0,
+            )
+        except Exception:  # pragma: no cover - the ring entry below still records it
+            logger.error("ai.tools: handler-failure audit could not be written for %s", tool)
+            entry["dispatch"] = "durable_audit_unavailable"
+        logger.warning("ai.tools: handler for %s raised %s (operator %s)", tool, type(exc).__name__, operator)
+        with self._audit_lock:
             self._audit.append(entry)
             del self._audit[:-_AUDIT_LIMIT]
 
