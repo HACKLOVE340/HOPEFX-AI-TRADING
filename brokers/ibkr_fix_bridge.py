@@ -279,8 +279,15 @@ class IBKRFIXBridge:
             username=self._cfg.username,
             password=self._cfg.password,
             latency_threshold_ms=self._cfg.latency_threshold_ms,
+            # A live port (4001/7496) never accepts simulated fills, whatever the
+            # environment says: `is_paper` is this bridge's own live predicate.
+            simulation_allowed=None if self._cfg.is_paper else False,
         )
-        self._adapter.start()
+        try:
+            self._adapter.start()
+        except Exception:
+            self._adapter = None
+            raise
         self._started = True
         logger.info("IBKRFIXBridge started.")
 

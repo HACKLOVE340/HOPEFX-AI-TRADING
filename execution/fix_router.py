@@ -643,9 +643,13 @@ class FIXRouter:
         # Log fill details
         self._log_fill(report, latency_ms, order_request)
 
+        simulated = bool(getattr(report, "simulated", False))
         return {
             "type": "fill_confirmation",
-            "source": "fix",
+            # A development-only simulated report must never read as a venue
+            # fill downstream (ledger, positions, learner).
+            "source": "fix_simulated" if simulated else "fix",
+            "simulated": simulated,
             "cl_ord_id": report.cl_ord_id,
             "order_id": report.order_id,
             "symbol": symbol,

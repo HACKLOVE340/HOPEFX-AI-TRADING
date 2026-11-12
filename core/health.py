@@ -148,6 +148,19 @@ def _probe_components(app_state: Any, kill_switch: Any) -> dict[str, str]:
 
     components["kill_switch"] = "active" if kill_switch.is_active() else "healthy"
 
+    # Which FIX library is loaded and whether it can reach a venue:
+    # "<backend>:real" (quickfix, pyfixmsg) or "<backend>:absent" (simplefix is
+    # a message codec; "none" is no library). An absent backend refuses orders
+    # in production/live and simulates, labelled, only in development/test.
+    try:
+        from execution.fix_adapter import fix_backend_status
+
+        _fix = fix_backend_status()
+        components["fix_backend"] = f"{_fix['backend']}:{_fix['kind']}"
+    except Exception as _fe:
+        logger.warning("FIX backend probe failed: %s", _fe)
+        components["fix_backend"] = "unknown"
+
     return components
 
 

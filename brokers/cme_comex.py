@@ -158,7 +158,7 @@ class CMEFill:
     avg_price: float
     commission: float
     latency_ms: float
-    source: str  # "fix" | "ibkr" | "paper"
+    source: str  # "fix" | "fix_simulated" (dev/test only) | "ibkr" | "paper"
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @property
@@ -468,7 +468,8 @@ class CMEComexConnector(BrokerConnector):
             avg_price=report.avg_px,
             commission=self._estimate_commission(report.cum_qty),
             latency_ms=report.latency_ms,
-            source="fix",
+            # A development-only simulated FIX report is never a venue fill.
+            source="fix_simulated" if getattr(report, "simulated", False) else "fix",
         )
 
     # ── IBKR fallback path ────────────────────────────────────────────────────

@@ -1965,6 +1965,34 @@ async def init_risk_manager(s: Any) -> Any:
     return rm
 
 
+def _report_fix_backend(s: Any) -> dict[str, Any] | None:
+    """Record at startup which FIX backend is loaded and whether it is real.
+
+    simplefix (in requirements.txt) is a message codec, not a venue session;
+    with it, or with no library, every FIXAdapter refuses orders in
+    production/live and simulates — labelled — only in development/test.
+    `/health` reports the same status as `components.fix_backend`.
+    """
+    try:
+        from execution.fix_adapter import fix_backend_status
+
+        status = fix_backend_status()
+    except Exception as exc:
+        logger.warning("[BROKER] FIX backend status unavailable: %s", exc)
+        return None
+    s.fix_backend = status
+    level = logging.INFO if status["kind"] == "real" else logging.WARNING
+    logger.log(
+        level,
+        "[BROKER] FIX backend=%s kind=%s venue_connection=%s — %s",
+        status["backend"],
+        status["kind"],
+        status["venue_connection"],
+        status["detail"],
+    )
+    return status
+
+
 async def init_broker(s: Any) -> Any:
     """
     Broker factory — selects the active broker based on environment variables.
@@ -1983,6 +2011,8 @@ async def init_broker(s: Any) -> Any:
     ``data/oanda_paper_start.json``.
     """
     from api.admin import log_activity
+
+    _report_fix_backend(s)
 
     # Accept both BROKER_TYPE and BROKER env vars (BROKER_TYPE takes precedence).
     broker_type = (os.getenv("BROKER_TYPE") or os.getenv("BROKER") or "paper").lower()
