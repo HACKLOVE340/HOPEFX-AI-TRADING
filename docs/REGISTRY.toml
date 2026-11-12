@@ -4745,6 +4745,13 @@ state = "active"
 note = "Owner decision 2026-11-12: sandboxed superadmin terminal, governed non-financial presence actions, owner self-approval with 2FA. Supersedes MASTER_OUTSTANDING A26 no-terminal clause."
 
 [[document]]
+path = "docs/decisions/0060-owner-answers-to-0059-s-open-questions.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner answers 2026-11-12: superadmin + fresh 2FA self-approval, scans and red-team stay two-person, terminal on separate VM (design only), 1-year recordings, weekly review, 3D in AI Core, Mixamo private-only, camera consent."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -5161,6 +5168,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0059.md"
 tier = "T2"
 subject = "0059"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0060.md"
+tier = "T2"
+subject = "0060"
 owner = "hacklove340"
 state = "draft"
 

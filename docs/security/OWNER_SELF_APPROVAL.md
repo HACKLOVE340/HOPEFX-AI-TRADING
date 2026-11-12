@@ -33,8 +33,8 @@ not approvals.
 | 4 | `ai/skills_learning/skills.py:192` | Approving a learned skill | Approver ≠ proposer | **Honour, restricted** — not for a skill whose declared permissions include any trading tier |
 | 5 | `ai/discovery/queue.py:180` | Classifying a discovered technology | Reviewer ≠ submitter | **Honour** — installs and fetches nothing |
 | 6 | `ai/memory/procedural.py:101` | Verifying a stored procedure before recall | Verifier ≠ author | **Honour** — replay is only as an action plan, which passes site 1 again |
-| 7 | `security/authorized_scan/approvals.py:132` | Two-person approval of a scan of our own hosts | Requester cannot approve | **Must not, by default** — the two-person rule is the documented control and nine gate-evidence rows assert it; open decision D3 |
-| 8 | `ai/redteam/campaign.py:67` | Closing a red-team finding | Reporter may not close | **Must not, by default** — closing your own security finding is the case the rule exists for; open decision D4 |
+| 7 | `security/authorized_scan/approvals.py:132` | Two-person approval of a scan of our own hosts | Requester cannot approve | **Must not** — stays two-person (owner, 2026-11-12, ADR 0060) |
+| 8 | `ai/redteam/campaign.py:67` | Closing a red-team finding | Reporter may not close | **Must not** — stays two-person (owner, 2026-11-12, ADR 0060) |
 | 9 | `ai/hri/proposals.py:87` | Confirming a robot/device proposal near a human | Proposer cannot confirm | **Must not** — physical safety |
 | 10 | `ml/experiment_tracker.py:296` `approver_problem` (used by `ml/loop/promotion.py:195`) | Model promotion approval | Approver ≠ run author, not automated | **Must not** — a promoted model drives trading decisions |
 | 11 | `api/superadmin/trading_interventions.py:392` | Trading interventions (dual control) | Requester cannot approve | **Must not** — financial |
@@ -54,28 +54,25 @@ not approvals.
 | `core/ai_tool_permissions.py` `issue_approval` | Binds an approval to its requester; **records no approver at all** — see §6 |
 | `api/ai_core_jobs.py:31` | `requested_by` must equal the caller: identity binding |
 
-## 2. The owner's identity — source of truth
+## 2. The owner's identity — decided 2026-11-12
 
-There is no platform "owner" role today. Roles end at `superadmin`; the word
-"owner" in `api/accounts.py` is a *shared-account membership* role, which any
-user holds over an account they created and which must **not** be read as the
-platform owner.
+**Decision ([ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md)):** the "owner" for self-approval is the existing
+`superadmin` role plus a **fresh 2FA verified at the moment of approval**
+(§3 step 4) — not the stored `two_factor_verified` flag.
 
-Proposed: the owner is a **subject**, not a role claim, pinned per deployment.
+**Caveat, recorded with the decision:** every superadmin, not only the owner,
+can then self-approve. On a deployment with one superadmin that is the owner;
+on one with several, the relaxation covers all of them.
 
-- **OWNER_SUBJECTS** (proposed setting): the JWT `sub` values of the owner,
-  normally one. Read from the deployment's protected configuration, not from
-  the database a superadmin can edit and not from the token.
-- The owner must also hold `superadmin` and have TOTP enabled; a configured
-  subject without both is not treated as the owner.
-- Changing **OWNER_SUBJECTS** is a deployment change, recorded in the
-  change record, and itself never self-approvable.
-- **is_owner(user)** (proposed, in **security/owner.py**) is the only function
-  any site calls. A test fails if another module compares against the setting
-  directly.
+**Recommendation, not yet confirmed by the owner:** restrict self-approval to
+one named account in deployment config (a pinned subject, read from protected
+configuration, never from the token or an editable database row), because any
+superadmin can assign roles. The same named account would be the one allowed to
+clear the terminal kill switch (TERMINAL_DESIGN.md O6/O7).
 
-Why not a role claim: any superadmin can assign roles, so a role named owner
-would let a second superadmin make themself the owner and self-approve.
+Note: the word "owner" in `api/accounts.py` is a shared-account membership
+role that any user holds over an account they created. It is never the
+platform owner, and no site may read it as such.
 
 ## 3. The marker and the 2FA step-up
 
@@ -83,7 +80,7 @@ A self-approval is accepted only when all of these hold, checked in this order,
 each refusal named:
 
 1. The site is on the honour list (§1a verdict "Honour").
-2. `is_owner(approver)` is true.
+2. The approver holds `superadmin` (decided 2026-11-12; see §2).
 3. The proposer is the owner, or the presence acting for the owner — the
    proposal carries `on_behalf_of == approver` set by the server when it was
    created, never by the client.
@@ -112,7 +109,7 @@ Every approval at an honouring site writes one record:
 | `approver` | The subject that approved |
 | `self_approved` | `true` / `false`, always present |
 | `totp_step_up_at` | When the fresh TOTP was verified (null when not self-approved) |
-| `owner_subjects_hash` | Hash of the owner set in force, so a later config change is visible |
+| `approver_role` | The role at approval time (`superadmin`); plus the named-account hash if D1 is confirmed |
 | `outcome` | `approved`, `refused:<reason>`, or `outcome_unknown` if the state change's result could not be confirmed |
 | `at`, `prev_hash`, `hash` | Chained, with a locked append (the lesson in TERMINAL_DESIGN.md §6) |
 
@@ -137,28 +134,27 @@ it and whether it was a self-approval, or the weekly list cannot show it.
 Proposed: add `approver` and `self_approved` to `ApprovalRef` and its store,
 with a migration if the store is a table. This is runtime work for phase S2.
 
-## 7. Weekly review list
+## 7. Weekly review — decided 2026-11-12
 
-- **GET /api/superadmin/approvals/self-approved?since=…** (proposed,
-  superadmin-2FA): every `self_approved: true` record in the window, grouped by
+- **In-app list** (proposed route **GET /api/superadmin/approvals/self-approved**,
+  superadmin-2FA): every `self_approved: true` record, grouped by week and
   site, with the object digest and outcome.
-- A weekly owner notice ("N self-approvals this week — review") through the
-  existing notifications path. A week with self-approvals and no recorded
-  review shows as **unreviewed** in the next notice; it is not silently
-  cleared.
-- Marking a week reviewed is itself audited.
+- **Weekly digest** to the owner through the existing notifications path.
+- **The owner acknowledges each week**; the acknowledgement is audited.
+- **An unacknowledged week shows a visible warning** (in the list and on the
+  superadmin pages) until acknowledged. It is never silently cleared.
 
 ## 8. Tests required (fail-first)
 
 | Id | Test |
 |---|---|
-| SA-01 | Non-owner superadmin self-approves at each honouring site → refused |
+| SA-01 | A non-superadmin (admin, trader) self-approves at each honouring site → refused; with one named account configured (D1, if confirmed), any other superadmin → refused |
 | SA-02 | Owner self-approves without a fresh TOTP (session claim only) → refused |
 | SA-03 | Owner self-approves at each "must not" site (rows 7–12) → refused |
 | SA-04 | Owner self-approves at an honouring site with TOTP → accepted, `self_approved: true`, audit record written before the state change |
 | SA-05 | Audit write fails → approval fails, state unchanged |
 | SA-06 | Digest changed after approval → execution refused |
-| SA-07 | A role claim of "owner" without the subject in the owner set → not the owner |
+| SA-07 | A superadmin token whose 2FA flag is set but with no fresh TOTP at approval → refused |
 | SA-08 | Shared-account membership role "owner" (`api/accounts.py`) → not the owner |
 | SA-09 | Honour-list constant contains a "must not" site → test fails |
 | SA-10 | Weekly list returns every self-approval in the window and marks unreviewed weeks |
@@ -168,19 +164,21 @@ with a migration if the store is a table. This is runtime work for phase S2.
 | Phase | Scope | Effort (engineer-days) |
 |---|---|---|
 | S0 | This design, ADR 0059, directives | done 2026-11-12 |
-| S1 | Owner identity (`is_owner`), predicate, honour-list constant; SA-07..SA-09 | 1–2 |
+| S1 | Superadmin + fresh-2FA check, predicate, honour-list constant; SA-07..SA-09 | 1–2 |
 | S2 | TOTP step-up endpoint; `ApprovalRef` approver fields; sites 1–6 wired; SA-01..SA-06 | 3–4 |
 | S3 | Weekly list and notice; SA-10. Any UI behind an approved flow prototype (directive 5) | 2–3 |
 
-## 10. Open owner decisions
+## 10. Owner decisions
 
-- **D1. Owner identity**: confirm the subject-pinned design in §2 and who
-  holds the owner subject on each deployment.
+Answered 2026-11-12 ([ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md)): identity is superadmin plus fresh 2FA
+(§2, with its caveat); authorized scans and red-team closure stay two-person;
+the weekly review is an in-app list plus digest with acknowledgement and a
+warning for an unacknowledged week (§7).
+
+Still open:
+
+- **D1. One named account.** The recommendation to restrict self-approval to
+  one configured account is not yet confirmed.
 - **D2. Step-up freshness**: 5 minutes proposed.
-- **D3. Authorized-scan approvals** (site 7): stay two-person (default), or
-  honour owner self-approval for scans of registered hosts only.
-- **D4. Red-team closure** (site 8): stay two-person (default) or honour.
 - **D5. AgentSpec approval** (site 2): confirm the restriction to read-only and
   non-financial write tiers.
-- **D6. Weekly review**: which channel delivers the notice, and whether an
-  unreviewed week should pause further self-approvals.

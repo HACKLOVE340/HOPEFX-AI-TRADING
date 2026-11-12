@@ -79,6 +79,11 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     default** until the owner switches it on, enabled per deployment by an
     explicit flag, and shows an owner-visible banner while on. The terminal is
     for a human: the presence and AI agents may not drive it.
+    *Answered 2026-11-12 (ADR 0060):* the runner goes on a **separate VM**; none
+    exists in the build environment, so the terminal is **design only until the
+    owner provides a host**. Recordings are kept **1 year**. Any superadmin may
+    trip the kill switch; **only the owner account, with a fresh 2FA, may clear
+    it**.
 15. **The presence may submit non-financial actions.** It may operate pages
     and submit non-financial mutating actions, but only through ToolBus, as an
     approved AgentSpec, with an approval bound to the plan digest, an audit
@@ -94,8 +99,28 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     `self_approved` marker, and appears in the audit log and in a weekly
     review list. It does **not** apply to anyone other than the owner role,
     and it does not apply to financial or live-trading approvals.
+    *Answered 2026-11-12 (ADR 0060):* the owner role is the `superadmin` role
+    plus a **fresh 2FA at the moment of approval** (not the stored flag). This
+    means every superadmin can self-approve; the recommendation to restrict it
+    to one named account in config is **not yet confirmed**. Authorized-scan
+    approvals and red-team closure **stay two-person**. The weekly review is an
+    in-app list plus a weekly digest; the owner acknowledges each week, and an
+    unacknowledged week shows a visible warning.
 17. **Unchanged by these decisions.** Live trading stays disabled until the
     production release gates pass and the owner separately and explicitly
     activates it. The isolated-security-tools rule is unchanged: offensive
     tooling stays out, including out of the terminal image. Risk gates, the
     kill switch and the staleness and drift checks are not changed.
+18. **The 3D department world lives inside AI Core** (with directive 1), not
+    as a separate page. *2026-11-12, [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md).*
+19. **Licensing: Mixamo-derived models (Michelle, Xbot) are for private review
+    only.** The owner sets the first artifact link that shows them to private.
+    Replace them with clearly licensed models before anything ships.
+    *2026-11-12, [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md).*
+20. **Camera consent is stored, with a revoke button.** A privacy and retention
+    design comes **before** the build. The hard-coded `{ consented: true }` in
+    `frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx`
+    (line 156) is a flagged defect and is **not yet changed**.
+    *2026-11-12, [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md).*
+21. **The owner's answers to ADR 0059's open questions** are recorded in
+    [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md); directives 14 and 16 carry them inline.

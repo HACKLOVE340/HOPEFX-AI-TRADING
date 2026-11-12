@@ -2967,6 +2967,19 @@ A free-form AI code terminal was considered and **not built**.
 > switched on yet.** An *AI* terminal is still not allowed: the presence and
 > agents may not drive it, and ADR 0022 (draft-only) stands. The fixed jobs
 > below are unchanged. The text above is kept as the record of 2026-10-02.
+>
+> **Owner answers, 2026-11-12 ([ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md)):** the runner goes on a **separate
+> VM**; none exists in the build environment, so the terminal is **design only
+> until the owner provides one**. Recordings kept 1 year; any superadmin may trip
+> the kill switch, only the owner account with a fresh 2FA may clear it.
+> Self-approval = superadmin + fresh 2FA (every superadmin can then
+> self-approve; one named account recommended, not confirmed). Authorized scans
+> and red-team closure stay two-person. Also decided: the 3D department world
+> lives in AI Core; Mixamo-derived models (Michelle, Xbot) are private-review only
+> and are swapped for clearly licensed models before shipping; camera consent is
+> stored and revocable, with a privacy and retention design before build.
+> **Open defect, not changed:** hard-coded `consented: true` in
+> `frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx`.
 
 Open for the owner:
 

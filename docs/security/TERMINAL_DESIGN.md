@@ -1,6 +1,9 @@
 # Sandboxed superadmin terminal — threat model and design
 
-- State: **draft design. Nothing here is implemented or switched on.**
+- State: **design only. Nothing here is implemented or switched on.** The
+  runner goes on a separate VM (owner, 2026-11-12, [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md)); no VM host
+  exists in the build environment, so the terminal stays design only until the
+  owner provides one.
 - Decision: [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
   and [owner directive 14](../ai/OWNER_DIRECTIVES.md), 2026-11-12.
 - Supersedes in part: MASTER_OUTSTANDING §A26 ("a free-form terminal is not built").
@@ -31,7 +34,7 @@ switch off, caller is a 2FA superadmin, concurrency and time budgets unspent.
 |---|---|---|---|
 | Terminal API routes | **api/superadmin/terminal.py** | Superadmin-2FA REST + WebSocket surface; validates, calls the policy engine, forwards to the gateway | No shell; no Docker client |
 | Policy engine | **security/terminal/policy.py** | Pure decisions: may this session be created / attached / continued; returns a reason on refusal | Flag, kill-switch state, budgets |
-| Kill switch | **security/terminal/kill_switch.py** | Persisted on disk (same pattern as the authorized-scan kill switch); engaging it terminates live sessions and refuses new ones | One JSON file + audit entry |
+| Kill switch | **security/terminal/kill_switch.py** | Persisted on disk (same pattern as the authorized-scan kill switch); engaging it terminates live sessions and refuses new ones. Any superadmin may trip it; only the owner account with a fresh 2FA may clear it | One JSON file + audit entry |
 | Terminal gateway | **deployments/terminal-gateway/** (separate service) | The only component with permission to start/stop runner containers; PTY bridge; idle and wall-clock timers | A narrowly scoped container-runtime credential (never the docker socket of the app host — see §5) |
 | PTY bridge | inside the gateway | WebSocket ⇄ PTY, frame-sized, back-pressured; every frame passed to the recorder first | Session id, frame counter |
 | Session recorder | **security/terminal/recorder.py** | Append-only, hash-chained recording per session plus a chained session index; flock or DB-transaction append (§6) | Recordings volume |
@@ -135,11 +138,13 @@ terminal-runner:
   Default list: empty. The owner adds hosts per deployment (open decision O3).
   The metadata address and every RFC 1918 range are denied at the proxy and at
   the host firewall.
-- **Gateway.** Runs as its own service on a network shared only with the API.
-  It holds the runtime credential (rootless Podman socket or a
-  runtime-API proxy that permits create/start/stop/remove of the one pinned
-  image and spec, nothing else). It never receives the app host's docker
-  socket.
+- **Host: a separate VM (decided 2026-11-12).** The gateway and every runner
+  run on a VM that is not the app host and shares no kernel with it. The VM
+  holds the runtime credential (a runtime-API proxy that permits
+  create/start/stop/remove of the one pinned image and spec, nothing else).
+  The app host's docker socket is never involved. Rootless Podman on the app
+  VPS was the alternative and was not chosen. **No such VM exists in the build
+  environment**, so phases P3 onwards wait for the owner to provide one.
 - **Flag.** **SUPERADMIN_TERMINAL_ENABLED** (proposed), default `false`, read
   at request time so switching it off takes effect without a restart. When
   false, the routes answer 404-equivalent "terminal disabled" and the gateway
@@ -195,8 +200,8 @@ step-up code in the body.
 | `POST /sessions/{id}/attach` | Issue a one-use WebSocket ticket (TOTP step-up) | Ticket TTL 30 s, bound to subject |
 | `WS /sessions/{id}/stream?ticket=…` | The PTY bridge | Origin checked; frames size-capped |
 | `POST /sessions/{id}/terminate` | End a session | Any superadmin-2FA may end any session |
-| `POST /kill-switch` | Engage: terminate all, refuse new | Persisted; audited |
-| `DELETE /kill-switch` | Clear (owner only, TOTP step-up) | Audited before the state changes |
+| `POST /kill-switch` | Engage: terminate all, refuse new. Any superadmin-2FA may trip it | Persisted; audited |
+| `DELETE /kill-switch` | Clear: the owner account only, with a fresh TOTP step-up (decided 2026-11-12) | Audited before the state changes |
 | `GET /sessions/{id}/recording` | Download the recording with its chain-verify result | Audited |
 
 ## 8. Data model
@@ -226,7 +231,7 @@ A migration is required if the database backend is chosen
 | API cannot reach the gateway after a terminate request | Session state shown as `outcome_unknown`, not `terminated`, until the gateway confirms; reaper retries |
 | Kill switch file unreadable | Treated as engaged (fail closed) |
 | Flag switched off during a session | Live sessions terminate at the next policy check (≤ 10 s) |
-| Operator pastes a secret | Recorded (by design); access to recordings is superadmin-2FA and audited; retention limit applies (open decision O5) |
+| Operator pastes a secret | Recorded (by design); access to recordings is superadmin-2FA and audited; kept 1 year (O5, decided 2026-11-12) |
 | The presence asks to open a terminal | Refused at the route (E3); no tool exists for it |
 
 ## 10. Tests required (each must fail on the tree before its phase)
@@ -262,26 +267,35 @@ banner must carry text and an icon, not colour alone (directive 7).
 | P0 | This document, ADR 0059, directives | done 2026-11-12 | Docs gates pass |
 | P1 | Policy engine, kill switch, flag, route skeleton returning "disabled"; T-01..T-04, T-12 | 2–3 | Routes exist, always refuse while flag off |
 | P2 | Recorder with flock/transaction append, verifier, download; T-08..T-10 | 2–3 | Chain proven under concurrency |
-| P3 | Runner image and runtime spec, egress proxy, network; T-05..T-07, T-14 | 3–4 | Isolation tests pass on a staging host |
-| P4 | Gateway, PTY bridge, timers, reaper, outcome_unknown handling; T-11, T-13 | 4–6 | End-to-end session on staging, recorded |
+| P3 | Runner image and runtime spec, egress proxy, network on the separate VM; T-05..T-07, T-14 | 3–4 | **Blocked until the owner provides the VM.** Isolation tests pass on it |
+| P4 | Gateway, PTY bridge, timers, reaper, outcome_unknown handling; T-11, T-13 | 4–6 | Needs the VM (P3). End-to-end session on it, recorded |
 | P5 | UI via approved flow prototype; banner | 3–5 after approval | Owner-approved prototype, then build |
 | P6 | Owner switches it on per deployment | owner | Owner sets the flag; outcome 0059 updated |
 
 Total before the owner's switch-on: roughly 14–21 engineer-days.
 
-## 13. Open owner decisions
+## 13. Owner decisions
 
-- **O1. Container runtime for the gateway**: rootless Podman on the same VPS,
-  or a separate small VM. Recommendation: separate VM if the budget allows;
-  rootless Podman otherwise. Default until decided: build for rootless Podman.
+Answered 2026-11-12 ([ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md)):
+
+- **O1. Isolation host: a separate VM.** Not rootless Podman on the app VPS.
+  No VM host exists in the build environment, so the terminal is design only
+  until the owner provides one.
+- **O5. Recording retention: 1 year.** Downloads stay superadmin-2FA and
+  audited.
+- **O6. Kill switch:** any superadmin may trip it; only the owner account, with
+  a fresh 2FA, may clear it.
+
+Still open:
+
 - **O2. Which repository content the runner sees**: a read-only snapshot of
   the deployed commit (default) or nothing.
 - **O3. Egress allow-list**: default empty; candidates are the package mirrors
   and the git remote.
 - **O4. Limits**: defaults proposed here (1 session, 10 min idle, 60 min wall,
   1 CPU, 1 GiB, 128 pids, 512 MiB scratch). Confirm or change.
-- **O5. Recording retention and who may download**: proposed 90 days,
-  superadmin-2FA only, every download audited.
-- **O6. Who may clear the kill switch**: proposed owner only.
-- **O7. Owner identity source** (shared with OWNER_SELF_APPROVAL.md): needed for
-  O6.
+- **O7. Which account is "the owner account"** for O6. Self-approval reuses the
+  superadmin role plus fresh 2FA (OWNER_SELF_APPROVAL.md §2), which does not
+  single out one account; clearing the kill switch needs one named account in
+  config (recommended, not yet confirmed).
+- **O8. The VM itself**: provider, size and who administers it.
