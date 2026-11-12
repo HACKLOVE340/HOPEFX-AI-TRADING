@@ -934,9 +934,49 @@ engine adapter accepts, so every real hedge activation fails (honestly) with
 TypeError — wire it to an adapter API or retire it; (3) `SmartRouter` wires
 `_submit_child_order(dict)` but `AlgoOrder` calls it with keywords, so large routed
 orders never send a child — fix the wiring or keep large orders refused;
-(4) `FIXAdapter` with the `simplefix` or no backend (simplefix is in
-`requirements.txt`) answers `send_order` with a synthetic fill at the limit price or
-1950 — refuse outside tests, or keep simulation; (5) `execution/oms.py` maps a
+(4) ~~`FIXAdapter` with the `simplefix` or no backend answers `send_order` with a
+synthetic fill~~ — **resolved 2026-11-12, commit `0c688309e`**: refused in
+production/live, labelled in development/test (section below); (5) `execution/oms.py` maps a
 broker exception after submission to `REJECTED`, not an unknown state.
 `execution/order_algorithms.py` and `brokers/smart_router.py` have no production
 caller. No broker or practice-venue run.
+
+
+## The FIX adapter refuses synthetic fills outside development — 2026-11-12
+
+Owner decision (item 4 above). With the `simplefix` backend or no FIX library,
+`execution/fix_adapter.py::send_order` answered every order with a synthetic FILL
+(the limit price, or a hard-coded 1950.0) that nothing marked, and `start()`
+succeeded, so `execution/fix_router.py` (its non-paper path), `brokers/cme_comex.py`
+and `brokers/ibkr_fix_bridge.py` booked fills no venue saw. `simplefix` is a FIX
+message codec — it opens no session — so as an execution backend it is the same
+as no library. It stays in `requirements.txt` (nothing executes through it; the
+module only probes for it) and is now reported as `absent`.
+
+* **Production or live** — `APP_ENV=production` (unset counts, as the adapter's
+  credential check already treated it), `TRADING_MODE=live`,
+  `LIVE_TRADING_ENABLED=true` or `FEATURE_LIVE_TRADING=true`: `start()` raises
+  "no real FIX backend … install quickfix" and `send_order` raises
+  `FIXOrderNotSent` (proven not sent, so FIXRouter's existing OANDA fallback
+  applies). `FIXAdapter(simulation_allowed=False)` refuses everywhere;
+  `IBKRFIXBridge` passes it on a live port (`is_paper` False), and `True` cannot
+  override a live environment.
+* **Development/test** — the simulated report carries `simulated=True`, a
+  `SIMULATED` text and a `SIM-` order id; `route_hook` returns `simulated`,
+  FIXRouter and CME label the fill `source="fix_simulated"`.
+* `execution.fix_adapter.fix_backend_status()` names the backend and whether it
+  is `real` or `absent` (an adapter permitted to simulate reports `simulated`);
+  `core/startup_factories.py::init_broker` logs it (WARNING when not real) and
+  `/health` reports it as `components.fix_backend` (e.g. `simplefix:absent`).
+
+Evidence: `tests/unit/test_fix_adapter_refuses_synthetic_fills.py` (49; on the
+pre-fix tree all 20 production/live send cases returned a fill — "DID NOT RAISE
+FIXOrderNotSent"). Two existing tests in `test_execution_fix_adapter.py` pinned the
+decided-against state and were updated: `..._is_indistinguishable_from_a_real_one`
+(asserted `text == ""`; now `..._is_labelled_simulated`, still asserts the 1950.0
+price) and the `route_hook` key set (gains `simulated`). Not done: there is no single
+live-mode predicate in this repository — the adapter reads the four existing names
+fail-closed, and the owner should designate one canonical predicate; consumers of
+FIXRouter's published fill do not yet act on `simulated` (reachable only in
+development/test); no quickfix/pyfixmsg session or venue run.
+
