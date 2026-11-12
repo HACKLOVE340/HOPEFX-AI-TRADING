@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from ml.training_clearance import register_training_policy
 from ai.knowledge.lifecycle import (
     ALLOWED_TRANSITIONS,
     APPROVED_OR_LATER,
@@ -93,6 +94,10 @@ def can_retrieve(asset: Asset) -> bool:
 def can_train(asset: Asset) -> bool:
     """Training needs its own permission; retrieval permission never implies it."""
     return can_retrieve(asset) and asset.source.training_allowed and not asset.source.personal_data_present
+
+
+# ``ml`` may not import ``ai``; it asks ml.training_clearance, which delegates here.
+register_training_policy(can_train)
 
 
 class KnowledgeRegistry:

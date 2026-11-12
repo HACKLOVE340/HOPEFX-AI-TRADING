@@ -27,9 +27,30 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
-from ai.learning.outcomes import ResolvedOutcome, sha256_json
+from ml.canonical_json import sha256_json
+
+
+class ResolvedOutcome(Protocol):
+    """The fields of ``ai.learning.outcomes.ResolvedOutcome`` this module reads.
+
+    ``ml`` may not import ``ai``; the real dataclass satisfies this structurally.
+    """
+
+    tenant_id: str
+    decision_id: str
+    producer: str
+    verifier: str
+    component_name: str
+    component_kind: str
+    symbol: str
+    decided_at: datetime
+    horizon_end: datetime
+    p_up: float | None
+    features: Mapping[str, float]
+    label: str
+
 
 CONSUMERS = ("ml_direction", "rl_policy", "ensemble_weighting", "assistant_rerank")
 

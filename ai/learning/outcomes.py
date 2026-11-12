@@ -22,7 +22,6 @@ Places no order and imports nothing from trading, risk or execution.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -30,6 +29,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from ml.canonical_json import canonical_json, sha256_json
 
 UTC = timezone.utc
 
@@ -51,12 +52,7 @@ def _aware(value: datetime, name: str) -> datetime:
     return value.astimezone(UTC)
 
 
-def _canon(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
-
-
-def sha256_json(value: Any) -> str:
-    return hashlib.sha256(_canon(value).encode("utf-8")).hexdigest()
+_canon = canonical_json  # kept under the old name for in-module callers
 
 
 @dataclass(frozen=True)

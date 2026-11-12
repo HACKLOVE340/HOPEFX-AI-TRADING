@@ -14,7 +14,8 @@ import json
 import math
 from dataclasses import dataclass
 
-from ai.knowledge.registry import Asset, can_train
+from ml.training_clearance import GovernedAsset as Asset
+from ml.training_clearance import can_train
 from ml.distributed.plan import NO_CLUSTER_REASON, ClusterUnavailable, ComputePlan
 
 

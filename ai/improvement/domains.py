@@ -3,7 +3,7 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Read-only access to the 60-domain register.
 
-Reuses `scripts/ai_domain_capabilities.load` rather than re-parsing the TOML.
+Reuses the register reader in `ai/improvement/register_loader.py` (re-exported by `scripts/ai_domain_capabilities`) rather than re-parsing the TOML.
 The register is documentation, not runtime configuration: if the loader or the
 file is unavailable (e.g. a container image without `scripts/` or `docs/`) this
 raises `RegisterUnavailable` and the caller does nothing -- it never guesses.
@@ -20,10 +20,8 @@ class RegisterUnavailable(RuntimeError):
 
 
 def load_domains(path: str | Path | None = None) -> list[Any]:
-    try:
-        from scripts import ai_domain_capabilities as caps
-    except ImportError as exc:  # pragma: no cover - depends on the image
-        raise RegisterUnavailable(f"register loader unavailable: {exc}") from exc
+    from ai.improvement import register_loader as caps
+
     try:
         entries, _meta = caps.load(Path(path) if path is not None else None)
     except caps.RegisterBroken as exc:

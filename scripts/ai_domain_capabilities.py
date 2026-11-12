@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import argparse
 import sys
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-REGISTER = REPO / "docs" / "ai" / "specs" / "AI_60_DOMAINS.toml"
+if str(REPO) not in sys.path:  # run as a script: sys.path[0] is scripts/, so `ai` is not importable
+    sys.path.insert(0, str(REPO))
+
+from ai.improvement.register_loader import REGISTER, Entry, RegisterBroken, load  # noqa: F401
 
 VERIFIED = "VERIFIED_EXISTING"
 PARTIAL = "PARTIALLY_IMPLEMENTED"
@@ -40,54 +42,12 @@ EXPECTED_DOMAINS = 60
 LAYERS = ("A", "B", "C", "D", "E", "F")
 
 
-class RegisterBroken(RuntimeError):
-    """The check could not be performed, so a clean result would mean nothing."""
-
-
-@dataclass(frozen=True)
-class Entry:
-    id: str
-    layer: str
-    title: str
-    status: str
-    evidence: tuple[str, ...]
-    gap: str
-    runtime_evidence: tuple[str, ...]
-
-
 @dataclass
 class Report:
     entries: int
     counts: dict[str, int]
     resolved: int = 0
     blocking: list[str] = field(default_factory=list)
-
-
-def load(path: Path | None = None) -> tuple[list[Entry], dict]:
-    target = Path(path) if path is not None else REGISTER
-    if not target.exists():
-        raise RegisterBroken(f"register not found: {target}")
-    data = tomllib.loads(target.read_text(encoding="utf-8"))
-    meta = data.pop("meta", {})
-    entries = [
-        Entry(
-            id=key,
-            layer=str(row.get("layer", "")),
-            title=str(row.get("title", "")),
-            status=str(row.get("status", "")),
-            evidence=tuple(row.get("evidence", []) or ()),
-            gap=str(row.get("gap", "")).strip(),
-            runtime_evidence=tuple(row.get("runtime_evidence", []) or ()),
-        )
-        for key, row in data.items()
-        if isinstance(row, dict)
-    ]
-    if not entries:
-        raise RegisterBroken(f"register has no entries: {target}")
-    declared = meta.get("entries")
-    if declared is not None and int(declared) != len(entries):
-        raise RegisterBroken(f"register declares {declared} entries but carries {len(entries)}")
-    return entries, meta
 
 
 def check(path: Path | None = None, repo: Path | None = None) -> Report:

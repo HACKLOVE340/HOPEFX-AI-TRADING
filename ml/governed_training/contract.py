@@ -16,7 +16,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ai.knowledge import Asset, can_train
+from ml.training_clearance import GovernedAsset as Asset
+from ml.training_clearance import can_train
 from ml.experiment_tracker import DatasetRef, ExperimentStore
 
 

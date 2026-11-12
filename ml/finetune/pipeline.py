@@ -12,7 +12,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ai.knowledge import Asset, can_train
+from ml.training_clearance import GovernedAsset as Asset
+from ml.training_clearance import can_train
 from ml.experiment_tracker import DatasetRef, Eligibility, ExperimentStore, Threshold, promotion_eligible
 
 #: All three must be importable for the real trainer to run.
