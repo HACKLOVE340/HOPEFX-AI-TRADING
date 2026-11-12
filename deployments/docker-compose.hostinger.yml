@@ -68,6 +68,9 @@ services:
       IS_FORCE_TLS: ${IS_FORCE_TLS:-false}
       REDIS_FORCE_TLS: ${REDIS_FORCE_TLS:-false}
       APP_ENV: ${APP_ENV:-production}
+      # Journal device actions to the state volume, not data/ in the image
+      # layer (see docker-compose.yml): a failed journal refuses every action.
+      HOPEFX_OPERATIVE_ACTION_JOURNAL: /app/state/operative_actions.sqlite3
       API_HOST: 0.0.0.0
       API_PORT: '8000'
       HOPEFX_INVARIANT_MODE: ${HOPEFX_INVARIANT_MODE:-monitor}

@@ -59,6 +59,10 @@ services:
       REDIS_FORCE_TLS: ${REDIS_FORCE_TLS:-false}
       APP_ENV: ${APP_ENV:-production}
       API_HOST: "0.0.0.0"
+      # The operative action journal defaults to data/ under /app, which this
+      # read-only root cannot create; journal to the writable state volume, or
+      # the journal never installs and every device action is refused.
+      HOPEFX_OPERATIVE_ACTION_JOURNAL: /app/state/operative_actions.sqlite3
       API_PORT: "8000"
       # ── Constitutional invariant enforcement (docs/INVARIANT_ROLLOUT.md) ──
       # Default monitor = observe + log, never block. Flip to enforce only

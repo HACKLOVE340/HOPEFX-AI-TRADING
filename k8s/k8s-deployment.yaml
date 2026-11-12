@@ -87,6 +87,10 @@ spec:
             # the kill-switch-state volume mounted below (F139).
             - name: KILL_SWITCH_FLAG_FILE
               value: /app/state/kill_switch.flag
+            # Operative action journal: data/ is in the read-only image layer;
+            # without this the journal never installs and device actions are refused.
+            - name: HOPEFX_OPERATIVE_ACTION_JOURNAL
+              value: /app/state/operative_actions.sqlite3
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
