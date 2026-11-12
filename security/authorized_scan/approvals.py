@@ -212,19 +212,25 @@ def consume(store: Any, approval_id: str, actor: str, run_id: str) -> ApprovalRe
     Persisted before the scan sends its first packet, so a run that dies
     mid-flight cannot leave an approval that is still nominally valid.
     """
-    record = get_approval(store, approval_id)
+    record = get_approval(store, approval_id)  # persists ``expired`` if stale
     if record is None:
         raise ApprovalError("Approval not found.")
     usable, reason = usability(record)
     if not usable:
         raise ApprovalError(reason)
-    record["state"] = "consumed"
-    record["used_at"] = _now().isoformat()
-    record["used_by"] = actor
-    record["run_id"] = run_id
-    rows = [r for r in store.approvals() if r.get("id") != approval_id]
-    rows.append(record)
-    store.set_approvals(rows)
+    # The check above is advisory: another consumer may win between it and the
+    # write. The store performs the transition atomically (conditional UPDATE
+    # on the database, an inter-process lock on JSON) and re-checks there, so
+    # exactly one caller consumes a given approval.
+    try:
+        record = cast(
+            ApprovalRecord,
+            store.consume_approval(approval_id, actor=actor, run_id=run_id, used_at=_now(), check=usability),
+        )
+    except ApprovalError:
+        raise
+    except Exception as exc:
+        raise ApprovalError(str(exc)) from exc
     store.audit(actor, "scan_approval_consumed", {"id": approval_id, "run_id": run_id})
     return record
 

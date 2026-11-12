@@ -13,7 +13,7 @@ import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 from urllib.parse import urlparse
 
 
@@ -232,6 +232,59 @@ class ApprovalDatabase:
             raise
         except Exception as exc:
             raise ApprovalStorageRefused(f"approval write failed; refusing JSON fallback: {exc}") from exc
+
+    def consume(
+        self,
+        approval_id: str,
+        *,
+        actor: str,
+        run_id: str,
+        used_at: datetime,
+        check: Callable[[dict[str, Any] | None], tuple[bool, str]],
+    ) -> dict[str, Any]:
+        """Single-use transition as one conditional UPDATE, checked by rowcount.
+
+        ``UPDATE ... WHERE approval_id = :id AND state = 'approved' AND
+        expires_at > :now`` is atomic on PostgreSQL and SQLite: of N concurrent
+        consumers exactly one sees rowcount 1. Actor and run id are written in
+        the same statement. A loser gets the reason from ``check`` on the row
+        as it now stands (already used, revoked, expired, ...).
+        """
+        moment = used_at.astimezone(UTC) if used_at.tzinfo else used_at.replace(tzinfo=UTC)
+        model = self._record_model
+        try:
+            with self._session() as session:
+                with session.begin():
+                    updated = (
+                        session.query(model)
+                        .filter(
+                            model.approval_id == approval_id,
+                            model.state == "approved",
+                            model.expires_at > moment,
+                        )
+                        .update(
+                            {
+                                model.state: "consumed",
+                                model.used_at: moment,
+                                model.used_by: actor,
+                                model.run_id: run_id,
+                                model.updated_at: moment,
+                            },
+                            synchronize_session=False,
+                        )
+                    )
+                    row = session.query(model).filter_by(approval_id=approval_id).one_or_none()
+                    record = None if row is None else self._to_dict(row)
+                if updated != 1 or record is None:
+                    usable, reason = check(record)
+                    raise ApprovalStorageRefused(
+                        reason if not usable else "Approval could not be consumed; it changed concurrently."
+                    )
+                return record
+        except ApprovalStorageRefused:
+            raise
+        except Exception as exc:
+            raise ApprovalStorageRefused(f"approval consumption failed; refusing JSON fallback: {exc}") from exc
 
     def revoke(self, approval_id: str, actor: str, reason: str) -> dict[str, Any]:
         if not actor.strip() or not reason.strip():
