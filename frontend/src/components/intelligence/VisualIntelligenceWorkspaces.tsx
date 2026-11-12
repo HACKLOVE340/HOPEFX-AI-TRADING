@@ -153,6 +153,11 @@ export const VisionScanner: React.FC = () => {
       setStatus('captured');
       return;
     }
+    // `consented: true` here is NOT a consent grant and is not a check. Pressing
+    // "Scan captured frame" is the operator's explicit request to send THIS
+    // frame, so the client-side triage is told not to drop it for consent. The
+    // real consent gate is the server's (`ai/privacy/consent.check`), which
+    // refuses with 403 before decoding the frame; that refusal is shown below.
     const decision = triageRef.current.consider(summary, { consented: true });
     if (!decision.send) {
       setResult(`Local triage kept this frame on the device: ${decision.reason}.`);
@@ -172,17 +177,56 @@ export const VisionScanner: React.FC = () => {
           ? `${interpretation} Provenance: camera frame, operator initiated, paper-safe, no trade action.`
           : 'The vision service returned no interpretation. Nothing is inferred from the frame.',
       );
-    } catch {
-      setResult(
-        'A vision analysis service is not connected, so this frame has not been interpreted. ' +
-          'The captured image stays in memory and nothing has been uploaded.',
-      );
+    } catch (error) {
+      setResult(describeScanFailure(error));
     } finally {
       setStatus('captured');
     }
   };
   return <section aria-labelledby="scanner-title" style={{ ...panel, padding: 'var(--space-16)' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}><div><div style={label}>Permission-gated vision</div><h2 id="scanner-title" style={{ margin: '5px 0', color: 'var(--text)', fontSize: 'var(--fs-title)'}}>Camera Scanner</h2><p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', margin: 0 }}>Scan a chart or incident surface for review. Camera frames stay in memory unless explicitly processed.</p></div><Badge tone={status === 'denied' ? 'amber' : status === 'ready' ? 'green' : 'muted'}><Camera size={11} /> {status.toUpperCase()}</Badge></div><div style={{ marginTop: 'var(--space-14)', aspectRatio: '16 / 9', background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', border: '1px solid #273752', borderRadius: 8, overflow: 'hidden', display: 'grid', placeItems: 'center', position: 'relative' }}>{status === 'idle' || status === 'denied' ? <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-20)' }}><ScanLine size={26} /><div style={{ marginTop: 'var(--space-8)' }}>{status === 'denied' ? 'Camera permission denied or unavailable.' : 'Camera is off until you explicitly start it.'}</div></div> : <video ref={videoRef} muted playsInline aria-label="Live camera preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}{status === 'ready' && <div style={{ position: 'absolute', inset: 12, border: '1px solid #42d39288', pointerEvents: 'none' }} />}</div><div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-7)', marginTop: 'var(--space-10)' }}>{(status === 'idle' || status === 'denied') && <button type="button" onClick={start} style={buttonStyle('#162741')}><Play size={13} /> Start camera</button>}{status === 'ready' && <button type="button" onClick={capture} style={buttonStyle('#162741')}><Camera size={13} /> Capture frame</button>}{status === 'captured' && <><button type="button" onClick={scan} style={buttonStyle('#162741')}><Eye size={13} /> Scan captured frame</button><button type="button" onClick={start} style={buttonStyle('var(--surface)')}><RotateCcw size={13} /> Retake</button></>}{status === 'processing' && <button type="button" disabled style={buttonStyle('var(--surface)')}><Pause size={13} /> Processing</button>}{status !== 'idle' && <button type="button" onClick={stop} style={buttonStyle('var(--surface)')}><StopCircle size={13} /> Stop camera</button>}</div>{result && <div role="status" style={{ marginTop: 'var(--space-10)', padding: 'var(--space-10)', borderRadius: 7, background: 'var(--surface)', color: 'var(--text-muted)', fontSize: 'var(--fs-label)', lineHeight: 1.5 }}>{result}</div>}<div style={{ marginTop: 'var(--space-10)', color: 'var(--text-muted)', fontSize: 'var(--fs-micro)'}}>Safety boundary: scan results can explain or document a visual state, but cannot place, modify, or approve trades.</div></section>;
 };
+
+/**
+ * Accurate copy for a failed scan. By the time this runs the request was
+ * attempted, so "nothing has been uploaded" is never said here: it is only
+ * true on the paths above that return before `api.post` is called.
+ */
+export function describeScanFailure(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: { detail?: unknown } } } | null)?.response;
+  const status = response?.status;
+  const notInterpreted = 'This frame has not been interpreted, and nothing is inferred from it.';
+  if (status === undefined) {
+    return (
+      'The vision service is unavailable from this browser: the request got no response, so it is not known ' +
+      `whether the frame reached the server. ${notInterpreted}`
+    );
+  }
+  if (status === 403) {
+    return (
+      'Camera consent has not been granted for your account, so the server refused the frame before reading it. ' +
+      notInterpreted
+    );
+  }
+  if (status === 422) {
+    return (
+      'The frame was sent to the vision service, but its reading was refused as unreliable, so no reading is ' +
+      `reported. ${notInterpreted}`
+    );
+  }
+  if (status === 429) {
+    return `Too many vision requests in a short time; the server rate-limited this one. Try again shortly. ${notInterpreted}`;
+  }
+  if (status === 503) {
+    return (
+      'The frame was sent, but the vision service is unavailable right now, so it could not be read. ' +
+      notInterpreted
+    );
+  }
+  if (status === 400) {
+    return `The server could not decode the captured image. ${notInterpreted}`;
+  }
+  return `The scan request failed (HTTP ${status}). ${notInterpreted}`;
+}
 
 export const VisualizationsPanel: React.FC = () => {
   const [active, setActive] = useState('Startup graph');
