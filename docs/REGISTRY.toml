@@ -2574,6 +2574,22 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/security/OWNER_SELF_APPROVAL.md"
+tier = "T2"
+subject = "owner_self_approval"
+owner = "hacklove340"
+state = "draft"
+note = "Design (ADR 0059): every approver-not-proposer site, which honour owner self-approval and which must not, owner identity, 2FA step-up, marker, weekly review. Nothing implemented."
+
+[[document]]
+path = "docs/security/TERMINAL_DESIGN.md"
+tier = "T2"
+subject = "superadmin_terminal_design"
+owner = "hacklove340"
+state = "draft"
+note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
+
+[[document]]
 path = "docs/SETUP_GUIDE.md"
 tier = "T2"
 subject = "setup"
@@ -4722,6 +4738,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-12: sandboxed superadmin terminal, governed non-financial presence actions, owner self-approval with 2FA. Supersedes MASTER_OUTSTANDING A26 no-terminal clause."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -5131,6 +5154,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0058.md"
 tier = "T2"
 subject = "0058"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0059.md"
+tier = "T2"
+subject = "0059"
 owner = "hacklove340"
 state = "draft"
 

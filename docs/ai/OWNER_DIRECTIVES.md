@@ -13,6 +13,10 @@ Change an entry only when the owner revises it in writing.
 2. **Read-only and no external execution.** Keep the boundary. Writes are
    governed: operator-scoped and approval-gated. Do not remove a refusal
    without written sign-off from the owner.
+   *Amended 2026-11-12 by directives 14 to 16:* the boundary still holds by
+   default, with three owner-authorised exceptions — a sandboxed superadmin
+   terminal (14), governed non-financial presence actions (15) and owner
+   self-approval (16). Everything else in this directive stands.
 3. **Do not restore removed features as such.** AI Core should have what the
    presence layer needs, not the old features as they were.
 
@@ -53,3 +57,45 @@ Change an entry only when the owner revises it in writing.
     as complete. Name the open items.
 13. **Leave the local checkout `/home/user/HOPEFX-AI-TRADING` as it is.** Do
     not reset it.
+
+
+## Owner rule changes (2026-11-12)
+
+Given by the owner in conversation on 2026-11-12 and recorded in
+[ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md).
+They are decisions, not built features: nothing is implemented or switched on
+by recording them. Designs: [TERMINAL_DESIGN.md](../security/TERMINAL_DESIGN.md)
+and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
+
+14. **A sandboxed superadmin terminal is allowed** (reverses "no terminal",
+    MASTER_OUTSTANDING §A26). A real terminal, in an isolated container that
+    is not the app host, for superadmins with 2FA only. Every session is fully
+    recorded, keystrokes in and output out, hash-chained like the scan audit
+    log. It has a session time limit, an idle timeout and a persisted kill
+    switch. No production secrets and no production database credentials are
+    inside it. Egress is deny-by-default with an allow-list. CPU, memory, pids
+    and disk are limited; the root filesystem is read-only with a scratch
+    volume; there is no docker socket and no host mount. It is **off by
+    default** until the owner switches it on, enabled per deployment by an
+    explicit flag, and shows an owner-visible banner while on. The terminal is
+    for a human: the presence and AI agents may not drive it.
+15. **The presence may submit non-financial actions.** It may operate pages
+    and submit non-financial mutating actions, but only through ToolBus, as an
+    approved AgentSpec, with an approval bound to the plan digest, an audit
+    record that carries the outcome (success, refused, outcome unknown), and a
+    clearly shown "what I am about to do" card. **Read-only remains the
+    default level.** Orders, positions, balances, payments, withdrawals, risk
+    limits, the kill switch and model promotion are financial and stay out of
+    the presence's reach.
+16. **The owner may approve their own proposals.** The "approver must differ
+    from the proposer" rule is relaxed for the owner role only: the owner may
+    approve what the owner, or the presence acting for the owner, proposed.
+    A self-approval requires the owner's 2FA, is recorded with an explicit
+    `self_approved` marker, and appears in the audit log and in a weekly
+    review list. It does **not** apply to anyone other than the owner role,
+    and it does not apply to financial or live-trading approvals.
+17. **Unchanged by these decisions.** Live trading stays disabled until the
+    production release gates pass and the owner separately and explicitly
+    activates it. The isolated-security-tools rule is unchanged: offensive
+    tooling stays out, including out of the terminal image. Risk gates, the
+    kill switch and the staleness and drift checks are not changed.

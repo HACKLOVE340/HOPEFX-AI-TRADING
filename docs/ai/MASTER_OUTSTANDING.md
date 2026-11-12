@@ -2958,6 +2958,16 @@ argv with enumerated option values (422 on anything else), run with
 behind `require_superadmin_2fa`, with start/finish in the superadmin audit chain.
 A free-form AI code terminal was considered and **not built**.
 
+> **Superseded in part, 2026-11-12, by
+> [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
+> (owner decision).** A *sandboxed superadmin terminal* in an isolated runner
+> container — not on the app host, 2FA only, fully recorded, off by default,
+> enabled per deployment by an explicit flag — is now allowed; design in
+> [TERMINAL_DESIGN.md](../security/TERMINAL_DESIGN.md). **Nothing is built or
+> switched on yet.** An *AI* terminal is still not allowed: the presence and
+> agents may not drive it, and ADR 0022 (draft-only) stands. The fixed jobs
+> below are unchanged. The text above is kept as the record of 2026-10-02.
+
 Open for the owner:
 
 * **Egress proxy.** Proxy URLs can embed credentials, so they are not passed
