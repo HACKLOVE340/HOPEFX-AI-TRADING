@@ -1013,3 +1013,55 @@ stored and revocable, with a privacy and retention design first — the
 hard-coded `consented: true` in
 `frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx` is a
 flagged defect, not yet changed.
+
+
+## Verified-defect repairs (journal, scan approvals, tool bus, vision copy) — 2026-11-12
+
+Six defects from a claim-by-claim verification, each fixed test-first (the new
+test failed on the pre-fix tree, then passed). None needed an owner decision.
+
+* **Action journal install was latched on failure.** `api/devices.py::ensure_action_journal`
+  set `_journal_installed = True` even when the install raised, so it was never
+  retried. It is now set only after `install_durable_store()` AND
+  `devices.action_journal.verify_durable_store()` (new
+  `DurableOperativeActionStore.check_writable`: open + `BEGIN IMMEDIATE`, nothing
+  committed) pass; a failure is logged at ERROR and retried by the next
+  `get_runtime()`. Device actions stay refused meanwhile.
+  `tests/unit/test_action_journal_install_is_retried.py`.
+* **The journal path was not writable in the containers.** The default
+  `data/operative_actions.sqlite3` sits under a read-only root.
+  `HOPEFX_OPERATIVE_ACTION_JOURNAL=/app/state/operative_actions.sqlite3` is set on
+  the API in `docker-compose.yml`, `deployments/docker-compose.hostinger.yml`,
+  `deployments/k8s/deployment.yaml` and `k8s/k8s-deployment.yaml`, and
+  `deployments/runtime_verify.py` refuses an API service on a read-only root
+  whose journal is unset, relative or off a writable state mount (check
+  `…:operative-journal-writable`). k8s `/app/state` is `emptyDir`: durable across
+  a container restart, not a pod replacement (a PVC is the owner's call).
+  `tests/unit/test_operative_journal_path_is_writable_in_deployments.py`.
+* **A single-use scan approval could be consumed N times.** `approvals.consume`
+  now calls `ScanStore.consume_approval`: on the database one conditional
+  `UPDATE … WHERE state='approved' AND expires_at > now` checked by rowcount,
+  binding actor and run id in the same statement; on JSON the read-check-write
+  runs under `store.interprocess_lock` (`fcntl.flock`, `msvcrt` or an `O_EXCL`
+  file). Two-person rule and `scan_approval_consumed` audit unchanged. Measured
+  before: 8 of 8 concurrent consumers won, on both backends.
+  `tests/unit/test_scan_approval_consume_is_atomic.py` (SQLite; no PostgreSQL here).
+  Still open: the other transitions (request/approve/reject/expire) rewrite the
+  whole list from a snapshot, so one racing with a consume can revert it; a guard
+  for that was withheld because `test_single_use_refusal_comes_from_consumption`
+  uses exactly that rewrite as its injection.
+* **The scan audit chain forked under concurrent writers.** `ScanStore.audit`
+  holds an inter-process lock around read-tail + append. Before: 6 processes
+  wrote seq 1 six times. `tests/unit/test_scan_audit_chain_survives_concurrent_writers.py`.
+* **A raising tool handler left only an "allowed" audit entry.** `ai/tools/bus.py`
+  records a terminal `handler_failed` outcome (exception TYPE only — messages can
+  carry secrets) and re-raises the same exception. The high-impact
+  acknowledgement gate is untouched. `tests/unit/test_tool_bus_records_handler_failures.py`.
+* **The camera scanner said "not connected … nothing has been uploaded" for every
+  failure.** `describeScanFailure` in `VisualIntelligenceWorkspaces.tsx` branches
+  on 403 (consent), 422 (reading refused as unreliable), 429, 503, 400, other and
+  no response; "nothing uploaded" is now said only on paths that return before the
+  request. The backend consent check and the consent-store design are unchanged
+  (owner decision); the client-side `consented: true` is still there, now commented
+  as the operator's explicit send rather than a grant, and its replacement waits on
+  the consent design above. `npx vitest run src/test/vision_scanner_error_statuses.test.tsx`.
