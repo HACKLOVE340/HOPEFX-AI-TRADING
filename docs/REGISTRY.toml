@@ -4095,6 +4095,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/audit/BRANCH_SALVAGE_2026-11-12.md"
+tier = "T3"
+subject = "branch_salvage_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/audit/LANDING_PLAN.md"
 tier = "T2"
 subject = "landing_plan"
