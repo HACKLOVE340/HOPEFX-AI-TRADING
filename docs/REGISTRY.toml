@@ -4759,6 +4759,13 @@ state = "active"
 note = "Owner answers 2026-11-12: superadmin + fresh 2FA self-approval, scans and red-team stay two-person, terminal on separate VM (design only), 1-year recordings, weekly review, 3D in AI Core, Mixamo private-only, camera consent."
 
 [[document]]
+path = "docs/decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: rigged 3D presence character vs ADR 0045/0049; options a/b/c, b recommended; superadmin-only and no-fabrication hold in every option."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -6205,3 +6212,10 @@ subject = "docs-ai-research-2026-10-17-voice-playback-ownership"
 owner = "hacklove340"
 state = "draft"
 note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-11-13/AVATAR_ASSET_AND_TOOLING_EVALUATION.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."

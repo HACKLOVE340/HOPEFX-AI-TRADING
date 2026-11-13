@@ -124,3 +124,14 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     *2026-11-12, [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md).*
 21. **The owner's answers to ADR 0059's open questions** are recorded in
     [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md); directives 14 and 16 carry them inline.
+22. **The AI presence is for the superadmin only** (2026-11-13). Not for
+    ordinary users and not for admins below superadmin: the artwork, any 3D
+    character, `PresenceAnywhere` and the presence signals. The server-side
+    switch is `PRESENCE_ROLE = "superadmin"` in `api/ai_presence_signals.py`,
+    the one constant to change. Recorded as a constraint in every option of
+    [ADR 0061](../decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md).
+23. **OPEN — one incident view binding the map and the camera views**
+    (owner wish, 2026-11-13). Superadmin only, like the presence. Not designed
+    or built. Real camera feeds still need the privacy, consent and retention
+    design first (directive 20); until then the view may show only map data
+    and non-camera evidence.
