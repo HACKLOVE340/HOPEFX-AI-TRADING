@@ -6219,3 +6219,10 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."

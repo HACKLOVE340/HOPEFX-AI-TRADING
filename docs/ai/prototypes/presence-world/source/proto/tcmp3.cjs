@@ -1,0 +1,2 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await b.newPage({viewport:{width:1500,height:700}}); const logs=[]; p.on('pageerror',e=>logs.push(e.message)); await p.goto('http://127.0.0.1:8765/cmp_cls.html'); await p.waitForFunction('window.done',{timeout:60000}).catch(()=>{}); await p.waitForTimeout(500); await p.screenshot({path:'cmp_cls.png'}); console.log(await p.evaluate('1'), logs); await b.close(); })();

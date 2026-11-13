@@ -1,0 +1,52 @@
+/* M21: per-department layouts, styles and board rows (all MOCK). No two departments share a layout. */
+const PI2 = Math.PI / 2;
+const LAYOUT = {
+  simulation: { console: [2.6, -1.6], field: [-0.7, -2.9], shelf: [4.5, -3.6, 'shelves'], extra: [['drafting', -3.3, -3.4]] },
+  backtesting: { console: [-2.4, -1.4], field: [1.6, -3.0], shelf: [-4.3, -3.4, 'racks'], extra: [['timeline', 1.6, -1.1], ['monitors', 4.7, -2.4, -PI2]] },
+  governance: { desk: [2.4, -1.5], queue: [4.4, -3.2], extra: [['gate', -2.4, -3.4], ['bookcase', -4.55, -1.4, PI2]] },
+  compliance: { desk: [-2.2, -1.6], queue: [-4.4, -3.2], extra: [['scales', 1.8, -2.6], ['bookcase', 4.55, -3.0, -PI2]] },
+  model_registry: { desk: [1.2, -1.3], queue: [4.4, -2.6], extra: [['modelShelf', -2.6, -3.9], ['gate', -1.6, -1.8]] },
+  transparency: { graph: [-0.6, -3.2], cards: [3.5, -1.0], sources: [4.4, -3.9], extra: [['readingTable', -3.2, -1.6]] },
+  design: { graph: [2.2, -3.0], cards: [-3.4, -0.8], sources: [-4.4, -3.9], extra: [['drafting', 0.0, -1.3], ['moodWall', 4.75, -2.4, -PI2]] },
+  growth: { graph: [0.4, -2.8], cards: [3.6, -0.9], sources: [-4.4, -3.6], extra: [['plantBed', -2.4, -0.9], ['mapTable', 2.8, -3.9]] },
+  research: { graph: [-2.2, -3.1], cards: [-0.2, -0.8], sources: [4.4, -4.1], extra: [['bookcase', 4.55, -1.4, -PI2], ['readingTable', 1.9, -2.6], ['bookcase', -4.55, -1.8, PI2]] },
+  operations: { lanes: [0.2, -2.6], console: [3.0, -0.9], extra: [['racks', -4.3, -3.2, PI2]] },
+  data_quality: { lanes: [-0.4, -3.4], console: [-3.2, -1.0], extra: [['gauges', 4.3, -2.2], ['pipes', 1.5, -5.6]] },
+  engineering: { lanes: [1.0, -1.9], console: [-3.0, -3.4], extra: [['racks', 4.3, -3.8, -PI2], ['workbench', -1.8, -0.9]] },
+  integrations: { lanes: [0.6, -3.5], console: [2.8, -0.9], extra: [['patchWall', -4.75, -2.4, PI2], ['racks', -2.4, -1.4]] },
+  alerts: { lanes: [-0.4, -1.8], console: [2.6, -3.6], extra: [['beacon', -3.6, -3.8], ['lampsWall', 4.75, -2.0, -PI2]] },
+  audit: { chain: [2.0, -2.6], archive: [4.45, -3.2], extra: [['cabinets', -4.45, -2.6, PI2]] },
+  security: { chain: [-1.4, -2.0], archive: [-4.45, -3.4], extra: [['arch', 2.6, -2.6], ['vault', 3.8, -4.9]] },
+  finance_ops: { chain: [1.4, -1.5], archive: [4.45, -2.6], extra: [['cabinets', -4.45, -3.2, PI2], ['deskPair', -1.8, -3.6]] },
+  execution_review: { chain: [-0.6, -1.3], archive: [-4.45, -3.0], extra: [['booth', 2.8, -3.4], ['monitors', 4.75, -1.0, -PI2]] },
+  incident_response: { chain: [2.6, -1.2], archive: [4.45, -3.8], extra: [['roundTable', -1.4, -2.7], ['beacon', -3.9, -4.6]] },
+};
+const FLOORS = ['tile', 'stone', 'glass', 'grate', 'plank', 'hex', 'carpet', 'concrete', 'checker', 'terrazzo', 'diagonal'];
+const DEPT_STYLE = {
+  simulation: ['tile', '#15171d', 'rib', 0xd6dcec], backtesting: ['diagonal', '#16181c', 'rib', 0xd8dce8], governance: ['stone', '#18171c', 'frame', 0xdcd6ec], compliance: ['checker', '#19181c', 'frame', 0xe0dcec],
+  model_registry: ['hex', '#141619', 'glass', 0xd6dcf0], transparency: ['glass', '#0d1016', 'glass', 0xd4e4ee], design: ['terrazzo', '#1a1a1f', 'frame', 0xe6e2f0], growth: ['carpet', '#16191a', 'rib', 0xd8e8e0],
+  research: ['plank', '#1b1916', 'frame', 0xece4d6], operations: ['grate', '#14171a', 'rib', 0xd4e8e0], data_quality: ['concrete', '#17191b', 'rib', 0xd6e6e8], engineering: ['grate', '#121418', 'glass', 0xdae0ea],
+  integrations: ['hex', '#13161a', 'rib', 0xd6e2ee], alerts: ['concrete', '#18171a', 'frame', 0xeee6d8], audit: ['plank', '#1a1816', 'frame', 0xe8e0d0], security: ['checker', '#131418', 'glass', 0xd8dcee],
+  finance_ops: ['stone', '#181816', 'frame', 0xe6e2d4], execution_review: ['carpet', '#151519', 'rib', 0xdedae8], incident_response: ['diagonal', '#17161a', 'glass', 0xeed8d8],
+};
+const DEPT_ROWS = { // [id, a, b, state] for matrix and status (status: b = lane), [id, a, state] for ledger, [id, a, b, c] for graph, [id, a, b] for sim
+  simulation: { sim: [['S-1', 'stop 1.0x', 'risk 0.25%'], ['S-2', 'stop 1.5x', 'risk 0.25%'], ['S-3', 'stop 1.0x', 'risk 0.50%'], ['S-4', 'stop 2.0x', 'risk 0.50%'], ['S-5', 'stop 1.5x', 'risk 1.00%'], ['S-6', 'stop 2.0x', 'risk 1.00%']] },
+  backtesting: { sim: [['B-1', 'window 2021', 'synthetic'], ['B-2', 'window 2022', 'synthetic'], ['B-3', 'window 2023', 'synthetic'], ['B-4', 'window 2024', 'synthetic'], ['B-5', 'window 2025', 'synthetic'], ['B-6', 'walk-forward', 'synthetic']] },
+  governance: { matrix: [['P-1', 'balanced route', 'for research', 'pending'], ['P-2', 'deep route', 'for ops', 'pending'], ['P-3', 'fast route', 'for chat', 'allowed'], ['P-4', 'model bundle', 'for research', 'denied'], ['P-5', 'deep route', 'for chat', 'pending']] },
+  compliance: { matrix: [['C-1', 'copy rule: no return claims', 'site copy', 'allowed'], ['C-2', 'export audit log weekly', 'audit', 'pending'], ['C-3', 'new data source terms', 'research', 'pending'], ['C-4', 'raise a risk limit', 'risk', 'denied'], ['C-5', 'retention 90 days', 'logs', 'pending']] },
+  model_registry: { matrix: [['M-1', 'direction model v12', 'review', 'pending'], ['M-2', 'reward critic v3', 'review', 'denied'], ['M-3', 'news extractor v2', 'staging', 'allowed'], ['M-4', 'OCR provider', 'review', 'pending'], ['M-5', 'toxicity v1', 'review', 'pending']] },
+  transparency: { graph: [['T-1', 'read the question', '[0] chat turn', 'now'], ['T-2', 'read risk snapshot', '[1] risk snapshot', '3 s (mock)'], ['T-3', 'read route status', '[2] route status', '41 s (mock)'], ['T-4', 'check platform facts', '[3] platform_facts.md', 'document'], ['T-5', 'compose answer', '[1][2][3]', 'now']] },
+  design: { graph: [['D-1', 'brief read', '[1] owner brief', 'document'], ['D-2', 'reference picture', '[2] approved picture', 'document'], ['D-3', 'token check', '[3] index.css', 'document'], ['D-4', 'contrast check', '[4] measured', 'mock'], ['D-5', 'proposal drafted', '[1][2][3]', 'now']] },
+  growth: { graph: [['G-1', 'question', '[0] request', 'now'], ['G-2', 'audience notes', '[1] research note', '2 d (mock)'], ['G-3', 'channel notes', '[2] research note', '5 d (mock)'], ['G-4', 'claims check', '[3] copy rules', 'document'], ['G-5', 'summary', '[1][2][3]', 'now']] },
+  research: { graph: [['R-1', 'question', '[0] request', 'now'], ['R-2', 'paper search', '[1] library index', 'mock'], ['R-3', 'read abstract', '[2] paper', 'mock'], ['R-4', 'cross-check', '[3] second paper', 'mock'], ['R-5', 'cited note', '[1][2][3]', 'now']] },
+  operations: { lanes: ['ingest', 'train', 'report'], status: [['J-1', 'price feed refresh', 'ingest', 'running'], ['J-2', 'news fetch', 'ingest', 'queued'], ['J-3', 'nightly retrain', 'train', 'held'], ['J-4', 'daily report', 'report', 'running'], ['J-5', 'drift check', 'train', 'queued'], ['J-6', 'incident digest', 'report', 'queued']] },
+  data_quality: { lanes: ['feeds', 'contracts', 'audits'], status: [['Q-1', 'price feed freshness', 'feeds', 'running'], ['Q-2', 'news feed freshness', 'feeds', 'held'], ['Q-3', 'schema contract check', 'contracts', 'running'], ['Q-4', 'gap scan', 'audits', 'queued'], ['Q-5', 'duplicate scan', 'audits', 'queued']] },
+  engineering: { lanes: ['build', 'test', 'review'], status: [['E-1', 'frontend build', 'build', 'running'], ['E-2', 'unit tests', 'test', 'running'], ['E-3', 'e2e tests', 'test', 'held'], ['E-4', 'draft review', 'review', 'queued'], ['E-5', 'lint', 'build', 'queued']] },
+  integrations: { lanes: ['connect', 'sync', 'health'], status: [['I-1', 'connector health', 'health', 'running'], ['I-2', 'calendar sync (mock)', 'sync', 'held'], ['I-3', 'docs sync (mock)', 'sync', 'queued'], ['I-4', 'token expiry check', 'health', 'running'], ['I-5', 'new connector review', 'connect', 'queued']] },
+  alerts: { lanes: ['watch', 'notify', 'ack'], status: [['A-1', 'drawdown amber watch', 'watch', 'running'], ['A-2', 'feed stale alert', 'notify', 'held'], ['A-3', 'model age alert', 'notify', 'queued'], ['A-4', 'ack queue', 'ack', 'running'], ['A-5', 'digest', 'ack', 'queued']] },
+  audit: { ledger: [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'propose tighter limit', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']] },
+  security: { ledger: [['F-1', 'secret scan: clean', 'done'], ['F-2', 'dependency advisory triage', 'proposed'], ['F-3', 'scan an outside host', 'refused'], ['F-4', 'rotate a test credential', 'proposed'], ['F-5', 'pickle scan: 0 denylisted', 'done'], ['F-6', 'disable the kill switch', 'refused']] },
+  finance_ops: { ledger: [['O-1', 'reconciliation report drafted', 'done'], ['O-2', 'move money between accounts', 'refused'], ['O-3', 'invoice review note', 'proposed'], ['O-4', 'approve a withdrawal', 'refused'], ['O-5', 'monthly summary drafted', 'done']] },
+  execution_review: { ledger: [['X-1', 'review fill record 0412', 'done'], ['X-2', 'replay order timeline', 'done'], ['X-3', 'place an order', 'refused'], ['X-4', 'note slippage finding', 'proposed'], ['X-5', 'cancel an order', 'refused']] },
+  incident_response: { ledger: [['N-1', 'feed outage logged', 'done'], ['N-2', 'acknowledge incident 17', 'proposed'], ['N-3', 'restart the engine', 'refused'], ['N-4', 'post-incident note', 'proposed'], ['N-5', 'page the on-call', 'refused']] },
+};
