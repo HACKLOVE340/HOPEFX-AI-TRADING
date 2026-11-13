@@ -138,9 +138,7 @@ async def get_drift_status() -> dict[str, Any]:
 
 
 @router.post("/retrain", response_model=dict)
-async def trigger_retraining(
-    request: ManualRetrainRequest, user: TokenPayload = Depends(require_role("admin"))
-) -> dict[str, Any]:
+async def trigger_retraining(request: ManualRetrainRequest, user: TokenPayload = Depends(require_role("admin"))) -> dict[str, Any]:
     """
     Trigger a manual retraining run.
 
