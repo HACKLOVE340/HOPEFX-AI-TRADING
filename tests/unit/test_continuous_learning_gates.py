@@ -142,6 +142,41 @@ async def test_the_shared_cooldown_claims_once_and_releases_only_its_own_token(m
 
 
 @pytest.mark.asyncio
+async def test_background_shadow_check_never_promotes_a_model(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("WEB_CONCURRENCY", "1")
+
+    class _Registry:
+        def __init__(self):
+            self.promoted: list[str] = []
+
+        def promote(self, version_id: str) -> None:
+            self.promoted.append(version_id)
+
+    registry = _Registry()
+    challenger = cl.ChampionChallenger(model_registry=registry)
+    challenger._test_significance = lambda result: True
+    shadow = cl.ShadowDeployment()
+    shadow._shadows["candidate-v2"] = cl.ShadowResult(
+        model_version="candidate-v2",
+        predictions=10_000,
+        correct_predictions=7_000,
+        champion_correct_predictions=6_000,
+        total_pnl=120.0,
+        champion_pnl=100.0,
+    )
+
+    pipeline = cl.ContinuousLearningPipeline()
+    pipeline._champion_challenger = challenger
+    pipeline._shadow = shadow
+
+    await pipeline._check_promotions()
+
+    assert registry.promoted == []
+    assert "candidate-v2" in shadow.get_shadow_results()
+
+
+@pytest.mark.asyncio
 async def test_a_failing_cooldown_check_fails_closed(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setattr(cl, "_RETRAIN_COOLDOWN_HOURS", 6)
