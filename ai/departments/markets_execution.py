@@ -171,7 +171,113 @@ def query_broker_status(*, broker: Any = None, **_: Any) -> dict[str, Any]:
     }
 
 
-__all__ = ["query_broker_status", "sync_positions"]
+__all__ = ["query_broker_status", "sync_positions", "place_order", "cancel_order"]
+
+
+def _run_async(coro_factory):
+    """Run a coroutine from a sync handler without breaking a running loop.
+
+    `ToolBus.invoke` calls handlers synchronously. Broker methods are
+    `async def`. `asyncio.run()` raises inside a running loop, so this
+    dispatches to a worker thread when a loop is already running, and
+    runs directly when there is none.
+    """
+    import asyncio
+    import threading
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro_factory())
+
+    result: dict = {}
+
+    def _runner():
+        result["value"] = asyncio.run(coro_factory())
+
+    thread = threading.Thread(target=_runner, daemon=True)
+    thread.start()
+    thread.join(timeout=30)
+    if "value" not in result:
+        raise TimeoutError("broker call exceeded 30s")
+    return result["value"]
+
+
+def _resolve_broker() -> Any:
+    """Resolve the active broker from the execution engine.
+
+    The engine requires ``broker_manager`` and ``risk_manager`` at
+    construction time. Rather than constructing a new engine (which would
+    need those managers wired up), we look for an already-running engine
+    instance — either a module-level singleton or one reachable via the
+    app's state. Returns ``None`` when no broker is available.
+    """
+    try:
+        from execution.engine import ExecutionEngine
+
+        engine = getattr(ExecutionEngine, "_instance", None)
+        if engine is None:
+            # Try the app's execution engine accessor
+            import app as _app_module
+
+            accessor = getattr(_app_module, "get_execution_engine", None)
+            if callable(accessor):
+                engine = accessor()
+            else:
+                logger.debug("markets_execution: no app engine accessor")
+        if engine is not None:
+            broker_mgr = getattr(engine, "_broker", None)
+            if broker_mgr is not None:
+                return getattr(broker_mgr, "current_broker", broker_mgr)
+    except Exception as exc:
+        logger.debug("markets_execution: broker resolution failed (%s)", exc)
+    return None
+
+
+def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "MARKET", **_: Any) -> dict[str, Any]:
+    """Place an order with the broker.
+
+    Routes through the execution engine's broker interface. Requires the
+    LIVE_TRADING approval gate (human approval AND live mode) — both are
+    enforced by the ToolBus before this handler is reached. The handler
+    itself calls the broker asynchronously, dispatching to a worker thread
+    when called from inside a running event loop.
+    """
+    broker = _resolve_broker()
+    if broker is None:
+        return {"available": False, "reason": "no_broker_configured"}
+
+    try:
+        result = _run_async(
+            lambda: broker.place_order(
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
+                order_type=order_type,
+            )
+        )
+        return {"available": True, "order_placed": True, "result": result}
+    except Exception as exc:
+        logger.error("markets_execution.place_order failed: %s", exc)
+        return {"available": True, "order_placed": False, "reason": str(exc)}
+
+
+def cancel_order(*, order_id: str, **_: Any) -> dict[str, Any]:
+    """Cancel a working order.
+
+    Routes through the execution engine's broker interface. Requires the
+    LIVE_TRADING approval gate.
+    """
+    broker = _resolve_broker()
+    if broker is None:
+        return {"available": False, "reason": "no_broker_configured"}
+
+    try:
+        result = _run_async(lambda: broker.cancel_order(order_id))
+        return {"available": True, "order_cancelled": True, "result": result}
+    except Exception as exc:
+        logger.error("markets_execution.cancel_order failed: %s", exc)
+        return {"available": True, "order_cancelled": False, "reason": str(exc)}
 
 
 def shadow_place_order(**kwargs: Any) -> dict[str, Any]:
