@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import logging
 import uuid
 from typing import Any
@@ -30,7 +29,15 @@ from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
-from ._store import store_unavailable, sync_store
+from ._store import (
+    availability_fields,
+    read_json_list,
+    read_text_value,
+    store_unavailable,
+    store_unreadable,
+    sync_store,
+    write_json_list,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -49,29 +56,14 @@ REPORT_TEMPLATES = [
 ]
 
 
-def _load_reports() -> list[dict]:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_REPORTS_KEY)
-            if raw:
-                return json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return []
+def _load_reports() -> tuple[list[dict], str | None]:
+    """The reports the store holds, and whether the store could be read (F-50)."""
+    return read_json_list(_REPORTS_KEY, what="reports")
 
 
-def _save_reports(reports: list[dict]) -> None:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            rc.set(_REPORTS_KEY, json.dumps(reports[:200]), ex=86400 * 90)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+def _save_reports(reports: list[dict]) -> str | None:
+    """Store the reports (capped at 200); `None` when written, else the reason it was not."""
+    return write_json_list(_REPORTS_KEY, reports, what="reports", ex=86400 * 90, cap=200)
 
 
 async def _build_report_data(report_type: str, period: str) -> tuple[list[str], list[list]]:
@@ -198,8 +190,12 @@ async def get_report_templates(
 async def list_reports(
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    reports = _load_reports()
-    return {"reports": reports, "total": len(reports)}
+    reports, store_reason = _load_reports()
+    return {
+        "reports": reports,
+        "total": len(reports),
+        **availability_fields(store_reason, unfiltered=len(reports)),
+    }
 
 
 @router.post("/reporting/reports/generate")
@@ -224,9 +220,15 @@ async def generate_report(
         "requested_at": _utcnow().isoformat(),
     }
 
-    reports = _load_reports()
+    reports, store_reason = _load_reports()
+    if store_reason:
+        # Refuse: the report is filed by rewriting the list this route read, so an unread list means the
+        # new report would be written over every report already filed.
+        return store_unavailable("generate_report", detail=store_reason)
     reports.insert(0, report)
-    _save_reports(reports)
+    save_reason = _save_reports(reports)
+    if save_reason:
+        return store_unavailable("generate_report", detail=save_reason)
 
     # Build the report data now (synchronous for simplicity)
     headers, rows = await _build_report_data(report_type, period)
@@ -255,7 +257,9 @@ async def generate_report(
     report["size_kb"] = size_kb
     report["row_count"] = len(rows)
     reports[0] = report
-    _save_reports(reports)
+    save_reason = _save_reports(reports)
+    if save_reason:
+        return store_unavailable("generate_report", detail=save_reason)
 
     _log_superadmin_action(user, "report_generate", {"type": report_type, "period": period, "report_id": report_id})
     return {"ok": True, "report": report}
@@ -267,21 +271,24 @@ async def download_report(
     report_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> StreamingResponse:
-    csv_content: str | None = None
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(f"superadmin:report:data:{report_id}")
-            if raw:
-                csv_content = raw if isinstance(raw, str) else raw.decode()
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+    csv_content, cache_reason = read_text_value(f"superadmin:report:data:{report_id}", what="report_csv")
 
     if not csv_content:
+        if cache_reason:
+            # Refuse: the cached artifact may exist and could not be read. Regenerating it would hand
+            # the operator a document that is not the one they asked for, under its name.
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "redis_unavailable",
+                    "reason": cache_reason,
+                    "note": "download_report: the cached report could not be read — this is not a claim that it is absent",
+                },
+            )
         # Regenerate on-the-fly
-        reports = _load_reports()
+        reports, store_reason = _load_reports()
+        if store_reason:
+            raise store_unreadable("download_report", store_reason)
         report = next((r for r in reports if r["report_id"] == report_id), None)
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
@@ -305,20 +312,28 @@ async def delete_report(
     report_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    reports = _load_reports()
+    reports, store_reason = _load_reports()
+    if store_reason:
+        # Refuse: a 404 out of a store that was never read says "no such report" about a report that may
+        # exist, and the write below would replace the real list with the empty read.
+        return store_unavailable("delete_report", detail=store_reason)
     before = len(reports)
     reports = [r for r in reports if r["report_id"] != report_id]
     if len(reports) == before:
         raise HTTPException(status_code=404, detail="Report not found")
-    _save_reports(reports)
-    # Also delete cached CSV
-    rc = sync_store()
-    if rc is None:
-        return store_unavailable("delete_report")
+    save_reason = _save_reports(reports)
+    if save_reason:
+        return store_unavailable("delete_report", detail=save_reason)
+    # The cached CSV is derived, so its loss does not undo a deletion that really happened: a failure
+    # here is reported as a field, never as a refusal for a delete that did land. The field is True only
+    # when a cached CSV was actually removed — `delete` returns 0 for a key that was never there, and a
+    # boolean taken from "the call did not raise" would report a removal that did not happen.
+    csv_cache_deleted = False
     try:
+        rc = sync_store()
         if rc:
-            rc.delete(f"superadmin:report:data:{report_id}")
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+            csv_cache_deleted = bool(rc.delete(f"superadmin:report:data:{report_id}"))
+    except Exception as exc:
+        logger.warning("Report CSV cache delete: %s", exc)
     _log_superadmin_action(user, "report_delete", {"report_id": report_id})
-    return {"ok": True}
+    return {"ok": True, "csv_cache_deleted": csv_cache_deleted}

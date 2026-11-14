@@ -634,13 +634,26 @@ async def get_dependency_graph(
             node["detail"] = _celery["detail"]
         elif node["id"] == "ml":
             try:
-                from cache.redis_client import get_sync_redis_client
+                from cache.redis_client import get_sync_redis_client, is_redis_substitute
 
                 rc = get_sync_redis_client()
-                if rc and rc.get("ml:model:status"):
+                if rc is None or is_redis_substitute(rc):
+                    # F-50: `degraded` here was a claim about the ML node read out of a store that never
+                    # answered (the substitute is refused outside development, so `rc` is None there and
+                    # the answer was still `degraded`). The node's status is unmeasured, and the two
+                    # causes are told apart — "no store" and "the store holds no status key" are not the
+                    # same reading.
+                    node["status"] = "unknown"
+                    node["detail"] = (
+                        "the model-status key could not be read: no reachable store and the in-process "
+                        "substitute is refused outside development"
+                    )
+                elif rc.get("ml:model:status"):
                     node["status"] = "healthy"
+                    node["detail"] = "ml:model:status is set in the store"
                 else:
                     node["status"] = "degraded"
+                    node["detail"] = "the store answered and holds no ml:model:status key"
             except Exception:
                 node["status"] = "unknown"
         elif node["id"] == "broker":

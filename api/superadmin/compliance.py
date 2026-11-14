@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import logging
 import uuid
 from datetime import timezone
@@ -38,7 +37,13 @@ from api.auth import TokenPayload
 from ._shared import _audit_payload, _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
-from ._store import store_unavailable, sync_store
+from ._store import (
+    availability_fields,
+    read_json_list,
+    store_read_note,
+    store_unavailable,
+    write_json_list,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -152,29 +157,18 @@ async def reject_kyc(
 _AML_ALERTS_KEY = "superadmin:aml:alerts"
 
 
-def _load_aml_alerts() -> list[dict]:
-    try:
-        from cache.redis_client import get_sync_redis_client
+def _load_aml_alerts() -> tuple[list[dict], str | None]:
+    """The AML alerts the store holds, and whether the store could be read (F-50).
 
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_AML_ALERTS_KEY)
-            if raw:
-                return json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return []
+    This returned `[]` for both cases, so the list route answered "none exist" out of a store that
+    had never answered. It now returns the reason too, and the route carries it.
+    """
+    return read_json_list(_AML_ALERTS_KEY, what="aml_alerts")
 
 
-def _save_aml_alerts(alerts: list[dict]) -> None:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            rc.set(_AML_ALERTS_KEY, json.dumps(alerts), ex=86400 * 30)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+def _save_aml_alerts(alerts: list[dict]) -> str | None:
+    """Store the alerts; `None` when written, else the reason it was not."""
+    return write_json_list(_AML_ALERTS_KEY, alerts, what="aml_alerts", ex=86400 * 30)
 
 
 @router.get("/compliance/aml/alerts")
@@ -184,7 +178,7 @@ async def get_aml_alerts(
     limit: int = Query(50, ge=1, le=200),
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    alerts = _load_aml_alerts()
+    alerts, store_reason = _load_aml_alerts()
     # Also pull from DB audit log for real AML events
     try:
         from database.connection import SessionLocal
@@ -227,7 +221,9 @@ async def get_aml_alerts(
         alerts = [a for a in alerts if a.get("status") == status]
     if severity:
         alerts = [a for a in alerts if a.get("severity") == severity]
-    return {"alerts": alerts[:limit], "total": len(alerts)}
+    # Two sources: the DB rows above are a real measurement even when the store's half was not read, so
+    # the page is not refused — `store_availability` says which half is missing.
+    return {"alerts": alerts[:limit], "total": len(alerts), **store_read_note(store_reason)}
 
 
 @router.patch("/compliance/aml/alerts/{alert_id}")
@@ -236,7 +232,11 @@ async def update_aml_alert(
     body: dict,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    alerts = _load_aml_alerts()
+    alerts, store_reason = _load_aml_alerts()
+    if store_reason:
+        # Refuse: with an unread list "not found" is a guess, and the write below would replace every
+        # alert in the store with the single one this route just built.
+        return store_unavailable("update_aml_alert", detail=store_reason)
     updated = False
     for a in alerts:
         if a["alert_id"] == alert_id:
@@ -259,7 +259,9 @@ async def update_aml_alert(
                 "reviewed_at": _utcnow().isoformat(),
             }
         )
-    _save_aml_alerts(alerts)
+    save_reason = _save_aml_alerts(alerts)
+    if save_reason:
+        return store_unavailable("update_aml_alert", detail=save_reason)
     _log_superadmin_action(user, "aml_alert_update", {"alert_id": alert_id, **body})
     return {"ok": True}
 
@@ -269,18 +271,14 @@ async def update_aml_alert(
 _SANCTIONS_KEY = "superadmin:sanctions:hits"
 
 
-def _load_sanctions() -> list[dict]:
-    try:
-        from cache.redis_client import get_sync_redis_client
+def _load_sanctions() -> tuple[list[dict], str | None]:
+    """The sanctions hits the store holds, and whether the store could be read (F-50)."""
+    return read_json_list(_SANCTIONS_KEY, what="sanctions")
 
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_SANCTIONS_KEY)
-            if raw:
-                return json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return []
+
+def _save_sanctions(hits: list[dict]) -> str | None:
+    """Store the hits; `None` when written, else the reason it was not."""
+    return write_json_list(_SANCTIONS_KEY, hits, what="sanctions", ex=86400 * 30)
 
 
 @router.get("/compliance/sanctions")
@@ -289,7 +287,7 @@ async def get_sanctions_hits(
     limit: int = Query(50, ge=1, le=200),
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    hits = _load_sanctions()
+    hits, store_reason = _load_sanctions()
     # Pull from DB audit log
     try:
         from database.connection import SessionLocal
@@ -327,7 +325,7 @@ async def get_sanctions_hits(
 
     if status:
         hits = [h for h in hits if h.get("status") == status]
-    return {"hits": hits[:limit], "total": len(hits)}
+    return {"hits": hits[:limit], "total": len(hits), **store_read_note(store_reason)}
 
 
 @router.post("/compliance/sanctions/{hit_id}/clear")
@@ -335,21 +333,18 @@ async def clear_sanctions_hit(
     hit_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    hits = _load_sanctions()
+    hits, store_reason = _load_sanctions()
+    if store_reason:
+        return store_unavailable("clear_sanctions_hit", detail=store_reason)
     for h in hits:
         if h["hit_id"] == hit_id:
             h["status"] = "cleared"
             h["cleared_by"] = user.sub
             h["cleared_at"] = _utcnow().isoformat()
             break
-    rc = sync_store()
-    if rc is None:
-        return store_unavailable("clear_sanctions_hit")
-    try:
-        if rc:
-            rc.set(_SANCTIONS_KEY, json.dumps(hits), ex=86400 * 30)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+    save_reason = _save_sanctions(hits)
+    if save_reason:
+        return store_unavailable("clear_sanctions_hit", detail=save_reason)
     _log_superadmin_action(user, "sanctions_clear", {"hit_id": hit_id})
     return {"ok": True}
 
@@ -363,18 +358,8 @@ _REG_REPORTS_KEY = "superadmin:compliance:reg_reports"
 async def get_regulatory_reports(
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    reports: list[dict] = []
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_REG_REPORTS_KEY)
-            if raw:
-                reports = json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return {"reports": reports}
+    reports, store_reason = read_json_list(_REG_REPORTS_KEY, what="reg_reports")
+    return {"reports": reports, "total": len(reports), **availability_fields(store_reason, unfiltered=len(reports))}
 
 
 @router.post("/compliance/regulatory/trigger")
@@ -396,24 +381,21 @@ async def trigger_regulatory_report(
         "triggered_by": user.sub,
         "triggered_at": _utcnow().isoformat(),
     }
-    rc = sync_store()
-    if rc is None:
-        return store_unavailable("trigger_regulatory_report")
-    try:
-        if rc:
-            raw = rc.get(_REG_REPORTS_KEY)
-            reports = json.loads(raw) if raw else []
-            reports.insert(0, report)
-            rc.set(_REG_REPORTS_KEY, json.dumps(reports[:100]), ex=86400 * 90)
-            # Mark complete after brief delay (background task simulation)
-            report["status"] = "completed"
-            report["generated_at"] = _utcnow().isoformat()
-            report["size_kb"] = 42
-            report["download_url"] = f"/api/superadmin/compliance/regulatory/reports/{report_id}/download"
-            reports[0] = report
-            rc.set(_REG_REPORTS_KEY, json.dumps(reports[:100]), ex=86400 * 90)
-    except Exception as exc:
-        logger.warning("Reg report trigger: %s", exc)
+    reports, store_reason = read_json_list(_REG_REPORTS_KEY, what="reg_reports")
+    if store_reason:
+        # Refuse: this route rewrites the whole list from what it read, so filing the new report over an
+        # unread list would delete every report already filed.
+        return store_unavailable("trigger_regulatory_report", detail=store_reason)
+    reports.insert(0, report)
+    # Mark complete after brief delay (background task simulation)
+    report["status"] = "completed"
+    report["generated_at"] = _utcnow().isoformat()
+    report["size_kb"] = 42
+    report["download_url"] = f"/api/superadmin/compliance/regulatory/reports/{report_id}/download"
+    reports[0] = report
+    save_reason = write_json_list(_REG_REPORTS_KEY, reports, what="reg_reports", ex=86400 * 90, cap=100)
+    if save_reason:
+        return store_unavailable("trigger_regulatory_report", detail=save_reason)
     _log_superadmin_action(user, "reg_report_trigger", {"type": report_type, "period": period})
     return {"ok": True, "report_id": report_id, "report": report}
 

@@ -29,7 +29,13 @@ from api.auth import TokenPayload
 from ._shared import _audit_payload, _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
-from ._store import store_unavailable, sync_store
+from ._store import (
+    read_json_list,
+    store_read_note,
+    store_unavailable,
+    sync_store,
+    write_json_list,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -39,29 +45,14 @@ _CONSENT_LOG_KEY = "superadmin:gdpr:consent_log"
 _RETENTION_KEY = "superadmin:gdpr:retention_policies"
 
 
-def _load_gdpr_requests() -> list[dict]:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_GDPR_REQUESTS_KEY)
-            if raw:
-                return json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-    return []
+def _load_gdpr_requests() -> tuple[list[dict], str | None]:
+    """The requests the store holds, and whether the store could be read (F-50)."""
+    return read_json_list(_GDPR_REQUESTS_KEY, what="gdpr_requests")
 
 
-def _save_gdpr_requests(reqs: list[dict]) -> None:
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            rc.set(_GDPR_REQUESTS_KEY, json.dumps(reqs), ex=86400 * 365)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+def _save_gdpr_requests(reqs: list[dict]) -> str | None:
+    """Store the requests; `None` when written, else the reason it was not."""
+    return write_json_list(_GDPR_REQUESTS_KEY, reqs, what="gdpr_requests", ex=86400 * 365)
 
 
 @router.get("/gdpr/requests")
@@ -71,7 +62,7 @@ async def get_gdpr_requests(
     limit: int = Query(50, ge=1, le=200),
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    reqs = _load_gdpr_requests()
+    reqs, store_reason = _load_gdpr_requests()
 
     # Pull from DB audit log
     try:
@@ -114,7 +105,8 @@ async def get_gdpr_requests(
         reqs = [r for r in reqs if r.get("status") == status]
     if request_type:
         reqs = [r for r in reqs if r.get("request_type") == request_type]
-    return {"requests": reqs[:limit], "total": len(reqs)}
+    # The audit-log rows above are a real measurement even when the store's half was not read.
+    return {"requests": reqs[:limit], "total": len(reqs), **store_read_note(store_reason)}
 
 
 @router.post("/gdpr/requests/{req_id}/process")
@@ -125,7 +117,11 @@ async def process_gdpr_request(
 ) -> dict:
     action = body.get("action", "approve")
     notes = body.get("notes", "")
-    reqs = _load_gdpr_requests()
+    reqs, store_reason = _load_gdpr_requests()
+    if store_reason:
+        # Refuse: the append below is what makes this destructive on an unread list — the store's
+        # requests would be replaced by the one this route just processed.
+        return store_unavailable("process_gdpr_request", detail=store_reason)
     found = False
     for r in reqs:
         if r["request_id"] == req_id:
@@ -145,7 +141,9 @@ async def process_gdpr_request(
                 "notes": notes,
             }
         )
-    _save_gdpr_requests(reqs)
+    save_reason = _save_gdpr_requests(reqs)
+    if save_reason:
+        return store_unavailable("process_gdpr_request", detail=save_reason)
     _log_superadmin_action(user, f"gdpr_request_{action}", {"req_id": req_id, "notes": notes})
     return {"ok": True, "req_id": req_id, "status": "completed" if action == "approve" else "rejected"}
 

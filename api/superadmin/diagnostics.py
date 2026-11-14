@@ -53,6 +53,8 @@ from api.error_details import safe_error
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
 
+from ._store import availability_fields, read_json_list
+
 router = APIRouter()
 
 # ---------------------------------------------------------------------------
@@ -137,19 +139,15 @@ async def _load_report_from_redis() -> dict[str, Any] | None:
     return None
 
 
-async def _load_remediation_log_from_redis() -> list[dict[str, Any]]:
-    """Load the remediation log from Redis as a fallback."""
-    try:
-        from cache.redis_client import get_sync_redis_client
+async def _load_remediation_log_from_redis() -> tuple[list[dict[str, Any]], str | None]:
+    """The remediation log the store holds, and whether the store could be read (F-50).
 
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_REDIS_REMEDIATION_KEY)
-            if raw:
-                return json.loads(raw)
-    except Exception as exc:
-        logger.debug("diagnostics: redis remediation log load: %s", exc)
-    return []
+    The in-process healer is the primary source in the route above; this is the fallback when the
+    healer is absent, and it used to answer `[]` for "the healer is absent AND the store is
+    unreadable", which the route then reported as "no remediation has ever been taken".
+    """
+    entries, reason = read_json_list(_REDIS_REMEDIATION_KEY, what="remediation_log")
+    return entries, reason
 
 
 # ---------------------------------------------------------------------------
@@ -315,11 +313,21 @@ async def get_remediation_log(
     healer = _get_healer()
     if healer:
         entries = healer.get_diagnostics_remediation_log()[-limit:]
-        return {"entries": entries, "total": len(healer._diag_remediation_log)}
+        return {
+            "entries": entries,
+            "total": len(healer._diag_remediation_log),
+            "source": "healer",
+            **availability_fields(None),
+        }
 
-    # Redis fallback
-    entries = await _load_remediation_log_from_redis()
-    return {"entries": entries[-limit:], "total": len(entries)}
+    # Redis fallback — the only source here, so an unreadable one is reported, not answered as empty.
+    entries, store_reason = await _load_remediation_log_from_redis()
+    return {
+        "entries": entries[-limit:],
+        "total": len(entries),
+        "source": "store",
+        **availability_fields(store_reason, unfiltered=len(entries)),
+    }
 
 
 @router.get("/diagnostics/checks")
