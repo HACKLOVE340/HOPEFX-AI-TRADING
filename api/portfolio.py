@@ -58,6 +58,20 @@ def _get_app_state() -> Any:
         return None
 
 
+def _as_float_or_none(value: Any) -> float | None:
+    """A broker figure as a float, or None when the broker did not supply one.
+
+    Distinct from `float(x or 0)`: that turns an absent price into `0.00`, which then divides a
+    P&L and a portfolio weight into numbers nobody measured.
+    """
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 async def _user_broker(user: Any) -> Any:
     """The caller's own trading account, or None when it cannot be isolated.
 
@@ -607,8 +621,17 @@ async def portfolio_positions(
     broker = await _user_broker(user)
 
     positions_list: list[dict[str, Any]] = []
+    # `None` means "this account could not be read"; `[]` means "it was read and holds nothing".
+    # Both used to arrive as an empty list, so a broker that failed to answer and an empty book
+    # looked identical — and a portfolio page cannot tell an operator which one they are looking
+    # at (F-225's rule). The reason travels beside the absence.
+    unmeasured: dict[str, str] = {}
     try:
-        if broker is not None and hasattr(broker, "get_positions"):
+        if broker is None:
+            unmeasured["positions"] = "this account could not be isolated, so no position was read"
+        elif not hasattr(broker, "get_positions"):
+            unmeasured["positions"] = "the broker client on this account exposes no position read"
+        else:
             raw = await broker.get_positions()
             for p in raw:
                 positions_list.append(
@@ -617,13 +640,18 @@ async def portfolio_positions(
                         "side": getattr(p, "side", "long"),
                         "quantity": float(getattr(p, "quantity", 0.0)),
                         "entry_price": float(getattr(p, "entry_price", 0.0)),
-                        "current_price": float(getattr(p, "current_price", 0.0)),
-                        "unrealised_pnl": float(getattr(p, "unrealised_pnl", 0.0)),
-                        "market_value": float(getattr(p, "market_value", 0.0)),
+                        # A price the broker did not report is absent, not zero: a zero price
+                        # divides the P&L and the weight into nonsense.
+                        "current_price": _as_float_or_none(getattr(p, "current_price", None)),
+                        "unrealised_pnl": _as_float_or_none(getattr(p, "unrealised_pnl", None)),
+                        "market_value": _as_float_or_none(getattr(p, "market_value", None)),
+                        "opened_at": getattr(p, "opened_at", None) and str(p.opened_at),
                     }
                 )
     except Exception as exc:
         logger.warning("portfolio_positions: broker fetch failed: %s", exc)
+        positions_list = []
+        unmeasured["positions"] = f"the broker read failed: {type(exc).__name__}"
 
     target_weights: dict[str, float] = {}
     rb = _get_rebalancer()
@@ -634,7 +662,8 @@ async def portfolio_positions(
             logger.debug("portfolio_positions: rebalancer fetch failed: %s", exc)
 
     return {
-        "positions": positions_list,
-        "total": len(positions_list),
+        "positions": positions_list if "positions" not in unmeasured else [],
+        "total": len(positions_list) if "positions" not in unmeasured else None,
         "target_weights": target_weights,
+        "unmeasured": unmeasured,
     }
