@@ -6756,7 +6756,7 @@ bearer token without a TOTP code. That is correct, and it means S-43's fix is
 proven in-process by its tests but not over HTTP; driving halt/resume would
 require circumventing a deliberate control, which was not done.
 
-### S-48 — the superadmin circuit-breaker page shows fabricated state (MEDIUM) — OPEN
+### S-48 — the superadmin circuit-breaker page shows fabricated state (MEDIUM) — FIXED
 
 `GET /api/superadmin/risk/circuit-breakers` returned, on the live server:
 
@@ -6791,13 +6791,24 @@ So the whole superadmin circuit-breaker surface is decorative: it displays a
 fixed list as if it were live, and its reset and force-open buttons call methods
 `CircuitBreaker` does not define and persist to a cache of that fixed list.
 
-This is now part of the open decision recorded under S-41. The question is not
-only "what should reset and force-open mean against `manual_override`" but
-"should this page exist in its current form, given nothing registers a breaker
-for it to control". Either wire `register_circuit_breaker()` into wherever risk
-breakers are constructed, or remove the surface. Leaving a page that reports
-`state: closed` for breakers that do not exist is worse than having no page —
-an operator reads it as evidence the breakers are healthy.
+**FIXED.** `CircuitBreaker.__init__` now calls `register_circuit_breaker(self)`
+at construction, so the registry is populated whenever a breaker is created.
+`_load_cb_states()` reads the live registry first; only when none is registered
+does it fall back to the Redis snapshot (marked `live: False`) and then to
+placeholder rows (also `live: False` with an explicit note). The reset and
+force-open endpoints call `_live_breaker(name)` and return `ok: False` with an
+error when the name matches no registered breaker, instead of editing a JSON
+blob and reporting success. `_live_cb_state()` reads from `get_status()` rather
+than guessed attributes. `force_open()` and `reset()` were added to
+`CircuitBreaker` with the semantics derived from the class: force-open trips
+to OPEN *and* pins via `_manual_override`; reset clears the pin and re-arms
+recovery but never forces CLOSED through a live breach.
+
+`tests/unit/test_superadmin_circuit_breaker_control.py` (22 tests) pins every
+layer: the dead `_GLOBAL_REGISTRY` symbol is gone, the registry is populated,
+placeholders are marked not-live, force-open actually blocks orders, reset does
+not resume trading through a live drawdown, and two breakers of the same
+broker class get distinct registry keys.
 
 ---
 
@@ -6862,7 +6873,7 @@ that would fail differently.
 
 Baseline: 11 -> 8 known entries.
 
-### S-51 — dynamic strategies never persisted, and enabling it is a security decision (OPEN decision, code made honest)
+### S-51 — dynamic strategies never persisted, and enabling it is a security decision (FIXED — code made honest, decision remains open)
 
 `DynamicStrategyRegistry` reads as if it stores registered strategies. It does
 not, and never has. The database path is dead for three independent reasons:
@@ -7389,9 +7400,11 @@ here closes, cancels or places anything at the broker.
 
 ### Still open
 
-* **S-51 dynamic-strategy persistence** and **S-57 monetization persistence**
-  remain product decisions, unchanged. S-51 as specified would execute
-  caller-supplied Python at boot.
+* **S-51 dynamic-strategy persistence** — the code is honest (memory-only,
+  dead database path removed, tests pin the contract). The *product decision*
+  of whether to implement persistence remains open: as specified it would
+  execute caller-supplied Python at boot. **S-57 monetization persistence**
+  remains a product decision, unchanged.
 * **A market-data feed for CI**, which is what blocks the k6 gate from moving to
   `pull_request`.
 * **17 pre-existing failures** surfaced by running
