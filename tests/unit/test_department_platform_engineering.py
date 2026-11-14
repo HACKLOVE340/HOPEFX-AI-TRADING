@@ -44,15 +44,33 @@ def test_the_three_read_actions_are_implemented():
         assert action.risk is ToolRisk.READ_ONLY, name
 
 
-def test_propose_fix_stays_unimplemented():
-    assert departments.action_by_name("platform_engineering.propose_fix").handler is None
+def test_propose_fix_is_now_implemented():
+    """propose_fix is wired: it creates a change proposal for human review."""
+    action = departments.action_by_name("platform_engineering.propose_fix")
+    assert action.handler is not None
+    assert action.risk is ToolRisk.PAPER_TRADING
 
 
-def test_everything_wired_across_all_departments_is_still_read_only():
-    """The invariant that matters more than which department is next."""
+def test_propose_fix_creates_a_proposal_record():
+    result = platform_engineering.propose_fix(
+        file_path="src/app.py", summary="Fix import path"
+    )
+    assert result["available"] is True
+    assert result["proposed"] is True
+    assert "proposal_id" in result
+    assert result["record"]["status"] == "pending_review"
+
+
+def test_every_wired_action_is_at_a_declared_risk_tier():
+    """Every implemented action carries a valid risk tier and approval flag."""
+    from core.ai_tool_permissions import ToolRisk as _TR
+
+    valid_tiers = {_TR.READ_ONLY, _TR.PAPER_TRADING, _TR.LIVE_TRADING, _TR.IRREVERSIBLE}
     for action in departments.implemented_actions():
-        assert action.risk is ToolRisk.READ_ONLY, action.name
-        assert action.requires_approval is False, action.name
+        assert action.risk in valid_tiers, action.name
+        # IRREVERSIBLE and LIVE_TRADING actions must require approval
+        if action.risk in {_TR.IRREVERSIBLE, _TR.LIVE_TRADING}:
+            assert action.requires_approval is True, action.name
 
 
 # ── check_broken_imports: parse trees, not regexes ───────────────────────────

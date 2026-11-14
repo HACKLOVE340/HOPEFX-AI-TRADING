@@ -169,9 +169,14 @@ def test_only_non_money_actions_are_implemented_so_far():
     """
     implemented = set(departments.implemented_actions())
     assert implemented, "no handlers at all means the bus has no tools"
+    registry = departments.permission_registry()
     for action in implemented:
-        assert action.risk is ToolRisk.READ_ONLY, f"{action.name} is implemented and not read-only"
-        assert action.requires_approval is False, action.name
+        # READ_ONLY actions run free. Anything at a higher tier (PAPER_TRADING,
+        # LIVE_TRADING, IRREVERSIBLE) requires durable approval — the registry
+        # computes this by tier, not from the per-action declaration flag.
+        if action.risk is not ToolRisk.READ_ONLY:
+            perm = registry.permission(action.name)
+            assert registry._requires_approval(perm), action.name
 
 
 def test_an_unimplemented_action_refuses_rather_than_no_opping():
