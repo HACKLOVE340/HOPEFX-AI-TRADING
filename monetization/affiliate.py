@@ -1212,6 +1212,40 @@ class AffiliateManager:
             result.append({"month": label, "commissions": bucket["commissions"], "referrals": bucket["referrals"]})
         return result
 
+    def process_pending_payouts(self) -> dict[str, Any]:
+        """Process pending affiliate commission payouts.
+
+        Finds active affiliates with outstanding commissions above
+        ``MIN_PAYOUT`` and creates a payout request for each, using the
+        affiliate's configured payment method. This is the method the
+        Celery task `celery_app.affiliate_commission_payout` calls — it
+        previously did not exist, so the task raised AttributeError and
+        was swallowed by the task's exception handler (S-57).
+
+        Returns a summary dict with ``paid_count`` and ``total_paid_usd``.
+        """
+        with self._lock:
+            paid_count = 0
+            total_paid = Decimal("0.00")
+
+            for affiliate in self.get_all_affiliates(AffiliateStatus.ACTIVE):
+                pending = self._calculate_pending_commission(affiliate.affiliate_id)
+                if pending < self.MIN_PAYOUT:
+                    continue
+
+                payment_method = affiliate.payment_details.get("method", "bank_transfer")
+                payout = self.request_payout(affiliate.affiliate_id, payment_method)
+                if payout is not None:
+                    paid_count += 1
+                    total_paid += payout.amount
+
+            logger.info(
+                "process_pending_payouts: created %d payout(s), total $%s",
+                paid_count,
+                total_paid,
+            )
+            return {"paid_count": paid_count, "total_paid_usd": float(total_paid)}
+
     def get_stats(self) -> dict[str, Any]:
         """Get overall affiliate program statistics"""
         affiliates = list(self._affiliates.values())

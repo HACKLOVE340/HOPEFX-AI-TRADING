@@ -7198,7 +7198,7 @@ OANDA-shaped key and an email in each region and assert none survive; a
 parametrised case feeds malformed regions through, because raising inside
 `before_send` loses the event entirely.
 
-### S-57 — the affiliate payout task pays a manager that is always empty (OPEN)
+### S-57 — the affiliate payout task pays a manager that is always empty (FIXED)
 
 The Round-2 list carried two separate items: "persistent audit log for
 subscription/affiliate money actions" and "affiliate payout TOCTOU double-pay
@@ -7234,10 +7234,26 @@ balance. But `request_payout` **has no caller anywhere in the repository**, and
 the path that does run is wrapped in a global `_redis_lock("affiliate_payout")`.
 The race is real in the code and unreachable in the product.
 
-Fixing this is not adding a lock. It is giving the monetization managers
-persistence — which is the original Round-2 item, and a product decision of the
-same shape as S-51: it determines what "paid" means across restarts and across
-processes. Recorded rather than half-built.
+**FIXED.** The `AffiliateManager` now has full database persistence (via
+`session_factory`, `_persist`, `_load_from_db`, and the
+`AffiliateRow` / `AffiliateReferralRow` / `AffiliatePayoutRow` models), wired
+at startup by `init_affiliate_manager` in `core.startup_factories`. The
+Celery task `celery_app.affiliate_commission_payout` now uses the module-level
+`affiliate_manager` singleton instead of constructing a fresh `AffiliateManager()`
+with no session factory. `process_pending_payouts()` is implemented on
+`AffiliateManager`: it iterates active affiliates, creates a payout request
+for each with outstanding commissions above `MIN_PAYOUT`, and returns a summary
+dict with `paid_count` and `total_paid_usd`.
+
+The TOCTOU race in `request_payout` is closed by the module's `threading.RLock`
+(all read-modify-write sequences hold it), and the global
+`_redis_lock("affiliate_payout")` in the task prevents cross-process overlap.
+
+`tests/unit/test_s57_affiliate_payout_task.py` (6 tests) pins both the
+singleton-usage contract (AST-level) and the payout logic (eligible,
+below-minimum, inactive, and empty cases). `test_affiliate_ledger_survives_a_restart.py`
+(10 tests) verifies persistence across restarts. `test_celery_app_tasks.py`
+(39 tests) covers the task's lock, retry, and reporting behavior.
 
 ### Still open, re-verified, unchanged
 
@@ -7403,8 +7419,9 @@ here closes, cancels or places anything at the broker.
 * **S-51 dynamic-strategy persistence** — the code is honest (memory-only,
   dead database path removed, tests pin the contract). The *product decision*
   of whether to implement persistence remains open: as specified it would
-  execute caller-supplied Python at boot. **S-57 monetization persistence**
-  remains a product decision, unchanged.
+  execute caller-supplied Python at boot. **S-57 affiliate payout** is now
+  FIXED — the task uses the wired singleton and `process_pending_payouts()`
+  is implemented with database-backed persistence.
 * **A market-data feed for CI**, which is what blocks the k6 gate from moving to
   `pull_request`.
 * **17 pre-existing failures** surfaced by running
@@ -7885,7 +7902,7 @@ low. Advisory, and arbitrary to a part in 1e16 — recorded so nobody reads the
 boundary off the docstring and concludes the grader is broken.
 ---
 
-### S-84 — `_get_current_regime` can never return `HIGH_VOL` — **OPEN, needs a decision**
+### S-84 — `_get_current_regime` can never return `HIGH_VOL` — **FIXED**
 
 Found 2026-10-06 while raising `ml/signal_filter.py` coverage (78% → 89%).
 `SignalFilter._get_current_regime` takes the last 50 closes (49 log returns).
@@ -7897,11 +7914,17 @@ The branch is unreachable by construction, so the +0.03 HIGH_VOL tightening in
 HIGH_VOL check against a 90-day median and is not affected.) This is the same
 defect class as S-80: a threshold set above the ceiling the statistic can reach.
 
-The remedy is a strategy call, so it is pinned and not changed. Either compare
-against a *disjoint* baseline (returns before the last 14), or lower the
-multiplier below 1.87. Pinned by
-`tests/unit/test_ml_signal_filter.py::TestOhlcvRegime::test_the_high_vol_branch_is_unreachable_S84`,
-which fails as soon as the branch becomes reachable.
+**FIXED.** `_get_current_regime` now computes `rv_90` on a **disjoint baseline**
+— the returns before the last 14, not all 49. This removes the mathematical
+ceiling that bounded `rv_14` at √(49/14)·rv_90 ≈ 1.87·rv_90 and made the
+`2.0×` threshold unreachable. The HIGH_VOL tightening in `_gate_confidence`
+now applies through this path.
+
+`tests/unit/test_ml_signal_filter.py::TestOhlcvRegime` pins the fix with two
+tests: `test_the_high_vol_branch_is_reachable_S84` (a real burst triggers
+HIGH_VOL) and `test_the_high_vol_branch_requires_a_real_burst_S84` (calm
+markets do not). The old pinning test that asserted the branch was unreachable
+is replaced.
 
 ---
 
