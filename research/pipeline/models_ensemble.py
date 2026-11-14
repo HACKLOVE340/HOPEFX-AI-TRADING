@@ -41,19 +41,19 @@ import pickle  # nosec B403 - joblib tried first; pickle only for legacy fallbac
 import threading
 from pathlib import Path
 
-import joblib
+import joblib  # type: ignore[import-untyped]
 import numpy as np
 import pandas as pd
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import (
+from sklearn.calibration import CalibratedClassifierCV  # type: ignore[import-untyped]
+from sklearn.ensemble import (  # type: ignore[import-untyped]
     ExtraTreesClassifier,
     RandomForestClassifier,
     StackingClassifier,
 )
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, f1_score, log_loss, roc_auc_score
-from sklearn.model_selection import TimeSeriesSplit
-from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
+from sklearn.metrics import accuracy_score, f1_score, log_loss, roc_auc_score  # type: ignore[import-untyped]
+from sklearn.model_selection import TimeSeriesSplit  # type: ignore[import-untyped]
+from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ except ImportError:
     logger.warning("lightgbm not installed")
 
 try:
-    import shap
+    import shap  # type: ignore[import-untyped]
 
     SHAP_AVAILABLE = True
 except ImportError:
@@ -121,7 +121,7 @@ class SHAPFeatureSelector:
         else:
             self._fallback_importance(model, X)
 
-        self.selected_features_ = list(self.importances_.head(self.n_features).index)
+        self.selected_features_ = list(self.importances_.head(self.n_features).index)  # type: ignore[union-attr]
         logger.info(
             "Selected %d features (top: %s)",
             len(self.selected_features_),
@@ -401,7 +401,7 @@ class EnsemblePredictor:
         X_scaled = self.scaler.transform(X[self._feature_cols])
         X_df = pd.DataFrame(X_scaled, columns=self._feature_cols)
         X_sel = self.selector.transform(X_df).values
-        return self.stack_.predict_proba(X_sel)[:, 1]
+        return self.stack_.predict_proba(X_sel)[:, 1]  # type: ignore[union-attr]
 
     def predict(self, X: pd.DataFrame, threshold: float = 0.5) -> np.ndarray:
         return (self.predict_proba(X) >= threshold).astype(int)
@@ -667,7 +667,7 @@ class DeepEnsembleStore:
 
             # Build sequence: (1, seq_len, n_features)
             X_seq = feat[-self.seq_len :][np.newaxis, :, :]
-            deep_prob = float(self._predictor.predict(X_seq)[0])
+            deep_prob = float(self._predictor.predict(X_seq)[0])  # type: ignore[attr-defined]
             deep_prob = float(np.clip(deep_prob, 0.0, 1.0))
 
             adv_weight = 1.0 - self.deep_weight
@@ -698,7 +698,7 @@ class DeepEnsembleStore:
             lo = ohlcv_df["low"]
             v = ohlcv_df.get("volume", pd.Series(np.ones(len(c)), index=c.index))
 
-            log_ret = np.log(c / c.shift(1)).fillna(0).values
+            log_ret = np.log(c / c.shift(1)).fillna(0).values  # type: ignore[attr-defined]
             hl_range = ((h - lo) / c.replace(0, np.nan)).fillna(0).values
             vol_z = ((v - v.rolling(20).mean()) / v.rolling(20).std().replace(0, np.nan)).fillna(0).values
             atr14 = ((h - lo).rolling(14).mean() / c.replace(0, np.nan)).fillna(0).values
@@ -707,9 +707,9 @@ class DeepEnsembleStore:
             rsi_raw = c.diff()
             gain = rsi_raw.clip(lower=0).ewm(com=13, adjust=False).mean()
             loss = (-rsi_raw).clip(lower=0).ewm(com=13, adjust=False).mean()
-            rsi = (100 - 100 / (1 + gain / loss.replace(0, np.nan))).fillna(50).values / 100.0
+            rsi = (100 - 100 / (1 + gain / loss.replace(0, np.nan))).fillna(50).values / 100.0  # type: ignore[operator]
 
-            feat = np.column_stack([log_ret, hl_range, vol_z, atr14, sma20_d, rsi])
+            feat = np.column_stack([log_ret, hl_range, vol_z, atr14, sma20_d, rsi])  # type: ignore[list-item]
             feat = np.nan_to_num(feat, nan=0.0, posinf=0.0, neginf=0.0)
             return feat.astype(np.float32)
         except Exception:

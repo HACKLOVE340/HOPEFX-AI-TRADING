@@ -150,7 +150,7 @@ def scope_verdict(
         return (
             ScopeVerdict.REVOKED,
             g,
-            f"grant {g.grant_id!r} over {device_id!r} was revoked on {g.revoked_at.date().isoformat()}",
+            f"grant {g.grant_id!r} over {device_id!r} was revoked on {g.revoked_at.date().isoformat()}",  # type: ignore[union-attr]
         )
 
     permitted = [g for g in live if g.permits(authority) and not g.is_expired(now)]

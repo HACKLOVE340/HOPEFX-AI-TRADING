@@ -183,6 +183,16 @@ class OCOOrder:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     slippage: float = 0.0
     native_broker_support: bool = False
+
+    @property
+    def broker_order_id(self) -> str | None:
+        """Primary broker order id for cancellation.
+
+        An OCO pair has no single broker order id; the stop-loss leg is the
+        primary order, so it is the one cancelled when the pair is cancelled.
+        """
+        return self.broker_sl_order_id
+
     #: Why the broker does not hold this order, when a native submission was
     #: attempted and failed. Recorded rather than only logged: the operator reading
     #: the order list is the one who needs to know the protection is thinner than
@@ -900,7 +910,7 @@ class AdvancedOrderManager:
 
             # Check trailing stop orders
             if order_id in self._trailing_orders:
-                order = self._trailing_orders[order_id]
+                order = self._trailing_orders[order_id]  # type: ignore[assignment]
                 if not self._owned_by(order, user_id):
                     return False
                 if order.state == AdvancedOrderState.ACTIVE:
@@ -911,7 +921,7 @@ class AdvancedOrderManager:
 
             # Check stop-limit orders
             if order_id in self._stop_limit_orders:
-                order = self._stop_limit_orders[order_id]
+                order = self._stop_limit_orders[order_id]  # type: ignore[assignment]
                 if not self._owned_by(order, user_id):
                     return False
                 if order.state == AdvancedOrderState.ACTIVE:

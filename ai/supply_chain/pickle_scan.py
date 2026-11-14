@@ -138,12 +138,12 @@ def scan_pickle_bytes(data: bytes, path: str = "<bytes>") -> ScanResult:
                 strings.append(arg)
                 last_value = arg
             elif op in _GET_OPS:
-                last_value = memo.get(int(arg))
+                last_value = memo.get(int(arg or 0))
                 if last_value is not None:
                     strings.append(last_value)
             elif op in _PUT_OPS:
                 if last_value is not None:
-                    memo[int(arg)] = last_value
+                    memo[int(arg or 0)] = last_value
             elif op == "MEMOIZE":
                 if last_value is not None:
                     memo[next_memo] = last_value

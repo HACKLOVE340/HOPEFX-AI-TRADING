@@ -187,7 +187,7 @@ class FunctionExecutor:
         result = self.fn(action)
         if asyncio.iscoroutine(result):
             result = await result
-        return result
+        return result  # type: ignore[return-value]
 
 
 @dataclass
@@ -414,7 +414,7 @@ class JobRunnerExecutor:
 
         client = self._client()
         try:
-            submitted = await client.submit(request)
+            submitted = await client.submit(request)  # type: ignore[union-attr]
         except Exception as exc:
             return ExecOutcome(
                 ExecState.FAILED,

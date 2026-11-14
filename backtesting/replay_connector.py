@@ -701,7 +701,7 @@ def create_replay_router():
                 start_ts = _pd.Timestamp(start_date)
                 end_ts = _pd.Timestamp(end_date)
                 index = frame.index
-                index = index.tz_localize("UTC") if index.tz is None else index.tz_convert("UTC")
+                index = index.tz_localize("UTC") if index.tz is None else index.tz_convert("UTC")  # type: ignore[attr-defined]
                 if start_ts.tzinfo is None:
                     start_ts = start_ts.tz_localize("UTC")
                 if end_ts.tzinfo is None:
@@ -711,7 +711,7 @@ def create_replay_router():
                 if not window.empty:
                     return [
                         {
-                            "time": int(ts.timestamp()),
+                            "time": int(_pd.Timestamp(ts).timestamp()),  # type: ignore[arg-type]
                             "open": float(row["open"]),
                             "high": float(row["high"]),
                             "low": float(row["low"]),

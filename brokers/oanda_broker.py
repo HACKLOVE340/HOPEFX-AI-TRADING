@@ -163,7 +163,7 @@ class OandaBroker(BrokerConnector):
 
     # ── Account ───────────────────────────────────────────────────────────────
 
-    async def get_account_info(self) -> dict[str, Any] | None:
+    async def get_account_info(self) -> dict[str, Any] | None:  # type: ignore[override]
         """Return account summary as a plain dict."""
         if not self._assert_connected("get_account_info") or self._session is None:
             return None
@@ -187,7 +187,7 @@ class OandaBroker(BrokerConnector):
                 "leverage": acct.get("marginRate"),
             }
 
-    async def get_positions(self) -> list[dict[str, Any]]:
+    async def get_positions(self) -> list[dict[str, Any]]:  # type: ignore[override]
         """Return all open positions."""
         if not self._assert_connected("get_positions") or self._session is None:
             return []
@@ -234,7 +234,7 @@ class OandaBroker(BrokerConnector):
 
     # ── Order execution ───────────────────────────────────────────────────────
 
-    async def place_order(self, order_params: dict[str, Any]) -> dict[str, Any]:
+    async def place_order(self, order_params: dict[str, Any]) -> dict[str, Any]:  # type: ignore[override]
         """
         Place a trade order via the OANDA v20 Orders endpoint.
 
@@ -494,7 +494,7 @@ class OandaBroker(BrokerConnector):
 
         return {"success": False, "comment": last_error}
 
-    async def cancel_order(self, order_id: str) -> dict[str, Any]:
+    async def cancel_order(self, order_id: str) -> dict[str, Any]:  # type: ignore[override]
         """Cancel a pending order by ID with exponential-backoff retry."""
         if not self._assert_connected("cancel_order") or self._session is None:
             return {"success": False, "comment": "Not connected"}

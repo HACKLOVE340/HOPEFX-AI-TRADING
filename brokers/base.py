@@ -195,6 +195,9 @@ class Order:
     average_price: float | None = None
     timestamp: datetime | None = None
     metadata: dict[str, Any] | None = None
+    # Bracket order tracking, set by paper trading and OCO helpers.
+    brackets_requested: bool = False
+    brackets_applied: bool = False
 
     @property
     def average_fill_price(self) -> float | None:
@@ -238,6 +241,11 @@ class Position:
     take_profit: float | None = None
     timestamp: datetime | None = None
     id: str = ""  # position identifier (defaults to symbol if empty)
+    # Extended attributes set by paper trading when restoring positions.
+    entry_commission: float = 0.0
+    model_version: str | None = None
+    model_realized_pnl: float = 0.0
+    model_outcome_pnl: float | None = None
 
     def __post_init__(self) -> None:
         """Normalise side to OrderSide enum regardless of what was passed."""

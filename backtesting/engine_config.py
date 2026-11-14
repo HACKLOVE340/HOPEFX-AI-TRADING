@@ -320,7 +320,7 @@ class SimulatedBroker:
     def _source_cost(self, symbol: str) -> SourceCost | None:
         if self._cost_book is None:
             return None
-        return self._cost_book.get(self.config.execution_cost_source, symbol)
+        return self._cost_book.get(self.config.execution_cost_source, symbol)  # type: ignore[arg-type]
 
     def update_time(self, timestamp: datetime):
         """Update current simulation time and apply overnight financing."""

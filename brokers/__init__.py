@@ -77,6 +77,9 @@ class Order:
     rejected_reason: str | None = None
     commission: float = 0.0
     slippage: float = 0.0
+    # Bracket order tracking, set by paper trading and OCO helpers.
+    brackets_requested: bool = False
+    brackets_applied: bool = False
 
     @property
     def remaining_quantity(self) -> float:
@@ -132,6 +135,11 @@ class Position:
     stop_loss: float | None = None
     take_profit: float | None = None
     total_commission: float = 0.0
+    # Extended attributes set by paper trading when restoring positions.
+    entry_commission: float = 0.0
+    model_version: str | None = None
+    model_realized_pnl: float = 0.0
+    model_outcome_pnl: float | None = None
 
     @property
     def market_value(self) -> float:

@@ -170,7 +170,7 @@ class HyperoptEngine:
         self.custom_objective = custom_objective
         self.study_name = study_name
         self.seed = seed
-        self._study = None
+        self._study: Any = None
 
     def run(self) -> HyperoptResult:
         """Run the optimization and return the best result."""
@@ -347,7 +347,7 @@ class HyperoptEngine:
             current *= 1 + position * ret
             equity.append(current)
 
-        equity = np.array(equity)
+        equity = np.array(equity)  # type: ignore[assignment]
         total_return = (equity[-1] - equity[0]) / equity[0]
 
         if self.metric == "total_return":
@@ -562,7 +562,7 @@ class HyperoptEngine:
                     "test_start": int(fold_start + split_idx),
                     "test_end": int(fold_end),
                     "best_params": best_params,
-                    "train_value": float(train_value),
+                    "train_value": float(train_value),  # type: ignore[arg-type]
                     "test_value": float(test_value) if test_value is not None else float("nan"),
                 }
             )
@@ -745,7 +745,7 @@ def create_hyperopt_router():
 
         def _run():
             try:
-                import yfinance as yf
+                import yfinance as yf  # type: ignore[import-untyped]
 
                 _TICKER_MAP = {
                     "XAUUSD": "GC=F",

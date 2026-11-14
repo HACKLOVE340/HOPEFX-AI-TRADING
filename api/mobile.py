@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from api.auth import TokenPayload, get_current_user
 from mobile.push_notifications import push_manager
 from api.error_details import safe_error
+from typing import Any
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/mobile", tags=["Mobile"])
@@ -50,7 +51,7 @@ class UnregisterPushBody(BaseModel):
 async def register_push(
     body: RegisterPushBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Register a device FCM token for the authenticated user."""
     durable = push_manager.register_device(user.sub, body.fcm_token)
     return {
@@ -70,7 +71,7 @@ async def register_push(
 async def unregister_push(
     body: UnregisterPushBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Remove a device FCM token for the authenticated user."""
     removed_everywhere = push_manager.unregister_device(user.sub, body.fcm_token)
     return {
@@ -83,7 +84,7 @@ async def unregister_push(
 
 
 @router.post("/test-push")
-async def test_push(user: TokenPayload = Depends(get_current_user)):
+async def test_push(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Send a test push notification to all devices registered for the current user."""
     sent = push_manager.send_notification(
         user_id=user.sub,
@@ -101,7 +102,7 @@ async def test_push(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/push-status")
-async def push_status(user: TokenPayload = Depends(get_current_user)):
+async def push_status(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return FCM status and registered device count for the current user."""
     return {
         "fcm_enabled": push_manager.fcm_enabled,
@@ -124,7 +125,7 @@ class ExpoPushTokenBody(BaseModel):
 async def register_expo_push_token(
     body: ExpoPushTokenBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Register an Expo push token from the React Native mobile app.
     Stores the token and maps it to the authenticated user.
@@ -180,7 +181,7 @@ class NotificationPrefsBody(BaseModel):
 
 
 @router.get("/notification-prefs", summary="Get notification preferences")
-async def get_notification_prefs(user: TokenPayload = Depends(get_current_user)):
+async def get_notification_prefs(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return the authenticated user's push notification preferences."""
     return _load_notif_prefs(user.sub)
 
@@ -189,7 +190,7 @@ async def get_notification_prefs(user: TokenPayload = Depends(get_current_user))
 async def update_notification_prefs(
     body: NotificationPrefsBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Partially update push notification preferences for the authenticated user."""
     current = _load_notif_prefs(user.sub)
     updates = body.model_dump(exclude_none=True)
@@ -226,7 +227,7 @@ def _qr_url(target: str) -> str:
 
 
 @router.get("/config", summary="Mobile app configuration")
-async def get_mobile_config(user: TokenPayload = Depends(get_current_user)):
+async def get_mobile_config(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return mobile app configuration: minimum version, download links,
     feature flags, and API base URL.
@@ -261,7 +262,7 @@ async def get_mobile_config(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/sessions", summary="Active mobile sessions")
-async def list_mobile_sessions(user: TokenPayload = Depends(get_current_user)):
+async def list_mobile_sessions(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return active mobile sessions for the authenticated user."""
     try:
         from database.connection import SessionLocal
@@ -273,7 +274,7 @@ async def list_mobile_sessions(user: TokenPayload = Depends(get_current_user)):
                 db.query(UserSession)
                 .filter(
                     UserSession.user_id == user.sub,
-                    UserSession.is_active.is_(True),
+                    UserSession.is_active.is_(True),  # type: ignore[attr-defined]
                 )
                 .order_by(UserSession.created_at.desc())
                 .limit(20)
@@ -300,7 +301,7 @@ async def list_mobile_sessions(user: TokenPayload = Depends(get_current_user)):
 async def revoke_mobile_session(
     session_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Revoke a specific mobile session for the authenticated user."""
     try:
         from database.connection import SessionLocal

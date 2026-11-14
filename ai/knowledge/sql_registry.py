@@ -79,7 +79,7 @@ class SqlKnowledgeRegistry:
             if row is None:
                 raise KeyError(source_id)
             source = self._source_from_row(row)
-            entries = apply_flag_changes(source, actor=actor, reason=reason, **flags)
+            entries = apply_flag_changes(source, actor=actor, reason=reason, **flags)  # type: ignore[arg-type]
             for e in entries:
                 v = getattr(source, e.field)
                 setattr(row, e.field, v.value if isinstance(v, TrustStatus | LicenceReview) else v)
@@ -103,7 +103,7 @@ class SqlKnowledgeRegistry:
         with self._session_factory() as session:
             rows = session.query(R).filter(R.source_id == source_id).order_by(R.id).all()
             return [
-                FlagChange(r.source_id, r.field, r.old_value, r.new_value, r.actor, r.reason, _aware(r.at))
+                FlagChange(r.source_id, r.field, r.old_value, r.new_value, r.actor, r.reason, _aware(r.at) or datetime.now(UTC))
                 for r in rows
             ]
 
@@ -150,14 +150,14 @@ class SqlKnowledgeRegistry:
             sha256=row.sha256,
             event_time=_aware(row.event_time),
             published_time=_aware(row.published_time),
-            ingested_time=_aware(row.ingested_time),
+            ingested_time=_aware(row.ingested_time) or datetime.now(UTC),
             available_time=_aware(row.available_time),
             revision_time=_aware(row.revision_time),
             state=AssetState(row.state),
         )
         trs = session.query(T).filter(T.asset_id == row.id).order_by(T.id).all()
         asset.audit = [
-            Transition(AssetState(t.from_state), AssetState(t.to_state), t.reason, t.actor, _aware(t.at)) for t in trs
+            Transition(AssetState(t.from_state), AssetState(t.to_state), t.reason, t.actor, _aware(t.at) or datetime.now(UTC)) for t in trs
         ]
         return asset
 

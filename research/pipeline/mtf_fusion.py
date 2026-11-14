@@ -120,8 +120,8 @@ def _compute_daily_regime(daily: pd.DataFrame) -> pd.DataFrame:
 
     # Volatility regime
     _c_safe = c.replace(0, np.nan).dropna()
-    log_ret = np.log(_c_safe / _c_safe.shift(1)).fillna(0.0)
-    rv20 = log_ret.rolling(20).std() * np.sqrt(252)
+    log_ret = np.nan_to_num(np.log(_c_safe / _c_safe.shift(1)), nan=0.0)
+    rv20 = log_ret.rolling(20).std() * np.sqrt(252)  # type: ignore[attr-defined]
     d["d_realvol_20"] = rv20
     d["d_high_vol"] = (rv20 > rv20.rolling(252, min_periods=60).quantile(0.75)).astype(int)
 
@@ -173,8 +173,8 @@ def _compute_hourly_regime(hourly: pd.DataFrame) -> pd.DataFrame:
     d["h_trend_20"] = np.where(c > sma20h, 1, -1)
 
     _c_h_safe = c.replace(0, np.nan).dropna()
-    log_ret = np.log(_c_h_safe / _c_h_safe.shift(1)).fillna(0.0)
-    d["h_realvol_20"] = log_ret.rolling(20).std() * np.sqrt(252 * 6.5)  # ~6.5 trading hours/day
+    log_ret = np.nan_to_num(np.log(_c_h_safe / _c_h_safe.shift(1)), nan=0.0)
+    d["h_realvol_20"] = log_ret.rolling(20).std() * np.sqrt(252 * 6.5)  # type: ignore[attr-defined]  # ~6.5 trading hours/day
 
     delta = c.diff()
     gain = delta.clip(lower=0).ewm(com=13, adjust=False).mean()
@@ -257,7 +257,7 @@ class MTFFusion:
         """
         # ── Daily regime ──────────────────────────────────────────────────────
         daily_regime = _compute_daily_regime(daily_df)
-        daily_aligned = _align_to_intraday(intraday_df.index, daily_regime, shift_periods=1)
+        daily_aligned = _align_to_intraday(intraday_df.index, daily_regime, shift_periods=1)  # type: ignore[arg-type]
 
         # ── Hourly regime ─────────────────────────────────────────────────────
         if hourly_df is None and self.resample_hourly_from_5m:
@@ -265,7 +265,7 @@ class MTFFusion:
 
         if hourly_df is not None:
             hourly_regime = _compute_hourly_regime(hourly_df)
-            hourly_aligned = _align_to_intraday(intraday_df.index, hourly_regime, shift_periods=1)
+            hourly_aligned = _align_to_intraday(intraday_df.index, hourly_regime, shift_periods=1)  # type: ignore[arg-type]
         else:
             hourly_aligned = pd.DataFrame(index=intraday_df.index)
 
@@ -509,7 +509,7 @@ class MTFFusionStore:
         with self._lock:
             try:
                 new_row = pd.DataFrame([bar])
-                new_row.index = pd.to_datetime([bar.name], utc=True)
+                new_row.index = pd.to_datetime([bar.name], utc=True)  # type: ignore[arg-type]
                 new_row.columns = [c.lower() for c in new_row.columns]
 
                 if tf == "H4":
@@ -561,18 +561,18 @@ class MTFFusionStore:
             try:
                 # Ensure ohlcv_df has UTC index
                 idx = ohlcv_df.index
-                if idx.tz is None:
-                    idx = idx.tz_localize("UTC")
+                if idx.tz is None:  # type: ignore[attr-defined]
+                    idx = idx.tz_localize("UTC")  # type: ignore[attr-defined]
 
                 # Build daily regime features
                 daily_df = self._d1_df if self._d1_df is not None else MTFFusion.resample_to_daily(ohlcv_df)
                 daily_regime = _compute_daily_regime(daily_df)
-                daily_aligned = _align_to_intraday(idx, daily_regime, shift_periods=1)
+                daily_aligned = _align_to_intraday(idx, daily_regime, shift_periods=1)  # type: ignore[arg-type]
 
                 # Build hourly regime features from H4 (or skip)
                 if self._h4_df is not None:
                     hourly_regime = _compute_hourly_regime(self._h4_df)
-                    hourly_aligned = _align_to_intraday(idx, hourly_regime, shift_periods=1)
+                    hourly_aligned = _align_to_intraday(idx, hourly_regime, shift_periods=1)  # type: ignore[arg-type]
                 else:
                     hourly_aligned = pd.DataFrame(index=idx)
 

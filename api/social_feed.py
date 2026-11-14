@@ -60,7 +60,7 @@ _comments: dict[str, list[dict]] = {}
 _opted_in: set = set()  # user_ids who opted into public feed
 
 
-def _get_sync_redis():
+def _get_sync_redis() -> Any:
     try:
         from cache.redis_pool import get_sync_client
 
@@ -239,7 +239,7 @@ async def get_feed(
     page: int = 1,
     limit: int = 20,
     symbol: str | None = None,
-):
+) -> Any:
     """Return paginated community signal feed (public — no auth required)."""
     items = _feed_all_public()
     if symbol:
@@ -259,7 +259,7 @@ async def react_to_signal(
     signal_id: str,
     body: ReactionBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Toggle a thumbs-up or thumbs-down reaction on a signal."""
     item = _feed_get(signal_id)
     if not item:
@@ -299,7 +299,7 @@ async def add_comment(
     signal_id: str,
     body: CommentBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Add a comment to a feed signal."""
     item = _feed_get(signal_id)
     if not item:
@@ -320,7 +320,7 @@ async def add_comment(
 
 
 @router.get("/{signal_id}/comments")
-async def get_comments(signal_id: str):
+async def get_comments(signal_id: str) -> Any:
     """Return all comments for a signal (public)."""
     if not _feed_get(signal_id):
         raise HTTPException(status_code=404, detail="Signal not found")
@@ -328,7 +328,7 @@ async def get_comments(signal_id: str):
 
 
 @router.post("/opt-in")
-async def opt_in(user: TokenPayload = Depends(get_current_user)):
+async def opt_in(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Opt the current user into having their signals appear in the public feed."""
     _load_opted_in()
     _opted_in.add(user.sub)
@@ -337,7 +337,7 @@ async def opt_in(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/opt-out")
-async def opt_out(user: TokenPayload = Depends(get_current_user)):
+async def opt_out(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Opt the current user out of the public feed."""
     _load_opted_in()
     _opted_in.discard(user.sub)
@@ -346,14 +346,14 @@ async def opt_out(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/status/me")
-async def my_feed_status(user: TokenPayload = Depends(get_current_user)):
+async def my_feed_status(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return whether the current user is opted into the public feed."""
     _load_opted_in()
     return {"opted_in": user.sub in _opted_in}
 
 
 @router.get("/status")
-async def feed_status(user: TokenPayload = Depends(get_current_user)):
+async def feed_status(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the current user's feed opt-in state plus signal and follower counts.
 
@@ -398,7 +398,7 @@ leaderboard_router = APIRouter(prefix="/api", tags=["Social Feed"])
 async def get_leaderboard(
     period: str = _Query("monthly", pattern="^(monthly|quarterly|all)$"),
     limit: int = _Query(20, ge=1, le=100),
-):
+) -> Any:
     """
     Return ranked trader performance for the leaderboard.
 
@@ -447,7 +447,7 @@ async def get_leaderboard(
 
 
 @leaderboard_router.get("/leaderboard/{trader_id}", summary="Trader leaderboard profile")
-async def get_leaderboard_profile(trader_id: str):
+async def get_leaderboard_profile(trader_id: str) -> Any:
     """One trader's ranked row, from the same measurement the list uses.
 
     This route used to read `api.profiles._manager`, an in-process dict that is
@@ -511,7 +511,7 @@ _copy_relationships: dict[str, list[dict]] = {}
 
 
 @leaderboard_router.get("/leaderboard/{trader_id}/stats", summary="Trader leaderboard stats")
-async def get_leaderboard_stats(trader_id: str):
+async def get_leaderboard_stats(trader_id: str) -> Any:
     """Detailed performance for one trader — measured, or an explicit refusal.
 
     This returned `{"total_trades": 0, "win_rate": 0.0, "sharpe_ratio": 0.0}`
@@ -589,7 +589,7 @@ async def start_copy_trading(
     trader_id: str,
     body: StartCopyBody,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Begin copying all trades from *trader_id* with the given allocation.
 
@@ -643,7 +643,7 @@ async def start_copy_trading(
     "/copy/active",
     summary="List active copy relationships",
 )
-async def list_active_copies(user: TokenPayload = Depends(require_plan("professional"))):
+async def list_active_copies(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Return all active copy-trading relationships for the authenticated user."""
     copies = _user_copies(user.sub)
     return [c for c in copies if c.get("status") == "active"]
@@ -656,7 +656,7 @@ async def list_active_copies(user: TokenPayload = Depends(require_plan("professi
 async def stop_copy_trading(
     copy_id: str,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Stop an active copy-trading relationship by its *copy_id*.
 
@@ -783,7 +783,7 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
                 "name": identity.get("stored_display_name") or identity.get("username") or "trader",
                 "return_3m": round(mean_pnl, 2),
                 "sharpe": None if sharpe is None else round(sharpe, 2),
-                "followers": int(followers),
+                "followers": int(followers),  # type: ignore[arg-type]
                 "win_rate": round(len(wins) / len(pnls) * 100, 1),
                 "trades": len(pnls),
             }
@@ -850,7 +850,7 @@ _lb_compat_router = APIRouter(prefix="/api", tags=["Social Feed"])
 async def _compat_leaderboard(
     period: str = _Query("monthly", pattern="^(monthly|quarterly|all)$"),
     limit: int = _Query(20, ge=1, le=100),
-):
+) -> Any:
     """Alias: GET /api/leaderboard → get_leaderboard (/api/social/leaderboard)."""
     return await get_leaderboard(period=period, limit=limit)
 
@@ -879,7 +879,7 @@ async def copy_trader(
     trader_id: str,
     req: CopyTradeRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Start copy-trading a specific trader.
 
@@ -962,7 +962,7 @@ _copy_alias_router = APIRouter(prefix="/api/copy", tags=["Copy Trading"])
 
 
 @_copy_alias_router.get("/active", summary="List active copy relationships")
-async def _copy_active_alias(user: TokenPayload = Depends(require_plan("professional"))):
+async def _copy_active_alias(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     copies = _user_copies(user.sub)
     return [c for c in copies if c.get("status") == "active"]
 
@@ -972,7 +972,7 @@ async def _copy_start_alias(
     trader_id: str,
     req: CopyTradeRequest,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     return await copy_trader(trader_id, req, user)
 
 
@@ -980,7 +980,7 @@ async def _copy_start_alias(
 async def _copy_stop_alias(
     trader_id: str,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     copies = _user_copies(user.sub)
     record = next(
         (c for c in copies if c.get("trader_id") == trader_id and c.get("status") == "active"),
@@ -999,7 +999,7 @@ async def _copy_update_allocation(
     trader_id: str,
     body: dict,
     user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     copies = _user_copies(user.sub)
     record = next(
         (c for c in copies if c.get("trader_id") == trader_id and c.get("status") == "active"),
@@ -1016,7 +1016,7 @@ async def _copy_update_allocation(
 async def _copy_history(
     limit: int = 50,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     copies = _user_copies(user.sub)
     stopped = sorted(
         [c for c in copies if c.get("status") == "stopped"],
@@ -1030,7 +1030,7 @@ async def _copy_history(
 async def _copy_performance(
     trader_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     try:
         from api.profiles import _manager
 
@@ -1059,6 +1059,7 @@ async def _copy_performance(
 # the trading engine gets forwarded here in real time.
 
 from fastapi import WebSocket, WebSocketDisconnect
+from typing import Any
 
 _social_feed_ws_router = APIRouter(tags=["Social Feed WebSocket"])
 

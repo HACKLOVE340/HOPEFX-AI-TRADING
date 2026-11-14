@@ -27,6 +27,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 UTC = timezone.utc
 
@@ -49,7 +50,7 @@ _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]")
 router = APIRouter(prefix="/api/journal", tags=["Trade Journal"])
 
 
-def _get_db():
+def _get_db() -> Any:
     """Return a synchronous DB session for legacy sync paths (journal uses sync ORM)."""
     try:
         from database.connection import SessionLocal
@@ -155,7 +156,7 @@ import json as _json
 # ── Persistence helpers ───────────────────────────────────────────────────────
 
 
-def _row_to_dict(row) -> dict:
+def _row_to_dict(row: Any) -> dict:
     """Convert a DB row to the shape `JournalEntry` describes.
 
     Three conversions, each of which was a defect on its own: the timestamp
@@ -472,7 +473,7 @@ async def get_stats(user: TokenPayload = Depends(get_current_user)) -> JournalSt
             em_wins = [p for p in em_pnls if p > 0]
             emotion_stats.append(
                 TagStats(
-                    tag=em,
+                    tag=em,  # type: ignore[arg-type]
                     count=len(em_entries),
                     win_rate=round(len(em_wins) / len(em_entries) * 100, 1) if em_entries else 0,
                     avg_pnl=round(sum(em_pnls) / len(em_pnls), 2) if em_pnls else 0,
@@ -577,7 +578,7 @@ async def get_emotion_stats(
                     "total_pnl": round(sum(pnls), 2),
                 }
             )
-        stats.sort(key=lambda x: x["count"], reverse=True)
+        stats.sort(key=lambda x: x["count"], reverse=True)  # type: ignore[arg-type, return-value]
         return {"emotion_stats": stats, "total_emotions": len(stats)}
     finally:
         db.close()
@@ -647,7 +648,7 @@ async def get_weekly_report(
 async def export_journal(
     format: str = Query("csv", pattern="^(csv|json)$"),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Download all journal entries for the authenticated user."""
     db = _get_db()
     try:
@@ -715,7 +716,7 @@ async def upload_screenshot(
     trade_id: str,
     file: UploadFile = File(...),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Store a chart screenshot for a journal entry.
 
     Saves the file to the local filesystem under ``static/screenshots/`` and

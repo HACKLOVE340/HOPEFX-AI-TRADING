@@ -112,7 +112,7 @@ class NotificationChannel(abc.ABC):
         self.enabled = config.get("enabled", True)
         self.rate_limit_seconds = config.get("rate_limit_seconds", 60)
         self._last_send_time: dict[str, float] = {}
-        self._lock = asyncio.Lock()
+        self._lock: Any = asyncio.Lock()
 
     @abc.abstractmethod
     async def send(self, notification: Notification) -> bool:
@@ -170,7 +170,7 @@ class DiscordChannel(NotificationChannel):
             NotificationLevel.CRITICAL: 0x8B0000,
         }
 
-        embed = {
+        embed: dict[str, Any] = {
             "title": notification.title,
             "description": notification.message[:2000],  # Discord limit
             "color": colors.get(notification.level, 0x808080),
@@ -329,7 +329,7 @@ class EmailChannel(NotificationChannel):
 
                 Session = sessionmaker(bind=db._engine)
                 with Session() as session:
-                    rows = session.query(EmailSuppression.email).all()
+                    rows = session.query(EmailSuppression.email).all()  # type: ignore[var-annotated]
                     self._suppressed_emails = {r.email.lower() for r in rows}
         except Exception as exc:
             logger.debug("Could not load email suppressions: %s", exc)
@@ -448,15 +448,15 @@ class EmailChannel(NotificationChannel):
     ) -> bool:
         try:
             msg = MIMEMultipart("alternative")
-            msg["From"] = self.from_addr or self.username
+            msg["From"] = self.from_addr or self.username  # type: ignore[assignment]
             msg["To"] = ", ".join(recipients)
             msg["Subject"] = subject
             msg.attach(MIMEText(body, "plain"))
             if html_body:
                 msg.attach(MIMEText(html_body, "html"))
-            with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
+            with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:  # type: ignore[arg-type]
                 server.starttls()
-                server.login(self.username, self.password)
+                server.login(self.username, self.password)  # type: ignore[arg-type]
                 server.send_message(msg)
             return True
         except Exception as exc:
@@ -510,7 +510,7 @@ class NotificationManager:
         self._max_history = 1000
         self._running = False
         self._worker_task: asyncio.Task | None = None
-        self._lock = asyncio.Lock()
+        self._lock: Any = asyncio.Lock()
 
         # Sync API: list of enabled channel names
         self.enabled_channels: list[str] = [NotificationChannel.CONSOLE]
@@ -676,7 +676,7 @@ class NotificationManager:
     def send(
         self,
         message: str,
-        level: "NotificationLevel" = None,
+        level: "NotificationLevel" = None,  # type: ignore[assignment]
         channels: list[str] | None = None,
         metadata: dict | None = None,
     ) -> None:
@@ -764,7 +764,7 @@ class NotificationManager:
         meta.update(kwargs)
         self.send(msg, level=NotificationLevel.INFO, channels=channels, metadata=meta)
 
-    def _send_console(self, message: str, level: "NotificationLevel" = None) -> None:
+    def _send_console(self, message: str, level: "NotificationLevel" = None) -> None:  # type: ignore[assignment]
         """Log message to console at the appropriate level."""
         lvl = getattr(level, "value", str(level)).upper() if level else "INFO"
         log_fn = {
@@ -776,7 +776,7 @@ class NotificationManager:
         }.get(lvl, logger.info)
         log_fn(f"[NOTIFICATION] {message}")
 
-    def _send_discord(self, message: str, level: "NotificationLevel" = None, metadata: dict | None = None) -> None:
+    def _send_discord(self, message: str, level: "NotificationLevel" = None, metadata: dict | None = None) -> None:  # type: ignore[assignment]
         """Send message to Discord webhook (sync)."""
         if requests is None:
             logger.warning("requests not installed; cannot send Discord notification")
@@ -802,7 +802,7 @@ class NotificationManager:
         except Exception as exc:
             logger.error("Discord send failed: %s", exc)
 
-    def _send_telegram(self, message: str, level: "NotificationLevel" = None, metadata: dict | None = None) -> None:
+    def _send_telegram(self, message: str, level: "NotificationLevel" = None, metadata: dict | None = None) -> None:  # type: ignore[assignment]
         """Send message via Telegram Bot API (sync)."""
         if requests is None:
             logger.warning("requests not installed; cannot send Telegram notification")
@@ -823,7 +823,7 @@ class NotificationManager:
         except Exception as exc:
             logger.error("Telegram send failed: %s", exc)
 
-    def _send_email(self, message: str, level: "NotificationLevel" = None, metadata: dict | None = None) -> None:
+    def _send_email(self, message: str, level: "NotificationLevel" = None, metadata: dict | None = None) -> None:  # type: ignore[assignment]
         """Send email notification — SendGrid primary, SMTP fallback (sync)."""
         to_addr = self.config.get("smtp_to") or self.config.get("email_to") or self.config.get("smtp_username", "")
         if not to_addr:

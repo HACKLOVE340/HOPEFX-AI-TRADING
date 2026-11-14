@@ -514,18 +514,18 @@ def _seed_user(
         if existing:
             changed = False
             if existing.role != role_value:
-                existing.role = role_value
+                existing.role = role_value  # type: ignore[assignment]
                 changed = True
             if kyc_status is not None and existing.kyc_status != kyc_status:
-                existing.kyc_status = kyc_status
+                existing.kyc_status = kyc_status  # type: ignore[assignment]
                 changed = True
             # Resync password in case .env was regenerated with a new value
             from auth.service import verify_password as _vp
 
-            if not _vp(password, existing.hashed_password):
-                existing.hashed_password = hash_password(password)
-                existing.status = "active"
-                existing.is_email_verified = True
+            if not _vp(password, existing.hashed_password):  # type: ignore[arg-type]
+                existing.hashed_password = hash_password(password)  # type: ignore[assignment]
+                existing.status = "active"  # type: ignore[assignment]
+                existing.is_email_verified = True  # type: ignore[assignment]
                 changed = True
             if kyc_status is not None:
                 kyc_record = session.query(KYCRecord).filter_by(user_id=existing.id).first()
@@ -533,7 +533,7 @@ def _seed_user(
                     session.add(KYCRecord(user_id=existing.id, status=kyc_status))
                     changed = True
                 elif kyc_record.status != kyc_status:
-                    kyc_record.status = kyc_status
+                    kyc_record.status = kyc_status  # type: ignore[assignment]
                     changed = True
             if changed:
                 session.commit()

@@ -133,7 +133,7 @@ def _get_rl_agent() -> Any | None:
         with _rl_agent_lock:
             if _rl_agent is None:
                 try:
-                    from stable_baselines3 import PPO
+                    from stable_baselines3 import PPO  # type: ignore[import-not-found]
 
                     model_path = os.path.join(
                         Path(__file__).parent,
@@ -182,7 +182,7 @@ def _get_encoder() -> Any | None:
         with _encoder_lock:
             if _encoder is None:
                 try:
-                    from sentence_transformers import SentenceTransformer
+                    from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
 
                     logger.info(
                         "HOPEFXBrain: loading SentenceTransformer (all-MiniLM-L6-v2, ~90 MB). "

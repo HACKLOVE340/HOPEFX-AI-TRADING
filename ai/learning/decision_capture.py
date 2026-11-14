@@ -259,7 +259,7 @@ def build_signal_decisions(
     final_dir = _sign(payload.get("direction"))
     score = _finite01(payload.get("signal_strength_score"))
     conf = _finite01(payload.get("confidence"))
-    common = {
+    common: dict[str, Any] = {
         "tenant_id": tenant_id,
         "producer": PRODUCER,
         "symbol": symbol,
@@ -344,7 +344,9 @@ def run_resolve_cycle(
 
     Never trains, approves or promotes.
     """
-    resolver = OutcomeResolver(verifier=verifier, bars=store.bars, **({"clock": clock} if clock is not None else {}))
+    resolver = OutcomeResolver(
+        verifier=verifier, bars=store.bars, clock=clock or (lambda: datetime.now(UTC))
+    )
     decisions = store.decisions(tenant_id)
     rep = resolve_all(resolver, ledger, decisions)
     summary = {

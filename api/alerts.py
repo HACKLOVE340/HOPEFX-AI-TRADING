@@ -67,7 +67,7 @@ class CreateAlertIn(BaseModel):
 _fallback_engine = None  # lazy-init when startup factory hasn't run
 
 
-def _get_engine(request: Request | None):
+def _get_engine(request: Request | None) -> Any:
     """
     Retrieve the AlertEngine.
 
@@ -117,7 +117,7 @@ def _get_engine(request: Request | None):
     return _fallback_engine
 
 
-def _serialise(alert) -> dict[str, Any]:
+def _serialise(alert: Any) -> dict[str, Any]:
     """Convert an Alert dataclass / object to a JSON-safe dict."""
     d = alert.to_dict() if hasattr(alert, "to_dict") else dict(alert.__dict__)
 
@@ -153,7 +153,7 @@ async def create_alert(
     body: CreateAlertIn,
     request: Request,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Create a price alert. Requires: authenticated user."""
     engine = _get_engine(request)
 
@@ -193,7 +193,7 @@ async def list_alerts(
     symbol: str | None = None,
     status: str | None = None,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """List all alerts, optionally filtered by symbol or status. Requires: authenticated user."""
     engine = _get_engine(request)
 
@@ -215,7 +215,7 @@ async def get_trigger_history(
     alert_id: str | None = None,
     limit: int = 50,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Return the last N alert trigger events. Requires: authenticated user."""
     engine = _get_engine(request)
     history = engine.get_trigger_history(symbol, alert_id, limit, user_id=user.sub)
@@ -228,14 +228,14 @@ async def get_active_alerts(
     request: Request,
     symbol: str | None = None,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Return only active (non-paused, non-expired) alerts. Requires: authenticated user."""
     engine = _get_engine(request)
     alerts = engine.get_active_alerts(symbol, user_id=user.sub)
     return [_serialise(a) for a in alerts]
 
 
-def _get_owned_alert(engine, alert_id: str, user_sub: str):
+def _get_owned_alert(engine: Any, alert_id: str, user_sub: str) -> Any:
     """Return the alert if it exists and belongs to the caller, else raise."""
     alert = engine.get_alert(alert_id)
     if not alert:
@@ -255,7 +255,7 @@ async def get_alert(
     alert_id: str,
     request: Request,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Get a single alert by ID. Requires: authenticated user."""
     engine = _get_engine(request)
     alert = _get_owned_alert(engine, alert_id, user.sub)
@@ -267,7 +267,7 @@ async def delete_alert(
     alert_id: str,
     request: Request,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Delete an alert. Requires: authenticated user."""
     engine = _get_engine(request)
     _get_owned_alert(engine, alert_id, user.sub)  # ownership check
@@ -281,7 +281,7 @@ async def pause_alert(
     alert_id: str,
     request: Request,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Pause an alert. Requires: authenticated user."""
     engine = _get_engine(request)
     _get_owned_alert(engine, alert_id, user.sub)  # ownership check
@@ -295,7 +295,7 @@ async def resume_alert(
     alert_id: str,
     request: Request,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Resume a paused alert. Requires: authenticated user."""
     engine = _get_engine(request)
     _get_owned_alert(engine, alert_id, user.sub)  # ownership check

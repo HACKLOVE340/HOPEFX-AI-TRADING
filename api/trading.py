@@ -2045,7 +2045,7 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
                         # this, and a partial fill is the first thing a trader needs
                         # from an order they clicked on.
                         "filled_quantity": float(
-                            o_dict.get("filled_quantity")
+                            o_dict.get("filled_quantity")  # type: ignore[arg-type]
                             or (o_dict.get("filled") if o_dict.get("filled") is not None else 0)
                         ),
                         "price": float(
@@ -2114,7 +2114,7 @@ async def get_orders(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-):
+) -> Any:
     """
     Return open and recent orders for the authenticated user.
 
@@ -2223,7 +2223,7 @@ async def get_orders(
 async def get_order(
     order_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Return a single order of the caller's, by id.
 
     This is the read the blotter's drill-down needs and the only verb the
@@ -2254,7 +2254,7 @@ async def get_order(
 async def get_order_risk_decision(
     order_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """The pre-trade decision behind one order of the caller's (F-77).
 
     Three answers, and the difference between them is the point:
@@ -2316,7 +2316,7 @@ async def get_order_risk_decision(
 async def get_risk_decision(
     decision_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """A refusal's record, looked up by the id its own 403 carried.
 
     A refused order has no order id — nothing reached the broker — so the
@@ -2518,7 +2518,7 @@ async def get_positions(
         # invalid date. Absent is absent — but this value EXISTS and was dropped.
         opened_at = getattr(p, "opened_at", None) or getattr(p, "created_at", None) or getattr(p, "timestamp", None)
         if hasattr(opened_at, "isoformat"):
-            opened_at_str = opened_at.isoformat()
+            opened_at_str = opened_at.isoformat()  # type: ignore[union-attr]
         else:
             opened_at_str = str(opened_at) if opened_at else ""
         sl = getattr(p, "stop_loss", None) or getattr(p, "sl_price", None) or getattr(p, "stop_price", None)
