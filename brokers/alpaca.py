@@ -20,6 +20,7 @@ import requests
 from .base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -139,7 +140,7 @@ class AlpacaConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ  
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
@@ -303,8 +304,7 @@ class AlpacaConnector(BrokerConnector):
             List of Position objects
         """
         if not self.connected:
-            logger.error("Not connected to Alpaca")
-            return []
+            raise BrokerUnavailableError("Alpaca get_positions: broker is not connected")
 
         try:
             response = self.session.get(f"{self.base_url}/v2/positions", timeout=self._request_timeout)  # type: ignore[union-attr]
@@ -330,8 +330,7 @@ class AlpacaConnector(BrokerConnector):
 
         except Exception as e:
             logger.error("Failed to get positions: %s", e)
-
-            return []
+            raise BrokerUnavailableError(f"Alpaca get_positions failed: {e}") from e
 
     def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """

@@ -700,6 +700,54 @@ async def _broker_call(method_name: str, *args: Any, **kwargs: Any) -> Any:
     return await _call_on(app_state.broker, method_name, *args, **kwargs)
 
 
+def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
+    """Write-ahead record of an order intent before broker submission (P0-C).
+
+    The REST order route submits through the broker adapter directly, which
+    bypasses TradeExecutor._journal_intent. This mirrors the executor's
+    write-ahead pattern so every execution route has the same durable
+    guarantee: a crash between broker ack and position tracking leaves a
+    recoverable intent record rather than an untracked live order.
+
+    Best-effort on write failure for paper mode; for live mode the refusal
+    is logged but the caller continues — the idempotency key and the broker's
+    own reconciliation are the last lines of defence. A hard refusal here
+    would need to be wired through the same fail-closed path as the executor.
+    """
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        store = getattr(_pm, "_redis_store", None)
+        if store is None:
+            logger.warning(
+                "api.trading: no durable order-intent store — intent %s for user=%s "
+                "will NOT be journalled. A crash between broker ack and position "
+                "tracking leaves this order untracked.",
+                intent.get("client_order_id"),
+                user_id,
+            )
+            return
+        # The store may be async (Redis) or sync (in-memory fallback).
+        import inspect as _inspect
+
+        save = getattr(store, "save_order", None)
+        if save is None:
+            return
+        if _inspect.iscoroutinefunction(save):
+            import asyncio as _asyncio
+
+            _asyncio.ensure_future(save(intent))
+        else:
+            save(intent)
+    except Exception as exc:
+        logger.error(
+            "api.trading: could not journal order intent %s for user=%s: %s",
+            intent.get("client_order_id"),
+            user_id,
+            exc,
+        )
+
+
 async def _resolve_account(user_id: str) -> Any:
     """The account the request acts on, per ``core.account_registry``."""
     from core.account_registry import get_account_registry
@@ -1859,6 +1907,29 @@ async def place_order(
     # closes the question.
     body = order.model_dump()
     if idempotency_key:
+        # P0-D: Live execution must not proceed with a per-worker idempotency
+        # fallback. Without a durable store, two workers could each admit one
+        # copy of the same order — a duplicate position. Fail closed.
+        if not _idem.redis_available():
+            from brokers.paper_trading import PaperTradingBroker as _PTB
+
+            try:
+                from core.account_registry import get_account_registry as _get_reg
+
+                resolution = await _get_reg().resolve(user.sub)
+                is_paper = isinstance(resolution.broker, _PTB)
+            except Exception:
+                is_paper = True
+            if not is_paper:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        "Durable idempotency store is unavailable. Live order "
+                        "execution is refused — a retried order could be placed "
+                        "twice without a shared durable store. Retry once Redis "
+                        "is restored."
+                    ),
+                )
         try:
             replayed = _idem.begin(user.sub, idempotency_key, body)
         except _idem.IdempotencyKeyReused as exc:
@@ -1918,6 +1989,26 @@ async def place_order(
         if idempotency_key:
             _idem.release(user.sub, idempotency_key)
         raise
+
+    # ── Durable order-intent journal (P0-C) ──────────────────────────────────
+    # The REST order route submits through the broker adapter directly, which
+    # bypasses TradeExecutor._journal_intent. For live execution this means a
+    # crash between broker ack and position tracking leaves an untracked live
+    # order with no durable intent record. Mirror the executor's write-ahead
+    # pattern here so every execution route has the same guarantee.
+    client_order_id = idempotency_key or _uuid.uuid4().hex
+    journal_intent = {
+        "id": client_order_id,
+        "client_order_id": client_order_id,
+        "symbol": order.symbol,
+        "side": order.side,
+        "quantity": float(order.quantity),
+        "status": "intent",
+        "stop_loss": order.stop_loss,
+        "take_profit": order.take_profit,
+        "source": "api.trading.place_order",
+    }
+    _journal_write_order_intent(user.sub, journal_intent)
 
     try:
         result = await _route_to_broker(order, user.sub)

@@ -35,7 +35,7 @@ from typing import Any
 
 import aiohttp
 
-from brokers.base import BrokerConnector, Order, OrderSide, OrderType
+from brokers.base import BrokerConnector, BrokerUnavailableError, Order, OrderSide, OrderType
 
 logger = logging.getLogger(__name__)
 
@@ -190,10 +190,10 @@ class OandaBroker(BrokerConnector):
     async def get_positions(self) -> list[dict[str, Any]]:  # type: ignore[override]
         """Return all open positions."""
         if not self._assert_connected("get_positions") or self._session is None:
-            return []
+            raise BrokerUnavailableError("OANDABroker.get_positions: broker is not connected")
         async with self._session.get(f"{self._base_url}/v3/accounts/{self._account_id}/openPositions") as resp:
             if resp.status != 200:
-                return []
+                raise BrokerUnavailableError(f"OANDABroker.get_positions: HTTP {resp.status}")
             data = await resp.json()
             positions = []
             for p in data.get("positions", []):

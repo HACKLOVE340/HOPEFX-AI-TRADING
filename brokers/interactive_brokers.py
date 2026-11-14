@@ -37,6 +37,7 @@ except ImportError:
 from .base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -134,7 +135,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ  
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
@@ -261,7 +262,7 @@ class InteractiveBrokersConnector(BrokerConnector):
     def get_positions(self, symbol: str | None = None) -> list[Position]:  # type: ignore[override]
         """Get open positions."""
         if not self.connected:
-            return []
+            raise BrokerUnavailableError("IB get_positions: broker is not connected")
 
         try:
             positions = self.ib.positions()
@@ -294,8 +295,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
         except Exception as e:
             logger.error("IB get positions error: %s", e)
-
-            return []
+            raise BrokerUnavailableError(f"IB get_positions failed: {e}") from e
 
     def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """Close position."""
@@ -370,7 +370,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return None
 
-    def get_market_data(  # type: ignore[override]  # pylint: disable=arguments-differ  
+    def get_market_data(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         timeframe: str = "1 hour",

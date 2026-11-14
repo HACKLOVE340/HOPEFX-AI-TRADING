@@ -29,6 +29,17 @@ logger = logging.getLogger(__name__)
 _F = TypeVar("_F", bound=Callable[..., Any])
 
 
+class BrokerUnavailableError(RuntimeError):
+    """The broker is disconnected or a broker request failed.
+
+    Raised by broker adapters when a position/order query cannot reach the
+    venue. Callers must distinguish this from a genuine empty result:
+    "the account is flat" and "the broker is unreachable" are different
+    facts, and treating the second as the first destroys local position
+    state.
+    """
+
+
 def with_retry(
     max_attempts: int = 3,
     backoff: float = 1.0,

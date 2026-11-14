@@ -92,6 +92,7 @@ from typing import Any
 from brokers.base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -357,8 +358,8 @@ class CMEComexConnector(BrokerConnector):
             try:
                 return self._ibkr_connector.get_positions()
             except Exception as exc:
-                logger.warning("CME: IBKR positions failed: %s", exc)
-        return []
+                raise BrokerUnavailableError(f"CME get_positions failed: {exc}") from exc
+        raise BrokerUnavailableError("CME get_positions: no execution path available")
 
     def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel a pending order. Not supported on paper path; IBKR delegates."""

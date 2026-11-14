@@ -54,7 +54,7 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from typing import Any
 
-from brokers.base import AccountInfo
+from brokers.base import AccountInfo, BrokerUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -381,9 +381,15 @@ class IBKRBroker:
     # ── Position queries ──────────────────────────────────────────────────────
 
     async def get_open_positions(self) -> list[dict]:
-        """Return open positions. Does NOT return price data."""
+        """Return open positions. Does NOT return price data.
+
+        P0-A: Returns ``[]`` ONLY when the broker genuinely holds zero
+        open positions. A disconnected broker or a failed request raises
+        ``BrokerUnavailableError`` — the caller must never confuse "the
+        account is flat" with "the broker is unreachable."
+        """
         if not self.connected or not self._ib:
-            return []
+            raise BrokerUnavailableError("IBKR broker is not connected")
         try:
             positions = []
             for pos in self._ib.positions():
@@ -397,9 +403,12 @@ class IBKRBroker:
                         }
                     )
             return positions
+        except BrokerUnavailableError:
+            raise
         except Exception as exc:
-            logger.error("IBKRBroker get_open_positions: %s", exc)
-            return []
+            raise BrokerUnavailableError(
+                f"IBKR get_open_positions failed: {exc}"
+            ) from exc
 
     # ── Ping ──────────────────────────────────────────────────────────────────
 

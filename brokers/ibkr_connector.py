@@ -39,6 +39,7 @@ from typing import Any
 from brokers.base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -619,8 +620,7 @@ class IBKRConnector(BrokerConnector):
     def get_positions(self) -> list[Position]:  # type: ignore[override]
         """Return all open positions."""
         if not self.connected or not self._ib:
-            logger.error("IBKRConnector.get_positions: not connected.")
-            return []
+            raise BrokerUnavailableError("IBKRConnector.get_positions: not connected.")
         try:
             result: list[Position] = []
             for pos in self._ib.positions(account=self._account_id or ""):
@@ -657,7 +657,7 @@ class IBKRConnector(BrokerConnector):
         except Exception as exc:
             logger.error("IBKRConnector.get_positions error: %s", exc)
             self._capture_sentry(exc)
-            return []
+            raise BrokerUnavailableError(f"IBKRConnector.get_positions failed: {exc}") from exc
 
     def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close all open positions for *symbol* at market."""

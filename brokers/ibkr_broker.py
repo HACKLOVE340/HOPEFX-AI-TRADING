@@ -35,7 +35,7 @@ import logging
 import os
 from typing import Any, ClassVar
 
-from brokers.base import BrokerConnector, Order, OrderSide, OrderType
+from brokers.base import BrokerConnector, BrokerUnavailableError, Order, OrderSide, OrderType
 
 # Maximum number of TWS reconnection attempts before giving up.
 _MAX_RECONNECT_ATTEMPTS = 3
@@ -195,8 +195,11 @@ class IBKRBroker(BrokerConnector):
     async def get_positions(self) -> list[dict]:  # type: ignore[override]
         """Return all open positions."""
         if not self._assert_connected("get_positions"):
-            return []
-        positions = self._ib.positions(account=self._account or "")  # type: ignore[union-attr]
+            raise BrokerUnavailableError("IBKR get_positions: broker is not connected")
+        try:
+            positions = self._ib.positions(account=self._account or "")  # type: ignore[union-attr]
+        except Exception as exc:
+            raise BrokerUnavailableError(f"IBKR get_positions failed: {exc}") from exc
         return [
             {
                 "account": p.account,

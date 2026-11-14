@@ -37,6 +37,7 @@ except ImportError:
 from .base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -345,7 +346,7 @@ class MT5Connector(BrokerConnector):
     def get_positions(self, symbol: str | None = None) -> list[Position]:  # type: ignore[override]
         """Get open positions."""
         if not self.connected:
-            return []
+            raise BrokerUnavailableError("MT5 get_positions: broker is not connected")
 
         try:
             positions = mt5.positions_get(symbol=symbol) if symbol else mt5.positions_get()
@@ -375,8 +376,7 @@ class MT5Connector(BrokerConnector):
 
         except Exception as e:
             logger.error("Get positions error: %s", e)
-
-            return []
+            raise BrokerUnavailableError(f"MT5 get_positions failed: {e}") from e
 
     def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """Close position (full or partial)."""
@@ -456,7 +456,7 @@ class MT5Connector(BrokerConnector):
             logger.error("get_account_info failed: %s", e)
             return None
 
-    def get_market_data(  # type: ignore[override]  # pylint: disable=arguments-differ  
+    def get_market_data(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         timeframe: str = "H1",

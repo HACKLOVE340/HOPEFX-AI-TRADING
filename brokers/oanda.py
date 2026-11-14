@@ -64,7 +64,7 @@ import requests
 # AttributeError — swallowed by the decision engine and reported as a risk-limit
 # block, so live OANDA silently refused to trade. See docs/HARDENING_BACKLOG.md
 # S1-01 and tests/unit/test_account_info_contract.py.
-from brokers.base import AccountInfo, OrderSide, Position
+from brokers.base import AccountInfo, BrokerUnavailableError, OrderSide, Position
 
 logger = logging.getLogger(__name__)
 
@@ -639,9 +639,18 @@ class OANDABroker:
     # ── Position queries ──────────────────────────────────────────────────────
 
     async def get_open_positions(self) -> list[dict[str, Any]]:
-        """Return open positions. Does NOT return price data."""
+        """Return open positions. Does NOT return price data.
+
+        P0-A: Returns ``[]`` ONLY when the broker genuinely holds zero
+        open positions. A disconnected broker or a failed request raises
+        ``BrokerUnavailableError`` — the caller must never confuse "the
+        account is flat" with "the broker is unreachable." An empty list
+        on a broker error caused the position manager to drop every
+        persisted position as "closed while the process was down,"
+        destroying the local view of real exposure.
+        """
         if not self.connected or not self._session:
-            return []
+            raise BrokerUnavailableError("OANDA broker is not connected")
         try:
             async with self._session.get(f"{self._base_url}/v3/accounts/{self._account_id}/openPositions") as resp:
                 resp.raise_for_status()
@@ -660,9 +669,12 @@ class OANDABroker:
                         }
                     )
             return positions
+        except BrokerUnavailableError:
+            raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            logger.error("OANDABroker get_open_positions: %s", exc)
-            return []
+            raise BrokerUnavailableError(
+                f"OANDA get_open_positions failed: {exc}"
+            ) from exc
 
     async def get_positions(self) -> list[Position]:
         """Open positions in the shared :class:`brokers.base.Position` contract.
@@ -1110,9 +1122,14 @@ class OANDAConnector(_BrokerConnector):
     # ── Positions ─────────────────────────────────────────────────────────────
 
     def get_positions(self) -> list[_Position]:  # type: ignore[override]
-        """Return all open positions."""
+        """Return all open positions.
+
+        P0-A: Raises ``BrokerUnavailableError`` when the broker is
+        disconnected or the request fails. Returns ``[]`` ONLY when the
+        broker genuinely holds zero open positions.
+        """
         if not self.connected or not self.session:
-            return []
+            raise BrokerUnavailableError("OANDAConnector is not connected")
         try:
             url = f"{self.base_url}/v3/accounts/{self._account_id}/openPositions"
             resp = self.session.get(url, timeout=self._timeout)
@@ -1149,9 +1166,12 @@ class OANDAConnector(_BrokerConnector):
                     )
                 )
             return positions
+        except BrokerUnavailableError:
+            raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            logger.error("OANDAConnector.get_positions failed: %s", exc)
-            return []
+            raise BrokerUnavailableError(
+                f"OANDAConnector.get_positions failed: {exc}"
+            ) from exc
 
     def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close all units of a position by instrument name."""
