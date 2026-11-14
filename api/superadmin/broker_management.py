@@ -28,6 +28,8 @@ from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -280,10 +282,10 @@ async def update_broker_routing(
     body: dict,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("update_broker_routing")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             raw = rc.get(_BROKER_ROUTING_KEY)
             config = json.loads(raw) if raw else {}

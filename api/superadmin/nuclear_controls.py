@@ -30,6 +30,8 @@ from api.auth import TokenPayload
 from api.error_details import safe_error
 from ._shared import require_superadmin_2fa, _utcnow, _log_superadmin_action
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -379,10 +381,10 @@ async def activate_hedge(
     body: dict,
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("activate_hedge")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set(
                 _HEDGE_STATE_KEY,
@@ -412,10 +414,10 @@ async def activate_hedge(
 async def deactivate_hedge(
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("deactivate_hedge")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set(_HEDGE_STATE_KEY, json.dumps({"active": False}), ex=86400)
     except Exception:  # nosec B110  # noqa: S110
@@ -440,10 +442,10 @@ async def max_risk_override(
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict:
     override = {**body, "set_by": user.sub, "set_at": _utcnow().isoformat()}
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("max_risk_override")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set("superadmin:nuclear:risk_override", json.dumps(override), ex=3600)
     except Exception:  # nosec B110  # noqa: S110

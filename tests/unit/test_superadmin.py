@@ -544,14 +544,26 @@ class TestPlatformConfigEndpoints:
         assert resp.status_code == 200
         assert resp.json()["maintenance_mode"] is False
 
-    def test_post_broadcast_200(self, sa_client):
+    def test_post_broadcast_without_a_store_refuses(self, sa_client):
+        """F-50: this used to assert `{"ok": true}` from an endpoint that wrote nothing.
+
+        The test above it supplies no store either — there is no Redis in this harness — so the
+        endpoint skipped its `rc.lpush` and reported success anyway. A broadcast that was never
+        queued is not a broadcast; it now says so, in the body shape these endpoints already use for
+        failure, and the working path is pinned by
+        `test_broadcast_records_in_redis_and_caps_history` below, which patches a store.
+        """
         with patch("api.admin.log_activity"):
             resp = sa_client.post(
                 "/api/superadmin/platform/broadcast",
                 json={"title": "Test Alert", "body": "This is a test", "type": "warning"},
             )
         assert resp.status_code == 200
-        assert resp.json()["ok"] is True
+        body = resp.json()
+        assert body["ok"] is False
+        assert body["error"] == "redis_unavailable"
+        assert body["control"] == "broadcast_message"
+        assert "was NOT applied" in body["detail"]
 
     def test_broadcast_records_in_redis_and_caps_history(self, sa_client):
         redis = MagicMock()

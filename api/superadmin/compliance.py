@@ -38,6 +38,8 @@ from api.auth import TokenPayload
 from ._shared import _audit_payload, _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 UTC = timezone.utc
@@ -340,10 +342,10 @@ async def clear_sanctions_hit(
             h["cleared_by"] = user.sub
             h["cleared_at"] = _utcnow().isoformat()
             break
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("clear_sanctions_hit")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set(_SANCTIONS_KEY, json.dumps(hits), ex=86400 * 30)
     except Exception:  # nosec B110  # noqa: S110
@@ -394,10 +396,10 @@ async def trigger_regulatory_report(
         "triggered_by": user.sub,
         "triggered_at": _utcnow().isoformat(),
     }
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("trigger_regulatory_report")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             raw = rc.get(_REG_REPORTS_KEY)
             reports = json.loads(raw) if raw else []

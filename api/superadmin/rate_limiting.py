@@ -28,6 +28,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -215,10 +217,10 @@ async def reset_rate_limit_counter(
     rule_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("reset_rate_limit_counter")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.delete(f"{_HITS_PREFIX}{rule_id}")
     except Exception:  # nosec B110  # noqa: S110

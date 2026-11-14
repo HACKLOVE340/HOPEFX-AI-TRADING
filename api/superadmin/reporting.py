@@ -30,6 +30,8 @@ from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -238,10 +240,10 @@ async def generate_report(
     size_kb = round(len(csv_content.encode()) / 1024, 2)
 
     # Cache the CSV content
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("generate_report")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set(f"superadmin:report:data:{report_id}", csv_content, ex=3600 * 24)
     except Exception:  # nosec B110  # noqa: S110
@@ -310,10 +312,10 @@ async def delete_report(
         raise HTTPException(status_code=404, detail="Report not found")
     _save_reports(reports)
     # Also delete cached CSV
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("delete_report")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.delete(f"superadmin:report:data:{report_id}")
     except Exception:  # nosec B110  # noqa: S110

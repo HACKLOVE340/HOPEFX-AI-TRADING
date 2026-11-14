@@ -39,6 +39,8 @@ from api.auth import TokenPayload
 from ._shared import _require_superadmin, _utcnow, _log_superadmin_action
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 UTC = timezone.utc
@@ -298,10 +300,10 @@ async def add_waf_rule(
         "created_at": _utcnow().isoformat(),
         "created_by": user.sub,
     }
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("add_waf_rule")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             raw = rc.get(_WAF_RULES_KEY)
             rules = json.loads(raw) if raw else []
@@ -340,10 +342,10 @@ async def revoke_api_key(
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
     reason = body.get("reason", "Superadmin revocation")
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("revoke_api_key")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             raw = rc.get(_API_KEYS_KEY)
             keys = json.loads(raw) if raw else []
@@ -502,10 +504,10 @@ async def rotate_hsm_key(
     import secrets
 
     new_key_ref = f"hsm_key_{secrets.token_hex(8)}"
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("rotate_hsm_key")
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set(f"hsm:key:{key_id}:rotated_at", _utcnow().isoformat(), ex=86400 * 365)
             rc.set(f"hsm:key:{key_id}:ref", new_key_ref, ex=86400 * 365)
@@ -565,10 +567,20 @@ async def trigger_antivirus_scan(
         result["status"] = "error"
         result["error"] = safe_error(exc)
 
+    # F-50: the scan itself really happened — it is ClamAV that was run, not a store
+    # that was read — so a refusal here would take a real result away from the
+    # operator. What must not be claimed is the RECORD: with no store the status is
+    # not written, and the next reader of `_AV_STATUS_KEY` would otherwise see the
+    # absence as "no scan has run".
+    rc = sync_store()
+    result["stored"] = rc is not None
+    if rc is None:
+        result["store_error"] = "redis_unavailable"
+        result["store_detail"] = (
+            "the scan ran; its status was NOT recorded — no reachable Redis and the "
+            "in-process substitute is refused outside development"
+        )
     try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
         if rc:
             rc.set(_AV_STATUS_KEY, json.dumps(result), ex=3600 * 24)
     except Exception:  # nosec B110  # noqa: S110

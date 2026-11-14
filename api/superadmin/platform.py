@@ -26,6 +26,8 @@ from ._shared import (
 )
 from api.error_details import safe_error
 
+from ._store import store_unavailable, sync_store
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -585,11 +587,12 @@ async def set_maintenance_mode(body: MaintenanceBody, user: TokenPayload = Depen
 @router.post("/platform/broadcast")
 async def broadcast_message(body: BroadcastBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
     _log_superadmin_action(user, "broadcast", f"[{body.type}] {body.title}")
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("broadcast_message")
     try:
-        from cache.redis_client import get_sync_redis_client
         import json
 
-        rc = get_sync_redis_client()
         if rc:
             msg = {"title": body.title, "body": body.body, "type": body.type, "ts": _utcnow().isoformat()}
             rc.lpush("platform:broadcasts", json.dumps(msg))
