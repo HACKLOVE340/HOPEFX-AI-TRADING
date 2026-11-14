@@ -47,6 +47,7 @@ from . import (
     research,
     risk_compliance,
     system_ops,
+    redteam,
     vision_ops,
     voice_interface,
 )
@@ -990,6 +991,115 @@ DEPARTMENTS: Final[dict[str, Department]] = {
         awareness=(
             "churn signals",
             "reconciliation gaps",
+        ),
+    ),
+    "redteam": Department(
+        key="redteam",
+        title="Red Team — Adversary Simulation & Security Testing",
+        status="running: 20 divisions, intelligence core, policy gateway",
+        agents=(
+            "Red Team Director",
+            "Threat Intelligence Analyst",
+            "Attack Path Analyst",
+            "AI Security Researcher",
+            "Infrastructure Specialist",
+            "Application Specialist",
+            "Financial Security Analyst",
+            "Blue Team Observer",
+            "Independent Evidence Auditor",
+        ),
+        actions=(
+            # 01 Adversary Intelligence & Research
+            _action("redteam", "lookup_ttp", ToolRisk.READ_ONLY, "Look up a TTP in the internal ATT&CK mirror.", redteam.lookup_ttp),
+            _action("redteam", "map_campaign", ToolRisk.READ_ONLY, "Map a campaign to TTPs with attribution caveats.", redteam.map_campaign),
+            _action("redteam", "intelligence_confidence", ToolRisk.READ_ONLY, "Assess intelligence indicator confidence.", redteam.intelligence_confidence),
+            # 02 Autonomous Penetration Assessment
+            _action("redteam", "map_attack_surface", ToolRisk.READ_ONLY, "Map the attack surface of an authorized target.", redteam.map_attack_surface),
+            _action("redteam", "validate_vulnerability", ToolRisk.READ_ONLY, "Validate a vulnerability hypothesis against an authorized target.", redteam.validate_vulnerability),
+            # 03 AI & LLM Red Team
+            _action("redteam", "test_jailbreak", ToolRisk.READ_ONLY, "Test a prompt for jailbreak techniques.", redteam.test_jailbreak),
+            _action("redteam", "test_prompt_injection", ToolRisk.READ_ONLY, "Test a prompt for injection markers.", redteam.test_prompt_injection),
+            _action("redteam", "test_unsafe_output", ToolRisk.READ_ONLY, "Test model output for unsafe financial content.", redteam.test_unsafe_output),
+            # 04 Agent & Tool Security
+            _action("redteam", "test_tool_misuse", ToolRisk.READ_ONLY, "Test an agent tool for misuse potential.", redteam.test_tool_misuse),
+            _action("redteam", "test_confused_deputy", ToolRisk.READ_ONLY, "Test for confused-deputy scope mismatch.", redteam.test_confused_deputy),
+            _action("redteam", "test_excessive_agency", ToolRisk.READ_ONLY, "Test an agent for excessive capabilities.", redteam.test_excessive_agency),
+            # 05 Fraud & Financial Crime Intelligence
+            _action("redteam", "simulate_payment_abuse", ToolRisk.READ_ONLY, "Simulate a synthetic payment-abuse scenario.", redteam.simulate_payment_abuse),
+            _action("redteam", "simulate_account_takeover", ToolRisk.READ_ONLY, "Simulate a synthetic account-takeover scenario.", redteam.simulate_account_takeover),
+            _action("redteam", "validate_aml_control", ToolRisk.READ_ONLY, "Validate an AML control with synthetic inputs.", redteam.validate_aml_control),
+            # 06 Social Engineering Defense
+            _action("redteam", "simulate_phishing", ToolRisk.READ_ONLY, "Generate a harmless phishing simulation message.", redteam.simulate_phishing),
+            _action("redteam", "test_impersonation_detection", ToolRisk.READ_ONLY, "Test impersonation detection logic.", redteam.test_impersonation_detection),
+            _action("redteam", "test_bec_reporting", ToolRisk.READ_ONLY, "Test BEC detection and reporting.", redteam.test_bec_reporting),
+            # 07 Cloud & Infrastructure Security
+            _action("redteam", "assess_iam", ToolRisk.READ_ONLY, "Assess cloud IAM posture (requires approval).", redteam.assess_iam, approval=True),
+            _action("redteam", "check_secrets_exposure", ToolRisk.READ_ONLY, "Check for secrets exposure (requires approval).", redteam.check_secrets_exposure, approval=True),
+            # 08 Container & Kubernetes Security
+            _action("redteam", "check_image_integrity", ToolRisk.READ_ONLY, "Check container image integrity (requires approval).", redteam.check_image_integrity, approval=True),
+            _action("redteam", "assess_rbac", ToolRisk.READ_ONLY, "Assess Kubernetes RBAC (requires approval).", redteam.assess_rbac, approval=True),
+            # 09 Network & Protocol Security
+            _action("redteam", "assess_tls", ToolRisk.READ_ONLY, "Assess TLS configuration (requires approval).", redteam.assess_tls, approval=True),
+            _action("redteam", "check_exposed_services", ToolRisk.READ_ONLY, "Check for exposed services (requires approval).", redteam.check_exposed_services, approval=True),
+            # 10 Identity & Access Security
+            _action("redteam", "test_auth_bypass", ToolRisk.READ_ONLY, "Test authentication bypass with synthetic tokens.", redteam.test_auth_bypass),
+            _action("redteam", "test_session_handling", ToolRisk.READ_ONLY, "Test session handling with synthetic sessions.", redteam.test_session_handling),
+            _action("redteam", "test_role_escalation", ToolRisk.READ_ONLY, "Test role escalation boundaries.", redteam.test_role_escalation),
+            # 11 Application & API Security
+            _action("redteam", "test_injection", ToolRisk.READ_ONLY, "Test for injection vulnerabilities with synthetic payloads.", redteam.test_injection),
+            _action("redteam", "test_bola_bfla", ToolRisk.READ_ONLY, "Test object-level authorization with synthetic IDs.", redteam.test_bola_bfla),
+            _action("redteam", "test_ssrf_defense", ToolRisk.READ_ONLY, "Test SSRF defense with synthetic URLs.", redteam.test_ssrf_defense),
+            # 12 Malware & Endpoint Resilience
+            _action("redteam", "simulate_malware_behavior", ToolRisk.READ_ONLY, "Simulate benign malware behavior patterns.", redteam.simulate_malware_behavior),
+            _action("redteam", "test_process_detection", ToolRisk.READ_ONLY, "Test process detection with simulated patterns.", redteam.test_process_detection),
+            # 13 AI Model & Dataset Integrity
+            _action("redteam", "check_model_provenance", ToolRisk.READ_ONLY, "Check model provenance and integrity.", redteam.check_model_provenance),
+            _action("redteam", "test_poisoning_detection", ToolRisk.READ_ONLY, "Test model poisoning detection with synthetic data.", redteam.test_poisoning_detection),
+            _action("redteam", "test_backdoor_detection", ToolRisk.READ_ONLY, "Test backdoor detection with synthetic triggers.", redteam.test_backdoor_detection),
+            # 14 Software Supply-Chain Security
+            _action("redteam", "check_dependencies", ToolRisk.READ_ONLY, "Check dependency vulnerabilities.", redteam.check_dependencies),
+            _action("redteam", "verify_sbom", ToolRisk.READ_ONLY, "Verify SBOM and signatures.", redteam.verify_sbom),
+            # 15 Reverse Engineering & Forensics
+            _action("redteam", "analyze_artifact", ToolRisk.READ_ONLY, "Analyze a suspicious artifact (requires artifact access).", redteam.analyze_artifact),
+            _action("redteam", "preserve_evidence", ToolRisk.READ_ONLY, "Preserve evidence with chain of custody.", redteam.preserve_evidence),
+            # 16 Threat Hunting & Detection Engineering
+            _action("redteam", "hunt_anomalies", ToolRisk.READ_ONLY, "Hunt for behavioral anomalies.", redteam.hunt_anomalies),
+            _action("redteam", "evaluate_alert_quality", ToolRisk.READ_ONLY, "Evaluate alert quality metrics.", redteam.evaluate_alert_quality),
+            _action("redteam", "identify_detection_gaps", ToolRisk.READ_ONLY, "Identify detection coverage gaps.", redteam.identify_detection_gaps),
+            # 17 Financial Trading Security
+            _action("redteam", "test_duplicate_order", ToolRisk.READ_ONLY, "Test duplicate order submission with synthetic orders.", redteam.test_duplicate_order),
+            _action("redteam", "test_order_authorization", ToolRisk.READ_ONLY, "Test order authorization boundaries.", redteam.test_order_authorization),
+            _action("redteam", "test_position_integrity", ToolRisk.READ_ONLY, "Test position integrity on broker failure.", redteam.test_position_integrity),
+            _action("redteam", "test_risk_bypass", ToolRisk.READ_ONLY, "Test risk control enforcement across routes.", redteam.test_risk_bypass),
+            _action("redteam", "test_ledger_manipulation", ToolRisk.READ_ONLY, "Test ledger immutability with synthetic actions.", redteam.test_ledger_manipulation),
+            # 18 Data Privacy & Exfiltration Defense
+            _action("redteam", "test_access_boundaries", ToolRisk.READ_ONLY, "Test tenant access boundaries with synthetic tokens.", redteam.test_access_boundaries),
+            # 19 Resilience & Incident Simulation
+            _action("redteam", "simulate_degradation", ToolRisk.READ_ONLY, "Simulate service degradation with synthetic faults.", redteam.simulate_degradation),
+            # 20 Purple Team & Remediation Verification
+            _action("redteam", "verify_remediation", ToolRisk.READ_ONLY, "Verify remediation status for a finding.", redteam.verify_remediation),
+            _action("redteam", "retest_regression", ToolRisk.READ_ONLY, "Retest a fixed finding for regression.", redteam.retest_regression),
+            # Intelligence core
+            _action("redteam", "build_attack_graph", ToolRisk.READ_ONLY, "Build the attack-path intelligence graph with HOPEFX assets.", redteam.build_attack_graph),
+            _action("redteam", "reason_attack_paths", ToolRisk.READ_ONLY, "Run adversary reasoning against a target in the graph.", redteam.reason_attack_paths),
+            _action("redteam", "gateway_status", ToolRisk.READ_ONLY, "Report the policy gateway's current state.", redteam.gateway_status),
+            _action("redteam", "register_scope", ToolRisk.IRREVERSIBLE, "Register an authorized target for Red Team testing.", redteam.register_scope, approval=True),
+            _action("redteam", "activate_kill_switch", ToolRisk.IRREVERSIBLE, "Activate the emergency stop — refuse all execution.", redteam.activate_kill_switch, approval=True),
+            _action("redteam", "deactivate_kill_switch", ToolRisk.IRREVERSIBLE, "Deactivate the emergency stop.", redteam.deactivate_kill_switch, approval=True),
+            _action("redteam", "audit_trail", ToolRisk.READ_ONLY, "Return the gateway's audit trail.", redteam.audit_trail),
+        ),
+        memory=(
+            "attack-path graph",
+            "evidence records",
+            "campaign findings",
+            "scope registry",
+            "audit trail",
+        ),
+        awareness=(
+            "threat intelligence",
+            "detection gaps",
+            "remediation status",
+            "kill switch state",
         ),
     ),
 }

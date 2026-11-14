@@ -55,17 +55,17 @@ class TestDepartmentWiring:
         assert unwired == [], f"Unwired actions: {unwired}"
 
     def test_declared_action_count(self):
-        """80 declared actions across 18 departments."""
+        """137 declared actions across 19 departments (including Red Team)."""
         declared = sum(len(dept.actions) for dept in DEPARTMENTS.values())
-        assert declared == 80
+        assert declared == 137
 
     def test_total_action_count_including_recall(self):
-        """All actions (declared + recall_memory) total 98."""
-        assert len(all_actions()) == 98
+        """All actions (declared + recall_memory) total 156."""
+        assert len(all_actions()) == 156
 
     def test_department_count(self):
-        """18 departments registered."""
-        assert len(DEPARTMENTS) == 18
+        """19 departments registered (including Red Team)."""
+        assert len(DEPARTMENTS) == 19
 
     def test_every_department_has_actions(self):
         """No empty departments."""
@@ -165,7 +165,7 @@ class TestToolBusBonding:
     def test_bus_registered_all_implemented_actions(self, bus):
         """The bus has a tool entry for every action with a handler."""
         implemented = list(implemented_actions())
-        assert len(implemented) == 98
+        assert len(implemented) == 156
         registered = set(bus._tools.keys())
         action_names = {a.name for a in implemented}
         missing = action_names - registered

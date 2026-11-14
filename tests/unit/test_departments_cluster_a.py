@@ -60,8 +60,10 @@ def test_all_four_cluster_a_departments_are_declared():
     chat = {"assistant"}
     # Cluster B, business operations (spec §4, owner-approved draft-only build).
     business = {"design", "marketing_content", "social_comms", "corporate_finance", "legal", "client_operations"}
+    # Red Team — adversary simulation & security testing department.
+    red_team = {"redteam"}
     assert cluster_a <= set(departments.DEPARTMENTS)
-    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat | business
+    assert set(departments.DEPARTMENTS) == cluster_a | cluster_b | cluster_c | chat | business | red_team
 
 
 @pytest.mark.parametrize(

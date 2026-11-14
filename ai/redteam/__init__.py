@@ -1,9 +1,11 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Jailbreak detection, adversarial testing and red-team records
-(crosswalk 3.9.09, 3.9.10, 3.10.04, 3.10.16).
+# All modifications must be shared under the same license.
+# No commercial use without explicit permission.
+"""Red Team — adversary simulation and security testing capability suite.
 
+**Jailbreak and adversarial testing (existing)**
 * ``jailbreak``  -- scores USER input for jailbreak techniques (persona
                     override, hypothetical framing, refusal suppression,
                     encoded payloads) on top of ``ai.guardrails.untrusted.scan``.
@@ -17,7 +19,77 @@
                     status; a finding closes only with a regression test named
                     and a closer other than the reporter.
 
-All deterministic heuristics. They will be evaded by paraphrase and other
-languages; the load-bearing controls remain the approval gates downstream.
-No network, no model calls.
+**Intelligence core (new)**
+* ``intelligence`` -- adversary reasoning engine, attack-path graph, evidence
+                     model, and mission planner.
+
+**20 specialist capability adapters (new)**
+* ``capabilities`` -- 20 division adapters covering adversary intelligence,
+                      penetration testing, AI/LLM red team, agent security,
+                      fraud, social engineering, cloud, containers, network,
+                      identity, application, malware, model integrity, supply
+                      chain, reverse engineering, threat hunting, financial
+                      trading security, data privacy, resilience, and purple
+                      team verification.
+
+**Policy enforcement (new)**
+* ``policy`` -- execution gateway with kill switch, scope validation, human
+                approval, rate limiting, and audit trail.
+
+All deterministic heuristics and safe internal simulations. No network calls,
+no model calls, no autonomous action. The load-bearing controls remain the
+approval gates downstream.
 """
+
+from ai.redteam.intelligence import (
+    AttackPathGraph,
+    GraphNode,
+    GraphEdge,
+    EvidenceRecord,
+    AttackHypothesis,
+    ReasoningReport,
+    AdversaryReasoningEngine,
+    MissionPhase,
+    Mission,
+    MissionPlanner,
+    OperatingLevel,
+)
+from ai.redteam.capabilities import (
+    RedTeamAdapterSpec,
+    AdapterResult,
+    RedTeamAdapter,
+    build_red_team_registry,
+)
+from ai.redteam.policy import (
+    DecisionCode,
+    GatewayDecision,
+    ScopeEntry,
+    AuditEntry,
+    RedTeamPolicyGateway,
+)
+
+__all__ = [
+    # Intelligence core
+    "OperatingLevel",
+    "AttackPathGraph",
+    "GraphNode",
+    "GraphEdge",
+    "EvidenceRecord",
+    "AttackHypothesis",
+    "ReasoningReport",
+    "AdversaryReasoningEngine",
+    "MissionPhase",
+    "Mission",
+    "MissionPlanner",
+    # Capability adapters
+    "RedTeamAdapterSpec",
+    "AdapterResult",
+    "RedTeamAdapter",
+    "build_red_team_registry",
+    # Policy enforcement
+    "DecisionCode",
+    "GatewayDecision",
+    "ScopeEntry",
+    "AuditEntry",
+    "RedTeamPolicyGateway",
+]
