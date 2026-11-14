@@ -1118,6 +1118,46 @@ class AffiliateManager:
             if requested < self.MIN_PAYOUT:
                 raise ValueError(f"Withdrawal amount ${requested} is below minimum ${self.MIN_PAYOUT}")
 
+            # AML gate — this path was previously UNREACHED: affiliate commission
+            # withdrawals bypassed AML screening entirely, so a regulated money
+            # movement could proceed without sanctions/PEP checks. Fail closed
+            # when the gate itself errors, matching the wallet debit_wallet path.
+            try:
+                from compliance.aml import get_aml_gate
+
+                kyc_status = "unverified"
+                try:
+                    from core.app_state import app_state as _app_state
+
+                    _cm = getattr(_app_state, "compliance_manager", None)
+                    if _cm is not None:
+                        kyc_status = "approved" if _cm.is_kyc_approved(affiliate_id) else "unverified"
+                except Exception:  # nosec B110 — fail closed
+                    kyc_status = "unverified"
+
+                aml_decision = get_aml_gate().check_withdrawal(
+                    user_id=affiliate_id,
+                    amount=requested,
+                    kyc_status=kyc_status,
+                )
+                if not aml_decision.allowed:
+                    logger.warning(
+                        "AML blocked affiliate withdrawal for %s: %s",
+                        affiliate_id,
+                        aml_decision.reason,
+                    )
+                    raise ValueError(f"Withdrawal blocked: {aml_decision.reason}")
+            except ValueError:
+                raise
+            except Exception as _aml_err:
+                logger.error(
+                    "AML check error — BLOCKING affiliate withdrawal (fail-closed) "
+                    "for %s: %s",
+                    affiliate_id,
+                    _aml_err,
+                )
+                raise ValueError("Withdrawal temporarily unavailable (compliance check failed)") from _aml_err
+
             payment_method = affiliate.payment_details.get("method", "bank_transfer")
             payout_id = f"WD-{uuid.uuid4().hex[:12].upper()}"
             payout = Payout(

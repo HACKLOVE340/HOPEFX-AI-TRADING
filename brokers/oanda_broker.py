@@ -723,15 +723,14 @@ class OandaBroker(BrokerConnector):
     async def get_order(self, order_id: str) -> Order | None:
         """Fetch a single pending order by ID from OANDA."""
         if not self._assert_connected("get_order") or self._session is None:
-            return None
+            raise BrokerUnavailableError("OandaBroker.get_order: broker is not connected")
         url = f"{self._base_url}/v3/accounts/{self._account_id}/orders/{order_id}"
         try:
             async with self._session.get(url) as resp:
                 if resp.status == 404:
                     return None
                 if resp.status != 200:
-                    logger.warning("OandaBroker.get_order: status=%s", resp.status)
-                    return None
+                    raise BrokerUnavailableError(f"OandaBroker.get_order: HTTP {resp.status}")
                 data = await resp.json()
                 o = data.get("order", {})
                 return Order(
@@ -742,9 +741,11 @@ class OandaBroker(BrokerConnector):
                     quantity=abs(float(o.get("units", 0))),
                     status=o.get("state", "PENDING"),
                 )
+        except BrokerUnavailableError:
+            raise
         except aiohttp.ClientError as exc:
             logger.error("OandaBroker.get_order error: %s", exc)
-            return None
+            raise BrokerUnavailableError(f"OandaBroker.get_order failed: {exc}") from exc
 
     async def close_position(self, symbol: str) -> bool:
         """Close the full open position for *symbol* (instrument name)."""

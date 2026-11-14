@@ -1019,7 +1019,7 @@ class OANDAConnector(_BrokerConnector):
     async def get_order(self, order_id: str) -> _Order | None:
         """Fetch one order by ID (v20 ``GET /orders/{id}``). None when absent."""
         if not self.connected or not self.session:
-            return None
+            raise BrokerUnavailableError("OANDAConnector.get_order: broker is not connected")
         try:
             url = f"{self.base_url}/v3/accounts/{self._account_id}/orders/{order_id}"
             resp = self.session.get(url, timeout=self._timeout)
@@ -1039,7 +1039,7 @@ class OANDAConnector(_BrokerConnector):
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.error("OANDAConnector.get_order failed: %s", exc)
-            return None
+            raise BrokerUnavailableError(f"OANDAConnector.get_order failed: {exc}") from exc
 
     async def place_market_order(  # type: ignore[override]
         self,

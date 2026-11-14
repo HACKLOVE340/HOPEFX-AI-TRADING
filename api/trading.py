@@ -1630,12 +1630,12 @@ def _send_fill_email(order: "OrderRequest", result: Any, user_id: str) -> None:
         logger.debug("Trade fill email skipped: %s", exc)
 
 
-def _increment_fill_metrics(order: "OrderRequest") -> None:
+def _increment_fill_metrics(order: "OrderRequest", status: str = "filled") -> None:
     """Increment Prometheus fill counter. Best-effort."""
     try:
         from core.metrics import ORDERS_TOTAL
 
-        ORDERS_TOTAL.labels(symbol=order.symbol, side=order.side, status="filled").inc()
+        ORDERS_TOTAL.labels(symbol=order.symbol, side=order.side, status=status).inc()
     except Exception as exc:
         logger.debug("Suppressed exception: %s", exc)
 
@@ -1765,10 +1765,61 @@ async def _record_fill(
         filled_qty,
         order_id,
     )
+
+    # ── Record the fill in the position manager (P0 partial-fill) ───────────
+    # The REST order path previously returned the fill result to the caller
+    # without recording the position in PositionManager. A filled or
+    # partially-filled order left a live, untracked position — invisible to
+    # stop-loss/take-profit, risk exposure, and the dashboard. The
+    # TradeExecutor path records positions; the REST path must do the same.
+    is_partial = result_status in ("partial", "partially_filled", "partial_fill")
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        await _pm.open_position(
+            symbol=order.symbol,
+            side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
+            quantity=filled_qty,
+            entry_price=fill_price,
+            stop_loss=order.stop_loss,
+            take_profit=order.take_profit,
+            position_id=order_id,
+        )
+        # Notify risk manager so the open-position count is accurate (S1-04).
+        # PositionManager may not hold a risk_manager reference directly;
+        # the TradeExecutor does. Best-effort: skip if not wired.
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            _rm = getattr(_pm, "risk_manager", None)
+            if _rm is not None:
+                _rm.notify_position_opened(order.symbol)
+        if is_partial:
+            _remainder = order.quantity - filled_qty
+            logger.warning(
+                "REST partial fill: user=%s symbol=%s requested=%s filled=%s "
+                "remainder=%s order_id=%s — remainder NOT resubmitted; "
+                "reconcile against the broker for the unfilled portion",
+                user_id,
+                order.symbol,
+                order.quantity,
+                filled_qty,
+                _remainder,
+                order_id,
+            )
+    except Exception as exc:
+        logger.error(
+            "REST path: could not record fill position for user=%s order=%s: %s",
+            user_id,
+            order_id,
+            exc,
+        )
+
     await _broadcast_fill_ws(executed_order, executed_result, user_id)
     _send_fill_push(executed_order, executed_result, user_id)
     _send_fill_email(executed_order, executed_result, user_id)
-    _increment_fill_metrics(executed_order)
+    # Fix: metrics must distinguish partial fills from full fills.
+    _increment_fill_metrics(executed_order, status="partial" if is_partial else "filled")
     _notify_paper_gate_and_online_learner(executed_order, executed_result)
 
     brackets_requested = bool(_get("brackets_requested"))
