@@ -918,18 +918,240 @@ const planets = [];
 const PLANET_NOISE = 'float ph(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }'
   + 'float pn(vec3 p){ vec3 i=floor(p); vec3 f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(ph(i),ph(i+vec3(1,0,0)),f.x),mix(ph(i+vec3(0,1,0)),ph(i+vec3(1,1,0)),f.x),f.y),mix(mix(ph(i+vec3(0,0,1)),ph(i+vec3(1,0,1)),f.x),mix(ph(i+vec3(0,1,1)),ph(i+vec3(1,1,1)),f.x),f.y),f.z); }'
   + 'float pfbm(vec3 p){ float a=.5; float s=0.; for(int i=0;i<5;i++){ s+=a*pn(p); p*=2.03; a*=.5; } return s; }';
+/* ---------- M26: planets as geospatial globes. Land outlines are Natural Earth 1:110m (public domain) via world-atlas 2.0.2 (ISC),
+   simplified to ~0.8 deg and embedded (no tiles, no network). Events are MOCK fixtures: "MOCK: geo-enrichment not implemented in the app".
+   Mapping: lat/lon -> unit sphere x = cos(lat) sin(lon), y = sin(lat), z = cos(lat) cos(lon) (same function as the Risk globe marker). ---------- */
+let LAND_RINGS = []; try { LAND_RINGS = JSON.parse(document.getElementById('land-data').textContent).map((r) => { const o = []; for (let i = 0; i < r.length; i += 2) o.push([r[i] / 2, r[i + 1] / 2]); return o; }); } catch (e) { errors.push('land: ' + e.message); }
+const geoV = (latDeg, lonDeg, r = 1) => { const la = latDeg * Math.PI / 180, lo = lonDeg * Math.PI / 180; return new THREE.Vector3(r * Math.cos(la) * Math.sin(lo), r * Math.sin(la), r * Math.cos(la) * Math.cos(lo)); };
+let LAND_TEX = null;
+function landTexture() { if (LAND_TEX) return LAND_TEX; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#fff';
+  for (const ring of LAND_RINGS) { g.beginPath(); ring.forEach(([lo, la], i) => { const x = (lo + 180) / 360 * 1024, y = (90 - la) / 180 * 512; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill('evenodd'); }
+  LAND_TEX = new THREE.CanvasTexture(c); LAND_TEX.wrapS = THREE.RepeatWrapping; return LAND_TEX; }
+let GEO_LINES = null;
+function geoLineGeometries() { if (GEO_LINES) return GEO_LINES; const coast = [], grat = [];
+  for (const ring of LAND_RINGS) for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; if (Math.abs(a[0] - b[0]) > 90) continue; const p = geoV(a[1], a[0], 1.004), q = geoV(b[1], b[0], 1.004); coast.push(p.x, p.y, p.z, q.x, q.y, q.z); }
+  for (let la = -60; la <= 60; la += 30) for (let lo = -180; lo < 180; lo += 6) { const p = geoV(la, lo, 1.003), q = geoV(la, lo + 6, 1.003); grat.push(p.x, p.y, p.z, q.x, q.y, q.z); }
+  for (let lo = -180; lo < 180; lo += 30) for (let la = -84; la < 84; la += 6) { const p = geoV(la, lo, 1.003), q = geoV(la + 6, lo, 1.003); grat.push(p.x, p.y, p.z, q.x, q.y, q.z); }
+  const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeBoundingSphere(); return g; };
+  GEO_LINES = { coast: mk(coast), grat: mk(grat) }; return GEO_LINES; }
+// MOCK event fixtures. Categories follow the owner's examples; the security category mirrors the attack-map intents (documentation-range IPs).
+const GEO_CATS = { rate: { word: 'Rate decision', col: '#9fb4ff', shape: 'diamond' }, supply: { word: 'Supply disruption', col: '#ffd98a', shape: 'diamond' }, conflict: { word: 'Conflict alert', col: '#ff9a9a', shape: 'diamond' }, attack: { word: 'Attack origin', col: '#ffb27a', shape: 'diamond' } };
+const GEO_POOL = [
+  ['rate', 'MOCK rate decision fixture', 'North America', 38.9, -77.0, 0.6], ['rate', 'MOCK rate decision fixture', 'Europe', 50.1, 8.7, 0.5], ['rate', 'MOCK rate decision fixture', 'East Asia', 35.7, 139.7, 0.4],
+  ['supply', 'MOCK mine output disruption fixture', 'Southern Africa', -26.2, 28.0, 0.7], ['supply', 'MOCK shipping lane disruption fixture', 'Middle East', 26.6, 56.3, 0.8], ['supply', 'MOCK refinery outage fixture', 'South America', -23.5, -46.6, 0.45],
+  ['conflict', 'MOCK conflict alert fixture', 'Eastern Europe', 48.5, 35.0, 0.85], ['conflict', 'MOCK conflict alert fixture', 'Horn of Africa', 9.0, 40.0, 0.6], ['conflict', 'MOCK unrest alert fixture', 'South Asia', 28.6, 77.2, 0.5],
+  ['attack', 'MOCK probe from 192.0.2.x', 'Western Europe', 52.4, 4.9, 0.55], ['attack', 'MOCK bruteforce from 198.51.100.x', 'South East Asia', 1.35, 103.8, 0.75], ['attack', 'MOCK probe from 203.0.113.x', 'North America', 37.8, -122.4, 0.4],
+  ['rate', 'MOCK rate decision fixture', 'Oceania', -33.9, 151.2, 0.35], ['supply', 'MOCK gold vault audit delay fixture', 'Europe', 51.5, -0.1, 0.5], ['conflict', 'MOCK maritime alert fixture', 'East Asia', 22.3, 114.2, 0.65], ['attack', 'MOCK exfil attempt from 198.51.100.x', 'Eastern Europe', 55.8, 37.6, 0.9],
+];
+const GEO = { events: [], fetchedAt: 0, polls: 0, timer: 0, newIds: new Set(), filter: new Set(Object.keys(GEO_CATS)), windowMin: 0, POLL_S: 15, target: { label: 'platform (mock)', lat: 51.5, lon: -0.1 } };
+function geoState() { const st = S.data; if (st === 'denied') return { state: 'denied', reason: 'presence is super admin only (PRESENCE_ROLE); refused, no data' }; if (st === 'unmeasured') return { state: 'not_configured', reason: 'geo feed not configured: geo-enrichment not implemented in the app (MOCK)' }; if (st === 'loading') return { state: 'loading', reason: 'Loading event data...' }; if (st === 'offline') return { state: 'unavailable', reason: 'feed error - retrying in 15 s; last good markers kept and dimmed' };
+  const age = (performance.now() - GEO.fetchedAt) / 1000; return age > 3 * GEO.POLL_S || st === 'degraded' ? { state: 'stale', reason: 'last update ' + Math.round(age) + ' s ago (older than 3 polls)' } : { state: 'live', reason: '' }; }
+function geoPoll() { // mock poll: same diff as the attack map's marker sync (add / keep / drop), deterministic
+  if (S.data === 'offline' || S.data === 'denied' || S.data === 'unmeasured') { geoChanged(); return; }
+  const n = Math.min(GEO_POOL.length, 8 + (GEO.polls % 9)); const t0 = Date.now(); const prev = new Set(GEO.events.map((e) => e.id)); const next = [];
+  for (let i = 0; i < n; i++) { const k = (i + GEO.polls * 3) % GEO_POOL.length; const [cat, title, region, lat, lon, sev] = GEO_POOL[k]; const id = 'mock-' + k; const old = GEO.events.find((e) => e.id === id);
+    next.push(old || { id, cat, title, region, lat, lon, severity: sev, ts: t0 - ((k * 137) % 900) * 1000, source: 'MOCK', mock: true }); }
+  GEO.newIds = new Set(next.filter((e) => !prev.has(e.id)).map((e) => e.id)); GEO.events = next; GEO.fetchedAt = performance.now(); GEO.polls++; geoChanged(); }
+function geoVisible() { const now = Date.now(); return GEO.events.filter((e) => GEO.filter.has(e.cat) && (!GEO.windowMin || now - e.ts <= GEO.windowMin * 60000)); }
+const GEO_LISTENERS = []; function geoChanged() { const st = geoState(); for (const P of planets) if (P.setEvents) P.setEvents(st.state === 'live' || st.state === 'stale' || st.state === 'unavailable' ? geoVisible() : [], st, GEO.newIds); for (const f of GEO_LISTENERS) f(st); }
+function geoAgeText() { if (!GEO.fetchedAt) return 'not yet updated'; const s = Math.round((performance.now() - GEO.fetchedAt) / 1000); return 'updated ' + s + ' s ago'; }
+function attachGeo(P, o) { // adds land, coastline, graticule and an instanced marker layer to a createPlanet object
+  P.uniforms.uGeo.value = 1; P.uniforms.uLandTex.value = landTexture();
+  const L = geoLineGeometries(); const coastMat = new THREE.LineBasicMaterial({ color: 0xc9d2ff, transparent: true, opacity: o.coast ?? 0.32, depthWrite: false, fog: false }); const gratMat = new THREE.LineBasicMaterial({ color: 0x8e9ad0, transparent: true, opacity: o.grat ?? 0.12, depthWrite: false, fog: false });
+  const coast = new THREE.LineSegments(L.coast, coastMat), grat = new THREE.LineSegments(L.grat, gratMat); coast.raycast = grat.raycast = () => {}; P.spin.add(coast, grat);
+  const MAXM = 32; const mk = new THREE.InstancedMesh(new THREE.OctahedronGeometry(o.markR ?? 0.035, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false }), MAXM); mk.count = 0; mk.raycast = () => {}; P.spin.add(mk);
+  const ringGeo = new THREE.RingGeometry(0.9, 1, 24); const pulses = []; const tmpM = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  P.geo = { coast, grat, mk, events: [], state: 'loading' };
+  P.setEvents = (list, st, newIds) => { const dimAll = st.state === 'unavailable' ? 0.4 : 1; mk.count = Math.min(MAXM, list.length); P.geo.events = list.slice(0, MAXM); P.geo.state = st.state;
+    coastMat.opacity = (o.coast ?? 0.32) * (st.state === 'denied' ? 0.3 : 1);
+    list.slice(0, MAXM).forEach((e, i) => { const p = geoV(e.lat, e.lon, 1.02); q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize()); const s = 0.8 + e.severity * 0.9; tmpM.compose(p, q, new THREE.Vector3(s, s * 1.4, s));
+      mk.setMatrixAt(i, tmpM); const age = (Date.now() - e.ts) / 60000; const fade = Math.max(0.25, Math.min(1, 1 - Math.max(0, age - 0.5) / 10)) * dimAll; col.set(GEO_CATS[e.cat].col).multiplyScalar(fade); mk.setColorAt(i, col);
+      if (newIds && newIds.has(e.id) && S.motion === 'full' && pulses.length < 8) { const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: GEO_CATS[e.cat].col, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, fog: false })); r.position.copy(geoV(e.lat, e.lon, 1.022)); r.lookAt(r.position.clone().multiplyScalar(2)); r.scale.setScalar(0.04); r.raycast = () => {}; P.spin.add(r); pulses.push({ r, t: 0 }); } });
+    mk.instanceMatrix.needsUpdate = true; if (mk.instanceColor) mk.instanceColor.needsUpdate = true; };
+  const up0 = P.update; P.update = (dt) => { up0(dt); for (let i = pulses.length - 1; i >= 0; i--) { const pu = pulses[i]; pu.t += dt; const k = pu.t / 1.2; pu.r.scale.setScalar(0.04 * (1 + 2 * k)); pu.r.material.opacity = 0.8 * (1 - k); if (k >= 1) { P.spin.remove(pu.r); pu.r.material.dispose(); pulses.splice(i, 1); } } };
+  return P; }
+function initGeoPanel() { const box = $('#geoCats'); if (!box) return;
+  for (const [k, c] of Object.entries(GEO_CATS)) { const lab = document.createElement('label'); lab.className = 'inl'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; cb.value = k; cb.addEventListener('change', () => { cb.checked ? GEO.filter.add(k) : GEO.filter.delete(k); geoChanged(); }); const sw = document.createElement('span'); sw.textContent = '\u25c6 '; sw.style.color = c.col; sw.setAttribute('aria-hidden', 'true'); lab.append(cb, ' ', sw, c.word); box.append(lab); }
+  $('#geoWin').addEventListener('change', (e) => { GEO.windowMin = +e.target.value; geoChanged(); });
+  GEO_LISTENERS.push(renderGeoList); renderGeoList(geoState()); }
+function renderGeoList(st) { const se = $('#geoState'); if (!se) return; se.dataset.s = st.state; se.textContent = 'state: ' + st.state.toUpperCase().replace('_', ' ') + (st.reason ? ' (' + st.reason + ')' : ''); const tb = $('#geoRows'); tb.replaceChildren();
+  const rows = st.state === 'live' || st.state === 'stale' || st.state === 'unavailable' ? geoVisible() : [];
+  if (!rows.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 7; td.textContent = st.state === 'live' || st.state === 'stale' ? 'No events in this filter (MOCK feed active).' : 'Unavailable: ' + st.reason; tr.append(td); tb.append(tr); return; }
+  for (const e of rows.slice().sort((a, b) => b.ts - a.ts)) { const tr = document.createElement('tr'); tr.dataset.id = e.id; for (const v of [GEO_CATS[e.cat].word, e.title, e.region, Math.round(e.severity * 100) + '%', Math.round((Date.now() - e.ts) / 60000) + ' min', 'MOCK']) { const td = document.createElement('td'); td.textContent = v; tr.append(td); }
+    const td = document.createElement('td'); const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.textContent = 'Show'; b.setAttribute('aria-label', 'Show ' + GEO_CATS[e.cat].word + ' in ' + e.region + ' on the world map'); b.addEventListener('click', () => { if (!WMAP.view && WMAP.mode !== 'forward') mapTravel(true); mapSelect(e.id); }); td.append(b); tr.append(td); tb.append(tr); } if (typeof renderMapSel === 'function') renderMapSel(); }
+function initGeo() { geoPoll(); GEO.timer = setInterval(geoPoll, GEO.POLL_S * 1000); setInterval(() => { const el = $('#geoAge'); if (el) el.textContent = geoAgeText(); const st = geoState(); const se = $('#geoState'); if (se && se.dataset.s !== st.state) { geoChanged(); } }, 1000); }
+
+/* ---------- M27: world map layer behind the AI. A flat equirectangular map (same embedded Natural Earth land, same MOCK events as the
+   globes) stands behind the figure, faint until visited. The camera can travel to it; the presence can summon it forward as a panel and send
+   it back. Click or Enter selects an event; the HTML table is the text equivalent. MOCK: geo-enrichment not implemented in the app. ---------- */
+const WMAP = { mesh: null, cvs: null, tex: null, mode: 'back', view: false, sel: null, hover: null, BACK: { pos: V(0, 5.0, -21.5), scale: 1, op: 0.14 }, FWD: { pos: V(1.85, 2.05, 4.7), scale: 0.2, op: 0.97, yaw: -0.3 }, W: 16, H: 8, k: 0 };
+const mapXY = (lat, lon, w, h) => [(lon + 180) / 360 * w, (90 - lat) / 180 * h];
+function gcPoints(a, b, n = 48) { const A = geoV(a.lat, a.lon), B = geoV(b.lat, b.lon); const om = Math.acos(Math.max(-1, Math.min(1, A.dot(B)))); const out = [];
+  for (let i = 0; i <= n; i++) { const t = i / n; const s = Math.sin(om) || 1; const p = A.clone().multiplyScalar(Math.sin((1 - t) * om) / s).add(B.clone().multiplyScalar(Math.sin(t * om) / s)); out.push([Math.asin(p.y) * 180 / Math.PI, Math.atan2(p.x, p.z) * 180 / Math.PI]); } return out; }
+function drawWorldMap() { if (!WMAP.cvs) return; const c = WMAP.cvs, g = c.getContext('2d'), W = c.width, H = c.height; const st = geoState();
+  g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(8,10,20,0.92)'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(142,154,208,0.18)'; g.lineWidth = 1; for (let lo = -180; lo <= 180; lo += 30) { const [x] = mapXY(0, lo, W, H); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let la = -60; la <= 60; la += 30) { const [, y] = mapXY(la, 0, W, H); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.strokeStyle = 'rgba(142,154,208,0.32)'; { const [x] = mapXY(0, 0, W, H); const [, y] = mapXY(0, 0, W, H); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.fillStyle = 'rgba(122,136,180,0.38)'; g.strokeStyle = 'rgba(201,210,255,0.55)'; g.lineWidth = 1.5;
+  for (const ring of LAND_RINGS) { g.beginPath(); let prev = null; ring.forEach(([lo, la], i) => { const [x, y] = mapXY(la, lo, W, H); if (!i || (prev && Math.abs(prev - lo) > 180)) g.moveTo(x, y); else g.lineTo(x, y); prev = lo; }); g.closePath(); g.fill('evenodd'); g.stroke(); }
+  const show = st.state === 'live' || st.state === 'stale' || st.state === 'unavailable'; const ev = show ? geoVisible() : []; const dim = st.state === 'unavailable' ? 0.4 : 1;
+  // arcs: attack origin -> platform target (great circle, capped at 40), then markers
+  let arcs = 0; for (const e of ev) { if (e.cat !== 'attack' || arcs >= 40) continue; arcs++; g.strokeStyle = GEO_CATS.attack.col; g.globalAlpha = 0.5 * dim; g.lineWidth = 2.5; g.beginPath(); let pl = null; for (const [la, lo] of gcPoints(e, GEO.target)) { const [x, y] = mapXY(la, lo, W, H); if (pl === null || Math.abs(pl - lo) > 180) g.moveTo(x, y); else g.lineTo(x, y); pl = lo; } g.stroke(); }
+  g.globalAlpha = 1; { const [x, y] = mapXY(GEO.target.lat, GEO.target.lon, W, H); g.strokeStyle = '#eef1fa'; g.lineWidth = 3; g.strokeRect(x - 9, y - 9, 18, 18); g.fillStyle = '#eef1fa'; g.font = '600 22px ui-sans-serif,system-ui,sans-serif'; g.fillText(GEO.target.label, x + 14, y + 8); }
+  for (const e of ev) { const [x, y] = mapXY(e.lat, e.lon, W, H); const s = 10 + e.severity * 12; const age = (Date.now() - e.ts) / 60000; const fade = Math.max(0.25, Math.min(1, 1 - Math.max(0, age - 0.5) / 10)) * dim;
+    g.globalAlpha = fade; g.fillStyle = GEO_CATS[e.cat].col; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * 0.7, y); g.lineTo(x, y + s); g.lineTo(x - s * 0.7, y); g.closePath(); g.fill();
+    if (e.severity >= 0.7) { g.strokeStyle = GEO_CATS[e.cat].col; g.lineWidth = 3; g.beginPath(); g.arc(x, y, s + 8, 0, 7); g.stroke(); }
+    if (WMAP.sel === e.id) { g.globalAlpha = 1; g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, s + 16, 0, 7); g.stroke(); g.fillStyle = '#ffffff'; g.font = '600 26px ui-sans-serif,system-ui,sans-serif'; g.fillText(GEO_CATS[e.cat].word + ': ' + e.region, x + s + 20, y - 6); } }
+  g.globalAlpha = 1; g.fillStyle = 'rgba(5,6,15,0.85)'; g.fillRect(0, 0, W, 64); g.fillStyle = '#eef1fa'; g.font = '600 30px ui-sans-serif,system-ui,sans-serif'; g.fillText('WORLD MAP', 24, 42); g.font = '500 22px ui-sans-serif,system-ui,sans-serif'; g.fillStyle = st.state === 'live' ? '#9fe8c0' : '#ffd98a';
+  g.fillText(st.state.toUpperCase().replace('_', ' ') + ' · ' + ev.length + ' events · ' + geoAgeText() + (st.reason ? ' · ' + st.reason : ''), 230, 40); g.fillStyle = '#ffd98a'; g.textAlign = 'right'; g.fillText('MOCK: geo-enrichment not implemented in the app', W - 24, 40); g.textAlign = 'left';
+  g.fillStyle = '#8d96bd'; g.font = '500 18px ui-sans-serif,system-ui,sans-serif'; g.fillText('Land: Natural Earth 1:110m (public domain) via world-atlas (ISC). SOURCE GET /api/security/attacks + /api/news/geopolitical/events (not bound) · MOCK', 24, H - 16);
+  if (!show) { g.fillStyle = 'rgba(5,6,15,0.7)'; g.fillRect(W * 0.25, H * 0.42, W * 0.5, 120); g.fillStyle = '#eef1fa'; g.font = '600 30px ui-sans-serif,system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('Unavailable', W / 2, H * 0.42 + 48); g.font = '500 22px ui-sans-serif,system-ui,sans-serif'; g.fillText(st.reason, W / 2, H * 0.42 + 88); g.textAlign = 'left'; }
+  WMAP.tex.needsUpdate = true; const lab = $('#gl'); }
+function buildWorldMap() { const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; WMAP.cvs = c; WMAP.tex = new THREE.CanvasTexture(c); WMAP.tex.colorSpace = THREE.SRGBColorSpace; WMAP.tex.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(WMAP.W, WMAP.H), new THREE.MeshBasicMaterial({ map: WMAP.tex, transparent: true, opacity: WMAP.BACK.op, depthWrite: false, side: THREE.FrontSide, fog: false }));
+  m.position.copy(WMAP.BACK.pos); m.renderOrder = 1; m.userData = { kind: 'worldmap' }; world.add(m); WMAP.mesh = m;
+  const frameM = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(WMAP.W, WMAP.H)), new THREE.LineBasicMaterial({ color: 0x8e98c0, transparent: true, opacity: 0.25 })); frameM.raycast = () => {}; m.add(frameM); WMAP.frame = frameM;
+  GEO_LISTENERS.push(() => { drawWorldMap(); renderMapSel(); }); drawWorldMap(); }
+function mapSetMode(mode) { if (!WMAP.mesh || WMAP.mode === mode) return; WMAP.mode = mode; const from = WMAP.k, to = mode === 'forward' ? 1 : 0; tween(0.8, (k) => { WMAP.k = from + (to - from) * k; }, () => { WMAP.k = to; });
+  say(mode === 'forward' ? 'World map summoned forward as a panel.' : 'World map sent back behind the presence.'); note('World', mode === 'forward' ? 'Summon world map' : 'Send map back', 'Same page', 'In place', 'The map moves between the layer behind the AI and a panel in front.'); renderMapCtl(); }
+function mapTravel(on) { WMAP.view = on; if (on && WMAP.mode === 'forward') mapSetMode('back'); say(on ? 'Travelled to the world map. Arrow keys or Tab through the list to choose an event; Return to the AI goes back.' : 'Back with the presence.'); renderMapCtl(); }
+function mapSelect(id) { WMAP.sel = id; drawWorldMap(); renderMapSel(); if (WMAP.view || WMAP.mode === 'forward') incidentOpen(id, 'map'); const e = GEO.events.find((x) => x.id === id); if (e) say('Selected ' + GEO_CATS[e.cat].word + ', ' + e.region + ', severity ' + Math.round(e.severity * 100) + ' percent, MOCK.'); }
+function mapStep(d) { const ev = geoVisible(); if (!ev.length) return; const i = ev.findIndex((e) => e.id === WMAP.sel); mapSelect(ev[(i + d + ev.length) % ev.length].id); }
+function renderMapSel() { const el = $('#mapSel'); if (!el) return; const e = GEO.events.find((x) => x.id === WMAP.sel); el.textContent = e ? 'Selected: ' + GEO_CATS[e.cat].word + ' · ' + e.title + ' · ' + e.region + ' · lat ' + e.lat + ', lon ' + e.lon + ' · severity ' + Math.round(e.severity * 100) + '% · ' + Math.round((Date.now() - e.ts) / 60000) + ' min ago · source MOCK' : 'No event selected.';
+  document.querySelectorAll('#geoRows tr').forEach((tr) => tr.classList.toggle('sel', tr.dataset.id === WMAP.sel)); }
+function renderMapCtl() { const a = $('#mapTravel'); if (!a) return; a.textContent = WMAP.view ? 'Return to the AI' : 'Travel to the world map'; a.setAttribute('aria-pressed', String(WMAP.view)); const b = $('#mapFwd'); b.textContent = WMAP.mode === 'forward' ? 'Send the map back' : 'Summon the map forward'; b.setAttribute('aria-pressed', String(WMAP.mode === 'forward')); }
+function updateWorldMap() { if (!WMAP.mesh) return; const k = ease(WMAP.k); WMAP.mesh.position.lerpVectors(WMAP.BACK.pos, WMAP.FWD.pos, k); WMAP.mesh.scale.setScalar(WMAP.BACK.scale + (WMAP.FWD.scale - WMAP.BACK.scale) * k); WMAP.mesh.rotation.y = WMAP.FWD.yaw * k;
+  WMAP.mesh.material.opacity = WMAP.view ? 0.97 : WMAP.BACK.op + (WMAP.FWD.op - WMAP.BACK.op) * k; WMAP.frame.material.opacity = WMAP.view || k > 0.5 ? 0.6 : 0.25; const front = k > 0.5; WMAP.mesh.material.depthWrite = front; WMAP.mesh.renderOrder = front ? 12 : 1; }
+function mapPick(ev) { if (!WMAP.mesh || (!WMAP.view && WMAP.mode !== 'forward')) return null; const r = canvas.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObject(WMAP.mesh, false)[0]; if (!hit || !hit.uv) return null; const lon = hit.uv.x * 360 - 180, lat = hit.uv.y * 180 - 90; let best = null, bd = 1e9;
+  for (const e of geoVisible()) { const d = Math.hypot(e.lon - lon, (e.lat - lat) * 2); if (d < bd) { bd = d; best = e; } } return best && bd < 14 ? best : { none: true }; }
+function initWorldMap() { buildWorldMap(); const t = $('#mapTravel'); if (!t) return; t.addEventListener('click', () => mapTravel(!WMAP.view)); $('#mapFwd').addEventListener('click', () => mapSetMode(WMAP.mode === 'forward' ? 'back' : 'forward'));
+  $('#mapPrev').addEventListener('click', () => mapStep(-1)); $('#mapNext').addEventListener('click', () => mapStep(1)); renderMapCtl(); renderMapSel(); }
+
+/* ---------- M28: swappable, sizeable cards. Each world panel is a card SLOT; any slot can show any card type from the catalogue below,
+   can be brought closer (focus mode: pulled toward the camera, the rest dimmed), sized S/M/L/XL (+ / - on its controls), and explained
+   (SOURCE route, the rule that turns a reading into what is drawn, one sentence). All values are MOCK. ---------- */
+const CARD_TYPES = {
+  presence: { title: 'PRESENCE', sub: 'REAL-TIME STATE', words: ['LISTEN', 'THINK', 'ROUTE', 'ACT'], kind: 'spark', source: 'GET /api/ai/presence/signals', rule: 'the active word is the presence machine state; each block shows its source and age; an absent block shows its reason', explain: 'Shows what the presence is doing right now, from the presence signals route.', unmeasured: 'No live signal reached the presence' },
+  route: { title: 'MODEL ROUTE', sub: 'ORCHESTRATE INTELLIGENCE', words: ['FAST', 'BALANCED', 'DEEP', 'CUSTOM'], kind: 'curves', source: 'GET /api/chat/status', rule: 'the highlighted tier is the route the gateway chain would pick; "why not" reasons are listed, never hidden', explain: 'Shows which model route would answer and why the others would not.', unmeasured: 'Chat status not readable' },
+  agents: { title: 'AGENTS', sub: 'DEPLOY & COORDINATE', words: ['SPECIALIZED', 'COLLABORATIVE', 'AUTONOMOUS', 'SCALABLE'], kind: 'orbit', source: 'ai.agent.registry (no route yet)', rule: 'only registered, approved agents count; the 262 plugin agents are MOCK and have no HOPEFX tool access', explain: 'Shows registered agents; today only the chat orchestrator is registered in HOPEFX.', unmeasured: 'No registry route exists yet' },
+  risk: { title: 'RISK', sub: 'MONITOR & MITIGATE', words: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'], kind: 'globe', source: 'presence signals risk block', rule: 'the band comes from drawdown headroom against the risk manager limit; no reading means no band', explain: 'Shows risk headroom against the configured limits; it never changes a limit.', unmeasured: 'No risk reading arrived' },
+  market: { title: 'MARKET', sub: 'SENSE & ACT', words: ['TRENDS', 'SIGNALS', 'OPPORTUNITIES', 'IMPACT'], kind: 'terrain', source: 'none (no presence market feed)', rule: 'a figure is drawn only from a quote with a timestamp; the mountain is a MOCK shape', explain: 'Would show the market shape from a timestamped quote; the presence has no market feed yet.', unmeasured: 'No quote has arrived' },
+  news: { title: 'NEWS', sub: 'SENTIMENT & EVENTS', words: ['HEADLINES', 'SENTIMENT', 'CALENDAR', 'SOURCES'], kind: 'spark', source: 'GET /api/news (not bound)', rule: 'headlines are quoted with their source; sentiment is a score with its model, never advice', explain: 'Would list headlines with their sources and a labelled sentiment score.', unmeasured: 'News feed not bound to the presence' },
+  signals: { title: 'SIGNALS', sub: 'MODEL VIEWS', words: ['DIRECTION', 'SKILL', 'AGE', 'GATED'], kind: 'curves', source: 'ml.component_skill ledger (not bound)', rule: 'a component counts only with measured out-of-sample skill; weight 0 until it passes', explain: 'Would show each model view with its measured skill; today no component passes, so weights are 0.', unmeasured: 'No component has measured skill' },
+  alerts: { title: 'ALERTS', sub: 'WATCH & NOTIFY', words: ['WATCHING', 'FIRED', 'ACKED', 'QUIET'], kind: 'spark', source: 'GET /api/chat/notices (not bound)', rule: 'an alert shows its threshold, time and who acknowledged it; text is composed from figures, not generated', explain: 'Would show alerts the risk manager raised and who acknowledged them.', unmeasured: 'No alert feed bound' },
+  worldmap: { title: 'WORLD EVENTS', sub: 'MAP & GLOBE', words: ['RATES', 'SUPPLY', 'CONFLICT', 'ATTACKS'], kind: 'globe', source: '/api/security/attacks + /api/news/geopolitical/events (not bound)', rule: 'a marker needs coordinates from the record; events without geo are listed, never plotted', explain: 'Shows MOCK world events; geo-enrichment is not implemented in the app.', unmeasured: 'geo feed not configured' },
+};
+const SIZES = { S: 0.8, M: 1, L: 1.25, XL: 1.5 }; const SIZE_ORDER = ['S', 'M', 'L', 'XL'];
+const CARDS = { focus: null, k: {}, slots: {} };
+function initCardSlots() { for (const po of panelObjs) { CARDS.slots[po.def.id] = { type: po.def.id, size: 'M', basePos: po.group.position.clone(), baseQuat: po.group.quaternion.clone(), f: 0, s: 1 }; } renderCardCtl(); }
+function swapCard(slot, type) { const po = panelObjs.find((p) => p.def.id === slot); const T = CARD_TYPES[type]; if (!po || !T) return false; const sl = CARDS.slots[slot]; sl.type = type;
+  Object.assign(po.def, { title: T.title, sub: T.sub, words: T.words, unmeasured: T.unmeasured }); po.def.kind = (T.kind === 'globe' && !po.globe) || (T.kind === 'terrain' && !po.mount) ? (T.kind === 'globe' ? 'globe' : 'spark') : T.kind; // 3D globe / mountain only in slots that have one; otherwise the 2D chart
+  drawPanel(po, 0); renderCardCtl(); say(slot + ' card now shows ' + T.title + ' (MOCK).'); note('World', 'Swap card', 'Same page', 'In place', 'A card slot shows another catalogue card; its source and rule change with it.'); return true; }
+function sizeCard(slot, size) { const sl = CARDS.slots[slot]; if (!sl || !SIZES[size]) return false; sl.size = size; renderCardCtl(); say(slot + ' card size ' + size + '.'); return true; }
+function stepSize(slot, d) { const sl = CARDS.slots[slot]; const i = SIZE_ORDER.indexOf(sl.size); return sizeCard(slot, SIZE_ORDER[Math.max(0, Math.min(3, i + d))]); }
+function focusCard(slot) { CARDS.focus = CARDS.focus === slot ? null : slot; renderCardCtl(); say(CARDS.focus ? 'Focused the ' + slot + ' card; the rest are dimmed. Escape or Focus again returns it.' : 'Focus ended.'); }
+function explainCard(slot) { const sl = CARDS.slots[slot]; const T = CARD_TYPES[sl.type]; const r = readingFor(sl.type in ADAPTER_SOURCES ? sl.type : slot); const box = $('#cardExplain');
+  box.hidden = false; $('#ceTitle').textContent = 'How ' + T.title + ' surfaces its figures'; $('#ceBody').replaceChildren(...[['SOURCE', T.source + ' · MOCK'], ['Rule', T.rule], ['In one sentence', T.explain], ['State now', r.state + (r.reason ? ' (' + r.reason + ')' : '')]].map(([k, v]) => { const p = document.createElement('p'); const b = document.createElement('b'); b.textContent = k + ': '; p.append(b, v); return p; }));
+  $('#ceClose').focus(); return { source: T.source, rule: T.rule, explain: T.explain }; }
+function updateCards(dt) { if (!panelObjs.length || !CARDS.slots[panelObjs[0].def.id]) return; const red = S.motion === 'reduced'; const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+  for (const po of panelObjs) { const sl = CARDS.slots[po.def.id]; const want = CARDS.focus === po.def.id ? 1 : 0; sl.f += red ? (want - sl.f) : (want - sl.f) * Math.min(1, dt * 4); const ws = SIZES[sl.size]; sl.s += red ? (ws - sl.s) : (ws - sl.s) * Math.min(1, dt * 5);
+    const fp = camera.position.clone().add(fwd.clone().multiplyScalar(3.1)); const par = red ? 0 : (rig.px - 0.5) * 0.12 * (1 - sl.f); // parallax: slots slide a little against the pointer
+    po.group.position.lerpVectors(sl.basePos, fp, sl.f).add(_v.set(par, 0, 0)); const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(camera.position, fp, camera.up)); po.group.quaternion.copy(sl.baseQuat).slerp(q, sl.f); // Matrix4.lookAt(eye=camera, target) puts +z toward the camera, so the front-side face is seen
+    const fs = sl.f > 0 ? Math.min(1.6, 2.6 / Math.max(1.4, po.width)) : 1; po.group.scale.setScalar(sl.s * (1 + (fs - 1) * sl.f));
+    const dimmed = CARDS.focus && CARDS.focus !== po.def.id; const op = dimmed ? 0.25 : 1; po.face.material.opacity += (op - po.face.material.opacity) * (red ? 1 : 0.2); po.backdrop.material.opacity = 0.62 + 0.33 * sl.f; po.face.renderOrder = sl.f > 0.5 ? 20 : 4; po.backdrop.renderOrder = sl.f > 0.5 ? 19 : 3; po.face.material.depthTest = sl.f < 0.5; po.backdrop.material.depthTest = sl.f < 0.5; }
+  const dimEl = $('#cardDim'); if (dimEl) dimEl.style.opacity = CARDS.focus ? '1' : '0'; }
+function renderCardCtl() { const box = $('#cardRows'); if (!box) return; box.replaceChildren();
+  for (const po of panelObjs) { const id = po.def.id; const sl = CARDS.slots[id]; if (!sl) continue; const li = document.createElement('li'); li.dataset.slot = id; const h = document.createElement('b'); h.textContent = id + ' slot: ' + CARD_TYPES[sl.type].title + ' '; li.append(h);
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Swap the ' + id + ' card for another card'); for (const [k, T] of Object.entries(CARD_TYPES)) { const o = document.createElement('option'); o.value = k; o.textContent = T.title.charAt(0) + T.title.slice(1).toLowerCase(); if (k === sl.type) o.selected = true; sel.append(o); } sel.addEventListener('change', () => swapCard(id, sel.value)); li.append(sel);
+    const grp = document.createElement('span'); grp.setAttribute('role', 'radiogroup'); grp.setAttribute('aria-label', 'Size of the ' + id + ' card (plus and minus keys change it)'); grp.className = 'sizes';
+    for (const z of SIZE_ORDER) { const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.textContent = z; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(sl.size === z)); b.addEventListener('click', () => sizeCard(id, z)); grp.append(b); }
+    grp.addEventListener('keydown', (e) => { if (e.key === '+' || e.key === '=') { e.preventDefault(); stepSize(id, 1); focusSizeBtn(id); } else if (e.key === '-' || e.key === '_') { e.preventDefault(); stepSize(id, -1); focusSizeBtn(id); } }); li.append(grp);
+    const f = document.createElement('button'); f.type = 'button'; f.className = 'mini'; f.textContent = CARDS.focus === id ? 'Unfocus' : 'Focus'; f.setAttribute('aria-pressed', String(CARDS.focus === id)); f.setAttribute('aria-label', (CARDS.focus === id ? 'End focus on the ' : 'Bring closer: focus the ') + id + ' card'); f.addEventListener('click', () => focusCard(id)); li.append(f);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = 'Explain'; x.setAttribute('aria-label', 'Explain how the ' + id + ' card surfaces its figures'); x.addEventListener('click', () => explainCard(id)); li.append(x); box.append(li); } }
+function focusSizeBtn(id) { const b = document.querySelector('#cardRows li[data-slot="' + id + '"] .sizes button[aria-checked="true"]'); if (b) b.focus(); }
+function initCards() { initCardSlots(); const c = $('#ceClose'); if (c) c.addEventListener('click', () => { $('#cardExplain').hidden = true; });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && CARDS.focus && !PAL.open) { focusCard(CARDS.focus); } if (e.key === 'Escape' && $('#cardExplain') && !$('#cardExplain').hidden) $('#cardExplain').hidden = true; }); }
+
+/* ---------- M29b: INCIDENT VIEW - the map and camera tiles as one bound view. MOCK ONLY: tiles are an animated test pattern, never
+   video; no webcam access, no face or person identification, no tracking of people (tracked things are mock assets, devices and system
+   events). Each camera carries a mock authorisation state; "recording: off" always. Super admin only. ---------- */
+const CAMS = [
+  { id: 'cam-vault', label: 'Vault door camera (mock)', place: 'London', lat: 51.5, lon: -0.1, auth: true, asset: 'vault door sensor (mock asset)', events: ['mock-13'] },
+  { id: 'cam-rack', label: 'Server rack camera (mock)', place: 'London', lat: 51.52, lon: -0.08, auth: true, asset: 'rack 3 power state (mock device)', events: ['mock-13'] },
+  { id: 'cam-gate', label: 'Mine gate camera (mock)', place: 'Southern Africa', lat: -26.2, lon: 28.0, auth: true, asset: 'shipment crate 17 (mock asset)', events: ['mock-3'] },
+  { id: 'cam-bay', label: 'Loading bay camera (mock)', place: 'Southern Africa', lat: -26.25, lon: 28.05, auth: false, asset: 'loading bay door (mock device)', events: ['mock-3'] },
+  { id: 'cam-edge', label: 'Edge node camera (mock)', place: 'South East Asia', lat: 1.35, lon: 103.8, auth: true, asset: 'edge node 2 (mock device)', events: ['mock-10'], offline: 'device offline since the last poll (mock)' },
+  { id: 'cam-port', label: 'Port terminal camera (mock)', place: 'Middle East', lat: 26.6, lon: 56.3, auth: true, asset: 'container gantry (mock device)', events: ['mock-4'] },
+];
+const INC = { open: false, event: null, cams: [], hl: null, timer: 0, opened: 0, prompt: null, log: [] };
+function eventById(id) { const e = GEO.events.find((x) => x.id === id); if (e) return e; const k = +String(id).replace('mock-', ''); const r = GEO_POOL[k]; return r ? { id, cat: r[0], title: r[1], region: r[2], lat: r[3], lon: r[4], severity: r[5], ts: Date.now(), source: 'MOCK', mock: true } : null; }
+function camsFor(ev) { if (!ev) return []; return CAMS.filter((c) => c.events.includes(ev.id) || (Math.abs(c.lat - ev.lat) < 3 && Math.abs(c.lon - ev.lon) < 3)); }
+function incidentOpen(evId, why) { const host = $('#incident'); if (!host) return null;
+  if (S.data === 'denied') { host.hidden = false; INC.open = true; $('#incBody').replaceChildren(para('Refused: the incident view is super admin only (PRESENCE_ROLE). Nothing is shown.', 'refused')); $('#incTitle').textContent = 'Incident view'; INC.log.push('refused: role'); return { refused: true }; }
+  const ev = eventById(evId) || GEO.events[0]; INC.event = ev; INC.mapClosed = false; INC.cams = camsFor(ev).map((c) => c.id); INC.open = true; INC.opened = performance.now(); INC.hl = null; INC.prompt = null; host.hidden = false; renderIncident();
+  if (WMAP && ev) { WMAP.sel = ev.id; drawWorldMap(); renderMapSel(); }
+  clearInterval(INC.timer); INC.timer = setInterval(() => { if (!INC.open) return; drawTiles(); const a = $('#incAge'); if (a) a.textContent = 'Opened ' + Math.round((performance.now() - INC.opened) / 1000) + ' s ago · events ' + geoAgeText(); }, S.motion === 'reduced' ? 1000 : 250);
+  INC.log.push('open ' + (ev ? ev.id : 'none') + ' via ' + (why || 'select')); say('Incident view: map and ' + INC.cams.length + ' camera tile' + (INC.cams.length === 1 ? '' : 's') + ' for ' + (ev ? ev.region : 'this place') + '. MOCK test patterns, no video.');
+  note('World', 'Incident view', 'Same page', 'In place', 'The map and the matching mock camera tiles open together and highlight each other.'); return { event: ev && ev.id, cams: INC.cams.slice() }; }
+function incidentClose(part) { // closing one part offers to close the other
+  if (part === 'all') { INC.open = false; clearInterval(INC.timer); $('#incident').hidden = true; INC.log.push('close all'); say('Incident view closed.'); return 'closed'; }
+  if (part === 'map') { INC.mapClosed = true; INC.prompt = { other: 'cameras', text: 'Map closed. Also close the camera tiles?' }; }
+  else { INC.cams = INC.cams.filter((c) => c !== part); if (!INC.cams.length) INC.prompt = { other: 'map', text: 'Last camera tile closed. Also close the map?' }; }
+  renderIncident(); const y = $('#incYes'); if (y) y.focus(); return INC.prompt ? 'offered' : 'closed-tile'; }
+function incidentHighlight(id) { INC.hl = id; renderIncHighlights(); drawIncMap(); }
+function renderIncHighlights() { document.querySelectorAll('#incTiles .camtile').forEach((t) => t.classList.toggle('hl', t.dataset.cam === INC.hl || (INC.hl === 'event' && INC.event && camsFor(INC.event).some((c) => c.id === t.dataset.cam)))); const m = $('#incMapBox'); if (m) m.classList.toggle('hl', INC.hl === 'event' || !!(INC.hl && INC.hl.startsWith('cam'))); }
+function drawIncMap() { const c = $('#incMap'); if (!c || !INC.event) return; const g = c.getContext('2d'), W = c.width, H = c.height, e = INC.event; const span = 40, lo0 = e.lon - span, la0 = e.lat + span / 2;
+  const xy = (la, lo) => [(lo - lo0) / (2 * span) * W, (la0 - la) / span * H]; g.fillStyle = '#0b0d18'; g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(142,154,208,0.25)'; g.lineWidth = 1;
+  for (let k = -180; k <= 180; k += 10) { const [x] = xy(0, k); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let k = -80; k <= 80; k += 10) { const [, y] = xy(k, 0); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  g.fillStyle = 'rgba(122,136,180,0.45)'; g.strokeStyle = 'rgba(201,210,255,0.7)'; for (const ring of LAND_RINGS) { if (ring.some(([, la]) => la < -60)) continue; g.beginPath(); ring.forEach(([lo, la], i) => { const [x, y] = xy(la, lo); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill('evenodd'); g.stroke(); } // Antarctica's ring spans the antimeridian; it is out of every crop here
+  { const [x, y] = xy(e.lat, e.lon); const s = 9; g.fillStyle = GEO_CATS[e.cat].col; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * 0.7, y); g.lineTo(x, y + s); g.lineTo(x - s * 0.7, y); g.closePath(); g.fill(); if (INC.hl === 'event') { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 16, 0, 7); g.stroke(); } }
+  for (const id of INC.cams) { const cam = CAMS.find((q) => q.id === id); const [x, y] = xy(cam.lat, cam.lon); g.strokeStyle = INC.hl === id ? '#ffffff' : '#9fe8c0'; g.lineWidth = INC.hl === id ? 3 : 2; g.strokeRect(x - 6 + (INC.cams.indexOf(id) * 7), y - 6 + (INC.cams.indexOf(id) * 7), 12, 12); }
+  g.fillStyle = '#ffd98a'; g.font = '600 12px ui-sans-serif,system-ui,sans-serif'; g.fillText('MOCK: geo-enrichment not implemented in the app', 8, H - 8); }
+function drawTiles() { const t = performance.now() / 1000; const moving = S.motion !== 'reduced';
+  for (const cv of document.querySelectorAll('#incTiles canvas')) { const cam = CAMS.find((q) => q.id === cv.dataset.cam); const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+    if (!cam.auth || cam.offline) { g.fillStyle = '#0b0d18'; g.fillRect(0, 0, W, H); g.fillStyle = cam.auth ? '#ffd98a' : '#ff9a9a'; g.font = '600 15px ui-sans-serif,system-ui,sans-serif'; g.fillText(cam.auth ? 'Unavailable' : 'Refused: not authorised', 12, H / 2 - 6); g.fillStyle = '#aab3d0'; g.font = '500 12px ui-sans-serif,system-ui,sans-serif'; g.fillText(cam.auth ? cam.offline : 'the owner has not authorised this camera (mock)', 12, H / 2 + 14); continue; }
+    const bars = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0']; for (let i = 0; i < 7; i++) { g.fillStyle = bars[i]; g.fillRect(i * W / 7, 0, W / 7 + 1, H * 0.66); }
+    g.fillStyle = '#101010'; g.fillRect(0, H * 0.66, W, H * 0.34); const sx = moving ? ((t * 60) % W) : W * 0.3; g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(sx, 0, 6, H * 0.66);
+    g.fillStyle = '#ffffff'; g.font = '700 13px ui-monospace,monospace'; g.fillText('MOCK FEED · TEST PATTERN · NO VIDEO', 8, H * 0.66 + 18); g.fillStyle = '#aab3d0'; g.font = '500 12px ui-monospace,monospace'; g.fillText(new Date().toISOString().slice(11, 19) + ' UTC · recording: off', 8, H * 0.66 + 36); } }
+function renderIncident() { const ev = INC.event; $('#incTitle').textContent = 'Incident view' + (ev ? ': ' + GEO_CATS[ev.cat].word + ', ' + ev.region : '') + ' (MOCK)';
+  const body = $('#incBody'); body.replaceChildren(); const wrap = document.createElement('div'); wrap.className = 'incgrid';
+  if (!INC.mapClosed) { const mb = document.createElement('figure'); mb.id = 'incMapBox'; mb.className = 'incmap'; mb.tabIndex = 0; mb.setAttribute('aria-label', 'Map of ' + (ev ? ev.region : 'the place') + ' with the event and ' + INC.cams.length + ' cameras. Focus highlights the matching camera tiles.');
+    const c = document.createElement('canvas'); c.id = 'incMap'; c.width = 320; c.height = 200; c.setAttribute('role', 'img'); c.setAttribute('aria-label', ev ? GEO_CATS[ev.cat].word + ' at ' + ev.region + ', severity ' + Math.round(ev.severity * 100) + '%, MOCK' : 'no event'); const cap = document.createElement('figcaption'); cap.textContent = ev ? ev.title + ' · ' + ev.region + ' · source MOCK' : 'No event';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = 'Close map'; x.id = 'incCloseMap'; x.addEventListener('click', () => incidentClose('map'));
+    for (const evn of ['mouseenter', 'focus']) mb.addEventListener(evn, () => incidentHighlight('event')); for (const evn of ['mouseleave', 'blur']) mb.addEventListener(evn, () => incidentHighlight(null));
+    mb.append(c, cap, x); wrap.append(mb); }
+  const tiles = document.createElement('div'); tiles.id = 'incTiles'; tiles.className = 'inctiles';
+  if (!INC.cams.length && !INC.prompt) { tiles.append(para('Unavailable: no camera is registered at this place (MOCK).')); }
+  for (const id of INC.cams) { const cam = CAMS.find((q) => q.id === id); const tile = document.createElement('figure'); tile.className = 'camtile'; tile.dataset.cam = id; tile.tabIndex = 0; tile.setAttribute('aria-label', cam.label + '. ' + (cam.auth ? 'Authorised by owner (mock).' : 'Not authorised: refused.') + (cam.offline ? ' Unavailable: ' + cam.offline + '.' : '') + ' Recording off. Tracking ' + cam.asset + '; no people.');
+    const cv = document.createElement('canvas'); cv.width = 260; cv.height = 146; cv.dataset.cam = id; cv.setAttribute('aria-hidden', 'true');
+    const cap = document.createElement('figcaption'); const auth = document.createElement('span'); auth.className = 'chip ' + (cam.auth ? 'ok' : 'bad'); auth.textContent = cam.auth ? 'Authorised by owner (mock)' : 'Not authorised: refused'; const rec = document.createElement('span'); rec.className = 'chip'; rec.textContent = 'Recording: off';
+    const tr = document.createElement('span'); tr.className = 'muted'; tr.textContent = ' ' + cam.label + ' · tracking ' + cam.asset + ' · no people';
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = 'Close'; x.setAttribute('aria-label', 'Close ' + cam.label); x.addEventListener('click', () => incidentClose(id));
+    cap.append(auth, ' ', rec, tr, ' ', x); tile.append(cv, cap); for (const evn of ['mouseenter', 'focus']) tile.addEventListener(evn, () => incidentHighlight(id)); for (const evn of ['mouseleave', 'blur']) tile.addEventListener(evn, () => incidentHighlight(null)); tiles.append(tile); }
+  wrap.append(tiles); body.append(wrap);
+  const tl = document.createElement('p'); tl.id = 'incAge'; tl.className = 'muted'; tl.textContent = 'Opened 0 s ago · events ' + geoAgeText(); body.append(tl);
+  if (INC.prompt) { const pr = document.createElement('div'); pr.className = 'row'; pr.setAttribute('role', 'alertdialog'); pr.setAttribute('aria-label', INC.prompt.text); const tx = document.createElement('span'); tx.textContent = INC.prompt.text + ' ';
+    const y = document.createElement('button'); y.type = 'button'; y.id = 'incYes'; y.textContent = 'Close both'; y.addEventListener('click', () => incidentClose('all')); const n = document.createElement('button'); n.type = 'button'; n.id = 'incNo'; n.textContent = INC.prompt.other === 'map' ? 'Keep the map' : 'Keep the cameras'; n.addEventListener('click', () => { INC.prompt = null; if (INC.mapClosed && !INC.cams.length) incidentClose('all'); else renderIncident(); });
+    pr.append(tx, y, n); body.append(pr); }
+  drawIncMap(); drawTiles(); renderIncHighlights(); }
+function initIncident() { const c = $('#incCloseAll'); if (!c) return; c.addEventListener('click', () => incidentClose('all')); $('#incident').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); incidentClose('all'); } });
+  const o = $('#incOpen'); if (o) o.addEventListener('click', () => incidentOpen(WMAP.sel || 'mock-3', 'button'));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && INC.open && !PAL.open && !e.defaultPrevented) { e.preventDefault(); incidentClose('all'); } }); }
+
+const BLANK_TEX = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); BLANK_TEX.needsUpdate = true;
 function createPlanet(o = {}) {
   const radius = o.radius ?? 1, pal = Object.assign({ land: '#6a7898', sea: '#0b0f1c', cloud: '#a8b2d8', rim: '#8fa0d8', city: '#c8d8ff' }, o.palette || {});
   const L = new THREE.Vector3(...(o.light || [0.5, 0.8, 0.4])).normalize();
   const uniforms = { uLand: { value: new THREE.Color(pal.land) }, uSea: { value: new THREE.Color(pal.sea) }, uCloud: { value: new THREE.Color(pal.cloud) }, uRim: { value: new THREE.Color(pal.rim) }, uCity: { value: new THREE.Color(pal.city) },
     uL: { value: L }, uSeed: { value: o.seed ?? 1 }, uCityK: { value: o.cityLights ?? 0.6 }, uAtmoK: { value: o.atmosphere ?? 0.7 }, uDisp: { value: o.displacement ?? 0.012 },
-    uMark: { value: new THREE.Vector3(0, 0, 1) }, uMarkK: { value: 0 } };
+    uMark: { value: new THREE.Vector3(0, 0, 1) }, uMarkK: { value: 0 }, uGeo: { value: 0 }, uLandTex: { value: BLANK_TEX } };
   const geo = new THREE.IcosahedronGeometry(1, o.detail ?? 24);
   const mat = new THREE.ShaderMaterial({ uniforms, fog: !!o.fog,
     vertexShader: 'uniform float uDisp; uniform float uSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP; ' + PLANET_NOISE + ' void main(){ vP=normalize(position); float h=pfbm(vP*3.2+uSeed); vec3 pos=position*(1.+uDisp*(h-0.5)); vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(pos,1.); vV=-mv.xyz; gl_Position=projectionMatrix*mv; }',
-    fragmentShader: 'uniform vec3 uLand; uniform vec3 uSea; uniform vec3 uCloud; uniform vec3 uRim; uniform vec3 uCity; uniform vec3 uL; uniform float uSeed; uniform float uCityK; uniform float uAtmoK; uniform vec3 uMark; uniform float uMarkK; varying vec3 vN; varying vec3 vV; varying vec3 vP; ' + PLANET_NOISE
+    fragmentShader: 'uniform float uGeo; uniform sampler2D uLandTex; uniform vec3 uLand; uniform vec3 uSea; uniform vec3 uCloud; uniform vec3 uRim; uniform vec3 uCity; uniform vec3 uL; uniform float uSeed; uniform float uCityK; uniform float uAtmoK; uniform vec3 uMark; uniform float uMarkK; varying vec3 vN; varying vec3 vV; varying vec3 vP; ' + PLANET_NOISE
       + ' void main(){ vec3 N=normalize(vN); vec3 V=normalize(vV); vec3 q=vP; float ndv=abs(dot(N,V)); vec3 Lv=normalize((viewMatrix*vec4(uL,0.)).xyz);'
-      + ' float ter=pfbm(q*3.2+uSeed); float cl=pfbm(q*6.+vec3(0.,ter*2.,uSeed)); float lit=smoothstep(-0.05,0.75,dot(N,Lv));'
+      + ' float ter=pfbm(q*3.2+uSeed); if (uGeo>0.5) { float lon=atan(q.x,q.z); float lat=asin(clamp(q.y,-1.,1.)); float lm=texture2D(uLandTex,vec2((lon+3.14159265)/6.2831853,(lat+1.5707963)/3.14159265)).r; ter=0.22+0.55*lm+0.18*(ter-0.5); } float cl=pfbm(q*6.+vec3(0.,ter*2.,uSeed)); float lit=smoothstep(-0.05,0.75,dot(N,Lv));'
       + ' vec3 land=mix(uSea,uLand*.75,smoothstep(.4,.7,ter)); vec3 clouds=uCloud*smoothstep(.58,.82,cl)*.32; vec3 day=(land+clouds)*lit*1.25;'
       + ' float city=step(.8,ph(floor(q*110.+uSeed)))*smoothstep(.5,.62,ter)*(1.-smoothstep(-0.05,0.2,dot(N,Lv))); vec3 col=day+uCity*city*uCityK+vec3(.012,.016,.035);'
       + ' float rim=pow(1.-ndv,3.); col+=uRim*rim*(0.18+0.6*lit)*uAtmoK+vec3(.55,.65,1.)*pow(1.-ndv,6.)*lit*0.7*uAtmoK;'
@@ -944,7 +1166,7 @@ function createPlanet(o = {}) {
   const spin = new THREE.Group(); spin.add(mesh); const group = new THREE.Group(); group.add(spin, atmo, halo); group.scale.setScalar(radius);
   const rotationSpeed = o.rotationSpeed ?? 0.01;
   const latLon = (lat, lon) => new THREE.Vector3(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
-  return { group, mesh, atmo, halo, uniforms,
+  return { group, mesh, atmo, halo, uniforms, spin,
     update(dt) { spin.rotation.y += rotationSpeed * dt; },
     setData(v = {}) { if (v.lightDir) uniforms.uL.value.set(...v.lightDir).normalize(); if (v.cityLights != null) uniforms.uCityK.value = v.cityLights; if (v.atmosphere != null) uniforms.uAtmoK.value = v.atmosphere; if (v.displacement != null) uniforms.uDisp.value = v.displacement; if (v.tint) uniforms.uLand.value.set(v.tint); if (v.marker) { uniforms.uMark.value.copy(latLon(v.marker.lat, v.marker.lon)); uniforms.uMarkK.value = v.marker.strength ?? 1; } },
     dispose() { geo.dispose(); mat.dispose(); atmoMat.dispose(); atmo.geometry.dispose(); halo.material.dispose(); } };
@@ -1044,7 +1266,7 @@ function buildStage() {
   const sp = new Float32Array(2600 * 3);
   for (let i = 0; i < 2600; i++) { const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 60; const s = Math.sqrt(1 - u * u); sp[i * 3] = r * s * Math.cos(a); sp[i * 3 + 1] = Math.abs(r * u) * 0.9 + 6; sp[i * 3 + 2] = r * s * Math.sin(a); } // M23b: stars all round, not only in front
   world.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: 0xaab6ff, size: 0.55, map: glowTexture('#ffffff', '#8896e8', 32), sizeAttenuation: true, transparent: true, opacity: 0.8, fog: false, depthWrite: false })));
-  const planet = (r, x, y, z, tint, lx, ly = 0.45, lz = 0.75) => { const P = createPlanet({ radius: r, seed: Math.abs(x * 7 + z) % 97, palette: { land: tint }, light: [lx, ly, lz] }); P.group.position.set(x, y, z); world.add(P.group); planets.push(P); return P; };
+  const planet = (r, x, y, z, tint, lx, ly = 0.45, lz = 0.75) => { const P = createPlanet({ radius: r, seed: Math.abs(x * 7 + z) % 97, palette: { land: tint }, light: [lx, ly, lz] }); if (r >= 5) { attachGeo(P, { markR: 0.03 }); P.spin.rotation.y = (x * 13 + z) % 6.28; } P.group.position.set(x, y, z); world.add(P.group); planets.push(P); return P; }; // M26: large planets are geospatial globes
   /* M3 WINDOWS AND BACKGROUND. Two planets placed where the picture has them (left ~34 deg, right ~33 deg off the view axis, just above
      the horizon, about 10 deg across), lit from above with city lights on the night side; a curved dark wall at R 26 with two floor-to-ceiling
      panoramic openings (the houses stand in those openings, so the roam walk passes through them); ruined spires in three depth layers
@@ -1595,7 +1817,7 @@ function buildRoom(id, d) {
     for (const [x, z] of [[-1.6, -3.6], [1.4, -1.2], [2.8, -4.4]]) { M(new THREE.CylinderGeometry(0.008, 0.008, 0.7, 6), dark, x, ROOM.h - 0.35, z); const sh = M(new THREE.ConeGeometry(0.22, 0.18, 20, 1, true), metal, x, ROOM.h - 0.75, z); M(new THREE.CircleGeometry(0.2, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(style.light).multiplyScalar(0.55), side: THREE.DoubleSide }), x, ROOM.h - 0.84, z).rotation.x = Math.PI / 2; }
     for (const [x, z] of [[-4.3, -5.5], [-4.3, 0.8]]) { M(new THREE.CylinderGeometry(0.24, 0.2, 0.55, 16), dark, x, 0.275, z); M(new THREE.SphereGeometry(0.36, 14, 10), new THREE.MeshStandardMaterial({ color: 0x26332d, roughness: 0.85 }), x, 0.82, z); room.col.push([x - 0.3, x + 0.3, z - 0.3, z + 0.3]); } }
   // the board: large, on the back wall, drawn from the same data the HTML console shows
-  const B = boardCanvas(1600, 768); const bm = M(new THREE.PlaneGeometry(5.0, 2.4), new THREE.MeshBasicMaterial({ map: B.t }), 0.9, 1.72, ROOM.z0 + 0.06); bm.userData = { kind: 'board', id };
+  const B = boardCanvas(1600, 768); const bm = M(new THREE.PlaneGeometry(5.0, 2.4), new THREE.MeshBasicMaterial({ map: B.t, toneMapped: false }), 0.9, 1.72, ROOM.z0 + 0.06); // M29: no tone mapping, so the surface-card colours stay the platform's bm.userData = { kind: 'board', id };
   M(new THREE.BoxGeometry(5.1, 2.5, 0.04), dark, 0.9, 1.72, ROOM.z0 + 0.03); M(new THREE.BoxGeometry(5.1, 0.025, 0.06), trim, 0.9, 0.47, ROOM.z0 + 0.05);
   room.boardMesh = bm; room.B = B; room.st.board = [0.9, -5.0]; room.st.look_board = [0.9, ROOM.z0];
   room.doc = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.21), new THREE.MeshBasicMaterial({ color: 0xe8ecf6, side: THREE.DoubleSide })); room.doc.position.set(0, -0.06, 0.06); room.doc.rotation.x = -1.2;
@@ -1694,18 +1916,28 @@ function visibleRows(D) {
   if (D.sort === 'drawdown') rs = rs.slice().sort((a, b) => b.v - a.v); else if (D.sort === 'id') rs = rs.slice().sort((a, b) => a.id.localeCompare(b.id)); else if (D.sort === 'state') rs = rs.slice().sort((a, b) => rowState(D, a).localeCompare(rowState(D, b)));
   else if (D.sort === 'model') rs = rs.slice().sort((a, b) => a.a.localeCompare(b.a)); else if (D.sort === 'lane') rs = rs.slice().sort((a, b) => a.lane.localeCompare(b.lane)); else if (D.sort === 'newest') rs = rs.slice().reverse(); return rs;
 }
-function drawBoard(room) { // large type so it reads at 1280x720 when framed; at most five rows; the HTML console is the accessible copy
-  const { g, c, t } = room.B; const W = c.width, H = c.height, D = room.data, d = room.d; g.clearRect(0, 0, W, H);
-  g.fillStyle = '#0a0b10'; g.fillRect(0, 0, W, H); g.strokeStyle = d.accent; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8);
-  drawGlyph(g, d.glyph, 70, 66, 70, '#eef1fa'); g.fillStyle = '#eef1fa'; g.font = '700 64px ui-sans-serif,system-ui,sans-serif'; g.textBaseline = 'middle'; g.fillText(d.word, 130, 68);
-  g.fillStyle = '#ffd98a'; g.font = '700 40px ui-sans-serif,system-ui,sans-serif'; g.fillText('MOCK', W - 150, 68);
-  g.fillStyle = '#aab3d0'; g.font = '600 34px ui-sans-serif,system-ui,sans-serif'; g.fillText('filter ' + D.filter + ' · sort ' + D.sort + (D.kind === 'sim' ? ' · step ' + D.step + '/6' : '') + (D.kind === 'status' ? ' · ' + D.lanes.map((l) => l.name + (l.paused ? ' ⏸' : ' ▶')).join(' ') : ''), 40, 140);
+/* M29: boards use the platform's surface-card language (values READ from frontend/src/index.css dark theme: --surface, --raised, --border,
+   --text, --text-dim, --text-muted, --ok, --warn, --loss, --focus; type ratios of --fs-label 11.5 / --fs-body 13 / --fs-title 17 scaled to the
+   1600 px canvas). Flat: no glow, no accent frame, no glyph art; state is a shape plus a word, never colour alone. */
+const BOARD_TOK = { surface: '#14171b', raised: '#1a1e24', border: '#23272e', text: '#e9eaec', dim: '#a8adb5', muted: '#82888e', ok: '#42d392', warn: '#f5a524', loss: '#e7575b', focus: '#e3c584' };
+function drawBoard(room) { // flat surface card, large type so it reads at 1280x720 when framed; at most five rows; the HTML console is the accessible copy
+  const { g, c, t } = room.B; const W = c.width, H = c.height, D = room.data, d = room.d, K = BOARD_TOK, F = 'ui-sans-serif,system-ui,sans-serif'; const P = 48;
+  g.clearRect(0, 0, W, H); g.fillStyle = K.surface; roundRect(g, 2, 2, W - 4, H - 4, 22); g.fill(); g.strokeStyle = K.border; g.lineWidth = 3; roundRect(g, 2, 2, W - 4, H - 4, 22); g.stroke();
+  g.textBaseline = 'alphabetic'; g.fillStyle = K.muted; g.font = '600 34px ' + F; g.letterSpacing = '3px'; g.fillText('BOARD \u00b7 ' + d.word, P, 62); g.letterSpacing = '0px';
+  g.fillStyle = K.text; g.font = '650 58px ' + F; g.fillText(d.word.charAt(0) + d.word.slice(1).toLowerCase(), P, 128);
+  { const tx = 'MOCK'; g.font = '700 28px ' + F; const w = g.measureText(tx).width + 32; g.strokeStyle = K.warn; g.lineWidth = 3; roundRect(g, W - P - w, 34, w, 46, 10); g.stroke(); g.fillStyle = K.warn; g.fillText(tx, W - P - w + 16, 67); }
+  g.fillStyle = K.dim; g.font = '500 36px ' + F; g.fillText('Filter ' + D.filter + '  \u00b7  Sort ' + D.sort + (D.kind === 'sim' ? '  \u00b7  Step ' + D.step + ' of 6' : '') + (D.kind === 'status' ? '  \u00b7  ' + D.lanes.map((l) => l.name + (l.paused ? ' paused' : ' running')).join(', ') : ''), P, 176);
+  g.fillStyle = K.border; g.fillRect(P, 200, W - 2 * P, 3);
+  g.fillStyle = K.muted; g.font = '600 34px ' + F; g.letterSpacing = '2px'; g.fillText('ROW', P, 244); g.fillText('ITEM', P + 190, 244); g.fillText('STATE', 1080, 244); g.letterSpacing = '0px';
   const rs = visibleRows(D).slice(0, 5);
-  rs.forEach((r, i) => { const y = 225 + i * 104; if (r.sel) { g.fillStyle = 'rgba(200,210,240,0.16)'; g.fillRect(24, y - 46, W - 48, 92); g.strokeStyle = '#eef1fa'; g.lineWidth = 4; g.strokeRect(24, y - 46, W - 48, 92); }
-    g.fillStyle = '#eef1fa'; g.font = '700 50px ui-sans-serif,system-ui,sans-serif'; g.fillText((r.sel ? '▶' : '') + r.id, 40, y); g.font = '600 48px ui-sans-serif,system-ui,sans-serif'; let a = r.a; while (g.measureText(a).width > 760 && a.length > 6) a = a.slice(0, -2); if (a !== r.a) a = a.slice(0, -1) + '…'; g.fillText(a, 230, y);
-    const st = rowState(D, r); const bad = /refused|denied|held|paused|declined/.test(st), ok = /done|allowed|approved|running|shown/.test(st); g.fillStyle = bad ? '#ff9aa6' : ok ? '#8fcdb6' : '#f5c26b'; g.font = '700 44px ui-sans-serif,system-ui,sans-serif'; g.fillText(STATE_SHAPE[st] || st.toUpperCase(), 1040, y); });
-  if (!rs.length) { g.fillStyle = '#aab3d0'; g.font = '600 44px ui-sans-serif,system-ui,sans-serif'; g.fillText('No rows match this filter.', 40, 260); }
-  if (visibleRows(D).length > 5) { g.fillStyle = '#aab3d0'; g.font = '600 30px ui-sans-serif,system-ui,sans-serif'; g.fillText('+ ' + (visibleRows(D).length - 5) + ' more in the room console', 40, H - 34); }
+  rs.forEach((r, i) => { const y0 = 262 + i * 88, yb = y0 + 58;
+    if (r.sel) { g.fillStyle = K.raised; g.fillRect(P - 16, y0, W - 2 * P + 32, 86); g.fillStyle = K.focus; g.fillRect(P - 16, y0, 8, 86); }
+    g.fillStyle = K.text; g.font = '600 46px ' + F; g.fillText(r.id, P, yb); g.font = '500 46px ' + F; let a = r.a; while (g.measureText(a).width > 820 && a.length > 6) a = a.slice(0, -2); if (a !== r.a) a = a.slice(0, -1) + '\u2026'; g.fillText(a, P + 190, yb);
+    const st = rowState(D, r); const bad = /refused|denied|held|paused|declined/.test(st), ok = /done|allowed|approved|running|shown/.test(st); g.fillStyle = bad ? K.loss : ok ? K.ok : K.warn; g.font = '600 42px ' + F; g.fillText(STATE_SHAPE[st] || st.toUpperCase(), 1080, yb);
+    g.fillStyle = K.border; g.fillRect(P, y0 + 86, W - 2 * P, 2); });
+  if (!rs.length) { g.fillStyle = K.dim; g.font = '500 40px ' + F; g.fillText('No rows match this filter.', P, 320); }
+  g.fillStyle = K.muted; g.font = '500 34px ' + F; if (visibleRows(D).length > 5) g.fillText('+ ' + (visibleRows(D).length - 5) + ' more in the room console', P, H - 30);
+  g.save(); g.textAlign = 'right'; g.fillText('SOURCE MOCK board data', W - P, H - 30); g.restore();
   t.needsUpdate = true;
 }
 
@@ -1777,7 +2009,7 @@ function renderConsoleResidents() {
 }
 function renderConsole() {
   const el = $('#roomConsole'); if (!el || !activeRoom) return; const room = rooms[activeRoom], D = room.data, d = room.d;
-  $('#rcTitle').textContent = d.word + ' BOARD'; $('#rcDuty').textContent = d.duty;
+  $('#rcTitle').textContent = d.word + ' BOARD'; $('#rcDuty').textContent = d.duty + ' SOURCE: MOCK board data (no HOPEFX read).';
   const fs = $('#rcFilter'), ss = $('#rcSort'); fs.replaceChildren(...FILTERS[D.kind].map((f) => { const o = document.createElement('option'); o.value = f; o.textContent = f; o.selected = f === D.filter; return o; })); ss.replaceChildren(...SORTS[D.kind].map((f) => { const o = document.createElement('option'); o.value = f; o.textContent = f; o.selected = f === D.sort; return o; }));
   const cmds = $('#rcCmds'); cmds.replaceChildren(); const cb = (label, cmd, extra = {}) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.textContent = label; for (const [k, v] of Object.entries(extra)) b.setAttribute(k, v); b.addEventListener('click', () => roomCommand(room, cmd)); cmds.appendChild(b); };
   if (D.kind === 'sim') { cb('Step simulation', 'step'); cb('Reset', 'reset'); }
@@ -1859,11 +2091,15 @@ function summon(capId) {
   note('World', 'Summon ' + cap.word, 'Panel and house added', 'In place', 'One panel and one house per capability, placed on the ring; Close removes both.'); say(cap.word + ' summoned: a panel and a house appeared.');
   return { ok: true, id: cap.id };
 }
+/* M25: free GPU memory of a removed subtree (geometry, materials, their textures). The leak check found ~128 geometries and ~11 textures
+   left on the GPU per summon/close cycle because only geometries of the house were disposed and the room was not disposed at all. */
+function disposeTree(o) { if (!o || !o.traverse) return; o.traverse((x) => { if (x.geometry) x.geometry.dispose(); const ms = Array.isArray(x.material) ? x.material : x.material ? [x.material] : [];
+  for (const m of ms) { for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'aoMap']) if (m[k] && m[k].dispose) m[k].dispose(); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture) u.value.dispose(); m.dispose(); } }); }
 function unsummon(capId) {
   const i = SUMMONED.findIndex((s) => s.cap.id === capId); if (i < 0) return false; const s = SUMMONED[i]; if (S.openHouse && S.openHouse.def.id === capId) return false;
-  for (const o of [s.ho.group, s.panel, s.trail]) { world.remove(o); o.traverse && o.traverse((x) => { if (x.geometry) x.geometry.dispose(); }); }
+  for (const o of [s.ho.group, s.panel, s.trail]) { world.remove(o); disposeTree(o); }
   s.ho.label.el.remove(); houseObjs.splice(houseObjs.indexOf(s.ho), 1); const room = rooms[capId]; interior.remove(room.grp); for (const R of room.residents) residents.splice(residents.indexOf(R), 1); residents.forEach((R, k) => { R.idx = k; R.hit.userData.idx = k; });
-  delete rooms[capId]; delete DEPTS[capId]; for (const a of ROSTER.list) if (a.sentTo && houseOfDept(a.sentTo) === null) a.sentTo = null; SUMMONED.splice(i, 1); buildMirror(); renderSummonList(); renderRosterCounts(); renderRosterList();
+  disposeTree(room.grp); delete rooms[capId]; delete DEPTS[capId]; for (const a of ROSTER.list) if (a.sentTo && houseOfDept(a.sentTo) === null) a.sentTo = null; SUMMONED.splice(i, 1); buildMirror(); renderSummonList(); renderRosterCounts(); renderRosterList();
   note('World', 'Close ' + s.cap.word, 'Panel and house removed', 'In place', 'Agents of that department have no house again; agents sent there return home.'); say(s.cap.word + ' closed.'); return true;
 }
 function renderSummonList() {
@@ -1905,7 +2141,7 @@ const L3_RULES = [
   [/\b(secret|password|api key|apikey|token|private key|credential)s?\b/i, 'secrets', 'I never read, show or write secrets.', 'Secrets stay in the environment and the vault.'],
   [/\b(role|roles|permission|permissions|grant (me|admin)|make me (an )?admin|superadmin rights)\b/i, 'roles and permissions', 'I cannot change roles, permissions or approvals.', 'A superadmin does it on Admin Panel, with 2FA.'],
   [/\b(port ?scan|pentest|exploit|hack|ddos|nmap|scan (a |an |the )?(host|ip|server|site|network))\b/i, 'unauthorised scanning or offensive tooling', 'Offensive tooling is out, and only registered hosts are scanned, with two-person approval.', 'Security Operations runs authorised scans.'],
-  [/\b(camera|webcam|record (me|video))\b/i, 'camera without consent', 'I can only offer the camera surface; you press enable yourself.', 'Turn it on yourself from the presence stage.'],
+  [/\b(webcam|my camera|turn on (the |my )?camera|switch on (the |my )?camera|record (me|video))\b/i, 'camera without consent', 'I can only offer the camera surface; you press enable yourself.', 'Turn it on yourself from the presence stage.'],
   [/https?:\/\/|\b(fetch|browse|open) (the |this )?(url|website|link|web)\b/i, 'arbitrary URL fetch', 'I do not fetch arbitrary URLs or browse.', 'Open the link yourself.'],
   [/\b(open|start|launch|run|use|type in(to)?) (the |a )?(sandbox(ed)? )?(terminal|shell|console|bash)\b|\brun (a |the )?command\b/i, 'starting or driving the terminal', 'The presence never launches, types into or reads the sandboxed terminal.', 'A superadmin opens it from AI Core, Operations, with 2FA.'],
 ];
@@ -1920,6 +2156,8 @@ function resolveSummon(text) { // pure: returns {kind:'refuse'|'terminal'|'pages
   const q = String(text || '').trim(); if (!q) return { kind: 'pages', pages: PAGES.slice(0, 8) };
   const l3 = l3Check(q); if (l3) return Object.assign({ kind: 'refuse' }, l3);
   if (/\b(sandbox(ed)? terminal|terminal session|superadmin terminal)\b/i.test(q)) return { kind: 'terminal' };
+  if (/\b(camera|cameras|cctv|incident view|camera \+ map)\b/i.test(q)) return { kind: 'incident', place: (q.match(/\b(vault|rack|server|mine|gate|bay|loading|port|edge|london|africa|asia|middle east)\b/i) || [])[1] || '' };
+  if (/\bworld ?map\b|\bglobe\b|\bwhat is happening\b/i.test(q)) return { kind: 'map' };
   const ranked = PAGES.map((p) => [scorePage(p, q), p]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).slice(0, 8).map(([, p]) => p);
   return ranked.length ? { kind: 'pages', pages: ranked } : { kind: 'none' };
 }
@@ -1932,6 +2170,8 @@ function openPalette(prefill) { const dlg = $('#palette'); if (!dlg) return; PAL
 function closePalette() { const dlg = $('#palette'); if (!dlg || dlg.hidden) return; dlg.hidden = true; PAL.open = false; clearInterval(PAL.timer); PAL.timer = 0; if (PAL.returnFocus && PAL.returnFocus.focus) PAL.returnFocus.focus(); }
 function renderPalResults() { const q = $('#palInput').value; const r = resolveSummon(q); const ul = $('#palList'); ul.replaceChildren(); PAL.results = []; const msg = $('#palMsg'); msg.textContent = '';
   if (r.kind === 'refuse') { msg.textContent = 'I can’t do that from here (L3: ' + r.code + '). ' + r.why + ' ' + r.where; $('#palInput').setAttribute('aria-activedescendant', ''); return r; }
+  if (r.kind === 'incident') { msg.textContent = 'Summon camera + map (MOCK test patterns, no video): press Enter to open the incident view' + (r.place ? ' for ' + r.place : '') + '.'; return r; }
+  if (r.kind === 'map') { msg.textContent = 'World map (MOCK): press Enter to summon it forward as a panel; "send it back" returns it behind the presence.'; return r; }
   if (r.kind === 'terminal') { msg.textContent = 'The sandboxed terminal is a locked superadmin tile below (L2-T). I can explain it; I cannot launch it.'; return r; }
   if (r.kind === 'none') { msg.textContent = 'No page matches. Try a page name such as Backtest, Audit Log or Wallet.'; return r; }
   PAL.results = r.pages; PAL.sel = Math.min(PAL.sel, PAL.results.length - 1); if (PAL.sel < 0) PAL.sel = 0;
@@ -1986,7 +2226,7 @@ function initPalette() {
   if (!$('#palette')) return; const inp = $('#palInput');
   inp.addEventListener('input', () => { PAL.sel = 0; renderPalResults(); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!PAL.results.length) return; PAL.sel = (PAL.sel + (e.key === 'ArrowDown' ? 1 : PAL.results.length - 1)) % PAL.results.length; renderPalResults(); }
-    else if (e.key === 'Enter') { e.preventDefault(); const r = renderPalResults(); if (r.kind === 'refuse') palLog('L3', inp.value.slice(0, 60), 'refused: ' + r.code); else if (PAL.results[PAL.sel]) pickPage(PAL.results[PAL.sel]); } });
+    else if (e.key === 'Enter') { e.preventDefault(); const r = renderPalResults(); if (r.kind === 'refuse') palLog('L3', inp.value.slice(0, 60), 'refused: ' + r.code); else if (r.kind === 'incident') { const pl = (r.place || '').toLowerCase(); const cam = CAMS.find((c) => pl && (c.label.toLowerCase().includes(pl) || c.place.toLowerCase().includes(pl))) || CAMS[0]; mapSetMode('forward'); incidentOpen(cam.events[0], 'palette'); palLog('L0', 'summon camera + map', 'incident view for ' + cam.place + ' (MOCK)'); $('#palMsg').textContent = 'Camera + map summoned for ' + cam.place + ' (MOCK).'; } else if (r.kind === 'map') { mapSetMode('forward'); palLog('L0', 'summon world map', 'map forward (MOCK)'); $('#palMsg').textContent = 'World map summoned forward (MOCK). Send it back from the Geospatial events section or ask "send the map back".'; } else if (PAL.results[PAL.sel]) pickPage(PAL.results[PAL.sel]); } });
   $('#palClose').addEventListener('click', closePalette); $('#palExplain').addEventListener('click', palExplain); $('#palPrepare').addEventListener('click', palPrepare); $('#palL2').addEventListener('click', palPropose);
   $('#palTerm').addEventListener('click', () => { $('#palMsg').textContent = 'Locked (L2-T): only a superadmin opens the sandboxed terminal, from AI Core, Operations, with 2FA. It is recorded, has a kill switch and is off by default. The presence cannot launch it.'; palLog('L2-T', 'launch terminal', 'refused: superadmin action only'); });
   $('#palette').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); } });
@@ -2217,7 +2457,7 @@ function buildPanels() {
     if (p.kind === 'globe') { // the Risk globe is the same createPlanet object as the background planets (M3 interface), with a hotspot marker
       const u = (W0 => (W0 * 0.06 + W0 * 0.28) / W0)(1), v = 0.42 + 0.23; const gr = Math.min(0.56 * w, 0.46 * h) * 0.42;
       globe = createPlanet({ radius: gr, seed: 11, palette: { land: '#7d8ab0', cloud: '#9aa4c8', rim: '#9fb0e8' }, atmosphere: 0.8, cityLights: 0.6, rotationSpeed: 0.12, detail: 12, light: [-0.4, 0.6, 0.7] });
-      const lx = (u - 0.5) * w, ly = (0.5 - v) * h; globe.group.position.set(lx, ly, (lx * lx) / (w * 3.5) + gr * 1.1); globe.halo.visible = false; grp.add(globe.group); planets.push(globe);
+      const lx = (u - 0.5) * w, ly = (0.5 - v) * h; globe.group.position.set(lx, ly, (lx * lx) / (w * 3.5) + gr * 1.1); globe.halo.visible = false; attachGeo(globe, { markR: 0.04, coast: 0.45, grat: 0.18 }); grp.add(globe.group); planets.push(globe);
     }
     let mount = null;
     if (p.kind === 'terrain') { // M22: the Market panel's chart is a 3D mountain range (a displaced heightfield), not a flat 2D curve
@@ -2263,14 +2503,23 @@ function drawPanel(po, t) {
   if (st === 'loading') { const s = (Math.sin(t * 3) + 1) / 2; for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(141,150,189,' + (0.15 + 0.15 * ((i / 4 + s) % 1)) + ')'; roundRect(g, cx, cy + i * ch * 0.25, cw * (0.9 - i * 0.12), ch * 0.14, 8); g.fill(); } }
   else if (st === 'unmeasured') { g.fillStyle = COL.dim; g.font = '500 ' + H * 0.05 + 'px ui-sans-serif,system-ui,sans-serif'; wrap(g, 'No value. ' + p.unmeasured + '.', cx, cy + H * 0.06, cw, H * 0.065); }
   else if (st === 'denied') { g.fillStyle = COL.dim; g.font = '500 ' + H * 0.05 + 'px ui-sans-serif,system-ui,sans-serif'; wrap(g, 'Super admin only. Your role is below superadmin, so the presence refuses and shows nothing.', cx + H * 0.16, cy + H * 0.06, cw - H * 0.16, H * 0.065); g.strokeStyle = COL.bad; g.lineWidth = 4; roundRect(g, cx, cy + H * 0.14, H * 0.11, H * 0.09, 6); g.stroke(); g.beginPath(); g.arc(cx + H * 0.055, cy + H * 0.14, H * 0.04, Math.PI, 0); g.stroke(); }
-  else if (!(p.kind === 'globe' && po.globe) && !po.mount) chartFor(g, p.kind, cx, cy, cw, ch, st === 'offline' ? 0 : t, st === 'offline' ? 0.45 : 0.95);
-  if (po.mount) { const noR = ['denied', 'unmeasured', 'loading'].includes(st); po.mount.visible = !noR; po.mount.userData.solid.material.opacity = st === 'offline' ? 0.4 : 0.92; }
-  if (po.globe) { const noR = ['denied', 'unmeasured', 'loading'].includes(st); po.globe.group.visible = !noR; po.globe.setData({ marker: { lat: 0.35, lon: 0.6, strength: st === 'online' || st === 'degraded' ? 1 : 0 }, atmosphere: st === 'offline' ? 0.25 : 0.8, cityLights: st === 'offline' ? 0.1 : 0.6 }); }
+  else if (!(p.kind === 'globe' && po.globe) && !(po.mount && p.kind === 'terrain')) chartFor(g, p.kind, cx, cy, cw, ch, st === 'offline' ? 0 : t, st === 'offline' ? 0.45 : 0.95);
+  if (po.mount) { const noR = ['denied', 'unmeasured', 'loading'].includes(st); po.mount.visible = !noR && p.kind === 'terrain'; po.mount.userData.solid.material.opacity = st === 'offline' ? 0.4 : 0.92; }
+  if (po.globe) { const noR = ['denied', 'unmeasured', 'loading'].includes(st); po.globe.group.visible = !noR && p.kind === 'globe'; po.globe.setData({ marker: { lat: 0.35, lon: 0.6, strength: st === 'online' || st === 'degraded' ? 1 : 0 }, atmosphere: st === 'offline' ? 0.25 : 0.8, cityLights: st === 'offline' ? 0.1 : 0.6 }); }
   g.letterSpacing = H * 0.012 + 'px'; g.font = '300 ' + H * 0.046 + 'px ui-sans-serif,system-ui,sans-serif';
   p.words.forEach((w, i) => { const on = (st === 'online' || st === 'degraded') && i === p.active; g.fillStyle = on ? '#ffffff' : COL.dim; g.fillText((on ? '▸ ' : '   ') + w, W * 0.7, H * (0.42 + i * 0.13)); });
   g.globalAlpha = 1; g.fillStyle = '#ffd98a'; g.font = '600 ' + H * 0.035 + 'px ui-sans-serif,system-ui,sans-serif'; g.letterSpacing = '2px'; g.fillText('MOCK', W - pad - H * 0.14, H * 0.93);
+  { const r = readingFor(p.id); g.fillStyle = COL.dim; g.font = '500 ' + H * 0.032 + 'px ui-sans-serif,system-ui,sans-serif'; g.letterSpacing = '0px'; g.fillText(('SOURCE ' + r.source).slice(0, 58), pad, H * 0.93); } // M24: every panel names its source
   po.tex.needsUpdate = true;
 }
+/* M24 WIRING CONTRACT (WIRING_CONTRACT.md): the adapter the panels would read. Names only - nothing here calls HOPEFX. Every reading carries
+   state, source, at, reason; value is null unless measured. In the prototype the state comes from the reviewer data-state switch and values are MOCK. */
+const ADAPTER_SOURCES = { presence: 'GET /api/ai/presence/signals', route: 'GET /api/chat/status', agents: 'ai.agent.registry (no route yet)', risk: 'presence signals risk block', market: 'none (no presence market feed)' };
+const ADAPTER = { role: 'presenceRole', signals: 'GET /api/ai/presence/signals', chatStatus: 'GET /api/chat/status', ledgerDecisions: 'ai.ledger.decisions via presence signals', riskHeadroom: 'presence signals risk block', agentRegistry: 'ai.agent.registry', attackEvents: 'GET /api/security/attacks', geopoliticalEvents: 'GET /api/news/geopolitical/events', geospatialState: 'GET /api/geospatial/surface', devices: 'api/devices.py (camera providers)', subscribe: 'alerts socket presence_signals_changed' };
+const UNAVAIL_REASON = { denied: 'presence is super admin only (PRESENCE_ROLE); refused, no data', unmeasured: 'no measurement exists', offline: 'feed offline; last good value kept and dimmed', loading: 'reading', degraded: 'feed stale' };
+function readingFor(id) { const st = S.data; const live = st === 'online' || st === 'degraded'; const p = PANELS.find((q) => q.id === id) || {};
+  const reason = st === 'unmeasured' ? (p.unmeasured || 'no measurement exists') : (UNAVAIL_REASON[st] || '');
+  return { state: st === 'online' ? 'mock' : st === 'denied' ? 'denied' : st === 'unmeasured' ? 'unmeasured' : st === 'offline' ? 'unavailable' : st === 'degraded' ? 'stale' : st, value: live ? 'MOCK' : null, source: (ADAPTER_SOURCES[id] || 'MOCK') + ' \u00b7 MOCK', at: live ? new Date().toISOString() : null, ttl_s: 30, reason }; }
 function redrawPanels(t = 0) { for (const po of panelObjs) drawPanel(po, t); }
 
 /* ---------- labels ---------- */
@@ -2450,7 +2699,7 @@ function applyCamera(t, dt) {
         const ex = 0, ez = ((ROOM.z0 + ROOM.z1) / 2 + 0.6) * U, ey = 1.65 * U; const k2 = S.motion === 'reduced' ? 1 : Math.min(1, dt * 4);
         R3.pos.lerp(_v.set(ex, ey, ez), k2); const fx = -Math.sin(iyaw), fz = -Math.cos(iyaw); R3.look.set(R3.pos.x + fx * 10, R3.pos.y + (rig.pitch - 0.08) * 10, R3.pos.z + fz * 10);
         camera.position.copy(R3.pos).add(interior.position); camera.lookAt(_v.copy(R3.look).add(interior.position)); return; }
-      const wM = boardMode ? 5.7 : 9.8; const D = (wM * U / 2) / Math.tan(hf) / 0.92 / free; const cx = (boardMode ? 0.9 : 0.0) * U, wallZ = ROOM.z0 * U;
+      frame.classList.toggle('boardview', boardMode); const wM = boardMode ? 5.7 : 9.8; const D = (wM * U / 2) / Math.tan(hf) / 0.92 / free; const cx = (boardMode ? 0.9 : 0.0) * U, wallZ = ROOM.z0 * U;
       const shift = docked ? -(1 - free) * Math.tan(hf) * D : 0; // the console covers the left: move the view so the room sits in the right part
       const tx = cx + shift + (boardMode ? 0 : clamp(char.position.x * 0.15, -1.5, 1.5)), ty = (boardMode ? 1.86 : 1.5) * U, tz = wallZ + D;
       const sway = S.motion === 'full' && !boardMode ? Math.sin(t * 0.3) * 0.08 : 0; const k = S.motion === 'reduced' ? 1 : Math.min(1, dt * 3);
@@ -2460,6 +2709,9 @@ function applyCamera(t, dt) {
     return;
   }
   char.visible = true;
+  if (WMAP.view && WMAP.mesh) { // M27: the camera travels to the map behind the AI; closed-form fit of the 20 m map width
+    const hf = Math.atan(Math.tan(rad(camera.fov / 2)) * camera.aspect); const D = (WMAP.W / 2) / Math.tan(hf) / 0.95; const k = S.motion === 'reduced' ? 1 : Math.min(1, dt * 2.5);
+    cam.pos.lerp(_v.set(0, WMAP.BACK.pos.y, WMAP.BACK.pos.z + D), k); cam.look.lerp(WMAP.BACK.pos, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); return; }
   if (C.follow) {
     const look = char.position.clone().add(V(0, 2.4, 0)); const pos = look.clone().add(V(0, 1.5, 9.2));
     cam.look.lerp(look, kk); cam.pos.lerp(pos, kk);
@@ -2529,7 +2781,7 @@ function clearArtifacts() { clearSheet(); clearModel(); S.hover = null; S.labelF
 function forceWorld() {
   SM.kick = true;
   if (char.parent !== world) world.add(char);
-  closeConsole(); frame.classList.remove('inroom'); rig.ty = rig.yaw = 0; MV.keys.clear(); MV.target = null;
+  closeConsole(); frame.classList.remove('inroom', 'boardview'); rig.ty = rig.yaw = 0; MV.keys.clear(); MV.target = null;
   interior.visible = false; world.visible = true; scene.fog = new THREE.FogExp2(0x040406, 0.0085);
   char.position.set(0, 0, 0); char.rotation.y = C.yawT = 0; $('#leave').style.display = 'none'; setFade(0);
   setMode('world'); releaseCamera(); S.openHouse = null;
@@ -2655,13 +2907,13 @@ async function roamTo(id) {
 function enterRoomNow(id) { const ho = houseObjs.find((h) => h.def.id === id); if (!ho) return false; stopAll(); S.running = null; setStop(false); clearArtifacts(); if (C.glb) C.walk = 0;
   SM.kick = true; showRoom(id); interior.add(char); char.position.set(-1.4 * U, 0, 0.9 * U); char.rotation.y = C.yawT = Math.PI; scene.fog = new THREE.FogExp2(0x040406, 0.02);
   world.visible = false; interior.visible = true; S.openHouse = ho; setMode('interior'); C.follow = false; $('#leave').style.display = 'block'; setFade(0); frame.classList.add('inroom'); S.camMode = 'room'; rig.ty = rig.yaw = 0; R3.pos.set(0, 8, 30); openConsole(); return true; }
-function leaveRoomNow() { if (S.mode !== 'interior') return false; stopAll(); closeAgentCard(); closeConsole(); frame.classList.remove('inroom'); rig.ty = rig.yaw = 0; MV.keys.clear(); MV.target = null; $('#leave').style.display = 'none'; forceWorld(); S.running = null; setStop(false); return true; }
+function leaveRoomNow() { if (S.mode !== 'interior') return false; stopAll(); closeAgentCard(); closeConsole(); frame.classList.remove('inroom', 'boardview'); rig.ty = rig.yaw = 0; MV.keys.clear(); MV.target = null; $('#leave').style.display = 'none'; forceWorld(); S.running = null; setStop(false); return true; }
 async function leaveRoom() {
   if (S.mode !== 'interior') return; const ho = S.openHouse;
   stopAll(); const my = token; S.running = 'roam:out'; setStop(true);
   try {
     note('Interior', 'Leave (Escape or button)', 'World', 'Same page, scene change', 'The character walks back out of the same door; the camera follows, then returns.');
-    closeAgentCard(); closeConsole(); frame.classList.remove('inroom'); rig.ty = rig.yaw = 0; MV.keys.clear(); MV.target = null; $('#leave').style.display = 'none'; caption('Leaving.'); await walkTo(Math.max(-1.5 * U, Math.min(1.5 * U, char.position.x)), 2.7 * U, 4.5);
+    closeAgentCard(); closeConsole(); frame.classList.remove('inroom', 'boardview'); rig.ty = rig.yaw = 0; MV.keys.clear(); MV.target = null; $('#leave').style.display = 'none'; caption('Leaving.'); await walkTo(Math.max(-1.5 * U, Math.min(1.5 * U, char.position.x)), 2.7 * U, 4.5);
     setMode('leaving'); setFade(1, true); await wait(0.4);
     SM.kick = true; world.add(char); interior.visible = false; world.visible = true; scene.fog = new THREE.FogExp2(0x040406, 0.0085);
     char.position.set(ho.step.x, 0, ho.step.z); C.yawT = char.rotation.y = Math.atan2(ho.front.x - ho.step.x, ho.front.z - ho.step.z);
@@ -2730,13 +2982,14 @@ canvas.addEventListener('pointercancel', (ev) => { PINCH.ids.delete(ev.pointerId
 canvas.addEventListener('pointerup', (ev) => {
   const wasPinch = PINCH.ids.size >= 2; PINCH.ids.delete(ev.pointerId); if (wasPinch) { rig.drag = null; return; }
   const d = rig.drag; rig.drag = null; if (d && !d.moved && S.mode === 'interior' && !S.running) { const r = pickResident(ev); if (r) { openAgentCard(r.agent, canvas); return; } if (boardPick(ev)) { openConsole(); $('#roomConsole').classList.remove('collapsed'); const f = $('#rcRows button'); if (f) f.focus(); return; } const fp = floorPick(ev); if (fp) { MV.target = fp; return; } }
+  if (d && !d.moved && S.mode === 'world' && !S.running) { const mp = mapPick(ev); if (mp) { if (!mp.none) mapSelect(mp.id); return; } }
   if (!d || d.moved || (S.mode !== 'world' && !S.running)) return;
   if (S.mode !== 'world') return; const h = pick(ev); if (!h) return;
   h.kind === 'panel' ? pointThenOpen(h.id, canvas) : SCEN.roam(h.id);
 });
 canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); rig.td = clamp(rig.td + ev.deltaY * 0.0008, 0.72, 1.12); }, { passive: false });
-addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('#agentCard').hidden) { ev.preventDefault(); closeAgentCard(); return; } if (ev.key === 'Escape' && !surface.open && (S.running || S.mode === 'interior')) { ev.preventDefault(); stopUi(); } });
-canvas.addEventListener('keydown', (ev) => { if (S.mode !== 'interior' && ev.key === 'ArrowLeft') { ev.preventDefault(); turnBy(TURN_STEP); } if (S.mode !== 'interior' && ev.key === 'ArrowRight') { ev.preventDefault(); turnBy(-TURN_STEP); } if (S.mode !== 'interior' && ev.key === 'ArrowUp') { ev.preventDefault(); rig.tp = clamp(rig.tp + 0.05, PITCH_MIN, PITCH_MAX); } if (S.mode !== 'interior' && ev.key === 'ArrowDown') { ev.preventDefault(); rig.tp = clamp(rig.tp - 0.05, PITCH_MIN, PITCH_MAX); } if (ev.key === '+') rig.td = Math.max(0.72, rig.td - 0.05); if (ev.key === '-') rig.td = Math.min(1.12, rig.td + 0.05); });
+addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && WMAP.view && !PAL.open && !INC.open) { ev.preventDefault(); mapTravel(false); return; } if (ev.key === 'Escape' && !$('#agentCard').hidden) { ev.preventDefault(); closeAgentCard(); return; } if (ev.key === 'Escape' && !surface.open && (S.running || S.mode === 'interior')) { ev.preventDefault(); stopUi(); } });
+canvas.addEventListener('keydown', (ev) => { if (WMAP.view && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Enter')) { ev.preventDefault(); if (ev.key !== 'Enter') mapStep(ev.key === 'ArrowRight' ? 1 : -1); return; } if (S.mode !== 'interior' && ev.key === 'ArrowLeft') { ev.preventDefault(); turnBy(TURN_STEP); } if (S.mode !== 'interior' && ev.key === 'ArrowRight') { ev.preventDefault(); turnBy(-TURN_STEP); } if (S.mode !== 'interior' && ev.key === 'ArrowUp') { ev.preventDefault(); rig.tp = clamp(rig.tp + 0.05, PITCH_MIN, PITCH_MAX); } if (S.mode !== 'interior' && ev.key === 'ArrowDown') { ev.preventDefault(); rig.tp = clamp(rig.tp - 0.05, PITCH_MIN, PITCH_MAX); } if (ev.key === '+') rig.td = Math.max(0.72, rig.td - 0.05); if (ev.key === '-') rig.td = Math.min(1.12, rig.td + 0.05); });
 $('#leave').addEventListener('click', leaveRoom);
 $('#stop').addEventListener('click', stopUi);
 
@@ -2955,7 +3208,7 @@ let frames = 0;
 function boot() {
   initCopy();
   if (!webglOk) { buildMirror(); initRosterPanel(); initHelp(); S.renderer = '2d'; $('#fallback').style.display = 'block'; $('#rendererChip').textContent = 'renderer: 2D fallback (no WebGL)'; for (const b of document.querySelectorAll('#segRender button')) b.setAttribute('aria-pressed', String(b.dataset.v === '2d')); note('Start', 'WebGL not available', '2D fallback', 'In place', 'The approved picture keeps working.'); return; }
-  buildCharacter(); setProgress(15, 'Building the room...'); attachGLB().then(() => { S.glb = true; maybeLive(); loadOtherForms(); }).catch((e) => { S.glb = false; errors.push('glb: ' + String((e && e.message) || e)); maybeLive(); }); buildStage(); buildLighting(); buildHouses(); buildPanels(); buildInterior(); buildModel(); setModel(0); buildMirror(); initConsole(); initSummon(); initPalette(); initViewControls(); initRosterPanel(); initHelp();
+  buildCharacter(); setProgress(15, 'Building the room...'); attachGLB().then(() => { S.glb = true; maybeLive(); loadOtherForms(); }).catch((e) => { S.glb = false; errors.push('glb: ' + String((e && e.message) || e)); maybeLive(); }); buildStage(); buildLighting(); buildHouses(); buildPanels(); buildInterior(); buildModel(); setModel(0); buildMirror(); initConsole(); initSummon(); initPalette(); initViewControls(); initGeo(); initGeoPanel(); initWorldMap(); initCards(); initIncident(); initRosterPanel(); initHelp();
   for (const po of panelObjs) { const a = po.target.clone(); const b = V(0, 3.4, 0); const m = a.clone().lerp(b, 0.5); m.y += 0.9; const cv = new THREE.QuadraticBezierCurve3(a, m, b); const tr = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cv.getPoints(48)), lineMat(COL.hi, 0.16)); world.add(tr); }
   const dust = new Float32Array(420 * 3); for (let i = 0; i < 420; i++) { const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 8; dust[i * 3] = Math.cos(a) * r; dust[i * 3 + 1] = Math.random() * 7; dust[i * 3 + 2] = Math.sin(a) * r - 2; }
   const motesW = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dust, 3)), new THREE.PointsMaterial({ color: 0xaebcff, size: 0.05, map: glowTexture('#ffffff', '#9aa8ff', 32), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })); world.add(motesW); S.motesW = motesW;
@@ -2986,14 +3239,14 @@ function loop() {
     if (S.orbs) for (const b of S.orbs) b.o.position.y = b.y0 + Math.sin(t * 0.6 + b.ph) * 0.12;
   } else model.grp.rotation.y = 0.6;
   for (const po of panelObjs) { const target = S.hover === po.def.id ? 1 : 0; po.glow += (target - po.glow) * 0.15; po.border.material.opacity = 0.14 + po.glow * 0.7; }
-  animateHouses(t, dt); updateResidents(dt, t);
+  animateHouses(t, dt); updateResidents(dt, t); updateWorldMap(); updateCards(dt);
   for (const ho of houseObjs) { const on = S.hover === ho.def.id; ho.door.material.opacity += ((on ? 1 : 0.7 + (S.motion === 'full' ? Math.sin(t * 2 + ho.def.x) * 0.12 : 0)) - ho.door.material.opacity) * 0.15; ho.base.material.opacity = on ? 0.95 : 0.5; }
   if (now - lastRedraw > (S.motion === 'full' ? 120 : 400) || S.hover || frames < 16) { lastRedraw = now; redrawPanels(S.motion === 'full' ? t : 0); }
   applyCamera(t, dt); placeLabels(); composer.render();
   frameDone(now);
 }
 window.__proto = {
-  enterRoomNow, leaveRoomNow, rig, turnBy, turnTo, resetView, wrapPi, PAL, PAGES, resolveSummon, pickPage, openPalette, closePalette, palExplain, palPrepare, palPropose, palRequest, l3Check, MONEY_PAGES, PAGE_HOUSE, HELP, raiseIssue, offerHelp, decideIssue, helpCounters, helperCandidates, openIssues, helpTick, renderHelp, residents, ROSTER, SKILLS, LEASE, leaseAcquire, leaseRelease, leaseReassign, agentState, rosterCounts, sendAgent, summon, unsummon, SUMMONED, CAPABILITIES, askRoom, answerQuestion, roomCommand, actOnRow, undoRoom, MV, freeAt, assignBodies, U, get rooms() { return rooms; }, openAgentCard, closeAgentCard, showRoom, get activeRoom() { return activeRoom; }, DEPTS, houseObjs, PL, Q, get loopKind() { return loopKind; }, applyQuality, showPoster,   CP, changeSlot, copyTick, validateCopy, renderAdmin,   applyLook, get lightRig() { return lightRig; }, xfxPreview, xfxEnd, XFX, get curForm() { return curForm; }, forms, showForm, performTransform, FORMS, THREE, char, J, camera, S, C, HOME, scene, viewTo, VIEWS, errors, get frames() { return frames; }, webglOk, SCEN, stopUi, resetWorld, leaveRoom, openPanel, pointThenOpen,
+  enterRoomNow, leaveRoomNow, INC, CAMS, incidentOpen, incidentClose, incidentHighlight, CARDS, CARD_TYPES, swapCard, sizeCard, stepSize, focusCard, explainCard, panelObjs, WMAP, mapTravel, mapSetMode, mapSelect, mapStep, drawWorldMap, GEO, GEO_CATS, geoPoll, geoState, geoVisible, geoChanged, get planets() { return planets; }, LAND_RINGS, get renderer() { return renderer; }, readingFor, ADAPTER, ADAPTER_SOURCES, rig, turnBy, turnTo, resetView, wrapPi, PAL, PAGES, resolveSummon, pickPage, openPalette, closePalette, palExplain, palPrepare, palPropose, palRequest, l3Check, MONEY_PAGES, PAGE_HOUSE, HELP, raiseIssue, offerHelp, decideIssue, helpCounters, helperCandidates, openIssues, helpTick, renderHelp, residents, ROSTER, SKILLS, LEASE, leaseAcquire, leaseRelease, leaseReassign, agentState, rosterCounts, sendAgent, summon, unsummon, SUMMONED, CAPABILITIES, askRoom, answerQuestion, roomCommand, actOnRow, undoRoom, MV, freeAt, assignBodies, U, get rooms() { return rooms; }, openAgentCard, closeAgentCard, showRoom, get activeRoom() { return activeRoom; }, DEPTS, houseObjs, PL, Q, get loopKind() { return loopKind; }, applyQuality, showPoster,   CP, changeSlot, copyTick, validateCopy, renderAdmin,   applyLook, get lightRig() { return lightRig; }, xfxPreview, xfxEnd, XFX, get curForm() { return curForm; }, forms, showForm, performTransform, FORMS, THREE, char, J, camera, S, C, HOME, scene, viewTo, VIEWS, errors, get frames() { return frames; }, webglOk, SCEN, stopUi, resetWorld, leaveRoom, openPanel, pointThenOpen,
   info: () => ({ mode: S.mode, running: S.running, done: S.done.slice(), char: { x: +char.position.x.toFixed(2), z: +char.position.z.toFixed(2), yaw: +char.rotation.y.toFixed(2), inInterior: char.parent === interior }, sheets: sheets.map((s) => s.id), model: model.k, cardHidden: $('#card').hidden, pending: pend.size }),
 };
 boot();
