@@ -203,3 +203,36 @@ def get_data_model(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any
         "status": "completed",
         "data_model": model.to_dict(),
     }
+
+
+@router.get("/adapters")
+def get_adapters(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
+    """List all registered Red Team capability adapters with health status.
+
+    Returns each adapter's ID, title, division, operating level,
+    capabilities, and a health check derived from the live registry.
+    """
+    from ai.redteam.capabilities import build_red_team_registry
+
+    registry = build_red_team_registry()
+    adapters = []
+    for adapter in registry.values():
+        spec = adapter.spec
+        # Health check: verify spec is intact and capabilities are present
+        healthy = spec is not None and bool(spec.capabilities)
+        adapters.append({
+            "adapter_id": spec.adapter_id,
+            "title": spec.title,
+            "division": spec.division,
+            "division_name": spec.division_name,
+            "level": spec.level.value if hasattr(spec.level, "value") else str(spec.level),
+            "capabilities": list(spec.capabilities),
+            "healthy": healthy,
+        })
+
+    return {
+        "status": "completed",
+        "total": len(adapters),
+        "healthy_count": sum(1 for a in adapters if a["healthy"]),
+        "adapters": adapters,
+    }

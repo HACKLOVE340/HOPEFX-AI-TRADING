@@ -270,3 +270,24 @@ class TestRedTeamAPIEndpoints:
         """Superadmin role must be allowed Red Team access."""
         r = client.get("/api/red-team/metrics")
         assert r.status_code == 200, f"Superadmin should be allowed, got {r.status_code}"
+
+    def test_adapters_endpoint(self, client):
+        """GET /api/red-team/adapters returns all 49 adapters with health."""
+        r = client.get("/api/red-team/adapters")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "completed"
+        assert data["total"] == 49
+        assert data["healthy_count"] == 49
+        assert len(data["adapters"]) == 49
+        # Each adapter has required fields
+        for a in data["adapters"]:
+            assert "adapter_id" in a
+            assert "title" in a
+            assert "division" in a
+            assert "level" in a
+            assert "capabilities" in a
+            assert "healthy" in a
+        # Verify all 47 divisions are covered
+        divisions = {a["division"] for a in data["adapters"]}
+        assert len(divisions) == 47, f"Expected 47 divisions, got {len(divisions)}"
