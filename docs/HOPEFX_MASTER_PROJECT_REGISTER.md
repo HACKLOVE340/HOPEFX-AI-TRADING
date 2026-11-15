@@ -181,7 +181,50 @@ record.
 
 ---
 
-## 10. Related Documents
+## 10. Master Unified Engineering Completion Mission (2026-11-14)
+
+The 8-item acceptance sequence is complete. A master unified mission
+was issued: continuous discovery, root-cause repair, integration,
+verification, and register reconciliation until all acceptance gates
+pass or a genuine blocker halts progress.
+
+### 10.1 Defect Register — Master Mission
+
+| ID | Finding | Severity | Affected System | Root Cause | Resolution | Commit | Status |
+|---|---|---|---|---|---|---|---|
+| MM-001 | `execute_intervention` in `api/superadmin/trading_interventions.py` bypassed kill-switch and trading-pause gates | **P0** | Trading safety | No `enforce_pre_trade_gates()` call before execution phase | Added gate call after approval consumption, before execution. Fail-closed on halt. | `007563f` | ✅ Verified |
+| MM-002 | `LedgerService` fully implemented but zero application callers — trades executed without reaching authoritative ledger | **P0** | Financial integrity | `trade_executor.py` never posted to ledger | Added `_post_trade_to_ledger()` wired into open/close paths. Balanced double-entry, Decimal via `str()`, idempotency keys. Best-effort (failure logged, trade not failed). 9 regression tests. | `c89066e` | ✅ Verified |
+| MM-003 | `PositionEventService` fully implemented but zero application callers — Invariant D unenforced in execution | **P1** | Financial integrity | `trade_executor.py` never recorded position events | Added `_record_position_event()` wired into open/close paths. Best-effort. 3 regression tests. | `cba01d3` | ✅ Verified |
+| MM-004 | `_init_integrations()` in `api/safe_agent_platform.py` crashed module import when config store unavailable | **P1** | Frontend/API | Module-level write to config store with no try/except | Wrapped seeding in try/except — defer on failure, lazy-seed on first read. Resolves 4 collection errors. | `fcab77e` | ✅ Verified |
+| MM-005 | `ReconciliationService` fully implemented but zero callers — broker/internal reconciliation never ran automatically | **P0** | Financial integrity | No startup factory or schedule wiring | Added `run_forever()` loop, `init_reconciliation()` factory, and `financial_reconciliation` schedule entry. 6 regression tests. | `138731d` | ✅ Verified |
+| MM-006 | 172 pytest collection errors from missing `httpx`/`aiohttp` packages | **P1** | Test infrastructure | Optional test dependencies not installed | Installed `httpx` and `aiohttp`. Reduced to 0 collection errors. | Environment | ✅ Verified |
+
+### 10.2 Discovery Sweep — Areas Verified Sound
+
+| Area | Check | Result |
+|---|---|---|
+| SSRF protection | `_resolve_and_validate_webhook_url` DNS resolution, IP pinning, private-IP rejection | ✅ Solid — DNS rebinding prevention |
+| API route authentication | All `@router.post/put/delete` routes checked for auth | ✅ Solid — all use `Depends(...)` or `_require_admin()`. Stripe webhook HMAC-verified. |
+| Distributed locking | `DistributedLock` in `cache/redis_manager.py` (SET NX PX, Lua atomic release/renew) | ✅ Solid |
+| AI spend ceiling | `budget.py::reserve()` checked before model calls, RedisBudgetStore Lua atomic | ✅ Solid — enforced before, not after |
+| Kill switch | File-based flag, Redis latch, K8s configmap watch, broker CoD verification | ✅ Solid |
+| Approval consumption | Distributed lock + atomic get-and-delete via ConfigStore | ✅ Solid — atomic across workers |
+| Outbox delivery ack | `published_at` set after Redis publish, idempotency skip on duplicate keys | ✅ Solid |
+| Risk decision ledger | Wired into `api/trading.py` (`_record_decision`, `link_order`, `decision_for_order`) | ✅ Solid |
+| Pre-trade gates | All order paths (`gateway.py`, `advanced_orders.py`, `trading.py`, `graphql_schema.py`, `trading_interventions.py`) call `enforce_pre_trade_gates()` | ✅ Solid |
+| Event consumer idempotency | `IdempotentConsumer` with `event_consumer_state` table ready | ⚠️ Utility awaiting subscribers — outbox has built-in idempotency |
+| `finance/lifecycle.py` `LifecycleManager` | Full lifecycle state machines with persistent state | ⚠️ Ready for integration — not yet wired into strategy/model/agent management |
+| Financial display paths | Equity/balance mutations in `api/pnl_dashboard.py`, `api/performance.py`, `execution/hopefx_engine.py` | ✅ Read-only calculations for display — not transaction paths |
+| Float at serialization boundary | `float()` conversions in `api/billing.py`, `api/graphql_schema.py` | ✅ JSON serialization — accounting boundary uses Decimal |
+
+### 10.3 Live Trading Status
+
+**Live trading remains DISABLED.** No merge or deployment to production
+without explicit owner approval.
+
+---
+
+## 11. Related Documents
 
 | Document | Role |
 |---|---|
