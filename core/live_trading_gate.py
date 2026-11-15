@@ -472,18 +472,25 @@ class LiveTradingGate:
         This is the security assurance check: the Red Team's
         :class:`~ai.redteam.assurance.IndependentReleaseAssurance` must
         have run and returned ``approved=True`` before any live order is
-        permitted. The check re-derives the decision independently from
-        security memory, the campaign ledger, and the evidence log.
+        permitted. The decision is cached via :class:`ReleaseGateCache`
+        — the expensive 7-gate re-derivation only runs when the
+        underlying state (memory, evidence, policy) has changed.
+
+        The cache is security-safe: any change to memory, evidence, or
+        policy invalidates the cache via a fingerprint, so a stale
+        decision is never returned.
 
         If the Red Team module is unavailable (e.g. in a stripped-down
         deployment), the check fails closed — live trading is blocked
         until the Red Team release gate is available and passes.
         """
         try:
-            from ai.redteam.assurance import IndependentReleaseAssurance
+            from ai.redteam.release_cache import ReleaseGateCache
 
-            assurance = IndependentReleaseAssurance()
-            decision = assurance.assess(target="live_trading_release")
+            cache = ReleaseGateCache()
+            decision, from_cache = cache.get_or_assess(target="live_trading_release")
+
+            source = " (cached)" if from_cache else ""
 
             if not decision.approved:
                 failures = "; ".join(
@@ -491,11 +498,11 @@ class LiveTradingGate:
                 )
                 return False, (
                     f"Red Team release gate BLOCKED — {decision.failed_gates} "
-                    f"gate(s) failed. {failures}"
+                    f"gate(s) failed. {failures}{source}"
                 )
             return True, (
                 f"Red Team release gate passed — {decision.passed_gates}/"
-                f"{len(decision.gates)} gates verified, digest {decision.digest}"
+                f"{len(decision.gates)} gates verified, digest {decision.digest}{source}"
             )
         except ImportError:
             # Red Team module not available — fail closed for security

@@ -146,6 +146,10 @@ from ai.redteam.executor import (
     CycleReport,
     AdaptiveTestingExecutor,
 )
+from ai.redteam.release_cache import (
+    CachedDecision,
+    ReleaseGateCache,
+)
 
 __all__ = [
     # Intelligence core
@@ -209,4 +213,6 @@ __all__ = [
     "TestExecutionRecord",
     "CycleReport",
     "AdaptiveTestingExecutor",
+    "CachedDecision",
+    "ReleaseGateCache",
 ]
