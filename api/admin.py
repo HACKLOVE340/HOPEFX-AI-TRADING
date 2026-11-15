@@ -945,11 +945,11 @@ def get_system_metrics(user: TokenPayload = Depends(require_role("admin"))) -> A
 
 
 @router.get("/redteam/observability", response_model=None, summary="Red Team operational observability")
-def get_redteam_observability(user: TokenPayload = Depends(require_role("admin"))) -> Any:
+def get_redteam_observability(user: TokenPayload = Depends(require_role("superadmin"))) -> Any:
     """Red Team operational status: metrics, acceptance gates, kill switch,
     adapter health, and open findings — all from live Red Team modules.
 
-    Requires: role >= 'admin'.
+    Superadmin-gated: the Red Team surface requires superadmin rank.
     """
     try:
         from ai.redteam.metrics import SecurityMetricsEngine

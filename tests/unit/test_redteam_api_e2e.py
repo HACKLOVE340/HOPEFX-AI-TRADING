@@ -38,11 +38,11 @@ def client():
     app = FastAPI()
     app.include_router(redteam_router)
 
-    # Override the admin dependency with a fake that returns an admin payload
+    # Override the admin dependency with a fake that returns a superadmin payload
     def _fake_admin():
         return TokenPayload(
-            sub="test-admin",
-            role="admin",
+            sub="test-superadmin",
+            role="superadmin",
             email="test@hopefx.ai",
         )
 
@@ -240,3 +240,33 @@ class TestRedTeamAPIEndpoints:
                            "business_impact", "financial_impact",
                            "recommended_remediation", "assigned_owner"):
                 assert field in f, f"Finding missing §11 field: {field}"
+
+    def test_admin_role_denied(self, client):
+        """Regular admin (non-superadmin) must be denied Red Team access.
+
+        Tests the require_role('superadmin') dependency directly: a regular
+        admin payload must raise 403, not pass through.
+        """
+        from api.auth import TokenPayload, require_role
+        import pytest
+        from fastapi import HTTPException
+
+        dep = require_role("superadmin")
+
+        # Admin payload must be denied
+        admin_payload = TokenPayload(sub="test-admin", role="admin")
+        with pytest.raises(HTTPException) as exc_info:
+            dep(admin_payload)
+        assert exc_info.value.status_code == 403, (
+            f"Admin should get 403, got {exc_info.value.status_code}"
+        )
+
+        # Superadmin payload must be allowed
+        sa_payload = TokenPayload(sub="test-superadmin", role="superadmin")
+        result = dep(sa_payload)
+        assert result.role == "superadmin"
+
+    def test_superadmin_role_allowed(self, client):
+        """Superadmin role must be allowed Red Team access."""
+        r = client.get("/api/red-team/metrics")
+        assert r.status_code == 200, f"Superadmin should be allowed, got {r.status_code}"

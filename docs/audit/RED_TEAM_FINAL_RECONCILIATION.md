@@ -34,7 +34,7 @@ The HOPEFX/Arena Red Team has been built as an intelligent, multi-disciplinary a
 | 14 | Security Metrics | ✅ COMPLETE | 37 metrics across 17 areas | `metrics.py` |
 | 15 | Data Model | ✅ COMPLETE | Identities, remediation, verification, regression, incidents, exceptions | `data_model.py` |
 | 16 | Intelligence Core | ✅ COMPLETE | 8 intelligence-engine additions | `intelligence.py` |
-| 17 | API Surface | ✅ COMPLETE | 9 read-only admin-gated endpoints | `api/redteam.py`, `test_redteam_api_e2e.py` |
+| 17 | API Surface | ✅ COMPLETE | 9 read-only superadmin-gated endpoints | `api/redteam.py`, `test_redteam_api_e2e.py` |
 | 18 | Frontend Workspace | ✅ COMPLETE | 7-tab workspace, TypeScript clean | `frontend/src/pages/RedTeam.tsx` |
 | 19 | Acceptance Gates | ✅ COMPLETE | 10 gates (A-J), 73 checks, all passing | `acceptance_gates.py` |
 | 20 | Metrics & Observability | ✅ COMPLETE | 37 metrics, 17 categories | `metrics.py` |
@@ -95,7 +95,7 @@ The HOPEFX/Arena Red Team has been built as an intelligent, multi-disciplinary a
 
 ### 3.4 API Surface (9 endpoints)
 
-All admin-gated, all read-only, all derive from live modules:
+All superadmin-gated, all read-only, all derive from live modules:
 
 | Endpoint | Description |
 |----------|-------------|

@@ -10,7 +10,9 @@ endpoint derives its response from live Red Team modules — metrics,
 self-assessment, challenge results, scenario library, framework
 mappings, and open findings. Nothing is hardcoded.
 
-Admin-gated: the Red Team surface is an admin/operator concern.
+Superadmin-gated: the Red Team surface is a high-privilege security
+operations concern. Only superadmin-rank tokens may access it — regular
+admins do not have the authority to operate the Red Team.
 """
 
 from __future__ import annotations
@@ -26,10 +28,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/red-team", tags=["Red Team"])
 
-_VIEWER_ROLE = "admin"
+_VIEWER_ROLE = "superadmin"
 
 
-def _get_admin(payload: TokenPayload = Depends(require_role("admin"))) -> TokenPayload:
+def _get_admin(payload: TokenPayload = Depends(require_role("superadmin"))) -> TokenPayload:
     return payload
 
 
