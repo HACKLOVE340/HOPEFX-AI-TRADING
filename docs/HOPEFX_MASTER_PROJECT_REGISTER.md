@@ -148,7 +148,40 @@ The full item-by-item triage remains in `docs/MASTER_INVARIANT_TRIAGE.md`.
 
 ---
 
-## 9. Related Documents
+## 9. Acceptance Sequence — 8-Item Verification (2026-11-14)
+
+The 8-item acceptance sequence was executed sequentially on branch
+`arena/baccd4c0-hopefx-ai-trading`. Each item was implemented, tested,
+committed, and pushed before moving to the next. No merge to production
+has been performed; live trading remains disabled.
+
+| # | Item | Commit | Tests | Status |
+|---|---|---|---|---|
+| 1 | Action dispatcher and emergency-stop | `4891bc83d` | 12 | ✅ Pass |
+| 2 | Distributed approval and credential persistence | `4891bc83d` | 13 | ✅ Pass |
+| 3 | Ledger correctness and outbox delivery | `06c4b368f` | 13 | ✅ Pass |
+| 4 | Fail-closed risk enforcement on every order route | `1e8303307` | 18 | ✅ Pass |
+| 5 | Agent scaler recovery and cross-worker budget limits | `022d4c8a5` | 25 | ✅ Pass |
+| 6 | Frontend build and route acceptance | `67bfb1cee` | 117 | ✅ Pass |
+| 7 | Real database backup-and-restore testing | `67e331905` | 14 | ✅ Pass |
+| 8 | Release-gate evidence and register reconciliation | This commit | — | ✅ Done |
+
+**Total acceptance tests:** 212 passed.
+
+Key architectural additions:
+- `risk/enforcement.py` — shared fail-closed pre-trade gate module
+  wired into gateway, advanced orders, and (existing) REST/GraphQL routes
+- `finance/ledger.py` — atomic outbox event write within each
+  transaction (ledger_transaction_posted)
+- `ai/instances/scaler.py` — fixed budget persistence field name and
+  recovery constructor defaults
+
+See `docs/completion/RELEASE_GATE_EVIDENCE.md` for the full evidence
+record.
+
+---
+
+## 10. Related Documents
 
 | Document | Role |
 |---|---|
