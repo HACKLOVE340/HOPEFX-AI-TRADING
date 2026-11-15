@@ -52,6 +52,15 @@
 * ``council``   -- 9-agent adversarial council for collaborative attack
                   reasoning. Intelligence-level only; recommends, never executes.
 
+**Phase 7 — independent release assurance (new)**
+* ``adaptive``  -- adaptive testing intelligence: plans the next tests to
+                  run based on risk state, findings, and coverage gaps.
+* ``detection`` -- detection engineering intelligence: assesses control
+                  coverage, identifies gaps, and recommends detections.
+* ``assurance`` -- independent release gate: seven-point assessment that
+                  produces a go/no-go decision before any promotion to live
+                  trading. Re-derives everything independently.
+
 All deterministic heuristics and safe internal simulations. No network calls,
 no model calls, no autonomous action. The load-bearing controls remain the
 approval gates downstream.
@@ -116,6 +125,22 @@ from ai.redteam.purple import (
     RemediationVerification,
     PurpleTeamIntegration,
 )
+from ai.redteam.adaptive import (
+    TestCandidate,
+    AdaptiveTestPlan,
+    AdaptiveTestingEngine,
+)
+from ai.redteam.detection import (
+    DetectionCoverage,
+    DetectionGap,
+    DetectionCoverageReport,
+    DetectionEngineeringEngine,
+)
+from ai.redteam.assurance import (
+    GateCheck,
+    ReleaseGateDecision,
+    IndependentReleaseAssurance,
+)
 
 __all__ = [
     # Intelligence core
@@ -164,4 +189,15 @@ __all__ = [
     "FindingReport",
     "RemediationVerification",
     "PurpleTeamIntegration",
+    # Phase 7: adaptive testing, detection engineering, release assurance
+    "TestCandidate",
+    "AdaptiveTestPlan",
+    "AdaptiveTestingEngine",
+    "DetectionCoverage",
+    "DetectionGap",
+    "DetectionCoverageReport",
+    "DetectionEngineeringEngine",
+    "GateCheck",
+    "ReleaseGateDecision",
+    "IndependentReleaseAssurance",
 ]

@@ -996,7 +996,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "redteam": Department(
         key="redteam",
         title="Red Team — Adversary Simulation & Security Testing",
-        status="running: 20 divisions, intelligence core, policy gateway, purple team, council",
+        status="running: 20 divisions, intelligence core, policy gateway, purple team, council, release assurance",
         agents=(
             "Red Team Director",
             "Threat Intelligence Analyst",
@@ -1098,6 +1098,10 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action("redteam", "council_analyze", ToolRisk.READ_ONLY, "Run the 9-agent adversarial council against a target.", redteam.council_analyze),
             _action("redteam", "council_status", ToolRisk.READ_ONLY, "Report the adversarial council's composition.", redteam.council_status),
             _action("redteam", "learn_from_history", ToolRisk.READ_ONLY, "Run institutional learning against security memory.", redteam.learn_from_history),
+            _action("redteam", "run_release_gate", ToolRisk.READ_ONLY, "Run the independent release gate — final go/no-go before live trading.", redteam.run_release_gate),
+            _action("redteam", "plan_adaptive_tests", ToolRisk.READ_ONLY, "Plan the next tests to run based on current risk state.", redteam.plan_adaptive_tests),
+            _action("redteam", "assess_detection_coverage", ToolRisk.READ_ONLY, "Assess detection coverage across all known controls.", redteam.assess_detection_coverage),
+            _action("redteam", "recommend_detections", ToolRisk.READ_ONLY, "Recommend detections to fill coverage gaps.", redteam.recommend_detections),
             # Intelligence core
             _action("redteam", "build_attack_graph", ToolRisk.READ_ONLY, "Build the attack-path intelligence graph with HOPEFX assets.", redteam.build_attack_graph),
             _action("redteam", "reason_attack_paths", ToolRisk.READ_ONLY, "Run adversary reasoning against a target in the graph.", redteam.reason_attack_paths),

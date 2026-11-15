@@ -1734,7 +1734,9 @@ class PurpleTeamAdapter(RedTeamAdapter):
 # ── Adapter registry ──────────────────────────────────────────────────────
 
 def build_red_team_registry() -> dict[str, RedTeamAdapter]:
-    """Build and return all 20 Red Team capability adapters."""
+    """Build and return all 21 Red Team capability adapters."""
+    from ai.redteam.capabilities_assurance import ReleaseAssuranceAdapter
+
     return {
         "redteam.adversary_intelligence": AdversaryIntelligenceAdapter(),
         "redteam.penetration_assessment": PenetrationAssessmentAdapter(),
@@ -1756,6 +1758,7 @@ def build_red_team_registry() -> dict[str, RedTeamAdapter]:
         "redteam.data_privacy_exfiltration": DataPrivacyAdapter(),
         "redteam.resilience_incident": ResilienceIncidentAdapter(),
         "redteam.purple_team_remediation": PurpleTeamAdapter(),
+        "redteam.release_assurance": ReleaseAssuranceAdapter(),
     }
 
 
@@ -1783,5 +1786,6 @@ __all__ = [
     "DataPrivacyAdapter",
     "ResilienceIncidentAdapter",
     "PurpleTeamAdapter",
+    "ReleaseAssuranceAdapter",
     "build_red_team_registry",
 ]

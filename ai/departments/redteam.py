@@ -755,6 +755,111 @@ def learn_from_history(*, operator: str = "red-team-operator", approved: bool = 
     }
 
 
+# ── Phase 7: Independent Release Assurance actions ────────────────────────
+
+def run_release_gate(*, target: str = "capability_release", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Run the independent release gate — the final go/no-go before live trading."""
+    from ai.redteam.assurance import IndependentReleaseAssurance
+    assurance = IndependentReleaseAssurance()
+    decision = assurance.assess(target=target)
+    return {
+        "status": "assessed",
+        "decision_id": decision.decision_id,
+        "target": decision.target,
+        "approved": decision.approved,
+        "digest": decision.digest,
+        "passed_gates": decision.passed_gates,
+        "failed_gates": decision.failed_gates,
+        "critical_failures": decision.critical_failures,
+        "gates": [
+            {
+                "gate": g.gate,
+                "passed": g.passed,
+                "severity": g.severity,
+                "message": g.message,
+            }
+            for g in decision.gates
+        ],
+        "operator": operator,
+    }
+
+
+def plan_adaptive_tests(*, max_candidates: int = 10, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Plan the next tests to run based on current risk state."""
+    from ai.redteam.adaptive import AdaptiveTestingEngine
+    engine = AdaptiveTestingEngine()
+    plan = engine.plan_next_tests(max_candidates=max_candidates)
+    return {
+        "status": "planned",
+        "plan_id": plan.plan_id,
+        "rationale": plan.rationale,
+        "total_candidates": len(plan.candidates),
+        "candidates": [
+            {
+                "test_id": c.test_id,
+                "capability": c.capability,
+                "rationale": c.rationale,
+                "finding_id": c.finding_id,
+                "priority_score": round(c.priority_score, 4),
+                "severity": c.severity,
+                "target": c.target,
+                "confidence": c.confidence,
+            }
+            for c in plan.candidates
+        ],
+        "operator": operator,
+    }
+
+
+def assess_detection_coverage(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Assess detection coverage across all known controls."""
+    from ai.redteam.detection import DetectionEngineeringEngine
+    engine = DetectionEngineeringEngine()
+    report = engine.assess()
+    return {
+        "status": "assessed",
+        "report_id": report.report_id,
+        "total_controls": report.total_controls,
+        "covered_controls": report.covered_controls,
+        "gap_controls": report.gap_controls,
+        "coverage_ratio": round(report.coverage_ratio, 4),
+        "controls": [
+            {
+                "control_id": c.control_id,
+                "effectiveness": round(c.effectiveness, 4),
+                "observations_count": c.observations_count,
+                "last_observed": c.last_observed,
+                "status": c.status,
+            }
+            for c in report.controls
+        ],
+        "operator": operator,
+    }
+
+
+def recommend_detections(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Recommend detections to fill coverage gaps."""
+    from ai.redteam.detection import DetectionEngineeringEngine
+    engine = DetectionEngineeringEngine()
+    gaps = engine.recommend_detections()
+    return {
+        "status": "recommended",
+        "total_gaps": len(gaps),
+        "gaps": [
+            {
+                "gap_id": g.gap_id,
+                "control_id": g.control_id,
+                "description": g.description,
+                "risk": g.risk,
+                "recommendation": g.recommendation,
+                "related_findings": g.related_findings,
+            }
+            for g in gaps
+        ],
+        "operator": operator,
+    }
+
+
 # ── Intelligence core actions ─────────────────────────────────────────────
 
 def build_attack_graph(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
@@ -926,6 +1031,10 @@ __all__ = [
     "council_analyze",
     "council_status",
     "learn_from_history",
+    "run_release_gate",
+    "plan_adaptive_tests",
+    "assess_detection_coverage",
+    "recommend_detections",
     "build_attack_graph",
     "reason_attack_paths",
     "gateway_status",

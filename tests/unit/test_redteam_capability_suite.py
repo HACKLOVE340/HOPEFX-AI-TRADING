@@ -140,7 +140,7 @@ class TestRedTeamDepartmentRegistration:
 
     def test_declared_action_count(self, redteam_dept):
         """The department declares 57 actions across 20 divisions + intelligence core."""
-        assert len(redteam_dept.actions) == 76
+        assert len(redteam_dept.actions) == 80
 
     def test_all_actions_in_global_registry(self):
         names = {a.name for a in all_actions()}
@@ -151,8 +151,8 @@ class TestRedTeamDepartmentRegistration:
 # ── Capability adapter registry ───────────────────────────────────────────
 
 class TestRedTeamAdapterRegistry:
-    def test_registry_has_20_adapters(self, registry):
-        assert len(registry) == 20
+    def test_registry_has_21_adapters(self, registry):
+        assert len(registry) == 21
 
     def test_all_adapters_have_valid_specs(self, registry):
         for adapter_id, adapter in registry.items():
