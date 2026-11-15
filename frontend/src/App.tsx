@@ -105,6 +105,7 @@ const PatternDetector      = React.lazy(() => import('./pages/PatternDetector'))
 const BotOperations         = React.lazy(() => import('./pages/BotOperations'));
 const AIIntelligence       = React.lazy(() => import('./pages/AIIntelligence'));
 const AICore               = React.lazy(() => import('./pages/AICore'));
+const RedTeam              = React.lazy(() => import('./pages/RedTeam'));
 const SupportConsole       = React.lazy(() => import('./pages/SupportConsole'));
 const Support              = React.lazy(() => import('./pages/Support'));
 
@@ -734,6 +735,7 @@ const AppShell: React.FC = () => {
             <Route path="/observability" element={wrap(adminOnly(<Observability />))} />
             <Route path="/ml-ops"        element={wrap(adminOnly(<MLDashboard />))} />
             <Route path="/ai-core"       element={wrap(superAdminOnly(<AICore />))} />
+            <Route path="/red-team"      element={wrap(adminOnly(<RedTeam />))} />
             {/* Owner decision 2026-10-20: one surface. /ai is kept as a redirect so old links land on AI Core. */}
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />

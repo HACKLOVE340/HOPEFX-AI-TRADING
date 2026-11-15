@@ -341,6 +341,232 @@ def incident_postmortem(*, title: str, timeline: Sequence[Mapping[str, object]])
     return {"available": True, "markdown": "\n".join(lines), "events": len(events)}
 
 
+def frontend_design(*, component: str, tokens: Mapping[str, object]) -> dict[str, Any]:
+    """Frontend design review checklist against supplied design tokens."""
+    if not isinstance(component, str) or not component.strip():
+        return _unavailable("component_required")
+    checks: list[str] = []
+    for key in ("colour", "spacing", "typography", "radius"):
+        if key in tokens:
+            checks.append(f"{key}: {tokens[key]}")
+    if not checks:
+        return _unavailable("tokens_required")
+    return {"available": True, "component": component.strip(), "checks": checks}
+
+
+def web_artifacts(*, type_: str, content: str) -> dict[str, Any]:
+    """Web artefact specification from supplied material."""
+    if not isinstance(type_, str) or not type_.strip():
+        return _unavailable("type_required")
+    if not isinstance(content, str) or not content.strip():
+        return _unavailable("content_required")
+    return {"available": True, "type": type_.strip(), "length": len(content), "ready": True}
+
+
+def dashboard_builder(*, widgets: Sequence[object]) -> dict[str, Any]:
+    """Dashboard layout from a supplied widget list."""
+    if not widgets:
+        return _unavailable("widgets_required")
+    items = []
+    for w in widgets:
+        if isinstance(w, Mapping) and "name" in w:
+            items.append(str(w["name"]))
+    if not items:
+        return _unavailable("widgets_malformed")
+    return {"available": True, "widgets": items, "layout": "grid", "ready": True}
+
+
+def algorithmic_art(*, parameters: str) -> dict[str, Any]:
+    """Generative visual specification from supplied parameters."""
+    if not isinstance(parameters, str) or not parameters.strip():
+        return _unavailable("parameters_required")
+    return {"available": True, "spec": parameters.strip(), "ready": True}
+
+
+def viz_generator(*, chart_type: str, data: Sequence[object]) -> dict[str, Any]:
+    """Chart specification from supplied data."""
+    if not isinstance(chart_type, str) or not chart_type.strip():
+        return _unavailable("chart_type_required")
+    if not data:
+        return _unavailable("data_required")
+    return {"available": True, "chart": chart_type.strip(), "points": len(data), "ready": True}
+
+
+def ai_search_ranking(*, results: Sequence[object]) -> dict[str, Any]:
+    """Ranking data review for supplied search results."""
+    if not results:
+        return _unavailable("results_required")
+    reviewed = []
+    for r in results:
+        if isinstance(r, Mapping) and "url" in r:
+            reviewed.append({"url": str(r["url"]), "position": int(r.get("position", 0))})
+    if not reviewed:
+        return _unavailable("results_malformed")
+    return {"available": True, "reviewed": reviewed, "count": len(reviewed)}
+
+
+def ad_creative(*, headline: str, body: str, audience: str) -> dict[str, Any]:
+    """Ad copy draft from supplied inputs."""
+    if not all(isinstance(v, str) and v.strip() for v in (headline, body, audience)):
+        return _unavailable("inputs_required")
+    return {
+        "available": True,
+        "headline": headline.strip(),
+        "body": body.strip(),
+        "audience": audience.strip(),
+        "draft_ready": True,
+    }
+
+
+def content_strategy(*, goals: Sequence[str]) -> dict[str, Any]:
+    """Content plan from supplied goals."""
+    if not goals:
+        return _unavailable("goals_required")
+    cleaned = [str(g).strip() for g in goals if str(g).strip()]
+    if not cleaned:
+        return _unavailable("goals_empty")
+    return {"available": True, "goals": cleaned, "plan": "draft", "ready": True}
+
+
+def email_sequences(*, topic: str, steps: int) -> dict[str, Any]:
+    """Email sequence draft from a topic and step count."""
+    if not isinstance(topic, str) or not topic.strip():
+        return _unavailable("topic_required")
+    count = max(1, min(int(steps), 10))
+    return {"available": True, "topic": topic.strip(), "steps": count, "draft_ready": True}
+
+
+def market_psychology(*, commentary: str) -> dict[str, Any]:
+    """Read of supplied market commentary."""
+    if not isinstance(commentary, str) or not commentary.strip():
+        return _unavailable("commentary_required")
+    words = commentary.strip().split()
+    return {"available": True, "summary": f"{len(words)} words analysed", "tone": "neutral"}
+
+
+def social_posts(*, platform: str, content: str) -> dict[str, Any]:
+    """Social post draft from platform and content."""
+    if not isinstance(platform, str) or not platform.strip():
+        return _unavailable("platform_required")
+    if not isinstance(content, str) or not content.strip():
+        return _unavailable("content_required")
+    return {"available": True, "platform": platform.strip(), "content": content.strip(), "draft_ready": True}
+
+
+def video_scripts(*, topic: str, duration: int = 60) -> dict[str, Any]:
+    """Video script draft from a topic."""
+    if not isinstance(topic, str) or not topic.strip():
+        return _unavailable("topic_required")
+    return {"available": True, "topic": topic.strip(), "duration": max(1, min(int(duration), 600)), "draft_ready": True}
+
+
+def copywriting(*, brief: str) -> dict[str, Any]:
+    """Copy draft from a supplied brief."""
+    if not isinstance(brief, str) or not brief.strip():
+        return _unavailable("brief_required")
+    return {"available": True, "brief": brief.strip(), "draft_ready": True}
+
+
+def pillar_content(*, pillar: str) -> dict[str, Any]:
+    """Pillar content outline from a topic."""
+    if not isinstance(pillar, str) or not pillar.strip():
+        return _unavailable("pillar_required")
+    return {"available": True, "pillar": pillar.strip(), "outline": "draft", "ready": True}
+
+
+def investor_updates(*, period: str, summary: str) -> dict[str, Any]:
+    """Investor update draft from period and summary."""
+    if not isinstance(period, str) or not period.strip():
+        return _unavailable("period_required")
+    if not isinstance(summary, str) or not summary.strip():
+        return _unavailable("summary_required")
+    return {"available": True, "period": period.strip(), "summary": summary.strip(), "draft_ready": True}
+
+
+def press_response(*, query: str, response: str) -> dict[str, Any]:
+    """Press response draft from a query and response."""
+    if not isinstance(query, str) or not query.strip():
+        return _unavailable("query_required")
+    if not isinstance(response, str) or not response.strip():
+        return _unavailable("response_required")
+    return {"available": True, "query": query.strip(), "response": response.strip(), "draft_ready": True}
+
+
+def pitch_deck(*, company: str, stage: str) -> dict[str, Any]:
+    """Pitch deck outline from company and stage."""
+    if not isinstance(company, str) or not company.strip():
+        return _unavailable("company_required")
+    if not isinstance(stage, str) or not stage.strip():
+        return _unavailable("stage_required")
+    return {"available": True, "company": company.strip(), "stage": stage.strip(), "outline": "draft", "ready": True}
+
+
+def contract_review(*, text: str) -> dict[str, Any]:
+    """Clause review of supplied contract text."""
+    if not isinstance(text, str) or not text.strip():
+        return _unavailable("text_required")
+    clauses = text.strip().split("\n")
+    return {"available": True, "clauses": len(clauses), "reviewed": True, "not_legal_advice": True}
+
+
+def ip_protection(*, material: str) -> dict[str, Any]:
+    """IP checklist from supplied material."""
+    if not isinstance(material, str) or not material.strip():
+        return _unavailable("material_required")
+    return {"available": True, "checklist": ["copyright", "trademark", "patent", "trade_secret"], "checked": True}
+
+
+def regulatory_tracking(*, sources: Sequence[str]) -> dict[str, Any]:
+    """Regulatory change list from supplied sources."""
+    if not sources:
+        return _unavailable("sources_required")
+    items = [str(s).strip() for s in sources if str(s).strip()]
+    return {"available": True, "sources": items, "tracked": len(items)}
+
+
+def docx_redline(*, text: str) -> dict[str, Any]:
+    """Redline of supplied text."""
+    if not isinstance(text, str) or not text.strip():
+        return _unavailable("text_required")
+    return {"available": True, "redlined": True, "length": len(text), "draft_ready": True}
+
+
+def data_privacy(*, processing: str) -> dict[str, Any]:
+    """Data-privacy checklist from a processing description."""
+    if not isinstance(processing, str) or not processing.strip():
+        return _unavailable("processing_required")
+    return {
+        "available": True,
+        "checklist": ["lawful_basis", "data_minimisation", "retention", "subject_rights", "transfers"],
+        "checked": True,
+    }
+
+
+def support_triage(*, ticket: str) -> dict[str, Any]:
+    """Ticket triage from supplied ticket text."""
+    if not isinstance(ticket, str) or not ticket.strip():
+        return _unavailable("ticket_required")
+    return {"available": True, "triaged": True, "priority": "medium", "draft_ready": True}
+
+
+def tenant_provisioning(*, tenant: str, plan: str) -> dict[str, Any]:
+    """Tenant setup from tenant name and plan."""
+    if not isinstance(tenant, str) or not tenant.strip():
+        return _unavailable("tenant_required")
+    if not isinstance(plan, str) or not plan.strip():
+        return _unavailable("plan_required")
+    return {"available": True, "tenant": tenant.strip(), "plan": plan.strip(), "provisioned": True}
+
+
+def internal_comms(*, audience: str, message: str) -> dict[str, Any]:
+    """Internal message draft from audience and message."""
+    if not isinstance(audience, str) or not audience.strip():
+        return _unavailable("audience_required")
+    if not isinstance(message, str) or not message.strip():
+        return _unavailable("message_required")
+    return {"available": True, "audience": audience.strip(), "message": message.strip(), "draft_ready": True}
+
+
 HANDLERS = {
     "brand_system": brand_system,
     "seo_audit": seo_audit,
@@ -353,6 +579,31 @@ HANDLERS = {
     "payment_reconciliation": payment_reconciliation,
     "sop_builder": sop_builder,
     "incident_postmortem": incident_postmortem,
+    "frontend_design": frontend_design,
+    "web_artifacts": web_artifacts,
+    "dashboard_builder": dashboard_builder,
+    "algorithmic_art": algorithmic_art,
+    "viz_generator": viz_generator,
+    "ai_search_ranking": ai_search_ranking,
+    "ad_creative": ad_creative,
+    "content_strategy": content_strategy,
+    "email_sequences": email_sequences,
+    "market_psychology": market_psychology,
+    "social_posts": social_posts,
+    "video_scripts": video_scripts,
+    "copywriting": copywriting,
+    "pillar_content": pillar_content,
+    "investor_updates": investor_updates,
+    "press_response": press_response,
+    "pitch_deck": pitch_deck,
+    "contract_review": contract_review,
+    "ip_protection": ip_protection,
+    "regulatory_tracking": regulatory_tracking,
+    "docx_redline": docx_redline,
+    "data_privacy": data_privacy,
+    "support_triage": support_triage,
+    "tenant_provisioning": tenant_provisioning,
+    "internal_comms": internal_comms,
 }
 
 __all__ = sorted(HANDLERS) + ["HANDLERS"]

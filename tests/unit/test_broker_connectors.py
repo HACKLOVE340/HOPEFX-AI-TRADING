@@ -308,8 +308,11 @@ class TestAlpacaConnector:
 
     @patch("brokers.alpaca.requests.Session")
     def test_get_positions_not_connected(self, _):
+        from brokers.base import BrokerUnavailableError
+
         broker = AlpacaConnector(ALPACA_CONFIG)
-        assert broker.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            broker.get_positions()
 
     @patch("brokers.alpaca.requests.Session")
     def test_get_account_info(self, mock_session_cls):
@@ -1027,8 +1030,11 @@ class TestMT5Connector:
         assert positions[0].side_str == "LONG"
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         broker = MT5Connector(MT5_CONFIG)
-        assert broker.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            broker.get_positions()
 
     def test_get_account_info(self):
         broker = MT5Connector(MT5_CONFIG)
@@ -1214,8 +1220,11 @@ class TestInteractiveBrokersConnector:
         assert positions[0].side_str == "LONG"
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         broker = self._make_broker()
-        assert broker.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            broker.get_positions()
 
     def test_get_account_info(self):
         broker = self._make_broker()

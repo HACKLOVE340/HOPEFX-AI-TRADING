@@ -107,7 +107,7 @@ class SourceExecutionCostBook:
                     lot_size_units=float(values["lot_size_units"]),
                     financing_long_usd_per_lot_night=float(financing.get("long", 0.0)),
                     financing_short_usd_per_lot_night=float(financing.get("short", 0.0)),
-                    **common,
+                    **common,  # type: ignore[arg-type]
                 )
                 self._profiles[(source, profile.symbol)] = profile
 

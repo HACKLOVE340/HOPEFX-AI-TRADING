@@ -112,14 +112,15 @@ class StrategyVersionResponse(BaseModel):
 # See docs/HARDENING_BACKLOG.md S6-01.
 from api.auth import get_current_user as _get_current_user_dep
 from api.auth import require_role as _require_role
+from typing import Any
 
 
-def _get_current_user():
+def _get_current_user() -> Any:
     """Dependency: the current authenticated user."""
     return Depends(_get_current_user_dep)
 
 
-def _require_admin():
+def _require_admin() -> Any:
     """Dependency: caller must hold the admin role."""
     return Depends(_require_role("admin"))
 
@@ -128,7 +129,7 @@ def _require_admin():
 
 
 @router.post("/register", response_model=dict)
-async def register_strategy(request: RegisterStrategyRequest, user=_require_admin()):
+async def register_strategy(request: RegisterStrategyRequest, user: Any = _require_admin()) -> Any:
     """
     Register a new dynamic strategy.
 
@@ -161,7 +162,7 @@ async def register_strategy(request: RegisterStrategyRequest, user=_require_admi
 
 
 @router.post("/activate", response_model=dict)
-async def activate_strategy(request: ActivateStrategyRequest, user=_require_admin()):
+async def activate_strategy(request: ActivateStrategyRequest, user: Any = _require_admin()) -> Any:
     """
     Activate a validated strategy version.
 
@@ -186,7 +187,7 @@ async def activate_strategy(request: ActivateStrategyRequest, user=_require_admi
 
 
 @router.post("/deactivate", response_model=dict)
-async def deactivate_strategy(request: DeactivateStrategyRequest, user=_require_admin()):
+async def deactivate_strategy(request: DeactivateStrategyRequest, user: Any = _require_admin()) -> Any:
     """
     Deactivate an active strategy without retiring it.
 
@@ -210,7 +211,7 @@ async def deactivate_strategy(request: DeactivateStrategyRequest, user=_require_
 
 
 @router.get("/list", response_model=dict)
-async def list_all_strategies():
+async def list_all_strategies() -> Any:
     """List all registered strategies (active + inactive) for the frontend."""
     from strategies.dynamic_registry import get_dynamic_registry
 
@@ -229,7 +230,7 @@ async def list_all_strategies():
 
 
 @router.post("/{name}/{action_type}", response_model=dict)
-async def strategy_action(name: str, action_type: str, user=_require_admin()):
+async def strategy_action(name: str, action_type: str, user: Any = _require_admin()) -> Any:
     """
     Perform an action on a strategy by name.
     Supported actions: activate, deactivate, pause, resume.
@@ -262,7 +263,7 @@ async def strategy_action(name: str, action_type: str, user=_require_admin()):
 
 
 @router.get("/active", response_model=dict)
-async def list_active_strategies():
+async def list_active_strategies() -> Any:
     """List all currently active dynamic strategies."""
     from strategies.dynamic_registry import get_dynamic_registry
 
@@ -276,7 +277,7 @@ async def list_active_strategies():
 
 
 @router.get("/versions", response_model=dict)
-async def list_all_versions(name: str | None = None):
+async def list_all_versions(name: str | None = None) -> Any:
     """List all registered strategy versions, optionally filtered by name."""
     from strategies.dynamic_registry import get_dynamic_registry
 
@@ -290,7 +291,7 @@ async def list_all_versions(name: str | None = None):
 
 
 @router.get("/health", response_model=dict)
-async def registry_health():
+async def registry_health() -> Any:
     """Return Dynamic Strategy Registry health metrics."""
     from strategies.dynamic_registry import get_dynamic_registry
 

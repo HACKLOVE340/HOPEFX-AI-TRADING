@@ -564,9 +564,15 @@ def affiliate_commission_payout(self=None):
         # Lock TTL must exceed time_limit (360 s) so the lock does not expire
         # while the task is still running.  Use time_limit + 60 s buffer.
         with _redis_lock("affiliate_payout", timeout=420):
-            from monetization.affiliate import AffiliateManager
+            # Use the module-level singleton, not a fresh AffiliateManager().
+            # A fresh instance has no session_factory — `init_affiliate_manager`
+            # wires the singleton at startup via `core.startup_factories`.
+            # A fresh manager therefore starts with an empty working set every
+            # run and pays nothing, while the API-populated singleton holds
+            # every affiliate, referral and payout. This is S-57.
+            from monetization.affiliate import affiliate_manager
 
-            mgr = AffiliateManager()
+            mgr = affiliate_manager
             result = mgr.process_pending_payouts()
             paid_count = result.get("paid_count", 0)
             total_paid = result.get("total_paid_usd", 0.0)

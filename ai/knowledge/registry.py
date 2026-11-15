@@ -136,7 +136,7 @@ class KnowledgeRegistry:
 
     def update_source_flags(self, source_id: str, actor: str, reason: str, **flags: object) -> list[FlagChange]:
         """Change source permission flags, recording who, when, field, old, new and why."""
-        entries = apply_flag_changes(self._sources[source_id], actor=actor, reason=reason, **flags)
+        entries = apply_flag_changes(self._sources[source_id], actor=actor, reason=reason, **flags)  # type: ignore[arg-type]
         self._flag_audit.extend(entries)
         return entries
 

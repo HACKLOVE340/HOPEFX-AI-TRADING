@@ -147,7 +147,7 @@ class ByBitConnector(BrokerConnector):
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         self._ccxt.connect()
         self.connected = self._ccxt.connected
         if self.connected:
@@ -156,14 +156,14 @@ class ByBitConnector(BrokerConnector):
             logger.error("ByBitConnector: connection failed.")
         return self.connected
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         result = self._ccxt.disconnect()
         self.connected = False
         return result
 
     # ── Account ───────────────────────────────────────────────────────────────
 
-    def get_account_info(self) -> AccountInfo:
+    def get_account_info(self) -> AccountInfo:  # type: ignore[override]
         """Return ByBit account info as :class:`~brokers.base.AccountInfo`."""
         info = self._ccxt.get_account_info()
         if info is None:
@@ -191,11 +191,11 @@ class ByBitConnector(BrokerConnector):
     def get_current_price(self, symbol: str) -> float | None:
         """Return the current mid-price for *symbol*."""
         bybit_sym = self._to_bybit(symbol)
-        return self._ccxt.get_current_price(bybit_sym)
+        return self._ccxt.get_current_price(bybit_sym)  # type: ignore[attr-defined]
 
     # ── Orders ────────────────────────────────────────────────────────────────
 
-    def place_order(
+    def place_order(  # type: ignore[override]
         self,
         symbol: str,
         side: OrderSide,
@@ -219,10 +219,10 @@ class ByBitConnector(BrokerConnector):
             object.__setattr__(order, "symbol", self._from_bybit(order.symbol))
         return order
 
-    def cancel_order(self, order_id: str) -> bool:
+    def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         return self._ccxt.cancel_order(order_id)
 
-    def get_order(self, order_id: str) -> Order | None:
+    def get_order(self, order_id: str) -> Order | None:  # type: ignore[override]
         """Return order details by ID."""
         return self._ccxt.get_order(order_id)
 
@@ -243,14 +243,14 @@ class ByBitConnector(BrokerConnector):
 
     # ── Positions ─────────────────────────────────────────────────────────────
 
-    def get_positions(self) -> list[Position]:
+    def get_positions(self) -> list[Position]:  # type: ignore[override]
         positions = self._ccxt.get_positions()
         for pos in positions:
             if hasattr(pos, "symbol"):
                 object.__setattr__(pos, "symbol", self._from_bybit(pos.symbol))
         return positions
 
-    def close_position(self, symbol: str) -> bool:
+    def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close the open position for *symbol* on ByBit."""
         bybit_sym = self._to_bybit(symbol)
         try:
@@ -263,7 +263,7 @@ class ByBitConnector(BrokerConnector):
 
     def get_exchange_info(self) -> dict[str, Any]:
         """Return ByBit exchange metadata for *XAUUSDT* and related symbols."""
-        return self._ccxt.get_exchange_info()
+        return self._ccxt.get_exchange_info()  # type: ignore[attr-defined]
 
     def __repr__(self) -> str:
         sandbox = self.config.get("sandbox", True)

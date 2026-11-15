@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 import matplotlib.pyplot as plt
 
 try:
-    import seaborn as sns
+    import seaborn as sns  # type: ignore[import-untyped]
 
     SEABORN_AVAILABLE = True
 except ImportError:
@@ -183,7 +183,7 @@ class PortfolioAnalytics:
         # Optimization
         if max_sharpe and target_return is None and target_risk is None:
             # Maximize Sharpe ratio
-            result = minimize(
+            result = minimize(  # type: ignore[call-overload]
                 self.negative_sharpe,
                 x0,
                 method="SLSQP",
@@ -192,7 +192,7 @@ class PortfolioAnalytics:
             )
         elif target_risk is not None:
             # Minimize risk for target return
-            result = minimize(
+            result = minimize(  # type: ignore[call-overload]
                 self.portfolio_volatility,
                 x0,
                 method="SLSQP",
@@ -201,7 +201,7 @@ class PortfolioAnalytics:
             )
         else:
             # Minimize volatility
-            result = minimize(
+            result = minimize(  # type: ignore[call-overload]
                 self.portfolio_volatility,
                 x0,
                 method="SLSQP",
@@ -238,8 +238,8 @@ class PortfolioAnalytics:
         # Build the true efficient frontier via SLSQP:
         # sweep target returns from min to max and solve min-variance at each.
         cov = self.returns_data.dropna().cov().values * 252
-        mu = self.returns_data.dropna().mean().values * 252
-        mu_min, mu_max = float(mu.min()), float(mu.max())
+        mu = self.returns_data.dropna().mean().values * 252  # type: ignore[operator]
+        mu_min, mu_max = float(mu.min()), float(mu.max())  # type: ignore[union-attr]
         target_returns = np.linspace(mu_min, mu_max, n_portfolios)
 
         results = []
@@ -250,7 +250,7 @@ class PortfolioAnalytics:
             ]
             bounds = [(0.0, 1.0)] * n_assets
             w0 = np.full(n_assets, 1.0 / n_assets)
-            res = minimize(
+            res = minimize(  # type: ignore[call-overload]
                 lambda w: float(w @ cov @ w),
                 w0,
                 method="SLSQP",
@@ -291,8 +291,8 @@ class PortfolioAnalytics:
         # Highlight max Sharpe portfolio
         max_sharpe_idx = df["sharpe"].idxmax()
         plt.scatter(
-            df.loc[max_sharpe_idx, "volatility"],
-            df.loc[max_sharpe_idx, "return"],
+            df.loc[max_sharpe_idx, "volatility"],  # type: ignore[index]
+            df.loc[max_sharpe_idx, "return"],  # type: ignore[index]
             c="red",
             s=200,
             marker="*",
@@ -303,8 +303,8 @@ class PortfolioAnalytics:
         # Highlight min volatility portfolio
         min_vol_idx = df["volatility"].idxmin()
         plt.scatter(
-            df.loc[min_vol_idx, "volatility"],
-            df.loc[min_vol_idx, "return"],
+            df.loc[min_vol_idx, "volatility"],  # type: ignore[index]
+            df.loc[min_vol_idx, "return"],  # type: ignore[index]
             c="blue",
             s=200,
             marker="*",
@@ -337,7 +337,7 @@ class PortfolioAnalytics:
         portfolio_returns = (self.returns_data * weights).sum(axis=1).dropna()
 
         # Basic metrics
-        total_return = (1 + portfolio_returns).prod() - 1
+        total_return = (1 + portfolio_returns).prod() - 1  # type: ignore[operator]
         annualized_return = portfolio_returns.mean() * 252
         volatility = portfolio_returns.std() * np.sqrt(252)
 
@@ -374,7 +374,7 @@ class PortfolioAnalytics:
             market_aligned = portfolio_returns.align(market_returns, join="inner")[1]
             market_variance = float(market_aligned.var())
             if market_variance > 0 and len(aligned) > 1:
-                covariance = float(np.cov(aligned.values, market_aligned.values)[0][1])
+                covariance = float(np.cov(aligned.values, market_aligned.values)[0][1])  # type: ignore[arg-type]
                 beta = covariance / market_variance
             else:
                 beta = 1.0
@@ -558,11 +558,11 @@ class MultiAssetBacktester:
         # Execute trades
         for asset, trade_value in trades.items():
             if abs(trade_value) > 0.01:  # Minimum trade size
-                trade_quantity = trade_value / prices[asset]
+                trade_quantity = trade_value / prices[asset]  # type: ignore[call-overload]
                 commission = abs(trade_value) * self.commission_rate
 
                 # Update positions
-                self.positions[asset] = self.positions.get(asset, 0) + trade_quantity
+                self.positions[asset] = self.positions.get(asset, 0) + trade_quantity  # type: ignore[index, call-overload]
 
                 # Update cash
                 self.cash -= trade_value + commission
@@ -573,7 +573,7 @@ class MultiAssetBacktester:
                         "timestamp": date,
                         "asset": asset,
                         "quantity": trade_quantity,
-                        "price": prices[asset],
+                        "price": prices[asset],  # type: ignore[call-overload]
                         "value": trade_value,
                         "commission": commission,
                         "action": "buy" if trade_quantity > 0 else "sell",
@@ -582,7 +582,7 @@ class MultiAssetBacktester:
 
     def _calculate_portfolio_value(self, prices: pd.Series) -> float:
         """Calculate total portfolio value"""
-        position_value = sum(self.positions.get(asset, 0) * price for asset, price in prices.items())
+        position_value = sum(self.positions.get(asset, 0) * price for asset, price in prices.items())  # type: ignore[call-overload]
         return self.cash + position_value
 
     def save_results(self, output_dir: str = "analytics/outputs"):
@@ -815,7 +815,7 @@ class PortfolioOptimizer:
             w0 = np.full(n, 1.0 / n)
             from scipy.optimize import minimize as _minimize
 
-            res = _minimize(
+            res = _minimize(  # type: ignore[call-overload]
                 neg_sharpe,
                 w0,
                 method="SLSQP",
@@ -874,7 +874,7 @@ class PortfolioOptimizer:
                 {"type": "eq", "fun": lambda w, tr=target_ret: float(np.dot(w, mu)) - tr},
             ]
             bounds = [(0.0, 1.0)] * n
-            res = _minimize(
+            res = _minimize(  # type: ignore[call-overload]
                 lambda w: float(w @ cov @ w),
                 w0,
                 method="SLSQP",
@@ -992,6 +992,6 @@ def _pa_calculate_risk_contribution(self, weights, cov_matrix):
     return {a: float(contrib[i]) for i, a in enumerate(assets)}
 
 
-PortfolioAnalytics.calculate_correlation = _pa_calculate_correlation
-PortfolioAnalytics.optimize = _pa_optimize
-PortfolioAnalytics.calculate_risk_contribution = _pa_calculate_risk_contribution
+PortfolioAnalytics.calculate_correlation = _pa_calculate_correlation  # type: ignore[attr-defined]
+PortfolioAnalytics.optimize = _pa_optimize  # type: ignore[attr-defined]
+PortfolioAnalytics.calculate_risk_contribution = _pa_calculate_risk_contribution  # type: ignore[attr-defined]

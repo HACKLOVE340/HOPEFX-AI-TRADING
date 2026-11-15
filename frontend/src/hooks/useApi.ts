@@ -2659,3 +2659,17 @@ export const devicesApi = {
     api.post('/devices/operative/jobs', body),
   cancelJob:        (jobId: string) => api.post(`/devices/operative/jobs/${encodeURIComponent(jobId)}/cancel`, {}),
 };
+
+// ── Red Team ──────────────────────────────────────────────────────────────────
+
+export const redteamApi = {
+  metrics:          () => api.get('/red-team/metrics'),
+  posture:          () => api.get('/red-team/posture'),
+  findings:         () => api.get('/red-team/findings'),
+  selfAssessment:   () => api.get('/red-team/self-assessment'),
+  challenge:        () => api.get('/red-team/challenge'),
+  scenarios:        () => api.get('/red-team/scenarios'),
+  frameworks:       () => api.get('/red-team/frameworks'),
+  acceptanceGates:  () => api.get('/red-team/acceptance-gates'),
+  dataModel:        () => api.get('/red-team/data-model'),
+};

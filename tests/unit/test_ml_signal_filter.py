@@ -593,18 +593,39 @@ class TestOhlcvRegime:
         monkeypatch.setitem(sys.modules, "data_layer.orchestrator", mod)
         monkeypatch.setattr(sf, "_is_parabolic", lambda ohlcv: False)
 
-    def test_the_high_vol_branch_is_unreachable_S84(self):
-        """S-84, pinned not changed: with a 50-close window, population std gives
-        14*var(last 14) <= 49*var(all 49), so rv_14 <= sqrt(49/14)*rv_90 ~ 1.87*rv_90.
-        `rv_14 > 2.0 * rv_90` can never hold; HIGH_VOL is never returned here.
-        Even the most extreme possible burst classifies as something else."""
-        assert (49 / 14) ** 0.5 < 2.0
+    def test_the_high_vol_branch_is_reachable_S84(self):
+        """S-84 FIXED: with a disjoint baseline (returns before the last 14),
+        a violent recent burst can legitimately exceed 2.0× the older baseline
+        vol, and HIGH_VOL is returned. The old code computed rv_90 on all 49
+        returns (which included the burst), bounding rv_14 at 1.87·rv_90 and
+        making the branch unreachable by construction.
+
+        The mathematical fact that made it unreachable still holds for the
+        *old* (non-disjoint) computation, and is verified here to document
+        why the fix matters.
+        """
+        assert (49 / 14) ** 0.5 < 2.0  # old ceiling: rv_14 could never reach 2.0× rv_90
+
         rng = np.random.default_rng(0)
-        calm = 2000 * np.exp(np.cumsum(rng.normal(0, 1e-6, 46)))
-        for burst_len in range(1, 5):
-            burst = calm[-1] * np.exp(np.cumsum(rng.normal(0, 0.05, burst_len)))
-            closes = np.concatenate([calm, burst])[-50:]
-            assert SignalFilter()._get_current_regime(_closes_frame(closes)) != "HIGH_VOL"
+        # 36 calm returns, then 14 violently volatile returns. The baseline
+        # (first 36) is quiet; the recent 14 are wild — a clear HIGH_VOL signal.
+        calm = 2000 * np.exp(np.cumsum(rng.normal(0, 1e-6, 36)))
+        burst = calm[-1] * np.exp(np.cumsum(rng.normal(0, 0.05, 14)))
+        closes = np.concatenate([calm, burst])[-50:]
+
+        regime = SignalFilter()._get_current_regime(_closes_frame(closes))
+        assert regime == "HIGH_VOL", (
+            f"expected HIGH_VOL from the disjoint-baseline fix, got {regime!r}"
+        )
+
+    def test_the_high_vol_branch_requires_a_real_burst_S84(self):
+        """HIGH_VOL is not returned for calm markets or mild variation —
+        the disjoint baseline must actually be quieter than the recent 14."""
+        rng = np.random.default_rng(42)
+        # Uniform moderate variation: baseline and recent are comparable.
+        closes = 2000 * np.exp(np.cumsum(rng.normal(0, 0.001, 50)))
+        regime = SignalFilter()._get_current_regime(_closes_frame(closes))
+        assert regime != "HIGH_VOL"
 
     def test_hurst_routes_to_mean_reverting_and_trending(self, monkeypatch):
         closes = 2000 + np.sin(np.arange(50)) * 0.5

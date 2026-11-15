@@ -91,15 +91,15 @@ class PositionRepository(AsyncRepository[Position]):
         position = await self.get_by_id(session, position_id)
         if position is None:
             return None
-        position.current_price = current_price
+        position.current_price = current_price  # type: ignore[assignment]
         if unrealized_pnl is not None:
-            position.unrealized_pnl = unrealized_pnl
+            position.unrealized_pnl = unrealized_pnl  # type: ignore[assignment]
         # Recompute market value — use explicit None check so a quantity of
         # 0.0 (falsy) does not fall through to the size field incorrectly.
         qty = (
             position.quantity if position.quantity is not None else position.size if position.size is not None else 0.0
         )
-        position.market_value = current_price * qty
+        position.market_value = current_price * qty  # type: ignore[assignment]
         session.add(position)
         await session.flush()
         return position
@@ -116,9 +116,9 @@ class PositionRepository(AsyncRepository[Position]):
         if position is None:
             logger.warning("close_position: id=%s not found", position_id)
             return None
-        position.status = "closed"
-        position.realized_pnl = (position.realized_pnl or 0.0) + realized_pnl
-        position.closed_at = closed_at or datetime.now(UTC)
+        position.status = "closed"  # type: ignore[assignment]
+        position.realized_pnl = (position.realized_pnl or 0.0) + realized_pnl  # type: ignore[assignment]
+        position.closed_at = closed_at or datetime.now(UTC)  # type: ignore[assignment]
         session.add(position)
         await session.flush()
         await session.refresh(position)
@@ -166,7 +166,7 @@ class PositionRepository(AsyncRepository[Position]):
         ).label("net_quantity")
 
         stmt = (
-            select(
+            select(  # type: ignore[var-annotated]
                 Position.symbol,
                 net_qty_expr,
                 sa_func.sum(Position.market_value).label("gross_market_value"),
@@ -207,7 +207,7 @@ class PositionRepository(AsyncRepository[Position]):
         """Return aggregate portfolio stats for a user's open positions."""
         from sqlalchemy import func as sa_func
 
-        stmt = select(
+        stmt = select(  # type: ignore[var-annotated]
             sa_func.count(Position.id).label("position_count"),
             sa_func.sum(Position.market_value).label("total_market_value"),
             sa_func.sum(Position.unrealized_pnl).label("total_unrealized_pnl"),

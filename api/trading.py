@@ -700,6 +700,54 @@ async def _broker_call(method_name: str, *args: Any, **kwargs: Any) -> Any:
     return await _call_on(app_state.broker, method_name, *args, **kwargs)
 
 
+def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
+    """Write-ahead record of an order intent before broker submission (P0-C).
+
+    The REST order route submits through the broker adapter directly, which
+    bypasses TradeExecutor._journal_intent. This mirrors the executor's
+    write-ahead pattern so every execution route has the same durable
+    guarantee: a crash between broker ack and position tracking leaves a
+    recoverable intent record rather than an untracked live order.
+
+    Best-effort on write failure for paper mode; for live mode the refusal
+    is logged but the caller continues — the idempotency key and the broker's
+    own reconciliation are the last lines of defence. A hard refusal here
+    would need to be wired through the same fail-closed path as the executor.
+    """
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        store = getattr(_pm, "_redis_store", None)
+        if store is None:
+            logger.warning(
+                "api.trading: no durable order-intent store — intent %s for user=%s "
+                "will NOT be journalled. A crash between broker ack and position "
+                "tracking leaves this order untracked.",
+                intent.get("client_order_id"),
+                user_id,
+            )
+            return
+        # The store may be async (Redis) or sync (in-memory fallback).
+        import inspect as _inspect
+
+        save = getattr(store, "save_order", None)
+        if save is None:
+            return
+        if _inspect.iscoroutinefunction(save):
+            import asyncio as _asyncio
+
+            _asyncio.ensure_future(save(intent))
+        else:
+            save(intent)
+    except Exception as exc:
+        logger.error(
+            "api.trading: could not journal order intent %s for user=%s: %s",
+            intent.get("client_order_id"),
+            user_id,
+            exc,
+        )
+
+
 async def _resolve_account(user_id: str) -> Any:
     """The account the request acts on, per ``core.account_registry``."""
     from core.account_registry import get_account_registry
@@ -1582,12 +1630,12 @@ def _send_fill_email(order: "OrderRequest", result: Any, user_id: str) -> None:
         logger.debug("Trade fill email skipped: %s", exc)
 
 
-def _increment_fill_metrics(order: "OrderRequest") -> None:
+def _increment_fill_metrics(order: "OrderRequest", status: str = "filled") -> None:
     """Increment Prometheus fill counter. Best-effort."""
     try:
         from core.metrics import ORDERS_TOTAL
 
-        ORDERS_TOTAL.labels(symbol=order.symbol, side=order.side, status="filled").inc()
+        ORDERS_TOTAL.labels(symbol=order.symbol, side=order.side, status=status).inc()
     except Exception as exc:
         logger.debug("Suppressed exception: %s", exc)
 
@@ -1717,10 +1765,61 @@ async def _record_fill(
         filled_qty,
         order_id,
     )
+
+    # ── Record the fill in the position manager (P0 partial-fill) ───────────
+    # The REST order path previously returned the fill result to the caller
+    # without recording the position in PositionManager. A filled or
+    # partially-filled order left a live, untracked position — invisible to
+    # stop-loss/take-profit, risk exposure, and the dashboard. The
+    # TradeExecutor path records positions; the REST path must do the same.
+    is_partial = result_status in ("partial", "partially_filled", "partial_fill")
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        await _pm.open_position(
+            symbol=order.symbol,
+            side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
+            quantity=filled_qty,
+            entry_price=fill_price,
+            stop_loss=order.stop_loss,
+            take_profit=order.take_profit,
+            position_id=order_id,
+        )
+        # Notify risk manager so the open-position count is accurate (S1-04).
+        # PositionManager may not hold a risk_manager reference directly;
+        # the TradeExecutor does. Best-effort: skip if not wired.
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            _rm = getattr(_pm, "risk_manager", None)
+            if _rm is not None:
+                _rm.notify_position_opened(order.symbol)
+        if is_partial:
+            _remainder = order.quantity - filled_qty
+            logger.warning(
+                "REST partial fill: user=%s symbol=%s requested=%s filled=%s "
+                "remainder=%s order_id=%s — remainder NOT resubmitted; "
+                "reconcile against the broker for the unfilled portion",
+                user_id,
+                order.symbol,
+                order.quantity,
+                filled_qty,
+                _remainder,
+                order_id,
+            )
+    except Exception as exc:
+        logger.error(
+            "REST path: could not record fill position for user=%s order=%s: %s",
+            user_id,
+            order_id,
+            exc,
+        )
+
     await _broadcast_fill_ws(executed_order, executed_result, user_id)
     _send_fill_push(executed_order, executed_result, user_id)
     _send_fill_email(executed_order, executed_result, user_id)
-    _increment_fill_metrics(executed_order)
+    # Fix: metrics must distinguish partial fills from full fills.
+    _increment_fill_metrics(executed_order, status="partial" if is_partial else "filled")
     _notify_paper_gate_and_online_learner(executed_order, executed_result)
 
     brackets_requested = bool(_get("brackets_requested"))
@@ -1859,6 +1958,29 @@ async def place_order(
     # closes the question.
     body = order.model_dump()
     if idempotency_key:
+        # P0-D: Live execution must not proceed with a per-worker idempotency
+        # fallback. Without a durable store, two workers could each admit one
+        # copy of the same order — a duplicate position. Fail closed.
+        if not _idem.redis_available():
+            from brokers.paper_trading import PaperTradingBroker as _PTB
+
+            try:
+                from core.account_registry import get_account_registry as _get_reg
+
+                resolution = await _get_reg().resolve(user.sub)
+                is_paper = isinstance(resolution.broker, _PTB)
+            except Exception:
+                is_paper = True
+            if not is_paper:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        "Durable idempotency store is unavailable. Live order "
+                        "execution is refused — a retried order could be placed "
+                        "twice without a shared durable store. Retry once Redis "
+                        "is restored."
+                    ),
+                )
         try:
             replayed = _idem.begin(user.sub, idempotency_key, body)
         except _idem.IdempotencyKeyReused as exc:
@@ -1918,6 +2040,26 @@ async def place_order(
         if idempotency_key:
             _idem.release(user.sub, idempotency_key)
         raise
+
+    # ── Durable order-intent journal (P0-C) ──────────────────────────────────
+    # The REST order route submits through the broker adapter directly, which
+    # bypasses TradeExecutor._journal_intent. For live execution this means a
+    # crash between broker ack and position tracking leaves an untracked live
+    # order with no durable intent record. Mirror the executor's write-ahead
+    # pattern here so every execution route has the same guarantee.
+    client_order_id = idempotency_key or _uuid.uuid4().hex
+    journal_intent = {
+        "id": client_order_id,
+        "client_order_id": client_order_id,
+        "symbol": order.symbol,
+        "side": order.side,
+        "quantity": float(order.quantity),
+        "status": "intent",
+        "stop_loss": order.stop_loss,
+        "take_profit": order.take_profit,
+        "source": "api.trading.place_order",
+    }
+    _journal_write_order_intent(user.sub, journal_intent)
 
     try:
         result = await _route_to_broker(order, user.sub)
@@ -2045,7 +2187,7 @@ async def _collect_orders(user: TokenPayload, status_filter: str | None = None) 
                         # this, and a partial fill is the first thing a trader needs
                         # from an order they clicked on.
                         "filled_quantity": float(
-                            o_dict.get("filled_quantity")
+                            o_dict.get("filled_quantity")  # type: ignore[arg-type]
                             or (o_dict.get("filled") if o_dict.get("filled") is not None else 0)
                         ),
                         "price": float(
@@ -2114,7 +2256,7 @@ async def get_orders(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-):
+) -> Any:
     """
     Return open and recent orders for the authenticated user.
 
@@ -2223,7 +2365,7 @@ async def get_orders(
 async def get_order(
     order_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Return a single order of the caller's, by id.
 
     This is the read the blotter's drill-down needs and the only verb the
@@ -2254,7 +2396,7 @@ async def get_order(
 async def get_order_risk_decision(
     order_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """The pre-trade decision behind one order of the caller's (F-77).
 
     Three answers, and the difference between them is the point:
@@ -2316,7 +2458,7 @@ async def get_order_risk_decision(
 async def get_risk_decision(
     decision_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """A refusal's record, looked up by the id its own 403 carried.
 
     A refused order has no order id — nothing reached the broker — so the
@@ -2518,7 +2660,7 @@ async def get_positions(
         # invalid date. Absent is absent — but this value EXISTS and was dropped.
         opened_at = getattr(p, "opened_at", None) or getattr(p, "created_at", None) or getattr(p, "timestamp", None)
         if hasattr(opened_at, "isoformat"):
-            opened_at_str = opened_at.isoformat()
+            opened_at_str = opened_at.isoformat()  # type: ignore[union-attr]
         else:
             opened_at_str = str(opened_at) if opened_at else ""
         sl = getattr(p, "stop_loss", None) or getattr(p, "sl_price", None) or getattr(p, "stop_price", None)

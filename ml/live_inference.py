@@ -158,7 +158,7 @@ class _FeatureCache:
             if not url:
                 logger.debug("Feature cache: REDIS_URL is not configured — using in-memory LRU")
                 return
-            client = _redis_lib.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+            client = _redis_lib.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
             client.ping()
             self._redis = client
             logger.debug("Feature cache: Redis connected at %s", redact_redis_url(url))
@@ -320,7 +320,7 @@ class AdvancedModelPredictor:
 
     # ── Model loading ─────────────────────────────────────────────────────────
 
-    def _registered_digest_mismatch(self, registry) -> str | None:
+    def _registered_digest_mismatch(self, registry: Any) -> str | None:
         """Return the reason if this exact file is a registered version whose bytes
         no longer match its recorded SHA-256, else None.
 
@@ -504,7 +504,7 @@ class AdvancedModelPredictor:
         if self._model is not None:
             return True
         try:
-            import joblib
+            import joblib  # type: ignore[import-untyped]
 
             if not self._verify_model_integrity():
                 return False
@@ -697,9 +697,9 @@ class AdvancedModelPredictor:
             # required columns are missing evidence, not zeros. Zero-filling
             # changes the model input distribution and can manufacture a score.
             if hasattr(self._model, "feature_names_in_"):
-                expected = [str(name) for name in self._model.feature_names_in_]
-            elif hasattr(self._model, "steps") and hasattr(self._model.steps[0][1], "feature_names_in_"):
-                expected = [str(name) for name in self._model.steps[0][1].feature_names_in_]
+                expected = [str(name) for name in self._model.feature_names_in_]  # type: ignore[union-attr]
+            elif hasattr(self._model, "steps") and hasattr(self._model.steps[0][1], "feature_names_in_"):  # type: ignore[union-attr]
+                expected = [str(name) for name in self._model.steps[0][1].feature_names_in_]  # type: ignore[union-attr]
             else:
                 expected = None
 
@@ -736,8 +736,8 @@ class AdvancedModelPredictor:
             # valid classifier with classes_ == [1, 0], while accepting a
             # one-class output invents a probability for an unknown contract.
             classes = getattr(self._model, "classes_", None)
-            if classes is None and hasattr(self._model, "steps") and self._model.steps:
-                classes = getattr(self._model.steps[-1][1], "classes_", None)
+            if classes is None and hasattr(self._model, "steps") and self._model.steps:  # type: ignore[union-attr]
+                classes = getattr(self._model.steps[-1][1], "classes_", None)  # type: ignore[union-attr]
             labels = np.asarray(classes).tolist() if classes is not None else None
             if (
                 not isinstance(labels, list)
@@ -749,7 +749,7 @@ class AdvancedModelPredictor:
             ):
                 raise ValueError("model classes_ must declare the exact binary label set {0, 1}")
 
-            proba = np.asarray(self._model.predict_proba(X), dtype=float)
+            proba = np.asarray(self._model.predict_proba(X), dtype=float)  # type: ignore[union-attr, type-var]
             if proba.shape != (1, 2):
                 raise ValueError(f"predict_proba returned shape {proba.shape}, expected (1, 2)")
             positive_index = labels.index(1)
@@ -1037,7 +1037,7 @@ class LiveInferenceLoop:
             logger.debug("LiveInferenceLoop._fetch_macro: %s", exc)
             return None
 
-    def _check_model_eligibility(self, ohlcv: pd.DataFrame):
+    def _check_model_eligibility(self, ohlcv: pd.DataFrame) -> Any:
         """Apply the authoritative gate to the exact frame about to be scored."""
         from ml.model_eligibility import active_model_eligibility
 

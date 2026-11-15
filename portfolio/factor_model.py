@@ -51,9 +51,9 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.decomposition import PCA
-from sklearn.linear_model import Ridge
-from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA  # type: ignore[import-untyped]
+from sklearn.linear_model import Ridge  # type: ignore[import-untyped]
+from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +160,7 @@ class FactorLibrary:
     def _refresh(self) -> None:
         """Fetch all factor data and build the factor return matrix."""
         try:
-            import yfinance as yf
+            import yfinance as yf  # type: ignore[import-untyped]
         except ImportError as exc:
             raise ImportError("yfinance is required for FactorLibrary") from exc
 
@@ -365,7 +365,7 @@ class FactorModel:
 
         y_pred = model.predict(X)
         ss_res = float(np.sum((y - y_pred) ** 2))
-        ss_tot = float(np.sum((y - np.mean(y)) ** 2))
+        ss_tot = float(np.sum((y - np.mean(y)) ** 2))  # type: ignore[arg-type, operator]
         r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
         residuals = np.nan_to_num(y - y_pred, nan=0.0)
@@ -625,7 +625,7 @@ class LiveFactorEngine:
                 data = await loop.run_in_executor(None, _download, ticker)
                 if not data.empty:
                     closes = data["Close"].squeeze()
-                    asset_returns[sym] = closes.pct_change().dropna()
+                    asset_returns[sym] = closes.pct_change().dropna()  # type: ignore[union-attr]
             except Exception as exc:
                 logger.warning("LiveFactorEngine: failed to fetch %s: %s", sym, exc)
 

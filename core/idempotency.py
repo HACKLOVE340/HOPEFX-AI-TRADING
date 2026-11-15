@@ -141,6 +141,16 @@ def _redis() -> Any:
     return _CLIENT
 
 
+def redis_available() -> bool:
+    """Whether the durable (Redis) idempotency store is in use.
+
+    Callers on the live execution path use this to fail closed: an
+    in-process fallback is per-worker and cannot prevent duplicate orders
+    across workers. Live execution must not proceed without a durable store.
+    """
+    return _redis() is not None
+
+
 def _fingerprint(body: Any) -> str:
     """Stable hash of the request body.
 

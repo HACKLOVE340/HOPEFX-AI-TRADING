@@ -292,7 +292,7 @@ class BookOptimiser:
         w0_sum = w0.sum()
         w0 = w0 / w0_sum if w0_sum > 0 else np.array([1.0 / n] * n)
 
-        result = minimize(
+        result = minimize(  # type: ignore[call-overload]
             neg_sharpe,
             w0,
             jac=neg_sharpe_grad,
@@ -360,7 +360,7 @@ class BookOptimiser:
         bounds = [(0.0, self.max_weight)] * n_active
         w0 = np.full(n_active, 1.0 / n_active)
 
-        result = minimize(
+        result = minimize(  # type: ignore[call-overload]
             erc_objective,
             w0,
             method="SLSQP",
@@ -576,7 +576,7 @@ class DynamicRebalancer:
         if self.method == OptimMethod.MEAN_VARIANCE:
             weights_arr, converged = self._optimiser.mean_variance(
                 strategies,
-                mu,
+                mu,  # type: ignore[arg-type]
                 cov_matrix,
                 current_weights=current_w,
                 drawdowns=self._drawdowns,
@@ -595,7 +595,7 @@ class DynamicRebalancer:
         w_arr = weights_arr
         port_var = float(np.nan_to_num(w_arr @ cov_matrix @ w_arr, nan=0.0))
         port_vol = float(np.sqrt(max(port_var, 0.0)) * np.sqrt(252))
-        port_ret = float(np.dot(w_arr, mu))
+        port_ret = float(np.dot(w_arr, mu))  # type: ignore[arg-type]
         sharpe = (port_ret - self._optimiser.risk_free_rate) / port_vol if port_vol > 0 else 0.0
 
         rc_arr = self._optimiser.risk_contributions(w_arr, cov_matrix)
@@ -607,7 +607,7 @@ class DynamicRebalancer:
         # ── Constrained strategies ────────────────────────────────────────────
         constrained = [s for s in strategies if self._drawdowns.get(s, 0.0) > self._optimiser.dd_limit]
 
-        corr_dict = {s: {ss: float(corr_matrix.loc[s, ss]) for ss in strategies} for s in strategies}
+        corr_dict = {s: {ss: float(corr_matrix.loc[s, ss]) for ss in strategies} for s in strategies}  # type: ignore[arg-type]
 
         result = RebalanceResult(
             method=self.method.value,

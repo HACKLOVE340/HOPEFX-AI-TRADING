@@ -50,7 +50,7 @@ _REDIS_HASH_KEY = "hopefx:uptime_history"
 _DB_KEY_PREFIX = "status:uptime:"  # pragma: allowlist secret
 
 
-def _get_redis():
+def _get_redis() -> Any:
     """Return a Redis client or None if unavailable."""
     try:
         import redis as _redis
@@ -64,7 +64,7 @@ def _get_redis():
         url = redis_url_for_clients()
         if not url:
             return None
-        client = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+        client = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
         client.ping()
         return client
     except Exception:  # nosec B110 — Redis optional
@@ -179,7 +179,7 @@ class StatusHistoryResponse(BaseModel):
     response_model=StatusJsonResponse,
     summary="System status (alias for /api/status/json)",
 )
-async def status_root():
+async def status_root() -> Any:
     """
     Bare /api/status endpoint — returns the same payload as /api/status/json.
     Exists so monitoring tools that probe /api/status get a valid response.
@@ -202,7 +202,7 @@ async def status_root():
     response_model=StatusJsonResponse,
     summary="Machine-readable system status",
 )
-async def status_json():
+async def status_json() -> Any:
     """
     Returns current health of all system components.
     No authentication required — safe to poll from external monitors.
@@ -225,7 +225,7 @@ async def status_json():
     response_model=StatusHistoryResponse,
     summary="90-day uptime history",
 )
-async def status_history():
+async def status_history() -> Any:
     """Return daily uptime percentages for the last 90 days.
 
     Reads from in-process cache first; days not in cache default to 100%.
@@ -248,7 +248,7 @@ async def status_history():
     "/api/status/incidents",
     summary="Recent incident history",
 )
-async def status_incidents(limit: int = 20):
+async def status_incidents(limit: int = 20) -> Any:
     """
     Return days with degraded uptime as incident records.
 
@@ -283,7 +283,7 @@ async def status_incidents(limit: int = 20):
 
 
 @router.get("/status", response_class=HTMLResponse, include_in_schema=False)
-async def status_page():
+async def status_page() -> Any:
     """Standalone public status page — no login required."""
     checks = await _run_checks()
     overall = _overall(checks)
@@ -503,7 +503,7 @@ async def _run_checks() -> dict[str, Any]:
     import asyncio
     import time as _time
 
-    async def _probe(name: str, fn) -> tuple[str, dict]:
+    async def _probe(name: str, fn: Any) -> tuple[str, dict]:
         t0 = _time.monotonic()
         try:
             result = await asyncio.wait_for(fn(), timeout=3.0)
@@ -530,7 +530,7 @@ async def _run_checks() -> dict[str, Any]:
 
         db_url = _os.getenv("DATABASE_URL", "sqlite:///hopefx.db")
 
-        def _sync_check():
+        def _sync_check() -> Any:
             from sqlalchemy import create_engine, text as _text
             from sqlalchemy.pool import NullPool as _NullPool
 
@@ -567,7 +567,7 @@ async def _run_checks() -> dict[str, Any]:
             url = redis_url_for_clients()
             if not url:
                 return {"status": "degraded", "message": "Redis not configured (REDIS_URL unset) — in-process fallback"}
-            r = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+            r = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
             info = r.info("server")
             version = info.get("redis_version", "?")
             return {"status": "healthy", "message": f"Redis {version} connected"}
@@ -639,7 +639,7 @@ async def _run_checks() -> dict[str, Any]:
             import asyncio as _asyncio
             import psutil
 
-            def _read_resources():
+            def _read_resources() -> Any:
                 cpu = psutil.cpu_percent(interval=0.1)
                 mem = psutil.virtual_memory()
                 disk = psutil.disk_usage("/")
@@ -723,7 +723,7 @@ def _fmt_uptime(seconds: float) -> str:
     summary="OANDA paper trading run status (simple clock)",
     tags=["Status"],
 )
-async def paper_trading_status():
+async def paper_trading_status() -> Any:
     """
     Returns the status of the 30-day OANDA paper trading run.
 
@@ -814,7 +814,7 @@ async def paper_trading_status():
     summary="OANDA paper trading phase gate status (Phase 2 / Phase 3)",
     tags=["Status"],
 )
-async def paper_trading_gate_status():
+async def paper_trading_gate_status() -> Any:
     """
     Returns the full phase-gate status for the OANDA paper trading run.
 
@@ -851,7 +851,7 @@ async def paper_trading_gate_status():
     summary="Production live trading gate — all 5 checks",
     tags=["Status"],
 )
-async def live_trading_gate_status():
+async def live_trading_gate_status() -> Any:
     """
     Returns the full production live trading gate status.
 
@@ -883,7 +883,7 @@ async def live_trading_gate_status():
     summary="Sharpe SE progress toward N=250 (robust Sharpe threshold)",
     tags=["Status"],
 )
-async def sharpe_progress():
+async def sharpe_progress() -> Any:
     """
     Returns the current Sharpe standard-error progress toward N=250 trades.
 
@@ -932,7 +932,7 @@ async def sharpe_progress():
     summary="Record a confirmed OANDA fill into the phase gate",
     tags=["Status"],
 )
-async def paper_trading_gate_record_fill(pnl: float = 0.0, _user: TokenPayload = Depends(get_current_user)):
+async def paper_trading_gate_record_fill(pnl: float = 0.0, _user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Record a confirmed OANDA fill into the PaperTradingGate.
 

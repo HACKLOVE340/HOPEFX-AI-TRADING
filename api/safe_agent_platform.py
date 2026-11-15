@@ -358,7 +358,7 @@ def _changes_are_redacted(changes: dict[str, Any] | str | None) -> bool:
     if isinstance(changes, dict):
         stack: list[tuple[str, Any]] = list(changes.items())
     else:
-        stack: list[tuple[str, Any]] = [("", changes)]  # type: ignore[list-item]
+        stack: list[tuple[str, Any]] = [("", changes)]  # type: ignore[no-redef]
     while stack:
         key, value = stack.pop()
         if isinstance(value, dict):
