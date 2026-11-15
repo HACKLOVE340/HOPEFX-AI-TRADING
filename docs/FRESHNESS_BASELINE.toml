@@ -7,6 +7,7 @@
 # Regenerate:  python scripts/docs_freshness.py --adopt
 # Check:       python scripts/docs_freshness.py --check
 
-adopted = "2026-11-14"
+adopted = "2026-11-15"
 known = [
+  "stale_path|docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md|`frontend/design-system` does not exist, but `frontend/` does",
 ]

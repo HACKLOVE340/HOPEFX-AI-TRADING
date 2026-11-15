@@ -6296,3 +6296,10 @@ tier = "T2"
 subject = "docs-completion-phase4-completion-assessment-2026-11-14"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md"
+tier = "T2"
+subject = "docs-completion-mission001-unified-system-audit"
+owner = "hacklove340"
+state = "active"
