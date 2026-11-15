@@ -109,12 +109,24 @@ def issue_approval(
 class AuthorityGate:
     """The authority gate — checks if an action is permitted.
 
-    Holds the current context's maximum authority level and any
-    outstanding approval tokens. Every action must pass through here.
+    Holds the current context's maximum authority level, the operator
+    identity, and any outstanding approval tokens. Every action must
+    pass through here.
+
+    ## Enforcement rules
+
+    * Approval tokens are bound to the operator who issued them. A token
+      issued for operator A cannot authorise an action for operator B.
+    * `execute_approved` and `restricted` always require an explicit
+      approval token — context level alone is never sufficient for
+      these two levels.
+    * Tokens are single-use: once consumed, they are deleted.
+    * The gate records a 2FA requirement flag for production actions.
     """
 
     max_level: AuthorityLevel = AuthorityLevel.OBSERVE
     operator_id: str = "default"
+    require_2fa: bool = False
     _tokens: dict[str, ApprovalToken] = field(default_factory=dict)
 
     def set_level(self, level: AuthorityLevel) -> None:
@@ -125,8 +137,22 @@ class AuthorityGate:
         """
         self.max_level = level
 
+    def set_operator(self, operator_id: str, require_2fa: bool = False) -> None:
+        """Set the operator identity and 2FA requirement for this context."""
+        self.operator_id = operator_id
+        self.require_2fa = require_2fa
+
     def grant_approval(self, token: ApprovalToken) -> None:
-        """Store an approval token for later verification."""
+        """Store an approval token for later verification.
+
+        The token's operator_id must match the gate's operator_id —
+        a token issued for a different operator is refused.
+        """
+        if token.operator_id != self.operator_id:
+            raise AuthorityError(
+                f"Approval token issued for operator '{token.operator_id}' "
+                f"does not match context operator '{self.operator_id}'."
+            )
         self._tokens[token.token] = token
 
     def check(
@@ -135,13 +161,30 @@ class AuthorityGate:
         action: str,
         *,
         approval_token: str | None = None,
+        _2fa_verified: bool = False,
         now: float | None = None,
     ) -> bool:
         """Check if an action at `required_level` is permitted.
 
         Returns True if allowed, raises `AuthorityError` if refused.
+
+        For `execute_approved` and `restricted`, an approval token is
+        always required — the context's max_level alone is not sufficient.
+        If the gate requires 2FA for production actions, `_2fa_verified`
+        must be True.
         """
         now = now if now is not None else time.time()
+
+        # 2FA enforcement for production-grade actions
+        if self.require_2fa and required_level in (
+            AuthorityLevel.EXECUTE_APPROVED,
+            AuthorityLevel.RESTRICTED,
+        ):
+            if not _2fa_verified:
+                raise AuthorityError(
+                    f"Action '{action}' at {required_level} level requires "
+                    "two-factor authentication verification."
+                )
 
         # Restricted always requires an approval token
         if required_level == AuthorityLevel.RESTRICTED:
@@ -159,30 +202,52 @@ class AuthorityGate:
                 raise AuthorityError(
                     f"Approval token for '{action}' is expired or invalid."
                 )
-            # Token granted RESTRICTED, check it matches
+            # Token must match the operator and the required level
+            if token.operator_id != self.operator_id:
+                raise AuthorityError(
+                    f"Approval token operator '{token.operator_id}' does not "
+                    f"match context operator '{self.operator_id}'."
+                )
             if token.granted_level != AuthorityLevel.RESTRICTED:
                 raise AuthorityError(
                     f"Approval token for '{action}' grants "
                     f"{token.granted_level}, not RESTRICTED."
                 )
-            # Token is valid — allow
+            # Token is valid — consume it (single-use)
             del self._tokens[approval_token]
             return True
 
-        # Execute_approved requires either being at that level or higher,
-        # or having an approval token at that level
+        # Execute_approved ALWAYS requires an approval token.
+        # Context level alone is not sufficient — this prevents an agent
+        # from authorising itself to apply changes.
         if required_level == AuthorityLevel.EXECUTE_APPROVED:
-            if self._rank(self.max_level) >= _LEVEL_RANK[required_level]:
-                return True
-            if approval_token:
-                token = self._tokens.get(approval_token)
-                if token and token.is_valid(action, now) and token.granted_level == required_level:
-                    del self._tokens[approval_token]
-                    return True
-            raise AuthorityError(
-                f"Action '{action}' requires EXECUTE_APPROVED authority. "
-                "Provide an approval token or raise the context level."
-            )
+            if not approval_token:
+                raise AuthorityError(
+                    f"Action '{action}' requires EXECUTE_APPROVED authority. "
+                    "An approval token is always required for this level — "
+                    "context level alone is not sufficient."
+                )
+            token = self._tokens.get(approval_token)
+            if token is None:
+                raise AuthorityError(
+                    f"No approval token found for '{action}'."
+                )
+            if not token.is_valid(action, now):
+                raise AuthorityError(
+                    f"Approval token for '{action}' is expired or invalid."
+                )
+            if token.operator_id != self.operator_id:
+                raise AuthorityError(
+                    f"Approval token operator '{token.operator_id}' does not "
+                    f"match context operator '{self.operator_id}'."
+                )
+            if token.granted_level != AuthorityLevel.EXECUTE_APPROVED:
+                raise AuthorityError(
+                    f"Approval token for '{action}' grants "
+                    f"{token.granted_level}, not EXECUTE_APPROVED."
+                )
+            del self._tokens[approval_token]
+            return True
 
         # All other levels: context max_level must be sufficient
         if self._rank(self.max_level) >= _LEVEL_RANK[required_level]:
@@ -199,6 +264,13 @@ class AuthorityGate:
 
     def can(self, required_level: AuthorityLevel) -> bool:
         """Non-raising check: is this level within the context's grant?"""
+        # execute_approved and restricted always need a token, so
+        # context level alone is never sufficient for them
+        if required_level in (
+            AuthorityLevel.EXECUTE_APPROVED,
+            AuthorityLevel.RESTRICTED,
+        ):
+            return False
         return self._rank(self.max_level) >= _LEVEL_RANK[required_level]
 
     def description(self, level: AuthorityLevel) -> str:

@@ -194,26 +194,37 @@ class EventDispatcher:
             division=division,
         )
 
-        # Verification requested
+        # Verification requested — payload says verification is
+        # PENDING, not that it has passed. Handlers perform the actual
+        # verification; the synthesis event only fires after a
+        # verification handler reports completion.
         events["verification"] = self.emit(
             EventType.VERIFICATION_REQUESTED,
             task_id,
-            payload={"evidence": evidence or {}},
+            payload={"evidence": evidence or {}, "status": "pending"},
             division="quality",
         )
 
-        # Synthesis requested
+        # Synthesis requested — only fires after verification. The
+        # payload carries the verification status, which may be
+        # pending, passed, warning, failed, or unresolved.
+        verification_status = "pending"
+        for handler_event in events.values():
+            if handler_event.event_type == EventType.VERIFICATION_REQUESTED:
+                verification_status = handler_event.payload.get("status", "pending")
+                break
+
         events["synthesis"] = self.emit(
             EventType.SYNTHESIS_REQUESTED,
             task_id,
-            payload={"verified": True},
+            payload={"verified": verification_status == "passed", "verification_status": verification_status},
             division="executive",
         )
 
         events["synthesis_done"] = self.emit(
             EventType.SYNTHESIS_COMPLETED,
             task_id,
-            payload={"status": "ready"},
+            payload={"status": "ready", "verification_status": verification_status},
             division="executive",
         )
 

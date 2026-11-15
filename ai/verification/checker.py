@@ -101,11 +101,17 @@ class VerificationChecker:
         self._workspace = workspace
 
     def check_entry(self, entry: Any) -> VerificationResult:
-        """Check a single workspace entry."""
+        """Check a single workspace entry.
+
+        Performs provenance validation, confidence calibration, evidence
+        quality assessment, and contradiction checking. The checker does
+        NOT call models or tools — it validates structure and flags
+        issues for human or higher-authority review.
+        """
         issues: list[str] = []
         status = VerificationStatus.PASSED
 
-        # Check provenance
+        # 1. Provenance validation
         if not hasattr(entry, "evidence") or entry.evidence is None:
             issues.append("Missing evidence envelope")
             status = VerificationStatus.FAILED
@@ -116,8 +122,12 @@ class VerificationChecker:
             if not entry.evidence.task_id:
                 issues.append("Missing task_id in evidence")
                 status = VerificationStatus.FAILED
+            if not entry.evidence.operator_id:
+                issues.append("Missing operator_id in evidence")
+                if status == VerificationStatus.PASSED:
+                    status = VerificationStatus.WARNING
 
-        # Check confidence calibration
+        # 2. Confidence calibration
         confidence = getattr(entry, "confidence", 0.0)
         finding_text = getattr(entry, "finding", "")
 
@@ -129,7 +139,21 @@ class VerificationChecker:
             if status == VerificationStatus.PASSED:
                 status = VerificationStatus.WARNING
 
-        # Check for unverified high-confidence claims
+        # 3. Evidence quality — check for verifiable markers
+        evidence_markers = ("http", "source", "data", "measured", "observed",
+                            "tested", "verified", "calculated")
+        has_evidence_marker = any(
+            marker in finding_text.lower() for marker in evidence_markers
+        )
+        if confidence > 0.7 and not has_evidence_marker:
+            issues.append(
+                f"Confidence {confidence:.0%} without verifiable evidence "
+                "markers (no source, data, measurement, or test cited)"
+            )
+            if status == VerificationStatus.PASSED:
+                status = VerificationStatus.WARNING
+
+        # 4. Unverified high-confidence claims
         if confidence > 0.8 and not getattr(entry, "verified", False):
             issues.append(
                 f"High confidence ({confidence:.0%}) claim not independently verified"
@@ -137,7 +161,24 @@ class VerificationChecker:
             if status == VerificationStatus.PASSED:
                 status = VerificationStatus.WARNING
 
-        # Check for contradictions within the entry
+        # 5. Placeholder detection — reject findings that are obviously
+        #    placeholder text rather than real analysis
+        placeholder_patterns = ("analysis complete", "no blocking issues",
+                                "result:", "findings: the")
+        is_placeholder = (
+            confidence >= 0.7 and
+            not has_evidence_marker and
+            any(p in finding_text.lower() for p in placeholder_patterns)
+        )
+        if is_placeholder:
+            issues.append(
+                "Finding appears to be placeholder text rather than "
+                "genuine analysis — no specific evidence or measurement cited"
+            )
+            if status == VerificationStatus.PASSED:
+                status = VerificationStatus.WARNING
+
+        # 6. Contradictions within the entry
         disagreements = getattr(entry, "disagreements", ())
         if disagreements:
             issues.extend(f"Disagreement: {d}" for d in disagreements)
@@ -154,7 +195,12 @@ class VerificationChecker:
     def find_contradictions(self, entries: list[Any]) -> tuple[str, ...]:
         """Find contradictions between workspace entries.
 
-        Looks for entries on the same task with opposing conclusions.
+        Uses semantic topic extraction: entries are only compared for
+        contradiction if they share the same task AND their findings
+        address the same topic. Two agents discussing different aspects
+        of the same task are NOT a contradiction — a large confidence
+        difference alone is not sufficient evidence of disagreement.
+
         A contradiction is reported, never resolved.
         """
         contradictions: list[str] = []
@@ -170,25 +216,77 @@ class VerificationChecker:
             if len(task_entries) < 2:
                 continue
 
-            # Check for explicit disagreements
+            # 1. Explicit disagreements (declared by the agent)
             for entry in task_entries:
                 disagreements = getattr(entry, "disagreements", ())
                 for d in disagreements:
                     contradictions.append(f"{task_id}: {d}")
 
-            # Check for opposing confidence on the same finding
-            findings = [getattr(e, "finding", "") for e in task_entries]
-            if len(findings) >= 2:
-                # Simple check: if two entries have very different confidence
-                # levels on the same task, flag it
-                confidences = [getattr(e, "confidence", 0.0) for e in task_entries]
-                if max(confidences) - min(confidences) > 0.5:
-                    contradictions.append(
-                        f"{task_id}: agents disagree on confidence "
-                        f"(range {min(confidences):.0%}–{max(confidences):.0%})"
-                    )
+            # 2. Semantic contradiction detection
+            #    Extract topic keywords from each finding, then check if
+            #    two entries on the same task address the same topic with
+            #    opposite conclusions.
+            for i, entry_a in enumerate(task_entries):
+                for entry_b in task_entries[i + 1:]:
+                    topic_a = self._extract_topic(getattr(entry_a, "finding", ""))
+                    topic_b = self._extract_topic(getattr(entry_b, "finding", ""))
+
+                    # Only compare if topics overlap significantly
+                    if not topic_a or not topic_b:
+                        continue
+                    overlap = len(topic_a & topic_b)
+                    if overlap < 2:
+                        continue  # Different aspects — not a contradiction
+
+                    # Check for opposing conclusions on the same topic
+                    text_a = getattr(entry_a, "finding", "").lower()
+                    text_b = getattr(entry_b, "finding", "").lower()
+
+                    negation_pairs = [
+                        ("ok", "fail"), ("pass", "fail"), ("good", "bad"),
+                        ("healthy", "degraded"), ("ready", "not ready"),
+                        ("secure", "vulnerable"), ("in range", "exceeds"),
+                        ("no issue", "issue"), ("normal", "abnormal"),
+                    ]
+                    for neg_a, neg_b in negation_pairs:
+                        if neg_a in text_a and neg_b in text_b:
+                            contradictions.append(
+                                f"{task_id}: opposing conclusions on topic "
+                                f"'{' '.join(sorted(topic_a & topic_b))}' — "
+                                f"'{neg_a}' vs '{neg_b}'"
+                            )
+                            break
+                        if neg_b in text_a and neg_a in text_b:
+                            contradictions.append(
+                                f"{task_id}: opposing conclusions on topic "
+                                f"'{' '.join(sorted(topic_a & topic_b))}' — "
+                                f"'{neg_b}' vs '{neg_a}'"
+                            )
+                            break
 
         return tuple(contradictions)
+
+    @staticmethod
+    def _extract_topic(finding: str) -> frozenset[str]:
+        """Extract topic keywords from a finding for contradiction matching.
+
+        Returns a set of meaningful keywords. Stop words are removed.
+        """
+        stop_words = frozenset({
+            "the", "a", "an", "is", "are", "was", "were", "be", "been",
+            "being", "to", "of", "in", "on", "at", "for", "with", "and",
+            "or", "but", "not", "no", "this", "that", "it", "as", "by",
+            "from", "has", "have", "had", "do", "does", "did", "will",
+            "can", "could", "should", "would", "may", "might", "must",
+            "we", "you", "they", "i", "result", "finding", "analysis",
+            "complete", "task", "agent", "division", "scope",
+        })
+        words = set()
+        for word in finding.lower().split():
+            word = word.strip(".,;:!?()[]\"'")
+            if len(word) > 2 and word not in stop_words:
+                words.add(word)
+        return frozenset(words)
 
     def verify(
         self,

@@ -152,14 +152,18 @@ class WorkspaceStore:
             agent_entries.append(entry)
             self._total_entries += 1
 
-            # Enforce global bound: drop oldest from any agent
-            if self._total_entries > self._max_total:
+            # Enforce global bound: drop oldest from any agent.
+            # When a deque evicts (via maxlen), the count must be decremented.
+            while self._total_entries > self._max_total:
+                found_queue = False
                 for queue in self._entries.values():
                     if queue:
-                        queue.popleft()
+                        evicted = queue.popleft()
                         self._total_entries -= 1
-                    if self._total_entries <= self._max_total:
+                        found_queue = True
                         break
+                if not found_queue:
+                    break
 
             return entry
 
@@ -168,17 +172,22 @@ class WorkspaceStore:
         agent_id: str | None = None,
         task_id: str | None = None,
         division: str | None = None,
+        operator_id: str | None = None,
         limit: int = 50,
     ) -> list[WorkspaceEntry]:
         """Read entries from the workspace.
 
-        Optionally filtered by agent, task, or division. Returns the most
-        recent entries first.
+        Optionally filtered by agent, task, division, or operator.
+        When operator_id is supplied, entries belonging to other operators
+        are never returned — multi-tenant isolation is enforced here.
+        Returns the most recent entries first.
         """
         with self._lock:
             results: list[WorkspaceEntry] = []
             for queue in self._entries.values():
                 for entry in queue:
+                    if operator_id and entry.evidence.operator_id != operator_id:
+                        continue
                     if agent_id and entry.agent_id != agent_id:
                         continue
                     if task_id and entry.task_id != task_id:

@@ -44,12 +44,31 @@ _scaler = InstanceScaler()
 _dispatcher = EventDispatcher()
 _nucleus = CentralNucleus(workspace=_workspace)
 
-# Default authority gate: observe level (read-only)
+# Authority gate: per-request context, never process-wide.
+# The superadmin's operator_id is bound at request time, not from
+# the request body.
 _authority = AuthorityGate(max_level=AuthorityLevel.OBSERVE)
 
 
-def _superadmin(user: TokenPayload = Depends(require_role("superadmin"))) -> str:
-    return user.sub
+def _superadmin(user: TokenPayload = Depends(require_role("superadmin"))) -> TokenPayload:
+    """Return the authenticated superadmin's TokenPayload.
+
+    The operator_id is always the authenticated user's identity,
+    never a value supplied in the request body.
+    """
+    return user
+
+
+def _get_authority_gate(user: TokenPayload) -> AuthorityGate:
+    """Build a per-request authority gate bound to the authenticated user.
+
+    Superadmin contexts start at ANALYSE level. Production actions
+    (execute_approved, restricted) require an approval token AND
+    2FA verification.
+    """
+    gate = AuthorityGate(max_level=AuthorityLevel.ANALYSE)
+    gate.set_operator(user.sub, require_2fa=True)
+    return gate
 
 
 # ── Complexity Classification ────────────────────────────────────────────────
@@ -117,13 +136,23 @@ async def plan_request(
 @router.post("/execute")
 async def execute_request(
     body: dict[str, Any],
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Plan and execute a request end-to-end through the nucleus."""
+    """Plan and execute a request end-to-end through the nucleus.
+
+    Passes the verifier and the authenticated user's operator_id to
+    the nucleus. Results are deposited into the workspace with the
+    correct operator isolation, and verification runs before synthesis.
+    """
     request = body.get("request", "")
     if not request:
         raise HTTPException(status_code=400, detail="request is required")
-    result = _nucleus.execute(request, workspace=_workspace)
+    result = _nucleus.execute(
+        request,
+        workspace=_workspace,
+        verifier=_verifier,
+        operator_id=user.sub,
+    )
     return result
 
 
@@ -136,10 +165,20 @@ async def workspace_list(
     task_id: str | None = Query(None),
     division: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Read entries from the shared intelligence workspace."""
-    entries = _workspace.read(agent_id=agent_id, task_id=task_id, division=division, limit=limit)
+    """Read entries from the shared intelligence workspace.
+
+    Entries are filtered by the authenticated user's operator_id,
+    ensuring multi-tenant isolation.
+    """
+    entries = _workspace.read(
+        agent_id=agent_id,
+        task_id=task_id,
+        division=division,
+        operator_id=user.sub,
+        limit=limit,
+    )
     return {
         "entries": [e.to_dict() for e in entries],
         "count": len(entries),
@@ -149,7 +188,7 @@ async def workspace_list(
 
 @router.get("/workspace/stats")
 async def workspace_stats(
-    _: str = Depends(_superadmin),
+    _: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
     """Return workspace statistics."""
     return _workspace.stats()
@@ -158,9 +197,13 @@ async def workspace_stats(
 @router.post("/workspace/deposit")
 async def workspace_deposit(
     body: dict[str, Any],
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Deposit a finding into the workspace."""
+    """Deposit a finding into the workspace.
+
+    The operator_id is always the authenticated user's identity,
+    never a value supplied in the request body.
+    """
     agent_id = body.get("agent_id", "")
     task_id = body.get("task_id", "")
     finding = body.get("finding", "")
@@ -172,7 +215,7 @@ async def workspace_deposit(
         finding=finding,
         confidence=float(body.get("confidence", 0.5)),
         division=body.get("division", ""),
-        operator_id=body.get("operator_id", "default"),
+        operator_id=user.sub,
         disagreements=tuple(body.get("disagreements", [])),
     )
     return entry.to_dict()
@@ -182,10 +225,17 @@ async def workspace_deposit(
 async def workspace_mark_verified(
     entry_id: str,
     body: dict[str, Any],
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Mark a workspace entry as independently verified."""
+    """Mark a workspace entry as independently verified.
+
+    Only entries belonging to the authenticated operator can be marked.
+    """
     verified = bool(body.get("verified", True))
+    entries = _workspace.read(limit=200)
+    belongs = any(e.entry_id == entry_id and e.evidence.operator_id == user.sub for e in entries)
+    if not belongs:
+        raise HTTPException(status_code=404, detail="Entry not found for this operator")
     success = _workspace.mark_verified(entry_id, verified)
     if not success:
         raise HTTPException(status_code=404, detail="Entry not found")
@@ -198,10 +248,12 @@ async def workspace_mark_verified(
 @router.get("/verification")
 async def verification_check(
     task_id: str | None = Query(None),
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Run a verification pass over workspace entries."""
-    record = _verifier.verify(task_id=task_id)
+    """Run a verification pass over workspace entries for the
+    authenticated operator's workspace."""
+    entries = _workspace.read(task_id=task_id, operator_id=user.sub, limit=100)
+    record = _verifier.verify(entries=entries)
     return record.to_dict()
 
 
@@ -210,21 +262,30 @@ async def verification_check(
 
 @router.get("/authority")
 async def authority_ladder(
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Return the full authority ladder with current context marked."""
+    """Return the full authority ladder with the authenticated user's
+    context marked. The gate is built per-request, bound to the user."""
+    gate = _get_authority_gate(user)
     return {
-        "current_level": str(_authority.max_level),
-        "ladder": _authority.ladder(),
+        "current_level": str(gate.max_level),
+        "operator_id": gate.operator_id,
+        "require_2fa": gate.require_2fa,
+        "ladder": gate.ladder(),
     }
 
 
 @router.post("/authority/approval")
 async def authority_issue_approval(
     body: dict[str, Any],
-    _: str = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Issue a human approval token for a restricted action."""
+    """Issue a human approval token for a restricted action.
+
+    The operator_id is bound to the authenticated user, never taken
+    from the request body. The token is stored in a per-request gate
+    so it cannot be used across operators.
+    """
     action = body.get("action", "")
     level = body.get("level", "execute_approved")
     if not action:
@@ -233,13 +294,15 @@ async def authority_issue_approval(
         level_enum = AuthorityLevel(level)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
-    operator_id = body.get("operator_id", "superadmin")
-    token = issue_approval(action, level_enum, operator_id)
-    _authority.grant_approval(token)
+    # operator_id is ALWAYS the authenticated user
+    token = issue_approval(action, level_enum, user.sub)
+    gate = _get_authority_gate(user)
+    gate.grant_approval(token)
     return {
         "token": token.token,
         "action": token.action,
         "granted_level": str(token.granted_level),
+        "operator_id": user.sub,
         "expires_at": token.expires_at,
     }
 
@@ -264,9 +327,14 @@ async def instances_list(
 @router.post("/instances/spawn")
 async def instances_spawn(
     body: dict[str, Any],
-    _: str = Depends(_superadmin),
+    _: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Spawn a new agent instance from a role."""
+    """Spawn a new agent instance from a role.
+
+    If a registry is available, the role must be approved before
+    instances can be started. The scaler warns when no registry is
+    connected and synthetic instances are created.
+    """
     role_id = body.get("role_id", "")
     if not role_id:
         raise HTTPException(status_code=400, detail="role_id is required")

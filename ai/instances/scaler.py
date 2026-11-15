@@ -98,7 +98,8 @@ class InstanceScaler:
         """Spawn a new instance of a role.
 
         If a registry is available, the role must be approved. Without a
-        registry, a synthetic instance is created with default specs.
+        registry, a synthetic instance is created with default specs but
+        the caller is warned that no approval was verified.
         """
         reg = registry or self._registry
 
@@ -107,6 +108,7 @@ class InstanceScaler:
         tier = "observe"
         max_budget = 1.0
         timeout = 60.0
+        approved = False
 
         if reg is not None:
             try:
@@ -116,8 +118,17 @@ class InstanceScaler:
                     tier = str(spec.tier)
                     max_budget = spec.max_budget
                     timeout = spec.timeout_seconds
+                    # Check if the role is approved for execution
+                    if hasattr(spec, "status") and str(spec.status) == "approved":
+                        approved = True
             except Exception as exc:
                 logger.warning("Could not resolve role %s: %s", role_id, exc)
+        else:
+            logger.warning(
+                "No registry available — spawning synthetic instance of %s "
+                "without approval verification",
+                role_id,
+            )
 
         with self._lock:
             # Check per-role budget ceiling
@@ -139,23 +150,54 @@ class InstanceScaler:
                 workload=workload,
                 created_at=time.time(),
             )
+            instance._approved = approved  # type: ignore[attr-defined]
             self._instances[instance.instance_id] = instance
+
+            # Update budget accounting: each spawned instance reserves
+            # a fraction of the role's budget
+            budget_share = max_budget / max(1, max_budget) if max_budget > 0 else 0.1
+            self._role_budget_used[role_id] = used + budget_share
+
             return instance
 
     def start(self, instance_id: str) -> bool:
-        """Start an instance (move from SPAWNED to RUNNING)."""
+        """Start an instance (move from SPAWNED to RUNNING).
+
+        If the instance's role was not approved through a registry,
+        starting is refused — unapproved roles cannot execute.
+        """
         with self._lock:
             instance = self._instances.get(instance_id)
             if instance is None:
                 return False
             if instance.status != InstanceStatus.SPAWNED:
                 return False
+
+            # Check approval status
+            approved = getattr(instance, "_approved", False)
+            if not approved and self._registry is not None:
+                # Try to verify through the registry
+                try:
+                    spec = self._registry.resolve(instance.role_id)
+                    if spec is not None and hasattr(spec, "status"):
+                        approved = str(spec.status) == "approved"
+                        instance._approved = approved  # type: ignore[attr-defined]
+                except Exception:
+                    pass
+
+            if not approved:
+                logger.warning(
+                    "Refusing to start unapproved instance %s of role %s",
+                    instance_id, instance.role_id,
+                )
+                return False
+
             instance.status = InstanceStatus.RUNNING
             instance.started_at = time.time()
             return True
 
     def complete(self, instance_id: str, result: str = "", progress: float = 1.0) -> bool:
-        """Mark an instance as completed."""
+        """Mark an instance as completed and release its budget reservation."""
         with self._lock:
             instance = self._instances.get(instance_id)
             if instance is None:
@@ -164,6 +206,16 @@ class InstanceScaler:
             instance.result = result
             instance.progress = progress
             instance.completed_at = time.time()
+
+            # Release budget reservation for completed instances
+            role_id = instance.role_id
+            max_budget = instance.max_budget
+            if max_budget > 0:
+                used = self._role_budget_used.get(role_id, 0.0)
+                budget_share = max_budget / max(1, max_budget) if max_budget > 0 else 0.1
+                released = max(0.0, used - budget_share)
+                self._role_budget_used[role_id] = released
+
             return True
 
     def fail(self, instance_id: str, result: str = "") -> bool:
