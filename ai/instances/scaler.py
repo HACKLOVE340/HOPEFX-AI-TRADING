@@ -98,6 +98,7 @@ class InstanceScaler:
         registry: Any | None = None,
         *,
         budget_per_instance_pct: float = 0.1,
+        config_store: Any | None = None,
     ) -> None:
         """Initialize the scaler.
 
@@ -106,30 +107,40 @@ class InstanceScaler:
         means 10 instances can run before the budget is exhausted.
         This is configurable so deployments can tune it based on
         actual per-instance cost.
+
+        ``config_store`` overrides the module-level store for testing
+        and for custom configurations.
         """
         self._lock = threading.RLock()
         self._instances: dict[str, AgentInstance] = {}
         self._registry = registry
         self._role_budget_used: dict[str, float] = {}
         self._budget_per_instance_pct = max(0.01, min(1.0, budget_per_instance_pct))
+        # Instance-level store reference so patches and overrides persist
+        self._store = config_store if config_store is None else config_store
+        self._store_available = _CONFIG_STORE_AVAILABLE and self._store is not None
 
         # ── Load durable state from ConfigStore (survives restarts) ────────
-        if _CONFIG_STORE_AVAILABLE:
+        if self._store_available:
             try:
-                raw_instances = config_store.get(_KEY_INSTANCES, default={})
+                raw_instances = self._store.get(_KEY_INSTANCES, default={})
                 if isinstance(raw_instances, dict):
                     self._instances = {
                         iid: AgentInstance(
                             instance_id=iid,
                             role_id=data.get("role_id", ""),
+                            role_purpose=data.get("role_purpose", ""),
+                            tier=data.get("tier", "observe"),
+                            max_budget=data.get("max_budget", 1.0),
+                            timeout_seconds=data.get("timeout_seconds", 60.0),
                             status=data.get("status", "stopped"),
                             workload=data.get("workload", ""),
-                            spawned_at=data.get("spawned_at", 0.0),
+                            created_at=data.get("spawned_at", 0.0),
                         )
                         for iid, data in raw_instances.items()
                         if isinstance(data, dict)
                     }
-                raw_budget = config_store.get(_KEY_BUDGET, default={})
+                raw_budget = self._store.get(_KEY_BUDGET, default={})
                 if isinstance(raw_budget, dict):
                     self._role_budget_used = {
                         k: float(v) for k, v in raw_budget.items() if isinstance(v, (int, float))
@@ -145,7 +156,7 @@ class InstanceScaler:
         Called after any state-mutating operation so the scaler state
         survives restarts and is consistent across workers.
         """
-        if not _CONFIG_STORE_AVAILABLE:
+        if not self._store_available:
             return
         try:
             instances_data = {
@@ -153,12 +164,12 @@ class InstanceScaler:
                     "role_id": inst.role_id,
                     "status": inst.status,
                     "workload": inst.workload,
-                    "spawned_at": inst.spawned_at,
+                    "spawned_at": inst.created_at,
                 }
                 for iid, inst in self._instances.items()
             }
-            config_store.set(_KEY_INSTANCES, instances_data)
-            config_store.set(_KEY_BUDGET, self._role_budget_used)
+            self._store.set(_KEY_INSTANCES, instances_data)
+            self._store.set(_KEY_BUDGET, self._role_budget_used)
         except Exception as exc:
             logging.getLogger(__name__).error(
                 "InstanceScaler: failed to persist state: %s", exc
