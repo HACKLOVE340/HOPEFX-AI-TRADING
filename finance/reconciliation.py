@@ -289,3 +289,170 @@ class ReconciliationService:
 
 #: Module-level singleton
 reconciliation_service = ReconciliationService()
+
+
+async def run_forever(
+    interval_seconds: float = 300.0,
+    broker: Any = None,
+    risk_manager: Any = None,
+    stop_event: Any = None,
+) -> None:
+    """Background loop: periodically reconcile broker state against internal ledger.
+
+    This is the operational wiring for the ReconciliationService. Without
+    this loop, the service's reconcile() method exists but nothing calls it,
+    meaning broker/internal discrepancies would never be detected automatically.
+
+    Each cycle:
+    1. Read the broker's reported account state (balance, equity).
+    2. Read the internal risk manager's equity/balance figures.
+    3. Record a BrokerSnapshot.
+    4. Run reconciliation (Decimal-based comparison with tolerance).
+    5. On discrepancy, log at ERROR and leave the record unresolved for
+       operator action — the service never auto-resolves financial discrepancies.
+
+    Defensive: any failure in a cycle is logged and the loop continues.
+    A reconciliation failure must not crash the trading system.
+    """
+    import asyncio as _asyncio
+    import logging as _logging
+
+    logger = _logging.getLogger(__name__)
+    service = reconciliation_service
+
+    while True:
+        try:
+            if broker is None or risk_manager is None:
+                # Try to resolve from app state if not provided directly.
+                if broker is None:
+                    try:
+                        from core.startup_factories import get_state
+
+                        state = get_state()
+                        broker = getattr(state, "broker", None)
+                    except Exception:
+                        broker = None
+                if risk_manager is None:
+                    try:
+                        from core.startup_factories import get_state
+
+                        state = get_state()
+                        risk_manager = getattr(state, "risk_manager", None)
+                    except Exception:
+                        risk_manager = None
+
+            if broker is None or risk_manager is None:
+                logger.debug(
+                    "Reconciliation: broker or risk_manager unavailable — "
+                    "skipping cycle, will retry in %ss", interval_seconds,
+                )
+                if stop_event is not None:
+                    await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                    return
+                await _asyncio.sleep(interval_seconds)
+                continue
+
+            # 1. Read broker account state
+            account_info = None
+            try:
+                if hasattr(broker, "get_account_info"):
+                    if _asyncio.iscoroutinefunction(broker.get_account_info):
+                        account_info = await broker.get_account_info()
+                    else:
+                        account_info = broker.get_account_info()
+                elif hasattr(broker, "get_account"):
+                    if _asyncio.iscoroutinefunction(broker.get_account):
+                        account_info = await broker.get_account()
+                    else:
+                        account_info = broker.get_account()
+            except Exception as exc:
+                logger.warning("Reconciliation: broker account read failed: %s", exc)
+                if stop_event is not None:
+                    await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                    return
+                await _asyncio.sleep(interval_seconds)
+                continue
+
+            if account_info is None:
+                logger.debug("Reconciliation: broker returned no account info — skipping")
+                if stop_event is not None:
+                    await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                    return
+                await _asyncio.sleep(interval_seconds)
+                continue
+
+            broker_balance = getattr(account_info, "balance", 0.0)
+            broker_equity = getattr(account_info, "equity", 0.0)
+            broker_margin = getattr(account_info, "margin_used", 0.0)
+            broker_free_margin = getattr(account_info, "margin_available", 0.0)
+            account_id = getattr(account_info, "account_id", "unknown")
+
+            # 2. Read internal figures
+            internal_equity = getattr(risk_manager, "account_equity", None)
+            if internal_equity is None:
+                internal_equity = getattr(risk_manager, "current_equity", None)
+            if internal_equity is None:
+                internal_equity = getattr(risk_manager, "current_balance", 0.0)
+            internal_balance = getattr(risk_manager, "current_balance", 0.0)
+
+            # 3. Record broker snapshot
+            try:
+                snapshot = service.record_broker_snapshot(
+                    account_id=str(account_id),
+                    broker_name=broker.__class__.__name__,
+                    reported_equity=broker_equity,
+                    reported_balance=broker_balance,
+                    reported_margin_used=broker_margin,
+                    reported_free_margin=broker_free_margin,
+                )
+            except Exception as exc:
+                logger.warning("Reconciliation: broker snapshot record failed: %s", exc)
+                if stop_event is not None:
+                    await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                    return
+                await _asyncio.sleep(interval_seconds)
+                continue
+
+            # 4. Run reconciliation
+            try:
+                result = service.reconcile(
+                    account_id=str(account_id),
+                    broker_name=broker.__class__.__name__,
+                    snapshot_id=snapshot["snapshot_id"],
+                    internal_equity=internal_equity,
+                    internal_balance=internal_balance,
+                )
+                if result.get("status") == "discrepancy":
+                    logger.error(
+                        "Reconciliation: DISCREPANCY detected for account=%s "
+                        "broker=%s — equity_diff=%s balance_diff=%s "
+                        "(reconciliation_id=%s)",
+                        account_id,
+                        broker.__class__.__name__,
+                        result.get("equity_difference"),
+                        result.get("balance_difference"),
+                        result.get("reconciliation_id"),
+                    )
+                else:
+                    logger.info(
+                        "Reconciliation: clean for account=%s broker=%s "
+                        "(reconciliation_id=%s)",
+                        account_id,
+                        broker.__class__.__name__,
+                        result.get("reconciliation_id"),
+                    )
+            except Exception as exc:
+                logger.warning("Reconciliation: reconcile call failed: %s", exc)
+
+        except Exception as exc:
+            logger.error("Reconciliation: unexpected error in cycle: %s", exc)
+
+        # Wait for next cycle
+        if stop_event is not None:
+            try:
+                await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                return
+            except _asyncio.TimeoutError:
+                continue
+        else:
+            await _asyncio.sleep(interval_seconds)
