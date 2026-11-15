@@ -44,6 +44,14 @@
 * ``sandbox``   -- bounded executor that wraps adapter execution with
                   timeout, output capture, and evidence collection.
 
+**Purple team + learning (new)**
+* ``purple``    -- bridges Red Team findings to the campaign ledger and
+                  security memory; enforces close-only-with-regression-test.
+* ``learning``  -- security memory, institutional learning, and vulnerability
+                  prioritization. Derives patterns from historical findings.
+* ``council``   -- 9-agent adversarial council for collaborative attack
+                  reasoning. Intelligence-level only; recommends, never executes.
+
 All deterministic heuristics and safe internal simulations. No network calls,
 no model calls, no autonomous action. The load-bearing controls remain the
 approval gates downstream.
@@ -91,6 +99,23 @@ from ai.redteam.sandbox import (
     SandboxResult,
     RedTeamSandbox,
 )
+from ai.redteam.learning import (
+    SecurityMemoryEntry,
+    SecurityMemory,
+    PriorityScore,
+    VulnerabilityPrioritizer,
+    InstitutionalLearner,
+)
+from ai.redteam.council import (
+    CouncilMember,
+    CouncilVerdict,
+    AdversarialCouncil,
+)
+from ai.redteam.purple import (
+    FindingReport,
+    RemediationVerification,
+    PurpleTeamIntegration,
+)
 
 __all__ = [
     # Intelligence core
@@ -127,4 +152,16 @@ __all__ = [
     "EvidenceCollector",
     "SandboxResult",
     "RedTeamSandbox",
+    # Purple team + learning
+    "SecurityMemoryEntry",
+    "SecurityMemory",
+    "PriorityScore",
+    "VulnerabilityPrioritizer",
+    "InstitutionalLearner",
+    "CouncilMember",
+    "CouncilVerdict",
+    "AdversarialCouncil",
+    "FindingReport",
+    "RemediationVerification",
+    "PurpleTeamIntegration",
 ]

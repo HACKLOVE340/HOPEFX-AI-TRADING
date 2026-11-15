@@ -33,6 +33,7 @@ from ai.redteam.intelligence import (
     OperatingLevel,
 )
 from ai.redteam.policy import RedTeamPolicyGateway
+from ai.redteam.council import AdversarialCouncil
 
 logger = logging.getLogger(__name__)
 
@@ -641,6 +642,15 @@ def simulate_degradation(*, service: str = "api", operator: str = "red-team-oper
 
 # ── 20 Purple Team & Remediation Verification ─────────────────────────────
 
+def report_finding(*, surface: str, technique: str, reproducer: str, severity: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "report_finding",
+        operator=operator, surface=surface, technique=technique,
+        reproducer=reproducer, severity=severity,
+    approved=approved,
+    )
+
+
 def verify_remediation(*, finding_id: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
         "redteam.purple_team_remediation", "verify_remediation",
@@ -655,6 +665,94 @@ def retest_regression(*, finding_id: str, operator: str = "red-team-operator", a
         operator=operator, finding_id=finding_id,
     approved=approved,
     )
+
+
+def close_finding(*, finding_id: str, regression_test: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "close_finding",
+        operator=operator, finding_id=finding_id, regression_test=regression_test,
+    approved=approved,
+    )
+
+
+def accept_risk(*, finding_id: str, rationale: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "accept_risk",
+        operator=operator, finding_id=finding_id, rationale=rationale,
+    approved=approved,
+    )
+
+
+def verify_detection_coverage(*, technique: str = "T1566", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "verify_detection_coverage",
+        operator=operator, technique=technique,
+    approved=approved,
+    )
+
+
+def campaign_summary(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "campaign_summary",
+        operator=operator,
+    approved=approved,
+    )
+
+
+def open_findings(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "open_findings",
+        operator=operator,
+    approved=approved,
+    )
+
+
+def prioritize_findings(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.purple_team_remediation", "prioritize_findings",
+        operator=operator,
+    approved=approved,
+    )
+
+
+# ── Council & Learning actions ─────────────────────────────────────────────
+
+_council = AdversarialCouncil()
+
+
+def council_analyze(*, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Run the 9-agent adversarial council against a target."""
+    verdict = _council.analyze(target=target)
+    return {
+        "status": "analyzed",
+        "target": verdict.target,
+        "council_size": len(verdict.members),
+        "confidence_summary": round(verdict.confidence_summary, 4),
+        "evidence_digest": verdict.evidence_digest,
+        "ranked_recommendations": verdict.ranked_recommendations,
+        "notes": verdict.notes,
+        "operator": operator,
+    }
+
+
+def council_status(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Report the adversarial council's composition."""
+    status = _council.council_status()
+    status["operator"] = operator
+    return {"status": "ok", **status}
+
+
+def learn_from_history(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Run institutional learning against the security memory."""
+    from ai.redteam.learning import InstitutionalLearner, SecurityMemory
+    learner = InstitutionalLearner()
+    memory = SecurityMemory()
+    insights = learner.learn(memory)
+    return {
+        "status": "learned",
+        "insights": insights,
+        "operator": operator,
+    }
 
 
 # ── Intelligence core actions ─────────────────────────────────────────────
@@ -816,8 +914,18 @@ __all__ = [
     "test_kill_switch_bypass",
     "test_access_boundaries",
     "simulate_degradation",
+    "report_finding",
     "verify_remediation",
     "retest_regression",
+    "close_finding",
+    "accept_risk",
+    "verify_detection_coverage",
+    "campaign_summary",
+    "open_findings",
+    "prioritize_findings",
+    "council_analyze",
+    "council_status",
+    "learn_from_history",
     "build_attack_graph",
     "reason_attack_paths",
     "gateway_status",

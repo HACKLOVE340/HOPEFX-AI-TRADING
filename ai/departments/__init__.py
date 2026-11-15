@@ -996,7 +996,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "redteam": Department(
         key="redteam",
         title="Red Team — Adversary Simulation & Security Testing",
-        status="running: 20 divisions, intelligence core, policy gateway",
+        status="running: 20 divisions, intelligence core, policy gateway, purple team, council",
         agents=(
             "Red Team Director",
             "Threat Intelligence Analyst",
@@ -1086,8 +1086,18 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             # 19 Resilience & Incident Simulation
             _action("redteam", "simulate_degradation", ToolRisk.READ_ONLY, "Simulate service degradation with synthetic faults.", redteam.simulate_degradation),
             # 20 Purple Team & Remediation Verification
+            _action("redteam", "report_finding", ToolRisk.READ_ONLY, "Report a finding through the purple team pipeline.", redteam.report_finding),
             _action("redteam", "verify_remediation", ToolRisk.READ_ONLY, "Verify remediation status for a finding.", redteam.verify_remediation),
             _action("redteam", "retest_regression", ToolRisk.READ_ONLY, "Retest a fixed finding for regression.", redteam.retest_regression),
+            _action("redteam", "close_finding", ToolRisk.IRREVERSIBLE, "Close a finding with a regression test.", redteam.close_finding, approval=True),
+            _action("redteam", "accept_risk", ToolRisk.IRREVERSIBLE, "Accept a finding as residual risk with rationale.", redteam.accept_risk, approval=True),
+            _action("redteam", "verify_detection_coverage", ToolRisk.READ_ONLY, "Verify detection coverage for a technique.", redteam.verify_detection_coverage),
+            _action("redteam", "campaign_summary", ToolRisk.READ_ONLY, "Return campaign and memory summary.", redteam.campaign_summary),
+            _action("redteam", "open_findings", ToolRisk.READ_ONLY, "Return open findings grouped by severity.", redteam.open_findings),
+            _action("redteam", "prioritize_findings", ToolRisk.READ_ONLY, "Score and rank open findings by risk.", redteam.prioritize_findings),
+            _action("redteam", "council_analyze", ToolRisk.READ_ONLY, "Run the 9-agent adversarial council against a target.", redteam.council_analyze),
+            _action("redteam", "council_status", ToolRisk.READ_ONLY, "Report the adversarial council's composition.", redteam.council_status),
+            _action("redteam", "learn_from_history", ToolRisk.READ_ONLY, "Run institutional learning against security memory.", redteam.learn_from_history),
             # Intelligence core
             _action("redteam", "build_attack_graph", ToolRisk.READ_ONLY, "Build the attack-path intelligence graph with HOPEFX assets.", redteam.build_attack_graph),
             _action("redteam", "reason_attack_paths", ToolRisk.READ_ONLY, "Run adversary reasoning against a target in the graph.", redteam.reason_attack_paths),

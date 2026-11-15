@@ -50,6 +50,8 @@ def redteam_dept():
 
 @pytest.fixture
 def bus():
+    from ai.gateway.audit import set_durable_sink
+    set_durable_sink(lambda entry: True)
     return build_tool_bus()
 
 
@@ -138,7 +140,7 @@ class TestRedTeamDepartmentRegistration:
 
     def test_declared_action_count(self, redteam_dept):
         """The department declares 57 actions across 20 divisions + intelligence core."""
-        assert len(redteam_dept.actions) == 66
+        assert len(redteam_dept.actions) == 76
 
     def test_all_actions_in_global_registry(self):
         names = {a.name for a in all_actions()}
@@ -557,14 +559,56 @@ class TestDivision19Resilience:
 # ── Division 20: Purple Team & Remediation Verification ───────────────────
 
 class TestDivision20PurpleTeam:
+    def test_report_finding(self, bus):
+        result = _invoke(bus, "redteam.report_finding", surface="trading_api", technique="T1566", reproducer="test reproducer", severity="high")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+        assert "finding_id" in result["output"]
+
     def test_verify_remediation(self, bus):
-        result = _invoke(bus, "redteam.verify_remediation", finding_id="FINDING-001")
+        # Report a finding first so verify_remediation has a real finding to check
+        report = _invoke(bus, "redteam.report_finding", surface="api", technique="T1078", reproducer="test", severity="medium")
+        finding_id = report["output"]["finding_id"]
+        result = _invoke(bus, "redteam.verify_remediation", finding_id=finding_id)
         assert result["status"] == "executed"
         assert result["success"] is True
         assert result["output"]["retest_required"] is True
 
     def test_retest_regression(self, bus):
-        result = _invoke(bus, "redteam.retest_regression", finding_id="FINDING-001")
+        # Report a finding first, then close it, then retest
+        report = _invoke(bus, "redteam.report_finding", surface="api", technique="T1078", reproducer="test", severity="medium")
+        finding_id = report["output"]["finding_id"]
+        _invoke(bus, "redteam.close_finding", finding_id=finding_id, regression_test="test_001")
+        result = _invoke(bus, "redteam.retest_regression", finding_id=finding_id)
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_close_finding(self, bus):
+        # Report a finding first, then close it
+        report = _invoke(bus, "redteam.report_finding", surface="api", technique="T1078", reproducer="test", severity="medium")
+        finding_id = report["output"]["finding_id"]
+        result = _invoke(bus, "redteam.close_finding", finding_id=finding_id, regression_test="test_regression_001")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_campaign_summary(self, bus):
+        result = _invoke(bus, "redteam.campaign_summary")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+        assert "open_by_severity" in result["output"]
+
+    def test_open_findings(self, bus):
+        result = _invoke(bus, "redteam.open_findings")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_prioritize_findings(self, bus):
+        result = _invoke(bus, "redteam.prioritize_findings")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_verify_detection_coverage(self, bus):
+        result = _invoke(bus, "redteam.verify_detection_coverage", technique="T1566")
         assert result["status"] == "executed"
         assert result["success"] is True
 
@@ -599,6 +643,24 @@ class TestIntelligenceCore:
 
 
 # ── Policy gateway ─────────────────────────────────────────────────────────
+
+class TestCouncilAndLearning:
+    def test_council_analyze(self, bus):
+        _invoke(bus, "redteam.build_attack_graph")
+        result = _invoke(bus, "redteam.council_analyze", target="asset:oms")
+        assert result["status"] == "analyzed"
+        assert result["council_size"] == 9
+        assert len(result["ranked_recommendations"]) > 0
+
+    def test_council_status(self, bus):
+        result = _invoke(bus, "redteam.council_status")
+        assert result["status"] == "ok"
+        assert result["council_size"] == 9
+
+    def test_learn_from_history(self, bus):
+        result = _invoke(bus, "redteam.learn_from_history")
+        assert result["status"] == "learned"
+
 
 class TestPolicyGateway:
     def test_kill_switch_refuses_all(self):
@@ -898,8 +960,20 @@ class TestAllActionsBondedThroughBus:
                 kwargs = {}
             elif name == "redteam.simulate_degradation":
                 kwargs = {"service": "api"}
+            elif name == "redteam.report_finding":
+                kwargs = {"surface": "api", "technique": "T1078", "reproducer": "test", "severity": "medium"}
             elif name == "redteam.verify_remediation" or name == "redteam.retest_regression":
                 kwargs = {"finding_id": "F1"}
+            elif name == "redteam.close_finding":
+                kwargs = {"finding_id": "F1", "regression_test": "test_001"}
+            elif name == "redteam.accept_risk":
+                kwargs = {"finding_id": "F1", "rationale": "Low risk"}
+            elif name == "redteam.verify_detection_coverage":
+                kwargs = {"technique": "T1566"}
+            elif name == "redteam.campaign_summary" or name == "redteam.open_findings" or name == "redteam.prioritize_findings" or name == "redteam.council_status" or name == "redteam.learn_from_history":
+                kwargs = {}
+            elif name == "redteam.council_analyze":
+                kwargs = {"target": "asset:oms"}
             elif name == "redteam.gateway_status" or name == "redteam.audit_trail":
                 kwargs = {}
             else:
