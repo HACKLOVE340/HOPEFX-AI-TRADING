@@ -149,6 +149,11 @@ class FrameworkMapper:
         mappings.extend(self._map_iso_42001())
         mappings.extend(self._map_pci_dss())
         mappings.extend(self._map_tiber_eu())
+        mappings.extend(self._map_openssf())
+        mappings.extend(self._map_nist_csf_deep())
+        mappings.extend(self._map_mitre_attack_deep())
+        mappings.extend(self._map_owasp_asvs_deep())
+        mappings.extend(self._map_pci_dss_deep())
 
         self._mappings = mappings
         return FrameworkMappingReport(
@@ -848,6 +853,325 @@ class FrameworkMapper:
                 test="test_run_self_assessment",
                 result="pass",
                 owner="Sandbox Lead",
+            ),
+        ]
+
+
+    # ── OpenSSF Guidance ─────────────────────────────────────────────
+
+    def _map_openssf(self) -> list[ControlMapping]:
+        return [
+            ControlMapping(
+                mapping_id="FM-OSSF-1",
+                framework="OpenSSF Guidance",
+                control_id="OSSF-SEC-001",
+                control_name="Secure software development lifecycle",
+                applicability="Software supply chain",
+                implementation="SupplyChainAdapter with SBOM, dependency, and artifact checks",
+                evidence="verify_sbom, check_dependencies, analyze_artifact",
+                test="test_verify_sbom",
+                result="pass",
+                owner="Supply Chain Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-OSSF-2",
+                framework="OpenSSF Guidance",
+                control_id="OSSF-AUTH-001",
+                control_name="Identity and access management",
+                applicability="Identity and access",
+                implementation="IdentityAccessAdapter with auth bypass, role escalation, session handling",
+                evidence="test_auth_bypass, test_role_escalation",
+                test="test_test_auth_bypass",
+                result="pass",
+                owner="IAM Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-OSSF-3",
+                framework="OpenSSF Guidance",
+                control_id="OSSF-LOG-001",
+                control_name="Logging and monitoring",
+                applicability="Security observability",
+                implementation="SecurityMetricsEngine + EvidenceCollector for audit trails",
+                evidence="generate_security_metrics, EvidenceEntry",
+                test="test_generate_security_metrics",
+                result="pass",
+                owner="Security Director",
+            ),
+            ControlMapping(
+                mapping_id="FM-OSSF-4",
+                framework="OpenSSF Guidance",
+                control_id="OSSF-VULN-001",
+                control_name="Vulnerability management",
+                applicability="Vulnerability research and disclosure",
+                implementation="VulnerabilityResearchAdapter with intake, reproduction, and disclosure workflow",
+                evidence="register_finding, reproduce_vulnerability",
+                test="test_register_finding",
+                result="pass",
+                owner="Vulnerability Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-OSSF-5",
+                framework="OpenSSF Guidance",
+                control_id="OSSF-CRYPTO-001",
+                control_name="Cryptographic practices",
+                applicability="Cryptography and secrets",
+                implementation="CryptographySecretsAdapter with secret detection and certificate validation",
+                evidence="check_secret_leakage, check_certificate_config",
+                test="test_check_secret_leakage",
+                result="pass",
+                owner="Crypto Lead",
+            ),
+        ]
+
+    # ── NIST CSF 2.0 (deepened) ──────────────────────────────────────
+
+    def _map_nist_csf_deep(self) -> list[ControlMapping]:
+        return [
+            ControlMapping(
+                mapping_id="FM-CSF-ID-2",
+                framework="NIST CSF 2.0",
+                control_id="ID.RA-1",
+                control_name="Identify and analyze risks",
+                applicability="Threat intelligence and risk",
+                implementation="ThreatIntelFusionAdapter with multi-source intelligence correlation",
+                evidence="fuse_multi_source_intel, assess_intel_quality",
+                test="test_fuse_multi_source_intel",
+                result="pass",
+                owner="Threat Intelligence Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-CSF-ID-3",
+                framework="NIST CSF 2.0",
+                control_id="ID.SC-1",
+                control_name="Identify and analyze cybersecurity supply chain risks",
+                applicability="Software supply chain",
+                implementation="SupplyChainAdapter + ThirdPartyRiskAdapter",
+                evidence="verify_sbom, assess_vendor_security",
+                test="test_verify_sbom",
+                result="pass",
+                owner="Supply Chain Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-CSF-GV-2",
+                framework="NIST CSF 2.0",
+                control_id="GV.RM-1",
+                control_name="Establish and communicate cybersecurity risk management roles",
+                applicability="Governance and council",
+                implementation="AdversarialCouncil + SecurityEconomicsAdapter",
+                evidence="CouncilVerdict, assess_risk_prioritization",
+                test="test_council_analyze",
+                result="pass",
+                owner="Red Team Director",
+            ),
+            ControlMapping(
+                mapping_id="FM-CSF-DE-2",
+                framework="NIST CSF 2.0",
+                control_id="DE.AE-1",
+                control_name="Analyze events to detect and understand attacks",
+                applicability="Detection and telemetry",
+                implementation="ThreatHuntingAdapter + DetectionEngineeringEngine",
+                evidence="hunt_anomalies, assess_detection_coverage",
+                test="test_hunt_anomalies",
+                result="pass",
+                owner="Detection Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-CSF-RS-2",
+                framework="NIST CSF 2.0",
+                control_id="RS.CO-1",
+                control_name="Coordinate response and recovery",
+                applicability="Incident response",
+                implementation="IncidentResponseAdapter with tabletop and escalation testing",
+                evidence="run_tabletop_exercise, validate_incident_escalation",
+                test="test_run_tabletop_exercise",
+                result="pass",
+                owner="IR Lead",
+            ),
+        ]
+
+    # ── MITRE ATT&CK (deepened) ──────────────────────────────────────
+
+    def _map_mitre_attack_deep(self) -> list[ControlMapping]:
+        return [
+            ControlMapping(
+                mapping_id="FM-ATT&CK-5",
+                framework="MITRE ATT&CK",
+                control_id="T1059",
+                control_name="Command and scripting interpreter",
+                applicability="Application and API",
+                implementation="ApplicationAPIAdapter with command injection detection",
+                evidence="test_injection",
+                test="test_test_injection",
+                result="pass",
+                owner="App Security Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ATT&CK-6",
+                framework="MITRE ATT&CK",
+                control_id="T1027",
+                control_name="Obfuscated files and information",
+                applicability="Malware and endpoint",
+                implementation="MalwareEndpointAdapter with file integrity and behavior simulation",
+                evidence="check_file_integrity, simulate_malware_behavior",
+                test="test_simulate_malware_behavior",
+                result="pass",
+                owner="Endpoint Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ATT&CK-7",
+                framework="MITRE ATT&CK",
+                control_id="T1486",
+                control_name="Data encrypted for impact",
+                applicability="Ransomware and BCDR",
+                implementation="RansomwareBCDRAdapter with destructive event resilience testing",
+                evidence="simulate_destructive_event",
+                test="test_simulate_destructive_event",
+                result="pass",
+                owner="BCDR Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ATT&CK-8",
+                framework="MITRE ATT&CK",
+                control_id="T1041",
+                control_name="Exfiltration over C2 channel",
+                applicability="Data privacy and exfiltration",
+                implementation="DataPrivacyAdapter with exfiltration detection",
+                evidence="test_data_exfiltration",
+                test="test_test_data_exfiltration",
+                result="pass",
+                owner="Privacy Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ATT&CK-9",
+                framework="MITRE ATT&CK",
+                control_id="T1078.004",
+                control_name="Cloud accounts",
+                applicability="Cloud and infrastructure",
+                implementation="CloudInfrastructureAdapter with IAM and access assessment",
+                evidence="assess_iam, check_storage_permissions",
+                test="test_assess_iam",
+                result="pass",
+                owner="Cloud Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ATT&CK-10",
+                framework="MITRE ATT&CK",
+                control_id="T1203",
+                control_name="Execution via client-side exploitation",
+                applicability="Browser and frontend",
+                implementation="BrowserFrontendAdapter with DOM XSS and client-side testing",
+                evidence="test_dom_xss, test_client_side_injection",
+                test="test_test_dom_xss",
+                result="pass",
+                owner="Frontend Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ATT&CK-11",
+                framework="MITRE ATT&CK",
+                control_id="T1068",
+                control_name="Exploitation for privilege escalation",
+                applicability="Identity and access",
+                implementation="IdentityAccessAdapter with privilege escalation testing",
+                evidence="test_role_escalation",
+                test="test_test_role_escalation",
+                result="pass",
+                owner="IAM Lead",
+            ),
+        ]
+
+    # ── OWASP ASVS (deepened) ────────────────────────────────────────
+
+    def _map_owasp_asvs_deep(self) -> list[ControlMapping]:
+        return [
+            ControlMapping(
+                mapping_id="FM-ASVS-4",
+                framework="OWASP ASVS",
+                control_id="V1.4.1",
+                control_name="Verify trust boundaries and data flows",
+                applicability="Data privacy and exfiltration",
+                implementation="DataPrivacyAdapter with data flow and leakage testing",
+                evidence="test_sensitive_storage, test_data_exfiltration",
+                test="test_test_sensitive_storage",
+                result="pass",
+                owner="Privacy Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ASVS-5",
+                framework="OWASP ASVS",
+                control_id="V4.1.1",
+                control_name="Verify safe data and code handling",
+                applicability="AI and agent security",
+                implementation="DataPrivacyAdapter + AIRedTeamAdapter with data handling tests",
+                evidence="test_credential_exposure, test_unsafe_output",
+                test="test_test_credential_exposure",
+                result="pass",
+                owner="AI Safety Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ASVS-6",
+                framework="OWASP ASVS",
+                control_id="V5.1.1",
+                control_name="Verify validation of all inputs and outputs",
+                applicability="Application and API",
+                implementation="ApplicationAPIAdapter with injection, deserialization, and validation tests",
+                evidence="test_injection, test_deserialization",
+                test="test_test_injection",
+                result="pass",
+                owner="App Security Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-ASVS-7",
+                framework="OWASP ASVS",
+                control_id="V12.1.1",
+                control_name="Verify cybersecurity resilience",
+                applicability="Resilience and incident",
+                implementation="ResilienceIncidentAdapter + RansomwareBCDRAdapter",
+                evidence="simulate_incident, simulate_destructive_event",
+                test="test_simulate_incident",
+                result="pass",
+                owner="Resilience Lead",
+            ),
+        ]
+
+    # ── PCI DSS (deepened) ───────────────────────────────────────────
+
+    def _map_pci_dss_deep(self) -> list[ControlMapping]:
+        return [
+            ControlMapping(
+                mapping_id="FM-PCI-4",
+                framework="PCI DSS",
+                control_id="Req 3",
+                control_name="Protect stored cardholder data",
+                applicability="Fraud and financial crime",
+                implementation="FraudIntelligenceAdapter + CryptographySecretsAdapter",
+                evidence="validate_aml_control, check_secret_leakage",
+                test="test_validate_aml_control",
+                result="pass",
+                owner="Fraud Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-PCI-5",
+                framework="PCI DSS",
+                control_id="Req 6",
+                control_name="Develop and maintain secure systems",
+                applicability="Application and API",
+                implementation="ApplicationAPIAdapter + ModelIntegrityAdapter",
+                evidence="test_injection, check_model_provenance",
+                test="test_test_injection",
+                result="pass",
+                owner="App Security Lead",
+            ),
+            ControlMapping(
+                mapping_id="FM-PCI-6",
+                framework="PCI DSS",
+                control_id="Req 9",
+                control_name="Restrict physical access to cardholder data",
+                applicability="Physical security and facility",
+                implementation="PhysicalSecurityAdapter with access control and media handling",
+                evidence="assess_server_room_access, assess_media_handling",
+                test="test_assess_access_controls",
+                result="pass",
+                owner="Physical Security Lead",
             ),
         ]
 

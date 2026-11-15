@@ -40,7 +40,7 @@ class TestAdapterContract:
         from ai.redteam.capabilities import build_red_team_registry
 
         registry = build_red_team_registry()
-        assert len(registry) == 41
+        assert len(registry) == 49
 
         required_fields = (
             "adapter_id", "version", "title", "division", "division_name",

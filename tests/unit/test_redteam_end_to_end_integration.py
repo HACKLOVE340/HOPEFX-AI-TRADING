@@ -392,7 +392,7 @@ class TestRedTeamDepartmentCompleteness:
             assert action.name in bus._tools, f"{action.name} not in ToolBus"
 
     def test_registry_has_all_adapters(self, registry):
-        assert len(registry) == 41
+        assert len(registry) == 49
         assert "redteam.release_assurance" in registry
         assert "redteam.purple_team_remediation" in registry
         assert "redteam.financial_trading_security" in registry

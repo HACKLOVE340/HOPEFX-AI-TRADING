@@ -3296,7 +3296,17 @@ class PhysicalSecurityAdapter(RedTeamAdapter):
 # ── Adapter registry ──────────────────────────────────────────────────────
 
 def build_red_team_registry() -> dict[str, RedTeamAdapter]:
-    """Build and return all 41 Red Team capability adapters."""
+    """Build and return all Red Team capability adapters."""
+    from ai.redteam.capabilities_extended import (
+        PurpleTeamControlValidationAdapter,
+        HumanFactorsAdapter,
+        LegalComplianceAdapter,
+        ThreatIntelFusionAdapter,
+        IncidentResponseAdapter,
+        ThirdPartyRiskAdapter,
+        EmergingTechAdapter,
+        AgentSwarmAdapter,
+    )
     from ai.redteam.capabilities_assurance import ReleaseAssuranceAdapter
 
     return {
@@ -3344,6 +3354,16 @@ def build_red_team_registry() -> dict[str, RedTeamAdapter]:
         "redteam.active_directory": ActiveDirectoryAdapter(),
         "redteam.ot_industrial": OtIndustrialAdapter(),
         "redteam.physical_security": PhysicalSecurityAdapter(),
+        # Division 35 — Purple Team Control Validation (previously uncovered)
+        "redteam.purple_control_validation": PurpleTeamControlValidationAdapter(),
+        # Extended families — Divisions 41-47 (new capability families)
+        "redteam.human_factors": HumanFactorsAdapter(),
+        "redteam.legal_compliance": LegalComplianceAdapter(),
+        "redteam.threat_intel_fusion": ThreatIntelFusionAdapter(),
+        "redteam.incident_response_wargame": IncidentResponseAdapter(),
+        "redteam.third_party_risk": ThirdPartyRiskAdapter(),
+        "redteam.emerging_tech_security": EmergingTechAdapter(),
+        "redteam.agent_swarm_security": AgentSwarmAdapter(),
     }
 
 

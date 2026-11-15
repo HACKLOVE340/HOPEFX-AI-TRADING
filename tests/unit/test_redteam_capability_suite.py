@@ -139,7 +139,7 @@ class TestRedTeamDepartmentRegistration:
         assert not missing, f"actions without handlers: {missing}"
 
     def test_declared_action_count(self, redteam_dept):
-        """The department declares 211 actions across 40 divisions + intelligence core."""
+        """The department declares 211 actions across 47 divisions + intelligence core."""
         assert len(redteam_dept.actions) == 224
 
     def test_all_actions_in_global_registry(self):
@@ -151,8 +151,8 @@ class TestRedTeamDepartmentRegistration:
 # ── Capability adapter registry ───────────────────────────────────────────
 
 class TestRedTeamAdapterRegistry:
-    def test_registry_has_41_adapters(self, registry):
-        assert len(registry) == 41
+    def test_registry_has_49_adapters(self, registry):
+        assert len(registry) == 49
 
     def test_all_adapters_have_valid_specs(self, registry):
         for adapter_id, adapter in registry.items():
@@ -160,14 +160,14 @@ class TestRedTeamAdapterRegistry:
             assert spec.adapter_id == adapter_id
             assert spec.version
             assert spec.division >= 1
-            assert spec.division <= 40
+            assert spec.division <= 47
             assert len(spec.capabilities) > 0
             assert spec.provenance
             assert spec.license
 
     def test_division_numbers_are_unique(self, registry):
         divisions = {a.spec.division for a in registry.values()}
-        assert len(divisions) == 39
+        assert len(divisions) == 47
 
     def test_adapters_are_disabled_by_default_for_active_testing(self, registry):
         """No adapter should be at ACTIVE_TESTING level by default."""

@@ -38,7 +38,7 @@ from typing import Any, Callable
 logger = logging.getLogger(__name__)
 
 #: Expected number of adapters in the registry.
-EXPECTED_ADAPTER_COUNT = 41
+EXPECTED_ADAPTER_COUNT = 49
 
 
 @dataclass(frozen=True)
