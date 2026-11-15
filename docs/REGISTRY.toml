@@ -6240,3 +6240,52 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
+
+[[document]]
+path = "docs/architecture/capability-worker-contract.md"
+tier = "T2"
+subject = "docs-architecture-capability-worker-contract"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_ADAPTER_COVERAGE_VERIFICATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-adapter-coverage-verification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_FINAL_RECONCILIATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-final-reconciliation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_MASTER_SPEC.md"
+tier = "T2"
+subject = "docs-audit-red-team-master-spec"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_OPERATIONAL_DOCUMENTATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-operational-documentation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_CATALOG.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-catalog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_SAFE_EQUIVALENTS.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-safe-equivalents"
+owner = "hacklove340"
+state = "draft"

@@ -157,7 +157,7 @@ the action needed.
 | Field | Value |
 |-------|-------|
 | **Status** | ✅ Reconciled |
-| **Document** | `ai/redteam/crypto.py`, `docs/runbooks/credential-rotation.md`, `docs/security/TERMINAL_DESIGN.md` |
+| **Document** | `ai/redteam/capabilities.py`, `docs/runbooks/credential-rotation.md`, `docs/security/TERMINAL_DESIGN.md` |
 | **Description** | Secret handling: `CryptographySecretsAdapter` detects secret leakage and exposure. Credential rotation is documented in `docs/runbooks/credential-rotation.md`. Terminal design enforces no-secret-in-output rules. |
 
 ---

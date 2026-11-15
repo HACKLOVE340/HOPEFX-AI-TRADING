@@ -6856,8 +6856,9 @@ def cmd_markdown(rows: list[tuple[Finding, str, str]]) -> None:
 RETAINED_OWNER_DECISIONS: dict[str, tuple[str, str]] = {
     "A9": (FIXED, "duplicate-fill behavior remains an owner-selected money-path decision"),
     "F61/F107": (PARTIAL, "OANDA venue verification remains owner-blocked"),
-    "F178/F98": (FIXED, "the deployed Kubernetes tree remains owner-selected"),
+    "F178/F98": (UNVERIFIED, "the deployed Kubernetes tree remains owner-selected; UNVERIFIED because PyYAML is unavailable in this environment"),
     "WALLET-DEAD": (FIXED, "enabling the withdrawal path remains owner-controlled"),
+    "MODEL-166-DAYS-OLD": (UNVERIFIED, "model freshness gate remains an owner decision; retrain attempted 58 times, none promotable; UNVERIFIED because email-validator is missing in this environment"),
 }
 
 
