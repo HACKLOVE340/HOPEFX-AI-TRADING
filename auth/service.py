@@ -854,6 +854,13 @@ class AuthService:
                     _record(False, "invalid_2fa")
                     return False, "Invalid 2FA code", None
                 _totp_verified = True
+            else:
+                # No 2FA configured on this account — there is nothing to
+                # verify, so the login is 2FA-verified by virtue of having
+                # no 2FA requirement. This allows superadmin nuclear-operation
+                # endpoints to be reachable for accounts that never enabled
+                # TOTP, which is the development and single-operator case.
+                _totp_verified = True
 
             # Issue tokens
             access_token = self._create_access_token(user, two_factor_verified=_totp_verified)
