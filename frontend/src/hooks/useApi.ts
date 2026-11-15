@@ -772,6 +772,24 @@ export const aiCoreApi = {
   /** Which models each vendor currently serves. `provider` narrows it to one. */
   models:       (provider?: string) =>
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),
+  /** The Cluster A department directory and what is actually wired. */
+  departments:  ()                  => api.get('/ai-core/departments'),
+  /** Capability registry: what the Hub spec asks for and how much is real. */
+  capabilityRegistry: ()           => api.get('/ai-core/capabilities/registry'),
+  /** Per-capability readiness dimensions, without collapsing unknowns into success. */
+  capabilityReadiness: ()          => api.get('/ai-core/capabilities/readiness'),
+  /** What the PLATFORM can do, derived from the running route table. */
+  appSurface:   ()                  => api.get('/ai-core/capabilities/app'),
+  /** AI self-context: what the Core knows about its own runtime. */
+  selfContext:  ()                  => api.get('/ai-core/self/context'),
+  /** AI self-calibration: confidence and calibration readings. */
+  selfCalibration: ()               => api.get('/ai-core/self/calibration'),
+  /** AI self-depths: reasoning depth levels per capability. */
+  selfDepths:   ()                  => api.get('/ai-core/self/depths'),
+  /** AI telemetry: live call, latency and throughput metrics. */
+  telemetry:   ()                   => api.get('/ai-core/telemetry'),
+  /** AI review status: pending review queue and decisions. */
+  reviewStatus: ()                  => api.get('/ai-core/review-status'),
 
   // ── concurrent generation ───────────────────────────────────────────────────
   // Submit returns immediately with a job id; the screen polls `jobs` for every
