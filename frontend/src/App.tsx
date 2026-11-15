@@ -153,6 +153,7 @@ const WhitelabelAdmin   = React.lazy(() => import('./pages/WhitelabelAdmin'));
 // ── Superadmin-only ───────────────────────────────────────────────────────────
 const SuperAdminDashboard  = React.lazy(() => import('./pages/SuperAdminDashboard'));
 const SystemReliability    = React.lazy(() => import('./pages/SystemReliability'));
+const AISuperAdminChat     = React.lazy(() => import('./pages/AISuperAdminChat'));
 
 // ── React Query ───────────────────────────────────────────────────────────────
 const queryClient = new QueryClient({
@@ -749,6 +750,8 @@ const AppShell: React.FC = () => {
             {/* /reliability canonical; /system-reliability kept as alias */}
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
+            {/* AI SuperAdmin Chat — unified AI assistant + superadmin operations */}
+            <Route path="/ai-superadmin-chat" element={wrap(superAdminOnly(<AISuperAdminChat />))} />
 
             {/* Fallback — authenticated users see 404 page, others redirect to /login */}
             <Route
