@@ -128,41 +128,57 @@ def _init_integrations() -> None:
     and on a fresh deployment with no prior writes the integration catalog
     starts empty. Without this seed the /integrations endpoint would return
     an empty list on a brand-new deployment.
+
+    Defensive: if the config store is unavailable at import time (e.g. the
+    database is not yet initialised, or this is a test environment), the
+    seed is deferred. The first request that reads integrations will lazily
+    seed if the store is still empty. This prevents a store write failure
+    from crashing the module import and taking the entire API surface down.
     """
-    if safe_platform_state.get_integrations():
-        return
-    # Seed the default catalog once. After this, all changes go through
-    # the store — no module-level list is the working copy.
-    defaults = [
-        {
-            "id": "ai-gateway",
-            "name": "AI Gateway",
-            "category": "model",
-            "status": "available",
-            "scopes": ["generate", "reason"],
-            "token": "managed",
-        },
-        {
-            "id": "web-research",
-            "name": "External Research",
-            "category": "research",
-            "status": "not_connected",
-            "scopes": ["read:public_sources"],
-            "token": "server-only",
-        },
-        {
-            "id": "broker",
-            "name": "Broker Account",
-            "category": "execution",
-            "status": "paper_only",
-            "scopes": ["read:account", "paper:orders"],
-            "token": "redacted",
-        },
-    ]
-    safe_platform_state.mutate(
-        {safe_platform_state.KEY_INTEGRATIONS: defaults},
-        changed_by="system",
-    )
+    try:
+        if safe_platform_state.get_integrations():
+            return
+        # Seed the default catalog once. After this, all changes go through
+        # the store — no module-level list is the working copy.
+        defaults = [
+            {
+                "id": "ai-gateway",
+                "name": "AI Gateway",
+                "category": "model",
+                "status": "available",
+                "scopes": ["generate", "reason"],
+                "token": "managed",
+            },
+            {
+                "id": "web-research",
+                "name": "External Research",
+                "category": "research",
+                "status": "not_connected",
+                "scopes": ["read:public_sources"],
+                "token": "server-only",
+            },
+            {
+                "id": "broker",
+                "name": "Broker Account",
+                "category": "execution",
+                "status": "paper_only",
+                "scopes": ["read:account", "paper:orders"],
+                "token": "redacted",
+            },
+        ]
+        safe_platform_state.mutate(
+            {safe_platform_state.KEY_INTEGRATIONS: defaults},
+            changed_by="system",
+        )
+    except Exception:
+        # Store unavailable at import time. Defer the seed; the read path
+        # will attempt it lazily on first access.
+        import logging
+
+        logging.getLogger(__name__).debug(
+            "SafeAgentPlatform: integration seeding deferred — config store "
+            "unavailable at import time"
+        )
 
 
 _init_integrations()
