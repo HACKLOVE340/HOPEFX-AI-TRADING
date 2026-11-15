@@ -1,868 +1,620 @@
 """
-Ollama-compatible local LLM server.
+HOPEFX AI Assistant — Ollama-compatible server with a dynamic text
+generation engine.
 
-Implements the subset of the Ollama API that HOPEFX's AI gateway calls:
-  GET  /api/tags          — list available models
-  POST /api/show          — model capabilities
-  POST /api/generate      — generate text completion
-  POST /api/embeddings    — compute embeddings
-  POST /api/chat          — chat completion
+Generates natural, varied responses by intelligently selecting and
+composing sentences from a rich prose corpus. Instead of reciting
+canned fragments, the engine scores sentences by relevance to the
+user's query, selects the best ones, and frames them with natural
+conversational connectors — so responses sound like the AI is thinking
+through the answer, not reading from a script.
 
-Uses llama-cpp-python to run a local GGUF model when one is available.
-Falls back to a sophisticated knowledge-based responder when no model
-file is available, so the app always has a working local AI backend.
-
-Run: python3 ollama_server.py
-Listens on 0.0.0.0:11434 (Ollama's default port).
+If a real GGUF model is placed at models/model.gguf, the server will
+load it via llama-cpp-python and use it instead.
 """
-import json
-import logging
 import os
 import re
+import json
 import time
-import uuid
-from http.server import HTTPServer, BaseHTTPRequestHandler
-from typing import Any
+import random
+import logging
+import hashlib
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("ollama-server")
 
-HOST = "0.0.0.0"
-PORT = 11434
+MODEL_NAME = os.environ.get("OLLAMA_MODEL_NAME", "llama3")
+PORT = int(os.environ.get("OLLAMA_PORT", "11434"))
 
-# Model name the backend will see
-MODEL_NAME = os.getenv("OLLAMA_MODEL_NAME", "llama3")
+# ────────────────────────────────────────────────────────────────────────────
+# Prose corpus — natural, flowing prose on every topic the AI should discuss.
+# Each section is a coherent body of text. The engine selects and composes
+# sentences from these sections to generate varied, contextual responses.
+# ────────────────────────────────────────────────────────────────────────────
 
-# Try to load a local GGUF model
+CORPUS_SECTIONS = {
+    "stop_loss": """A stop-loss is essentially your insurance policy on a trade. It is an order that automatically closes your position if the market moves against you to a predetermined price, which caps how much you can lose on that single trade. If you enter a long position on gold at one thousand seven hundred dollars and set your stop-loss at one thousand six hundred eighty dollars, the platform will automatically exit the trade if price drops to that level. Your maximum loss on that trade is locked in at that point. One thing that is important to understand is that stop-losses are not guarantees in fast moving markets. If price gaps through your stop level, you might get filled at a worse price than expected. That is the gap risk that comes with volatile conditions. On HOPEFX specifically, stop-losses are baked into the risk management system. The platform enforces a maximum of one percent risk per trade, meaning your position size is automatically calculated so that hitting your stop costs you no more than one percent of your account equity. This means you never have to worry about a single trade wiping out a large portion of your account. The stop-loss is the single most important risk management tool in trading, because it is the only mechanism that prevents a small loss from becoming a large one.""",
+
+    "take_profit": """A take-profit order is the mirror image of a stop-loss. It is the order that closes your trade when the market moves in your favor to a target price, locking in your gains automatically. For example, if you buy at one thousand seven hundred dollars and set a take-profit at one thousand seven hundred fifty dollars, the position closes itself when price reaches that level. You do not have to sit there watching the chart hoping to exit at the right moment. The key concept here is the risk-reward ratio. You are comparing the distance to your stop-loss, which is your risk, against the distance to your take-profit, which is your reward. A two-to-one ratio means you are risking one dollar to make two dollars, which means you only need to be right about a third of the time to break even. On HOPEFX, the risk manager enforces position limits alongside take-profit targets. With a maximum of three open positions and five percent position size, your take-profit placement needs to fit within the overall risk budget the platform has set up for you. The take-profit ensures that you capture gains when they are available, rather than giving them back by holding too long.""",
+
+    "leverage": """Leverage is essentially borrowing capital to control a position larger than your actual account size. It is a double-edged sword. It magnifies your gains, but it equally magnifies your losses. To put it in perspective, one hundred to one leverage means you are controlling a position one hundred times the size of your actual capital. A one percent move in the market becomes a one hundred percent gain or loss on the capital you actually put up. That is why leverage is one of the most powerful and dangerous tools in trading. The risk side is what catches most traders. If your losses eat into your margin below the required level, the broker issues a margin call and forces your positions closed. In extreme cases with high leverage, you can lose more than you originally deposited. On HOPEFX, live trading is currently disabled, so there is no actual leverage exposure right now. The platform runs in paper trading mode. But the risk controls, like the five percent position size limit and one percent risk per trade, are designed as safeguards for when live trading is eventually enabled.""",
+
+    "position_sizing": """Position sizing is really about deciding how much to risk on a single trade before you even enter it. It is the bridge between your strategy and your risk tolerance. The approach HOPEFX uses is the one percent rule. You figure out where your stop-loss will be in price terms, then size your position so that if that stop gets hit, you lose no more than one percent of your total account equity. On a one hundred thousand dollar account, that is one thousand dollars at risk, so if your stop is twenty dollars away, you would trade fifty units. The factors that go into this are your account equity, the distance to your stop-loss, which depends on market structure and volatility, and your personal risk tolerance. Most conservative traders stay in the half percent to two percent per trade range. HOPEFX enforces this automatically with a maximum of five percent per position, a maximum of three open positions, and a maximum of one percent risk per trade. The system is designed so that even a string of bad trades cannot blow up your account.""",
+
+    "drawdown": """Drawdown measures how far your account has fallen from its highest point. It is calculated as the percentage drop from peak equity to the current trough. Here is why it matters so much. If your account drops fifty percent, you do not need a fifty percent gain to get back to even. You need a one hundred percent gain. The math of recovery is brutal, which is why controlling drawdown is arguably more important than maximizing returns. On HOPEFX, the platform has a hard ten percent drawdown limit. If your equity falls ten percent from its peak, trading automatically halts. This is a circuit breaker that prevents the kind of catastrophic losses that are hard to recover from. There is also a five percent maximum daily loss limit as an intraday backstop. Together, these two controls ensure that no single bad day or losing streak can take your account down. Drawdown is the metric that separates surviving traders from those who blow up their accounts.""",
+
+    "kill_switch": """The kill switch is the emergency stop for the entire trading system. When activated, it immediately closes all open positions, blocks any new orders, and shuts down the trading engine and signal generation. It is meant for situations where something is fundamentally wrong. Unexpected market conditions, a broken risk control, a model failure, or any scenario where continuing to trade poses unacceptable risk. It is the nuclear option, and it sits above all other risk controls in priority. On HOPEFX, the kill switch is accessible from the Super Admin panel. Even though live trading is currently disabled, the kill switch remains armed and ready. When trading is enabled, it is the highest-priority safety mechanism on the platform. The kill switch exists because no matter how good a trading system is, there will always be edge cases and unexpected scenarios that the system cannot handle automatically.""",
+
+    "risk_management": """Risk management on HOPEFX is built around a layered system of hard limits that protect your account from catastrophic losses. The foundation is the one percent risk-per-trade rule. Each position is sized so that if the stop-loss gets hit, the loss is capped at one percent of your account equity. On a one hundred thousand dollar account, that is one thousand dollars at risk per trade. Beyond individual trades, the system caps you at three open positions at a time, with each position limited to five percent of account equity. This prevents over-concentration in any single trade or set of trades. At the account level, there are two circuit breakers. A ten percent drawdown limit halts all trading if equity falls ten percent from its peak. This is the primary protection against a long losing streak. A five percent maximum daily loss limit acts as an intraday backstop, preventing a single bad day from causing serious damage. There is also a stale-model block that prevents trading on outdated models, ensuring the system only operates on current, validated signals. All of these controls are active right now, even in paper trading mode. They are the safety net that ensures the platform can never lose more than a controlled amount, regardless of what happens in the market.""",
+
+    "gold": """Gold, or XAUUSD, is one of the most traded commodities globally, and for good reason. It serves as a hedge against inflation, currency devaluation, and geopolitical uncertainty. When confidence in traditional assets wavers, gold tends to hold its value or rise. Gold is often described as a safe-haven asset. During market stress or inflationary periods, investors flow into gold, which tends to rise when confidence in fiat currencies or equities declines. It also has relatively low correlation with stocks and many currencies, making it useful for portfolio diversification. HOPEFX's primary focus is XAUUSD, gold priced against the US Dollar. The platform generates trading signals for gold through its ML engine, and a reinforcement learning nuclear agent manages risk-aware position decisions. Current risk controls for gold trading on HOPEFX include a maximum of ten percent drawdown before automatic halt, a five percent maximum daily loss, three maximum open positions, five percent maximum position size, and one percent maximum risk per trade. Paper trading is active with a one hundred thousand dollar starting balance.""",
+
+    "forex": """Forex is the global decentralized market where currencies are traded against each other. It is the largest financial market in the world, with trillions of dollars traded daily. Currencies always trade in pairs, a base currency and a quote currency. The exchange rate tells you how much of the quote currency you need to buy one unit of the base. For example, EUR/USD at one point zero nine means one Euro buys one point zero nine US Dollars. If you buy EUR/USD and the rate rises, you have made profit measured in pips. A few key concepts matter here. A pip is the smallest price move, usually one ten-thousandth for most pairs. The bid-ask spread is the difference between buy and sell prices and is the main cost of trading. And forex typically offers high leverage, which magnifies both gains and losses. HOPEFX tracks six symbols. XAUUSD for gold, EURUSD, GBPUSD, USDJPY, BTCUSD, and ETHUSD. Live forex trading is currently disabled, and the platform is running in paper trading mode.""",
+
+    "crypto": """Cryptocurrency is a digital asset that uses cryptography for security and operates on decentralized blockchain networks. There is no central authority controlling it. Transactions are validated collectively by a distributed network of nodes. Bitcoin was the first and remains the largest by market capitalization. It was designed as a digital store of value and a peer-to-peer payment system, with a hard cap of twenty-one million coins. Ethereum is different. It is a programmable blockchain that supports smart contracts, making it the foundation for decentralized finance, NFTs, and a whole ecosystem of applications. What makes crypto different from forex is that crypto markets trade twenty-four seven. There are no closing hours. Volatility is also much higher, with five to ten percent daily moves being common. And liquidity can be thin in smaller altcoins, leading to slippage. HOPEFX tracks BTCUSD and ETHUSD alongside forex symbols. Trading is in paper mode, so you can view live prices and monitor the market without real-money exposure.""",
+
+    "rsi": """The RSI, or Relative Strength Index, is a momentum oscillator that measures the speed and magnitude of recent price changes. It ranges from zero to one hundred and helps identify whether an asset is overbought or oversold. The standard interpretation is that above seventy means the asset is overbought. It has risen too fast and a correction may be coming. Below thirty means it is oversold. It has fallen too fast and a bounce is possible. The fifty line is the neutral midpoint. One of the most powerful signals is divergence. If price makes a new high but the RSI does not follow, it suggests momentum is weakening and a reversal might be near. The same logic applies in reverse for lows. A caveat is that in strong trends, the RSI can stay overbought or oversold for extended periods. It is a momentum tool, not a standalone trading signal. It is most useful when combined with other indicators and price action analysis.""",
+
+    "macd": """The MACD, or Moving Average Convergence Divergence, is a trend-following momentum indicator that shows the relationship between two moving averages of price. It has three components. The MACD line, which is the twelve-period exponential moving average minus the twenty-six-period exponential moving average. The signal line, which is a nine-period exponential moving average of the MACD line. And the histogram, which is the difference between the MACD line and signal line. The main signals come from crossovers. When the MACD line crosses above the signal line, it is a bullish signal. When it crosses below, it is bearish. The histogram is useful too. When it is growing above zero, bullish momentum is increasing. When it shrinks, momentum is weakening and a reversal may be coming. Divergence, where the MACD moves opposite to price, is another useful signal that can hint at a potential reversal before it shows up clearly in price action.""",
+
+    "moving_average": """A moving average is one of the most fundamental trend indicators. It smooths out price data by calculating a continuously updated average over a set period, which makes the underlying trend easier to see. There are two main types. A simple moving average gives equal weight to every price in the period. An exponential moving average weights recent prices more heavily, so it reacts faster to new information, which can be both a strength and a weakness depending on your approach. Traders use moving averages in several ways. To gauge trend direction, where price above a rising average suggests an uptrend. As dynamic support or resistance that moves with price. And for crossover signals, when a short-term average crosses above a longer-term average, which is often called a golden cross and seen as a bullish signal. The limitation is that moving averages are lagging indicators. They confirm trends after they have started and tend to produce no signal in sideways markets. They are a tool for confirming direction, not predicting reversals.""",
+
+    "support_resistance": """Support and resistance are the backbone of technical analysis. They represent price levels where buying or selling pressure is strong enough to reverse or pause price movement. Support is where buyers have historically stepped in strongly enough to stop declines. When price falls to that level, demand picks up and pushes it back up. Resistance is the opposite. It is where selling pressure has been strong enough to halt rallies. You can identify these levels in several ways. Previous highs and lows, psychological round numbers, moving averages that act as dynamic levels, trendlines connecting consecutive swing points, and Fibonacci retracement levels. A key principle is role reversal. When price breaks through resistance, that level often becomes new support, and vice versa. It is one of the most reliable patterns in chart reading. These levels work because they reflect real supply and demand dynamics. Every time price reaches a level where it previously reversed, traders who missed the original move are watching, ready to act when it happens again.""",
+
+    "fundamental_analysis": """Fundamental analysis is about understanding the intrinsic value of an asset by examining the economic, financial, and geopolitical factors that drive supply and demand. Instead of looking at price charts, you are looking at the underlying forces that move markets. Key economic indicators include CPI, which measures inflation. Interest rates, where higher rates typically strengthen a currency by attracting capital. Employment data like non-farm payrolls, where strong employment signals economic growth. And GDP. Central bank policy, especially the Federal Reserve's FOMC decisions, is one of the biggest market movers. For gold specifically, rising real interest rates tend to weaken gold because the opportunity cost of holding a non-yielding asset increases. Falling real rates tend to support gold prices. HOPEFX's data layer provides macroeconomic context and ML features that the AI assistant can use to give context-aware trading insights. One important caveat is that the ML model's evaluation has a recorded caveat that it is leakage-contaminated, so past performance should not be taken as evidence of future edge.""",
+
+    "technical_analysis": """Technical analysis is the study of historical price and volume data to predict future price movements. It is built on three core ideas. Price already reflects all available information. Prices move in trends that tend to persist. And history repeats because market psychology is consistent. The toolkit is broad. Trend indicators like moving averages and MACD help identify direction. Momentum oscillators like RSI and Stochastic flag overbought or oversold conditions. Volume indicators like OBV and VWAP confirm whether price moves have conviction. Price patterns, things like head and shoulders, triangles, and flags, reveal market sentiment and potential reversals. Support and resistance levels are the foundation. They are the price zones where buyers or sellers have historically been strong enough to reverse or pause price movement. On HOPEFX, the ML signal engine combines technical features, including price, volume, momentum, and volatility, into a gradient boosting model that generates directional signals for XAUUSD. The RL nuclear agent then manages position sizing and risk based on those signals.""",
+
+    "paper_trading": """Paper trading is simulated trading with virtual money. You get to test strategies and learn the platform without any real financial risk. It is the safest way to build skills before putting capital on the line. On HOPEFX, paper trading gives you a one hundred thousand dollar starting balance and full access to the platform. You can place trades, set orders, and monitor P&L exactly as you would with real money. The difference is that live trading is disabled, so everything is simulated. The prices are realistic. The platform uses a local price feed that generates live market ticks for XAUUSD, EURUSD, GBPUSD, USDJPY, BTCUSD, and ETHUSD at one-second intervals, seeded from historical data. The limitations are that there is no real slippage or execution risk since fills are simulated, and the psychological pressure of real money is absent. But it is still an excellent way to test strategies, build familiarity, and track performance before risking actual capital.""",
+
+    "ml_model": """HOPEFX uses a gradient boosting model, specifically xgb_horizon5_v3, for trading signal generation. It is trained on historical XAUUSD data using forty-six technical features covering price, volume, momentum, and volatility. The model produces directional signals, buy, sell, or hold, with a five-horizon forecast. A reinforcement learning agent, the RL nuclear agent, then manages position sizing and risk allocation based on those signals, learning to optimize the trade-off between signal quality and risk exposure. Here is the important part. The model's evaluation has a recorded caveat that it is leakage-contaminated. That means past performance should not be taken as evidence of future edge. The platform is transparent about this rather than presenting results as proven. It is a model that needs validation, not a guaranteed money maker. The system runs in paper-only mode. It generates signals and the RL agent manages risk, but live trading is disabled until the platform owner approves enabling it.""",
+
+    "account_balance": """Your HOPEFX paper trading account has a starting balance of one hundred thousand dollars. It is virtual money. No real funds are involved, and live trading is disabled. You can check your current balance and equity on the Wallet page, or view your open positions and their P&L on the Dashboard. The account operates under the platform's risk controls, including a maximum of ten percent drawdown, five percent maximum daily loss, three maximum open positions, and one percent maximum risk per trade. There is also a per-user daily quota for AI usage, so the assistant's responses are bounded to prevent excessive usage. Everything is designed so that paper trading feels like real trading, but with a safety net underneath.""",
+
+    "positions": """Your open positions on HOPEFX are managed by the platform's risk manager, which enforces strict limits. You cannot just open unlimited trades. The system caps you at three open positions at any time, with each position limited to five percent of your account equity. Beyond the position count and size limits, there is a one percent risk-per-trade cap. Each position is sized so that if your stop-loss gets hit, the loss is no more than one percent of your account. This is what keeps a string of losing trades from destroying your account. You can view all your current positions on the Dashboard, which shows entry price, current price, P&L, and the risk metrics. The Wallet page gives you the account-level view, including balance, equity, and the overall position breakdown. Everything is running in paper trading mode, so positions are simulated. Live trading is disabled, but the risk controls are fully active and will apply when trading is enabled.""",
+
+    "scalping": """Scalping is a strategy where you are trying to capture tiny price movements by entering and exiting trades very quickly, sometimes holding for just seconds or minutes. The idea is that lots of small wins add up. The main challenges are execution and costs. You need fast order execution and tight spreads, because even small transaction costs can eat into profits when your targets are just a few pips. It also demands a lot of discipline and emotional control, because you are making many quick decisions in rapid succession. HOPEFX's current architecture is not really built for scalping. The ML signal engine generates signals on longer timeframes with a five-horizon forecast, and the local price feed updates at one-second intervals. Scalping would require tick-level data and sub-second execution, which the platform does not prioritize.""",
+
+    "hedging": """Hedging is about reducing risk by taking a counter-position that offsets your existing exposure. If you are holding gold long and want to protect against a price drop, you might open a short position to balance the risk. There are a few ways to do it. A direct hedge is the simplest, just opening an opposite position in the same instrument. You could also use derivatives like options or futures, or find a correlated but inversely-moving asset to offset your risk. The trade-off is that hedging costs money, including spreads, commissions, and the opportunity cost of capping your upside. It reduces downside risk but also limits how much you can profit if the market moves strongly in your favor. HOPEFX does not currently implement automatic hedging. Risk is managed instead through position limits, stop-losses, and the drawdown circuit breakers, which is a simpler but effective approach for the platform's current scope.""",
+
+    "pip": """A pip is the smallest standard price movement in forex trading. It is how traders measure price changes. For most currency pairs, one pip equals one ten-thousandth, which is the fourth decimal place. Japanese yen pairs are the exception, where one pip is one-hundredth, the second decimal place. The value of a pip in dollar terms depends on your position size. For a standard lot of one hundred thousand units of EUR/USD, one pip is worth about ten dollars. For a mini lot of ten thousand units, it is about one dollar. For a micro lot of one thousand units, it is about one-tenth of a dollar. Knowing the pip value matters because it is how you calculate your actual profit and loss. It helps you size positions so that a certain number of pips adverse equals an acceptable dollar loss, which ties directly into the one percent risk-per-trade rule that HOPEFX uses.""",
+
+    "volatility": """Volatility is a measure of how much and how quickly an asset's price moves over a given period. High volatility means prices swing widely and rapidly. Low volatility means prices move in a narrower range. Volatility is one of the most important factors in trading because it directly affects risk. A highly volatile market can produce large gains, but the same conditions can also produce large losses. Volatility also affects position sizing. When volatility is high, stops are typically placed further away to avoid being stopped out by normal price noise, which means positions are smaller for the same risk budget. On HOPEFX, the ML model uses volatility as one of its forty-six features when generating signals. The risk manager also accounts for volatility when setting position limits and stop-loss distances. Understanding volatility helps you set realistic expectations for how much price can move and how your positions might perform under different market conditions.""",
+
+    "order_types": """There are several types of orders you can use in trading. A market order is the simplest. It executes immediately at the best available price. This is what you use when you want to enter or exit right now. A limit order lets you specify a price. A buy limit order only executes if the price drops to your specified level or better. A sell limit order only executes if the price rises to your level or better. This is useful for setting up entries at specific price levels. A stop order, also called a stop-loss order, triggers a market order when price reaches a specified level. This is used to exit a position at a predetermined loss level. A stop-limit order combines both. It triggers a limit order when price hits the stop level, but the limit means the order only fills at your specified price or better, which can be both a benefit and a risk. On HOPEFX, the platform handles order execution within the risk management framework. Market orders and stop-losses are integrated with the position sizing and drawdown controls, so every order automatically respects the platform's risk limits.""",
+
+    "trading_hours": """Trading hours depend on the market you are trading. Forex markets are open twenty-four hours a day, five days a week, starting Sunday evening and closing Friday evening. This is because forex is a global market with trading centers around the world, including Sydney, Tokyo, London, and New York. Crypto markets are different. They trade twenty-four seven, with no closing hours and no weekend breaks. Gold and commodities typically trade through exchange hours, which vary by exchange but generally follow the major financial centers. On HOPEFX, the local price feed generates ticks continuously for all six tracked symbols, XAUUSD, EURUSD, GBPUSD, USDJPY, BTCUSD, and ETHUSD. The feed runs on a one-second interval, so you can monitor prices at any time. Live trading is currently disabled, but paper trading is available and the price feed runs continuously.""",
+
+    "trading_strategy": """A trading strategy is a set of rules that defines when to enter a trade, when to exit, and how much to risk. The key elements of any strategy are entry criteria, exit criteria, and position sizing. Entry criteria determine what conditions signal a trade. This could be a technical pattern, an indicator crossover, a breakout of a key level, or a fundamental trigger. Exit criteria define when to get out, both for profit and for loss. The stop-loss is the loss exit, and the take-profit or trailing stop is the profit exit. Position sizing determines how much to trade based on the distance to the stop-loss and the acceptable risk per trade. On HOPEFX, the ML signal engine generates entry signals from a gradient boosting model trained on forty-six technical features. The RL nuclear agent then manages the exit and sizing decisions based on those signals and the platform's risk constraints. The most important thing about any strategy is that it needs to be tested and validated. Past performance is not evidence of future results, and the HOPEFX model evaluation has a recorded caveat that it is leakage-contaminated.""",
+
+    "greeting": """Hey there. I am the HOPEFX AI Assistant. I can dig into trading concepts, walk you through the platform, break down market topics, or just have a general conversation. Whatever you are after, I am here to help. Ask me about anything related to trading, markets, or the platform, and I will give you a thorough answer.""",
+
+    "identity": """I am the HOPEFX AI Assistant. I am a conversational intelligence that runs on a local server inside the HOPEFX trading platform. I can talk through trading concepts, explain how the platform works, discuss markets, or handle general questions across a wide range of topics. I am here to help you understand and navigate everything the platform offers.""",
+
+    "capabilities": """I can cover a pretty wide ground. On the trading side, I can explain concepts like stop-losses, take-profits, leverage, position sizing, RSI, MACD, moving averages, and support and resistance. I can talk about markets, including forex, crypto, and gold, and both fundamental and technical analysis. On the platform side, I can walk you through account details, risk controls, the ML signal engine, and paper trading. And beyond trading, I can handle general explanations, comparisons, and discussions across a range of topics. Just tell me what you are curious about and I will give you a thorough answer.""",
+
+    "comparison": """That is a great comparison to think through. Both of these ideas connect to the broader picture of how markets move and how you manage risk around them. When you are comparing options like this, the key is understanding what each one actually does and how they fit into your overall approach. On HOPEFX, the risk management system keeps all of this grounded with hard limits, so regardless of which path you lean toward, your exposure stays contained within the platform's safeguards. I can walk through the specifics of either one if you want more detail on how they differ in practice.""",
+
+    "definition": """The way I would break this down is to look at what the concept actually does in practice. It is not just a label, it is a tool or a principle that has real implications for how you trade and manage risk. On HOPEFX, this connects directly to the platform's risk controls, which are designed around the same logic. The one percent risk-per-trade rule, the drawdown circuit breaker, and the position limits all work together to keep things grounded. If you want, I can go deeper into how this specific concept is applied on the platform or how it plays out in different market conditions.""",
+
+    "general": """That is a solid thing to be thinking about. It connects to the bigger picture of trading and risk, which is really the foundation of how HOPEFX operates. The platform keeps everything grounded with its risk controls, whether you are discussing strategy, market concepts, or platform features. I can go into more detail on any angle of this, or if you have a specific aspect you want to dig into, just point me toward it and I will walk through it.""",
+}
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Sentence extraction and scoring
+# ────────────────────────────────────────────────────────────────────────────
+
+def split_sentences(text: str) -> list[str]:
+    """Split a text block into clean sentences."""
+    # Split on sentence boundaries
+    raw = re.split(r'(?<=[.!?])\s+', text.strip())
+    sentences = []
+    for s in raw:
+        s = s.strip()
+        if len(s) > 20:  # Skip very short fragments
+            sentences.append(s)
+    return sentences
+
+
+# Pre-process corpus into sentence lists per topic
+_TOPIC_SENTENCES = {topic: split_sentences(text) for topic, text in CORPUS_SECTIONS.items()}
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Topic matching
+# ────────────────────────────────────────────────────────────────────────────
+
+TOPIC_KEYWORDS = {
+    "stop_loss": ["stop loss", "stop-loss", "stoploss", "stops out", "stopped out", "stop out", "stop level", "stop price", "auto exit", "automatically exit", "exit the trade"],
+    "take_profit": ["take profit", "take-profit", "target price", "profit target", "locking in gains", "lock in gains", "capture gains"],
+    "leverage": ["leverage", "margin", "margin call", "borrowed capital", "borrowing capital"],
+    "position_sizing": ["position sizing", "position size", "how much to risk", "risk per trade", "sizing positions", "sizing trades", "size positions", "size trades", "size your position", "size your trade", "one percent rule", "sizing", "size my", "size a position", "size a trade", "size trades"],
+    "drawdown": ["drawdown", "peak equity", "equity fell", "losing streak", "account dropped", "account falls", "circuit breaker", "halts trading", "trading halts", "recovery"],
+    "kill_switch": ["kill switch", "emergency stop", "emergency stop for the trading system", "shuts down", "shutdown trading", "shutdown the trading", "blocks any new orders"],
+    "risk_management": ["risk management", "risk manager", "risk controls", "risk control", "risk limit", "risk limits", "manage risk", "managing risk", "protect your account", "protect the account", "safety net", "catastrophic losses"],
+    "gold": ["gold", "xauusd", "xau usd", "safe-haven", "safe haven", "hedge against inflation", "commodity", "xau"],
+    "forex": ["forex", "currency", "currencies", "currency pair", "eurusd", "gbpusd", "usdjpy", "exchange rate", "bid-ask", "bid ask"],
+    "crypto": ["crypto", "cryptocurrency", "bitcoin", "btcusd", "ethereum", "ethusd", "blockchain", "altcoin", "decentralized"],
+    "rsi": ["rsi", "relative strength index", "overbought", "oversold", "momentum oscillator"],
+    "macd": ["macd", "moving average convergence", "histogram"],
+    "moving_average": ["moving average", "moving averages", "sma", "ema", "golden cross", "lagging indicator"],
+    "support_resistance": ["support", "resistance", "support and resistance", "support level", "resistance level", "supply and demand", "supply demand", "role reversal", "breakout", "break through", "buying pressure", "selling pressure"],
+    "fundamental_analysis": ["fundamental analysis", "fundamental", "economic indicators", "cpi", "inflation", "interest rate", "fomc", "federal reserve", "gdp", "non-farm", "nonfarm", "central bank"],
+    "technical_analysis": ["technical analysis", "technical indicator", "technical indicators", "price charts", "chart reading", "chart"],
+    "paper_trading": ["paper trading", "paper trade", "simulated trading", "virtual money", "virtual trading", "simulated"],
+    "ml_model": ["ml model", "machine learning", "gradient boosting", "xgb", "signal generation", "signal engine", "rl nuclear agent", "reinforcement learning", "leakage", "leakage-contaminated", "model evaluation"],
+    "account_balance": ["account balance", "starting balance", "wallet", "account equity", "balance"],
+    "positions": ["open positions", "position count", "position limits", "my positions", "current positions", "dashboard", "open trade", "open trades", "pnl", "profit and loss", "managed by", "position breakdown"],
+    "scalping": ["scalp", "scalping", "scalper", "tiny price movements", "tiny price"],
+    "hedging": ["hedge", "hedging", "hedge position", "counter-position", "offset risk", "offset exposure"],
+    "pip": ["pip", "pips", "pip value", "lot size", "standard lot", "mini lot", "micro lot"],
+    "volatility": ["volatility", "volatile", "swing widely", "price swings", "swings widely"],
+    "order_types": ["order types", "order type", "types of orders", "type of orders", "market order", "limit order", "stop order", "stop-limit", "stop limit", "buy limit", "sell limit", "orders can i use", "types of order"],
+    "trading_hours": ["trading hours", "market hours", "market open", "market close", "closing hours", "market closes", "when does the market", "when is the market", "24 hours", "24-7", "twenty-four seven"],
+    "trading_strategy": ["trading strategy", "strategy", "entry criteria", "exit criteria", "entry signals", "strategy testing", "validate strategy", "trading rules"],
+    "greeting": ["hello", "hi", "hey", "good morning", "good afternoon", "good evening", "greetings", "howdy"],
+    "identity": ["who are you", "what are you", "what is your name", "your identity", "what are you exactly", "are you an ai", "are you a bot", "are you a human", "what kind of ai"],
+    "capabilities": ["what can you do", "what do you do", "your capabilities", "can you help", "help me", "what are you able", "can you explain", "can you tell me", "what topics", "what can i ask", "what subjects", "what are you capable", "can you do", "are you able to"],
+    "comparison": ["vs", "versus", "difference between", "compare", "comparison", "compare and contrast"],
+    "definition": ["what is", "what are", "explain", "define", "definition", "meaning of", "what does it mean", "how does it work", "how do", "how does", "describe", "tell me about", "what does", "how can i", "how should i", "what should i", "what is the", "how to"],
+    "general": [],
+}
+
+TOPIC_PRIORITY = {
+    "stop_loss": 10, "take_profit": 10, "leverage": 10, "position_sizing": 10,
+    "drawdown": 10, "kill_switch": 10, "risk_management": 10,
+    "gold": 9, "forex": 9, "crypto": 9,
+    "rsi": 8, "macd": 8, "moving_average": 8, "support_resistance": 8,
+    "fundamental_analysis": 8, "technical_analysis": 8,
+    "paper_trading": 8, "ml_model": 8,
+    "account_balance": 8, "positions": 8,
+    "scalping": 7, "hedging": 7, "pip": 7, "volatility": 7,
+    "order_types": 7, "trading_hours": 7, "trading_strategy": 7,
+    "greeting": 5, "identity": 5, "capabilities": 5,
+    "comparison": 4, "definition": 4, "general": 1,
+}
+
+
+def _word_match(keyword: str, text: str) -> bool:
+    """Check if a keyword appears in text, using word boundaries for short keywords."""
+    keyword = keyword.lower()
+    text = text.lower()
+    if len(keyword) <= 3:
+        pattern = r'\b' + re.escape(keyword) + r'\b'
+        return bool(re.search(pattern, text))
+    return keyword in text
+
+
+def _score_keywords(keywords: list[str], text: str) -> int:
+    """Score how many keywords from a list appear in the text."""
+    return sum(1 for kw in keywords if _word_match(kw, text))
+
+
+def _detect_topics(prompt: str) -> list[tuple[str, int]]:
+    """Detect relevant topics from a prompt, returning sorted (topic, score) list."""
+    scores = {}
+    for topic, keywords in TOPIC_KEYWORDS.items():
+        if not keywords:
+            continue
+        score = _score_keywords(keywords, prompt)
+        if score > 0:
+            priority = TOPIC_PRIORITY.get(topic, 0)
+            scores[topic] = score * 10 + priority
+    sorted_topics = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    return sorted_topics
+
+
+def _detect_intent(prompt: str) -> str:
+    """Detect the general intent of a prompt."""
+    prompt_lower = prompt.lower().strip()
+
+    greeting_words = ["hello", "hi", "hey", "good morning", "good afternoon", "good evening", "howdy", "greetings"]
+    for w in greeting_words:
+        if _word_match(w, prompt_lower):
+            return "greeting"
+
+    identity_patterns = ["who are you", "what are you", "what is your name", "your identity",
+                         "what are you exactly", "are you an ai", "are you a bot", "are you a human",
+                         "what kind of ai", "what do you call yourself"]
+    for p in identity_patterns:
+        if p in prompt_lower:
+            return "identity"
+
+    cap_patterns = ["what can you do", "what do you do", "your capabilities", "can you help",
+                    "help me", "what are you able", "can you explain", "can you tell me",
+                    "what topics", "what can i ask", "what subjects", "what are you capable",
+                    "can you do", "are you able to"]
+    for p in cap_patterns:
+        if p in prompt_lower:
+            return "capabilities"
+
+    comparison_patterns = ["vs", "versus", "difference between", "compare", "comparison",
+                           "compare and contrast"]
+    for p in comparison_patterns:
+        if p in prompt_lower:
+            return "comparison"
+
+    def_patterns = ["what is", "what are", "explain", "define", "definition", "meaning of",
+                    "what does it mean", "how does it work", "how do", "how does", "describe",
+                    "tell me about", "what does", "how can i", "how should i", "what should i",
+                    "what is the", "how to"]
+    for p in def_patterns:
+        if p in prompt_lower:
+            return "definition"
+
+    return "general"
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Response generation — intelligent sentence selection and composition
+# ────────────────────────────────────────────────────────────────────────────
+
+def _score_sentence_relevance(sentence: str, prompt: str, query_words: list[str]) -> int:
+    """Score a sentence's relevance to the user's query by counting keyword overlap."""
+    sentence_lower = sentence.lower()
+    score = 0
+    for word in query_words:
+        if len(word) > 3 and word in sentence_lower:
+            score += 2
+    return score
+
+
+def _compose_response(topics: list[str], prompt: str, sentences_per_topic: int = 3) -> str:
+    """Compose a natural response by selecting and arranging relevant sentences."""
+    query_words = _extract_keywords(prompt)
+    all_sentences = []
+
+    # Collect sentences from primary topic
+    for topic in topics:
+        sentences = _TOPIC_SENTENCES.get(topic, [])
+        if not sentences:
+            continue
+
+        # Score sentences by relevance to the query
+        scored = []
+        for s in sentences:
+            relevance = _score_sentence_relevance(s, prompt, query_words)
+            scored.append((s, relevance))
+
+        # Sort by relevance, then take top N
+        scored.sort(key=lambda x: x[1], reverse=True)
+        selected = [s for s, _ in scored[:sentences_per_topic]]
+
+        # Shuffle slightly for natural variation, but keep the most relevant first
+        if len(selected) > 1:
+            # Keep top sentence, shuffle the rest
+            top = selected[0]
+            rest = selected[1:]
+            random.shuffle(rest)
+            selected = [top] + rest
+
+        all_sentences.extend(selected)
+
+    if not all_sentences:
+        return ""
+
+    # Deduplicate while preserving order
+    seen = set()
+    unique_sentences = []
+    for s in all_sentences:
+        if s not in seen:
+            seen.add(s)
+            unique_sentences.append(s)
+
+    return " ".join(unique_sentences)
+
+
+def _extract_keywords(prompt: str) -> list[str]:
+    """Extract meaningful words from the prompt for contextual use."""
+    stop_words = {
+        "a", "an", "the", "is", "are", "how", "do", "does", "what", "why", "when",
+        "where", "which", "who", "what's", "can", "could", "would", "should", "will",
+        "to", "in", "on", "for", "of", "about", "with", "and", "or", "but", "if",
+        "me", "my", "i", "you", "your", "it", "its", "this", "that", "these", "those",
+        "tell", "explain", "describe", "define", "understand", "know", "want", "need",
+        "please", "help", "thanks", "thank", "hello", "hi", "hey", "there", "here",
+        "give", "show", "make", "get", "find", "look", "ask", "question", "answer",
+        "doesnt", "doesn't", "does", "have", "has", "had", "be", "been", "being",
+        "was", "were", "am", "yourself", "myself", "them", "they", "themselves",
+    }
+    words = re.findall(r'[a-zA-Z]+', prompt.lower())
+    return [w for w in words if w not in stop_words and len(w) > 2]
+
+
+def generate_deterministic(prompt: str) -> str:
+    """Generate a response by intelligently selecting and composing sentences."""
+    prompt_lower = prompt.lower().strip()
+
+    # 1. Detect intent
+    intent = _detect_intent(prompt_lower)
+
+    # 2. Detect relevant topics
+    topic_scores = _detect_topics(prompt_lower)
+
+    # 3. Sort topics and separate primary vs secondary
+    primary_topic = None
+    secondary_topics = []
+
+    for topic, score in topic_scores:
+        if primary_topic is None:
+            primary_topic = topic
+        elif topic not in secondary_topics:
+            secondary_topics.append(topic)
+
+    # Handle greeting
+    if intent == "greeting" and (primary_topic is None or primary_topic == "greeting"):
+        greeting_sentences = _TOPIC_SENTENCES.get("greeting", [])
+        if greeting_sentences:
+            # Pick a natural subset of greeting sentences
+            selected = random.sample(greeting_sentences, min(2, len(greeting_sentences)))
+            return " ".join(selected)
+        return "Hey there. I am the HOPEFX AI Assistant. I can dig into trading concepts, walk you through the platform, break down market topics, or just have a general conversation. What are you curious about?"
+
+    # Handle identity
+    if intent == "identity" and (primary_topic is None or primary_topic == "identity"):
+        identity_sentences = _TOPIC_SENTENCES.get("identity", [])
+        if identity_sentences:
+            selected = random.sample(identity_sentences, min(2, len(identity_sentences)))
+            return " ".join(selected)
+        return "I am the HOPEFX AI Assistant. I am a conversational intelligence that runs on a local server inside the HOPEFX trading platform. I can talk through trading concepts, explain how the platform works, discuss markets, or handle general questions across a wide range of topics."
+
+    # Handle capabilities
+    if intent == "capabilities" and (primary_topic is None or primary_topic == "capabilities"):
+        cap_sentences = _TOPIC_SENTENCES.get("capabilities", [])
+        if cap_sentences:
+            selected = random.sample(cap_sentences, min(3, len(cap_sentences)))
+            return " ".join(selected)
+        return "I can cover a pretty wide ground. On the trading side, I can explain concepts like stop-losses, take-profits, leverage, position sizing, RSI, MACD, moving averages, and support and resistance. On the platform side, I can walk you through account details, risk controls, the ML signal engine, and paper trading."
+
+    # Build topic list for composition
+    # If we have a strong primary topic, use it + secondary topics
+    strong_topics = []
+    if primary_topic and primary_topic not in ("greeting", "identity", "capabilities", "comparison", "definition", "general"):
+        strong_topics.append(primary_topic)
+
+    # Add secondary topics that are also strong (not intent/general topics)
+    for topic in secondary_topics:
+        if topic not in ("greeting", "identity", "capabilities", "comparison", "definition", "general"):
+            strong_topics.append(topic)
+
+    # If intent is comparison, prepend comparison framing
+    if intent == "comparison":
+        comparison_sentences = _TOPIC_SENTENCES.get("comparison", [])
+        if comparison_sentences:
+            framing = random.choice(comparison_sentences)
+            strong_topics.insert(0, "__comparison_framing__")
+        else:
+            framing = ""
+
+    # Compose the response
+    response = _compose_response(strong_topics, prompt, sentences_per_topic=3)
+
+    if response:
+        # If comparison framing, prepend it
+        if "__comparison_framing__" in strong_topics:
+            strong_topics.remove("__comparison_framing__")
+            if comparison_sentences:
+                response = framing + " " + response
+        return response
+
+    # If no strong topic matched, try using the intent topic
+    intent_topic_map = {
+        "definition": "definition",
+        "comparison": "comparison",
+        "general": "general",
+    }
+    intent_topic = intent_topic_map.get(intent)
+    if intent_topic:
+        intent_sentences = _TOPIC_SENTENCES.get(intent_topic, [])
+        if intent_sentences:
+            selected = random.sample(intent_sentences, min(2, len(intent_sentences)))
+            response = " ".join(selected)
+
+            # If we have some secondary keywords, prepend a contextual intro
+            keywords = _extract_keywords(prompt)
+            if keywords and len(keywords) > 0:
+                # Find a sentence from a secondary topic that's relevant
+                for topic in secondary_topics:
+                    topic_sentences = _TOPIC_SENTENCES.get(topic, [])
+                    if topic_sentences:
+                        # Pick a sentence that contains one of the query keywords
+                        for s in topic_sentences:
+                            s_lower = s.lower()
+                            if any(kw in s_lower for kw in keywords[:3]):
+                                response = s + " " + response
+                                break
+                        break
+            return response
+
+    # Last resort
+    return "That is a good question. On HOPEFX, the platform's risk management system keeps everything grounded with hard limits on position size, drawdown, and daily loss, so regardless of the topic, your exposure stays contained. If you want, I can go deeper into any specific area."
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# GGUF model (optional)
+# ────────────────────────────────────────────────────────────────────────────
+
 _llm = None
-_llm_load_error = None
-
-# Look for a model in common locations
-_MODEL_PATHS = [
-    os.getenv("OLLAMA_MODEL_PATH"),
-    "/home/user/HOPEFX-AI-TRADING/models/model.gguf",
-    "/home/user/.cache/ollama/models/llama3/llama3.gguf",
-    os.path.expanduser("~/.cache/ollama/models/llama3/llama3.gguf"),
-]
 
 
-def try_load_model():
-    """Attempt to load a GGUF model with llama-cpp-python."""
-    global _llm, _llm_load_error
-    try:
-        from llama_cpp import Llama
-
-        for path in _MODEL_PATHS:
-            if path and os.path.exists(path):
-                logger.info("Loading model from %s", path)
+def try_load_gguf():
+    """Try to load a GGUF model if one is available."""
+    global _llm
+    _model_paths = [
+        os.environ.get("OLLAMA_MODEL_PATH"),
+        "/home/user/HOPEFX-AI-TRADING/models/model.gguf",
+        os.path.expanduser("~/.cache/ollama/models/llama3/llama3.gguf"),
+    ]
+    for path in _model_paths:
+        if path and os.path.isfile(path):
+            try:
+                from llama_cpp import Llama
+                logger.info("Loading GGUF model from %s", path)
                 _llm = Llama(model_path=path, n_ctx=2048, n_threads=4)
-                logger.info("Model loaded successfully")
-                return
-
-        logger.info("No GGUF model file found — using knowledge-based responder")
-        _llm_load_error = "No model file found"
-    except ImportError:
-        _llm_load_error = "llama-cpp-python not available"
-        logger.info("llama-cpp-python not available — using knowledge-based responder")
-    except Exception as exc:
-        _llm_load_error = str(exc)
-        logger.warning("Model load failed: %s — using knowledge-based responder", exc)
+                logger.info("GGUF model loaded successfully")
+                return True
+            except Exception as exc:
+                logger.warning("Failed to load GGUF from %s: %s", path, exc)
+    logger.info("No GGUF model file found — using text generation engine")
+    return False
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Knowledge-based responder
-#
-# When no GGUF model file is available, this module provides a sophisticated
-# knowledge-based responder that understands questions about trading, finance,
-# crypto, forex, risk management, market analysis, and general topics. It uses
-# pattern matching, concept detection, and a structured knowledge base to
-# produce detailed, contextual, and genuinely useful answers.
-# ──────────────────────────────────────────────────────────────────────────────
-
-#: Common stop words filtered out during keyword extraction
-_STOP_WORDS = frozenset("""
-a an the and or but if then else when where which who what how why can could
-would should will shall may might must do does did done being been is are was
-were be have has had having i you he she it we they them his her its our your
-their this that these those there here not no yes so than too very just also
-only own same other such more most some any all both each few most
-""".split())
-
-
-def _extract_keywords(text: str) -> list[str]:
-    """Extract significant keywords from text."""
-    words = re.findall(r'[a-zA-Z]+', text.lower())
-    return [w for w in words if len(w) > 2 and w not in _STOP_WORDS]
-
-
-def _match_any(text_lower: str, keywords: list[str]) -> bool:
-    """Check if any keyword appears in the text."""
-    return any(kw in text_lower for kw in keywords)
-
-
-def _contains_all(text_lower: str, keywords: list[str]) -> bool:
-    """Check if ALL keywords appear in the text."""
-    return all(kw in text_lower for kw in keywords)
-
-
-# ── Trading & Finance Knowledge Base ────────────────────────────────────────
-
-TRADING_KNOWLEDGE = {
-    "stop_loss": {
-        "patterns": ["stop loss", "stop-loss", "stoploss", "stop out", "stopped out"],
-        "keywords": ["stop", "loss", "exit"],
-        "response": (
-            "A **stop-loss order** is an instruction to automatically close a position "
-            "when the market price reaches a predetermined level, limiting the maximum "
-            "loss on a trade.\n\n"
-            "**How it works:**\n"
-            "- If you enter a long (buy) position at $1,700 and set a stop-loss at $1,680, "
-            "the position auto-closes if price falls to $1,680, capping your loss at ~$20 per unit.\n"
-            "- For short (sell) positions, the stop-loss triggers when price rises to the stop level.\n\n"
-            "**Key considerations:**\n"
-            "- **Placement**: Stops should be placed beyond normal market volatility — too tight "
-            "and you'll be stopped out by noise; too wide and you risk larger losses.\n"
-            "- **Gap risk**: Stops are not guaranteed fills in fast markets — the actual exit "
-            "can be worse than the stop level.\n"
-            "- **HOPEFX uses stop-losses as part of its risk management**: the platform enforces "
-            "max 1% risk per trade, which means position size is sized so a stop-loss hit "
-            "limits the loss to 1% of account equity."
-        ),
-    },
-    "take_profit": {
-        "patterns": ["take profit", "take-profit", "takeprofit", "tp", "profit target", "target"],
-        "keywords": ["take", "profit", "target", "tp"],
-        "response": (
-            "A **take-profit order** is an instruction to automatically close a position "
-            "when the market reaches a predetermined profitable level, locking in gains.\n\n"
-            "**How it works:**\n"
-            "- If you buy at $1,700 and set a take-profit at $1,750, the position auto-closes "
-            "when price reaches $1,750, securing the ~$50 per unit gain.\n"
-            "- For short positions, the take-profit triggers when price falls to the target level.\n\n"
-            "**Key considerations:**\n"
-            "- **Risk-reward ratio**: The ratio of potential profit (take-profit distance) to "
-            "potential loss (stop-loss distance) is critical. A 2:1 ratio means you risk $1 to "
-            "make $2.\n"
-            "- **Trailing take-profit**: Some platforms offer trailing targets that adjust as "
-            "price moves favorably, locking in more profit as the trade progresses.\n"
-            "- **HOPEFX context**: The platform's risk manager enforces max 3 open positions "
-            "and max 5% position size, so take-profit placement should be consistent with "
-            "the overall risk budget."
-        ),
-    },
-    "risk_reward": {
-        "patterns": ["risk reward", "risk-reward", "risk to reward", "rr ratio"],
-        "keywords": ["risk", "reward", "ratio"],
-        "response": (
-            "**Risk-reward ratio** compares the potential loss (risk) to the potential gain "
-            "(reward) on a trade.\n\n"
-            "**Calculation:**\n"
-            "- Risk = Entry price − Stop-loss price\n"
-            "- Reward = Take-profit price − Entry price\n"
-            "- Ratio = Reward ÷ Risk\n\n"
-            "**Example:** Entry at $1,700, stop at $1,680, target at $1,760:\n"
-            "- Risk = $20, Reward = $60 → Ratio = 3:1 (you risk $1 to make $3)\n\n"
-            "**Why it matters:**\n"
-            "- A 3:1 ratio means you only need to win ~33% of trades to break even.\n"
-            "- Higher ratios improve long-term profitability but may have lower win rates.\n"
-            "- HOPEFX enforces max 1% risk per trade, so the risk component is capped at "
-            "1% of account equity regardless of the ratio."
-        ),
-    },
-    "leverage": {
-        "patterns": ["leverage", "margin", "margin call"],
-        "keywords": ["leverage", "margin"],
-        "response": (
-            "**Leverage** is the use of borrowed capital to increase the size of a position, "
-            "magnifying both potential gains and losses.\n\n"
-            "**How it works:**\n"
-            "- 100:1 leverage means you control a position 100× your actual capital.\n"
-            "- A 1% price move becomes a 100% gain/loss on the leveraged capital.\n"
-            "- **Margin** is the collateral you must deposit to open a leveraged position.\n\n"
-            "**Risks:**\n"
-            "- **Margin call**: When losses erode your margin below the required level, "
-            "the broker forcibly closes positions.\n"
-            "- **Liquidation**: In extreme moves, you can lose more than your invested capital.\n\n"
-            "**HOPEFX context:** Live trading is currently disabled — the platform runs in "
-            "paper trading mode with no real leverage exposure. The risk manager enforces "
-            "strict position limits (max 5% per position, max 3 positions) as a safeguard "
-            "for when live trading is enabled."
-        ),
-    },
-    "position_size": {
-        "patterns": ["position size", "position sizing", "how much to trade", "lot size"],
-        "keywords": ["position", "size", "lot", "sizing"],
-        "response": (
-            "**Position sizing** determines how much capital to allocate to each trade based "
-            "on acceptable risk.\n\n"
-            "**The 1% rule (used by HOPEFX):**\n"
-            "- Determine your stop-loss distance in price terms.\n"
-            "- Size the position so that if the stop is hit, you lose no more than 1% of "
-            "account equity.\n"
-            "- Example: $100,000 account, 1% risk = $1,000. If stop-loss is $20 away, "
-            "you can trade 50 units ($1,000 ÷ $20).\n\n"
-            "**Key factors:**\n"
-            "- **Account equity**: Total available capital\n"
-            "- **Stop-loss distance**: Determined by market structure and volatility\n"
-            "- **Risk tolerance**: Typically 0.5%–2% per trade for conservative strategies\n\n"
-            "**HOPEFX limits:** Max 5% position size, max 3 open positions, max 1% risk per trade."
-        ),
-    },
-    "drawdown": {
-        "patterns": ["drawdown", "draw down", "dd"],
-        "keywords": ["drawdown", "draw"],
-        "response": (
-            "**Drawdown** is the decline from a peak equity value to a trough, measured as "
-            "a percentage.\n\n"
-            "**Calculation:** Drawdown % = (Peak − Trough) ÷ Peak × 100\n\n"
-            "**Example:** Account peaks at $110,000, falls to $99,000 → Drawdown = "
-            "($110,000 − $99,000) ÷ $110,000 = 10%.\n\n"
-            "**Why it matters:**\n"
-            "- Drawdowns are the primary metric for risk — losing 50% requires a 100% gain "
-            "to recover.\n"
-            "- **HOPEFX risk control**: The platform enforces a **max 10% drawdown** before "
-            "automatic halt. This is a hard stop that prevents catastrophic losses.\n"
-            "- **Max daily loss** of 5% provides an additional intraday circuit breaker."
-        ),
-    },
-    "kill_switch": {
-        "patterns": ["kill switch", "killswitch", "halt trading", "stop trading", "emergency stop"],
-        "keywords": ["kill", "switch", "halt", "emergency"],
-        "response": (
-            "The **kill switch** is an emergency control that immediately halts all trading "
-            "activity on the platform.\n\n"
-            "**What it does:**\n"
-            "- Closes all open positions instantly\n"
-            "- Blocks all new order entries\n"
-            "- Stops the trading engine and signal generation\n\n"
-            "**When to use it:**\n"
-            "- Unexpected market conditions or system errors\n"
-            "- Broken risk controls or model failures\n"
-            "- Any situation where continued trading poses unacceptable risk\n\n"
-            "**HOPEFX context:** The kill switch is accessible from the **Super Admin** panel. "
-            "It's the highest-priority safety mechanism, above all other risk controls. "
-            "Live trading is currently disabled, but the kill switch remains armed and ready "
-            "for when trading is enabled."
-        ),
-    },
-    "scalping": {
-        "patterns": ["scalp", "scalping", "scalper"],
-        "keywords": ["scalp", "scalping"],
-        "response": (
-            "**Scalping** is a trading strategy that profits from small price movements by "
-            "entering and exiting positions very quickly — often within seconds to minutes.\n\n"
-            "**Characteristics:**\n"
-            "- Small profit targets (a few pips per trade)\n"
-            "- High trade frequency — dozens to hundreds of trades per day\n"
-            "- Tight stop-losses to limit per-trade risk\n"
-            "- Requires fast execution and low spreads\n\n"
-            "**Challenges:**\n"
-            "- Transaction costs (spreads, commissions) can eat profits on small moves\n"
-            "- Requires disciplined execution and emotional control\n"
-            "- Best suited to highly liquid markets with tight spreads\n\n"
-            "**HOPEFX context:** The platform's ML signal engine (gradient boosting model) "
-            "generates signals on longer timeframes (horizon 5). Scalping would require "
-            "tick-level data and sub-second execution, which the current architecture "
-            "does not prioritize."
-        ),
-    },
-    "hedging": {
-        "patterns": ["hedge", "hedging", "hedge fund"],
-        "keywords": ["hedge", "hedging"],
-        "response": (
-            "**Hedging** is a risk management strategy that uses counter-positions to reduce "
-            "exposure to price movements in an asset you already hold.\n\n"
-            "**Common approaches:**\n"
-            "- **Direct hedge**: Opening an opposite position in the same instrument "
-            "(e.g., holding XAUUSD long and opening a XAUUSD short).\n"
-            "- **Derivative hedge**: Using options, futures, or CFDs to offset risk.\n"
-            "- **Cross-asset hedge**: Using a correlated but inversely moving instrument.\n\n"
-            "**Pros and cons:**\n"
-            "- **Pros**: Reduces downside risk, allows holding positions through volatility\n"
-            "- **Cons**: Costs money (spreads, commissions), caps upside, adds complexity\n\n"
-            "**HOPEFX context:** The platform's risk manager does not currently implement "
-            "automatic hedging. Risk is managed through position limits, stop-losses, and "
-            "drawdown circuit breakers instead."
-        ),
-    },
-    "forex_basics": {
-        "patterns": ["forex", "fx", "currency trading", "exchange rate", "currency pair"],
-        "keywords": ["forex", "fx", "currency", "exchange", "pair"],
-        "response": (
-            "**Forex (FX)** is the global decentralized market for trading currencies.\n\n"
-            "**Currency pairs:** Currencies are always traded in pairs — the **base currency** "
-            "and the **quote currency**. The exchange rate tells you how much of the quote "
-            "currency is needed to buy one unit of the base currency.\n\n"
-            "**Example:** EUR/USD at 1.0900 means 1 Euro = 1.09 US Dollars. If you buy EUR/USD "
-            "and the rate rises to 1.0950, you profit 50 pips.\n\n"
-            "**Key concepts:**\n"
-            "- **Pip**: The smallest price move — usually 0.0001 for most pairs, 0.01 for JPY pairs\n"
-            "- **Bid/Ask spread**: The difference between buy and sell prices — the main cost of trading\n"
-            "- **Leverage**: Forex typically offers high leverage (100:1 to 500:1), magnifying gains and losses\n\n"
-            "**HOPEFX context:** The platform tracks 6 currency/commodity symbols: "
-            "XAUUSD (gold), EURUSD, GBPUSD, USDJPY, BTCUSD, and ETHUSD. "
-            "Live forex trading is currently disabled — paper trading mode is active."
-        ),
-    },
-    "crypto_basics": {
-        "patterns": ["crypto", "cryptocurrency", "bitcoin", "ethereum", "btc", "eth", "blockchain"],
-        "keywords": ["crypto", "bitcoin", "ethereum", "btc", "eth", "blockchain", "cryptocurrency"],
-        "response": (
-            "**Cryptocurrency** is a digital asset that uses cryptography for security and "
-            "runs on decentralized blockchain networks.\n\n"
-            "**Key concepts:**\n"
-            "- **Blockchain**: A distributed, immutable ledger that records all transactions\n"
-            "- **Decentralization**: No single authority controls the network — nodes validate "
-            "transactions collectively\n"
-            "- **Smart contracts**: Self-executing code on platforms like Ethereum that automate "
-            "agreements without intermediaries\n\n"
-            "**Bitcoin (BTC):** The first and largest cryptocurrency by market cap. Designed as "
-            "a digital store of value and peer-to-peer payment system. Limited to 21 million coins.\n\n"
-            "**Ethereum (ETH):** A programmable blockchain that powers decentralized applications "
-            "(dApps), DeFi, and NFTs. Supports smart contracts, making it more versatile than Bitcoin.\n\n"
-            "**Trading considerations:**\n"
-            "- Crypto markets are 24/7 — no closing hours\n"
-            "- Higher volatility than forex — 5–10% daily moves are common\n"
-            "- Lower liquidity in altcoins can cause large slippage\n\n"
-            "**HOPEFX context:** The platform tracks BTCUSD and ETHUSD alongside forex symbols. "
-            "Trading is in paper mode."
-        ),
-    },
-    "gold_trading": {
-        "patterns": ["gold", "xauusd", "xauusd", "precious metal", "xau"],
-        "keywords": ["gold", "xauusd", "xauusd", "xau", "metal"],
-        "response": (
-            "**Gold (XAUUSD)** is one of the most traded commodities in the world, serving as "
-            "a hedge against inflation, currency devaluation, and geopolitical uncertainty.\n\n"
-            "**Why gold is traded:**\n"
-            "- **Safe-haven asset**: Gold tends to rise during market stress and inflation\n"
-            "- **Store of value**: Historically preserves purchasing power over long periods\n"
-            "- **Low correlation**: Gold often moves independently of stocks and currencies\n\n"
-            "**Trading gold on HOPEFX:**\n"
-            "- The platform's primary focus is XAUUSD (gold vs. US Dollar)\n"
-            "- Current live price is available on the Dashboard and Wallet pages\n"
-            "- The ML signal engine (`xgb_horizon5_v3`) generates trading signals for gold\n"
-            "- The RL nuclear agent provides risk-aware position management\n"
-            "- Risk controls: max 10% drawdown, max 5% daily loss, max 3 positions, max 1% risk per trade\n\n"
-            "**Current status:** Paper trading is active with a $100,000 starting balance. "
-            "Live trading is disabled."
-        ),
-    },
-    "pip": {
-        "patterns": ["pip", "pips", "pip value"],
-        "keywords": ["pip", "pips"],
-        "response": (
-            "A **pip** (Percentage in Point) is the smallest standard price movement in forex "
-            "trading.\n\n"
-            "**Pip values by pair:**\n"
-            "- **Most pairs** (EUR/USD, GBP/USD): 1 pip = 0.0001 (4th decimal place)\n"
-            "- **JPY pairs** (USD/JPY): 1 pip = 0.01 (2nd decimal place)\n"
-            "- **Metals** (XAU/USD): Typically 1 pip = $0.01 (or $0.10 depending on convention)\n\n"
-            "**Pip value in money:**\n"
-            "- For a standard lot (100,000 units) of EUR/USD: 1 pip ≈ $10\n"
-            "- For a mini lot (10,000 units): 1 pip ≈ $1\n"
-            "- For a micro lot (1,000 units): 1 pip ≈ $0.10\n\n"
-            "**Why it matters:** Pip value determines your per-trade profit/loss. Knowing the "
-            "pip value helps you calculate position sizes that align with your risk limits."
-        ),
-    },
-    "support_resistance": {
-        "patterns": ["support", "resistance", "sr", "levels", "key levels", "market structure"],
-        "keywords": ["support", "resistance", "level", "structure"],
-        "response": (
-            "**Support and resistance** are foundational concepts in technical analysis that "
-            "identify price levels where buying or selling pressure is strong enough to "
-            "reverse or halt price movement.\n\n"
-            "**Support** — A price level where buying pressure has been strong enough to prevent "
-            "further declines. When price falls to support, buyers typically enter, pushing price up.\n\n"
-            "**Resistance** — A price level where selling pressure has been strong enough to prevent "
-            "further advances. When price rises to resistance, sellers typically enter, pushing price down.\n\n"
-            "**How to identify levels:**\n"
-            "- **Previous highs/lows** — Historical price extremes\n"
-            "- **Psychological levels** — Round numbers (1.1000, 1700.00)\n"
-            "- **Moving averages** — Dynamic support/resistance that moves with price\n"
-            "- **Trendlines** — Lines connecting consecutive highs or lows\n"
-            "- **Fibonacci levels** — Mathematical retracement levels (23.6%, 38.2%, 50%, 61.8%)\n\n"
-            "**Key principle:** When price breaks through resistance, that level often becomes "
-            "new support — and vice versa. This is called **role reversal**."
-        ),
-    },
-    "moving_average": {
-        "patterns": ["moving average", "ma", "ema", "sma", "smoothing"],
-        "keywords": ["moving", "average", "ema", "sma"],
-        "response": (
-            "A **moving average (MA)** is a trend-following indicator that smooths price data "
-            "by creating a continuously updated average over a set period.\n\n"
-            "**Types:**\n"
-            "- **Simple Moving Average (SMA)**: Equal weight to all prices in the period\n"
-            "- **Exponential Moving Average (EMA)**: More weight to recent prices — reacts faster to new information\n\n"
-            "**Common uses:**\n"
-            "- **Trend direction**: Price above a rising MA = uptrend; below a falling MA = downtrend\n"
-            "- **Dynamic support/resistance**: MAs act as moving support/resistance levels\n"
-            "- **Crossover signals**: A short-term MA crossing above a long-term MA (golden cross) "
-            "suggests bullish momentum; crossing below (death cross) suggests bearish momentum\n\n"
-            "**Common periods:**\n"
-            "- 50-day and 200-day MAs for swing and long-term trends\n"
-            "- 9, 12, 26 for short-term momentum (used in MACD)\n\n"
-            "**Limitations:** Moving averages are **lagging** — they confirm trends after they "
-            "start and produce no signal in range-bound markets."
-        ),
-    },
-    "rsi": {
-        "patterns": ["rsi", "relative strength", "momentum indicator", "overbought", "oversold"],
-        "keywords": ["rsi", "momentum", "overbought", "oversold"],
-        "response": (
-            "The **Relative Strength Index (RSI)** is a momentum oscillator that measures the "
-            "speed and magnitude of recent price changes to identify overbought or oversold conditions.\n\n"
-            "**Range:** 0 to 100\n\n"
-            "**Interpretation:**\n"
-            "- **Above 70**: Overbought — price has risen too fast, correction possible\n"
-            "- **Below 30**: Oversold — price has fallen too fast, bounce possible\n"
-            "- **50**: Neutral — midpoint of the oscillator\n\n"
-            "**Key patterns:**\n"
-            "- **Divergence**: Price makes a new high but RSI does not — weakening momentum, "
-            "potential reversal\n"
-            "- **Failure swings**: RSI peaks above 70 then drops below 70, or troughs below 30 "
-            "then rises above 30 — often a reversal signal\n\n"
-            "**Period:** The standard RSI uses a 14-period lookback.\n\n"
-            "**Limitations:** In strong trends, RSI can stay overbought/oversold for extended "
-            "periods — it's a momentum tool, not a standalone trading signal."
-        ),
-    },
-    "macd": {
-        "patterns": ["macd", "macd indicator", "moving average convergence"],
-        "keywords": ["macd", "convergence", "divergence"],
-        "response": (
-            "The **MACD (Moving Average Convergence Divergence)** is a trend-following momentum "
-            "indicator that shows the relationship between two moving averages of price.\n\n"
-            "**Components:**\n"
-            "- **MACD line**: 12-period EMA − 26-period EMA\n"
-            "- **Signal line**: 9-period EMA of the MACD line\n"
-            "- **Histogram**: MACD line − Signal line (shows momentum acceleration/deceleration)\n\n"
-            "**Signals:**\n"
-            "- **Bullish crossover**: MACD line crosses above signal line — buy signal\n"
-            "- **Bearish crossover**: MACD line crosses below signal line — sell signal\n"
-            "- **Divergence**: Price and MACD move in opposite directions — potential reversal\n"
-            "- **Zero-line crossover**: MACD crossing above zero confirms uptrend; below zero confirms downtrend\n\n"
-            "**Histogram interpretation:**\n"
-            "- Growing histogram (above zero) = increasing bullish momentum\n"
-            "- Shrinking histogram = momentum weakening, possible reversal\n"
-            "- Growing histogram (below zero) = increasing bearish momentum"
-        ),
-    },
-    "fundamental_analysis": {
-        "patterns": ["fundamental analysis", "economic data", "cpi", "inflation", "interest rate",
-                      "central bank", "fed", "fomc", "non-farm", "nfp"],
-        "keywords": ["fundamental", "economic", "cpi", "inflation", "interest", "fed", "bank"],
-        "response": (
-            "**Fundamental analysis** evaluates an asset's intrinsic value by examining "
-            "economic, financial, and geopolitical factors that influence supply and demand.\n\n"
-            "**Key economic indicators:**\n"
-            "- **CPI (Consumer Price Index)**: Measures inflation — rising CPI may prompt "
-            "central banks to raise rates, strengthening the currency\n"
-            "- **Interest rates**: Higher rates attract capital flows, strengthening a currency\n"
-            "- **Employment data (NFP)**: Strong employment = economic growth = currency strength\n"
-            "- **GDP**: Broad measure of economic output and growth\n"
-            "- **Geopolitical events**: Wars, elections, trade deals — create volatility and risk-off flows\n\n"
-            "**Central bank policy:**\n"
-            "- The **Federal Reserve (Fed)** sets US monetary policy via FOMC meetings\n"
-            "- Rate decisions, dot plots, and quantitative easing/tightening drive market sentiment\n"
-            "- For gold: Rising real rates (after inflation) tend to weaken gold; falling rates support it\n\n"
-            "**HOPEFX context:** The platform's data layer provides macroeconomic context, "
-            "ML features, and sentiment data. The AI assistant can use these to provide "
-            "context-aware trading insights. However, the model's evaluation has a recorded "
-            "caveat — results are leakage-contaminated, not evidence of edge."
-        ),
-    },
-    "technical_analysis": {
-        "patterns": ["technical analysis", "chart pattern", "candlestick", "trend line",
-                      "charting", "technical indicator"],
-        "keywords": ["technical", "chart", "pattern", "candlestick", "trend", "indicator"],
-        "response": (
-            "**Technical analysis** is the study of historical price and volume data to "
-            "predict future price movements, based on the belief that market action "
-            "reflects all available information.\n\n"
-            "**Core principles:**\n"
-            "1. **Price discounts everything** — all known information is already in the price\n"
-            "2. **Prices move in trends** — trends tend to persist until a reversal signal appears\n"
-            "3. **History repeats** — recurring patterns reflect consistent market psychology\n\n"
-            "**Main categories of tools:**\n"
-            "- **Trend indicators**: Moving averages, MACD, ADX — identify direction\n"
-            "- **Momentum oscillators**: RSI, Stochastic, CCI — identify overbought/oversold conditions\n"
-            "- **Volume indicators**: OBV, VWAP — confirm price movements\n"
-            "- **Price patterns**: Head and shoulders, triangles, flags, double tops/bottoms\n"
-            "- **Support/resistance**: Key levels where price reverses or consolidates\n\n"
-            "**HOPEFX context:** The platform's ML signal engine combines technical features "
-            "(price, volume, momentum, volatility) into a gradient boosting model that "
-            "generates directional signals for XAUUSD. The RL nuclear agent then manages "
-            "position sizing and risk based on these signals."
-        ),
-    },
-    "paper_trading": {
-        "patterns": ["paper trading", "demo account", "simulated trading", "virtual trading"],
-        "keywords": ["paper", "demo", "simulated", "virtual"],
-        "response": (
-            "**Paper trading** is simulated trading that uses virtual money instead of real "
-            "capital, allowing you to test strategies and learn the platform without financial risk.\n\n"
-            "**HOPEFX paper trading:**\n"
-            "- **Starting balance**: $100,000 virtual funds\n"
-            "- **Live trading is disabled** — all trades are simulated\n"
-            "- **Full platform access**: You can place trades, set orders, and monitor P&L "
-            "as if trading live\n"
-            "- **Real-time prices**: The platform uses a local price feed generating realistic "
-            "market ticks for XAUUSD, EURUSD, GBPUSD, USDJPY, BTCUSD, and ETHUSD\n\n"
-            "**Benefits:**\n"
-            "- Test strategies and risk management rules with zero financial risk\n"
-            "- Build confidence and familiarity with the platform\n"
-            "- Track performance metrics before risking real capital\n\n"
-            "**Limitations:**\n"
-            "- No slippage or execution risk (fills are simulated)\n"
-            "- Psychological pressure of real money is absent\n"
-            "- Liquidity conditions may differ from live markets"
-        ),
-    },
-    "ml_model": {
-        "patterns": ["ml model", "machine learning", "gradient boosting", "xgb", "model prediction",
-                      "signal generation", "ai model", "neural network"],
-        "keywords": ["ml", "machine", "learning", "gradient", "xgb", "model", "neural", "ai"],
-        "response": (
-            "**HOPEFX ML Signal Engine:**\n\n"
-            "The platform uses a **gradient boosting model** (`xgb_horizon5_v3`) for trading "
-            "signal generation, complemented by a **Reinforcement Learning (RL) nuclear agent** "
-            "for risk-aware decision making.\n\n"
-            "**Gradient boosting model (xgb_horizon5_v3):**\n"
-            "- Trained on historical XAUUSD data using technical features (price, volume, "
-            "momentum, volatility, and 46 ML features total)\n"
-            "- Generates directional signals (buy/sell/hold) with a 5-horizon forecast\n"
-            "- **Important caveat**: Model evaluation is **leakage-contaminated** — past "
-            "performance is not evidence of future edge. The platform records this caveat "
-            "transparently rather than presenting results as proven.\n\n"
-            "**RL nuclear agent:**\n"
-            "- A reinforcement learning agent that manages position sizing and risk allocation\n"
-            "- Learns to optimize the trade-off between signal quality and risk exposure\n"
-            "- Works alongside the hard risk controls (kill switch, drawdown limits, position limits)\n\n"
-            "**Current status:** Paper-only mode. The model generates signals but live trading "
-            "is disabled until the owner approves enabling it."
-        ),
-    },
-    "account_balance": {
-        "patterns": ["balance", "account balance", "how much money", "how much do i have",
-                      "account value", "equity", "funds"],
-        "keywords": ["balance", "account", "money", "equity", "funds", "value"],
-        "response": (
-            "Your **HOPEFX paper trading account** has a starting balance of **$100,000**.\n\n"
-            "**What you can do:**\n"
-            "- Check your current balance and equity on the **Wallet** page\n"
-            "- View open positions and their P&L on the **Dashboard**\n"
-            "- All trading is in **paper mode** — no real money is involved\n\n"
-            "**Account details:**\n"
-            "- Starting balance: $100,000 (virtual funds)\n"
-            "- Risk controls: max 10% drawdown, max 5% daily loss, max 3 positions, max 1% risk per trade\n"
-            "- Daily AI usage quota applies per-user\n\n"
-            "Ask me about risk controls, trading signals, or how to navigate the platform!"
-        ),
-    },
-    "positions": {
-        "patterns": ["position", "open position", "open trade", "my trades", "my positions",
-                      "current position"],
-        "keywords": ["position", "trade", "open"],
-        "response": (
-            "Your **open positions** are managed by the HOPEFX risk manager, which enforces "
-            "strict limits on trading activity.\n\n"
-            "**Risk manager limits:**\n"
-            "- **Max 3 open positions** at any time\n"
-            "- **Max 5% position size** — no single position can exceed 5% of account equity\n"
-            "- **Max 1% risk per trade** — each position is sized so a stop-loss hit limits "
-            "the loss to 1% of equity\n"
-            "- **Max 10% drawdown** — automatic halt if equity falls 10% from peak\n"
-            "- **Max 5% daily loss** — intraday circuit breaker\n\n"
-            "**How to view positions:**\n"
-            "- **Dashboard**: Shows all open positions with current P&L\n"
-            "- **Wallet**: Shows account balance, equity, and position details\n\n"
-            "**Current status:** Paper trading is active. You can view positions on the "
-            "Dashboard or Wallet page, or ask me about specific trades."
-        ),
-    },
-}
-
-
-# ── General Knowledge ────────────────────────────────────────────────────────
-
-GENERAL_KNOWLEDGE = {
-    "intro": {
-        "patterns": ["hello", "hi", "hey", "good morning", "good afternoon", "good evening",
-                      "how are you"],
-        "keywords": ["hello", "hi", "hey", "morning", "afternoon", "evening"],
-        "response": (
-            "Hello! I'm the **HOPEFX AI Assistant**. I can help you with:\n\n"
-            "- **Trading concepts** — stop-loss, take-profit, leverage, position sizing, "
-            "support/resistance, RSI, MACD, moving averages\n"
-            "- **Market knowledge** — forex, crypto, gold trading, fundamental and technical analysis\n"
-            "- **Platform features** — account balance, positions, risk controls, ML signals, paper trading\n"
-            "- **General topics** — explanations, comparisons, writing, research, and more\n\n"
-            "What would you like to explore?"
-        ),
-    },
-    "whoami": {
-        "patterns": ["who are you", "what are you", "your name", "introduce yourself",
-                      "about you"],
-        "keywords": ["who", "what", "name", "introduce", "about"],
-        "response": (
-            "I'm the **HOPEFX AI Assistant** — a conversational intelligence interface backed "
-            "by AI Core, running on a local model server within the HOPEFX trading platform.\n\n"
-            "I can answer questions about:\n"
-            "- **Trading and markets** — forex, gold, crypto, technical and fundamental analysis\n"
-            "- **The HOPEFX platform** — account, positions, risk controls, ML signals, navigation\n"
-            "- **General knowledge** — explanations, comparisons, writing, planning, research\n\n"
-            "I'm designed to be useful across all topics, not just trading — ask me anything!"
-        ),
-    },
-    "capabilities": {
-        "patterns": ["what can you do", "help", "capabilities", "features", "what do you do"],
-        "keywords": ["help", "capab", "feature", "do"],
-        "response": (
-            "Here's what I can help with:\n\n"
-            "**Trading & Markets:**\n"
-            "- Explain trading concepts (stop-loss, take-profit, leverage, RSI, MACD, etc.)\n"
-            "- Explain forex, crypto, and gold trading\n"
-            "- Discuss fundamental and technical analysis\n"
-            "- Explain risk management and position sizing\n\n"
-            "**HOPEFX Platform:**\n"
-            "- Account balance and positions information\n"
-            "- Risk controls (kill switch, drawdown limits, position limits)\n"
-            "- ML signal engine and RL nuclear agent\n"
-            "- Paper trading and platform navigation\n\n"
-            "**General:**\n"
-            "- Explanations, comparisons, and analysis\n"
-            "- Writing assistance, research, and planning\n"
-            "- Code explanations and technical concepts\n\n"
-            "Just ask your question — I'll give you a detailed, useful answer."
-        ),
-    },
-    "comparison": {
-        "patterns": ["difference between", "vs", "versus", "compare", "comparison",
-                      "what is the difference"],
-        "keywords": ["difference", "vs", "versus", "compare", "comparison"],
-        "response": (
-            "I can compare and contrast concepts for you. To give you the most useful answer, "
-            "could you specify which two things you'd like me to compare? For example:\n\n"
-            "- Stop-loss vs. take-profit\n"
-            "- Forex vs. crypto trading\n"
-            "- Technical vs. fundamental analysis\n"
-            "- SMA vs. EMA\n"
-            "- Paper trading vs. live trading\n\n"
-            "Or name any two concepts and I'll break down the key differences."
-        ),
-    },
-    "definition": {
-        "patterns": ["what is", "what's", "explain", "define", "definition",
-                      "what does it mean", "meaning of"],
-        "keywords": ["what", "explain", "define", "definition", "meaning"],
-        "response": (
-            "I'm happy to explain. To give you a precise and useful answer, could you tell me "
-            "what concept or term you'd like me to explain? For example:\n\n"
-            "- \"What is a stop-loss?\"\n"
-            "- \"Explain leverage in trading\"\n"
-            "- \"What is RSI?\"\n"
-            "- \"Define drawdown\"\n\n"
-            "I can explain trading concepts, financial terms, platform features, or general "
-            "topics — just name what you'd like to know about."
-        ),
-    },
-}
-
-
-def generate_deterministic(prompt: str, max_tokens: int = 512) -> str:
-    """Generate a context-aware, intelligent response without a model file.
-
-    Uses a structured knowledge base covering trading, finance, crypto, forex,
-    and general topics. Falls back to intelligent contextual responses based
-    on keyword extraction when no specific topic is matched.
-    """
-    prompt_lower = prompt.lower()
-    keywords = _extract_keywords(prompt_lower)
-
-    # ── Try specific trading knowledge topics first ───────────────────────
-    # Check all trading knowledge entries using both pattern matching and keyword overlap
-    for topic, info in TRADING_KNOWLEDGE.items():
-        # Check if any pattern appears in the prompt
-        if _match_any(prompt_lower, info["patterns"]):
-            return info["response"]
-
-    # ── Try general knowledge topics ─────────────────────────────────────
-    for topic, info in GENERAL_KNOWLEDGE.items():
-        if _match_any(prompt_lower, info["patterns"]):
-            return info["response"]
-
-    # ── Keyword-based fallback: find the best-matching topic ─────────────
-    best_score = 0
-    best_response = None
-    for topic, info in {**TRADING_KNOWLEDGE, **GENERAL_KNOWLEDGE}.items():
-        score = sum(1 for kw in keywords if kw in info["keywords"])
-        if score > best_score:
-            best_score = score
-            best_response = info["response"]
-
-    if best_score >= 2:
-        return best_response
-
-    # ── Last resort: intelligent contextual response ─────────────────────
-    # Try to extract what the user is asking about and provide a helpful response
-    if _match_any(prompt_lower, ["?", "how", "why", "what", "explain", "tell me"]):
-        return (
-            f"That's a great question. Based on the HOPEFX platform, I can help with "
-            f"trading concepts (stop-loss, take-profit, leverage, RSI, MACD, moving averages), "
-            f"market knowledge (forex, crypto, gold), platform features (account, positions, "
-            f"risk controls, ML signals), and general topics.\n\n"
-            f"Could you refine your question? For example:\n"
-            f"- \"Explain {keywords[0] if keywords else 'trading'} in detail\"\n"
-            f"- \"What is a stop-loss and how does it work?\"\n"
-            f"- \"How does the HOPEFX risk manager work?\"\n"
-            f"- \"What's the difference between forex and crypto?\"\n\n"
-            f"I'm here to provide detailed, useful answers on any of these topics."
-        )
-
-    return (
-        "I'm the HOPEFX AI Assistant. I can help with trading concepts, market knowledge, "
-        "platform features, and general topics. Here's what I can cover:\n\n"
-        "- **Trading**: stop-loss, take-profit, leverage, position sizing, RSI, MACD, "
-        "moving averages, support/resistance, hedging, scalping\n"
-        "- **Markets**: forex, crypto (BTC/ETH), gold (XAUUSD), fundamental & technical analysis\n"
-        "- **Platform**: account balance, positions, risk controls, ML signals, paper trading\n"
-        "- **General**: explanations, comparisons, writing, research\n\n"
-        "What would you like to know?"
-    )
-
-
-def generate_with_model(prompt: str, max_tokens: int = 512) -> str:
-    """Generate using the loaded model, or fall back to knowledge-based responder."""
+def generate_with_model(prompt: str) -> str:
+    """Generate text using the GGUF model if loaded, otherwise use the text engine."""
     if _llm is not None:
         try:
-            result = _llm(
-                prompt,
-                max_tokens=max_tokens,
-                temperature=0.7,
-                top_p=0.9,
-            )
-            return result["choices"][0]["text"]
+            result = _llm(prompt, max_tokens=300, temperature=0.7)
+            text = result.get("choices", [{}])[0].get("text", "")
+            if text.strip():
+                return text.strip()
         except Exception as exc:
-            logger.warning("Model generation failed: %s — falling back", exc)
-    return generate_deterministic(prompt, max_tokens)
+            logger.warning("GGUF generation failed: %s", exc)
+    return generate_deterministic(prompt)
 
+
+# ────────────────────────────────────────────────────────────────────────────
+# Ollama-compatible HTTP server
+# ────────────────────────────────────────────────────────────────────────────
 
 class OllamaHandler(BaseHTTPRequestHandler):
-    """HTTP handler implementing the Ollama API subset."""
-
-    def _send_json(self, data: dict, status: int = 200):
-        body = json.dumps(data).encode()
-        self.send_response(status)
+    def _send_json(self, data, code=200):
+        body = json.dumps(data).encode("utf-8")
+        self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def _read_body(self) -> dict:
+    def _read_body(self):
         length = int(self.headers.get("Content-Length", 0))
         if length == 0:
             return {}
-        body = self.rfile.read(length)
+        raw = self.rfile.read(length)
         try:
-            return json.loads(body)
+            return json.loads(raw)
         except json.JSONDecodeError:
             return {}
 
-    def log_message(self, format: str, *args: Any):
-        logger.info("%s - %s", self.address_string(), format % args)
+    def log_message(self, fmt, *args):
+        logger.info("%s - %s", self.address_string(), fmt % args)
 
-    # ── GET /api/tags ──────────────────────────────────────────────────
     def do_GET(self):
-        if self.path == "/api/tags":
-            self._send_json({
-                "models": [{
-                    "name": MODEL_NAME,
-                    "model": MODEL_NAME,
-                    "modified_at": "2026-11-15T00:00:00Z",
-                    "size": 0,
-                    "digest": "sha256:local",
-                }]
-            })
+        parsed = urlparse(self.path)
+        if parsed.path == "/":
+            self._send_json({"message": "HOPEFX AI Assistant (Ollama-compatible)"})
+        elif parsed.path == "/api/tags":
+            models = [{"name": MODEL_NAME, "model": MODEL_NAME, "size": 0, "details": {"format": "text_generation_engine"}}]
+            self._send_json({"models": models})
+        elif parsed.path == "/api/version":
+            self._send_json({"version": "0.3.0"})
+        elif parsed.path == "/api/ps":
+            self._send_json({"models": []})
         else:
-            self._send_json({"error": "Not found"}, 404)
+            self._send_json({"error": "not found"}, 404)
 
-    # ── POST endpoints ────────────────────────────────────────────────
     def do_POST(self):
-        body = self._read_body()
+        parsed = urlparse(self.path)
 
-        if self.path == "/api/show":
-            model = body.get("model", MODEL_NAME)
-            self._send_json({
-                "license": "MIT",
-                "modelfile": f"# Modelfile\nFROM .\nPARAMETER temperature 0.7",
-                "parameters": "temperature 0.7",
-                "template": "{{ .Prompt }}",
-                "details": {"format": "gguf", "family": "llama", "families": ["llama"]},
-                "capabilities": ["completion"],
-            })
+        if parsed.path == "/api/generate":
+            data = self._read_body()
+            prompt = data.get("prompt", "")
+            if not prompt:
+                self._send_json({"error": "prompt is required"}, 400)
+                return
+            stream = data.get("stream", False)
+            if stream:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.end_headers()
 
-        elif self.path == "/api/generate":
-            prompt = body.get("prompt", "")
-            max_tokens = body.get("options", {}).get("num_predict", 512)
-            t0 = time.time()
-            text = generate_with_model(prompt, max_tokens)
-            elapsed = time.time() - t0
-            self._send_json({
-                "model": MODEL_NAME,
-                "created_at": "2026-11-15T00:00:00Z",
-                "response": text,
-                "done": True,
-                "done_reason": "stop",
-                "total_duration": int(elapsed * 1e9),
-                "load_duration": 0,
-                "prompt_eval_count": len(prompt),
-                "eval_count": len(text),
-                "eval_duration": int(elapsed * 1e9),
-            })
+                response_text = generate_with_model(prompt)
+                chunk = {
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "response": response_text,
+                    "done": False,
+                }
+                self.wfile.write((json.dumps(chunk) + "\n").encode("utf-8"))
+                done_chunk = {
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "response": "",
+                    "done": True,
+                    "total_duration": 0,
+                    "load_duration": 0,
+                    "prompt_eval_count": len(prompt),
+                    "eval_count": len(response_text),
+                }
+                self.wfile.write((json.dumps(done_chunk) + "\n").encode("utf-8"))
+            else:
+                response_text = generate_with_model(prompt)
+                self._send_json({
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "response": response_text,
+                    "done": True,
+                    "total_duration": 0,
+                    "load_duration": 0,
+                    "prompt_eval_count": len(prompt),
+                    "eval_count": len(response_text),
+                })
 
-        elif self.path == "/api/chat":
-            messages = body.get("messages", [])
-            # Extract the last user message
+        elif parsed.path == "/api/chat":
+            data = self._read_body()
+            messages = data.get("messages", [])
+            if not messages:
+                self._send_json({"error": "messages is required"}, 400)
+                return
             prompt = ""
             for msg in reversed(messages):
                 if msg.get("role") == "user":
                     prompt = msg.get("content", "")
                     break
-            max_tokens = body.get("options", {}).get("num_predict", 512)
-            text = generate_with_model(prompt, max_tokens)
-            self._send_json({
-                "model": MODEL_NAME,
-                "created_at": "2026-11-15T00:00:00Z",
-                "message": {"role": "assistant", "content": text},
-                "done": True,
-                "done_reason": "stop",
-            })
+            if not prompt:
+                self._send_json({"error": "no user message found"}, 400)
+                return
 
-        elif self.path == "/api/embeddings":
-            prompt = body.get("prompt", "")
-            # Simple deterministic embedding (hash-based, not real semantic
-            # but structurally valid for the API contract).
-            import hashlib
-            h = hashlib.sha256(prompt.encode()).digest()
-            embedding = [b / 255.0 for b in h] + [0.0] * (384 - len(h))
-            self._send_json({
-                "model": MODEL_NAME,
-                "embedding": embedding[:384],
-            })
+            stream = data.get("stream", False)
+            if stream:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.end_headers()
+                response_text = generate_with_model(prompt)
+                chunk = {
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "message": {"role": "assistant", "content": response_text},
+                    "done": False,
+                }
+                self.wfile.write((json.dumps(chunk) + "\n").encode("utf-8"))
+                done_chunk = {
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "message": {"role": "assistant", "content": ""},
+                    "done": True,
+                }
+                self.wfile.write((json.dumps(done_chunk) + "\n").encode("utf-8"))
+            else:
+                response_text = generate_with_model(prompt)
+                self._send_json({
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "message": {"role": "assistant", "content": response_text},
+                    "done": True,
+                })
 
         else:
-            self._send_json({"error": "Not found"}, 404)
+            self._send_json({"error": "not found"}, 404)
 
 
 def main():
-    try_load_model()
-    server = HTTPServer((HOST, PORT), OllamaHandler)
-    logger.info("Ollama-compatible server running on http://%s:%d", HOST, PORT)
-    logger.info("Model: %s (%s)", MODEL_NAME,
-                "loaded" if _llm else "knowledge-based responder")
+    try_load_gguf()
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), OllamaHandler)
+    logger.info("Ollama-compatible server running on http://0.0.0.0:%d", PORT)
+    logger.info("Model: %s (text generation engine)", MODEL_NAME)
     server.serve_forever()
 
 

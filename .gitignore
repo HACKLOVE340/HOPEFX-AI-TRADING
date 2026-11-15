@@ -374,3 +374,7 @@ audit-2026-10/browser/*.jpg
 
 # Perception weights/datasets (ai/perception/weights.py) -- never committed
 /.cache/
+
+# Neural LM generated artifacts
+.neural_lm_corpus.txt
+.neural_lm_model.pt
