@@ -55,7 +55,6 @@ from api.auth import TokenPayload, get_current_user
 # Everything else stays open on purpose. The omissions here are decisions.
 from monetization.subscription import require_plan
 from monetization.activation import UnknownPlanError, activate_paid_plan, resolve_plan_price_usd
-from payments.withdrawal_mode import withdrawals_debit_ledger
 
 logger = logging.getLogger(__name__)
 
@@ -911,82 +910,71 @@ async def flutterwave_status():
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _balance_from_ledger(user_id: str) -> dict:
-    """The balance response when WITHDRAWAL_DEBITS_LEDGER is on: the ledger figure only.
+def _ledger_view(user_id: str) -> tuple[float | None, bool, bool]:
+    """The wallet ledger's view of one account: (subscription balance, exists, mature).
 
-    `balance` is the subscription wallet, which is what `debit_wallet` checks a
-    withdrawal against. A user with no wallet is shown 0.00 with `wallet_exists`
-    false, because that is what a withdrawal would find. If the ledger is not
-    wired or cannot be read, the balance and wallet existence are reported
-    unknown rather than zero.
+    "Mature" means the ledger holds at least one row for this user, so it can speak
+    for the account. A wallet with no history is not a wallet holding zero: reading
+    the two alike is how a user with funds in the broker is shown an empty balance
+    and refused a withdrawal as "insufficient funds".
+
+    All three values are ``None``/``False`` when no wallet ledger is wired at all,
+    which the caller must report as unknown rather than as zero.
     """
     from decimal import ROUND_HALF_UP, Decimal
 
     from core.app_state import app_state
 
-    def _cents(value) -> float:
-        return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-
     wallet_manager = getattr(app_state, "wallet_manager", None)
     if wallet_manager is None:
-        logger.warning("Balance: ledger mode is on but no wallet ledger is wired for user=%s", user_id)
-        return {
-            "balance": None,
-            "frozen": None,
-            "pending": None,
-            "currency": "USD",
-            "balance_known": False,
-            "source": None,
-            "ledger_balance": None,
-            "sources_agree": None,
-            "wallet_exists": None,
-        }
-    from payments.wallet import WalletLedgerReadError
-
+        return None, False, False
     try:
-        wallet_exists = wallet_manager.get_wallet(user_id) is not None
-    except WalletLedgerReadError as exc:
+        wallet = wallet_manager.get_wallet(user_id)
+        if wallet is None:
+            return None, False, False
+        balance = wallet_manager.get_balance(user_id)["subscription_balance"]
+        cents = float(Decimal(str(balance)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        mature = bool(wallet_manager.has_ledger_history(user_id))
+    except Exception as exc:
+        # A ledger that raises has told us nothing about this account, which is
+        # not the same as telling us it is empty. Report unknown and let the
+        # legacy sources answer, rather than failing the request: the balance
+        # page must still render, and `balance_known` carries the caveat.
         logger.warning("Balance: wallet ledger read failed for user=%s: %s", user_id, exc)
-        return {
-            "balance": None,
-            "frozen": None,
-            "pending": None,
-            "currency": "USD",
-            "balance_known": False,
-            "source": "wallet_ledger",
-            "ledger_balance": None,
-            "sources_agree": None,
-            "wallet_exists": None,
-        }
-    ledger_balance = _cents(wallet_manager.get_balance(user_id)["subscription_balance"]) if wallet_exists else 0.0
-    return {
-        "balance": ledger_balance,
-        "frozen": None,
-        "pending": None,
-        "currency": "USD",
-        "balance_known": True,
-        "source": "wallet_ledger",
-        "ledger_balance": ledger_balance,
-        "sources_agree": True,
-        "wallet_exists": wallet_exists,
-    }
+        return None, False, False
+    return cents, True, mature
+
+
+def _broker_label(broker: object) -> str:
+    """The broker's class name, so the balance can say which venue answered."""
+    try:
+        from payments.wallet_reconciliation import broker_label
+
+        return broker_label(broker)
+    except Exception:  # pragma: no cover - attribution must never break a read
+        return ""
 
 
 @router.get("/balance")
 async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     """
-    Return the balance this platform can show, and say where it came from.
+    Return the balance the platform stands behind, and say where it came from.
 
-    Two sources answer this, and NEITHER is the wallet ledger: the **broker**
-    account, then the subscription manager's `wallet_balance`, which overwrites
-    it when present. Meanwhile ADR 0021 makes `wallet_transactions` the ledger a
-    withdrawal is refused against. So the number a user is shown and the number
-    a withdrawal is checked against come from different places.
+    **The wallet ledger is authoritative** — the owner's answer to
+    `BALANCE-SOURCE-SPLIT`, 2026-11-04. ADR 0021 makes `wallet_transactions` the
+    ledger a withdrawal is refused against, so it is also the number shown. When
+    the ledger holds history for this account, it is the only source consulted:
+    the broker is not asked, so nothing can overwrite the ledger figure and the
+    two cannot disagree.
 
-    This function does not decide which is authoritative — that is
-    reconciliation, and it is the owner's call (`BALANCE-SOURCE-SPLIT`). It
-    makes the disagreement visible instead of hiding it, and reports the ledger
-    alongside so the two can be compared at all.
+    An account whose ledger holds no rows is reported separately rather than
+    read as an account holding nothing. `needs_reconciliation: true` means the
+    ledger cannot speak for this user yet and the shown figure is the legacy one
+    (broker, then the subscription manager). That is the exact set of accounts
+    `payments/wallet_reconciliation.py` seeds with a recorded opening balance,
+    and `WITHDRAWAL_DEBITS_LEDGER` must not be turned on until that set is empty
+    — otherwise a user the display says has funds is refused 402, an outage that
+    looks like a money bug.
 
     The docstring here used to say the subscription manager was read "when
     available" and the broker was the fallback. The code does the opposite, and
@@ -1027,15 +1015,38 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     frozen: float | None = None
     pending: float | None = None
     source: str | None = None
+    broker_class = ""
     failures: list[str] = []
 
-    # With WITHDRAWAL_DEBITS_LEDGER on, a withdrawal is checked against the wallet
-    # ledger's subscription balance (`debit_wallet` defaults to that wallet type).
-    # The number shown must be that same number, or the refusal and the display
-    # disagree (BALANCE-SOURCE-SPLIT). The broker and subscription manager are
-    # not consulted in this mode, so nothing can overwrite the ledger figure.
-    if withdrawals_debit_ledger():
-        return _balance_from_ledger(user.sub)
+    # ── The wallet ledger is authoritative (owner decision, 2026-11-04) ───────
+    # `wallet_transactions` is what a withdrawal is checked against, so it is the
+    # number the user is shown. When the ledger holds history for this account it
+    # is also the only source consulted: the broker is not asked, so nothing can
+    # overwrite it, and the two numbers cannot disagree because there is one.
+    #
+    # An account whose ledger holds no rows is a different case. The ledger cannot
+    # speak for it, and showing its 0.00 would both misinform the user and — once
+    # WITHDRAWAL_DEBITS_LEDGER is on — refuse a withdrawal they have the funds for.
+    # That gap is what `payments/wallet_reconciliation.py` closes, one recorded
+    # opening balance per account. Until it is closed for a given user, the legacy
+    # figure is shown and the response says the ledger has not established it yet,
+    # rather than substituting a number that looks the same as a real zero.
+    ledger_balance, wallet_exists, ledger_mature = _ledger_view(user.sub)
+    if ledger_mature:
+        return {
+            "balance": ledger_balance,
+            "frozen": None,
+            "pending": None,
+            "currency": "USD",
+            "balance_known": True,
+            "source": "wallet_ledger",
+            "ledger_balance": ledger_balance,
+            "ledger_authoritative": True,
+            "ledger_mature": True,
+            "wallet_exists": wallet_exists,
+            "sources_agree": True,
+            "needs_reconciliation": False,
+        }
 
     # The broker account first — most accurate for paper accounts.
     try:
@@ -1066,6 +1077,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
                 balance = _account_field(account, "balance")
                 frozen = _account_field(account, "margin_used")
                 source = "broker"
+                broker_class = _broker_label(broker)
         else:
             failures.append("broker: not configured")
     except Exception as exc:
@@ -1085,24 +1097,53 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         logger.warning("Balance: subscription lookup failed for user=%s: %s", user.sub, exc)
         failures.append(f"subscription_manager: {exc}")
 
-    # The ledger a withdrawal is actually refused against, reported alongside so
-    # the split is measurable rather than merely documented. `None` means "no
-    # wallet", which is not the same as a wallet holding nothing.
-    ledger_balance: float | None = None
-    try:
-        from core.app_state import app_state as _app_state
+    # ── Seed the ledger from what just answered (owner decision, 2026-11-04) ──
+    # The operator step this used to need — read the broker by hand, export,
+    # review, apply — was the reason the split stayed open: it needed figures only
+    # an operator could see. The same one-time write now happens here, from
+    # whichever broker just answered, attributed to its class, idempotent, and
+    # only when a source actually established the figure. A ledger that can speak
+    # for the account already returned above, so this path is reached at most once
+    # per account.
+    reconciled: dict | None = None
+    if source == "broker" and balance is not None and not ledger_mature:
+        from decimal import Decimal as _Decimal
 
-        wallet_manager = getattr(_app_state, "wallet_manager", None)
-        if wallet_manager is not None and wallet_manager.get_wallet(user.sub) is not None:
-            # The subscription wallet, not the total: `debit_wallet` checks a
-            # withdrawal against this figure (its default wallet type).
-            ledger_balance = _cents(wallet_manager.get_balance(user.sub)["subscription_balance"])
-            if source is None:
-                balance = ledger_balance
-                source = "wallet_ledger"
-    except Exception as exc:
-        logger.warning("Balance: wallet ledger lookup failed for user=%s: %s", user.sub, exc)
-        failures.append(f"wallet_ledger: {exc}")
+        from payments.wallet_reconciliation import LegacyBalance, auto_reconcile
+
+        wallet_manager = getattr(__import__("core.app_state", fromlist=["app_state"]).app_state, "wallet_manager", None)
+        if wallet_manager is not None:
+            try:
+                reconciled = auto_reconcile(
+                    wallet_manager,
+                    [
+                        LegacyBalance(
+                            user_id=user.sub,
+                            amount=_Decimal(str(balance)),
+                            source="broker",
+                            detail="read at balance time",
+                            attribution=broker_class,
+                        )
+                    ],
+                )
+            except Exception as exc:  # pragma: no cover - reconciliation is not the read path's job to fail
+                logger.warning("Balance: auto-reconciliation failed for user=%s: %s", user.sub, exc)
+                failures.append(f"reconciliation: {exc}")
+            else:
+                # Re-read: if the seed landed, the ledger can speak now, and the
+                # number shown must be the ledger's rather than the broker's.
+                ledger_balance, wallet_exists, ledger_mature = _ledger_view(user.sub)
+                if ledger_mature and ledger_balance is not None:
+                    balance = ledger_balance
+                    source = "wallet_ledger"
+
+    # The ledger was already read above. It is reported alongside the legacy
+    # figure so the disagreement is measurable, and so the reconciliation has a
+    # target: a `needs_reconciliation: true` response is exactly the set of
+    # accounts that still have no attributed opening balance.
+    if ledger_balance is not None and source is None:
+        balance = ledger_balance
+        source = "wallet_ledger"
 
     if source is None:
         logger.warning(
@@ -1122,9 +1163,24 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
         "balance_known": source is not None,
         "source": source,
         "ledger_balance": ledger_balance,
+        # True when this read seeded the ledger, false when the ledger still
+        # cannot speak for the account. It used to be hardcoded False, which
+        # after auto-reconciliation would have labelled a seeded ledger as
+        # non-authoritative in the same response that took its number.
+        "ledger_authoritative": ledger_mature,
+        "ledger_mature": ledger_mature,
+        "wallet_exists": wallet_exists,
         "sources_agree": None
         if (ledger_balance is None or source is None or shown is None)
         else ledger_balance == shown,
+        # This account's ledger cannot speak for it yet. The shown number is the
+        # legacy figure; it is labelled rather than passed off as the ledger's.
+        "needs_reconciliation": not ledger_mature,
+        # Present only when this read seeded the ledger, so a client can tell a
+        # number that was always the ledger's from one that became the ledger's
+        # during the request.
+        "reconciled_now": reconciled,
+        "broker_class": broker_class or None,
     }
 
 

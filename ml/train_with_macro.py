@@ -245,9 +245,8 @@ def walk_forward_eval(
     Returns dict with per-fold metrics and aggregate statistics.
     """
     import xgboost as xgb
-    RandomForestClassifier = importlib.import_module(
-        "sklearn.ensemble"
-    ).RandomForestClassifier
+
+    RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score, f1_score = metrics.accuracy_score, metrics.f1_score
     TimeSeriesSplit = importlib.import_module("sklearn.model_selection").TimeSeriesSplit
@@ -355,9 +354,7 @@ def train_final_model(
     joblib = importlib.import_module("joblib")
     import xgboost as xgb
 
-    RandomForestClassifier = importlib.import_module(
-        "sklearn.ensemble"
-    ).RandomForestClassifier
+    RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score = metrics.accuracy_score
     classification_report = metrics.classification_report
@@ -461,9 +458,7 @@ def oos_eval(
     import xgboost as xgb
     from scipy.stats import binomtest
 
-    RandomForestClassifier = importlib.import_module(
-        "sklearn.ensemble"
-    ).RandomForestClassifier
+    RandomForestClassifier = importlib.import_module("sklearn.ensemble").RandomForestClassifier
     metrics = importlib.import_module("sklearn.metrics")
     accuracy_score = metrics.accuracy_score
     classification_report = metrics.classification_report

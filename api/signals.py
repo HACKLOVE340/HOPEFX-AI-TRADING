@@ -1111,7 +1111,11 @@ def _register_signal_write_routes(router: Any) -> None:
                 direction=req.direction,
                 min_confidence=req.min_confidence,
                 notify_channels=notify_channels,
-                user_id=user.sub,
+                # `user_id=None` is a real state in the alert model (engine-owned
+                # alert); a handler invoked outside the request dependency — a
+                # direct call, a script — carries no token and takes that path
+                # rather than AttributeError-into-500.
+                user_id=user.sub if user is not None else None,
             )
             return {"alert_id": alert.id, "status": "created"}
         except Exception as e:

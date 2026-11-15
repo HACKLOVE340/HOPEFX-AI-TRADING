@@ -68,9 +68,10 @@ This A/B is enforced in CI by **Gate M** (`scripts/ci/gate_m_ml_edge.py`, job
 `quarterly_retrain.yml`). It re-runs the A/B on the pinned dataset and **fails
 the build** if the ML stops beating the rule baseline:
 
-- `AB_MIN_LIFT` (default `0.0`) — ML accuracy must be ≥ baseline. Observed lift
-  is ~+0.03, so the 0.0 floor leaves ~3pp of headroom and is not flaky (the A/B
-  is deterministic: fixed `random_state`, committed CSV).
+- `AB_MIN_LIFT` (default `0.0`) — ML accuracy must be ≥ baseline. The 0.0 floor
+  is not flaky — the A/B is deterministic (fixed `random_state`, committed CSV) —
+  but it is not headroom either: see the re-measurement below, where the lift is
+  **negative**.
 - `AB_MIN_ML_ACC` (default `0.52`) — ML accuracy sanity floor.
 
 A feature/label/model change that silently erodes the ML edge will now turn the
@@ -80,3 +81,105 @@ build red instead of shipping quietly.
 (`ml/saved_models/ab_baseline_report.json`) is gitignored; re-run the command
 above to regenerate it.*
 </content>
+
+## Re-measurement 2026-11-05 — the gate now fails, and that is the gate working
+
+The cached history was refreshed on 2026-11-05 (`scripts/import_price_history.py`
+appended 187 bars; newest bar 2026-10-30, recorded in
+`data/XAUUSD_40Y.provenance.json`). That moved the OOS window, so the A/B above
+no longer describes today's data. Re-run on the refreshed file, horizon 5,
+`--oos-years 3`, 756 OOS bars:
+
+| Strategy | Directional accuracy | Trade Sharpe | Mean return per trade | Trades |
+|---|---|---|---|---|
+| Rule baseline (EMA20/50) | **59.5%** | 2.86 | 0.00523 | 756 |
+| ML (calibrated XGB) | 58.3% | **3.03** | **0.00553** | 756 |
+
+Lift is **−0.0119**: the ML is 1.2 points *less* accurate than the trend rule on
+the refreshed window, so Gate M fails (`ml/saved_models/ab_baseline_report.json`
+records `ml_beats_baseline: false`). The earlier "+0.03, 3pp of headroom" was
+measured on the window that ended 2026-03-25 and does not carry over.
+
+Note the disagreement inside the table, because it is the point of the next
+paragraph: the ML is less accurate and *more* profitable (higher Sharpe, higher
+mean return per trade). A directional classifier can be worse at labelling bars
+and still better at trading them, and a gate that reads only accuracy cannot see
+that. It is also one window of 756 bars, so neither number settles anything.
+
+Nothing here was tuned to make the gate green. The unit test that runs the real
+A/B is marked `xfail(strict=True)` and names this section, the CI job
+`gate-m-ml-edge` still fails, and the finding is recorded in
+`docs/ai/MASTER_OUTSTANDING.md` §A0 beside the other fifty-eight refusals. The
+owner's choice is whether to keep the accuracy floor (and stop shipping the ML),
+pin the A/B to a fixed window, or gate on post-cost trade economics instead.
+
+## Walk-forward 2026-11-05 — the ML earns its keep as a filter, in five of six windows
+
+The section above leaves one reading standing: `ml_filter` at 61.7% accuracy and a
+Sharpe of 3.89. It was measured once, on one split, and a single window cannot tell
+"the filter helps" apart from "this split suited it" — the same mistake that made
+0.5734 look like an edge on a window containing synthetic flat bars.
+
+`scripts/measure_ml_filter_walkforward.py` walks that split forward: the same A/B,
+re-run on frames that each end later than the last (60%, 68%, 76%, 84%, 92% and
+100% of `data/XAUUSD_40Y.csv`), one year of out-of-sample bars behind each, so the
+filter's advantage is a per-fold count rather than a pooled average. On this series,
+horizon 5, 6/6 folds readable (report: `ml/saved_models/ab_filter_walkforward.json`):
+
+| Fold ends at | OOS bars | Rule acc / Sharpe | ML acc / Sharpe | Filter acc / Sharpe | Filter better? |
+|---|---|---|---|---|---|
+| 60% | 252 | 50.8% / −0.22 | 49.6% / 1.27 | 50.5% / 1.05 | yes |
+| 68% | 252 | 44.1% / −1.30 | 45.2% / −0.77 | 40.7% / −1.75 | no |
+| 76% | 252 | 60.7% / 2.37 | 66.3% / 4.73 | 66.5% / 4.24 | yes |
+| 84% | 252 | 54.4% / 1.48 | 53.2% / 0.28 | 59.1% / 1.95 | yes |
+| 92% | 252 | 56.0% / 3.02 | 61.1% / 5.30 | 59.2% / 4.70 | yes |
+| 100% | 252 | 57.5% / 1.13 | 50.4% / 0.81 | 58.5% / 1.79 | yes |
+
+Across the six: the filter beat the rule on trade Sharpe in **5 of 6** and on mean
+return per trade in **5 of 6**; mean Sharpe 2.00 against 1.08, mean return per trade
+0.0036 against 0.0019, mean accuracy 55.7% against 53.9%. The ML *alone* beat the
+rule's accuracy in **3 of 6** — which is the same finding as the −0.0119 above,
+seen from a different direction: as a directional classifier it is roughly a coin
+flip against a trend rule, and as a veto over the rule's trades it adds value.
+
+What this does not say, and the reason nothing changed downstream:
+
+- **One series, one horizon.** Gold daily bars, h=5. The filter was never measured
+  on the eight-symbol panel, on another horizon, or on another asset class.
+- **The losing fold is not a rounding error.** At the 68% anchor the rule was
+  already negative and the filter made it worse (Sharpe −1.75 against −1.30). A
+  filter that only works when the rule works is a different instrument from a
+  filter that protects the rule's drawdown, and this sample cannot separate them.
+- **The agreement rate swings 42%–92%**, so the configuration in the 68% fold keeps
+  ~58% of the rule's trades and the one at 92% keeps 92% of them. The filter is not
+  a fixed rule yet.
+- **916 filter trades in total**, spread over six overlapping training windows.
+
+So Gate M stays red and nothing is promoted: the accuracy floor is unchanged, the
+unit test remains `xfail(strict=True)` naming this document, and `gate-m-ml-edge`
+still fails. What changed is the shape of the search — the next candidate worth
+building is a rule-plus-veto configuration with its own walk-forward on a second
+series and horizon, not another attempt to push a standalone classifier past 59.5%.
+That proposal needs the owner's decision, because re-scoping what Gate M measures
+is a change to the standard, not a result measured against it.
+
+## Re-scope 2026-11-07 (ADR 0058) — the gate reads economics beside accuracy
+
+The owner chose the third option the re-measurement section set out. Gate M's
+verdict is now carried by accuracy lift ≥ `AB_MIN_LIFT` **or** by the ML
+winning **both** post-cost economics measures (Sharpe and mean return per
+trade) — a single flattering metric carries nothing, the `AB_MIN_ML_ACC` coin
+floor is absolute and economics never rescues it, and a report missing the
+economics fields fails closed. The full decision record is
+`docs/decisions/0058-gate-m-reads-economics-beside-accuracy.md`.
+
+CI also pins the measurement window (`AB_END_DATE=2026-10-30`, the newest
+committed bar, forwarded to `ml.ab_baseline --end-date`), so the next history
+refresh appends bars without moving the OOS window or silently re-litigating
+the verdict; the re-freeze policy is re-pin at the quarterly retrain lane,
+never silently. The table above is unchanged and stays the record of what the
+refresh measured: lift −1.2pp, Sharpe 3.03 vs 2.86, mean return 0.00553 vs
+0.00523 — and under the re-scoped standard that result is *carried by
+economics*, honestly: both economics measures win, the accuracy loss is still
+printed beside them, and the pass names its clause. The strict xfail that
+pinned the old failure is gone the way its own wording demanded.

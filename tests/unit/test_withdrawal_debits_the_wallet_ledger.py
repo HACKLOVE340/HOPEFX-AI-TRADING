@@ -92,16 +92,69 @@ def ledger(sync_db_engine, db_tables, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_flag_defaults_to_off_and_nothing_is_debited(ledger, monkeypatch):
-    """Default behaviour is unchanged: 202, and the ledger is untouched."""
+async def test_an_account_the_ledger_cannot_speak_for_is_not_debited(ledger, monkeypatch):
+    """The outage the flag shipped off to prevent, now scoped to the account.
+
+    A user whose ledger holds no rows is the one who would be refused 402 while
+    the display showed broker funds. The gate decides per account, so this
+    account keeps the legacy path — it is not refused against rows that do not
+    exist — and the ledger is untouched.
+    """
+    wm, _fund, rows = ledger
+    # A wallet that exists but has written nothing: the account the withdrawn
+    # flag used to refuse. No funds are credited, because crediting is what
+    # would give the ledger something to speak for.
+    assert wm.create_wallet("user-wd-1") is not None
+    monkeypatch.delenv("WITHDRAWAL_DEBITS_LEDGER", raising=False)
+
+    # Refused by the ledger-balance pre-check, which runs whatever the flag
+    # says: a 202 here would promise a payout against a balance nothing
+    # established. Measured, not assumed — the first version of this test
+    # expected a pending request and got the 402.
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as refused:
+        await _withdraw(50.0)
+
+    assert refused.value.status_code == 402
+    assert "Insufficient funds" in str(refused.value.detail)
+    assert rows() == [], "an unreconciled account must not have rows written for it"
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_false_is_not_overruled_by_ledger_history(ledger, monkeypatch):
+    """An operator saying no outranks a heuristic saying yes."""
     _wm, fund, rows = ledger
+    fund("500.00")
+    monkeypatch.setenv("WITHDRAWAL_DEBITS_LEDGER", "false")
+
+    result = await _withdraw(50.0)
+
+    assert result["status"] == "pending"
+    assert result["balance_deducted"] is False
+    assert "explicit" in result["balance_deducted_reason"]
+    assert rows(kind="withdrawal") == []
+
+
+@pytest.mark.asyncio
+async def test_an_account_with_ledger_history_is_debited_without_the_flag(ledger, monkeypatch):
+    """Owner decision 2026-11-04: the gate applies itself, per account.
+
+    The display reads the ledger once it holds history (BALANCE-SOURCE-SPLIT), so
+    the refusal has to read the ledger too — otherwise the two disagree again, in
+    the direction that shows one number and charges another.
+    """
+    wm, fund, rows = ledger
     fund("500.00")
     monkeypatch.delenv("WITHDRAWAL_DEBITS_LEDGER", raising=False)
 
     result = await _withdraw(50.0)
 
-    assert result["status"] == "pending"
-    assert rows(kind="withdrawal") == [], "the flag is off and a debit row was written anyway"
+    written = rows(kind="withdrawal")
+    assert len(written) == 1, f"expected one debit row, got {len(written)}"
+    assert wm.get_balance("user-wd-1")["subscription_balance"] == Decimal("450.00")
+    assert result["balance_deducted"] is True
+    assert "holds history" in result["balance_deducted_reason"]
 
 
 @pytest.mark.asyncio

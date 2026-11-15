@@ -67,7 +67,7 @@ class _FakeAsyncRedis:
     def _record(self) -> None:
         self.used_in.append(asyncio.get_running_loop())
 
-    async def set(self, key: str, value: Any, ex: Any = None) -> None:  # noqa: ARG002
+    async def set(self, key: str, value: Any, ex: Any = None) -> None:
         self._record()
         self._shared.setdefault("values", {})[key] = value
 
@@ -117,9 +117,7 @@ def test_the_store_serves_the_loop_that_calls_it() -> None:
     assert [order["id"] for order in orders] == ["ord-1"], (
         "the order written in the first loop must be readable from the second"
     )
-    assert len(built) == 2, (
-        "the store kept the client it was born with; a second loop must get a client of its own"
-    )
+    assert len(built) == 2, "the store kept the client it was born with; a second loop must get a client of its own"
     assert built[0].used_in and built[1].used_in
     assert built[0].used_in[0] is not built[1].used_in[0], "each client served exactly one loop"
 
@@ -129,8 +127,7 @@ def test_the_store_serves_the_loop_that_calls_it() -> None:
 
     asyncio.run(read_twice())
     assert len(built) == 3, (
-        "the client must be reused within a loop, not rebuilt per call — otherwise every "
-        "order opens a new connection"
+        "the client must be reused within a loop, not rebuilt per call — otherwise every order opens a new connection"
     )
     assert set(built[2].used_in) == {built[2].used_in[0]}, "the third client served one loop"
 

@@ -46,7 +46,7 @@ def journal_db(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     Session = sessionmaker(bind=engine)
 
-    import api.journal as journal
+    from api import journal
 
     monkeypatch.setattr(journal, "_get_db", lambda: Session())
     yield journal, Session
@@ -123,9 +123,7 @@ def test_the_list_endpoint_returns_what_was_stored(journal_db) -> None:
 
 def test_patching_a_closed_trade_persists_every_field_the_model_declares(journal_db) -> None:
     journal, _ = journal_db
-    created = _run(
-        journal.create_entry(journal.JournalEntry(symbol="GBPUSD", side="BUY", notes="open"), user=_user())
-    )
+    created = _run(journal.create_entry(journal.JournalEntry(symbol="GBPUSD", side="BUY", notes="open"), user=_user()))
 
     updated = _run(
         journal.update_entry(
@@ -177,7 +175,7 @@ def test_a_malformed_timestamp_is_refused_rather_than_guessed(journal_db) -> Non
 
 
 def test_statistics_on_an_unreadable_store_are_503_not_zero(journal_db, monkeypatch) -> None:
-    """"Could not be read" and "is empty" are different facts."""
+    """ "Could not be read" and "is empty" are different facts."""
     from fastapi import HTTPException
 
     journal, _ = journal_db

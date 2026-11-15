@@ -80,6 +80,7 @@ GATE_CHECKS: tuple[str, ...] = (
     "max_drawdown",
     "cvar_pre_trade",
     "position_size",
+    "currency_exposure",
     "max_open_positions",
     "validate_trade",
     "risk_per_trade_cap",

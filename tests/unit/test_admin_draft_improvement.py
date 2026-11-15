@@ -50,7 +50,10 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(admin_jobs, "_draft_ask", ask)
     monkeypatch.setattr(admin_jobs, "DRAFTS_DIR", tmp_path / "drafts")
     monkeypatch.setattr(admin_jobs, "_draft_async", False)
-    monkeypatch.setattr(admin_jobs, "_audit", lambda *a, **k: None)
+    # `_audit` now reports whether the row was committed, and a job does not
+    # start unaudited — so the stand-in has to say "acknowledged". The refusal
+    # itself is covered by tests/unit/test_admin_job_audit_is_required.py.
+    monkeypatch.setattr(admin_jobs, "_audit", lambda *a, **k: True)
     monkeypatch.setattr(admin_jobs, "_spawn", forbidden)
     for name in ("Popen", "run", "call", "check_call", "check_output"):
         monkeypatch.setattr(subprocess, name, forbidden)

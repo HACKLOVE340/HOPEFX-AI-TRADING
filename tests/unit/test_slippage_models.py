@@ -39,6 +39,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 class TestSlippageModel:
     def test_zero_model_returns_mid(self):
         m = SlippageModel(model="zero", seed=0)

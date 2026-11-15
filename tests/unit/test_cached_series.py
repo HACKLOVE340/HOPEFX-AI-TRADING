@@ -37,6 +37,10 @@ import datetime as dt
 import pandas as pd
 import pytest
 
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
 pytestmark = pytest.mark.unit
 
 
@@ -136,10 +140,61 @@ class TestItCarriesItsProvenance:
         expected = (dt.datetime.now(dt.timezone.utc) - series.as_of).days
         assert abs(series.age_days - expected) <= 1
 
-    def test_the_committed_series_reports_itself_stale(self, series) -> None:
-        # It ends months ago. A loader that called this fresh would be the bug.
-        assert series.age_days > 30
-        assert series.is_stale is True
+    def test_the_committed_series_reports_itself_stale(self) -> None:
+        """A loader that called the 5Y extract fresh would be the bug.
+
+        This used to assert it of the 40Y file, which ended in March. The
+        history was refreshed on 2026-11-05 — 187 bars appended, newest bar
+        2026-10-30 — so that file is now six days old and the assertion moved to
+        an extract that is genuinely old. Moving it is the honest correction;
+        deleting it would have removed the check the refresh made inconvenient.
+        """
+        from ml.cached_series import load_cached_daily
+
+        old = load_cached_daily("XAUUSD", filename="XAUUSD_5Y.csv")
+        assert old.age_days > 30
+        assert old.is_stale is True
+
+    def test_the_refreshed_series_still_reports_its_own_age(self, series) -> None:
+        """Fresh history is not the same as current history.
+
+        The 40Y file now ends 2026-10-30, which is still older than the default
+        three-day budget, so `is_stale` stays True — and it says *why* it is as
+        new as it is, from the import record rather than from its mtime.
+        """
+        assert series.age_days < 30, "the import on 2026-11-05 should have brought this file inside a month"
+        assert series.is_stale is True, "six days old is stale under a three-day budget"
+        described = series.describe()
+        assert "imported:" in described, "a file whose bars were appended must say so"
+
+    def test_a_list_shaped_sidecar_is_read_not_crashed(self, tmp_path) -> None:
+        """The sidecar has two writers and they disagree about its shape.
+
+        `scripts/import_price_history.py` appends a list of import records;
+        `scripts/clamp_ohlc.py` writes a single object. `describe()` assumed the
+        object and raised AttributeError on the committed file — the one caller
+        who asks what happened to the data got a traceback.
+        """
+        import json
+
+        from ml.cached_series import load_cached_daily
+
+        source = ROOT / "data" / "XAUUSD_5Y.csv"
+        copy = tmp_path / "XAUUSD_5Y.csv"
+        copy.write_bytes(source.read_bytes())
+        (tmp_path / "XAUUSD_5Y.provenance.json").write_text(
+            json.dumps(
+                [
+                    {"imported_at": "2026-11-01T00:00:00+00:00", "bars_added": 0},
+                    {"imported_at": "2026-11-05T02:52:46+00:00", "bars_added": 187},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        loaded = load_cached_daily("XAUUSD", filename=str(copy))
+        described = loaded.describe()
+        assert "imported: 187 bar(s) appended 2026-11-05" in described
+        assert loaded.repaired is False, "an import log is not a repair record"
 
     def test_staleness_budget_is_explicit(self, series) -> None:
         assert series.is_stale_beyond(dt.timedelta(days=1)) is True

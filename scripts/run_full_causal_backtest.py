@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 import numpy as np
+
 LogisticRegression = importlib.import_module("sklearn.linear_model").LogisticRegression
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker

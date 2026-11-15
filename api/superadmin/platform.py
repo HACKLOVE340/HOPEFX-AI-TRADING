@@ -650,12 +650,18 @@ def _load_engine_config() -> dict:
     return dict(_ENGINE_CONFIG_DEFAULTS)
 
 
-def _save_engine_config(cfg: dict) -> None:
-    cs = _get_config_store()
-    if cs:
-        import json
+def _save_engine_config(cfg: dict) -> bool:
+    """Persist the engine config. False when there is no store or the write failed.
 
-        cs.set(_ENGINE_CONFIG_KEY, json.dumps(cfg))
+    It used to return nothing and ignore `set()`'s result, so a deployment whose
+    writes were failing reported the config as saved.
+    """
+    cs = _get_config_store()
+    if not cs:
+        return False
+    import json
+
+    return bool(cs.set(_ENGINE_CONFIG_KEY, json.dumps(cfg)))
 
 
 @router.get("/engine/status")
@@ -855,29 +861,64 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
     return {"ok": True, "kill_switch_active": bool(switch.is_active())}
 
 
+def _persist_pause_flag(value: str, *, action: str) -> None:
+    """Write the shared flag the order path enforces, or refuse the claim.
+
+    `_check_trading_paused` reads this flag and blocks orders on it. Answering
+    "paused" without having written it is the worst of both: the operator stops
+    watching, and the order path keeps trading. So the flag is written first and
+    a failed write is a 503, not a success with a log line.
+    """
+    cs = _get_config_store()
+    if not cs:
+        raise HTTPException(
+            status_code=503,
+            detail=f"{action} refused: no shared pause store is configured, so the order path cannot see it",
+        )
+    try:
+        written = cs.set("engine_paused", value)
+    except Exception as exc:
+        logger.error("pause flag write raised (%s): %s", action, exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"{action} refused: the shared pause flag could not be written",
+        ) from exc
+    if not written:
+        raise HTTPException(
+            status_code=503,
+            detail=f"{action} refused: the shared pause flag was not persisted",
+        )
+
+
 @router.post("/engine/pause")
 async def pause_trading(body: PauseBody, user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    # The shared flag first: it is the one the order path reads.
+    _persist_pause_flag("1", action="pause")
     cfg = _load_engine_config()
     cfg["engine_status"] = "paused"
-    _save_engine_config(cfg)
-    # Set the shared pause flag the order path now enforces (_check_trading_paused).
-    cs = _get_config_store()
-    if cs:
-        cs.set("engine_paused", "1")
+    config_persisted = _save_engine_config(cfg)
     _log_superadmin_action(user, "pause_trading", body.reason)
-    return {"ok": True, "engine_status": "paused"}
+    response: dict = {"ok": True, "engine_status": "paused", "engine_config_persisted": config_persisted}
+    if not config_persisted:
+        # Trading IS paused — the order gate reads the flag, not this file. Say
+        # which half landed rather than reporting an unqualified success.
+        response["warning"] = "the engine config document was not persisted; the order path is still paused"
+    return response
 
 
 @router.post("/engine/resume")
 async def resume_trading(user: TokenPayload = Depends(_require_superadmin)) -> dict:
+    # Cleared first: while this fails, trading stays paused, which is the safe
+    # direction and the reason the failure is reported rather than swallowed.
+    _persist_pause_flag("0", action="resume")
     cfg = _load_engine_config()
     cfg["engine_status"] = "running"
-    _save_engine_config(cfg)
-    cs = _get_config_store()
-    if cs:
-        cs.set("engine_paused", "0")
+    config_persisted = _save_engine_config(cfg)
     _log_superadmin_action(user, "resume_trading")
-    return {"ok": True, "engine_status": "running"}
+    response: dict = {"ok": True, "engine_status": "running", "engine_config_persisted": config_persisted}
+    if not config_persisted:
+        response["warning"] = "the engine config document was not persisted; the order path is no longer paused"
+    return response
 
 
 @router.put("/platform/config/full")

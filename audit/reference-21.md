@@ -1,7 +1,7 @@
 # R-21 audit — Bops — mascot and interface reference
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** read-only repository inspection. No code, dependency, configuration, provider, browser, runtime, or trading operation was executed or changed. This report is the only requested file written.
 
 ## Structured result

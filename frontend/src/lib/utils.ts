@@ -60,7 +60,12 @@ export function positionSide(
  */
 export function toSlashSymbol(symbol: string): string {
   if (!symbol || symbol.includes('/')) return symbol;
-  if (symbol.length !== 6) return symbol;
+  // Six LETTERS split 3/3. Six characters that are not letters — NAS100 — or
+  // any other length — USOIL, US30 — pass through unchanged: slicing them
+  // yields a nonsense pair (NAS/100) that no price key or order gate matches.
+  // This is the same rule the trade strip's derivation uses (ADR 0048), and
+  // the one rule for the whole client.
+  if (!/^[a-zA-Z]{6}$/.test(symbol)) return symbol;
   return `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
 }
 

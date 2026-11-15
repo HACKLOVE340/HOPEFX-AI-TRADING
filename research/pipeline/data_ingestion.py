@@ -442,7 +442,9 @@ def fetch_rss_sentiment(
                 if not published:
                     logger.warning("Skipping RSS article without publication time: %s", title[:120])
                     continue
-                ts = datetime(published[0], published[1], published[2], published[3], published[4], published[5], tzinfo=UTC)
+                ts = datetime(
+                    published[0], published[1], published[2], published[3], published[4], published[5], tzinfo=UTC
+                )
 
                 records.append(
                     {

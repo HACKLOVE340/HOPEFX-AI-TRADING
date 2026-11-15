@@ -100,7 +100,10 @@ def redact(text: str) -> str:
 def emulated_frames(count: int = FRAME_COUNT) -> list[list[float]]:
     frames: list[list[float]] = []
     for f in range(count):
-        frame = [(((math.fmod(math.sin(i * 12.9898 + f * 7.233) * 43758.5453, 1.0)) + 1.0) % 1.0) for i in range(FEATURE_WIDTH * FEATURE_WIDTH)]
+        frame = [
+            (((math.fmod(math.sin(i * 12.9898 + f * 7.233) * 43758.5453, 1.0)) + 1.0) % 1.0)
+            for i in range(FEATURE_WIDTH * FEATURE_WIDTH)
+        ]
         frames.append(frame)
     return frames
 
@@ -127,10 +130,23 @@ class Operator:
         self.user_id = ""
         self.role = ""
 
-    def _request(self, method: str, path: str, body: dict[str, Any] | None = None, auth: bool = True) -> tuple[int, Any]:
+    def _request(
+        self, method: str, path: str, body: dict[str, Any] | None = None, auth: bool = True
+    ) -> tuple[int, Any]:
         cmd = [
-            "curl", "-s", "-w", "\n%{http_code}", "-b", self.jar, "-c", self.jar, "-X", method,
-            f"{BASE}{path}", "-H", "Content-Type: application/json",
+            "curl",
+            "-s",
+            "-w",
+            "\n%{http_code}",
+            "-b",
+            self.jar,
+            "-c",
+            self.jar,
+            "-X",
+            method,
+            f"{BASE}{path}",
+            "-H",
+            "Content-Type: application/json",
         ]
         if self.csrf:
             cmd += ["-H", f"X-CSRF-Token: {self.csrf}"]
@@ -209,93 +225,172 @@ def main() -> int:
 
     print(f"F-84 live dual control against {BASE}")
     a = Operator("a", "superadmin@hopefx.io", password_a, secret_file("SUPERADMIN_TOTP_SECRET_PATH"))
-    b = Operator("b", os.environ.get("HOPEFX_RUN_B_EMAIL", "review.operator@hopefx.io"), password_b_text,
-                 secret_file("REVIEW_OPERATOR_TOTP_SECRET_PATH"))
+    b = Operator(
+        "b",
+        os.environ.get("HOPEFX_RUN_B_EMAIL", "review.operator@hopefx.io"),
+        password_b_text,
+        secret_file("REVIEW_OPERATOR_TOTP_SECRET_PATH"),
+    )
 
     steps: dict[str, Any] = {}
 
     status, payload = a.login()
     steps["a_login"] = {"status": status, "role": a.role}
-    if not check("operator A logs in with a second factor", status == HTTP_OK and a.role == "superadmin",
-                 f"HTTP {status}, role {a.role!r}"):
+    if not check(
+        "operator A logs in with a second factor",
+        status == HTTP_OK and a.role == "superadmin",
+        f"HTTP {status}, role {a.role!r}",
+    ):
         return finish(started, steps, failed_before="operator A could not establish a superadmin session")
 
     # ── 1. enrolment ─────────────────────────────────────────────────────────
     frames = emulated_frames()
     status, payload = a.call("POST", "/api/superadmin/step-up/enrol", {"reference": mean_embedding(frames)})
     steps["enrol"] = {"status": status, "body": payload}
-    check("a reference can be enrolled, labelled with the matcher that took it", status == HTTP_OK,
-          f"HTTP {status}: {redact(json.dumps(payload))[:200]}")
+    check(
+        "a reference can be enrolled, labelled with the matcher that took it",
+        status == HTTP_OK,
+        f"HTTP {status}: {redact(json.dumps(payload))[:200]}",
+    )
 
     status, payload = a.call("GET", "/api/superadmin/step-up/status")
     steps["status_before"] = payload
-    check("the deployment reports its own policy before the attempt", status == HTTP_OK and payload.get("matcher", {}).get("kind") == "emulated",
-          f"mode={payload.get('mode')!r} matcher={payload.get('matcher', {}).get('name')!r} kind={payload.get('matcher', {}).get('kind')!r}")
-    check("the status says which matcher the enrolled reference belongs to",
-          bool(payload.get("enrolled")) and payload.get("would_refuse_with") is None,
-          f"enrolled={payload.get('enrolled')!r} would_refuse_with={payload.get('would_refuse_with')!r}")
+    check(
+        "the deployment reports its own policy before the attempt",
+        status == HTTP_OK and payload.get("matcher", {}).get("kind") == "emulated",
+        f"mode={payload.get('mode')!r} matcher={payload.get('matcher', {}).get('name')!r} kind={payload.get('matcher', {}).get('kind')!r}",
+    )
+    check(
+        "the status says which matcher the enrolled reference belongs to",
+        bool(payload.get("enrolled")) and payload.get("would_refuse_with") is None,
+        f"enrolled={payload.get('enrolled')!r} would_refuse_with={payload.get('would_refuse_with')!r}",
+    )
 
     # ── 2. a request from operator A ─────────────────────────────────────────
     position_id = f"pos_f84_live_{int(time.time())}"
     reason = "the live verification of the stepped-up spend path needs one approved request"
-    status, payload = a.call("POST", "/api/superadmin/trading/interventions", {
-        "account_user_id": a.user_id, "position_id": position_id, "reason": reason, "confirmation": a.user_id,
-    })
+    status, payload = a.call(
+        "POST",
+        "/api/superadmin/trading/interventions",
+        {
+            "account_user_id": a.user_id,
+            "position_id": position_id,
+            "reason": reason,
+            "confirmation": a.user_id,
+        },
+    )
     intervention_id = str((payload.get("intervention") or {}).get("intervention_id") or "")
-    steps["request"] = {"status": status, "intervention_id": intervention_id, "state": (payload.get("intervention") or {}).get("state")}
-    if not check("operator A files an intervention request", status in (200, 201) and intervention_id != "",
-                 f"HTTP {status}, intervention {intervention_id!r}"):
+    steps["request"] = {
+        "status": status,
+        "intervention_id": intervention_id,
+        "state": (payload.get("intervention") or {}).get("state"),
+    }
+    if not check(
+        "operator A files an intervention request",
+        status in (200, 201) and intervention_id != "",
+        f"HTTP {status}, intervention {intervention_id!r}",
+    ):
         return finish(started, steps, failed_before="no intervention could be requested")
 
     # ── 3. dual control: the second operator approves ────────────────────────
     status, payload = b.login()
     steps["b_login"] = {"status": status, "role": b.role}
-    check("operator B logs in with a second factor", status == HTTP_OK and b.role == "superadmin",
-          f"HTTP {status}, role {b.role!r}")
-    status, payload = b.call("POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}/approve", {
-        "confirmation": intervention_id,
-    })
+    check(
+        "operator B logs in with a second factor",
+        status == HTTP_OK and b.role == "superadmin",
+        f"HTTP {status}, role {b.role!r}",
+    )
+    status, payload = b.call(
+        "POST",
+        f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}/approve",
+        {
+            "confirmation": intervention_id,
+        },
+    )
     approval_ref = str(payload.get("approval_ref") or "")
-    steps["approve"] = {"status": status, "approval_ref_present": bool(approval_ref), "state": payload.get("state"),
-                        "note": payload.get("note")}
-    check("a different superadmin approves the request (dual control)",
-          status in (200, 201) and bool(approval_ref) and payload.get("state") == "approved",
-          f"HTTP {status}, state={payload.get('state')!r}, approver is a different operator than the requester")
+    steps["approve"] = {
+        "status": status,
+        "approval_ref_present": bool(approval_ref),
+        "state": payload.get("state"),
+        "note": payload.get("note"),
+    }
+    check(
+        "a different superadmin approves the request (dual control)",
+        status in (200, 201) and bool(approval_ref) and payload.get("state") == "approved",
+        f"HTTP {status}, state={payload.get('state')!r}, approver is a different operator than the requester",
+    )
 
     # ── 4. the challenge, bound to that intervention ─────────────────────────
-    status, payload = a.call("POST", "/api/superadmin/step-up/challenge", {
-        "action": ACTION, "intervention_id": intervention_id,
-    })
+    status, payload = a.call(
+        "POST",
+        "/api/superadmin/step-up/challenge",
+        {
+            "action": ACTION,
+            "intervention_id": intervention_id,
+        },
+    )
     challenge_id = str(payload.get("challenge_id") or "")
     nonce = str(payload.get("nonce") or "")
-    steps["challenge"] = {"status": status, "challenge_id": challenge_id, "action": payload.get("action"),
-                          "scope": payload.get("scope"), "parameters_hash": payload.get("parameters_hash"),
-                          "expires_at": payload.get("expires_at"), "liveness": payload.get("liveness")}
-    check("a challenge is issued, bound to the intervention", status == HTTP_OK and bool(challenge_id and nonce),
-          f"HTTP {status}: action={payload.get('action')!r} scope={payload.get('scope')!r}")
+    steps["challenge"] = {
+        "status": status,
+        "challenge_id": challenge_id,
+        "action": payload.get("action"),
+        "scope": payload.get("scope"),
+        "parameters_hash": payload.get("parameters_hash"),
+        "expires_at": payload.get("expires_at"),
+        "liveness": payload.get("liveness"),
+    }
+    check(
+        "a challenge is issued, bound to the intervention",
+        status == HTTP_OK and bool(challenge_id and nonce),
+        f"HTTP {status}: action={payload.get('action')!r} scope={payload.get('scope')!r}",
+    )
 
     # ── 5. verify: every factor, then a proof ────────────────────────────────
-    status, payload = a.call("POST", f"/api/superadmin/step-up/{urllib.parse.quote(challenge_id)}/verify", {
-        "nonce": nonce, "frames": frames, "totp_code": a.totp(),
-    })
+    status, payload = a.call(
+        "POST",
+        f"/api/superadmin/step-up/{urllib.parse.quote(challenge_id)}/verify",
+        {
+            "nonce": nonce,
+            "frames": frames,
+            "totp_code": a.totp(),
+        },
+    )
     proof_id = str((payload.get("proof") or {}).get("proof_id") or "")
     factors = (payload.get("proof") or {}).get("factors")
     matcher_kind = (payload.get("proof") or {}).get("matcher_kind")
-    steps["verify"] = {"status": status, "proof_id": proof_id,
-                       "matcher": (payload.get("proof") or {}).get("matcher"),
-                       "matcher_kind": matcher_kind, "factors": factors,
-                       "attempts": [{"factor": t.get("factor"), "outcome": t.get("outcome")} for t in (payload.get("attempts") or [])]}
-    check("verification runs every factor and mints a proof", status == HTTP_OK and bool(proof_id),
-          f"HTTP {status}: matcher={steps['verify']['matcher']!r} kind={matcher_kind!r}")
-    check("the proof is labelled with the matcher that produced it, and that matcher is emulated",
-          matcher_kind == "emulated", f"matcher_kind={matcher_kind!r}")
+    steps["verify"] = {
+        "status": status,
+        "proof_id": proof_id,
+        "matcher": (payload.get("proof") or {}).get("matcher"),
+        "matcher_kind": matcher_kind,
+        "factors": factors,
+        "attempts": [{"factor": t.get("factor"), "outcome": t.get("outcome")} for t in (payload.get("attempts") or [])],
+    }
+    check(
+        "verification runs every factor and mints a proof",
+        status == HTTP_OK and bool(proof_id),
+        f"HTTP {status}: matcher={steps['verify']['matcher']!r} kind={matcher_kind!r}",
+    )
+    check(
+        "the proof is labelled with the matcher that produced it, and that matcher is emulated",
+        matcher_kind == "emulated",
+        f"matcher_kind={matcher_kind!r}",
+    )
 
     # ── 6. execute: spend the proof through the intervention route ───────────
-    status, payload = a.call("POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}/execute", {
-        "step_up_proof": proof_id,
-    })
-    steps["execute"] = {"status": status, "refusal": payload.get("error") or payload.get("detail"),
-                        "detail": payload.get("detail")}
+    status, payload = a.call(
+        "POST",
+        f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}/execute",
+        {
+            "step_up_proof": proof_id,
+        },
+    )
+    steps["execute"] = {
+        "status": status,
+        "refusal": payload.get("error") or payload.get("detail"),
+        "detail": payload.get("detail"),
+    }
     refusal = refusal_names(payload).lower()
     # Two-sided on purpose. The claim is *not* "the route refused" — anything can
     # refuse. It is that authorization **passed** and the refusal came from the
@@ -310,81 +405,139 @@ def main() -> int:
         for name in ("no_account", "live_account_not_enabled", "no broker", "position_not_found", "book_unreadable")
     )
     authorization_refusal = any(
-        name in refusal for name in ("step_up_proof_not_valid", "authorization_missing", "step_up_proof_required",
-                                     "step_up_disabled", "not_approved", "approval_not_valid")
+        name in refusal
+        for name in (
+            "step_up_proof_not_valid",
+            "authorization_missing",
+            "step_up_proof_required",
+            "step_up_disabled",
+            "not_approved",
+            "approval_not_valid",
+        )
     )
-    check("nothing was traded: authorization passed and the deployment's own trading gate refused",
-          status in (400, 403, 404, 409, 503) and gate_refusal and not authorization_refusal,
-          f"HTTP {status}: {redact(refusal_names(payload))[:220]}")
+    check(
+        "nothing was traded: authorization passed and the deployment's own trading gate refused",
+        status in (400, 403, 404, 409, 503) and gate_refusal and not authorization_refusal,
+        f"HTTP {status}: {redact(refusal_names(payload))[:220]}",
+    )
 
     # ── 7. the proof is single use ───────────────────────────────────────────
-    status_replay, payload_replay = a.call("POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}/execute", {
-        "step_up_proof": proof_id,
-    })
+    status_replay, payload_replay = a.call(
+        "POST",
+        f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}/execute",
+        {
+            "step_up_proof": proof_id,
+        },
+    )
     replay_refusal = refusal_names(payload_replay).lower()
     steps["replay"] = {"status": status_replay, "refusal": redact(refusal_names(payload_replay))[:300]}
-    check("the same proof cannot be spent twice", "step_up_proof_not_valid" in replay_refusal or "not_approved" in replay_refusal,
-          f"HTTP {status_replay}: {steps['replay']['refusal'][:200]}")
+    check(
+        "the same proof cannot be spent twice",
+        "step_up_proof_not_valid" in replay_refusal or "not_approved" in replay_refusal,
+        f"HTTP {status_replay}: {steps['replay']['refusal'][:200]}",
+    )
 
     # ── 8. a proof cannot authorize a different operation ────────────────────
-    status, payload = a.call("POST", "/api/superadmin/trading/interventions", {
-        "account_user_id": a.user_id, "position_id": position_id + "_other",
-        "reason": "a different intervention, to show a proof is bound to one operation only",
-        "confirmation": a.user_id,
-    })
+    status, payload = a.call(
+        "POST",
+        "/api/superadmin/trading/interventions",
+        {
+            "account_user_id": a.user_id,
+            "position_id": position_id + "_other",
+            "reason": "a different intervention, to show a proof is bound to one operation only",
+            "confirmation": a.user_id,
+        },
+    )
     other_id = str((payload.get("intervention") or {}).get("intervention_id") or "")
     steps["other_request"] = {"status": status, "intervention_id": other_id}
-    status_challenge, payload_challenge = a.call("POST", "/api/superadmin/step-up/challenge", {
-        "action": ACTION, "intervention_id": other_id,
-    })
+    status_challenge, payload_challenge = a.call(
+        "POST",
+        "/api/superadmin/step-up/challenge",
+        {
+            "action": ACTION,
+            "intervention_id": other_id,
+        },
+    )
     status_verify, payload_verify = a.call(
-        "POST", f"/api/superadmin/step-up/{urllib.parse.quote(str(payload_challenge.get('challenge_id') or ''))}/verify",
+        "POST",
+        f"/api/superadmin/step-up/{urllib.parse.quote(str(payload_challenge.get('challenge_id') or ''))}/verify",
         {"nonce": payload_challenge.get("nonce"), "frames": frames, "totp_code": a.totp()},
     )
     other_proof = str((payload_verify.get("proof") or {}).get("proof_id") or "")
-    steps["other_proof"] = {"challenge_status": status_challenge, "verify_status": status_verify,
-                            "proof_present": bool(other_proof)}
-    status, payload = b.call("POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(other_id)}/approve", {
-        "confirmation": other_id,
-    })
+    steps["other_proof"] = {
+        "challenge_status": status_challenge,
+        "verify_status": status_verify,
+        "proof_present": bool(other_proof),
+    }
+    status, payload = b.call(
+        "POST",
+        f"/api/superadmin/trading/interventions/{urllib.parse.quote(other_id)}/approve",
+        {
+            "confirmation": other_id,
+        },
+    )
     status_spend, payload_spend = b.call(
-        "POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(other_id)}/execute",
+        "POST",
+        f"/api/superadmin/trading/interventions/{urllib.parse.quote(other_id)}/execute",
         {"step_up_proof": other_proof},
     )
     cross_refusal = refusal_names(payload_spend).lower()
     steps["cross_operation"] = {"status": status_spend, "refusal": redact(refusal_names(payload_spend))[:300]}
-    check("a proof minted for one intervention does not authorize another, and not by another operator",
-          status_spend == HTTP_FORBIDDEN and "step_up_proof_not_valid" in cross_refusal,
-          f"HTTP {status_spend}: {steps['cross_operation']['refusal'][:200]}")
+    check(
+        "a proof minted for one intervention does not authorize another, and not by another operator",
+        status_spend == HTTP_FORBIDDEN and "step_up_proof_not_valid" in cross_refusal,
+        f"HTTP {status_spend}: {steps['cross_operation']['refusal'][:200]}",
+    )
 
     # ── 9. no authorization at all is refused by name ────────────────────────
-    status, payload = a.call("POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(other_id)}/execute", {})
+    status, payload = a.call(
+        "POST", f"/api/superadmin/trading/interventions/{urllib.parse.quote(other_id)}/execute", {}
+    )
     no_auth = refusal_names(payload).lower()
     steps["no_authorization"] = {"status": status, "refusal": redact(refusal_names(payload))[:300]}
-    check("an execute with no authorization is refused by name",
-          status == HTTP_FORBIDDEN and ("authorization_missing" in no_auth or "step_up_proof_required" in no_auth),
-          f"HTTP {status}: {steps['no_authorization']['refusal'][:200]}")
+    check(
+        "an execute with no authorization is refused by name",
+        status == HTTP_FORBIDDEN and ("authorization_missing" in no_auth or "step_up_proof_required" in no_auth),
+        f"HTTP {status}: {steps['no_authorization']['refusal'][:200]}",
+    )
 
     # ── 10. the ledger says who did what, and with which basis ───────────────
     status, payload = a.call("GET", f"/api/superadmin/trading/interventions/{urllib.parse.quote(intervention_id)}")
     history = (payload.get("intervention") or {}).get("events") or payload.get("events") or []
-    states = [(h.get("state"), h.get("detail", {}).get("authorization_basis"), h.get("detail", {}).get("gate")) for h in history]
+    states = [
+        (h.get("state"), h.get("detail", {}).get("authorization_basis"), h.get("detail", {}).get("gate"))
+        for h in history
+    ]
     steps["ledger"] = {"status": status, "history": states}
-    check("the ledger records request, approval, execution and the refusal that followed",
-          [s[0] for s in states][:3] == ["requested", "approved", "executing"],
-          f"states={[s[0] for s in states]}")
-    check("the ledger records that the stepped-up proof — not the approval — was the basis that authorized the attempt",
-          any(basis == "step_up_proof" for _, basis, _ in states),
-          f"authorization bases in the ledger: {[b for _, b, _ in states]}")
+    check(
+        "the ledger records request, approval, execution and the refusal that followed",
+        [s[0] for s in states][:3] == ["requested", "approved", "executing"],
+        f"states={[s[0] for s in states]}",
+    )
+    check(
+        "the ledger records that the stepped-up proof — not the approval — was the basis that authorized the attempt",
+        any(basis == "step_up_proof" for _, basis, _ in states),
+        f"authorization bases in the ledger: {[b for _, b, _ in states]}",
+    )
 
     status, payload = a.call("GET", f"/api/superadmin/step-up/attempts/{urllib.parse.quote(challenge_id)}")
     attempts = payload.get("attempts") or []
-    steps["attempts_ledger"] = {"status": status,
-                                "attempts": [{"factor": t.get("factor"), "outcome": t.get("outcome"),
-                                              "matcher_kind": (t.get("detail") or {}).get("matcher_kind")} for t in attempts]}
-    check("the attempt ledger keeps every factor it ran, not just the verdict",
-          {t.get("factor") for t in attempts} >= {"liveness", "face", "second_factor"},
-          f"factors recorded: {sorted({str(t.get('factor')) for t in attempts})}")
+    steps["attempts_ledger"] = {
+        "status": status,
+        "attempts": [
+            {
+                "factor": t.get("factor"),
+                "outcome": t.get("outcome"),
+                "matcher_kind": (t.get("detail") or {}).get("matcher_kind"),
+            }
+            for t in attempts
+        ],
+    }
+    check(
+        "the attempt ledger keeps every factor it ran, not just the verdict",
+        {t.get("factor") for t in attempts} >= {"liveness", "face", "second_factor"},
+        f"factors recorded: {sorted({str(t.get('factor')) for t in attempts})}",
+    )
 
     return finish(started, steps)
 
@@ -420,8 +573,10 @@ def finish(started: str, steps: dict[str, Any], failed_before: str = "") -> int:
     }
     EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
     EVIDENCE.write_text(json.dumps(artifact, indent=2) + "\n")
-    print(f"\n{verdict} — {artifact['checks_passed']}/{artifact['checks_total']} checks"
-          + (f" (stopped: {failed_before})" if failed_before else ""))
+    print(
+        f"\n{verdict} — {artifact['checks_passed']}/{artifact['checks_total']} checks"
+        + (f" (stopped: {failed_before})" if failed_before else "")
+    )
     print(f"evidence: {EVIDENCE}")
     return 0 if verdict == "PASS" else 1
 

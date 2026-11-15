@@ -230,7 +230,7 @@ const EpisodeCard: React.FC<{ ep: Episode; onOpen: (ep: Episode) => void }> = ({
             /* The script is written. Saying "Coming soon" over a finished lesson
                was the page's own defect: it had something to teach and showed a
                placeholder instead. */
-            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'rgb(var(--link-rgb) / 0.12)', color: 'var(--link)', border: '1px solid color-mix(in srgb, var(--link) 35%, transparent)', textTransform: 'uppercase' }}>
+            <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: 'color-mix(in srgb, var(--link) 12%, var(--surface))', color: 'var(--link)', border: '1px solid color-mix(in srgb, var(--link) 35%, transparent)', textTransform: 'uppercase' }}>
               <BookOpen size="1em" aria-hidden /> Read
             </span>
           ) : (

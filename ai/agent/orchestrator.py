@@ -49,10 +49,14 @@ honest answer when the evidence has not separated the sides.
 from __future__ import annotations
 
 import logging
+import threading
+import uuid
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
 from ai.bus.graph import TaskGraph
+from ai.bus.lifecycle import TaskLifecycle
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +88,12 @@ class OrchestrationPlan:
     request: str
     graph: TaskGraph
     steps: tuple[Step, ...]
+    #: Identity of THIS run. Task ids are only unique within a plan — the runtime
+    #: derives them from the tool name, so every request that asks for the same
+    #: tool reuses `tool-1`. Lifecycle state keyed by task id alone therefore
+    #: leaked between requests: the second request found the first one's finished
+    #: lifecycle and its terminal status. The run id is what makes the key unique.
+    run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     assignments: tuple[Assignment, ...] = ()
     #: `(task_id, why)`. Never empty when a step was skipped.
     unassignable: tuple[tuple[str, str], ...] = ()
@@ -158,6 +168,84 @@ def _allocate(steps: list[Step] | tuple[Step, ...]) -> tuple[tuple[Assignment, .
     return tuple(assigned), tuple(refused)
 
 
+#: One `TaskLifecycle` per (operator, task). The lifecycle is what knows which
+#: transitions are legal and how many partials have been emitted; a fresh one per
+#: call would reset the sequence and let a task report `succeeded` twice.
+_LIFECYCLES: dict[tuple[str, str], TaskLifecycle] = {}
+_LIFECYCLES_LOCK = threading.Lock()
+
+#: The terminal status each finished task reported, so a later report cannot
+#: contradict it. The lifecycle is dropped on completion (it would otherwise grow
+#: without bound), and dropping it alone was not enough: a fresh lifecycle starts
+#: at `queued`, so a second `failed` after `failed` was accepted — the exact
+#: contradiction this module says it refuses. Bounded, oldest first, because an
+#: orchestrator process outlives any number of tasks.
+_TERMINAL_REPORTS: OrderedDict[tuple[str, str], str] = OrderedDict()
+_TERMINAL_LIMIT = 2048
+
+#: Status the runtime publishes, and the lifecycle call that reports it. Every
+#: name here is also a status `AgentMessage` accepts, which is the point of
+#: reusing the lifecycle rather than hand-building the message.
+_TRANSITIONS = ("started", "partial", "succeeded", "failed", "cancelled", "timed_out")
+
+#: The status each transition produces, so the message's status is READ from the
+#: lifecycle rather than asserted alongside it.
+_STATUS_FOR = {
+    "started": "running",
+    "partial": "partial",
+    "succeeded": "succeeded",
+    "failed": "failed",
+    "cancelled": "cancelled",
+    "timed_out": "timed_out",
+}
+
+
+def _record_terminal(key: tuple[str, str], status: str) -> None:
+    """Remember a finished task's terminal status, bounded."""
+    with _LIFECYCLES_LOCK:
+        _TERMINAL_REPORTS[key] = status
+        _TERMINAL_REPORTS.move_to_end(key)
+        while len(_TERMINAL_REPORTS) > _TERMINAL_LIMIT:
+            _TERMINAL_REPORTS.popitem(last=False)
+
+
+def _terminal_refusal(plan: OrchestrationPlan, task_id: str, status: str) -> str | None:
+    """The reason a report must be refused, or None when the task is open."""
+    with _LIFECYCLES_LOCK:
+        previous = _TERMINAL_REPORTS.get((plan.run_id, task_id))
+    if previous is None:
+        return None
+    return (
+        f"task {task_id!r} already reported {previous!r}; {status!r} after a terminal status "
+        "would contradict what was already published"
+    )
+
+
+def _lifecycle_for(
+    plan: OrchestrationPlan,
+    task_id: str,
+    *,
+    bus: Any,
+    operator: str,
+    department: str,
+) -> TaskLifecycle:
+    key = (plan.run_id, task_id)
+    with _LIFECYCLES_LOCK:
+        existing = _LIFECYCLES.get(key)
+        if existing is not None:
+            return existing
+        created = TaskLifecycle(
+            bus,
+            operator=operator,
+            task_id=task_id,
+            sender="orchestrator",
+            recipient=department,
+            correlation_id=plan.request[:64] or task_id,
+        )
+        _LIFECYCLES[key] = created
+        return created
+
+
 def track(
     plan: OrchestrationPlan,
     task_id: str,
@@ -170,23 +258,65 @@ def track(
     """Publish one task's state change on the agent bus.
 
     Reuses §12's lifecycle vocabulary rather than inventing a second one, so a
-    subscriber written for job progress reads orchestration progress too.
-    """
-    from ai.hub.contracts import AgentMessage
+    subscriber written for job progress reads orchestration progress too — and
+    so an illegal transition (`succeeded` after `failed`) is refused here rather
+    than published as two contradictory frames. `ai/bus/lifecycle.py` was
+    written for exactly this and, until now, published nothing at all.
 
+    A repeated report of the status a task is already in is not a transition.
+    It is still published, because a caller may be re-announcing state after a
+    reconnect, but it does not advance the sequence and does not fabricate a
+    partial.
+    """
     step = next((s for s in plan.steps if s.task_id == task_id), None)
     if step is None:
         raise KeyError(f"no task {task_id!r} in this plan")
 
-    message = AgentMessage(
-        task_id=task_id,
-        sender="orchestrator",
-        recipient=step.department,
-        correlation_id=plan.request[:64] or task_id,
-        status=status,  # type: ignore[arg-type]
-        body={"action": step.action, "request": plan.request},
-    )
-    delivery = bus.publish(message, operator=operator)
+    transition = {
+        "running": "started",
+        "partial": "partial",
+        "succeeded": "succeeded",
+        "failed": "failed",
+        "cancelled": "cancelled",
+        "timed_out": "timed_out",
+    }.get(status)
+    if transition is None:
+        raise ValueError(f"{status!r} is not a lifecycle status; expected one of {_TRANSITIONS}")
+
+    refusal = _terminal_refusal(plan, task_id, status)
+    if refusal is not None:
+        raise ValueError(refusal)
+
+    lifecycle = _lifecycle_for(plan, task_id, bus=bus, operator=operator, department=step.department)
+    body = {"action": step.action, "request": plan.request}
+
+    with _LIFECYCLES_LOCK:
+        already = lifecycle.status
+    if _STATUS_FOR[transition] == already:
+        # Re-announcement, not a transition: publish the state as it stands
+        # rather than inventing a sequence number for a fragment that is not one.
+        from ai.hub.contracts import AgentMessage
+
+        message = AgentMessage(
+            task_id=task_id,
+            sender="orchestrator",
+            recipient=step.department,
+            correlation_id=plan.request[:64] or task_id,
+            status=already,  # type: ignore[arg-type]
+            body=body,
+        )
+        delivery = bus.publish(message, operator=operator)
+    else:
+        # The lifecycle publishes. Publishing again here is what made every task
+        # arrive twice on the subscriber, which is how the duplicate was found.
+        message = getattr(lifecycle, transition)(**body)
+        delivery = lifecycle.last_delivery
+
+    if transition in {"succeeded", "failed", "cancelled", "timed_out"}:
+        with _LIFECYCLES_LOCK:
+            _LIFECYCLES.pop((plan.run_id, task_id), None)
+        _record_terminal((plan.run_id, task_id), _STATUS_FOR[transition])
+
     if deliveries is not None:
         deliveries.append(
             {

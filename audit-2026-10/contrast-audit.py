@@ -11,12 +11,16 @@ foreground/background pair the audit cares about.
 Usage:  python3 contrast-audit.py [repo_root]
 Exit:   0 if no AA failure, 1 if any pair < 4.5:1
 """
+
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 import re
 import sys
 import os
 from pathlib import Path
 
-AA_TEXT = 4.5          # WCAG 2.1 SC 1.4.3 normal text
+AA_TEXT = 4.5  # WCAG 2.1 SC 1.4.3 normal text
 # Token names as they actually exist in index.css. Inventing plausible names
 # (--text-primary, --danger, --hover) silently shrinks the pair set and reports a
 # smaller failure count than the register -- the lists are asserted below.
@@ -28,9 +32,24 @@ AA_TEXT = 4.5          # WCAG 2.1 SC 1.4.3 normal text
 # claim about a set and this one was narrower than the thing it described. The
 # rendered pass is what exposed it: 7 elements on /system-status at 3.85:1 in a
 # colour the gate had never looked at.
-TARGETS = ["--text", "--text-strong", "--text-dim", "--text-muted", "--text-faint",
-           "--gain", "--loss", "--warn", "--accent", "--link",
-           "--ok", "--degraded", "--failed", "--ai-model", "--bull", "--bear"]
+TARGETS = [
+    "--text",
+    "--text-strong",
+    "--text-dim",
+    "--text-muted",
+    "--text-faint",
+    "--gain",
+    "--loss",
+    "--warn",
+    "--accent",
+    "--link",
+    "--ok",
+    "--degraded",
+    "--failed",
+    "--ai-model",
+    "--bull",
+    "--bear",
+]
 SURFACES = ["--bg", "--surface", "--raised", "--sunken", "--surface-hover"]
 
 
@@ -58,7 +77,7 @@ def luminance(hexstr):
         h = "".join(ch * 2 for ch in h)
     if len(h) != FULL_HEX_DIGITS:
         raise ValueError(f"not a hex colour: {hexstr!r}")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
     return 0.2126 * srgb_to_lin(r) + 0.7152 * srgb_to_lin(g) + 0.0722 * srgb_to_lin(b)
 
 
@@ -108,7 +127,7 @@ def theme_blocks(css, origin=0, out=None, full=None):
     if out is None:
         out = []
     if full is None:
-        full = css          # top-level call: positions in `css` are absolute
+        full = css  # top-level call: positions in `css` are absolute
     i, n = 0, len(css)
     while i < n:
         brace = css.find("{", i)
@@ -124,8 +143,8 @@ def theme_blocks(css, origin=0, out=None, full=None):
                 depth -= 1
             j += 1
         if depth:
-            break                      # unbalanced file: stop, do not guess
-        body = css[brace + 1:j - 1]
+            break  # unbalanced file: stop, do not guess
+        body = css[brace + 1 : j - 1]
         body_off = origin + brace + 1
         if sel.startswith("@"):
             if AT_RULES.match(sel):
@@ -163,8 +182,7 @@ def main():
     # looks like one to a token regex and silently swallows the real --bg that
     # follows, dropping a theme surface from the pair set. Blanking preserves
     # every offset, so line numbers and brace positions stay exact.
-    css = re.sub(r"/\*.*?\*/",
-                 lambda m: re.sub(r"[^\n]", " ", m.group(0)), raw, flags=re.S)
+    css = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), raw, flags=re.S)
     blocks = theme_blocks(css)
 
     # The cascade, then one hop of var(). A scoped block that does not redeclare
@@ -215,10 +233,11 @@ def main():
         merged = {**base_pal, **pal}
         resolved, unresolved = resolve(merged)
         themes_resolved.append((sel, line, resolved))
-        print(f'found theme block: {sel:<42s} index.css:{line:d}  '
-              f'({len(resolved):d} of {len(merged):d} tokens measurable, {len(unresolved):d} not)')
-        bad = [(n, v) for n, v in unresolved
-               if n in TARGETS + SURFACES]
+        print(
+            f"found theme block: {sel:<42s} index.css:{line:d}  "
+            f"({len(resolved):d} of {len(merged):d} tokens measurable, {len(unresolved):d} not)"
+        )
+        bad = [(n, v) for n, v in unresolved if n in TARGETS + SURFACES]
         if bad:
             print(f"  UNMEASURABLE tokens this pass refuses to skip: {bad}")
             return 2
@@ -229,13 +248,14 @@ def main():
         print(f"EXPECTED palettes missing: {missing} -- refusing to report")
         return 2
     if len(blocks) < EXPECTED_THEME_BLOCKS:
-        print(f"EXPECTED 3 theme blocks, found {len(blocks):d} -- refusing to report "
-      "(a parser regression silently returns one palette for all themes)")
+        print(
+            f"EXPECTED 3 theme blocks, found {len(blocks):d} -- refusing to report "
+            "(a parser regression silently returns one palette for all themes)"
+        )
         return 2
     # a target or surface that exists in no palette means the list drifted from
     # index.css; refuse rather than reporting a quietly shrunken pair set
-    unknown = [t for t in TARGETS + SURFACES
-               if not any(t in pal for _, _, pal in blocks)]
+    unknown = [t for t in TARGETS + SURFACES if not any(t in pal for _, _, pal in blocks)]
     if unknown:
         print(f"token names not found in any palette: {unknown} -- refusing to report")
         return 2
@@ -244,7 +264,7 @@ def main():
     per_theme = []
     for selector, line, pal in themes_resolved:
         print("=" * 78)
-        print(f'theme {selector}  (index.css:{line:d})  bg={pal.get("--bg", "?")}')
+        print(f"theme {selector}  (index.css:{line:d})  bg={pal.get('--bg', '?')}")
         n0 = failures
         for tgt in TARGETS:
             for surf in SURFACES:
@@ -260,14 +280,15 @@ def main():
                 measured += 1
                 if r < AA_TEXT:
                     failures += 1
-                    print(f"  FAIL {tgt:<16} {pal[tgt]:<9} on {surf:<10} {pal[surf]:<9} = {r:.2f}:1  "
-      f"(AA needs {AA_TEXT:.1f})")
+                    print(
+                        f"  FAIL {tgt:<16} {pal[tgt]:<9} on {surf:<10} {pal[surf]:<9} = {r:.2f}:1  "
+                        f"(AA needs {AA_TEXT:.1f})"
+                    )
         per_theme.append((selector.split("[")[-1].rstrip("], ") or selector, failures - n0))
     print("=" * 78)
-    print(f"AA failures: {failures:d}  (themes=3, pairs measured={measured:d}, "
-      f"pairs skipped=0)")
-    print("  per theme: " + ", ".join(f'{n}={c:d}' for n, c in per_theme))
-    print(f'  tokens={len(TARGETS):d} surfaces={len(SURFACES):d}')
+    print(f"AA failures: {failures:d}  (themes=3, pairs measured={measured:d}, pairs skipped=0)")
+    print("  per theme: " + ", ".join(f"{n}={c:d}" for n, c in per_theme))
+    print(f"  tokens={len(TARGETS):d} surfaces={len(SURFACES):d}")
     return 1 if failures else 0
 
 

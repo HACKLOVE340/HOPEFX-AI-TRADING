@@ -44,6 +44,9 @@ interface ChatTurn {
   servedBy?: string;
   /** Something the user should know about this answer. */
   notice?: string;
+  /** The turn was answered from the platform reference: its content
+   *  already carries the offline caveat, so a separate notice would repeat it. */
+  offline?: boolean;
   /** True when this turn reports a failure rather than an answer. */
   failed?: boolean;
   /** Read-only lookups the assistant made for this answer, rendered under it. */
@@ -299,6 +302,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
           content: existing?.content || data.response || (failed ? data.notice || 'The response ended early.' : 'No response.'),
           ts: existing?.ts ?? Date.now(),
           servedBy,
+          offline: data.mode === 'offline',
           notice: data.notice ?? undefined,
           tools: Array.isArray(data.tools) ? data.tools : undefined,
           experienceEventId: data.experience_event_id ?? undefined,
@@ -386,7 +390,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         if (!mountedRef.current) return;
         setTurns(prev => [...prev, {
           id: assistantId, role: 'assistant', content: reply, ts: Date.now(),
-          servedBy, notice: data.notice ?? undefined,
+          servedBy, offline: data.mode === 'offline', notice: data.notice ?? undefined,
           tools: Array.isArray(data.tools) ? data.tools : undefined,
           experienceEventId: data.experience_event_id ?? undefined,
           streaming: false,
@@ -518,7 +522,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 onClick={() => void send(s)}
                 style={{
                   display: 'block', width: '100%', textAlign: 'left', marginBottom: 'var(--space-8)',
-                  background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.30)',
+                  background: 'rgb(var(--info-rgb) / 0.10)', border: '1px solid rgb(var(--info-rgb) / 0.30)',
                   borderRadius: 8, color: 'var(--focus)', fontSize: fs - 1, cursor: 'pointer', padding: '8px 12px',
                 }}
               >
@@ -585,7 +589,11 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 )}
                 {renderText(t.content)}
                 {!own && <ChatToolResults tools={t.tools} />}
-                {t.notice && (
+                {/* An offline turn's content already ends with the offline
+                    caveat and its servedBy line names the source; rendering
+                    the notice too printed the same guidance twice (the
+                    2026-11-06 screenshot's wall of duplicated text). */}
+                {t.notice && !t.offline && (
                   <div role="status" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--fs-label)', color: 'var(--warn)' }}>
                     {t.notice}
                   </div>
@@ -629,7 +637,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
         })}
         {sending && (
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', color: 'var(--text-muted)', fontSize: fs }}>
-            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: '#16233a' }}><Bot size="1em" aria-hidden /></div>
+            <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', background: 'color-mix(in srgb, var(--info) 11%, var(--bg))' }}><Bot size="1em" aria-hidden /></div>
             <span>Thinking…</span>
           </div>
         )}

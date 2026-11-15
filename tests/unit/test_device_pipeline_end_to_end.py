@@ -123,8 +123,10 @@ def test_a_swallowed_command_fails_at_the_deadline_with_the_evidence_quoted() ->
     assert record.state is ActionState.FAILED
     assert record.state is not ActionState.COMPLETED
     assert record.contradicting_evidence, "the contradiction must be retained as the reason"
-    assert "does not take effect" in record.as_dict(now=NOW + timedelta(seconds=21))["outcome_statement"] or \
-        "did not take effect" in record.as_dict(now=NOW + timedelta(seconds=21))["outcome_statement"]
+    assert (
+        "does not take effect" in record.as_dict(now=NOW + timedelta(seconds=21))["outcome_statement"]
+        or "did not take effect" in record.as_dict(now=NOW + timedelta(seconds=21))["outcome_statement"]
+    )
 
 
 @pytest.mark.unit

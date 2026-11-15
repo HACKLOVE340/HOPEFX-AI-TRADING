@@ -411,9 +411,7 @@ class MeanVarianceOptimiser:
                             corr_penalty += w[i] * w[j] * abs(corr[i, j])
                 return -(ret - 2.0 * corr_penalty)
 
-            constraints = [
-                LinearConstraint(np.ones((1, n), dtype=np.float64), lb=1.0, ub=1.0)
-            ]
+            constraints = [LinearConstraint(np.ones((1, n), dtype=np.float64), lb=1.0, ub=1.0)]
             bounds: list[tuple[float, float]] = [(0.0, max_weight)] * n
             w0 = cast(FloatVector, np.ones(n, dtype=np.float64) / n)
 

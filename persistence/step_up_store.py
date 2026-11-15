@@ -51,7 +51,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from core.step_up import StepUpStorageUnavailable
 from infrastructure.logging import get_logger
+
+# `StepUpStorageUnavailable` is declared by the storage contract in
+# `core.step_up` (core owns the contract; this package implements it) and is
+# re-exported here so existing importers keep working.
+__all__ = ["StepUpStore", "StepUpStorageUnavailable"]
 
 logger = get_logger(__name__)
 
@@ -120,10 +126,6 @@ CREATE TABLE IF NOT EXISTS step_up_references (
     enrolled_at TEXT NOT NULL
 );
 """
-
-
-class StepUpStorageUnavailable(RuntimeError):
-    """The step-up ledger could not be read or written. Never silently degraded."""
 
 
 def new_challenge_id() -> str:

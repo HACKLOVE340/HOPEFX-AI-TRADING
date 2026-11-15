@@ -351,6 +351,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from database.models import Base
 
+
 @pytest.fixture(scope="function")
 def test_db():
     """Create test database for each test"""
@@ -361,31 +362,34 @@ def test_db():
     yield session
     session.close()
 
+
 @pytest.fixture
 def test_broker():
     """Create test broker instance"""
     from brokers.paper_trading import PaperTradingBroker
-    broker = PaperTradingBroker(config={'initial_balance': 100000})
+
+    broker = PaperTradingBroker(config={"initial_balance": 100000})
     broker.connect()
     return broker
+
 
 @pytest.fixture
 def test_strategy():
     """Create test strategy instance"""
     from strategies.ma_crossover import MovingAverageCrossover
+
     strategy = MovingAverageCrossover()
     return strategy
+
 
 @pytest.fixture
 def test_risk_manager():
     """Create test risk manager"""
     from risk.manager import RiskManager
-    return RiskManager(config={
-        'max_position_size': 1.0,
-        'max_open_positions': 5,
-        'max_daily_loss': 10.0,
-        'max_drawdown': 10.0
-    })
+
+    return RiskManager(
+        config={"max_position_size": 1.0, "max_open_positions": 5, "max_daily_loss": 10.0, "max_drawdown": 10.0}
+    )
 ```
 
 ### Step 3: Write Integration Tests

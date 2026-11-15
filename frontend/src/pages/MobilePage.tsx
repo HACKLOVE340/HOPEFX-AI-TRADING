@@ -64,7 +64,7 @@ const PlatformCard: React.FC<PlatformCardProps> = ({ platform, version, url, qr,
       borderRadius: 14, padding: '28px 24px', textAlign: 'center',
       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0,
     }}>
-      <div style={{ fontSize: 52, marginBottom: 'var(--space-12)' }}><Smartphone size="1em" aria-hidden /></div>
+      <div style={{ marginBottom: 'var(--space-12)' }}><Smartphone size={52} aria-hidden /></div>
       <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-4)' }}>
         {isIos ? 'iOS App' : 'Android App'}
       </div>

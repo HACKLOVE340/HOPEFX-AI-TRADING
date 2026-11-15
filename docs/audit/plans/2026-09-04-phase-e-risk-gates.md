@@ -76,9 +76,7 @@ async def test_a_rejected_assessment_blocks_the_order():
         def assess(self, signal):
             return _Assessment(False, reason="daily_dd:6.10%")
 
-    decision = await RiskManagerGate(RM()).check(
-        {"symbol": "XAUUSD", "direction": "BUY", "units": 1000.0}
-    )
+    decision = await RiskManagerGate(RM()).check({"symbol": "XAUUSD", "direction": "BUY", "units": 1000.0})
     assert decision.allowed is False
     assert "daily_dd" in decision.reason
 
@@ -89,9 +87,7 @@ async def test_an_approved_assessment_returns_the_risk_managers_size():
         def assess(self, signal):
             return _Assessment(True, reason="ok", quantity=37.5)
 
-    decision = await RiskManagerGate(RM()).check(
-        {"symbol": "XAUUSD", "direction": "BUY", "units": 1000.0}
-    )
+    decision = await RiskManagerGate(RM()).check({"symbol": "XAUUSD", "direction": "BUY", "units": 1000.0})
     assert decision.allowed is True
     assert decision.quantity == 37.5, "the fixed PAPER_ORDER_UNITS constant survived the gate"
 
@@ -378,9 +374,7 @@ def test_the_paper_runner_gives_its_router_a_real_gate():
     runner = PaperRunner()
     router = runner._build_router()
 
-    assert not isinstance(router._gate, AlwaysAllowGate), (
-        "the paper runner wired no risk gate; orders route unsized"
-    )
+    assert not isinstance(router._gate, AlwaysAllowGate), "the paper runner wired no risk gate; orders route unsized"
 ```
 
 - [ ] **Step 3: Run it and confirm it fails**
@@ -544,9 +538,7 @@ def test_the_oanda_connector_satisfies_the_interface_trade_executor_calls():
     from brokers.oanda import AsyncOANDAConnector
 
     missing = [m for m in REQUIRED if not hasattr(AsyncOANDAConnector, m)]
-    assert not missing, (
-        f"AsyncOANDAConnector is missing {missing}; BROKER_TYPE=oanda cannot place an order"
-    )
+    assert not missing, f"AsyncOANDAConnector is missing {missing}; BROKER_TYPE=oanda cannot place an order"
 ```
 
 - [ ] **Step 2: Run it and confirm it fails**

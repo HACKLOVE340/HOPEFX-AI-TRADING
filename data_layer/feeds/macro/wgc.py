@@ -179,8 +179,9 @@ def _find_col(df: pd.DataFrame, variants: list[str]) -> str | None:
             return v
         # Case-insensitive fallback
         for col in df.columns:
-            if col.strip().lower() == v.lower():
-                return col
+            name = str(col)
+            if name.strip().lower() == v.lower():
+                return name
     return None
 
 

@@ -44,7 +44,7 @@ import os
 import time
 from typing import Any
 
-from redis_url import inject_redis_password  # single implementation, re-exported
+from redis_url import inject_redis_password as inject_redis_password  # single implementation, re-exported
 
 logger = logging.getLogger(__name__)
 

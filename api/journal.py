@@ -201,6 +201,7 @@ def _as_timestamp(value: str | None, field: str) -> datetime | None:
 
 
 from sqlalchemy import text as _text
+from sqlalchemy.exc import OperationalError
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -337,6 +338,14 @@ async def get_entry(
             raise HTTPException(status_code=404, detail="Journal entry not found")
         d = _row_to_dict(row)
         return JournalEntry(**d)
+    except OperationalError as exc:
+        # A store that cannot answer — table not migrated, file gone — is the
+        # same fact as no store at all: this request has nothing to read. Letting
+        # the driver error surface made it a raw 500 whose traceback names an
+        # SQLAlchemy table, not the platform's own "not found" / "unavailable"
+        # contract (the route-order suite documents exactly this shape).
+        logger.error("get_entry store read failed: %s", exc)
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
     finally:
         db.close()
 

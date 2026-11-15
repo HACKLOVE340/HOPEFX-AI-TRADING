@@ -65,16 +65,12 @@ def test_training_invokes_one_isolated_candidate_per_approved_symbol(monkeypatch
     assert set(trained) == set(sources)
     assert len(calls) == 2
     for symbol, source in sources.items():
-        command = next(
-            command for command in calls if command[command.index("--symbol") + 1] == symbol
-        )
+        command = next(command for command in calls if command[command.index("--symbol") + 1] == symbol)
         assert command[command.index("--cached-csv") + 1] == str(source.path)
         assert command[command.index("--source-sha256") + 1] == source.sha256
         assert command[command.index("--years") + 1] == "6"
         assert command[command.index("--oos-years") + 1] == "2"
-        assert command[command.index("--output-dir") + 1] == str(
-            tmp_path / "candidates" / symbol.replace("/", "-")
-        )
+        assert command[command.index("--output-dir") + 1] == str(tmp_path / "candidates" / symbol.replace("/", "-"))
 
 
 def test_training_refuses_output_inside_serving_model_directory(monkeypatch, tmp_path):

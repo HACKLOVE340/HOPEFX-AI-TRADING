@@ -112,16 +112,21 @@ APPROVED_OPTION_A: dict[str, tuple[str, str]] = {
     "#e2e8f0": ("--text", "#e9eaec"),
     "#f8fafc": ("--text-strong", "#f7f8f9"),
     "#94a3b8": ("--text-dim", "#a8adb5"),
-    "#64748b": ("--text-muted", "#7a8087"),
+    # Re-decided 2026-11-07 (merge-#392 consolidation): --text-muted, --text-faint
+    # and --loss carry the values the stylesheet's contrast retune settled on
+    # (#82888e / #828894 / #e7575b, verified against index.css :root). The muted
+    # ramp moved one step lighter for legibility on the dark ground; --loss
+    # warmed to the tick-flash family's red.
+    "#64748b": ("--text-muted", "#82888e"),
     # Re-decided 2026-10-23: --text-faint darkened for contrast on the owner's instruction. The
     # old dark value measured 4.15:1 on the page and 3.91:1 on a surface. The dark value is
     # lighter, not darker, because the theme is dark. Both themes now pass 4.5:1.
-    "#56627a": ("--text-faint", "#7d8390"),
+    "#56627a": ("--text-faint", "#828894"),
     "#00d4ff": ("--accent", "#c9a96a"),
     "#60a5fa": ("--link", "#d9be8c"),
     "#38bdf8": ("--focus", "#e3c584"),
     "#4ade80": ("--gain", "#2fbf71"),
-    "#f87171": ("--loss", "#e5484d"),
+    "#f87171": ("--loss", "#e7575b"),
     "#fbbf24": ("--warn", "#f5a524"),
 }
 

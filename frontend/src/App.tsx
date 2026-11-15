@@ -268,7 +268,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
 
         <div style={{
           width: 48, height: 48, borderRadius: '50%',
-          background: '#ff3b5c22', border: '1px solid #ff3b5c44',
+          background: 'rgb(var(--loss-rgb) / 0.13)', border: '1px solid rgb(var(--loss-rgb) / 0.27)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           marginBottom: 'var(--space-16)',
         }}>
@@ -298,7 +298,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, EBState> {
           onClick={this.handleReset}
           style={{
             background: 'var(--link)', border: 'none', borderRadius: 8,
-            color: '#fff', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
+            color: 'var(--accent-ink)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,
             padding: '10px 24px', transition: 'background 0.2s',
           }}
           onMouseOver={(e) => { (e.target as HTMLButtonElement).style.background = 'var(--accent)'; }}

@@ -1053,11 +1053,13 @@ medium for the interpretation of any single page (data-emptiness caveat below) �
 ```python
 @router.post("/{trader_id}/follow")
 async def follow_trader(trader_id: str, user: TokenPayload = Depends(get_current_user)):
-    if trader_id == user.sub: raise HTTPException(400, "Cannot follow yourself")
+    if trader_id == user.sub:
+        raise HTTPException(400, "Cannot follow yourself")
     target = _manager.get_profile(trader_id)
-    if target: _manager.update_profile(trader_id, total_followers=target.total_followers + 1)
+    if target:
+        _manager.update_profile(trader_id, total_followers=target.total_followers + 1)
     me = _get_or_create(user)
-    _manager.update_profile(user.sub, total_following=me.total_following + 1)   # unconditional
+    _manager.update_profile(user.sub, total_following=me.total_following + 1)  # unconditional
     return {"followed": True, "trader_id": trader_id}
 ```
 
@@ -1883,7 +1885,7 @@ are pre-existing; they are not caused by the WP-07 patch — see the like-for-li
 if existing and not existing.get("requires_real_account", False):
     logger.debug(
         "OandaPaperClock: already running (account=%s…), not overwriting",
-        stored_account[:8],          # ← never assigned anywhere in this scope
+        stored_account[:8],  # ← never assigned anywhere in this scope
     )
     return False
 ```
@@ -1934,7 +1936,7 @@ carries **no `user_id`**, and neither the list nor the delete path filters by ca
 def delete_alert(self, alert_id: str):
     with self._lock:
         if alert_id in self.alerts:
-            del self.alerts[alert_id]            # whoever asked
+            del self.alerts[alert_id]  # whoever asked
 ```
 
 Reproduction (dev stack, two synthetic accounts, JSON bodies trimmed):
@@ -2090,7 +2092,7 @@ this is what a caller sees either way:
 
 ```python
 rc = get_sync_redis_client()
-raw = rc.get(_HISTORY_KEY)      # None — because the store is empty, or because there is no store?
+raw = rc.get(_HISTORY_KEY)  # None — because the store is empty, or because there is no store?
 ```
 
 **Measured, on a second uvicorn instance started with `REDIS_URL=redis://127.0.0.1:6399/0` (nothing
@@ -2933,7 +2935,7 @@ Found 19 errors   (18 × RUF100 unused-noqa, 1 × RUF036 union ordering)
 ruff format --check … → 15 files would be reformatted
 ```
 
-So the branch was red on both halves of its own lint step: `api/devices.py` (12), 
+So the branch was red on both halves of its own lint step: `api/devices.py` (12),
 `api/superadmin/alerting.py` (4), `execution/redis_state.py`, `api/profiles.py`, `api/performance.py`,
 and the formatter disagreed with 15 files including `core/event_bus.py`, `auth/service.py`,
 `api/trading.py` and `kill_switch.py`. A red gate is worse than no gate: every other "the checks

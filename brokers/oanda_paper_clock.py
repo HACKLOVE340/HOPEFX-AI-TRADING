@@ -301,13 +301,18 @@ class OandaPaperClock:
             logger.debug("OandaPaperClock: Prometheus update failed: %s", exc)
 
         # ── Structured log ────────────────────────────────────────────────────
+        # `sharpe_se` is None until two trades exist (F-128); formatting it
+        # with %.3f raised TypeError from inside logger.info, so the FIRST
+        # closed trade on any fresh tracker took down the fill-recording path.
+        _se = status.get("sharpe_se")
+        _se_text = "unmeasured" if _se is None else f"{float(_se):.3f}"
         logger.info(
-            "OandaPaperClock fill: symbol=%s return=%.4f n=%d sharpe=%.3f se=%.3f gate=%s pct=%.1f%%",
+            "OandaPaperClock fill: symbol=%s return=%.4f n=%d sharpe=%.3f se=%s gate=%s pct=%.1f%%",
             symbol,
             trade_return,
             status["n_trades"],
             status["sharpe"],
-            status["sharpe_se"],
+            _se_text,
             status["gate_passed"],
             status["pct_to_gate"],
         )

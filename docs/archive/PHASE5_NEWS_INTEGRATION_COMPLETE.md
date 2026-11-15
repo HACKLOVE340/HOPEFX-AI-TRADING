@@ -174,17 +174,11 @@ from news import MultiSourceAggregator
 
 # Initialize with API keys
 aggregator = MultiSourceAggregator(
-    newsapi_key='your_newsapi_key',
-    alphavantage_key='your_alphavantage_key',
-    use_rss=True
+    newsapi_key="your_newsapi_key", alphavantage_key="your_alphavantage_key", use_rss=True
 )
 
 # Get latest forex news
-articles = aggregator.get_aggregated_news(
-    query='forex EUR/USD',
-    hours_back=24,
-    deduplicate=True
-)
+articles = aggregator.get_aggregated_news(query="forex EUR/USD", hours_back=24, deduplicate=True)
 
 # Print articles
 for article in articles:
@@ -203,10 +197,7 @@ from news import FinancialSentimentAnalyzer
 analyzer = FinancialSentimentAnalyzer(use_vader=True)
 
 # Analyze article
-sentiment = analyzer.analyze(
-    text=article.description,
-    title=article.title
-)
+sentiment = analyzer.analyze(text=article.description, title=article.title)
 
 print(f"Sentiment Label: {sentiment.label.value}")
 print(f"Polarity: {sentiment.polarity:.3f}")  # -1 to 1
@@ -233,7 +224,7 @@ impact = predictor.predict_impact(
     title=article.title,
     description=article.description,
     sentiment_score=sentiment.polarity,
-    symbols=['EURUSD', 'GBPUSD']
+    symbols=["EURUSD", "GBPUSD"],
 )
 
 print(f"Impact Level: {impact.level.value}")
@@ -266,7 +257,7 @@ for event in upcoming:
 
 # Check for warnings
 warnings = calendar.check_upcoming_events(warning_hours=2)
-if warnings['has_upcoming_events']:
+if warnings["has_upcoming_events"]:
     print(f"⚠️ {len(warnings['events'])} high-impact events in next 2 hours!")
 ```
 
@@ -277,24 +268,17 @@ if warnings['has_upcoming_events']:
 ### News-Based Trading Signal
 
 ```python
-from news import (
-    MultiSourceAggregator,
-    FinancialSentimentAnalyzer,
-    ImpactPredictor
-)
+from news import MultiSourceAggregator, FinancialSentimentAnalyzer, ImpactPredictor
 from strategies import StrategyConfig
 from brokers import OrderSide
 
 # Setup
-aggregator = MultiSourceAggregator(newsapi_key='key')
+aggregator = MultiSourceAggregator(newsapi_key="key")
 analyzer = FinancialSentimentAnalyzer()
 predictor = ImpactPredictor()
 
 # Get recent EUR/USD news
-articles = aggregator.get_aggregated_news(
-    query='EUR/USD',
-    hours_back=2
-)
+articles = aggregator.get_aggregated_news(query="EUR/USD", hours_back=2)
 
 # Analyze each article
 bullish_count = 0
@@ -307,13 +291,11 @@ for article in articles:
 
     # Impact
     impact = predictor.predict_impact(
-        title=article.title,
-        description=article.description,
-        sentiment_score=sentiment.polarity
+        title=article.title, description=article.description, sentiment_score=sentiment.polarity
     )
 
     # Count signals
-    if impact.level.value in ['high', 'very_high']:
+    if impact.level.value in ["high", "very_high"]:
         total_impact += 1
         if sentiment.is_bullish(threshold=0.15):
             bullish_count += 1
@@ -342,7 +324,7 @@ calendar = get_economic_calendar()
 # Before placing a trade, check for upcoming high-impact events
 warnings = calendar.check_upcoming_events(warning_hours=1)
 
-if warnings['has_upcoming_events']:
+if warnings["has_upcoming_events"]:
     print("⚠️ WARNING: High-impact event in next hour!")
     print(f"Event: {warnings['earliest_event']['title']}")
     print("Consider reducing position size or waiting")
@@ -359,6 +341,7 @@ else:
 from news import get_financial_analyzer
 from strategies import MovingAverageCrossover
 
+
 class SentimentEnhancedStrategy(MovingAverageCrossover):
     def __init__(self, config):
         super().__init__(config)
@@ -370,27 +353,21 @@ class SentimentEnhancedStrategy(MovingAverageCrossover):
         technical_signals = super().generate_signals(data)
 
         # Get news sentiment
-        articles = self.news_aggregator.get_aggregated_news(
-            query=self.config.symbol,
-            hours_back=4
-        )
+        articles = self.news_aggregator.get_aggregated_news(query=self.config.symbol, hours_back=4)
 
         avg_sentiment = 0
         if articles:
-            sentiments = [
-                self.sentiment_analyzer.analyze(a.description, a.title)
-                for a in articles
-            ]
+            sentiments = [self.sentiment_analyzer.analyze(a.description, a.title) for a in articles]
             avg_sentiment = sum(s.polarity for s in sentiments) / len(sentiments)
 
         # Combine signals
-        if technical_signals == 'BUY' and avg_sentiment > 0.2:
-            return 'STRONG_BUY'
-        elif technical_signals == 'SELL' and avg_sentiment < -0.2:
-            return 'STRONG_SELL'
+        if technical_signals == "BUY" and avg_sentiment > 0.2:
+            return "STRONG_BUY"
+        elif technical_signals == "SELL" and avg_sentiment < -0.2:
+            return "STRONG_SELL"
         elif abs(avg_sentiment) > 0.3:
             # Strong sentiment overrides weak technical
-            return 'BUY' if avg_sentiment > 0 else 'SELL'
+            return "BUY" if avg_sentiment > 0 else "SELL"
         else:
             return technical_signals
 ```
@@ -627,10 +604,11 @@ export CUSTOM_RSS_FEEDS='feed1_url,feed2_url,feed3_url'
 ```python
 # Test news fetching
 def test_news_provider():
-    provider = NewsAPIProvider(api_key='test_key')
-    articles = provider.get_news(query='forex', page_size=10)
+    provider = NewsAPIProvider(api_key="test_key")
+    articles = provider.get_news(query="forex", page_size=10)
     assert len(articles) <= 10
     assert all(isinstance(a, NewsArticle) for a in articles)
+
 
 # Test sentiment analysis
 def test_sentiment_analyzer():
@@ -643,6 +621,7 @@ def test_sentiment_analyzer():
     bearish_text = "Market crashes on disappointing data"
     sentiment = analyzer.analyze(bearish_text)
     assert sentiment.is_bearish()
+
 
 # Test impact prediction
 def test_impact_predictor():

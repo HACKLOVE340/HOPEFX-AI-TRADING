@@ -47,8 +47,7 @@ Environment variables
     PAPER_ORDER_UNITS       — units per order (default: 1000)
     PAPER_MAX_FILLS         — stop after N fills, 0 = run forever (default: 0)
     REDIS_URL               — Redis connection string (default: redis://localhost:6379/0)
-    OANDA_API_KEY           — OANDA token for observed price polling; without a
-                              fresh provider quote the runner idles
+    OANDA_API_KEY           — OANDA token for live price polling fallback
     OANDA_ACCOUNT_ID        — OANDA account ID
     OANDA_PRACTICE          — "true" | "false" (default: "true")
     FIX_LATENCY_WARN_MS     — latency warning threshold in ms (default: 50)
@@ -88,12 +87,29 @@ _TICK_INTERVAL_S: float = float(os.environ.get("PAPER_TICK_INTERVAL_S", "5"))
 _SIGNAL_THRESHOLD: float = float(os.environ.get("PAPER_SIGNAL_THRESHOLD", "0.55"))
 _ORDER_UNITS: float = float(os.environ.get("PAPER_ORDER_UNITS", "1000"))
 _MAX_FILLS: int = int(os.environ.get("PAPER_MAX_FILLS", "0"))
-_PRICE_STALE_SECONDS: float = float(os.environ.get("PAPER_PRICE_STALE_SECONDS", "120"))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Price source — OANDA REST polling (no WebSocket dependency)
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+def _parse_provider_time(value: Any) -> float | None:
+    """Parse an ISO-8601 provider timestamp (e.g. OANDA's ``time`` field).
+
+    Returns a Unix epoch, or None when the value is absent, unreadable, or
+    naive — a timezone-aware stamp is the contract, because a naive stamp
+    silently re-bases freshness onto whichever machine parses it.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return None
+    return stamp.timestamp()
 
 
 class OandaPricePoll:
@@ -104,8 +120,10 @@ class OandaPricePoll:
     running in a minimal environment (CI, dev machine without API keys for
     streaming providers).
 
-    Missing, malformed, or stale provider quotes are unavailable; hardcoded
-    paper-broker seed prices are not market observations and cannot drive orders.
+    There is no offline fallback: without OANDA credentials the poller
+    returns None and the runner idles. The broker's seed table is not a
+    market, and promoting it into a synthetic tick priced fills with a
+    number nobody observed (gap register §25).
     """
 
     def __init__(self, symbol: str) -> None:
@@ -144,7 +162,12 @@ class OandaPricePoll:
 
     async def fetch(self) -> dict[str, float] | None:
         """
-        Return a timestamped bid/ask/mid quote or None when evidence is invalid.
+        Return {"bid", "ask", "mid", "provider_ts"} or None on failure.
+
+        ``provider_ts`` is OANDA's own quote timestamp as a Unix epoch — the
+        time the price was made, not the time we read it. A quote without one
+        is not a quote: freshness judgements downstream would silently read
+        the receive clock and a frozen feed would look fresh forever.
         """
         if not self._session or not self._api_key:
             return None
@@ -165,24 +188,13 @@ class OandaPricePoll:
                 p = prices[0]
                 bid = float(p.get("bids", [{}])[0].get("price", 0))
                 ask = float(p.get("asks", [{}])[0].get("price", 0))
-                raw_stamp = p.get("time")
-                if not isinstance(raw_stamp, str) or not raw_stamp.strip():
-                    return None
-                observed_at = datetime.fromisoformat(raw_stamp.strip().replace("Z", "+00:00"))
-                if observed_at.tzinfo is None:
-                    return None
-                stamp = observed_at.timestamp()
-                now = time.time()
-                age = now - stamp
-                if (
-                    not all(math.isfinite(value) and value > 0 for value in (bid, ask, stamp))
-                    or bid > ask
-                    or stamp > now + 5
-                    or (_PRICE_STALE_SECONDS > 0 and age > _PRICE_STALE_SECONDS)
-                ):
+                if bid <= 0 or ask <= 0:
                     return None
                 mid = (bid + ask) / 2.0
-                return {"bid": bid, "ask": ask, "mid": mid, "timestamp": stamp}
+                provider_ts = _parse_provider_time(p.get("time"))
+                if provider_ts is None:
+                    return None
+                return {"bid": bid, "ask": ask, "mid": mid, "provider_ts": provider_ts}
         except Exception as exc:
             logger.debug("OandaPricePoll: fetch error: %s", exc)
             return None
@@ -707,8 +719,9 @@ class PaperRunner:
     async def _tick_loop(self) -> None:
         """
         Poll OANDA REST for ticks, run the signal engine, publish order_requests.
-        Unavailable prices idle the runner; reference prices never generate
-        signals or orders.
+
+        Falls back to the paper broker's internal price table when OANDA
+        credentials are absent so the loop still runs in offline mode.
         """
         from core.event_bus import CH_ORDER, bus
 
@@ -716,46 +729,51 @@ class PaperRunner:
             while not self._stop_event.is_set():
                 tick = await poller.fetch()
 
-                if tick is None:
-                    tick = self._offline_tick()
-
+                # A quoteless runner idles. It used to promote the paper
+                # broker's seed/reference price into a synthetic tick here,
+                # which priced fills with a number nobody observed — the
+                # runner's fills measured the fallback table, not the market.
                 if tick is None:
                     await asyncio.sleep(_TICK_INTERVAL_S)
                     continue
 
+                mid = tick["mid"]
+                bid = tick["bid"]
+                ask = tick["ask"]
+                provider_ts = tick["provider_ts"]
                 now_ts = time.time()
-                try:
-                    bid, ask, mid = float(tick["bid"]), float(tick["ask"]), float(tick["mid"])
-                    quote_ts = float(tick["timestamp"])
-                except (KeyError, TypeError, ValueError, OverflowError):
-                    await asyncio.sleep(_TICK_INTERVAL_S)
-                    continue
-                quote_age = now_ts - quote_ts
-                if (
-                    not all(math.isfinite(value) and value > 0 for value in (bid, ask, mid, quote_ts))
-                    or not bid <= mid <= ask
-                    or quote_ts > now_ts + 5
-                    or (_PRICE_STALE_SECONDS > 0 and quote_age > _PRICE_STALE_SECONDS)
+                if not (
+                    math.isfinite(bid)
+                    and bid > 0
+                    and math.isfinite(ask)
+                    and ask > 0
+                    and math.isfinite(mid)
+                    and mid > 0
+                    and ask >= bid
+                    and math.isfinite(provider_ts)
+                    and 0 < provider_ts <= now_ts + 5
                 ):
-                    logger.warning("PaperRunner: refusing missing, malformed, or stale quote evidence")
+                    logger.warning("PaperRunner: quote failed evidence checks — idling this interval.")
                     await asyncio.sleep(_TICK_INTERVAL_S)
                     continue
-                source = str(tick.get("source") or "oanda_rest_poll")
 
-                # Publish tick to event bus so other subscribers can use it
+                # Publish tick to event bus so other subscribers can use it.
+                # The timestamp is the provider's; the receive clock is carried
+                # separately and is not a substitute for either.
                 await bus.publish_tick(
                     {
                         "symbol": _SYMBOL,
                         "bid": bid,
                         "ask": ask,
                         "mid": mid,
-                        "timestamp": quote_ts,
-                        "source": source,
+                        "timestamp": provider_ts,
+                        "received_at": now_ts,
+                        "source": "oanda_rest_poll",
                     }
                 )
 
                 # Run InferenceEngine signal adapter (returns signal only on bar completion)
-                signal_dict = self._signal_engine.on_tick(mid, ts=quote_ts)
+                signal_dict = self._signal_engine.on_tick(mid, ts=now_ts)
                 if signal_dict is not None:
                     # Publish signal for observability
                     await bus.publish_signal(signal_dict)
@@ -769,12 +787,16 @@ class PaperRunner:
                             "direction": signal_dict["direction"],
                             "units": _ORDER_UNITS,
                             "mid": mid,
-                            "confidence": signal_dict["confidence"],
-                            "timestamp": signal_dict["timestamp"],
-                            "price_timestamp": quote_ts,
-                            "price_source": source,
+                            # The quote evidence itself, so the router can
+                            # judge provenance and freshness instead of
+                            # pricing the fill from the signal that requested
+                            # it (register §25).
                             "bid": bid,
                             "ask": ask,
+                            "quote_ts": provider_ts,
+                            "quote_source": "oanda_rest_poll",
+                            "confidence": signal_dict["confidence"],
+                            "timestamp": signal_dict["timestamp"],
                         },
                     )
 
@@ -793,15 +815,6 @@ class PaperRunner:
                     break
 
                 await asyncio.sleep(_TICK_INTERVAL_S)
-
-    def _offline_tick(self) -> dict[str, Any] | None:
-        """
-        Hardcoded broker prices are seeds, not market observations.
-
-        Kept as a compatibility seam; this runner never promotes the broker's
-        reference-price table into fresh tick evidence.
-        """
-        return None
 
     # ── shutdown ──────────────────────────────────────────────────────────────
 

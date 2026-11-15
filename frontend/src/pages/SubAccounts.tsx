@@ -122,7 +122,7 @@ function buildAccCols(
       render: (r) => (
         <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
           <button onClick={() => onEdit(r)} style={btnStyle}>Edit</button>
-          <button onClick={() => onDelete(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgba(248,113,113,0.3)' }}>Del</button>
+          <button onClick={() => onDelete(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgb(var(--loss-rgb) / 0.3)' }}>Del</button>
         </div>
       ),
     },
@@ -169,7 +169,7 @@ function buildMemberCols(
       render: (r) => (
         <div style={{ display: 'flex', gap: 'var(--space-6)' }}>
           <button onClick={() => onRoleChange(r)} style={btnStyle}>Role</button>
-          <button onClick={() => onRemove(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgba(248,113,113,0.3)' }}>Remove</button>
+          <button onClick={() => onRemove(r)} style={{ ...btnStyle, color: 'var(--loss)', border: '1px solid rgb(var(--loss-rgb) / 0.3)' }}>Remove</button>
         </div>
       ),
     },
@@ -361,7 +361,7 @@ const SubAccounts: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <button onClick={() => navigate('/trade')}
-              style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--link) 12%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 7, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
               <Zap size="1em" aria-hidden style={{ verticalAlign: '-2px' }} /> Trade
             </button>
             <button onClick={() => setShowCreateAcc(true)} style={s.primaryBtn}>+ Sub-Account</button>
@@ -605,7 +605,7 @@ const s: Record<string, React.CSSProperties> = {
   sectionTitle: { color: 'var(--text, var(--text-strong))', fontSize: 'var(--fs-value)', fontWeight: 600, marginBottom: 'var(--space-12)' },
   primaryBtn: {
     alignItems: 'center', background: 'var(--link)', border: 'none', borderRadius: 6,
-    color: '#fff', cursor: 'pointer', display: 'flex', fontSize: 'var(--fs-body)', fontWeight: 600,
+    color: 'var(--accent-ink)', cursor: 'pointer', display: 'flex', fontSize: 'var(--fs-body)', fontWeight: 600,
     gap: 'var(--space-6)', padding: '7px 16px',
   },
   secondaryBtn: {
@@ -619,7 +619,7 @@ const s: Record<string, React.CSSProperties> = {
   formGrid: { display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' },
   label:    { color: 'var(--text-muted, var(--text-dim))', fontSize: 'var(--fs-body)', fontWeight: 600 },
   input: {
-    background: 'var(--surface-raised, #243044)', border: '1px solid var(--border, var(--border-strong))',
+    background: 'var(--surface-raised, var(--raised))', border: '1px solid var(--border, var(--border-strong))',
     borderRadius: 6, color: 'var(--text, var(--text-strong))', fontSize: 'var(--fs-body)', outline: 'none', padding: '8px 12px',
   },
   select: {

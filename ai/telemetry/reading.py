@@ -50,6 +50,11 @@ class Reading:
     #: Required when `value` is None, and forbidden when it is not.
     reason: str = ""
     at: float = field(default_factory=time.time)
+    #: How the number was obtained, when that changes what it means: sample
+    #: count, window, peak, core count. A CPU figure with no window attached is
+    #: a number, not a measurement — 100 ms of one core pinned reads the same as
+    #: a busy machine.
+    context: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -75,11 +80,12 @@ class Reading:
             "reason": self.reason,
             "measured": self.measured,
             "at": self.at,
+            "context": dict(self.context),
         }
 
 
-def measured(name: str, value: float, *, unit: str = "") -> Reading:
-    return Reading(name=name, value=float(value), unit=unit)
+def measured(name: str, value: float, *, unit: str = "", context: dict[str, Any] | None = None) -> Reading:
+    return Reading(name=name, value=float(value), unit=unit, context=dict(context or {}))
 
 
 def absent(name: str, reason: str, *, unit: str = "") -> Reading:

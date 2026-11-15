@@ -27,7 +27,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PresenceStage } from '../../hub/PresenceStage';
-import { derivePresence, type PresenceAlert, type PresenceInputs } from '../../hub/presence';
+import type { PlaneFacts } from '../../hub/presence/panelField';
+import { channelLevels, derivePresence, type PresenceAlert, type PresenceChannels, type PresenceInputs } from '../../hub/presence';
 import { ConversationTurn, type TranscriptLine } from '../../hub/conversation';
 import { Workspace, type Surface } from '../../hub/workspace';
 import { readIntent } from '../../hub/intent';
@@ -63,6 +64,30 @@ export interface PresencePanelProps {
    */
   riskHeadroom?: number | null;
   /**
+   * How many tasks the job pool is running, from the runner's own snapshot.
+   *
+   * Null or absent means the pool was not observed. The Agents panel then says
+   * so instead of drawing `0 running`, which would be an idle pool the plane
+   * never measured — the same rule `riskHeadroom` above follows.
+   */
+  activeAgents?: number | null;
+  /**
+   * The symbol the feed has actually quoted, not the one the plane asked for.
+   * Null means no subscription has produced a quote yet, and the Market panel
+   * says that rather than showing a ticker nobody observed.
+   */
+  marketSymbol?: string | null;
+  /**
+   * The data layer's verdict on the feed (`market.value.freshness` on
+   * `/api/ai-core/presence`), or null when the endpoint could not be read.
+   *
+   * `feedStale` below is this client's watchdog and needs a tick to compare
+   * against; a process that has never received one reads as fresh while the
+   * server reports an outage. Anything but `healthy` marks the plane stale, the
+   * same rule `hub/presenceSources.ts` already applies to the same field.
+   */
+  feedFreshness?: string | null;
+  /**
    * Whether those inputs have actually arrived.
    *
    * The greeting waits for this. Without it the panel greeted at mount with
@@ -75,8 +100,16 @@ export interface PresencePanelProps {
   ready?: boolean;
   /** Leave the immersive stage and go back to the page's tabs. */
   onExit?: () => void;
-  /** Open a workspace path from the picture's panels and nodes. */
+  /** Open a workspace path from the picture's panels. */
   onOpenPath?: (path: string) => void;
+  /**
+   * Which idle composition the plane wears. Default `stage` — the approved
+   * artwork, the owner's face of the presence (ADR 0045). `command_center`,
+   * the ambient panel field, is kept reachable for callers and tests that
+   * consume the field, but it is not the default face: it held that seat for
+   * three days and was reversed.
+   */
+  composition?: 'stage' | 'command_center';
   /** The operator's monthly AI spend ceiling, from the server. Null when not loaded. */
   aiBudget?: AiBudgetReading | null;
 }
@@ -96,7 +129,18 @@ export function budgetAlert(budget: AiBudgetReading | null | undefined): Presenc
   };
 }
 
-export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable, ready = true, onExit, riskHeadroom, onOpenPath, aiBudget }) => {
+export const PresencePanel: React.FC<PresencePanelProps> = ({
+  providersReachable,
+  ready = true,
+  onExit,
+  riskHeadroom,
+  activeAgents = null,
+  marketSymbol = null,
+  feedFreshness = null,
+  onOpenPath,
+  aiBudget,
+  composition = 'stage',
+}) => {
   const wsStatus = useStore((s) => s.wsStatus);
   /**
    * The one signal that must reach the presence.
@@ -114,6 +158,29 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
    */
   const killSwitch = useStore(selectKillSwitch);
   const feedStale = useStore((s) => s.feedStale);
+  const lastDataAt = useStore((s) => s.lastDataAt);
+
+  /**
+   * How old the last update is, ticked only while the feed is stale.
+   *
+   * `PlaneFacts.feedAgeSeconds` was never supplied either, so a stale panel said
+   * *"the time of the last update was not recorded"* while the store was holding
+   * that timestamp all along. `humanAge` then reports it in the operator's units.
+   * The interval exists only in the state that reads it — a live plane does not
+   * re-render once a second to show a number it does not display.
+   */
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!feedStale) return undefined;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [feedStale]);
+
+  const feedAgeSeconds = useMemo(
+    () => (feedStale && lastDataAt != null ? Math.max(0, Math.round((nowMs - lastDataAt) / 1000)) : undefined),
+    [feedStale, lastDataAt, nowMs],
+  );
   const jobs = useStore(selectAiJobs);
   const voice = useVoice('en-US', { filteredInput: true });
 
@@ -157,6 +224,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
   };
 
   const presence = derivePresence(inputs);
+  // ADR 0049: the same inputs, read per-panel, drive the picture's light.
+  // Recomputed per render on purpose: `inputs` is rebuilt each render anyway,
+  // and this is a five-key object of comparisons.
+  const channels: PresenceChannels = channelLevels(inputs);
 
   // `useVoice.speak` reports completion through its `speaking` flag rather than
   // a callback, so the signal is bridged here. Adapting at the boundary is what
@@ -218,6 +289,24 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     setTranscript([...turn.transcript]);
   }, [turn, voice]);
 
+  // A stop that arrives without a delivered phrase — Talk clicked on silence,
+  // or the recognizer errored — must still end the turn: the voice hook
+  // promotes a final only when something was heard, `gate.press()` no-ops
+  // while held, and a turn left listening would make the next Talk click a
+  // no-op that never reopens the microphone. A phrase that was heard reaches
+  // `onCommand` from inside the recognition handlers, before React commits
+  // the listening flip this effect reads, so nothing already committed is
+  // dropped here; what this ends is a turn that was never given anything.
+  const wasListening = useRef(false);
+  useEffect(() => {
+    const before = wasListening.current;
+    wasListening.current = voice.listening;
+    if (before && !voice.listening && turn.state === 'listening') {
+      turn.userStoppedSpeaking('');
+      setTranscript([...turn.transcript]);
+    }
+  }, [voice.listening, turn]);
+
   const onStop = useCallback(() => {
     chatAbortRef.current?.abort();
     chatAbortRef.current = null;
@@ -265,7 +354,11 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
         : data.provider
           ? `Answered by ${[data.provider, data.model].filter(Boolean).join(' ')}.`
           : 'The answering model was not identified.';
-      turn.say([answer || 'The assistant returned no answer.', provenance, data.notice].filter(Boolean).join(' '));
+      // The offline answer already ends with its own honest caveat, and the
+      // workspace chat renders the fix-it notice separately — joining the
+      // notice here said every word twice (the 2026-11-06 screenshot's
+      // duplicated wall of guidance).
+      turn.say([answer || 'The assistant returned no answer.', provenance].filter(Boolean).join(' '));
       setTranscript([...turn.transcript]);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -791,9 +884,55 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({ providersReachable
     [voice.spokenText, voice.speechProgress, surfaces],
   );
 
+  // Measured facts for the ambient field. Anything this page does not measure
+  // is left out rather than defaulted, so a panel says it is blind instead of
+  // showing a green dot it did not earn.
+  // Two measurements, one panel. The server's pool reading is authoritative and
+  // arrives as a number or null; the live job stream is this client's own
+  // observation, and a job it can see running is running whatever the pool says.
+  // The stream is only ever used to claim that work exists — never to claim the
+  // pool is idle, because a stream with no jobs in it is not evidence of an
+  // idle orchestrator.
+  const agentsRunning = useMemo(
+    () => (typeof activeAgents === 'number' ? activeAgents : jobCounts.running > 0 ? jobCounts.running : null),
+    [activeAgents, jobCounts.running],
+  );
+
+  const planeFacts = useMemo<PlaneFacts>(
+    () => ({
+      feedStale,
+      // Undefined unless there is a real timestamp behind it; `stateReason` then
+      // keeps the honest "not recorded" sentence instead of claiming 0s.
+      feedAgeSeconds,
+      // The page counts reachable providers; the field only needs to know
+      // whether any answered. `undefined` stays undefined — unmeasured.
+      providersReachable: providersReachable === undefined ? undefined : providersReachable > 0,
+      ready,
+      riskHeadroom: riskHeadroom ?? null,
+      routeName: mode.name,
+      // Both arrive measured from `/api/ai-core/presence`, or stay null. The
+      // field is what decides whether that is enough to draw a panel: it asks
+      // `typeof activeAgents === 'number'` and a truthy `marketSymbol`, so an
+      // unobserved pool and an unquoted symbol reach the same `empty`.
+      activeAgents: agentsRunning,
+      marketSymbol,
+      // `undefined` when the endpoint has not answered, which is not the same
+      // as `healthy` — an unread verdict must not freshen the plane.
+      feedFreshness: feedFreshness ?? undefined,
+    }),
+    [feedStale, feedAgeSeconds, providersReachable, ready, riskHeadroom, mode.name, agentsRunning, marketSymbol, feedFreshness],
+  );
+
   return (
     <PresenceStage
       presence={presence}
+      channels={channels}
+      // ADR 0045 (2026-11-06): the presence's face is the approved artwork.
+      // `command_center` — the panel-stack chamber — held this seat for three
+      // days and was reversed by the owner; the drawn head must not stand in
+      // for the picture. Callers may still ask for the field explicitly.
+      composition={composition}
+      planeFacts={planeFacts}
       surfaces={surfaces}
       focusedId={focusedId}
       listening={voice.listening}

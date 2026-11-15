@@ -78,10 +78,19 @@ class TaskLifecycle:
         self._status = "queued"
         self._sequence = 0
         self._lock = threading.RLock()
+        #: What the bus said about the last publish. Kept so a caller recording
+        #: deliveries does not have to publish a second time to find out — the
+        #: orchestrator did exactly that, and every task reported twice.
+        self._last_delivery: Any = None
 
     @property
     def status(self) -> str:
         return self._status
+
+    @property
+    def last_delivery(self) -> Any:
+        """The bus's account of the most recent publish, or None before one."""
+        return self._last_delivery
 
     @property
     def sequence(self) -> int:
@@ -143,5 +152,5 @@ class TaskLifecycle:
                 body=payload,
             )
             self._status = status
-        self._bus.publish(message, operator=self._operator)
+        self._last_delivery = self._bus.publish(message, operator=self._operator)
         return message

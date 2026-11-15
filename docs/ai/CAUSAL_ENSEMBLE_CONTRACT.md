@@ -97,3 +97,21 @@ Investing.com, and Yahoo Finance RSS. It contains 1,265 deduplicated rows across
 219 publication days with zero fetch errors. This is sufficient for archive-level
 chronological testing, but provider/source relevance and symbol mapping still
 require per-symbol NLP quality gates before promotion.
+
+## Serving-level record (added 2026-11-04)
+
+This document specifies the per-component record the ensemble requires. It is not
+the same thing as the record a *served prediction* carries, and the gap between the
+two was the `inference-contract` dossier item: the ensemble contract described what a
+component must emit, while `InferenceEngine.predict` returned a bare dict and
+`ml/robust_predictor.py::PredictionResult` carried no identity.
+
+That half is now implemented by `ml/prediction_contract.py::PredictionContract`,
+recorded as ADR 0027. It is frozen and validated, carries the artefact SHA-256 (not a
+digest of the version string), the provider chain, the calibrator, the feature-schema
+digest and the refusal reason, and `core/signal_engine.py` will not serve a
+probability that does not arrive with a verified one.
+
+The two records compose: the ensemble's component record says what went into a
+forecast, the prediction contract says what came out and from which bytes. Neither
+substitutes for the other.

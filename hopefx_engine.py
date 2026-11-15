@@ -2128,12 +2128,34 @@ class HopeFXEngine:
             value = value()
         return dict(value) if isinstance(value, dict) else {}
 
+    def _brain_counter(self, name: str) -> int | None:
+        """One named count from the brain's stats, or None when it is absent.
+
+        None means "this brain does not measure that" — it must never be
+        coerced to 0, because a zero asserts a measurement that did not
+        happen. A boolean is not a count: reporting `True` as 1 would be an
+        invented number in a log operators read as trade volume.
+        """
+        value = self._brain_stats().get(name)
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return value
+
     def _brain_recent_decisions(self, n: int) -> list:
         brain = self._brain
-        reader = getattr(brain, "recent_decisions", None) if brain is not None else None
-        if not callable(reader):
+        if brain is None:
             return []
-        return list(reader(n) or [])
+        reader = getattr(brain, "recent_decisions", None)
+        if callable(reader):
+            return list(reader(n) or [])
+        # The other HOPEFXBrain keeps only a decision history. The status
+        # snapshot still reports its last decision — an absent reader is an
+        # absent API, not an absent record.
+        history = getattr(brain, "decision_history", None)
+        if isinstance(history, list):
+            return list(history[-n:])
+        return []
+
 
     def _get_status(self) -> dict:
         tl_stats: dict[str, Any] = self._trade_logger.stats if self._trade_logger else {}
@@ -2154,7 +2176,9 @@ class HopeFXEngine:
             if last_decision
             else None,
             "risk_alerts": [],
-            "brain_signal_rate": brain_stats.get("signal_rate", 0),
+            # Absent when the brain does not measure a rate — 0 would read as
+            # "measured, no signals", which is a different operational state.
+            "brain_signal_rate": brain_stats.get("signal_rate"),
         }
 
     def _get_equity_for_snapshot(self) -> dict:
@@ -2195,11 +2219,14 @@ class HopeFXEngine:
                 logger.info("Data layer orchestrator stopped")
             except Exception as _exc:
                 logger.debug("Data layer orchestrator stop error: %s", _exc)
-        logger.info(
-            "HOPEFX Engine stopped — bars=%d signals=%d",
-            self._bar_count,
-            self._brain_stats().get("signal_count", 0),
-        )
+        signal_count = self._brain_counter("signal_count")
+        if signal_count is None:
+            logger.info(
+                "HOPEFX Engine stopped — bars=%d signals=not measured (the injected brain exposes no counters)",
+                self._bar_count,
+            )
+        else:
+            logger.info("HOPEFX Engine stopped — bars=%d signals=%d", self._bar_count, signal_count)
 
 
 # ── main ──────────────────────────────────────────────────────────────────────

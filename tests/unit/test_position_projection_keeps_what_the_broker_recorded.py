@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import api.trading as trading
+from api import trading
 from api.trading import TokenPayload
 
 pytestmark = pytest.mark.unit

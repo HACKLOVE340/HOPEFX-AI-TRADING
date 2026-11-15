@@ -162,28 +162,51 @@ def _backup_sqlite(database_url: str, backup_dir: Path) -> Path:
     return out_path
 
 
+def _db_manager_url() -> str | None:
+    """The URL of a database manager this process has already opened, if any.
+
+    Only a fallback: see :func:`run_backup`. Reading it is wrapped because an
+    unconfigured process has no connection module to answer, and a backup must
+    report that, not fail with the import error of a module it does not need.
+    """
+    try:
+        from database.connection import _db_manager
+    except Exception as _exc:  # nosec B110 — absence is the answer, not an error
+        logger.debug("backup: could not read db_manager URL: %s", _exc)
+        return None
+    return getattr(_db_manager, "connection_string", None) if _db_manager else None
+
+
 def run_backup(database_url: str | None = None, backup_dir: Path | None = None) -> Path:
     """
     Perform a database backup and return the path to the backup file.
 
-    Reads DATABASE_URL from the environment if not supplied, and writes to
-    ``BACKUP_DIR`` unless ``backup_dir`` is given. The explicit destination
-    exists so the round trip can be exercised against a real database in a
-    temporary directory — a backup nobody has restored is not a backup.
+    Writes to ``BACKUP_DIR`` unless ``backup_dir`` is given. The explicit
+    destination exists so the round trip can be exercised against a real
+    database in a temporary directory — a backup nobody has restored is not a
+    backup.
+
+    The database is chosen in this order, and the order is the point:
+
+    1. ``database_url``, when the caller named one;
+    2. the ``DATABASE_URL`` environment variable — the configured target;
+    3. a manager this process has already opened (``database.connection``).
+
+    It used to read the manager first. Any process that had opened a manager —
+    every test that touches the ORM, and any long-lived worker — therefore
+    snapshotted *that* file regardless of ``DATABASE_URL``, which is how the
+    scheduled-backup test passed alone and failed once another module had
+    imported, backing up a stranger's temporary database and reporting the
+    (correct) verdict that it held no tables. Configuration that the operator
+    set must outrank a connection something else happened to open.
 
     Raises RuntimeError if the backup fails.
     """
     if database_url is None:
-        # Try to read from the connection module first (respects fallback logic)
-        try:
-            from database.connection import _db_manager
-
-            database_url = _db_manager.connection_string if _db_manager else None
-        except Exception as _exc:  # nosec B110 — falls back to DATABASE_URL env var below
-            logger.debug("backup: could not read db_manager URL: %s", _exc)
+        database_url = os.getenv("DATABASE_URL", "")
 
     if not database_url:
-        database_url = os.getenv("DATABASE_URL", "")
+        database_url = _db_manager_url()
 
     if not database_url:
         raise RuntimeError(

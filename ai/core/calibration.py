@@ -45,9 +45,16 @@ MIN_SAMPLE = 20
 #: calibrated. Ten points, because a tighter band would report noise.
 TOLERANCE = 0.10
 
-#: Predictions kept per agent. A process running for weeks must not hold every
-#: prediction it ever made.
+#: Predictions kept per agent in memory. A process running for weeks must not
+#: hold every prediction it ever made.
 MAX_HISTORY = 500
+
+#: Predictions kept per agent in the shared database. The in-memory cap only
+#: bounded one process's copy; nothing bounded the table, so `record()` grew it
+#: one prediction at a time for the life of the deployment. Pruning keeps the
+#: most recent rows per agent — a calibration rate only ever reads a band of
+#: recent outcomes, so the oldest rows are the ones that stop mattering first.
+MAX_PERSISTED_PER_AGENT = 2_000
 
 
 @dataclass
@@ -55,6 +62,8 @@ class _Prediction:
     stated: float
     at: str
     correct: bool | None = None
+    model_version: str | None = None
+    feature_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -97,13 +106,55 @@ def _session_factory() -> Any | None:
         return None
 
 
-def storage_status() -> dict[str, str]:
+def configure_from_database() -> bool:
+    """Wire calibration to the application's shared session factory.
+
+    Nothing called ``configure_storage`` at boot, so ``_SESSION_FACTORY`` stayed
+    ``None`` and every deployment ran the calibration record in process memory —
+    the stated confidences and their outcomes vanished on each restart, and
+    ``/self/calibration`` reported an unchecked agent forever.
+
+    Returns whether a factory was installed. Never raises: a calibration record
+    is not worth failing a boot over, and the honest fallback (process-local,
+    reported as such) is better than a server that does not start.
+    """
+    try:
+        from database.connection import SessionLocal
+    except Exception as exc:  # pragma: no cover - import-time environment issue
+        with _LOCK:
+            global _STORAGE_STATUS, _STORAGE_ERROR
+            _STORAGE_STATUS, _STORAGE_ERROR = "unavailable", f"database import failed: {type(exc).__name__}: {exc}"
+        return False
+    if SessionLocal is None:  # pragma: no cover - defensive
+        return False
+    configure_storage(SessionLocal)
+    return True
+
+
+def storage_status() -> dict[str, Any]:
+    """Where the calibration record lives, and whether that has been proven.
+
+    ``configured`` is not ``available``: a factory installed at boot says
+    nothing about whether a read or write has ever succeeded. ``scope`` follows
+    the configured factory rather than the last operation's outcome, because a
+    transient write failure does not move a shared table back into process
+    memory — and reporting that it did would be the same mistake in the other
+    direction.
+    """
     with _LOCK:
-        return {
-            "status": _STORAGE_STATUS,
-            "scope": "shared_database" if _STORAGE_STATUS == "available" else "process_local",
-            "error": _STORAGE_ERROR,
-        }
+        status, error = _STORAGE_STATUS, _STORAGE_ERROR
+    shared = status in {"configured", "available"}
+    return {
+        "status": status,
+        "scope": "shared_database" if shared else "process_local",
+        #: True only after a real read or write has succeeded.
+        "verified": status == "available",
+        "error": error,
+        "retention": {
+            "per_agent_cap": MAX_PERSISTED_PER_AGENT,
+            "in_memory_cap": MAX_HISTORY,
+        },
+    }
 
 
 def _storage_error(exc: Exception) -> None:
@@ -131,6 +182,8 @@ def _hydrate(agent: str) -> None:
                         stated=float(row.stated),
                         at=(row.predicted_at or row.created_at).isoformat(),
                         correct=row.correct,
+                        model_version=getattr(row, "model_version", None),
+                        feature_hash=getattr(row, "feature_hash", None),
                     ),
                 )
             global _STORAGE_STATUS, _STORAGE_ERROR
@@ -139,15 +192,30 @@ def _hydrate(agent: str) -> None:
         _storage_error(exc)
 
 
-def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -> bool:
+def record(
+    agent: str,
+    *,
+    key: str,
+    stated: float,
+    at: datetime | None = None,
+    model_version: str | None = None,
+    feature_hash: str | None = None,
+) -> bool:
     """Note that `agent` claimed `stated` confidence about `key`.
 
     Returns False when this key is already recorded for this agent. Overwriting
     would let a second, luckier prediction replace the one that was actually
     made.
+
+    `model_version` and `feature_hash` say which model the claim was about, and
+    they are optional because not every caller has them. When they are absent the
+    row records NULL, not a placeholder: a reading that pools two models is a
+    reading about neither, and a stored "" would compare equal to the next "".
     """
     if not 0.0 <= stated <= 1.0:
         raise ValueError(f"confidence {stated} is not a probability")
+    model_version = (model_version or "").strip() or None
+    feature_hash = (feature_hash or "").strip() or None
     _hydrate(agent)
     timestamp = at or datetime.now(UTC)
     factory = _session_factory()
@@ -167,9 +235,12 @@ def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -
                         prediction_key=key,
                         stated=stated,
                         predicted_at=timestamp,
+                        model_version=model_version,
+                        feature_hash=feature_hash,
                     )
                 )
                 session.commit()
+                _prune(agent, session=session, model=CalibrationObservation)
             global _STORAGE_STATUS, _STORAGE_ERROR
             with _LOCK:
                 _STORAGE_STATUS, _STORAGE_ERROR = "available", ""
@@ -180,11 +251,53 @@ def record(agent: str, *, key: str, stated: float, at: datetime | None = None) -
         agent_history = _HISTORY.setdefault(agent, {})
         if key in agent_history:
             return False
-        agent_history[key] = _Prediction(stated=stated, at=timestamp.isoformat())
+        agent_history[key] = _Prediction(
+            stated=stated,
+            at=timestamp.isoformat(),
+            model_version=model_version,
+            feature_hash=feature_hash,
+        )
         if len(agent_history) > MAX_HISTORY:
             for stale in list(agent_history)[: len(agent_history) - MAX_HISTORY]:
                 agent_history.pop(stale, None)
         return True
+
+
+def _prune(agent: str, *, session: Any, model: Any, keep: int | None = None) -> int:
+    """Delete all but the newest *keep* rows for *agent*. Returns rows removed.
+
+    Ordering is by primary key rather than ``predicted_at``: a caller may pass an
+    explicit timestamp, so wall-clock order is not the insertion order, and the
+    id is the only strictly monotonic column here.
+    """
+    cap = MAX_PERSISTED_PER_AGENT if keep is None else int(keep)
+    if cap < 0:
+        raise ValueError("retention cap cannot be negative")
+    keep_ids = [
+        row[0] for row in session.query(model.id).filter_by(agent=agent).order_by(model.id.desc()).limit(cap).all()
+    ]
+    query = session.query(model).filter(model.agent == agent)
+    if keep_ids:
+        query = query.filter(model.id.notin_(keep_ids))
+    removed = query.delete(synchronize_session=False)
+    session.commit()
+    return int(removed or 0)
+
+
+def prune(agent: str, *, keep: int | None = None) -> int:
+    """Apply the retention bound to one agent's stored observations.
+
+    Exposed because the cap was previously enforced only on the in-memory copy:
+    the table behind it had no bound at all, and an operator had no way to trim
+    it without SQL. Returns 0 when no shared store is configured.
+    """
+    factory = _session_factory()
+    if factory is None:
+        return 0
+    from database.models import CalibrationObservation
+
+    with factory() as session:
+        return _prune(agent, session=session, model=CalibrationObservation, keep=keep)
 
 
 def resolve(agent: str, *, key: str, correct: bool) -> bool:
@@ -233,6 +346,19 @@ def assess(agent: str, *, stated: float) -> CalibrationReport:
     # says nothing about its accuracy at 55%, and pooling them would hide both.
     band = [p for p in history if p.correct is not None and abs(p.stated - stated) <= TOLERANCE]
     resolved = len(band)
+    # Which models this reading actually covers. A confidence band pooled across
+    # two models is a rate about neither of them, and before the rows carried an
+    # identity there was no way to see that from the report.
+    models = sorted({p.model_version for p in band if p.model_version})
+    mixed = len(models) > 1
+    meta = {"storage": storage_status(), "models": models, "mixed_models": mixed}
+    mixed_note = (
+        f" These {resolved} prediction(s) came from {len(models)} different models "
+        f"({', '.join(models)}): a rate pooled across models is not a calibration reading "
+        "for any one of them."
+        if mixed
+        else ""
+    )
 
     if resolved < MIN_SAMPLE:
         return CalibrationReport(
@@ -244,9 +370,9 @@ def assess(agent: str, *, stated: float) -> CalibrationReport:
             note=(
                 f"This confidence has not been checked: {resolved} resolved prediction(s) near "
                 f"{stated:.0%} from {agent}, and {MIN_SAMPLE} are needed before a rate means anything. "
-                "Read it as the author's judgement, not as a measured frequency."
+                "Read it as the author's judgement, not as a measured frequency." + mixed_note
             ),
-            meta={"storage": storage_status()},
+            meta=meta,
         )
 
     observed = sum(1 for p in band if p.correct) / resolved
@@ -275,8 +401,8 @@ def assess(agent: str, *, stated: float) -> CalibrationReport:
         observed=round(observed, 4),
         resolved=resolved,
         calibrated=True,
-        note=verdict,
-        meta={"storage": storage_status()},
+        note=verdict + mixed_note,
+        meta=meta,
     )
 
 
@@ -340,7 +466,9 @@ __all__ = [
     "TOLERANCE",
     "CalibrationReport",
     "assess",
+    "configure_from_database",
     "configure_storage",
+    "prune",
     "record",
     "reset_for_testing",
     "resolve",

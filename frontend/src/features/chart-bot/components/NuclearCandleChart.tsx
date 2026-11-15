@@ -32,7 +32,7 @@ import {
 } from 'lightweight-charts';
 import { useNuclearStore, selectActiveBars } from '../store/nuclear-store';
 import { fmtPrice, fmtPctRaw, fmtSpread } from '../../../lib/utils';
-import { severityColor } from '../types/nuclear';
+import { severityColor, severityInk } from '../types/nuclear';
 import type { OHLCVBar } from '../types/nuclear';
 import { toUTCSeconds as toUTC } from '../../../lib/chartTime';
 import { assessBars } from '../../../lib/barQuality';
@@ -92,7 +92,7 @@ const PriceHeader = memo(() => {
       </span>
       <span style={s.spread}>Spread: {fmtSpread(price.spread)}</span>
       {severity > 0 && (
-        <span style={{ ...s.severityTag, background: color, color: '#000' }}>
+        <span style={{ ...s.severityTag, background: color, color: severityInk(severity) }}>
           SEV {severity}
         </span>
       )}
@@ -360,7 +360,7 @@ export default NuclearCandleChart;
 const s: Record<string, React.CSSProperties> = {
   wrapper: {
     flex: 1, display: 'flex', flexDirection: 'column',
-    background: tokenColor('--sunken'), position: 'relative', minWidth: 0,
+    background: 'var(--sunken)', position: 'relative', minWidth: 0,
   },
   headerRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -372,16 +372,16 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
   },
   symbolLabel: {
-    fontSize: 'var(--fs-body)', fontWeight: 800, color: tokenColor('--warn'), letterSpacing: 1,
+    fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--warn)', letterSpacing: 1,
   },
   midPrice: {
-    fontSize: 'var(--fs-head)', fontWeight: 900, color: '#f1f5f9', fontFamily: 'monospace',
+    fontSize: 'var(--fs-head)', fontWeight: 900, color: 'var(--text)', fontFamily: 'monospace',
   },
   changePct: {
     fontSize: 'var(--fs-label)', fontWeight: 700, fontFamily: 'monospace',
   },
   spread: {
-    fontSize: 'var(--fs-micro)', color: tokenColor('--text-muted'), fontFamily: 'monospace',
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', fontFamily: 'monospace',
   },
   severityTag: {
     fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px',
@@ -412,7 +412,7 @@ const s: Record<string, React.CSSProperties> = {
   },
   legendItem: {
     display: 'flex', alignItems: 'center', gap: 'var(--space-4)',
-    fontSize: 'var(--fs-micro)', color: tokenColor('--text-muted'),
+    fontSize: 'var(--fs-micro)', color: 'var(--text-muted)',
   },
   legendDot: {
     width: 8, height: 8, borderRadius: '50%',

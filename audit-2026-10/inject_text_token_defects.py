@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -117,7 +116,11 @@ def digest(path: Path) -> str:
 def run_audit() -> tuple[int, str]:
     proc = subprocess.run(
         [sys.executable, str(ROOT / AUDIT_SUITE)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300,
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)
 
@@ -125,7 +128,11 @@ def run_audit() -> tuple[int, str]:
 def run_gate() -> tuple[int, str]:
     proc = subprocess.run(
         ["npx", "vitest", "run", GATE],
-        cwd=FRONTEND, capture_output=True, text=True, timeout=900,
+        cwd=FRONTEND,
+        capture_output=True,
+        text=True,
+        timeout=900,
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)
 
@@ -195,9 +202,11 @@ def main() -> int:
                 "agreed": (ca_code != 0) == (gate_code != 0),
             }
         )
-        print(f"[{index}] {got:7} (expected {expected:7}) {'ok' if ok else 'WRONG'}  "
-              f"audit={'red' if ca_code else 'green'}/{named_ca} "
-              f"gate={'red' if gate_code else 'green'}/{named_gate}  {label}")
+        print(
+            f"[{index}] {got:7} (expected {expected:7}) {'ok' if ok else 'WRONG'}  "
+            f"audit={'red' if ca_code else 'green'}/{named_ca} "
+            f"gate={'red' if gate_code else 'green'}/{named_gate}  {label}"
+        )
         if must_be_caught and not both_named:
             print(f"      audit said:  {ca_out.strip().splitlines()[-1]}")
             print(f"      gate said:   {gate_out.strip().splitlines()[-1]}")
@@ -209,8 +218,10 @@ def main() -> int:
     ca_code, _ = run_audit()
     gate_code, _ = run_gate()
     restored = ca_code == 0 and gate_code == 0
-    print(f"\nafter restore: audit {'green' if ca_code == 0 else 'RED'}, "
-          f"gate {'green' if gate_code == 0 else 'RED'}  hash matches: {digest(STYLES) == before}")
+    print(
+        f"\nafter restore: audit {'green' if ca_code == 0 else 'RED'}, "
+        f"gate {'green' if gate_code == 0 else 'RED'}  hash matches: {digest(STYLES) == before}"
+    )
 
     payload = {
         "harness": "audit-2026-10/inject_text_token_defects.py",
@@ -248,8 +259,10 @@ def main() -> int:
     if not args.keep:
         shutil.rmtree(BACKUP, ignore_errors=True)
 
-    print(f"injected {payload['injected']} · caught {payload['caught']} · "
-          f"stayed green {payload['expected_green']} · survived {len(survived)} · bad {payload['bad']}")
+    print(
+        f"injected {payload['injected']} · caught {payload['caught']} · "
+        f"stayed green {payload['expected_green']} · survived {len(survived)} · bad {payload['bad']}"
+    )
     print(f"instruments agreed on every injection: {payload['instruments_agreed_on_every_injection']}")
     print(f"evidence: {EVIDENCE.relative_to(ROOT)}")
     return 0 if not survived else 1

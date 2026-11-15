@@ -51,6 +51,8 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+_HELD_TASKS: set[asyncio.Task[None]] = set()
+
 
 # ---------------------------------------------------------------------------
 # SecureConfig
@@ -482,7 +484,8 @@ class AlertManager:
                 loop = asyncio.get_running_loop()
                 if loop.is_running():
                     _t = asyncio.create_task(self._bot.send_message(self._chat_id, message))
-                    _t.add_done_callback(lambda _: None)
+                    _HELD_TASKS.add(_t)
+                    _t.add_done_callback(_HELD_TASKS.discard)
             except Exception as exc:
                 logger.warning("AlertManager.send telegram: %s", exc)
 

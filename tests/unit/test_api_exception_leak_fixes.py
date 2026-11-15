@@ -23,6 +23,7 @@ Covered endpoints / files:
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -255,8 +256,17 @@ class TestNuclearStrategyErrorsNotLeaked:
 
 class TestMlAnomalyErrorsNotLeaked:
     @pytest.fixture()
-    def client(self) -> TestClient:
+    def client(self, tmp_path: Path, monkeypatch) -> TestClient:
+        from api import ml_anomaly
         from api.ml_anomaly import router as anomaly_router
+
+        # `/fit` persists the model it trains, and the default path is inside the
+        # repository (`ml/saved_models/anomaly_weighter.pkl`, gitignored but still
+        # on disk, which is what the provenance and docs ratchets scan). A test
+        # that reaches a successful fit therefore writes an artefact it does not
+        # clean up, and the next full run reports it as an unlisted model. Point
+        # the module at the test's own directory.
+        monkeypatch.setattr(ml_anomaly, "_ANOMALY_MODEL_PATH", tmp_path / "anomaly_weighter.pkl")
 
         app = FastAPI()
         _user = TokenPayload(sub="test-admin", role="admin")
@@ -272,12 +282,38 @@ class TestMlAnomalyErrorsNotLeaked:
         assert resp.status_code in (500, 503)
         assert _INTERNAL_MSG not in resp.text
 
-    def test_fit_store_error_not_leaked(self, client: TestClient):
-        with patch("api.ml_anomaly._get_live_store", side_effect=RuntimeError(_INTERNAL_MSG)):
+    def test_fit_error_detail_is_not_leaked(self, client: TestClient):
+        """A failure inside the fit itself answers 500 with a generic detail.
+
+        This used to patch `_get_live_store`, which `/fit` no longer calls — it
+        fits `AnomalyWeighter` directly — so the assertion only held while no
+        OHLCV was available (`_load_ohlcv` raising 503 has its own test below).
+        On a host where a previous test had left bars in the store, the request
+        trained a model and answered 200, and the test wrote
+        `ml/saved_models/anomaly_weighter.pkl` into the working tree. Both halves
+        are pinned now: synthetic bars so the load cannot decide the outcome, and
+        a failing `fit` so the 500 path is the one under test.
+        """
+        import pandas as pd
+
+        bars = pd.DataFrame(
+            {
+                "open": [2000.0 + i for i in range(60)],
+                "high": [2001.0 + i for i in range(60)],
+                "low": [1999.0 + i for i in range(60)],
+                "close": [2000.5 + i for i in range(60)],
+                "volume": [100.0] * 60,
+            }
+        )
+        with (
+            patch("api.ml_anomaly._load_ohlcv", return_value=bars),
+            patch("research.pipeline.anomaly.AnomalyWeighter.fit", side_effect=RuntimeError(_INTERNAL_MSG)),
+        ):
             resp = client.post("/api/ml/anomaly/fit", json={"symbol": "XAUUSD"})
 
-        assert resp.status_code in (500, 503)
+        assert resp.status_code == 500
         assert _INTERNAL_MSG not in resp.text
+        assert resp.json()["detail"] == "Anomaly detector fit failed."
 
     def test_fit_error_detail_is_generic(self, client: TestClient):
         mock_store = MagicMock()

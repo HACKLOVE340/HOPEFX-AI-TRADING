@@ -678,9 +678,18 @@ def test_it_finds_the_real_flags_it_was_blind_to():
     """A check that cannot fire on its own repository is the defect it hunts.
 
     Asserting against the live tree rather than a fixture is the point: the
-    fixture is what hid this for so long. If these three flags are ever renamed
-    this test fails loudly, which is the correct outcome — it is naming the
-    instances that proved the check was dead.
+    fixture is what hid this for so long. If these flags are ever renamed this
+    test fails loudly, which is the correct outcome — it is naming the instances
+    that proved the check was dead.
+
+    Two of the three instances have since been FIXED rather than renamed.
+    `DRIFT_BLOCK` and `MODEL_QUALITY_BLOCK` defaulted off, which meant the safety
+    controls they gate were off in every environment that had not been told
+    otherwise; ADR 0019 turned both on, so the walker correctly stops reporting
+    them. That is the check working, and the assertion is now two-sided: a flag
+    that is still permissive must be reported, and a flag that has been made
+    fail-closed must not be. `FEATURE_ONLINE_LEARNING` stays as the live
+    instance, so this cannot pass by the walker finding nothing.
     """
     from ai.improve import walker
 
@@ -689,8 +698,14 @@ def test_it_finds_the_real_flags_it_was_blind_to():
     assert report.summary()["files_walked"] > 10, "walked almost nothing; the assertion below would be vacuous"
 
     claimed = " ".join(f.claim for f in hits)
-    for flag in ("DRIFT_BLOCK", "MODEL_QUALITY_BLOCK", "FEATURE_ONLINE_LEARNING"):
-        assert flag in claimed, f"{flag} is a permissive default in ml/ and was not reported"
+    assert "FEATURE_ONLINE_LEARNING" in claimed, (
+        "the live permissive default in ml/ was not reported; the walker has gone blind again"
+    )
+    for fixed in ("DRIFT_BLOCK", "MODEL_QUALITY_BLOCK"):
+        assert fixed not in claimed, (
+            f"{fixed} still defaults off in ml/ — the control it gates is off in every "
+            "environment that has not been told otherwise, and ADR 0019 turned it on"
+        )
 
 
 # ── polarity: an opt-out flag is SAFE when it is off ──────────────────────────

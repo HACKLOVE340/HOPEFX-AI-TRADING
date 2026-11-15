@@ -69,7 +69,9 @@ def measurement():
 def test_the_measurement_reads_the_app_and_the_front_end_tree(measurement):
     _module, routes, sources, _report = measurement
     assert len(routes) > 300, f"only {len(routes)} write routes found — is the app being assembled?"
-    assert len(sources) >= 100, f"only {len(sources)} front-end sources read — the scan would call everything unreferenced"
+    assert len(sources) >= 100, (
+        f"only {len(sources)} front-end sources read — the scan would call everything unreferenced"
+    )
     # the denominator is the app's own, not a list compiled by hand
     assert all(method in ("POST", "PUT", "PATCH", "DELETE") for method, _path, _where in routes)
 
@@ -198,7 +200,21 @@ def test_headless_routes_are_named_with_their_reason(measurement):
         assert row["rule"], f"{row['path']} is classified headless with no stated reason"
     reasons = {row["rule"] for row in report["headless_by_rule_detail"]}
     for reason in reasons:
-        assert reason.startswith(("inbound provider webhook", "credential entry point", "liveness probe", "scrape endpoint", "API documentation", "schema mount", "infrastructure mount", "internal surface", "scheduled job", "job runner control", "websocket")), reason
+        assert reason.startswith(
+            (
+                "inbound provider webhook",
+                "credential entry point",
+                "liveness probe",
+                "scrape endpoint",
+                "API documentation",
+                "schema mount",
+                "infrastructure mount",
+                "internal surface",
+                "scheduled job",
+                "job runner control",
+                "websocket",
+            )
+        ), reason
 
 
 def test_the_rules_do_not_swallow_the_two_factor_enrolment_gap(measurement):
@@ -212,10 +228,7 @@ def test_the_rules_do_not_swallow_the_two_factor_enrolment_gap(measurement):
     """
     module, _routes, _sources, report = measurement
     two_factor = {
-        row["path"]
-        for bucket in ("headless_by_rule_detail",)
-        for row in report[bucket]
-        if "/2fa/" in row["path"]
+        row["path"] for bucket in ("headless_by_rule_detail",) for row in report[bucket] if "/2fa/" in row["path"]
     }
     assert not two_factor, f"the rule list is hiding the 2FA enrolment gap again: {sorted(two_factor)}"
     reported = {

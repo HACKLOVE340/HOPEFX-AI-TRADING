@@ -58,9 +58,13 @@ describe('helpers — F5-01', () => {
     expect(toSlashPair('XAU/USD')).toBe('XAU/USD');
   });
 
-  it('leaves an index or anything not six characters alone', () => {
-    expect(toSlashPair('NAS100')).toBe('NAS/100');   // six chars — documented limit
+  it('leaves a non-pair ticker alone, whatever its length', () => {
+    // NAS100 is six CHARACTERS but not six letters; slicing it yielded the
+    // nonsense pair NAS/100, which no broadcast, gate or order matches. The
+    // letter rule (ADR 0048) passes it through unchanged.
+    expect(toSlashPair('NAS100')).toBe('NAS100');
     expect(toSlashPair('US30')).toBe('US30');
+    expect(toSlashPair('USOIL')).toBe('USOIL');
   });
 
   it('knows which pairs quote in USD', () => {

@@ -34,6 +34,19 @@ def _manifest(store: DurableExperienceStore) -> str:
     return store.register_manifest({**core, "manifest_id": manifest_id})
 
 
+# Fixed but REALISTIC digests. They used to be single-character runs ("a"*64,
+# "b"*64, …), which is exactly the shape of this session's CONFIG_ENCRYPTION_KEY
+# (64 a's, set in conftest): one app startup registers that value in the output
+# guardrail's known-secret registry, and every later experience-store append
+# carrying the fixture id was refused as credential leakage — in full-suite
+# order only, and in a file that never touches the guardrail. Real SHA-256
+# digests never contain such runs, so no plausible registered secret collides.
+_DIGESTS = {
+    name: hashlib.sha256(name.encode()).hexdigest()
+    for name in ("sample", "dataset-manifest", "candidate-manifest", "activation-manifest", "signal-model", "artifact")
+}
+
+
 def test_live_candidate_state_and_suggestion_share_durable_decision_lineage(monkeypatch):
     from api import ml_ops
 
@@ -44,11 +57,11 @@ def test_live_candidate_state_and_suggestion_share_durable_decision_lineage(monk
         factory = sessionmaker(bind=engine, expire_on_commit=False)
         store = DurableExperienceStore(factory, tenant_id="tenant-api")
         manifest_id = _manifest(store)
-        sample_id = "a" * 64
-        signal_model_sha256 = "b" * 64
-        candidate_manifest_id = "c" * 64
-        activation_manifest_id = "d" * 64
-        artifact_sha256 = "e" * 64
+        sample_id = _DIGESTS["sample"]
+        signal_model_sha256 = _DIGESTS["signal-model"]
+        candidate_manifest_id = _DIGESTS["candidate-manifest"]
+        activation_manifest_id = _DIGESTS["activation-manifest"]
+        artifact_sha256 = _DIGESTS["artifact"]
         decision_bar = datetime.now(UTC).replace(microsecond=0)
         source_bar = decision_bar - timedelta(minutes=5)
         decision = store.append(

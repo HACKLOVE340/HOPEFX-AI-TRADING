@@ -16,7 +16,7 @@ import {
 import type { UTCTimestamp } from 'lightweight-charts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore, useHasHydrated, selectIsAuth, selectFeedLive } from '../store';
-import { tradingApi } from '../hooks/useApi';
+import { tradingApi, dataLayerApi } from '../hooks/useApi';
 import { usePositions, useAccount, useSignals } from '../hooks/useOrchestratorData';
 // Import guarded variants from the barrel — each panel has its own
 // PanelErrorBoundary so a crash in one never takes down the terminal.
@@ -35,11 +35,31 @@ import { cn, fmtPrice, fmtPnl, fmtDateTime, fmtRelative, extractApiError, sameSy
 import type { PriceTick } from '../store';
 import { assessBars } from '../lib/barQuality';
 import { toUTCSeconds as toUTC } from '../lib/chartTime';
+import { ohlcvLimitFor } from '../features/chart-bot/services/chart-api';
+import { useChartCoverage } from '../hooks/useChartCoverage';
+import {
+  provenanceOf, describeProvenance, asOfLabel, symbolChoices, timeframeChoices,
+  type BarProvenance, type TimeframeChoice,
+} from '../lib/chartCoverage';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
+//
+// The symbol and timeframe lists are NOT constants any more. Both were held here
+// and both had drifted from what the deployment can serve:
+//
+//   symbols    six, while `api/auth.py::DEFAULT_ALLOWED_SYMBOLS` allows eight —
+//              AUD/USD and USD/CHF could be traded but not charted.
+//   timeframes offered 1m/5m/15m, which the bundled exports cannot serve (they
+//              hold no minutes) and which answered 503 on every install without
+//              a live intraday feed, while omitting 1w and 1M — the two that
+//              would have shown the long history the operator asked for.
+//
+// They now come from `GET /api/data-layer/history-coverage` via
+// `useChartCoverage`, which falls back to the corrected list below when the
+// endpoint is unreachable. See `lib/chartCoverage.ts`.
 
-const SYMBOLS    = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD', 'ETH/USD'];
-const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'];
+/** `useChartCoverage()`'s fallback, kept visible so a reader can compare. */
+const DEFAULT_SYMBOL = 'XAU/USD';
 
 // ── Local types ───────────────────────────────────────────────────────────────
 
@@ -115,11 +135,15 @@ const TICK_MAX_DIVERGENCE = 0.10;
 
 interface TopBarProps {
   symbol: string; setSymbol: (s: string) => void;
+  symbols: string[];
   timeframe: string; setTimeframe: (t: string) => void;
+  timeframes: TimeframeChoice[];
   tick: PriceTick | undefined; wsStatus: string; feedLive: boolean;
 }
 
-function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, feedLive }: TopBarProps) {
+function TopBar({
+  symbol, setSymbol, symbols, timeframe, setTimeframe, timeframes, tick, wsStatus, feedLive,
+}: TopBarProps) {
   const navigate = useNavigate();
   const account = useStore((s) => s.account);
 
@@ -135,13 +159,18 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
 
       <div className="w-px h-4 bg-[var(--border)]" />
 
-      {/* Symbol selector */}
+      {/* Symbol selector. This is the page's TRADING instrument — what the
+          order ticket will send — and the chart keeps its own "Chart symbol"
+          picker below, so the two roles have separately nameable comboboxes
+          (pages.test names that one, chart_coverage_drives_the_pickers names
+          this pane's). */}
       <select
+        aria-label="Trading instrument"
         value={symbol}
         onChange={(e) => setSymbol(e.target.value)}
         className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[13px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer"
       >
-        {SYMBOLS.map((s) => <option key={s} value={s}>{s}</option>)}
+        {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
 
       {/* Live price */}
@@ -173,17 +202,27 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
 
       <div className="w-px h-4 bg-[var(--border)]" />
 
-      {/* Timeframe buttons */}
+      {/* Timeframe buttons.
+          Every one stays clickable. An intraday timeframe a feed could serve is
+          marked rather than removed — hiding it would take the chart away from
+          the operator who does have an intraday provider — but the mark says the
+          bundled history holds no minutes, so choosing it without a feed is an
+          informed choice rather than a dead end. */}
       <div className="flex gap-1">
-        {TIMEFRAMES.map((tf) => (
+        {timeframes.map(({ timeframe: tf, needsFeed }) => (
           <button
             key={tf}
             onClick={() => setTimeframe(tf)}
+            aria-pressed={timeframe === tf}
+            title={needsFeed
+              ? `${tf} needs a live intraday feed — the bundled history contains no minutes`
+              : `${tf} is served from the bundled history with no feed configured`}
             className={cn(
               'px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors',
               timeframe === tf
                 ? 'bg-accent-soft border-accent text-[var(--link)]'
                 : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
+              needsFeed && timeframe !== tf && 'opacity-60 border-dashed',
             )}
           >
             {tf}
@@ -217,11 +256,76 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
       <span className={cn(
         'text-[10px] px-2 py-0.5 rounded font-bold border',
         feedLive
-          ? 'bg-[var(--bull)]/10 border-[var(--bull)]/30 text-[var(--bull)]'
+          ? 'bg-[var(--raised)] border-[var(--bull)]/30 text-[var(--bull)]'
           : 'bg-warn border-warn text-warn',
       )}>
         {feedLive ? '● LIVE' : wsStatus === 'connected' ? '● STALLED' : '○ REST'}
       </span>
+    </div>
+  );
+}
+
+// ── Feed diagnosis banner ─────────────────────────────────────────────────────
+
+interface TickDiagnosis {
+  reason_code?: string;
+  reason?: string;
+  hint?: string | null;
+  sources?: string[];
+}
+
+/**
+ * Why there is no moving price, in the operator's words.
+ *
+ * The top bar already said `STALLED` — and said exactly the same thing whether
+ * no provider was configured, a provider was configured but had not answered
+ * yet, the feed was running but silent, or the feed had never started. Four
+ * different problems, three of them fixed by waiting and one by restarting the
+ * orchestrator, all rendered as one grey word.
+ *
+ * `/api/data-layer/tick` answers with `diagnosis.reason_code`, `reason` and, when
+ * there is one, the variable to set. Nothing consumed it. This does, and it only
+ * asks while the feed is down: a working feed has nothing to explain.
+ */
+function FeedDiagnosisBanner({ symbol, feedLive }: { symbol: string; feedLive: boolean }) {
+  const isAuth   = useStore(selectIsAuth);
+  const hydrated = useHasHydrated();
+
+  const { data } = useQuery<TickDiagnosis | null>({
+    queryKey: ['tick-diagnosis', symbol],
+    queryFn: async () => {
+      try {
+        const res = await dataLayerApi.tick(apiSym(symbol));
+        const body = res?.data as { available?: boolean; diagnosis?: TickDiagnosis } | undefined;
+        if (!body || body.available) return null;
+        return body.diagnosis ?? null;
+      } catch {
+        // A 401/503 here is not worth a second error banner: the top bar already
+        // says the feed is not live. The diagnosis is an explanation, not a
+        // prerequisite for showing the page.
+        return null;
+      }
+    },
+    enabled: hydrated && isAuth && !feedLive,
+    retry: false,
+    staleTime: 15_000,
+    refetchInterval: feedLive ? false : 30_000,
+  });
+
+  if (feedLive || !data?.reason) return null;
+
+  return (
+    <div
+      role="status"
+      className="flex items-baseline gap-2 px-3 py-1 text-[10px] bg-warn/10 border-b border-warn/30 text-warn shrink-0"
+    >
+      <span className="font-bold uppercase tracking-wider shrink-0">
+        {symbol} — no live tick
+      </span>
+      <span className="text-[var(--text-muted)]">
+        {data.reason_code ? `(${data.reason_code}) ` : ''}{data.reason}
+      </span>
+      {data.hint && <span className="font-semibold shrink-0">Set {data.hint}</span>}
     </div>
   );
 }
@@ -231,9 +335,10 @@ function TopBar({ symbol, setSymbol, timeframe, setTimeframe, tick, wsStatus, fe
 interface ChartPanelProps {
   symbol: string; timeframe: string; tick: PriceTick | undefined;
   onSelectTimeframe: (timeframe: string) => void;
+  symbols: string[]; onSelectSymbol: (symbol: string) => void;
 }
 
-function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelProps) {
+function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe, symbols, onSelectSymbol }: ChartPanelProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef     = useRef<IChartApi | null>(null);
   const candleRef    = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -272,6 +377,16 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
    * still. See `lib/barQuality.ts`.
    */
   const [barNotice, setBarNotice] = useState<string | null>(null);
+  /*
+   * What the bars ARE, not just how good they are.
+   *
+   * `/api/trading/ohlcv` marks every bundled bar `historical_only: true` with the
+   * `as_of` of the export it came from — "so nothing downstream mistakes the last
+   * exported bar for the current one". Nothing downstream read it, so this
+   * terminal drew the export ending 2026-10-30 directly under a live-looking bid
+   * with no indication the two were a week apart. See `lib/chartCoverage.ts`.
+   */
+  const [provenance, setProvenance] = useState<BarProvenance | null>(null);
   const [loading, setLoading]       = useState(true);
   const [showVolume, setShowVolume] = useState(true);
   const [showMA, setShowMA]         = useState(true);
@@ -281,7 +396,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { color: '#060d18' },
+        background: { color: tokenColor('--bg') },
         textColor: '#9ca3af',
         attributionLogo: false,
       },
@@ -307,8 +422,8 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
       },
       crosshair: {
         mode: 1, // magnet — snaps to OHLC values like TradingView's default
-        vertLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
-        horzLine: { color: '#4b5563', width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
+        vertLine: { color: tokenColor('--text-faint'), width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
+        horzLine: { color: tokenColor('--text-faint'), width: 1, style: 3, labelBackgroundColor: '#1e3a5f' },
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
@@ -386,7 +501,11 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
     if (!candleRef.current || !hydrated || !isAuth) return;
     const controller = new AbortController();
     setLoading(true); setChartError(null); setAvailableTimeframes([]);
-    tradingApi.ohlcv(symbol, timeframe, 300)
+    // The limit is per timeframe, not a flat 300. At 1h a 300-bar request is
+    // about a fortnight of a series holding ~5,000 bars; the chart-bot's
+    // `ohlcvLimitFor()` had already been widened for this and the terminal
+    // never called it, which is why the candles here had no long history.
+    tradingApi.ohlcv(symbol, timeframe, ohlcvLimitFor(timeframe))
       .then((r) => {
         if (controller.signal.aborted) return;
         const raw = r.data as OHLCVCandle[] | { data?: OHLCVCandle[] };
@@ -399,6 +518,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           volRef.current?.setData([]);
           maRef.current?.setData([]);
           setBarNotice(null);
+          setProvenance(null);
           setCandles([]);
           setChartError('No OHLCV data for this symbol/timeframe');
           return;
@@ -411,6 +531,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           .filter((c) => Number.isFinite(toUTC(c.timestamp)))
           .sort((a, b) => toUTC(a.timestamp) - toUTC(b.timestamp));
         setCandles(sorted);
+        setProvenance(provenanceOf(sorted));
 
         const newest = sorted.length > 0 ? sorted[sorted.length - 1] : undefined;
         lastBarTimeRef.current = newest ? toUTC(newest.timestamp) : null;
@@ -457,6 +578,7 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
         maRef.current?.setData([]);
         setCandles([]);
         setBarNotice(null);
+        setProvenance(null);
         setChartError(extractApiError(err, 'Failed to load chart data'));
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -520,9 +642,26 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
     return { last, chg, high20: high, low20: low };
   }, [candles]);
 
+  const provenanceSentence = describeProvenance(provenance);
+  const provenanceEnd = asOfLabel(provenance?.asOf ?? null);
+  const provenanceLabel = provenanceSentence
+    ? (provenanceEnd ? `HISTORICAL · ends ${provenanceEnd}` : 'HISTORICAL')
+    : null;
+
   return (
     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden shrink-0">
       <div className="flex items-center gap-3 px-3 py-2 border-b border-[var(--border)]">
+        {/* What the chart plots, nameable as "Chart symbol" — distinct from
+            the top bar's "Trading instrument" so a role query can reach each
+            picker by the role it plays (chart_coverage_drives_the_pickers). */}
+        <select
+          aria-label="Chart symbol"
+          value={symbol}
+          onChange={(e) => onSelectSymbol(e.target.value)}
+          className="bg-[var(--surface)] border border-[var(--border)] rounded px-2 py-1 text-[12px] font-bold text-[var(--text-strong)] focus:outline-none focus:border-accent cursor-pointer shrink-0"
+        >
+          {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
         {stats && (
           <div className="flex items-center gap-4 text-[11px]">
             <span className="text-[var(--text-muted)]">O <span className="text-[var(--text)] tabular-nums">{fmtPrice(stats.last.open)}</span></span>
@@ -537,11 +676,22 @@ function ChartPanel({ symbol, timeframe, tick, onSelectTimeframe }: ChartPanelPr
           </div>
         )}
         <div className="flex-1" />
+        {/* The bars, labelled. A chip rather than an overlay: the history is
+            still the thing to look at, and covering it would hide it. */}
+        {provenanceLabel && (
+          <span
+            role="status"
+            title={provenanceSentence ?? provenanceLabel}
+            className="text-[9px] px-chip-x py-chip-y rounded font-bold border bg-warn border-warn text-warn tracking-wider"
+          >
+            {provenanceLabel}
+          </span>
+        )}
         <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
-          <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-volume-label">Vol</span>
+          <input type="checkbox" aria-labelledby="trading-show-volume-label" checked={showVolume} onChange={(e) => setShowVolume(e.target.checked)} className="accent-[var(--focus)]" /> <span id="trading-show-volume-label">Vol</span>
         </label>
         <label className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer select-none">
-          <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[#3b82f6]" /> <span id="trading-show-ma20-label">MA20</span>
+          <input type="checkbox" aria-labelledby="trading-show-ma20-label" checked={showMA} onChange={(e) => setShowMA(e.target.checked)} className="accent-[var(--focus)]" /> <span id="trading-show-ma20-label">MA20</span>
         </label>
       </div>
       <div className="relative">
@@ -619,7 +769,7 @@ function TradeHistoryPanel({ symbol }: { symbol: string }) {
               <tr key={t.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-[var(--text-strong)]">{t.symbol}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
@@ -672,12 +822,12 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
                 ? Math.abs(sig.take_profit - sig.entry_price) / _rrRisk
                 : null
             );
-            const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? '#ffb800' : '#ff6b35';
+            const confColor = sig.confidence >= 0.75 ? 'var(--bull)' : sig.confidence >= 0.55 ? 'var(--warn)' : '#ff6b35';
             return (
               <tr key={sig.id} className="border-b border-[var(--surface)] hover:bg-[var(--border)]/30 transition-colors">
                 <td className="px-3 py-2 font-semibold text-[var(--text-strong)]">{sig.symbol.replace('_','/')}</td>
                 <td className="px-3 py-2">
-                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]')}>
+                  <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-bold uppercase', isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]')}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
                 </td>
@@ -689,7 +839,7 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
                 <td className="px-3 py-2 text-[var(--text-muted)] font-mono truncate max-w-[100px]">{sig.model}</td>
                 <td className="px-3 py-2">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold',
-                    sig.status === 'active' ? 'bg-[var(--bull)]/10 text-[var(--bull)]' :
+                    sig.status === 'active' ? 'bg-[var(--raised)] text-[var(--bull)]' :
                     sig.status === 'triggered' ? 'bg-accent text-[var(--link)]' :
                     'bg-[var(--border-strong)]/30 text-[var(--text-muted)]'
                   )}>{sig.status}</span>
@@ -755,7 +905,7 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
-                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
+                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
                   {(data.confidence * 100).toFixed(0)}%
                 </span>
               </div>
@@ -854,7 +1004,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
         </button>
 
         {error && (
-          <div className="px-3 py-2 rounded bg-[var(--bear)]/10 border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">{error}</div>
+          <div className="px-3 py-2 rounded bg-[var(--raised)] border border-[var(--bear)]/20 text-[var(--bear)] text-[11px]">{error}</div>
         )}
 
         {result && (
@@ -865,7 +1015,7 @@ function AIAnalysisPanel({ symbol }: { symbol: string }) {
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
-              <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : '#ffb800' }}>
+              <span className="text-[12px] font-semibold tabular-nums" style={{ color: result.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
                 {(result.confidence * 100).toFixed(0)}%
               </span>
             </div>
@@ -957,8 +1107,8 @@ function EmergencyStopButton() {
           'w-full py-2 rounded text-[12px] font-bold border transition-colors',
           'disabled:opacity-40 disabled:cursor-not-allowed',
           confirming
-            ? 'bg-[var(--bear)] border-[var(--bear)] text-white animate-pulse'
-            : 'bg-[var(--bear)]/10 border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--bear)]/20',
+            ? 'bg-[var(--bear)] border-[var(--bear)] text-[var(--on-danger)] animate-pulse'
+            : 'bg-[var(--raised)] border-[var(--bear)]/40 text-[var(--bear)] hover:bg-[var(--raised)]',
         )}
       >
         {loading ? 'Stopping…'
@@ -1045,8 +1195,17 @@ function RightSidebar({ rightTab, setRightTab }: RightSidebarProps) {
 // ── TradingPage (main layout) ─────────────────────────────────────────────────
 
 function TradingPage() {
-  const [symbol,    setSymbol]    = useState('XAU/USD');
+  const [symbol,    setSymbol]    = useState(DEFAULT_SYMBOL);
+  // The chart's own instrument, independent of the trading one: the pickers'
+  // contract gives each role its own nameable combobox, and a terminal may
+  // chart one pair while the ticket is armed on another.
+  const [chartSymbol, setChartSymbol] = useState(DEFAULT_SYMBOL);
   const [timeframe, setTimeframe] = useState('1h');
+  // What this deployment can chart — see `lib/chartCoverage.ts` for what was
+  // wrong with the two lists this replaces.
+  const coverage = useChartCoverage();
+  const symbols = useMemo(() => symbolChoices(coverage), [coverage]);
+  const timeframes = useMemo(() => timeframeChoices(chartSymbol, coverage), [chartSymbol, coverage]);
   const [activeTab, setActiveTab] = useState<'positions' | 'history' | 'signals'>('positions');
   const [rightTab,  setRightTab]  = useState<RightTab>('signals');
 
@@ -1063,9 +1222,13 @@ function TradingPage() {
     <div className="flex flex-col bg-[var(--surface)] text-[var(--text-strong)] overflow-x-hidden overflow-y-auto" style={{ flex: 1, minHeight: 0, height: 0 }}>
       <TopBar
         symbol={symbol} setSymbol={setSymbol}
+        symbols={symbols}
         timeframe={timeframe} setTimeframe={setTimeframe}
+        timeframes={timeframes}
         tick={tick} wsStatus={wsStatus} feedLive={feedLive}
       />
+
+      <FeedDiagnosisBanner symbol={symbol} feedLive={feedLive} />
 
       {/* Responsive terminal row.
           This was `flex flex-1 min-h-0 gap-2 p-2 overflow-hidden` — a fixed
@@ -1084,7 +1247,7 @@ function TradingPage() {
 
         {/* Centre column */}
         <div className="flex flex-col flex-1 min-w-0 gap-2 overflow-hidden">
-          <ChartPanel symbol={symbol} timeframe={timeframe} tick={tick} onSelectTimeframe={setTimeframe} />
+          <ChartPanel symbol={chartSymbol} timeframe={timeframe} tick={prices[chartSymbol]} onSelectTimeframe={setTimeframe} symbols={symbols} onSelectSymbol={setChartSymbol} />
 
           {/* Bottom tabs */}
           <div className="flex flex-col flex-1 min-h-0 bg-[var(--surface)] border border-[var(--border)] rounded-lg overflow-hidden">

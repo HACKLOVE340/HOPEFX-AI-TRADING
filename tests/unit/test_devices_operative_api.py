@@ -152,7 +152,9 @@ def _client(*, role: str = "superadmin", two_factor: bool = True) -> TestClient:
 def _admin_client() -> TestClient:
     app = FastAPI()
     app.include_router(router)
-    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="root", role="admin", two_factor_verified=True)
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(
+        sub="root", role="admin", two_factor_verified=True
+    )
     return TestClient(app)
 
 
@@ -264,9 +266,9 @@ def test_the_inventory_labels_evidence_rather_than_asserting_devices() -> None:
     assert rows["tesla.fleet.vehicle"]["certification"] == "spec_only"
     assert body["counts"]["proven_on_hardware"] == 0
     assert "is not a working one" in body["note"]
-    job_types = next(
-        op for op in rows["hopefx.job_runner"]["operations"] if op["operation"] == "submit_job"
-    )["parameters"]
+    job_types = next(op for op in rows["hopefx.job_runner"]["operations"] if op["operation"] == "submit_job")[
+        "parameters"
+    ]
     assert {p["name"] for p in job_types} >= {"job_type", "approval_ref"}
     assert job_types[0]["choices"], "the allowlist is published, not implied"
 
@@ -395,9 +397,13 @@ def test_a_version_the_deployment_was_not_proven_against_is_refused() -> None:
 @pytest.mark.unit
 def test_a_submitted_job_completes_on_the_runners_observed_terminal_state() -> None:
     _runtime, runner = _install(FakeRunner(statuses=["running", "succeeded"]))
+    # `report` is a kit job: the runner's own model forbids caller options
+    # (profile/dataset_ref/strategy_ref/years/runs) on kit families, so the
+    # body is exactly job_type + approval_ref. Sending `profile` here is a
+    # guaranteed runner-side refusal, not a terminal-state test.
     response = _client().post(
         "/api/devices/operative/jobs",
-        json={"job_type": "report", "approval_ref": "APR-2026-1013-001", "profile": "smoke"},
+        json={"job_type": "report", "approval_ref": "APR-2026-1013-001"},
     )
     assert response.status_code == 202
     body = response.json()

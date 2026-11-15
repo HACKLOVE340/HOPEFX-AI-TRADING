@@ -62,6 +62,8 @@ from ml.model_paths import model_dir as _model_dir
 from ml.model_paths import packaged_model_dir as _packaged_model_dir
 from ml.artifact_provenance import recorded_digest_fields as _recorded_digest_fields
 from ml.artifact_provenance import sidecar_digest as _sidecar_digest
+from ml.prediction_contract import PredictionContract
+from ml.prediction_contract import attach as _attach_contract
 
 # This used to be the packaged path computed from __file__, which ignored
 # ML_MODEL_DIR — so retrained artifacts were never the ones served.
@@ -108,11 +110,26 @@ _MODEL_MAX_AGE_DAYS = float(os.getenv("MODEL_MAX_AGE_DAYS", "30"))
 _STALE_MODEL_BLOCK: bool = os.getenv("STALE_MODEL_BLOCK", "true").lower() == "true"
 
 # ── Feature drift guard ───────────────────────────────────────────────────────
-# Warn (and optionally block) when live feature means deviate from training
-# means by more than DRIFT_Z_THRESHOLD standard deviations.
-# Default: 4.0 (warn only).  Set DRIFT_BLOCK=true to block on drift.
-_DRIFT_Z_THRESHOLD = float(os.getenv("DRIFT_Z_THRESHOLD", "4.0"))
-_DRIFT_BLOCK = os.getenv("DRIFT_BLOCK", "false").lower() == "true"
+# Block when live feature means deviate from training means by more than
+# DRIFT_Z_THRESHOLD standard deviations.
+#
+# Default: blocking, at 3.0 — ADR 0019, accepted 2026-11-04. Four of the five
+# surfaces that deploy this system already set `DRIFT_BLOCK=true`, and the chart
+# ArgoCD syncs already sets the threshold to 3.0; the code default was the
+# outlier, and a guard that is off where it is developed is a guard nobody
+# watches. `DRIFT_BLOCK=false` remains available and is now a deliberate
+# statement rather than the default nobody chose.
+#
+# What made blocking safe was separating absence from drift, and that is in
+# `_check_feature_drift`: a feature whose live value is exactly zero while the
+# training mean is not is *imputed*, recorded separately, and excluded from the
+# z-score. Measured before the separation (scripts/drift_guard_report.py): 103 of
+# 176 features were zero-filled and 12 of the 14 over the threshold were among
+# them, so blocking then would have halted trading for a dead feed and reported
+# `feature_drift`. A dead feed is now an absence ERROR and a degraded
+# data-quality reading, and distribution change is what the drift gate acts on.
+_DRIFT_Z_THRESHOLD = float(os.getenv("DRIFT_Z_THRESHOLD", "3.0"))
+_DRIFT_BLOCK = os.getenv("DRIFT_BLOCK", "true").lower() == "true"
 
 # ── Model quality gate ────────────────────────────────────────────────────────
 # `ml/model_quality_gate.py` is consulted on every predict(). It was built
@@ -130,14 +147,14 @@ _MIN_DATA_QUALITY = float(os.getenv("MIN_DATA_QUALITY", "0.3"))
 # absent, so every prediction today is served uncalibrated. Defaulting to 0.0
 # keeps that tolerated and *recorded* rather than silently unnoticed.
 _MIN_CALIBRATION = float(os.getenv("MIN_CALIBRATION", "0.0"))
-# Live/production-like serving fails closed by default. Local/test environments
-# retain an explicit advisory default for development, while core.signal_engine
-# independently requires a passing quality snapshot before its order gate.
-_LOCAL_QUALITY_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing", "local"})
-_QUALITY_BLOCK_DEFAULT = (
-    "false" if os.getenv("APP_ENV", "development").strip().lower() in _LOCAL_QUALITY_ENVIRONMENTS else "true"
-)
-_MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", _QUALITY_BLOCK_DEFAULT).lower() == "true"
+# Fails closed by default, everywhere — ADR 0019 rider 1. It used to depend on
+# `APP_ENV`, so the same build blocked in production and warned in development,
+# and nothing said which one a given run had taken. The escape hatch is the flag
+# itself: `MODEL_QUALITY_BLOCK=false` is a statement an operator makes on the
+# record, not an implicit consequence of the environment name. The underlying
+# reason the rider exists is the drift gate: this gate reads the same z-score, so
+# leaving one on and the other off made the two disagree about one prediction.
+_MODEL_QUALITY_BLOCK = os.getenv("MODEL_QUALITY_BLOCK", "true").lower() == "true"
 # Rolling window of recent feature vectors for drift detection
 _DRIFT_WINDOW = int(os.getenv("DRIFT_WINDOW", "50"))
 # Fraction of the live feature vector that must be present in the training
@@ -465,6 +482,11 @@ class InferenceEngine:
         # otherwise reports indistinguishably from 'no drift' (S4-05).
         self._drift_stats_available: bool = False
         self._drift_stats_warned: bool = False
+        self._quality_unmeasured_warned: bool = False
+        # The typed record for the most recent prediction. `predict()` returns
+        # a dict for its existing consumers; this is the same prediction as an
+        # object that says where it came from. None until the first call.
+        self._last_contract: PredictionContract | None = None
         # How much of the live feature vector the training stats actually cover.
         # A stats file whose feature names do not match what the model produces
         # leaves the guard measuring nothing while looking healthy, so coverage
@@ -1349,8 +1371,23 @@ class InferenceEngine:
                 "model quality gate could not be evaluated and MODEL_QUALITY_BLOCK=true — "
                 "an unmeasured gate is not a passed gate"
             )
-        if not snapshot.passed:
-            raise RuntimeError("model quality gate failed: " + ", ".join(snapshot.reason_codes))
+        # A *measured* failure blocks. An unmeasured signal is reported and does
+        # not, because on this platform the calibrator is absent and the data
+        # layer has no tick on most calls: refusing those would turn one absence
+        # into a total inference outage, which is the same mistake the drift gate
+        # made by scoring zero-filled features. The two states were one code
+        # (`..._UNAVAILABLE_OR_BELOW_THRESHOLD`) until the gate separated them.
+        if snapshot.blocking_reasons:
+            raise RuntimeError("model quality gate failed: " + ", ".join(snapshot.blocking_reasons))
+        if snapshot.unmeasured and not getattr(self, "_quality_unmeasured_warned", False):
+            logger.warning(
+                "InferenceEngine: model quality UNMEASURED (%s). Not counted as a pass — the "
+                "gate reports it on every prediction and the evidence payload carries "
+                "`model_quality_unmeasured`. Blocking acts on measured signals only; measured "
+                "degradation still refuses.",
+                ", ".join(snapshot.unmeasured),
+            )
+            self._quality_unmeasured_warned = True
 
     def _check_feature_drift(self, X_row: pd.DataFrame | None) -> bool:
         """
@@ -1544,6 +1581,91 @@ class InferenceEngine:
 
     # ── Main predict ──────────────────────────────────────────────────────────
 
+    # ── Prediction contract ───────────────────────────────────────────────────
+
+    @property
+    def last_contract(self) -> PredictionContract | None:
+        """The typed record for the most recent prediction, served or refused."""
+        return getattr(self, "_last_contract", None)
+
+    def _artifact_digest(self) -> str:
+        """Digest of the artefact bytes behind the current predictor, or ""."""
+        predictor = getattr(self, "_predictor", None)
+        digest = getattr(predictor, "artifact_digest", "") if predictor is not None else ""
+        return digest if isinstance(digest, str) else ""
+
+    def _contract(
+        self,
+        *,
+        decision_id: str,
+        symbol: str,
+        model_version: str,
+        feature_schema_digest: str,
+        probability: float | None,
+        confidence: float | None,
+        direction: str,
+        provider_chain: tuple[str, ...] = (),
+        refused: bool = False,
+        refusal_reason: str = "",
+        quality: Any | None = None,
+        extra: dict[str, Any] | None = None,
+    ) -> PredictionContract:
+        """Build the frozen record for one prediction.
+
+        Every value is read from the engine at the moment of the prediction, not
+        from a module constant: the calibrator may have been loaded since the
+        last call and the predictor may have been reloaded onto a different
+        artefact, so both are read here.
+        """
+        return PredictionContract(
+            decision_id=decision_id,
+            symbol=symbol,
+            event_time=datetime.now(UTC),
+            model_version=model_version,
+            artifact_digest=self._artifact_digest(),
+            provider_chain=tuple(provider_chain),
+            calibrator="isotonic" if getattr(self, "_calibrator", None) is not None else "raw",
+            feature_schema_digest=feature_schema_digest,
+            probability=None if probability is None else float(probability),
+            confidence=None if confidence is None else float(confidence),
+            direction=direction,
+            refused=refused,
+            refusal_reason=refusal_reason,
+            quality_blocking=tuple(quality.blocking_reasons) if quality is not None else (),
+            quality_unmeasured=tuple(quality.unmeasured)
+            if quality is not None
+            else (
+                "calibration",
+                "drift",
+                "data_quality",
+            ),
+            extra=dict(extra or {}),
+        )
+
+    def predict_with_contract(
+        self,
+        ohlcv: pd.DataFrame,
+        symbol: str = "XAU_USD",
+        threshold_long: float = _THRESHOLD_LONG,
+        threshold_short: float = _THRESHOLD_SHORT,
+    ) -> tuple[dict[str, Any], PredictionContract]:
+        """`predict()` plus the record it attached, as a typed object.
+
+        The record is the same one embedded in the returned dict — this is a
+        convenience for callers that would rather hold an object than parse a
+        payload, not a second source of truth.
+        """
+        result = self.predict(
+            ohlcv,
+            symbol=symbol,
+            threshold_long=threshold_long,
+            threshold_short=threshold_short,
+        )
+        contract = self.last_contract
+        if contract is None:  # pragma: no cover - predict always records one
+            raise RuntimeError("predict() returned without recording a contract")
+        return result, contract
+
     def predict(
         self,
         ohlcv: pd.DataFrame,
@@ -1597,6 +1719,23 @@ class InferenceEngine:
             """
             result["reason"] = reason
             result["latency_ms"] = (time.perf_counter() - t0) * 1000
+            # A refusal is a prediction too. Without a record, a caller holding
+            # `probability: None` cannot tell a short window from a drift block
+            # from a missing artefact except by matching on a free-text string.
+            decision = f"{sym_label}:{self._predict_count}:{reason}:{time.time_ns()}"
+            contract = self._contract(
+                decision_id=decision,
+                symbol=sym_label,
+                model_version=str(result.get("model_version") or "fallback"),
+                feature_schema_digest="",
+                probability=None,
+                confidence=float(result.get("confidence") or 0.0),
+                direction=str(result.get("direction") or "neutral"),
+                refused=True,
+                refusal_reason=reason,
+            )
+            self._last_contract = contract
+            _attach_contract(result, contract)
             _PROM.fallback_total.labels(symbol=sym_label, reason=reason).inc()
             logger.info(
                 "InferenceEngine: abstaining for %s — %s%s",
@@ -1713,9 +1852,12 @@ class InferenceEngine:
         # production behaviour: a stale model is a known-bad state.
         # STALE_MODEL_BLOCK=false: degrade to neutral (legacy warn-only mode).
         predictor = self._get_predictor(symbol=symbol)
-        stale = self._check_model_staleness(
-            model_path=Path(predictor.model_path) if predictor is not None else None
-        )
+        # A predictor may not carry a usable artifact path (duck-typed fakes in
+        # tests, or a predictor whose loader resolved no file). Path(None)
+        # raises; _check_model_staleness(None) is the defined "nothing to
+        # measure" answer, so route every empty case there instead.
+        _raw_model_path = getattr(predictor, "model_path", None)
+        stale = self._check_model_staleness(model_path=Path(_raw_model_path) if _raw_model_path else None)
         if stale:
             base_result["latency_ms"] = (time.perf_counter() - t0) * 1000
             base_result["model_version"] = "stale"
@@ -2014,7 +2156,13 @@ class InferenceEngine:
         evidence_payload = {
             "decision_id": decision_id,
             "model_version": model_version,
-            "model_checksum": hashlib.sha256(model_version.encode()).hexdigest(),
+            # SHA-256 of the artefact bytes. This used to be
+            # sha256(model_version) — a digest of the *string*, identical for
+            # every artefact that ever carried that version name, so it looked
+            # like an integrity control and was a constant. Empty when the
+            # fallback path scored the bar, which is itself the signal.
+            "model_checksum": self._artifact_digest(),
+            "artifact_digest": self._artifact_digest(),
             "feature_schema_hash": feature_schema_hash,
             "data_snapshot_at": datetime.now(UTC).isoformat(),
             "regime": "unknown",
@@ -2028,6 +2176,11 @@ class InferenceEngine:
             "data_quality_state": ("valid" if quality.data_quality_ok else "degraded") if quality else "unmeasured",
             "model_quality_passed": bool(quality.passed) if quality else None,
             "model_quality_reasons": list(quality.reason_codes) if quality else [],
+            # Signals that were never measured, separated from the ones that
+            # were measured and failed. Without this a consumer reading
+            # `model_quality_passed: false` cannot tell a drifting model from an
+            # absent calibrator, and those call for opposite responses.
+            "model_quality_unmeasured": list(quality.unmeasured) if quality else [],
         }
         evidence_hash = hashlib.sha256(
             json.dumps(evidence_payload, sort_keys=True, separators=(",", ":")).encode()
@@ -2044,7 +2197,7 @@ class InferenceEngine:
             model_version=model_version,
             decision_id=decision_id,
         )
-        return {
+        result: dict[str, Any] = {
             "direction": direction,
             "probability": round(raw_prob, 4),
             "confidence": round(float(confidence), 4),
@@ -2079,6 +2232,42 @@ class InferenceEngine:
             "evidence_hash": evidence_hash,
             "evidence": evidence_payload,
         }
+
+        # The record that makes the number answerable: which artefact, which
+        # schema, which stages contributed, and — when it refused — why. Built
+        # from the same locals as the dict above, so the two cannot disagree.
+        chain: list[str] = ["model"]
+        if self._calibrator is not None:
+            chain.append("calibrator")
+        if online_active and online_share > 0.0:
+            chain.append("online_learner")
+        if dl_nudge:
+            chain.append("dl_nudge")
+        if macro_active:
+            chain.append("macro")
+        if mtf_active:
+            chain.append("mtf")
+        contract = self._contract(
+            decision_id=decision_id,
+            symbol=sym_label,
+            model_version=model_version,
+            feature_schema_digest=feature_schema_hash,
+            probability=raw_prob,
+            confidence=float(confidence),
+            direction=direction,
+            provider_chain=tuple(chain),
+            refused=bool(served_reason),
+            refusal_reason=served_reason,
+            quality=quality,
+            extra={
+                "calibrated_probability": round(float(cal_prob), 6),
+                "bars_used": len(ohlcv),
+                "fallback": model_version == "fallback",
+            },
+        )
+        self._last_contract = contract
+        _attach_contract(result, contract)
+        return result
 
     def _get_data_layer_nudge(self) -> float:
         """

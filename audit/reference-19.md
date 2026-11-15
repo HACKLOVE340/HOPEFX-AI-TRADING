@@ -1,7 +1,7 @@
 # R-19 audit — NautilusTrader — research item 04
 
-**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`  
-**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`  
+**Repository:** `/home/ubuntu/HOPEFX-AI-TRADING`
+**Branch:** `arena/eeb9ce1b-hopefx-ai-trading`
 **Audit mode:** read-only repository inspection; no code, dependencies, credentials, providers, tests, or trades were executed or changed.
 
 ## Structured result

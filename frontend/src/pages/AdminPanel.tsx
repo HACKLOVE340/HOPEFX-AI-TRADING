@@ -95,14 +95,14 @@ const fmtDate = (iso: string) => {
 };
 
 const severityColor = (sev: string) =>
-  sev === 'critical' ? '#f87171' : sev === 'warning' ? '#fbbf24' : 'var(--focus)';
+  sev === 'critical' ? 'var(--loss)' : sev === 'warning' ? 'var(--warn)' : 'var(--focus)';
 
 const eventColor = (type: string) => {
   const t = (type ?? '').toLowerCase();
-  if (t.includes('fail') || t.includes('ban') || t.includes('block')) return '#f87171';
-  if (t.includes('warn') || t.includes('withdraw')) return '#fbbf24';
+  if (t.includes('fail') || t.includes('ban') || t.includes('block')) return 'var(--loss)';
+  if (t.includes('warn') || t.includes('withdraw')) return 'var(--warn)';
   if (t.includes('trade') || t.includes('signal')) return 'var(--focus)';
-  return '#94a3b8';
+  return 'var(--text-muted)';
 };
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -134,10 +134,10 @@ const QuickAction: React.FC<{
     }}
     onMouseEnter={e => {
       (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--link)';
-      (e.currentTarget as HTMLButtonElement).style.background = '#1e293b';
+      (e.currentTarget as HTMLButtonElement).style.background = 'var(--border-strong)';
     }}
     onMouseLeave={e => {
-      (e.currentTarget as HTMLButtonElement).style.borderColor = '#334155';
+      (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--border-strong)';
       (e.currentTarget as HTMLButtonElement).style.background = '#0f172a';
     }}
   >
@@ -202,11 +202,11 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   const inputStyle: React.CSSProperties = {
     width: '100%', padding: '8px 12px', background: 'var(--surface)',
     border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-strong)',
-    fontSize: 13, boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit',
+    fontSize: 'var(--fs-body)', boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit',
   };
 
   const BROADCAST_COLORS: Record<string, string> = {
-    info: 'var(--link)', warning: '#f59e0b', success: '#22c55e', error: '#ef4444',
+    info: 'var(--link)', warning: 'var(--warn)', success: 'var(--gain)', error: 'var(--loss)',
   };
 
   return (
@@ -224,9 +224,9 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           </div>
           <div style={{
             padding: '3px 10px', borderRadius: 20, fontSize: 'var(--fs-label)', fontWeight: 700,
-            background: maint.maintenance_mode ? '#f59e0b20' : '#22c55e20',
+            background: maint.maintenance_mode ? 'color-mix(in srgb, var(--warn) 13%, var(--surface))' : 'color-mix(in srgb, var(--gain) 13%, var(--surface))',
             color: maint.maintenance_mode ? 'var(--warn)' : 'var(--gain)',
-            border: `1px solid ${maint.maintenance_mode ? '#f59e0b40' : '#22c55e40'}`,
+            border: `1px solid ${maint.maintenance_mode ? 'rgb(var(--warn-rgb) / 0.25)' : 'rgb(var(--gain-rgb) / 0.25)'}`,
           }}>
             {maint.maintenance_mode ? 'ON' : 'OFF'}
           </div>
@@ -247,7 +247,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
             background: maint.maintenance_mode ? 'var(--gain)' : 'var(--warn)',
-            color: '#fff', opacity: saving ? 0.7 : 1,
+            color: 'var(--text)', opacity: saving ? 0.7 : 1,
           }}
         >
           {maint.maintenance_mode
@@ -290,7 +290,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
           style={{
             width: '100%', padding: '9px 16px', borderRadius: 7, cursor: 'pointer',
             fontSize: 'var(--fs-body)', fontWeight: 700, border: 'none', fontFamily: 'inherit',
-            background: 'var(--accent)', color: '#fff',
+            background: 'var(--accent)', color: 'var(--accent-ink)',
             opacity: (saving || !broadcast.title || !broadcast.body) ? 0.5 : 1,
           }}
         >
@@ -368,13 +368,13 @@ const AdminPanel: React.FC = () => {
   const sectionHeader: React.CSSProperties = {
     padding: '14px 20px',
     borderBottom: '1px solid var(--border-strong)',
-    fontSize: 13, fontWeight: 700, color: 'var(--text-dim)',
+    fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-dim)',
     textTransform: 'uppercase', letterSpacing: '0.06em',
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
   };
   const rowStyle: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
-    padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 13,
+    padding: '12px 20px', borderBottom: '1px solid var(--hairline)', fontSize: 'var(--fs-body)',
   };
 
   return (
@@ -384,7 +384,7 @@ const AdminPanel: React.FC = () => {
         actions={
           <button
             onClick={load}
-            style={{ background: 'var(--accent-soft)', border: '1px solid #1d4ed8', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
+            style={{ background: 'var(--accent-soft)', border: '1px solid var(--focus)', borderRadius: 6, color: 'var(--link)', fontSize: 'var(--fs-body)', cursor: 'pointer', padding: '6px 14px', fontWeight: 600 }}
           >
             ↻ Refresh
           </button>
@@ -404,7 +404,7 @@ const AdminPanel: React.FC = () => {
             <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
             <KpiCard label="Active Subs"      value={overview && Number.isFinite(overview.active_subscriptions) ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? (overview.unmeasured?.includes('pending_withdrawals') ? 'withdrawals: not measured' : `${overview.pending_withdrawals} pending withdrawals`) : undefined}                    accent='var(--accent)' />
             <KpiCard label="Platform Uptime"  value={overview && overview.platform_uptime_pct != null && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? (overview.unmeasured?.includes('ws_connections') ? 'WS connections: not measured' : `${overview.ws_connections} WS connections`) : undefined}                              accent='var(--link)' />
-            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? '#f87171' : '#22c55e'} />
+            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? 'var(--loss)' : 'var(--gain)'} />
           </div>
 
           {/* Active Alerts */}

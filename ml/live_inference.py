@@ -61,22 +61,54 @@ def _registry_required() -> bool:
 
 
 def _active_registry_identity(symbol: str | None = None) -> tuple[Path, str, int | None] | None:
-    """Return the exact active artifact for the requested symbol, if mapped."""
+    """The promoted serving identity, or None. Kept for callers that ask only that."""
+    path, name, horizon, _caveat = _serving_registry_identity(symbol)
+    if not name:
+        return None
+    return path, name, horizon
+
+
+def _serving_registry_identity(symbol: str | None = None) -> tuple[Path, str, int | None, str]:
+    """The model this process may serve, and the caveat attached to it.
+
+    Three sources, in order: the symbol's promoted model when a per-symbol map
+    names one (a symbol argument asks for the exact artifact mapped to it, not
+    the global pointer), else the globally promoted model (state `active`), or —
+    when nothing is promoted and the platform is in paper mode — the registry's
+    recorded `serving.paper` substitute. The fourth element is the caveat: empty
+    for a promoted model, and the registry's own wording for a paper substitute,
+    so every caller holds the reason the model is being served without evidence.
+
+    No fourth path. A loader that invented a fallback would be choosing a model
+    nobody recorded, which is how an unmeasured artifact ends up in front of a
+    trader with a version label it never had.
+    """
     try:
         from ml.model_registry import get_registry, resolve_target_horizon_bars
 
         registry = get_registry()
         active = registry.active_version_for_symbol(symbol) if symbol is not None else registry.active_version()
-        if not active:
-            return None
-        name = str(active.get("name") or "").strip()
-        path = registry.active_path_for_symbol(symbol) if symbol is not None else registry.active_path()
-        if not name or path is None:
-            return None
-        return Path(path), name, resolve_target_horizon_bars(active)
+        if active:
+            name = str(active.get("name") or "").strip()
+            path = registry.active_path_for_symbol(symbol) if symbol is not None else registry.active_path()
+            if name and path is not None:
+                return Path(path), name, resolve_target_horizon_bars(active), ""
+
+        paper = registry.paper_serving()
+        if paper:
+            entry = paper["entry"]
+            name = str(entry.get("name") or paper["version"]).strip()
+            path = registry.paper_serving_path()
+            if name and path is not None:
+                logger.warning(
+                    "No model is promoted; paper inference is served by %s under a recorded caveat: %s",
+                    name,
+                    paper.get("label") or paper.get("caveat", ""),
+                )
+                return Path(path), name, resolve_target_horizon_bars(entry), str(paper.get("caveat") or "")
     except Exception as exc:
         logger.warning("Serving model registry identity unavailable: %s", exc)
-        return None
+    return (Path(), "", None, "")
 
 
 def _frame_timeframe_seconds(frame: pd.DataFrame) -> int | None:
@@ -120,7 +152,12 @@ class _FeatureCache:
         try:
             import redis as _redis_lib
 
-            url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+            from cache.redis_client import redis_url_for_clients
+
+            url = redis_url_for_clients()
+            if not url:
+                logger.debug("Feature cache: REDIS_URL is not configured — using in-memory LRU")
+                return
             client = _redis_lib.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             client.ping()
             self._redis = client
@@ -224,10 +261,12 @@ class AdvancedModelPredictor:
     ) -> None:
         resolved_version = model_version
         resolved_horizon = target_horizon_bars
+        resolved_caveat = ""
         if model_path is None:
-            identity = _active_registry_identity()
-            if identity is not None:
-                model_path, resolved_version, resolved_horizon = identity
+            path, name, horizon, caveat = _serving_registry_identity()
+            if name:
+                model_path, resolved_version, resolved_horizon = path, name, horizon
+                resolved_caveat = caveat
             else:
                 from ml.model_paths import find_model_file
 
@@ -240,6 +279,10 @@ class AdvancedModelPredictor:
         self._expected_registry_version = resolved_version
         self._expected_target_horizon_bars = resolved_horizon
         self._version = resolved_version or f"unregistered:{self.model_path.stem}"
+        #: Why these bytes are being served without promotion evidence. Empty for
+        #: an evidence-promoted model; the registry's own wording for a paper
+        #: substitute. It travels with the prediction rather than living in a log.
+        self._evidence_caveat = resolved_caveat
         self._target_horizon_bars = resolved_horizon
         self._cache: _FeatureCache = cache or _feature_cache
         # The exact matrix handed to the model on the last successful scoring
@@ -254,6 +297,16 @@ class AdvancedModelPredictor:
     def target_horizon_bars(self) -> int | None:
         """Exact bars-ahead target for the serving registry version, if proven."""
         return self._target_horizon_bars
+
+    @property
+    def evidence_caveat(self) -> str:
+        """Why these bytes are served without promotion evidence. Empty when promoted.
+
+        A paper substitute is served because nothing passed the gate, not because
+        the model is good. Carrying the sentence on the predictor is what lets a
+        caller put it beside the prediction instead of in a log nobody reads.
+        """
+        return self._evidence_caveat
 
     @property
     def last_scored_features(self) -> pd.DataFrame | None:
@@ -311,13 +364,47 @@ class AdvancedModelPredictor:
                 logger.error("REFUSING to load %s: %s", self.model_path, mismatch)
                 return False
             if not active:
-                # A pointer can name a record that must not serve — quarantined
-                # or retired — and `active_version()` refuses it on purpose.
-                # That is not "nothing is registered": if these are *tracked*
-                # bytes, the digest recorded for them still applies, and a
-                # mismatch is refused in every environment. Skipping the check
-                # here would bypass digest verification exactly when the
-                # registry says the model is unfit to serve.
+                # Nothing is promoted. Two recorded identities can still speak
+                # for the loaded bytes, checked in order:
+                #
+                # 1. The paper substitute — the registry's own serving intent
+                #    for paper mode. Same bytes, same digest check, and the
+                #    caveat stays attached. Live never reaches it:
+                #    `paper_serving()` is None outside paper mode.
+                # 2. A tracked record that must not serve — quarantined or
+                #    retired — which `active_version()` refuses on purpose.
+                #    That is not "nothing is registered": if these are tracked
+                #    bytes, the digest recorded for them still applies, and a
+                #    mismatch is refused in every environment. Skipping the
+                #    check here would bypass digest verification exactly when
+                #    the registry says the model is unfit to serve; the load
+                #    carries "not serving" on its face.
+                paper = registry.paper_serving()
+                if paper:
+                    paper_path = registry.paper_serving_path()
+                    paper_name = str(paper["entry"].get("name") or paper["version"]).strip()
+                    if paper_path is not None and self.model_path.resolve() == Path(paper_path).resolve():
+                        if self._expected_registry_version and self._expected_registry_version != paper_name:
+                            logger.error(
+                                "REFUSING to load %s as %s: the paper substitute is %s",
+                                self.model_path,
+                                self._expected_registry_version,
+                                paper_name,
+                            )
+                            return False
+                        ok, reason = registry.verify(paper_name)
+                        if not ok:
+                            logger.error("REFUSING paper substitute %s: %s", paper_name, reason)
+                            return False
+                        self._expected_registry_version = paper_name
+                        self._version = paper_name
+                        self._evidence_caveat = str(paper.get("caveat") or "")
+                        logger.warning(
+                            "Serving %s as a PAPER substitute under a recorded caveat: %s",
+                            paper_name,
+                            paper.get("label") or "",
+                        )
+                        return True
                 declared = registry.declared_identity()
                 if declared is not None:
                     declared_name, declared_path, declared_entry = declared

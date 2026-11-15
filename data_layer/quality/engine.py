@@ -76,6 +76,7 @@ class _GaugeMetric(Protocol):
     def labels(self, **labels: str) -> _GaugeChild: ...
     def set(self, value: float) -> None: ...
 
+
 MAX_JUMP_PCT = float(os.getenv("DQE_MAX_JUMP_PCT", "0.005"))  # 0.5%
 STALE_THRESHOLD_S = float(os.getenv("DQE_STALE_THRESHOLD_S", "30.0"))
 LATENCY_WARN_MS = float(os.getenv("DQE_LATENCY_WARN_MS", "500.0"))

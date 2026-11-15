@@ -1,0 +1,104 @@
+/* The governed-task panel. Token-driven only: the colour ratchet counts raw
+   literals, and this panel earns no exception. */
+.ai-tasks {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 40;
+  font-family: inherit;
+}
+.ai-tasks__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--scene-glow, var(--text)) 34%, transparent);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 78%, black);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.ai-tasks__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--scene-glow, var(--text));
+  animation: ai-tasks-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ai-tasks-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-tasks__dot { animation: none; }
+}
+.ai-tasks__body {
+  margin-top: 8px;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--scene-glow, var(--text)) 26%, transparent);
+  background: color-mix(in srgb, var(--bg, var(--surface, black)) 88%, black);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  box-shadow: 0 8px 24px color-mix(in srgb, black 45%, transparent);
+}
+.ai-tasks__row { margin-bottom: 10px; }
+.ai-tasks__run {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--scene-glow, var(--text)) 40%, transparent);
+  background: color-mix(in srgb, var(--scene-glow, var(--text)) 12%, transparent);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ai-tasks__run:disabled { opacity: 0.55; cursor: default; }
+.ai-tasks__error { margin: 6px 0; font-size: 12px; }
+.ai-tasks__empty { margin: 6px 0; font-size: 12px; opacity: 0.75; }
+.ai-tasks__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ai-tasks__task {
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.ai-tasks__task-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ai-tasks__kind { font-size: 12px; font-weight: 600; flex: 1; }
+.ai-tasks__status { font-size: 11px; letter-spacing: 0.06em; opacity: 0.85; }
+.ai-tasks__cancel {
+  border: 1px solid color-mix(in srgb, var(--text) 24%, transparent);
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ai-tasks__cancel:disabled { opacity: 0.5; cursor: default; }
+.ai-tasks__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ai-tasks__step { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; }
+.ai-tasks__tool { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-tasks__step-status { opacity: 0.8; }
+.ai-tasks__why { font-size: 10.5px; opacity: 0.7; }
+.ai-tasks__note { margin: 10px 0 0; font-size: 10.5px; opacity: 0.6; }
+
+/* The completion announcer: visually hidden, spoken whole. */
+.ai-tasks__announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

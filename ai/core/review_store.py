@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ai.guardrails.output import scan_output
-from api.db_store import db_get, db_set
+from api.db_store import db_delete, db_get, db_set
 
 _MAX_ROWS = 200
 _LOCK = threading.RLock()
@@ -99,5 +99,13 @@ def decide_task(operator: str, task_id: str, *, decision: str, note: str) -> dic
 
 
 def reset_for_testing() -> None:
+    """Drop every task, durable rows included.
+
+    Clearing only the process-local fallback is not a reset: `_read` prefers
+    the database, so orphaned rows from an earlier run would walk straight
+    back into `list_tasks` and the "empty" store would be a lie.
+    """
     with _LOCK:
         _MEMORY.clear()
+        db_delete(_key("owner-a"))
+        db_delete(_key("owner-b"))

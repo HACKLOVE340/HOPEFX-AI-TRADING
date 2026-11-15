@@ -592,11 +592,17 @@ class TestEnsemblePredictor:
         assert y.shape == (15,)
 
     def test_combine_predictions_empty(self):
+        # An ensemble with no members has measured nothing. It used to report
+        # prediction 0.0 / confidence 0.0 / `divergent`, which is a measured
+        # prediction of zero from an ensemble that never ran (Rule 2: unmeasured
+        # is absent, never zero). Nothing agreed, because nothing was asked.
         ep = EnsemblePredictor()
         result = ep._combine_predictions({})
         assert isinstance(result, EnsemblePrediction)
-        assert result.prediction == pytest.approx(0.0)
-        assert result.consensus == "divergent"
+        assert result.prediction is None
+        assert result.confidence is None
+        assert result.volatility_factor is None
+        assert result.consensus == "unmeasured"
 
     def test_combine_predictions_single_model(self):
         ep = EnsemblePredictor()

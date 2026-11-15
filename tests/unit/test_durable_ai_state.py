@@ -81,16 +81,24 @@ def test_calibration_observations_are_shared_and_idempotent(tmp_path):
 
 
 def test_trading_pause_store_failure_blocks_order():
+    """A durable state that cannot be read is a halt.
+
+    The gate used to read through `ConfigStore.get`, which swallows store
+    failures — so an outage returned `"0"` and this branch was unreachable. It
+    reads `get_with_status` now, and one that raises is one more way of not
+    answering. The full matrix (unreadable, paused, absent, and the endpoints
+    that set the flag) is in `tests/unit/test_pause_gate_is_fail_closed.py`.
+    """
     from fastapi import HTTPException
     from api import trading
     from core.config_store import config_store
 
-    original = config_store.get
-    config_store.get = lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("redis down"))
+    original = config_store.get_with_status
+    config_store.get_with_status = lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("redis down"))
     try:
         with pytest.raises(HTTPException) as exc:
             trading._check_trading_paused()
         assert exc.value.status_code == 503
         assert "pause state unavailable" in str(exc.value.detail)
     finally:
-        config_store.get = original
+        config_store.get_with_status = original

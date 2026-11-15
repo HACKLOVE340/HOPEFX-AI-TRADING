@@ -34,7 +34,6 @@ from typing import Any, Final
 
 from core.ai_tool_permissions import ToolPermission, ToolPermissionRegistry, ToolRisk
 
-from ai import execution_shadow
 
 from . import (
     assistant_ops,
@@ -86,11 +85,39 @@ class Department:
     memory: tuple[str, ...]
     awareness: tuple[str, ...]
 
+    @property
+    def actions_implemented(self) -> int:
+        return sum(1 for a in self.actions if a.handler is not None)
+
+    @property
+    def state(self) -> str:
+        """running, partial or planned — measured from handlers, never typed.
+
+        Owner decision 2026-11-04 (`AI-SCOPE` a): only a department with working
+        loops is shown as running. `status` is a sentence somebody wrote ("draft-
+        only: deterministic skills, no LLM"); this is derived from whether each
+        declared action has a handler, so a department cannot be labelled running
+        while half its buttons do nothing.
+
+        ``running``   every declared action has a handler;
+        ``partial``   some do;
+        ``planned``   none do.
+        """
+        if not self.actions:
+            return "planned"
+        implemented = self.actions_implemented
+        if implemented == len(self.actions):
+            return "running"
+        return "partial" if implemented else "planned"
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "key": self.key,
             "title": self.title,
             "status": self.status,
+            "state": self.state,
+            "actions_declared": len(self.actions),
+            "actions_implemented": self.actions_implemented,
             "agents": list(self.agents),
             "memory": list(self.memory),
             "awareness": list(self.awareness),
@@ -171,14 +198,14 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 "shadow_place_order",
                 ToolRisk.READ_ONLY,
                 "What placing this order WOULD do, with the risk gate's verdict. Sends nothing.",
-                execution_shadow.shadow_place_order,
+                markets_execution.shadow_place_order,
             ),
             _action(
                 "markets_execution",
                 "shadow_cancel_order",
                 ToolRisk.READ_ONLY,
                 "What cancelling this order WOULD do. Sends nothing.",
-                execution_shadow.shadow_cancel_order,
+                markets_execution.shadow_cancel_order,
             ),
         ),
         memory=("execution/fill history", "slippage per symbol", "last broker heartbeat"),
@@ -431,7 +458,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "system_ops": Department(
         key="system_ops",
         title="System",
-        status="reporting: host resources, vendor reachability, recent failures",
+        status="reporting: host resources, vendor reachability, recent failures, what is serving inference",
         agents=("Resource Watch", "Service Warden"),
         actions=(
             _action(
@@ -454,6 +481,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 ToolRisk.READ_ONLY,
                 "What has been failing, and separately what nobody counted.",
                 system_ops.recent_failures,
+            ),
+            _action(
+                "system_ops",
+                "model_serving",
+                ToolRisk.READ_ONLY,
+                "What is serving inference, whether anything is promoted, and why not.",
+                system_ops.model_serving,
             ),
         ),
         memory=("resource_pressure", "vendor_outage"),
@@ -491,7 +525,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "memory_ops": Department(
         key="memory_ops",
         title="Memory",
-        status="recalling: tiers, durability, retention — read side only",
+        status="recalling: tiers, workspaces, channels, retention — read side only",
         agents=("Recall Warden",),
         actions=(
             _action(
@@ -500,6 +534,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
                 ToolRisk.READ_ONLY,
                 "One operator's memory across the tiers, bounded, and never another operator's.",
                 memory_ops.recall_memory,
+            ),
+            _action(
+                "memory_ops",
+                "recall_workspace",
+                ToolRisk.READ_ONLY,
+                "One workspace's memory, grouped by the channel each fact arrived on.",
+                memory_ops.recall_workspace,
             ),
             _action(
                 "memory_ops",
@@ -760,7 +801,11 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "corporate_finance": Department(
         key="corporate_finance",
         title="Corporate Finance",
-        status="draft-only: deterministic skills wired, the rest declared",
+        # Five of six handlers, not "draft-only". The sentence was copied from
+        # the other Business Operations departments when all six were stubs and
+        # outlived the work: `state` said `partial 5/6` beside a label that said
+        # nothing was wired, and a reader trusts the sentence.
+        status="mostly wired: five of six actions handled, pitch_deck declared",
         agents=_UNNAMED_IN_SPEC,
         actions=(
             _action(
@@ -1046,6 +1091,11 @@ def build_tool_bus(*, live_mode: bool = False):
     return bus
 
 
+def running_departments() -> tuple[str, ...]:
+    """The departments with a working loop for every action they declare."""
+    return tuple(key for key, dept in DEPARTMENTS.items() if dept.state == "running")
+
+
 def directory() -> list[dict[str, Any]]:
     """The department directory, for the read-only AI Core surface."""
     return [d.as_dict() for d in DEPARTMENTS.values()]
@@ -1059,6 +1109,7 @@ __all__ = [
     "DepartmentAction",
     "action_by_name",
     "all_actions",
+    "running_departments",
     "build_tool_bus",
     "default_approval_store",
     "directory",

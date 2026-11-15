@@ -32,7 +32,7 @@ against the previous implementation, which is checked by reverting
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -186,11 +186,13 @@ def test_display_name_and_country_survive_a_restart(client, db):
     fresh.include_router(profiles.router)
     fresh.dependency_overrides[get_current_user] = _alice
     fresh.dependency_overrides[profiles.optional_viewer] = _alice
-    import unittest.mock as mock
+    from unittest import mock
 
-    with mock.patch.object(profiles, "_manager", profiles.TraderProfileManager()), mock.patch.object(
-        profiles, "_identity_store", ProfileStore(session_factory=factory)
-    ), mock.patch.object(profiles, "_follows", FollowStore(session_factory=factory)):
+    with (
+        mock.patch.object(profiles, "_manager", profiles.TraderProfileManager()),
+        mock.patch.object(profiles, "_identity_store", ProfileStore(session_factory=factory)),
+        mock.patch.object(profiles, "_follows", FollowStore(session_factory=factory)),
+    ):
         restarted = TestClient(fresh, raise_server_exceptions=False)
         me = restarted.get("/api/profiles/me")
         assert me.status_code == 200, me.text

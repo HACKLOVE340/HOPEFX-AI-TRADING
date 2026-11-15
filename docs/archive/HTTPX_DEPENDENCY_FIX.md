@@ -49,6 +49,7 @@ Error: Process completed with exit code 2.
 from fastapi.testclient import TestClient
 from app import app
 
+
 @pytest.fixture
 def client():
     """Create a test client."""
@@ -170,6 +171,7 @@ pytest tests/integration/test_api.py --collect-only
 2. **For async tests:**
    ```python
    import pytest
+
 
    @pytest.mark.asyncio
    async def test_async_endpoint():

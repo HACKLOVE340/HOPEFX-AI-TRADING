@@ -62,5 +62,10 @@ def test_policy_rows_cover_governed_action_endpoints():
         "decide_review_task",
         "execute_safe_tool",
         "presence_capabilities",
+        "create_task",
+        "list_tasks",
+        "get_task",
+        "stream_task",
+        "cancel_task",
     ):
         assert policy.capability_for(name) is not None

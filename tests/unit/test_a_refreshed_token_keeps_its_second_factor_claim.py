@@ -311,11 +311,12 @@ class TestTheSessionRecordsWhatWasProved:
             rows = s.query(UserSession).filter_by(user_id=superadmin["id"]).all()
         assert rows, "no session row was written at login"
         assert all(r.two_factor_verified is True for r in rows), (
-            "the session does not record that the factor was proved, so the rotation has "
-            "nothing to carry"
+            "the session does not record that the factor was proved, so the rotation has nothing to carry"
         )
 
-    def test_a_login_without_a_second_factor_records_its_absence(self, svc, session_factory, trader_without_a_second_factor):
+    def test_a_login_without_a_second_factor_records_its_absence(
+        self, svc, session_factory, trader_without_a_second_factor
+    ):
         from database.user_models import UserSession
 
         _login(svc, TRADER_EMAIL)

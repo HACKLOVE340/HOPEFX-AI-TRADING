@@ -21,7 +21,7 @@ const LEVEL_COLORS: Record<string, { color: string; bg: string }> = {
   INFO: LEVEL_COLORS_DEFAULT,
   WARNING:  { color: 'var(--warn)', bg: 'color-mix(in srgb, var(--warn) 12%, var(--surface))' },
   ERROR:    { color: 'var(--loss)', bg: 'color-mix(in srgb, var(--loss) 9%, var(--surface))' },
-  CRITICAL: { color: 'var(--loss)', bg: 'color-mix(in srgb, var(--loss) 11%, var(--surface))' },
+  CRITICAL: { color: 'var(--loss)', bg: 'color-mix(in srgb, var(--loss) 10%, var(--surface))' },
 };
 
 const LogsSection: React.FC = () => {

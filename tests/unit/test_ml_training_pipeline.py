@@ -74,8 +74,7 @@ def test_advanced_trainer_uses_separate_feature_matrix_and_labels(monkeypatch, t
         train_advanced,
         "split_oos_by_date",
         lambda features, labels, _years, *, horizon: (
-            calls.update(split_horizon=horizon)
-            or {"X_cv": features, "y_cv": labels, "X_oos": None, "y_oos": None}
+            calls.update(split_horizon=horizon) or {"X_cv": features, "y_cv": labels, "X_oos": None, "y_oos": None}
         ),
     )
     monkeypatch.setattr(

@@ -47,10 +47,10 @@ interface StrengthResult {
 }
 
 /** The zero-score entry, named so the fallback is not itself an index access. */
-const NO_STRENGTH: StrengthResult = { score: 0, label: '', color: '#334155' };
+const NO_STRENGTH: StrengthResult = { score: 0, label: '', color: 'var(--text-muted)' };
 
 function measureStrength(pw: string): StrengthResult {
-  if (!pw) return { score: 0, label: '', color: '#334155' };
+  if (!pw) return { score: 0, label: '', color: 'var(--text-muted)' };
   let score = 0;
   if (pw.length >= 8)  score++;
   if (pw.length >= 12) score++;
@@ -60,10 +60,10 @@ function measureStrength(pw: string): StrengthResult {
   score = Math.min(score, 4);
   const map: StrengthResult[] = [
     NO_STRENGTH,
-    { score: 1, label: 'Weak',      color: '#ef4444' },
-    { score: 2, label: 'Fair',      color: '#f59e0b' },
+    { score: 1, label: 'Weak',      color: 'var(--loss)' },
+    { score: 2, label: 'Fair',      color: 'var(--warn)' },
     { score: 3, label: 'Good',      color: 'var(--link)' },
-    { score: 4, label: 'Strong',    color: '#22c55e' },
+    { score: 4, label: 'Strong',    color: 'var(--gain)' },
   ];
   // Clamp rather than index blind: an out-of-range score reports the
   // weakest rating, never `undefined` (audit #38).
@@ -261,7 +261,7 @@ const Register: React.FC = () => {
   const inputStyle = (field: string): React.CSSProperties => ({
     ...s.input,
     border:    `1px solid ${focusField === field ? 'var(--link)' : 'var(--border-strong)'}`,
-    boxShadow: focusField === field ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none',
+    boxShadow: focusField === field ? '0 0 0 3px color-mix(in srgb, var(--link) 15%, var(--surface))' : 'none',
   });
 
   return (
@@ -370,9 +370,9 @@ const Register: React.FC = () => {
                     paddingRight: 'var(--space-44)',
                     border: `1px solid ${
                       confirm && confirm !== password
-                        ? 'rgba(248,113,113,0.5)'
+                        ? 'rgb(var(--loss-rgb) / 0.5)'
                         : confirm && confirm === password
-                          ? 'rgba(34,197,94,0.5)'
+                          ? 'rgb(var(--gain-rgb) / 0.5)'
                           : focusField === 'confirm' ? 'var(--link)' : 'var(--border-strong)'
                     }`,
                   }}
@@ -416,7 +416,7 @@ const Register: React.FC = () => {
                 role="status"
                 style={{
                   display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
-                  background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+                  background: 'color-mix(in srgb, var(--link) 13%, var(--bg))', border: '1px solid var(--warn)', borderRadius: 8,
                   padding: '10px 14px', color: 'var(--warn)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)',
                 }}
               >
@@ -509,17 +509,17 @@ const s: Record<string, React.CSSProperties> = {
   },
   error: {
     display: 'flex', alignItems: 'flex-start', gap: 'var(--space-8)',
-    background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.25)',
+    background: 'color-mix(in srgb, var(--loss) 8%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.25)',
     borderRadius: 8, padding: '10px 14px', fontSize: 'var(--fs-body)', color: 'var(--loss)', lineHeight: 1.5,
   },
   successBox: {
     display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
-    background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)',
+    background: 'color-mix(in srgb, var(--gain) 8%, var(--surface))', border: '1px solid rgb(var(--gain-rgb) / 0.25)',
     borderRadius: 8, padding: '16px', fontSize: 'var(--fs-body)', color: 'var(--gain)',
     lineHeight: 1.6, marginBottom: 'var(--space-8)',
   },
   refBadge: {
-    background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)',
+    background: 'rgb(var(--link-rgb) / 0.08)', border: '1px solid rgb(var(--link-rgb) / 0.25)',
     borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--focus)',
   },
   btn: {

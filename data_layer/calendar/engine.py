@@ -73,6 +73,7 @@ class _RecurringEventSpec(TypedDict):
     hour: int
     minute: int
 
+
 _BLACKOUT_BEFORE_MIN = int(os.getenv("NEWS_BLACKOUT_BEFORE_MIN", "5"))
 _BLACKOUT_AFTER_MIN = int(os.getenv("NEWS_BLACKOUT_AFTER_MIN", "5"))
 _REFRESH_INTERVAL_S = float(os.getenv("CALENDAR_REFRESH_S", "3600.0"))

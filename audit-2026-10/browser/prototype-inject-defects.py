@@ -42,6 +42,7 @@ TMP = Path(tempfile.gettempdir())
 def _temp(name: str) -> Path:
     return TMP / name
 
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "docs/audit/prototypes/WP-12-alert-to-incident/alert-to-incident.html"
 HARNESS = Path(__file__).resolve().parent / "prototype-traverse.mjs"

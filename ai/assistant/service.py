@@ -26,12 +26,13 @@ Both routes now come here, so they share, by construction:
 
 from __future__ import annotations
 
+import re
+
 import base64
 import hashlib
 import json
 import logging
 import os
-import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -306,6 +307,12 @@ async def converse_stream(
 
 
 _CODE_REF = re.compile(r"\s*\[[^\]]*(?:\.py|\.ts|\.json|\.md|CLAUDE)[^\]]*\]")
+#: Questions that name the training/provenance machinery the lifecycle doc
+#: documents — the only messages the whole-document lifecycle answer serves.
+_LIFECYCLE_TOPIC = re.compile(
+    r"\b(oof|out-of-fold|rl|ppo|provenance|washover|purged|learning lifecycle|serving_state|candidate ppo)\b",
+    re.IGNORECASE,
+)
 
 
 def offline_text(message: str) -> str:
@@ -320,20 +327,24 @@ def offline_text(message: str) -> str:
 
     facts = facts_matching(message, limit=1)
     # The shared-learning lifecycle is a technical, code-backed fact rather
-    # than a user guide excerpt. Keep it together and omit unrelated page
-    # suggestions when the question is about OOF/RL/PPO/provenance or this
-    # keyless path, so the no-model answer stays concise and useful.
-    lifecycle = next(
-        (
-            fact
-            for fact in facts_matching(message, limit=8)
-            if fact.heading == "Shared ML/RL learning lifecycle (code-backed)"
-        ),
-        None,
-    )
-    if lifecycle is not None:
-        body = _CODE_REF.sub("", lifecycle.body).strip()
-        return f"**{lifecycle.heading}.** {body}"
+    # than a user guide excerpt — worth keeping whole when the question is
+    # actually about that machinery. It is NOT a catch-all: ranked loosely it
+    # surfaced in the top matches for "What is my account balance?", and the
+    # hijack below dumped the whole document over an unrelated question (the
+    # 2026-11-06 live screenshot's wall of text). The branch now fires only
+    # when the message names the machinery.
+    if _LIFECYCLE_TOPIC.search(message):
+        lifecycle = next(
+            (
+                fact
+                for fact in facts_matching(message, limit=8)
+                if fact.heading == "Shared ML/RL learning lifecycle (code-backed)"
+            ),
+            None,
+        )
+        if lifecycle is not None:
+            body = _CODE_REF.sub("", lifecycle.body).strip()
+            return f"**{lifecycle.heading}.** {body}"
 
     pages = pages_matching(message, limit=4)
     parts: list[str] = []

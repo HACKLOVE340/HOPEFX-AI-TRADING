@@ -28,6 +28,10 @@ Classes:
                  the app points at something that does not exist
   external / other-scheme / in-page-anchor / unparseable
 """
+
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 import json
 import os
 from pathlib import Path
@@ -42,11 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # repo already holds.
 LINKS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "links", "links.json")
 ROUTES = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "routes.tsv")
-OUT = (
-    sys.argv[3]
-    if len(sys.argv) > 3
-    else os.path.join(HERE, "links", "link-classification.json")
-)
+OUT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "links", "link-classification.json")
 
 
 # routes.tsv columns: path, gated_key, element, src_line
@@ -171,8 +171,8 @@ def main():
     base = d.get("base", "http://127.0.0.1:8000")
     known, aliases, detail_pat = inventory()
     api_static, api_pat = api_inventory()
-    print(f'inventory: {len(known):d} routes, {len(aliases):d} aliases, {len(detail_pat):d} detail patterns')
-    print(f'api inventory: {len(api_static):d} endpoints, {len(api_pat):d} parameterised patterns')
+    print(f"inventory: {len(known):d} routes, {len(aliases):d} aliases, {len(detail_pat):d} detail patterns")
+    print(f"api inventory: {len(api_static):d} endpoints, {len(api_pat):d} parameterised patterns")
 
     out, totals = [], {}
     for p in d["pages"]:
@@ -189,26 +189,25 @@ def main():
                 dr.append(l)
             if c == "unknown-route":
                 unknown.append(l)
-        out.append({"route": p["route"], "total": len(links), "counts": counts,
-                    "detail_routes": dr, "unknown_routes": unknown})
-    Path(OUT).write_text(
-        json.dumps({"base": base, "pages": out, "totals": totals}, indent=1), encoding="utf-8"
-    )
+        out.append(
+            {"route": p["route"], "total": len(links), "counts": counts, "detail_routes": dr, "unknown_routes": unknown}
+        )
+    Path(OUT).write_text(json.dumps({"base": base, "pages": out, "totals": totals}, indent=1), encoding="utf-8")
 
     print("\ntotals across all pages:", json.dumps(totals, indent=1))
     [r["route"] for r in out if "counts" in r and r["counts"].get("detail-route", 0) == 0]
     withdr = [(r["route"], r["detail_routes"]) for r in out if "counts" in r and r["counts"].get("detail-route", 0)]
     print(f"\npages that link to a record detail route: {len(withdr):d} of {len([r for r in out if 'counts' in r]):d}")
     for r, dr in withdr:
-        print(f'   {r:<24s} {[x["href"] for x in dr][:6]}')
+        print(f"   {r:<24s} {[x['href'] for x in dr][:6]}")
     api = [(r["route"], r["counts"]["api-route"]) for r in out if "counts" in r and r["counts"].get("api-route", 0)]
-    print(f'\npages linking to a raw endpoint of this deployment (api-route): {len(api):d}')
+    print(f"\npages linking to a raw endpoint of this deployment (api-route): {len(api):d}")
     for r, n in api[:12]:
-        print(f'   {r:<24s} {n}')
+        print(f"   {r:<24s} {n}")
     unknown = [(r["route"], r["unknown_routes"]) for r in out if "counts" in r and r["counts"].get("unknown-route", 0)]
-    print(f'\npages linking to an app-internal route not in the inventory: {len(unknown):d}')
+    print(f"\npages linking to an app-internal route not in the inventory: {len(unknown):d}")
     for r, u in unknown[:12]:
-        print(f'   {r:<24s} {[x["href"] for x in u][:5]}')
+        print(f"   {r:<24s} {[x['href'] for x in u][:5]}")
     uniq = sorted({x["href"] for _, us in unknown for x in us})
     print("   distinct unknown hrefs:", uniq)
     return 0

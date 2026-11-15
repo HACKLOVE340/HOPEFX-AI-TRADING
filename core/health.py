@@ -20,6 +20,7 @@ import os
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ class HealthResponse(BaseModel):
     status: str
     version: str
     environment: str
-    components: dict
+    components: dict[str, str]
 
 
 class StatusResponse(BaseModel):
@@ -47,9 +48,9 @@ def _schema_verified(app_state: Any) -> bool:
     return getattr(getattr(app_state, "schema_state", None), "verified", False) is True
 
 
-def _probe_components(app_state: Any, kill_switch: Any) -> dict:
+def _probe_components(app_state: Any, kill_switch: Any) -> dict[str, str]:
     """Probe each component and return a status dict."""
-    components: dict = {"api": "healthy"}
+    components: dict[str, str] = {"api": "healthy"}
 
     components["config"] = "healthy" if app_state.config else "unavailable"
 
@@ -154,7 +155,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
     """Mount /health and /status endpoints on *app*."""
 
     @app.get("/health", response_model=HealthResponse, tags=["System"])
-    async def health_check():
+    async def health_check() -> HealthResponse:
         """Health check — probes each component and reports real status."""
         components = _probe_components(app_state, kill_switch)
 
@@ -171,7 +172,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
         )
 
     @app.get("/api/system/status", response_model=StatusResponse, tags=["System"], include_in_schema=False)
-    async def get_status():
+    async def get_status() -> StatusResponse:
         """System status — returns component availability summary (JSON)."""
         cache_connected = False
         if app_state.cache is not None:
@@ -190,8 +191,11 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             api_configs=len(app_state.config.api_configs) if app_state.config else 0,
         )
 
-    @app.get("/ready", tags=["System"], include_in_schema=False)
-    async def readiness_probe():
+    # response_model=None: the probe answers JSON on success and 503
+    # JSONResponse on every refusal, so no single pydantic model derives
+    # from the annotation (a Response union is not a valid field type).
+    @app.get("/ready", tags=["System"], include_in_schema=False, response_model=None)
+    async def readiness_probe() -> dict[str, Any] | Response:
         """
         Kubernetes readiness probe — faster than /health.
 
@@ -203,7 +207,11 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
           1. app_state.initialized flag set by startup_event()
           2. Database reachable (SELECT 1), and its schema verified at head by
              startup (app_state.schema_state) — absent counts as unverified
-          3. HOPEFXBrain lockdown not active (pod should not receive traffic
+          3. Redis reachable — the lockdown flag the next line reads lives
+             there, and so does the access-token revocation list. Unreachable
+             is 503 `redis_unavailable`: a process that cannot read the kill
+             switch, or authenticate a caller, must not be sent traffic.
+          4. HOPEFXBrain lockdown not active (pod should not receive traffic
              while a nuclear lockdown is in effect)
 
         Returns 503 on any failure so Kubernetes removes the pod from rotation.
@@ -252,6 +260,7 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
             import redis as _redis_sync
 
             from cache.redis_client import redis_url_for_clients
+            from redis_url import redis_url_with_password
 
             _lockdown_url = redis_url_for_clients()
             if not _lockdown_url:
@@ -262,8 +271,8 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                 logger.debug("Readiness: REDIS_URL is not configured — lockdown state not consulted")
                 lockdown = None
             else:
-                _r = _redis_sync.from_url(
-                    _lockdown_url,
+                _r = _redis_sync.from_url(  # type: ignore[attr-defined]
+                    redis_url_with_password(_lockdown_url),
                     socket_connect_timeout=1,
                     socket_timeout=1,
                 )
@@ -275,8 +284,32 @@ def register_health_routes(app: FastAPI, app_state: Any, kill_switch: Any) -> No
                     status_code=503,
                     content={"ready": False, "reason": "lockdown_active"},
                 )
-        except Exception:  # nosec B110 - Redis unavailable must not block readiness probe
-            # Redis unavailable is non-fatal for readiness — don't block traffic
-            ...  # nosec B110
+        except Exception as exc:
+            # Redis unreachable is a REFUSAL, not a pass.
+            #
+            # This used to swallow the error — "Redis unavailable is non-fatal
+            # for readiness, don't block traffic" — and it was wrong in two
+            # directions at once, because two things live in that store:
+            #
+            #   * the lockdown flag this block exists to read, so a pod that
+            #     could not read it took traffic during a lockdown it could not
+            #     see; and
+            #   * the access-token revocation list. `auth/service.py::
+            #     _TokenBlacklist.is_revoked` fails closed when the store cannot
+            #     answer, so `api/auth.py` refuses every JWT-bearing request with
+            #     503 until Redis returns. Measured on a dev server: a pod in
+            #     that state answered `{"ready": true}` to this probe while every
+            #     authenticated endpoint answered
+            #     "Authentication service temporarily unavailable".
+            #
+            # Readiness answers one question — should traffic come here — and a
+            # process that cannot authenticate, or cannot see the kill switch,
+            # must not answer yes. Same posture as `api/health.py::_check_redis`
+            # and `_check_ready_sync`.
+            logger.warning("Readiness: Redis probe failed — refusing traffic: %s", exc)
+            return _JSONResponse(
+                status_code=503,
+                content={"ready": False, "reason": "redis_unavailable", "detail": str(exc)},
+            )
 
         return {"ready": True}

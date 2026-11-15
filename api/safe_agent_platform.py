@@ -10,8 +10,10 @@ trades, mutate production code, or expose credentials without an explicit approv
 
 import asyncio
 import copy
+import dataclasses
 import hashlib
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -313,11 +315,27 @@ _SECRET_KEY_MARKERS = (
 )
 _SECRET_VALUE_PREFIXES = ("sk-", "pk-", "ghp_", "gho_", "xox", "AKIA", "-----BEGIN")
 
+#: Credential shapes embedded inside a sentence (an observation's `changes` is a
+#: sentence, and a person can paste a key into prose). The prefixes above match
+#: a *bare* value; this catches a value buried in text, where `startswith` never
+#: fires. A run of token characters after the prefix keeps words like "task-"
+#: from tripping the check, while erring closed — over-flagging prose is the
+#: cheap failure for a disclosure gate.
+_SECRET_IN_TEXT = re.compile(
+    r"(?:sk-|pk-)[A-Za-z0-9_-]{8,}"
+    r"|gh[po]_[A-Za-z0-9]{8,}"
+    r"|xox[a-z]-[A-Za-z0-9-]{8,}"
+    r"|AKIA[A-Z0-9]{12,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+)
+
 
 def _looks_like_a_secret(key: str, value: Any) -> bool:
     if not isinstance(value, str) or not value.strip():
         return False
     if value.startswith(_SECRET_VALUE_PREFIXES):
+        return True
+    if _SECRET_IN_TEXT.search(value):
         return True
     lowered = key.lower()
     if not any(marker in lowered for marker in _SECRET_KEY_MARKERS):
@@ -326,13 +344,21 @@ def _looks_like_a_secret(key: str, value: Any) -> bool:
     return len(value) >= 12 and " " not in value.strip()
 
 
-def _changes_are_redacted(changes: dict[str, Any]) -> bool:
+def _changes_are_redacted(changes: dict[str, Any] | str | None) -> bool:
     """True when nothing in `changes` looks like a live credential.
 
     This was the literal `True`. A proposal's changes are rendered to approvers
     and persisted, so a credential pasted into one is disclosed twice over.
+    An observation's `changes` is a sentence rather than a mapping (the
+    watchers write "None. This is an observation; no change has been
+    prepared."), so a non-mapping is scanned as one string instead of raising.
     """
-    stack: list[tuple[str, Any]] = list(changes.items())
+    if changes is None:
+        return True
+    if isinstance(changes, dict):
+        stack: list[tuple[str, Any]] = list(changes.items())
+    else:
+        stack: list[tuple[str, Any]] = [("", changes)]  # type: ignore[list-item]
     while stack:
         key, value = stack.pop()
         if isinstance(value, dict):
@@ -359,10 +385,29 @@ def _rollback_plan_is_real(proposal: dict[str, Any]) -> bool:
     """True when someone actually wrote a rollback plan for this proposal.
 
     `rollback_plan` has a default, so `bool(plan)` is always true and asserts a
-    plan nobody wrote. A plan that is still the boilerplate is not a plan.
+    plan nobody wrote. A plan that is still the boilerplate is not a plan — and
+    neither is the observation queue's own sentence: "Not applicable — nothing
+    was changed." is a statement that nothing needs rolling back, which is the
+    honest answer for an observation, not a plan for a change.
     """
     plan = str(proposal.get("rollback_plan", "")).strip()
-    return bool(plan) and plan != _DEFAULT_ROLLBACK_PLAN
+    if not plan or plan == _DEFAULT_ROLLBACK_PLAN:
+        return False
+    lowered = plan.lower()
+    return lowered not in {"n/a", "na", "none", "not applicable"} and "nothing was changed" not in lowered
+
+
+def _observation_refusal(proposal: dict[str, Any]) -> str | None:
+    """The by-name refusal for an observation routed at a change endpoint.
+
+    Machine-raised observations (`ai/awareness` watchers) sit in the same
+    queue as human proposals with `kind: "observation"`. A 404 or a generic
+    status error would send the operator hunting for a row that exists; the
+    refusal names what the row is and what to do with it instead.
+    """
+    if proposal.get("kind") == "observation":
+        return "This is an observation, not a change"
+    return None
 
 
 #: The eval report the promotion gate reads. `None` until an eval run stores
@@ -412,16 +457,54 @@ def get_eval_report() -> Any:
     return stored if float(stored.ran_at) >= float(local.ran_at) else local
 
 
-def _eval_gate_allows(environment: str) -> tuple[bool, str]:
+def _serving_candidate() -> tuple[str | None, str | None]:
+    """The candidate a canary promotion would put in front of a trader.
+
+    Returns `(name, artifact_digest)` from the model registry, or `(None, None)`
+    when the registry will not name a servable model. That is not a failure of
+    this function: `ModelRegistry.active_version()` refuses a quarantined,
+    retired or missing pointer on purpose, and the honest reading of "no model is
+    servable" is that nothing can be promoted.
+
+    This is the identity the eval evidence is compared against. The gate could
+    always compare two names; no caller had one to give it, so it reported
+    `candidate_unbound` and permitted the score anyway — a 0.95 about one model
+    authorised promoting another.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        entry = get_registry().active_version()
+    except Exception as exc:  # a registry that cannot be read names nothing
+        logger.warning("eval gate: the model registry could not be read (%s)", exc)
+        return None, None
+    if not entry:
+        return None, None
+    name = entry.get("name")
+    digest = entry.get("sha256")
+    return (str(name) if name else None), (str(digest) if digest else None)
+
+
+def _eval_gate_allows(environment: str, *, candidate: str | None = None) -> tuple[bool, str]:
     """Whether the eval gate permits promotion to `environment`.
 
     Binds on `canary` -- the closest thing this API has to live. Sandbox and
     paper are where candidates are supposed to run BEFORE they have a score, so
     requiring one there would block the very work that produces it.
+
+    **A promotion with no named candidate is refused.** It used to be permitted
+    with `candidate_unbound` in the reason, which was a sentence describing the
+    defect rather than a decision about it: the report was evidence about *some*
+    model, and the promotion put a specific one in front of traders. Now the
+    candidate comes from the registry, the case set comes from the suite that is
+    actually run, and a report that names nobody, names something else, or was
+    produced over a different suite is refused rather than averaged in.
     """
     if environment != "canary":
         return True, "not_applicable"
+    from ai.evals.cases import REQUIRED_CASE_IDS
     from ai.evals.gate import PromotionGate, PromotionRefused
+    from ai.evals.runner import default_case_count, default_case_set_hash
 
     # required_case_ids is not optional here, though the dataclass makes it
     # look it. Without it a model that FAILS a risk-arithmetic case is promoted
@@ -429,17 +512,45 @@ def _eval_gate_allows(environment: str) -> tuple[bool, str]:
     # failure was "is a 15% drawdown above a 10% limit" was permitted. The
     # `required` flag on EvalCase existed, PromotionGate supported it, and
     # nothing passed it through: a control that exists and is never wired.
-    from ai.evals.cases import REQUIRED_CASE_IDS
-
     gate = PromotionGate(
         minimum_score={"canary": 0.9, "live": 0.95},
         required_case_ids=REQUIRED_CASE_IDS,
     )
+
+    # A missing report is the more fundamental refusal and is reported first, so
+    # an operator who has not run the suite is told that rather than being sent
+    # to the registry to find out why nothing is servable.
+    report = get_eval_report()
+    if report is None:
+        return False, "no_eval_report"
+
+    expected, _digest = (candidate, None) if candidate else _serving_candidate()
+    if expected is None:
+        # Fail closed on the thing being promoted, not on the score. There is no
+        # model the registry will serve, so a passing report cannot be evidence
+        # about "whatever is live" -- nothing is.
+        #
+        # The gate is still asked first, without an expected candidate, so that a
+        # report that is stale or that failed a required safety case is refused
+        # with that reason. `candidate_unresolved` is true in every one of those
+        # cases and is the least useful thing to tell an operator.
+        try:
+            gate.check(report, target="canary")
+        except PromotionRefused as refused:
+            return False, ", ".join(refused.reason_codes)
+        return False, "candidate_unresolved"
+
     try:
-        gate.check(get_eval_report(), target="canary")
+        decision = gate.check(
+            report,
+            target="canary",
+            expected_candidate=expected,
+            expected_case_set=default_case_set_hash(),
+            min_samples=default_case_count(),
+        )
     except PromotionRefused as refused:
         return False, ", ".join(refused.reason_codes)
-    return True, "eval_gate_passed"
+    return True, ", ".join(decision.reason_codes) or "eval_gate_passed"
 
 
 @router.post("/generate")
@@ -729,8 +840,14 @@ async def run_evals(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     await _enforce_rate_limit(user)
     from ai.evals.runner import run_and_publish
 
+    # Bind the report to what the registry will actually serve. A score filed
+    # without a candidate is refused by the gate at promotion time, so filing one
+    # here would be spending model calls to produce unusable evidence. When the
+    # registry names nothing (the pointer is quarantined, say), the report is
+    # filed unbound and the gate's refusal says `candidate_unresolved`.
+    candidate, digest = _serving_candidate()
     try:
-        report = run_and_publish()
+        report = run_and_publish(candidate=candidate, artifact_digest=digest)
     except Exception as exc:
         logger.error("run_evals: suite could not run (%s)", exc)
         raise HTTPException(status_code=503, detail=f"eval suite could not run: {exc}") from None
@@ -742,6 +859,10 @@ async def run_evals(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
         "passed": report.passed,
         "failed_case_ids": list(report.failed_case_ids),
         "ran_at": report.ran_at,
+        # What this score is evidence about. `candidate` is null until a caller
+        # names one, and the gate's reason says `candidate_unbound` rather than
+        # letting the report look like it was checked against something.
+        "provenance": report.provenance.as_dict() if report.provenance is not None else None,
         # What the gate would now do with it — the reason an operator ran this.
         "canary_promotion_allowed": allowed,
         "gate_reason": reason,
@@ -865,6 +986,35 @@ class ConflictPositionRequest(BaseModel):
 class ConflictRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=1000)
     positions: list[ConflictPositionRequest] = Field(min_length=2, max_length=20)
+
+
+class TradeSignalRequest(BaseModel):
+    domain: str = Field(pattern="^(news|macro|technical|microstructure)$")
+    label: str = Field(min_length=1, max_length=200)
+    at: datetime
+    direction: int | None = Field(default=None, ge=-1, le=1)
+    source: str = Field(default="", max_length=300)
+
+
+class TradeMoveRequest(BaseModel):
+    at: datetime
+    change: float
+
+
+class TradeArgumentRequest(BaseModel):
+    """The material for one trade argument, at the register the caller asked for."""
+
+    symbol: str = Field(min_length=1, max_length=32)
+    thesis: str = Field(min_length=1, max_length=2000)
+    counter_thesis: str = Field(min_length=1, max_length=2000)
+    depth: str = Field(default="standard", max_length=16)
+    supporting: list[ConflictEvidenceRequest] = Field(default_factory=list, max_length=50)
+    opposing: list[ConflictEvidenceRequest] = Field(default_factory=list, max_length=50)
+    assumptions: list[str] = Field(default_factory=list, max_length=20)
+    missing: list[str] = Field(default_factory=list, max_length=20)
+    what_would_change_it: list[str] = Field(default_factory=list, max_length=20)
+    move: TradeMoveRequest | None = None
+    signals: list[TradeSignalRequest] = Field(default_factory=list, max_length=50)
 
 
 class ResearchRequest(BaseModel):
@@ -1202,6 +1352,93 @@ async def resolve_supervisor_conflict(
     }
 
 
+@router.post("/supervisor/trade-argument")
+async def explain_trade_argument(
+    request: TradeArgumentRequest,
+    user: TokenPayload = Depends(_admin),
+) -> dict[str, Any]:
+    """The argument for and against one instrument, at the depth asked for.
+
+    Three capabilities met here for the first time in a route. `analyse_trade`
+    already existed but only its own module reached it, so the thesis and the
+    counter-thesis were built where no operator could read them; `correlate`
+    could sort signals by whether they share a window with a move, and nothing
+    asked it to; and every explanation register in `ai/core/depth.py` was
+    documented, rendered in tests, and produced by no running code path.
+
+    The depth is chosen by the caller rather than by the server, and an unknown
+    register is a 400 rather than a silent fall back to `standard` — a reader
+    who asked for `plain` and got `standard` has no way to tell which they got.
+
+    Reading only. `TradeAnalysis.actionable` is False by construction, no broker
+    is contacted, and the correlation is a statement about timestamps.
+    """
+    from ai.core.depth import explain
+    from ai.debate.correlation import PriceMove, Signal, correlate
+    from ai.debate.evidence import Evidence, EvidenceQuality
+    from ai.debate.trade import TradeAnalysis, analyse_trade
+
+    await _enforce_rate_limit(user)
+
+    def _evidence(items: list[ConflictEvidenceRequest]) -> list[Evidence]:
+        return [
+            Evidence(
+                claim=e.claim,
+                source=e.source,
+                quality=EvidenceQuality(e.quality),
+                observed_at=e.observed_at,
+            )
+            for e in items
+        ]
+
+    try:
+        analysis: TradeAnalysis = analyse_trade(
+            symbol=request.symbol,
+            thesis=request.thesis,
+            counter_thesis=request.counter_thesis,
+            supporting=_evidence(request.supporting),
+            opposing=_evidence(request.opposing),
+            assumptions=list(request.assumptions),
+            missing=list(request.missing),
+            what_would_change_it=list(request.what_would_change_it),
+        )
+        rendered = explain(analysis.reasoning, depth=request.depth)
+    except ValueError as exc:
+        # An unknown depth, or a claim whose timestamps are unusable. Both are
+        # the caller's to fix and neither is worth a 500.
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    correlation: dict[str, Any] | None = None
+    if request.move is not None:
+        try:
+            result = correlate(
+                move=PriceMove(symbol=request.symbol, at=request.move.at, change=request.move.change),
+                signals=[
+                    Signal(
+                        domain=s.domain,  # type: ignore[arg-type]
+                        label=s.label,
+                        at=s.at,
+                        direction=s.direction,
+                        source=s.source,
+                    )
+                    for s in request.signals
+                ],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        correlation = dataclasses.asdict(result)
+
+    return {
+        "analysis": analysis.as_dict(),
+        "rendered": rendered,
+        "depth": request.depth,
+        "correlation": correlation,
+        "actionable": False,
+        "side_effects": "none",
+        "requested_by": user.sub,
+    }
+
+
 @router.post("/diagnostics/run")
 async def run_diagnostics(request: DiagnosticRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     await _enforce_rate_limit(user)
@@ -1371,8 +1608,12 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
         raise HTTPException(status_code=404, detail="Proposal not found")
     if proposal["status"] != "pending":
         raise HTTPException(status_code=409, detail="Proposal is no longer pending")
-    expires_at = datetime.fromisoformat(proposal["expires_at"])
-    if expires_at <= datetime.now(UTC):
+    # An approval window belongs to a change. Machine-raised observations
+    # (F-96) carry no `expires_at` — `watchers._raise_proposal` sets none — and
+    # reading the missing key here answered 500 for every machine-raised row on
+    # the deployment instead of letting a person acknowledge or dismiss it.
+    expires_raw = proposal.get("expires_at")
+    if expires_raw is not None and datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
         proposal["status"] = "expired"
         _save_state(user.sub)
         raise HTTPException(status_code=409, detail="Proposal approval window has expired")
@@ -1389,6 +1630,12 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
     _APPROVALS.append(decision)
     if request.decision == "reject":
         proposal["status"] = "rejected"
+    elif proposal.get("kind") == "observation":
+        # An observation's approval is an acknowledgement: a person looked at
+        # it (F-96). There is nothing to execute, so no quorum is computed and
+        # no `approved_pending_execution` is ever implied. (Machine-raised rows
+        # also carry no `required_approvals` — that key belongs to a change.)
+        proposal["status"] = "acknowledged"
     else:
         decisions = [a for a in _APPROVALS if a["proposal_id"] == request.proposal_id]
         # Quorum rule (plan Part 1B.2). "An approver cannot decide twice" was
@@ -1400,7 +1647,7 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
         # also has to gate api/security/fixes.py -- the queue an AI-authored
         # code patch actually passes, which required a single admin while this
         # copy of the rule sat here. One definition, two callers.
-        verdict = quorum(decisions, kind=proposal["kind"], required=proposal["required_approvals"])
+        verdict = quorum(decisions, kind=proposal["kind"], required=proposal.get("required_approvals", 2))
         if verdict.met:
             proposal["status"] = "approved_pending_execution"
         elif verdict.needs_superadmin and not verdict.has_superadmin:
@@ -1418,6 +1665,8 @@ async def create_proposal_checkpoint(proposal_id: str, user: TokenPayload = Depe
     proposal = next((p for p in _PROPOSALS if p["id"] == proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
+    if (_refusal := _observation_refusal(proposal)) is not None:
+        raise HTTPException(status_code=409, detail=f"{_refusal}: there is no state to checkpoint.")
     checkpoint = {
         "id": _id("checkpoint", [proposal_id, datetime.now(UTC).isoformat()]),
         "proposal_id": proposal_id,
@@ -1453,9 +1702,20 @@ async def validate_proposal(request: ValidationRequest, user: TokenPayload = Dep
     proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
+    if (_refusal := _observation_refusal(proposal)) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{_refusal}: there is nothing to validate. Decide it or dismiss it.",
+        )
     if proposal["status"] not in {"pending", "approved_pending_execution"}:
         raise HTTPException(status_code=409, detail="Proposal is not eligible for validation")
-    if datetime.fromisoformat(proposal["expires_at"]) <= datetime.now(UTC):
+    expires_raw = proposal.get("expires_at")
+    if expires_raw is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Proposal has no approval window recorded, so it cannot be validated or executed.",
+        )
+    if datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
         proposal["status"] = "expired"
         _save_state(user.sub)
         raise HTTPException(status_code=409, detail="Proposal validation window has expired")
@@ -1496,9 +1756,16 @@ async def execute_proposal(
     proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
+    if (_refusal := _observation_refusal(proposal)) is not None:
+        raise HTTPException(status_code=409, detail=f"{_refusal}: there is nothing to execute.")
     if proposal["status"] != "approved_pending_execution":
         raise HTTPException(status_code=409, detail="Proposal requires the required human approvals")
-    if datetime.fromisoformat(proposal["expires_at"]) <= datetime.now(UTC):
+    expires_raw = proposal.get("expires_at")
+    if expires_raw is None:
+        raise HTTPException(
+            status_code=409, detail="Proposal has no approval window recorded, so it cannot be executed."
+        )
+    if datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
         proposal["status"] = "expired"
         _save_state(user.sub)
         raise HTTPException(status_code=409, detail="Proposal approval window has expired")
@@ -1539,6 +1806,8 @@ async def rollback_proposal(proposal_id: str, user: TokenPayload = Depends(_supe
     proposal = next((p for p in _PROPOSALS if p["id"] == proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
+    if (_refusal := _observation_refusal(proposal)) is not None:
+        raise HTTPException(status_code=409, detail=f"{_refusal}: there is nothing to roll back.")
     if proposal["status"] not in {"pending", "approved_pending_execution", "executed_reviewable_simulation"}:
         raise HTTPException(status_code=409, detail="Proposal is not eligible for rollback")
     if not proposal.get("checkpoints"):
@@ -1602,8 +1871,42 @@ async def integration_action(
     }
 
 
+@router.get("/schedules")
+async def schedules(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """Every recurring task, whether it is on, and whether it spends.
+
+    BOPS row 11's remaining half: the per-schedule decision was already enforced
+    by each loop (off unless set, one interval late, ceiling consulted), but an
+    operator could not see the set of them in one place — so "which of these am I
+    paying for?" needed eight files. `ai/schedules.py` reports rather than
+    schedules; a second scheduler would be a second place for a loop to live.
+    """
+    from ai.schedules import inventory
+
+    return inventory()
+
+
 @router.get("/chat/capabilities")
 async def chat_capabilities(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """What the chat can actually do, asked of the things that do it.
+
+    `images` used to be absent, which left the workbench free to imply that a
+    "draw me a chart" prompt produced a picture. It produces text and a chart
+    the page draws from platform data; text-to-image is not built. The answer is
+    computed from the built adapters (BOPS row 12), so it cannot drift from what
+    the gateway would actually do.
+    """
+    from ai.assistant.routing import image_generation_status, routing_status
+
+    try:
+        images = image_generation_status()
+    except Exception as exc:  # a capability read must never fail the page
+        images = {"available": False, "providers": [], "detail": f"image capability unreadable ({type(exc).__name__})"}
+    try:
+        vision = dict(routing_status().get("vision") or {})
+    except Exception as exc:
+        vision = {"available": False, "detail": f"vision routing unreadable ({type(exc).__name__})"}
+
     return {
         "streaming": True,
         "voice": "available_if_configured",
@@ -1612,6 +1915,17 @@ async def chat_capabilities(_: TokenPayload = Depends(_admin)) -> dict[str, Any]
         "tool_trace": True,
         "external_research": "connector_required",
         "dangerous_actions": "human_approval_required",
+        "images": {
+            "understanding": vision,
+            "generation": images,
+            "editing": {
+                "available": False,
+                "detail": (
+                    "Editing an attached image needs a model that returns an image; "
+                    "no configured adapter does. Reading one is supported."
+                ),
+            },
+        },
     }
 
 

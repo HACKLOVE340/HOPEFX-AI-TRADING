@@ -116,8 +116,6 @@ def test_core_never_imports_persistence_in_the_real_repository() -> None:
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 names = [node.module]
             for name in names:
-                if name.split(".")[0] == "persistence" and isinstance(
-                    node, (ast.Import, ast.ImportFrom)
-                ):
+                if name.split(".")[0] == "persistence" and isinstance(node, (ast.Import, ast.ImportFrom)):
                     offenders.append(f"{path.relative_to(root).as_posix()}:{node.lineno}")
     assert offenders == [], f"core imports persistence: {offenders}"

@@ -148,10 +148,10 @@ const NuclearControlsSection: React.FC = () => {
 
       {/* Status KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 'var(--space-14)', marginBottom: 'var(--space-20)' }}>
-        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? '#ef4444' : '#22c55e'} />
-        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? '#ef4444' : '#22c55e'} />
-        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? '#fbbf24' : '#475569'} />
-        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? '#f97316' : '#475569'} />
+        <KpiTile label="Platform Status" value={halted ? 'HALTED' : 'RUNNING'} icon={halted ? <OctagonAlert size={18} aria-hidden /> : <CheckCircle2 size={18} aria-hidden />} accent={halted ? 'var(--loss)' : 'var(--gain)'} />
+        <KpiTile label="Kill Switch" value={status?.kill_switch_active ? 'ACTIVE' : 'INACTIVE'} icon={<Zap size={18} aria-hidden />} accent={status?.kill_switch_active ? 'var(--loss)' : 'var(--gain)'} />
+        <KpiTile label="Hedge" value={status?.hedge_active ? `${((status.hedge_ratio ?? 0) * 100).toFixed(0)}%` : 'OFF'} icon={<Shield size={18} aria-hidden />} accent={status?.hedge_active ? 'var(--warn)' : 'var(--text-dim)'} />
+        <KpiTile label="Risk Override" value={status?.risk_override ? `${((status.max_risk_fraction ?? 1) * 100).toFixed(0)}%` : 'NORMAL'} icon={<AlertTriangle size={18} aria-hidden />} accent={status?.risk_override ? 'var(--degraded)' : 'var(--text-dim)'} />
       </div>
 
       {/* Emergency Halt */}
@@ -347,7 +347,7 @@ const PropFirmBreachPanel: React.FC = () => {
   useEffect(() => { load(); }, [load]);
 
   const severityColor = (s: string) =>
-    s === 'disqualified' ? '#dc2626' : s === 'breach' ? '#ef4444' : '#f59e0b';
+    s === 'disqualified' ? 'var(--loss)' : s === 'breach' ? 'var(--loss)' : 'var(--warn)';
 
   return (
     <SectionCard title="Prop Firm Breach Tracker" icon={<BarChart3 size={18} aria-hidden />} accent="var(--warn)">
@@ -361,10 +361,10 @@ const PropFirmBreachPanel: React.FC = () => {
       {drawdown && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' }}>
           {[
-            { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? '#ef4444' : '#22c55e' },
-            { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: '#f59e0b' },
-            { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: '#94a3b8' },
-            { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: '#ef4444' },
+            { label: 'Current DD', value: `${Number(drawdown.current_drawdown_pct ?? 0).toFixed(2)}%`, color: Number(drawdown.current_drawdown_pct ?? 0) > 5 ? 'var(--loss)' : 'var(--gain)' },
+            { label: 'Max DD', value: `${Number(drawdown.max_drawdown_pct ?? 0).toFixed(2)}%`, color: 'var(--warn)' },
+            { label: 'Accounts in DD', value: String(drawdown.accounts_in_drawdown ?? 0), color: 'var(--text-muted)' },
+            { label: 'Near Limit', value: String(drawdown.accounts_near_limit ?? 0), color: 'var(--loss)' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
               <div style={{ fontSize: 'var(--fs-title)', fontWeight: 800, color: m.color }}>{m.value}</div>
@@ -376,7 +376,7 @@ const PropFirmBreachPanel: React.FC = () => {
 
       {loadErr && (
         <div style={{
-          background: 'rgba(248,113,113,0.1)', border: '1px solid var(--loss)', borderRadius: 8,
+          background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid var(--loss)', borderRadius: 8,
           padding: '10px 14px', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)', color: 'var(--loss)',
         }} role="alert">
           <AlertTriangle size="1em" aria-hidden /> {loadErr}
@@ -392,7 +392,7 @@ const PropFirmBreachPanel: React.FC = () => {
       {breaches.map((b, i) => (
         <div key={i} style={{
           padding: '12px 14px', borderRadius: 8, marginBottom: 'var(--space-6)',
-          background: '#1a0a0a', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
+          background: 'color-mix(in srgb, var(--loss) 1%, var(--bg))', border: `1px solid ${severityColor(String(b.severity ?? ''))}44`,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>

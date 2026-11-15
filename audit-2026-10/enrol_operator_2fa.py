@@ -87,13 +87,13 @@ def _recover(email: str, secret_out: pathlib.Path) -> bool:
     code = f"""
 import os, pathlib, sqlite3, sys
 sys.path.insert(0, {str(ROOT)!r})
-for line in pathlib.Path({str(ROOT / '.env')!r}).read_text().splitlines():
+for line in pathlib.Path({str(ROOT / ".env")!r}).read_text().splitlines():
     line = line.strip()
     if line and not line.startswith('#') and '=' in line:
         k, _, v = line.partition('=')
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 from auth.service import decrypt_totp_secret
-con = sqlite3.connect({str(ROOT / 'hopefx.db')!r})
+con = sqlite3.connect({str(ROOT / "hopefx.db")!r})
 row = con.execute("select totp_enabled, totp_secret from users where email=?", ({email!r},)).fetchone()
 if not row or not row[0] or not row[1]:
     print('not enrolled'); raise SystemExit(3)
@@ -106,9 +106,7 @@ out.write_text(secret)
 out.chmod(0o600)
 print(f'recovered from the database ({{len(secret)}} chars)')
 """
-    proc = subprocess.run(
-        [str(ROOT / ".venv/bin/python"), "-c", code], capture_output=True, text=True, check=False
-    )
+    proc = subprocess.run([str(ROOT / ".venv/bin/python"), "-c", code], capture_output=True, text=True, check=False)
     print(f"  recovery: {proc.stdout.strip() or proc.stderr.strip()[:200]}")
     return proc.returncode == 0
 
@@ -123,8 +121,21 @@ def _enrol(email: str, password: str, secret_out: pathlib.Path, base: str) -> in
 
     def call(method: str, path: str, body: dict | None = None, token: str | None = None) -> tuple[int, dict]:
         nonlocal csrf
-        cmd = ["curl", "-s", "-w", "\n%{http_code}", "-b", jar, "-c", jar, "-X", method, f"{base}{path}",
-               "-H", "Content-Type: application/json"]
+        cmd = [
+            "curl",
+            "-s",
+            "-w",
+            "\n%{http_code}",
+            "-b",
+            jar,
+            "-c",
+            jar,
+            "-X",
+            method,
+            f"{base}{path}",
+            "-H",
+            "Content-Type: application/json",
+        ]
         if csrf:
             cmd += ["-H", f"X-CSRF-Token: {csrf}"]
         if token:

@@ -28,16 +28,20 @@ from __future__ import annotations
 import ast
 import importlib.util
 import logging
-from collections import Counter
 import os
+import re
 import subprocess  # nosec B404 - fixed argv, no shell; see _default_run
 import sys
 import threading
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 
 logger = logging.getLogger(__name__)
+
+#: Repository root. Relative paths in `.secrets.baseline` resolve from here.
+ROOT = Path(__file__).resolve().parents[2]
 
 #: A test run an agent starts must not outlive the operator's patience or the
 #: trading engine's CPU.
@@ -264,9 +268,73 @@ def _default_secret_scan(baseline_path: str = ".secrets.baseline") -> list[dict[
                     "filename": filename,
                     "line_number": secret.get("line_number", 0),
                     "type": secret.get("type", ""),
+                    # `.secrets.baseline` is the triage record: an entry with
+                    # `is_secret: true` is a secret somebody confirmed, and every
+                    # other entry is a match somebody looked at and accepted. The
+                    # council reported all 1,474 as "candidate matches, not
+                    # confirmed" on every page load, which is a warning that can
+                    # never be resolved — the definition of one an operator learns
+                    # to scroll past.
+                    "confirmed": bool(secret.get("is_secret") is True),
+                    "verified": bool(secret.get("is_verified") is True),
                 }
             )
     return findings
+
+
+#: A JSON/YAML key whose value is a content address rather than a credential.
+#: The audit evidence files record sha256 digests of every file they describe, and
+#: detect-secrets' entropy detector flags all 1,335 of them.
+_DIGEST_KEY_RE = re.compile(
+    r"""["']?(?P<key>sha256|sha1|sha512|md5|digest|checksum|hash|etag|fingerprint|sha)["']?\s*[:=]""",
+    re.IGNORECASE,
+)
+_HEX_RE = re.compile(r"\b[0-9a-fA-F]{32,64}\b")
+
+
+def _classify_digest(filename: str, line_number: int, root: Path) -> bool:
+    """True when the flagged line is a digest field, not a credential.
+
+    Classified by CONTEXT — the key the value sits under — and not by shape,
+    because a 64-character hex string is also what a badly-generated API key
+    looks like. A secret recorded under `sha256:` would be misread by this rule;
+    a secret that is a bare hex string under no key is not, and stays a candidate.
+    """
+    if not filename or not isinstance(line_number, int) or line_number <= 0:
+        return False
+    path = root / filename
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            for index, line in enumerate(fh, start=1):
+                if index == line_number:
+                    return bool(_DIGEST_KEY_RE.search(line) and _HEX_RE.search(line))
+                if index > line_number:
+                    break
+    except OSError:
+        return False
+    return False
+
+
+def _counts_as_stale(filename: str, line_number: int, root: Path) -> bool:
+    """True when a baseline entry no longer points at a line that exists.
+
+    This is the drift signal that a permanent count of accepted matches cannot
+    give: code moves, the baseline is not re-run, and the audit silently stops
+    covering the files that changed.
+    """
+    path = root / filename
+    if not path.exists():
+        return True
+    if not isinstance(line_number, int) or line_number <= 0:
+        return False
+    try:
+        with path.open("rb") as fh:
+            for index, _ in enumerate(fh, start=1):
+                if index >= line_number:
+                    return False
+    except OSError:
+        return True
+    return True
 
 
 def _is_fixture_path(path: str) -> bool:
@@ -301,22 +369,52 @@ def scan_secrets(*, scan: Callable[[], list[dict[str, Any]]] | None = None, **_:
     outside = sum(1 for f in findings if not _is_fixture_path(str(f.get("filename", ""))))
     by_type = Counter(str(f.get("type", "")) or "unknown" for f in findings)
     by_file = Counter(str(f.get("filename", "")) for f in findings)
+    root = _repo_root()
+    confirmed = sum(1 for f in findings if f.get("confirmed") is True)
+    # A scanner that reports no triage state cannot be read as "nothing is
+    # confirmed" — it has not said. Those findings are counted as undetermined
+    # and the reading keeps them in front of an operator.
+    undetermined = sum(1 for f in findings if "confirmed" not in f)
+    digests = sum(
+        1
+        for f in findings
+        if f.get("confirmed") is not True
+        and _classify_digest(str(f.get("filename", "")), f.get("line_number", 0), root)
+    )
+    stale = [
+        f
+        for f in findings
+        if f.get("confirmed") is not True
+        and _counts_as_stale(str(f.get("filename", "")), f.get("line_number", 0), root)
+    ]
     return {
         "available": True,
         "finding_count": len(findings),
+        "confirmed": confirmed,
+        "undetermined": undetermined,
+        "baseline_accepted": len(findings) - confirmed - undetermined,
+        "digest_matches": digests,
+        "stale_entries": len(stale),
         "outside_fixtures": outside,
         "fixture_findings": len(findings) - outside,
         "by_type": dict(by_type.most_common()),
         "top_files": [{"file": name, "count": n} for name, n in by_file.most_common(5)],
+        "stale_files": [{"file": str(f.get("filename", "")), "line": f.get("line_number", 0)} for f in stale[:10]],
         "findings": [
             {
                 "file": str(f.get("filename", "")),
                 "line": f.get("line_number", 0),
                 "type": str(f.get("type", "")),
+                "confirmed": f.get("confirmed"),
             }
             for f in findings[:100]
         ],
     }
+
+
+def _repo_root() -> Path:
+    """Where relative baseline paths resolve from. Overridable for tests."""
+    return Path(os.getenv("SECRET_SCAN_ROOT", str(ROOT)))
 
 
 __all__ = ["check_broken_imports", "run_tests", "scan_secrets"]

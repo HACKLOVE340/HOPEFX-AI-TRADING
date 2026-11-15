@@ -33,7 +33,6 @@ def _utcnow() -> datetime:
 
 
 from sqlalchemy import (
-    text,
     Boolean,
     Column,
     DateTime,
@@ -164,15 +163,18 @@ class UserSession(Base):
     device_info = Column(String(255), nullable=True)
     ip_address = Column(String(45), nullable=True)
     created_at = Column(DateTime, default=_utcnow)
+    # Column since migration k1l2m3n4o5p6 (audit/KYC/session columns batch):
+    # updated on each authenticated request (api/auth.py) and at rotation
+    # (auth/service.py); api/mobile.py and api/superadmin/security.py read it.
+    # Omitting it from the model made every UserSession(...) write — i.e.
+    # every login and every refresh rotation — raise TypeError.
+    last_active_at = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
     is_revoked = Column(Boolean, default=False)
     # True when the session was created after a TOTP check. Refresh rotation
     # copies it onto the new session and the access token, so 2FA-gated
     # routes keep working after refresh and never gain the claim from one.
-    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("false"))
-    # Updated on each authenticated request to track real session activity.
-    last_active_at = Column(DateTime, nullable=True)
     # Whether *this session's* login completed a second factor (F-86).
     #
     # The claim has to live on the session, not only on the access token: a
@@ -181,6 +183,9 @@ class UserSession(Base):
     # default so a row written before this column existed — or by an older
     # deployment during a rolling upgrade — reads as *not verified* rather than
     # as null-means-verified (fail closed, and unmeasured is not a yes).
+    # (One declaration: a duplicate class attribute silently overwrote this
+    # column definition; server_default "0" matches migration
+    # b0c9d8e7f6a5, which is the default the deployed schema actually has.)
     two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("0"))
 
     user = relationship("User", back_populates="sessions")

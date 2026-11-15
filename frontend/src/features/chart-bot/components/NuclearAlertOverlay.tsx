@@ -95,7 +95,7 @@ const AlertPanel = memo(({ alert, onDismiss, isNuclearMode }: AlertPanelProps) =
       <div style={s.alertHeader}>
         <div style={s.alertHeaderLeft}>
           <span className="nuclear-alert-blink" style={{ ...s.alertIcon, color }}>
-            <Radiation size="1em" aria-hidden />
+            <Radiation size={32} aria-hidden />
           </span>
           <div>
             <div style={{ ...s.alertTitle, color }}>
@@ -220,7 +220,7 @@ const s: Record<string, React.CSSProperties> = {
     display: 'flex', alignItems: 'center', gap: 'var(--space-12)',
   },
   alertIcon: {
-    fontSize: 32, flexShrink: 0,
+    flexShrink: 0,
   },
   alertTitle: {
     fontSize: 'var(--fs-title)', fontWeight: 900, letterSpacing: 1,

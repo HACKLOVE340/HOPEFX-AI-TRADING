@@ -105,6 +105,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/advanced/ab-tests/{test_id}` | JWT |  | Advanced Trading |
 | `GET` | `/api/advanced/correlation` | JWT | Return a rolling Pearson correlation matrix for the default symbol set. | Advanced Trading |
 | `GET` | `/api/advanced/cot-sentiment` | JWT | Return CFTC Commitment of Traders data for gold (COMEX). | Advanced Trading |
+| `GET` | `/api/ai-core/agent-thread` | JWT | The last `limit` agent-bus messages in this operator's scope. | AI Core agent thread |
 | `GET` | `/api/ai-core/budget` | JWT | Spend against the ceilings. Scope depends on the caller's role. | AI Core |
 | `GET` | `/api/ai-core/cache` | JWT | The response cache, or an honest zero when no deployment installed one. | AI Core |
 | `GET` | `/api/ai-core/calls` | JWT | Recent model calls, newest first. Prompts are digests, never text. | AI Core |
@@ -134,6 +135,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/self/context` | JWT | What is running for the caller, and what recently finished (§5). | AI Core |
 | `GET` | `/api/ai-core/self/depths` | JWT | The explanation registers, and the rule they all obey (§5). | AI Core |
 | `GET` | `/api/ai-core/summary` | JWT | One request for the page header, so it does not need seven round trips. | AI Core |
+| `GET` | `/api/ai-core/tasks` | JWT |  | AI Core governed tasks |
+| `POST` | `/api/ai-core/tasks` | JWT |  | AI Core governed tasks |
+| `GET` | `/api/ai-core/tasks/{task_id}` | JWT |  | AI Core governed tasks |
+| `POST` | `/api/ai-core/tasks/{task_id}/cancel` | JWT |  | AI Core governed tasks |
+| `GET` | `/api/ai-core/tasks/{task_id}/stream` | JWT |  | AI Core governed tasks |
 | `GET` | `/api/ai-core/telemetry` | JWT | §22. What the platform can actually measure about itself, and what it cannot. | AI Core |
 | `GET` | `/api/ai-core/tools` | JWT | What this surface may run, and — for everything else — why not (F-76). | AI Core governed actions |
 | `POST` | `/api/ai-core/tools/{tool_name}` | JWT | Invoke one fixed, read-only ToolBus action with no caller arguments. | AI Core governed actions |
@@ -196,7 +202,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/backtesting/results/{run_id}` | JWT | Get one of the caller's backtest results by run_id. | Backtesting |
 | `POST` | `/api/backtesting/run` | JWT | Run a backtest for the given strategy and symbol. | Backtesting |
 | `GET` | `/api/backtesting/shared/{slug}` | None | Public endpoint — no auth required (intentionally unauthenticated). | Advanced Trading (public) |
-| `GET` | `/api/backtesting/strategies` | JWT | List available strategies for backtesting. | Backtesting |
+| `GET` | `/api/backtesting/strategies` | JWT | List the strategies this deployment can actually build. | Backtesting |
 | `GET` | `/api/backtesting/walk-forward` | JWT | List all walk-forward results | Backtesting |
 | `GET` | `/api/backtesting/walk-forward/latest` | JWT | Return the most recent walk-forward result. | Backtesting |
 | `POST` | `/api/backtesting/walk-forward/run` | JWT | Trigger a walk-forward backtest. Returns run_id immediately; poll GET /walk-forward/{run_id}. | Backtesting |
@@ -207,7 +213,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/backtesting/{run_id}/share` | JWT | Generate a public share URL for a completed backtest result. | Advanced Trading |
 | `POST` | `/api/billing/affiliate/generate-link` | JWT | Get or create the authenticated user's unique referral link. | Billing |
 | `POST` | `/api/billing/auth/activate-free-tier` | JWT | Called immediately after successful registration. | Billing |
-| `GET` | `/api/billing/balance` | JWT | Return the balance this platform can show, and say where it came from. | Billing |
+| `GET` | `/api/billing/balance` | JWT | Return the balance the platform stands behind, and say where it came from. | Billing |
 | `POST` | `/api/billing/crypto/order` | JWT | Create a crypto payment order | Billing |
 | `GET` | `/api/billing/crypto/order/{order_id}` | JWT | Get crypto order status | Billing |
 | `POST` | `/api/billing/crypto/order/{order_id}/cancel` | JWT | Cancel a pending crypto order | Billing |
@@ -332,6 +338,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/feed-status` | JWT | Whether the price feed can be believed right now, and what is held. | Data Layer |
 | `GET` | `/api/data-layer/feeds` | JWT | Per-feed health and configuration status — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/health` | JWT | Full orchestrator health snapshot. | Data Layer |
+| `GET` | `/api/data-layer/history-coverage` | JWT | Which bundled OHLCV history exists, per symbol and timeframe. | Data Layer |
 | `GET` | `/api/data-layer/lineage` | JWT | Recent lineage records (immutable audit trail) — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/macro` | JWT | Current macro features and economic calendar — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/microstructure` | JWT | Current microstructure snapshot — via orchestrator. | Data Layer |
@@ -730,7 +737,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/risk/prop-firm/daily-stats` | JWT | Daily P&L stats for prop firm | Risk / Prop Firm |
 | `GET` | `/api/risk/prop-firm/history` | JWT | Prop firm challenge history | Risk / Prop Firm |
 | `POST` | `/api/safe-platform/approvals` | JWT |  | Safe Agent Platform |
-| `GET` | `/api/safe-platform/chat/capabilities` | JWT |  | Safe Agent Platform |
+| `GET` | `/api/safe-platform/chat/capabilities` | JWT | What the chat can actually do, asked of the things that do it. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/diagnostics/graph` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/diagnostics/run` | JWT |  | Safe Agent Platform |
 | `GET` | `/api/safe-platform/diagnostics/runs/{run_id}` | JWT | Retrieve a diagnostic run by the id run_diagnostics returned. | Safe Agent Platform |
@@ -751,6 +758,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/proposals/{proposal_id}/checkpoint` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/proposals/{proposal_id}/rollback` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/research/request` | JWT |  | Safe Agent Platform |
+| `GET` | `/api/safe-platform/schedules` | JWT | Every recurring task, whether it is on, and whether it spends. | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/conflicts/resolve` | JWT | Weigh a real multi-agent disagreement; never average it into consensus. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
@@ -759,6 +767,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/supervisor/tasks/plan` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/{task_id}/approve` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/{task_id}/cancel` | JWT |  | Safe Agent Platform |
+| `POST` | `/api/safe-platform/supervisor/trade-argument` | JWT | The argument for and against one instrument, at the depth asked for. | Safe Agent Platform |
 | `POST` | `/api/safe-platform/upgrades/propose` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/vision/interpret` | JWT | Read one camera frame and return a typed detection. | Safe Agent Platform |
 | `GET` | `/api/saved-views` | JWT | This caller's saved views | Saved views |
@@ -1219,6 +1228,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/trading/regime/history` | JWT | Recent regime transition history | Trading |
 | `GET` | `/api/trading/risk` | JWT | Risk metrics snapshot | Trading |
 | `GET` | `/api/trading/risk-decisions/{decision_id}` | JWT | One pre-trade decision, by id | Trading |
+| `GET` | `/api/trading/risk-limits` | JWT | The limits the pre-trade gate actually enforces | Trading |
 | `GET` | `/api/trading/risk-metrics` | JWT |  |  |
 | `GET` | `/api/trading/signals` | JWT | Active trading signals from the signal engine | Trading |
 | `GET` | `/api/trading/strategies` | JWT |  |  |

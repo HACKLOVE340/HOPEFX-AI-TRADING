@@ -50,6 +50,34 @@ export interface DefensiveIntelligenceData {
     refusal_boundary: string;
   };
   unmeasured: Array<{ metric: string; reason: string }>;
+  /**
+   * Drift and calibration are model properties, measured once here.
+   *
+   * They used to be printed per capability row, 233 times as `unmeasured`,
+   * which is why the panel looked uniformly broken and told an operator
+   * nothing. The rows now say `not_applicable` and this block says which
+   * model is in which state and why.
+   */
+  models?: {
+    drift: {
+      status: string;
+      models_monitored: number;
+      models_measured: number;
+      models_unmeasured: number;
+      models_drifted: number;
+      status_counts: Record<string, number>;
+      last_observed_at?: string | null;
+      reason: string;
+      models: Array<{ model: string; status: string; reference_samples: number; window_samples: number; reason: string }>;
+    };
+    calibration: {
+      status: string;
+      resolved_predictions: number;
+      reason: string;
+      agents: Record<string, { recorded: number; resolved: number; correct: number }>;
+      gaps: Array<Record<string, unknown>>;
+    };
+  };
   proof: {
     automated: string[];
     static: string[];
@@ -96,10 +124,30 @@ export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, i
         <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-8)' }}><ShieldCheck size={16} color="var(--accent)" aria-hidden /><strong style={{ color: 'var(--text-strong)' }}>Detector evidence</strong></div>
         {data.detectors.length === 0 ? <div style={{ color: 'var(--text-faint)' }}>No detector rows were measured.</div> : <div style={{ display: 'grid', gap: 'var(--space-8)' }}>
           {data.detectors.slice(0, 12).map((detector) => <div key={detector.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1.4fr) repeat(3, minmax(100px, 1fr))', gap: 'var(--space-8)', alignItems: 'center', borderTop: '1px solid var(--hairline)', paddingTop: 'var(--space-8)' }}>
-            <span style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{detector.label}</span><span style={{ color: tone(detector.status) }}>{detector.status}</span><span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>drift: {detector.drift}</span><span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>calibration: {detector.calibration}</span>
+            <span style={{ color: 'var(--text-strong)', fontWeight: 700 }}>{detector.label}</span><span style={{ color: tone(detector.status) }}>{detector.status}</span><span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>{detector.drift === 'not_applicable' ? 'drift: model-level' : `drift: ${detector.drift}`}</span><span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-micro)' }}>{detector.calibration === 'not_applicable' ? 'calibration: model-level' : `calibration: ${detector.calibration}`}</span>
           </div>)}
         </div>}
       </div>
+
+      {data.models ? (
+        <div style={card}>
+          <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-8)' }}>
+            <AlertTriangle size={16} color={tone(data.models.drift.status)} aria-hidden />
+            <strong style={{ color: 'var(--text-strong)' }}>Model health</strong>
+            <span style={{ color: tone(data.models.drift.status), fontSize: 'var(--fs-micro)' }}>drift: {data.models.drift.status}</span>
+            <span style={{ color: tone(data.models.calibration.status), fontSize: 'var(--fs-micro)' }}>calibration: {data.models.calibration.status}</span>
+          </div>
+          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
+            {data.models.drift.models_measured} of {data.models.drift.models_monitored} monitored models have a drift verdict · {data.models.drift.models_unmeasured} unmeasured · {data.models.drift.models_drifted} drifted
+          </div>
+          <ul style={{ margin: '8px 0', paddingLeft: 'var(--space-18)', color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
+            {data.models.drift.models.slice(0, 6).map((model) => (
+              <li key={model.model}><strong>{model.model}</strong> — {model.status}: {model.reason}</li>
+            ))}
+          </ul>
+          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Calibration: {data.models.calibration.reason}</div>
+        </div>
+      ) : null}
 
       <div style={card}>
         <div style={label}>Unknowns and proof boundary</div>

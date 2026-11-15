@@ -23,7 +23,8 @@ Start the brain in connect_to_life.py::
 
     from security.global_fortress import start_brain
     _t = asyncio.create_task(start_brain(app))
-    _t.add_done_callback(lambda _: None)
+    _HELD_TASKS.add(_t)  # asyncio holds tasks weakly; the set keeps the brain alive
+    _t.add_done_callback(_HELD_TASKS.discard)
 
 The sub-router is mounted automatically when ``start_brain`` is called.
 """
@@ -47,6 +48,8 @@ import numpy as np
 from fastapi import APIRouter, FastAPI
 
 logger = logging.getLogger(__name__)
+
+_HELD_TASKS: set[asyncio.Task[None]] = set()
 
 # ── Config ────────────────────────────────────────────────────────────────────
 SCAN_INTERVAL: int = int(os.getenv("BRAIN_SCAN_INTERVAL", "30"))  # seconds
@@ -104,6 +107,7 @@ async def _get_redis() -> Any:
                         import redis.asyncio as aioredis  # pylint: disable=no-name-in-module
 
                         from cache.redis_client import redis_url_for_clients
+                        from redis_url import redis_url_with_password
 
                         # F-33: one source for the URL. The primary path above already
                         # resolves canonically; this fallback used to reach for a
@@ -111,7 +115,7 @@ async def _get_redis() -> Any:
                         _fallback_url = redis_url_for_clients()
                         if not _fallback_url:
                             raise RuntimeError("REDIS_URL is not configured")
-                        _redis_client = aioredis.from_url(_fallback_url, decode_responses=True)
+                        _redis_client = aioredis.from_url(redis_url_with_password(_fallback_url), decode_responses=True)
                     except Exception as exc:
                         logger.warning("Redis unavailable for HOPEFXBrain: %s", exc)
     return _redis_client
@@ -573,93 +577,28 @@ def _build_router(brain: HOPEFXBrain) -> APIRouter:
 
     @router.post("/fixes/approve")
     async def approve_fix(payload: dict):
+        """Refused: approval is a quorum decision and lives on the live route.
+
+        This copy approved an AI-authored code change on ONE admin's say-so,
+        while the quorum rule (two distinct approvers, one a superadmin) sat in
+        `ai/policy/roles.py` and was enforced on a different queue. The rule now
+        has one definition and the fixes queue has one approval route:
+        `api/security/fixes.py::approve_fix`. This surface answers 410 so a
+        client pointed at the old path is told where approval actually happens
+        — and so nobody can publish a PR around the quorum by picking the
+        other router.
         """
-        Approve an LLM-generated fix.
+        from fastapi import HTTPException
 
-        Triggers the GitHubPRPublisher pipeline:
-          1. Creates a branch auto-heal/{timestamp}-{slug}
-          2. Commits the patched file
-          3. Opens a GitHub PR
-          4. Updates the fix record in Redis with pr_url + pr_number
-          5. Moves the record from fixes:queue to fixes:approved
-
-        Returns the PR URL on success.
-        """
-        endpoint = payload.get("endpoint", "")
-        approved_by = payload.get("approved_by", "dashboard")
-        redis = await _get_redis()
-
-        # Find the matching fix record in the queue
-        fix_record: dict[str, Any] | None = None
-        if redis:
-            raw_list = await redis.lrange("fixes:queue", 0, 99)
-            for _i, raw in enumerate(raw_list):
-                try:
-                    rec = json.loads(raw)
-                    if rec.get("endpoint") == endpoint and rec.get("status") == "pending":
-                        fix_record = rec
-                        # Remove this entry from the queue
-                        await redis.lrem("fixes:queue", 1, raw)
-                        break
-                except json.JSONDecodeError:
-                    continue
-
-        if fix_record is None:
-            from fastapi import HTTPException
-
-            raise HTTPException(
-                status_code=404,
-                detail=f"No pending fix found for endpoint '{endpoint}'",
-            )
-
-        # Trigger GitHub PR pipeline
-        pr_result: dict[str, Any] = {"status": "skipped"}
-        try:
-            from security.github_pr_publisher import get_pr_publisher
-
-            pr_result = await get_pr_publisher().publish(
-                endpoint=endpoint,
-                original_code=fix_record.get("original", ""),
-                fix_code=fix_record.get("fix", ""),
-                approved_by=approved_by,
-                fix_ts=fix_record.get("ts"),
-            )
-        except Exception as exc:
-            logger.error("HOPEFXBrain: PR publisher error for %s: %s", endpoint, exc)
-            pr_result = {"status": "error", "error": "PR publish failed — check server logs"}
-
-        # Persist approved record with PR metadata
-        approved_record = {
-            **fix_record,
-            "status": "approved",
-            "approved_by": approved_by,
-            "approved_at": datetime.now(UTC).isoformat(),
-            "pr_url": pr_result.get("pr_url"),
-            "pr_number": pr_result.get("pr_number"),
-            "pr_branch": pr_result.get("branch"),
-            "pr_status": pr_result.get("status"),
-        }
-        if redis:
-            await redis.rpush("fixes:approved", json.dumps(approved_record))
-            # Keep approved list bounded
-            await redis.ltrim("fixes:approved", -500, -1)
-
-        logger.info(
-            "HOPEFXBrain: fix approved endpoint=%s pr_status=%s pr_url=%s",
-            endpoint,
-            pr_result.get("status"),
-            pr_result.get("pr_url"),
+        raise HTTPException(
+            status_code=410,
+            detail=(
+                "Fix approval moved to POST /api/security/fixes/approve "
+                "(api/security/fixes.py). A code change reaches a pull request "
+                "only through the quorum — two distinct approvers, one a "
+                "superadmin — and this route no longer bypasses it."
+            ),
         )
-
-        return {
-            "status": "approved",
-            "endpoint": endpoint,
-            "pr_url": pr_result.get("pr_url"),
-            "pr_number": pr_result.get("pr_number"),
-            "pr_branch": pr_result.get("branch"),
-            "pr_status": pr_result.get("status"),
-            "pr_error": pr_result.get("error"),
-        }
 
     @router.post("/fixes/decline")
     async def decline_fix(payload: dict):
@@ -724,24 +663,11 @@ def _build_router(brain: HOPEFXBrain) -> APIRouter:
         except (ValueError, TypeError):
             return []
 
-    @router.get("/lockdown")
-    async def lockdown_status():
-        """Return current lockdown state."""
-        redis = await _get_redis()
-        active = False
-        if redis:
-            val = await redis.get("lockdown:active")
-            active = val == "true"
-        return {"lockdown_active": active}
+    # Lockdown status/clear are owned by the dashboard (F274 — one owner for
+    # the lockdown routes): api/security_dashboard.py serves
+    # GET/POST /api/security/lockdown and POST /api/security/lockdown/clear.
+    # The duplicates that used to live here predated that split and raced it.
 
-    @router.post("/lockdown/clear")
-    async def clear_lockdown():
-        """Manually clear lockdown (admin action)."""
-        redis = await _get_redis()
-        if redis:
-            await redis.delete("lockdown:active")
-        brain._lockdown_active = False
-        return {"status": "cleared"}
 
     @router.get("/blocked-ips")
     async def get_blocked_ips():
@@ -777,7 +703,8 @@ async def start_brain(app: FastAPI) -> HOPEFXBrain:
 
         from security.global_fortress import start_brain
         _t = asyncio.create_task(start_brain(app))
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)  # asyncio holds tasks weakly; the set keeps the brain alive
+        _t.add_done_callback(_HELD_TASKS.discard)
     """
     global _brain_instance  # pylint: disable=global-statement
     if _brain_instance is not None:
@@ -805,7 +732,8 @@ async def start_brain(app: FastAPI) -> HOPEFXBrain:
 
         # Start the eternal loop
         _t = asyncio.create_task(brain.monitor_24_7(), name="hopefx-brain-24-7")
-        _t.add_done_callback(lambda _: None)
+        _HELD_TASKS.add(_t)
+        _t.add_done_callback(_HELD_TASKS.discard)
         logger.info("HOPEFXBrain: 24/7 monitor task created")
 
         return brain
@@ -865,20 +793,20 @@ def _build_eager_router() -> APIRouter:
 
     @r.post("/fixes/approve")
     async def _fixes_approve(payload: dict):
-        brain = get_brain()
-        if brain is None:
-            from fastapi import HTTPException as _HTTPException
-
-            raise _HTTPException(status_code=503, detail="Security brain not started")
-        # Delegate to the live router handler by re-using the same logic
-        router = _build_router(brain)
-        # Find the approve handler and call it
-        for route in router.routes:
-            if hasattr(route, "path") and route.path == "/api/security/fixes/approve":
-                return await route.endpoint(payload)
+        """Refused — see the lazy router's approve_fix: the quorum decision
+        belongs to api/security/fixes.py; this copy no longer delegates to a
+        handler that bypasses it (and delegation is not a loophole)."""
         from fastapi import HTTPException as _HTTPException
 
-        raise _HTTPException(status_code=503, detail="Fix approval handler unavailable")
+        raise _HTTPException(
+            status_code=410,
+            detail=(
+                "Fix approval moved to POST /api/security/fixes/approve "
+                "(api/security/fixes.py). A code change reaches a pull request "
+                "only through the quorum — two distinct approvers, one a "
+                "superadmin — and this route no longer bypasses it."
+            ),
+        )
 
     @r.post("/fixes/decline")
     async def _fixes_decline(payload: dict):

@@ -48,6 +48,12 @@
     --z-chrome:          40;
     --z-support:         1200;
     --bg:            #0e1013;
+    /* F-100: the AI canvas's ground. Declared in both theme blocks with the
+       same value on purpose — the instrument canvas does not follow the
+       theme — and the AI scope reads its --bg from THIS token, so the ground
+       painted behind AI pages and the ink that sits on it cannot drift
+       apart. The scroller paints it; see the scoped rule by the AI block. */
+    --ai-ground:     #0b0d10;
     --surface:       #14171b;
     --card-gradient:
       radial-gradient(120% 90% at 0% 0%, rgba(201, 169, 106, .075), transparent 55%),
@@ -64,10 +70,10 @@
     --raised:        #1a1e24;
     --border:        #23272e;
     --text:          #e9eaec;
-    --text-muted:    #7a8087;
+    --text-muted:  #82888e;
     --accent:        #c9a96a;
     --bull:          #22c55e;
-    --bear:          #f43f5e;
+    --bear:  #f44563;
 
     /* ── Added 2026-09-11 ──────────────────────────────────────────────────
        Eight tokens for meanings the twelve originals had no word for, which
@@ -89,7 +95,7 @@
        --bear stay as they are: those are the tick-flash colours, where a
        brief full-strength flash is the point. */
     --gain:          #2fbf71;
-    --loss:          #e5484d;
+    --loss:  #e7575b;
     --warn:          #f5a524;   /* needs attention, not yet a loss          */
     --warn-ink:      #f5a524;   /* dark page: the same amber is text-safe */
     /* Navigation row height. Pro-max on a mouse, thumb-sized on touch — the
@@ -189,7 +195,7 @@
     /* Text on a saturated danger fill. Near-white in EVERY theme, because the
        fill is red in every theme — reaching for --text-strong here puts
        near-black on red the moment the light palette loads. */
-    --on-danger:     #fff6f6;
+    --on-danger:  #2b0a0c;
     --focus:         #e3c584;   /* focus ring, never reused as decoration   */
     --overlay:       rgba(5, 6, 8, .62);
     --info:          #7dd3fc;   /* neutral notice, not a gain and not a loss */
@@ -197,7 +203,7 @@
        declared nowhere, so the label inherited its colour instead of
        receding. Fainter than --text-muted, for a label whose value is the
        thing being read. */
-    --text-faint:    #7d8390;
+    --text-faint:  #828894;
 
     /* ── Service health ────────────────────────────────────────────────────
        Separate names from --gain/--loss even where the hue is close, for the
@@ -214,6 +220,25 @@
        number — which is the only way 72 of them stay in agreement. It was
        seven until 2026-09-18; the three display steps below are the other
        three. */
+    /* §8 — the presence command center's chamber and hologram. The plane is a
+       dark room inside the page on purpose; stating its surfaces once here is
+       what lets the light theme and white-label branding reach them, which a
+       hex literal inside a .tsx file can never do. The type tokens are derived
+       from the scale, so the density control moves the plane's labels too. */
+    --plane-chamber:       #05070d;
+    --plane-chamber-mid:   rgba(7, 10, 20, .92);
+    --plane-chamber-edge:  rgba(24, 38, 78, .55);
+    --plane-ink:           #e9f1ff;
+    --plane-ink-strong:    rgba(226, 238, 255, .82);
+    --plane-ink-dim:       rgba(190, 208, 240, .66);
+    --plane-ink-faint:     rgba(180, 200, 235, .6);
+    --hologram-core:       #dbe9ff;
+    --hologram-mid:        #5b8dff;
+    --hologram-deep:       #1a2450;
+    --hologram-particle:   #9fc2ff;
+    --fs-plane-label:      calc(var(--fs-micro) - 0.5px);
+    --fs-plane-micro:      calc(var(--fs-micro) - 2px);
+    --fs-plane-figure:     calc(var(--fs-title) + 1px);
     --fs-micro:  10.5px;  /* units, timestamps, legends                     */
     --fs-label:  11.5px;  /* column headers, eyebrow labels                 */
     --fs-body:     13px;  /* default body and table cells                   */
@@ -221,6 +246,56 @@
     --fs-title:    17px;  /* card and section titles                        */
     --fs-head:     21px;  /* page heading                                   */
     --fs-hero:     28px;  /* the one number the screen is about             */
+
+    /* Five steps added 2026-11-04, each equal at this tier to the literal it
+       replaces: 10, 11, 12, 12.5 and 14. They exist because those literals sat
+       BETWEEN the steps above, so a codemod could only reach them by rounding
+       them, and rounding moves every page at the default density. Equal-at-
+       default is the whole safety argument — DENSITY-CANNOT-REACH, ADR 0030.
+
+       The small end is deliberately crowded. A 10px caption and a 10.5px micro
+       are different intents in this interface, and the alternative was to move
+       109 call sites by half a pixel each. At `ultra` the tiers converge at the
+       smallest sizes (10 and 10.5 both land on 10), which is what "dense"
+       means at that end of the scale rather than a bug. */
+    --fs-nano:     10px;  /* the smallest type the interface uses           */
+    --fs-tiny:     11px;  /* dense micro-labels, badge counts               */
+    --fs-small:    12px;  /* compact body in dense tables                   */
+    --fs-caption: 12.5px;  /* captions and helper lines                      */
+    --fs-body-lg:  14px;  /* body where a line is read rather than scanned  */
+    --fs-title-lg: 25px;  /* a page title above --fs-head, below --fs-hero  */
+
+    /* Numeric spacing, density-aware. This is the scale Tailwind's numeric
+       utilities (p-4, gap-2, px-3 …) now read, and it exists because of
+       DENSITY-CANNOT-REACH: `data-density` is stamped on every route and used to
+       reach almost nothing, because a Tailwind `p-4` compiles to a fixed 1rem and
+       a literal pixel is not in the cascade.
+
+       Each step is named for the Tailwind key it serves and, at the default
+       (`promax`) tier, is byte-identical to what that key compiled to before:
+       `p-4` was 1rem — 16px at the 16px root — and `--dsp-4` is 16px. So
+       adopting this changes nothing at the tier a person gets by default; it
+       only lets the other two tiers move it, which is the whole point.
+
+       Only the steps the application actually uses are defined. A new numeric
+       utility outside this list is not silently unscalable: the size ratchet
+       counts it as unreachable and blocks until a step is added here. */
+    --dsp-0: 0px;
+    --dsp-0-5: 2px;
+    --dsp-1: 4px;
+    --dsp-1-5: 6px;
+    --dsp-2: 8px;
+    --dsp-2-5: 10px;
+    --dsp-3: 12px;
+    --dsp-3-5: 14px;
+    --dsp-4: 16px;
+    --dsp-5: 20px;
+    --dsp-6: 24px;
+    --dsp-7: 28px;
+    --dsp-8: 32px;
+    --dsp-10: 40px;
+    --dsp-12: 48px;
+    --dsp-24: 96px;
 
     /* Display. Three more steps, added 2026-09-18 for the eleven sites that
        were written above the top of the scale — page titles, a price, an R:R
@@ -296,6 +371,7 @@
     --r-sm:    6px;
     --r-md:   10px;
     --r-lg:   14px;
+    --r-xl:   24px;  /* full-panel surfaces (presence CommandCenter chamber) */
     --r-pill: 999px;
     --e-0: none;
     --e-1: 0 1px 2px rgba(0, 0, 0, .40);
@@ -322,7 +398,57 @@
     --rank-gold:   #f5b301;
     --rank-silver: #9aa5b1;
     --rank-bronze: #c9752f;
-  }
+     /* ── 2026-11-06 — the doctrine layer: solid trio, on-fill inks, triplets, measures.
+       Brought index.css up to the state design_tokens/alpha_tokens/F-43 describe:
+       on-fill inks are declared beside their roles, every alpha-modified token
+       carries its rgb triplet, and the neutral ramp + surface triplets are role-
+       derived variables in every palette. */
+    --solid:                #0b0e12;
+    --on-solid:             #f7f8f9;
+    --on-solid-dim:         #b9c0c9;
+    --on-gain:              #06230f;
+    --on-warn:              #251a02;
+    --on-accent:            var(--accent-ink);
+    --success:              var(--ok);
+    --warning:              var(--warn);
+    --coin-usdt:            #26a17b;
+    --ppic-tone:            var(--presence-hue);
+    --scene-deep:           hsl(232 48% 46%);
+    --scene-glow:           hsl(234 56% 62%);
+    --scene-glow-bright:    hsl(224 40% 76%);
+    --font-mono:            'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --fs-1:                 10px;
+    --fs-2:                 11px;
+    --radius-sm:            var(--r-sm);
+    --space-11:             11px;
+    --space-15:             15px;
+    --gain-rgb:             47 191 113;
+    --loss-rgb:             231 87 91;
+    --warn-rgb:             245 165 36;
+    --link-rgb:             217 190 140;
+    --info-rgb:             125 211 252;
+    --bear-rgb:             244 69 99;
+    --bull-rgb:             34 197 94;
+    --ai-model-rgb:         167 139 250;
+    --text-muted-rgb:       130 136 142;
+    --slate-50-rgb:         247 248 249;
+    --slate-100-rgb:        247 248 249;
+    --slate-200-rgb:        233 234 236;
+    --slate-300-rgb:        233 234 236;
+    --slate-400-rgb:        168 173 181;
+    --slate-500-rgb:        130 136 142;
+    --slate-600-rgb:        130 136 148;
+    --slate-700-rgb:        130 136 148;
+    --slate-800-rgb:        26 30 36;
+    --slate-900-rgb:        20 23 27;
+    --slate-950-rgb:        14 16 19;
+    --bg-rgb:               14 16 19;
+    --surface-rgb:          20 23 27;
+    --raised-rgb:           26 30 36;
+    --border-rgb:           35 39 46;
+    --border-strong-rgb:    52 58 67;
+    --surface-hover-rgb:    29 33 39;
+   }
 
   /* ═══════════════════════════════════════════════════════════════════════
      LIGHT THEME
@@ -340,6 +466,7 @@
   :root[data-theme="light"] {
     --ai-head-reference-glow: #c9a96a30;
     --bg:            #f4f2ee;
+    --ai-ground:     #0b0d10;   /* F-100: the same canvas in both themes, by decision */
     --surface:       #ffffff;
     --card-edge:       rgba(168, 127, 47, .22);
     --card-edge-hover: rgba(168, 127, 47, .40);
@@ -353,14 +480,14 @@
     --text-strong:   #121110;
     --text-dim:      #57534a;
     --text-muted:    #6b675f;
-    --text-faint:    #716c64;
-    --accent:        #8a6d2f;
+    --text-faint:  #6e6961;
+    --accent:  #80652c;
     --accent-soft:   rgba(138, 109, 47, .12);
     --accent-ink:    #ffffff;
     --accent-edge:   #c4b285;
     --on-danger:     #fff6f6;
     --link:          #7a5a17;
-    --focus:         #8a6d2f;
+    --focus:  #80652c;
     --overlay:       rgba(28, 25, 18, .38);
     --info:          #0369a1;
 
@@ -384,6 +511,25 @@
     --presence-glow:    rgba(99, 102, 241, .12);
     --orb-cyan:      rgba(14, 165, 233, .09);
 
+    /* The AI plane, lit. These were added with the command centre and only to
+       the dark block, which left the presence chamber near-black under Light —
+       a dark panel with dark ink on it. Not an inversion, for the same reason
+       as `--holo` above: the chamber becomes a pale ground and the hologram
+       becomes DARKER, because a bright wireframe on #f7f5f1 is invisible. The
+       ink ramp is the text ramp, so a figure drawn in `--plane-ink` matches
+       body text on this theme. */
+    --plane-chamber:       #f7f5f1;
+    --plane-chamber-mid:   rgba(239, 236, 230, .92);
+    --plane-chamber-edge:  rgba(138, 109, 47, .16);
+    --plane-ink:           #121110;
+    --plane-ink-strong:    rgba(18, 17, 16, .82);
+    --plane-ink-dim:       rgba(35, 33, 28, .72);
+    --plane-ink-faint:     rgba(87, 83, 74, .68);
+    --hologram-core:       #7a5a17;
+    --hologram-mid:        #8a6d2f;
+    --hologram-deep:       #c9b98d;
+    --hologram-particle:   #a98b3f;
+
     /* Light theme: the same hologram against a pale ground needs to be darker,
        not brighter. A #2bd8f0 wireframe on #f6f7fa is invisible. */
     --holo:          #8a6d2f;
@@ -399,11 +545,11 @@
     /* Direction and money. Saturation drops and darkness rises so both clear
        AA on white; the pair stays distinguishable for red-green deficiency
        by lightness as well as hue. */
-    --bull:  #0b8f5a;
-    --bear:  #c22f2f;
-    --gain:  #178a50;
-    --loss:  #c6373c;
-    --warn:  #9a7010;
+    --bull:  #09784c;
+    --bear:  #c02f2f;
+    --gain:  #147946;
+    --loss:  #c0353a;
+    --warn:  #88630e;
     --warn-ink: #7d5a0a;   /* text-safe amber on the light page (>=4.5:1); --warn is for marks */
 
     /* Support desk keeps its meanings: waiting amber, mine accent, theirs
@@ -420,9 +566,9 @@
     --q-on-accent:   #ffffff;
 
     --ai-model: #6d43d6;
-    --ok:       #0f8b5f;
+    --ok:  #0d7953;
     --ok-ink:   #0a7048;   /* text-safe green on the light page (>=4.5:1); --ok is for marks */
-    --degraded: #9a6206;
+    --degraded:  #945e06;
     --failed:   #c0303c;
 
     /* Same rank hues, darkened enough to hold AA on white. */
@@ -434,7 +580,44 @@
     --e-1: 0 1px 2px rgba(15, 23, 42, .07);
     --e-2: 0 1px 3px rgba(15, 23, 42, .07), 0 10px 30px -18px rgba(15, 23, 42, .28);
     --e-3: 0 24px 60px -24px rgba(15, 23, 42, .32);
-  }
+     /* ── 2026-11-06 — light-theme half of the doctrine layer (triplets follow the light roles). */
+    --solid:                #0b0e12;
+    --on-solid:             #f7f8f9;
+    --on-solid-dim:         #b9c0c9;
+    --on-gain:              #f2fbf6;
+    --on-warn:              #fff8e6;
+    --coin-usdt:            #26a17b;
+    --ppic-tone:            var(--presence-hue);
+    --scene-deep:           hsl(232 48% 46%);
+    --scene-glow:           hsl(234 56% 62%);
+    --scene-glow-bright:    hsl(224 40% 76%);
+    --gain-rgb:             20 121 70;
+    --loss-rgb:             192 53 58;
+    --warn-rgb:             136 99 14;
+    --link-rgb:             122 90 23;
+    --info-rgb:             3 105 161;
+    --bear-rgb:             192 47 47;
+    --bull-rgb:             9 120 76;
+    --ai-model-rgb:         109 67 214;
+    --text-muted-rgb:       107 103 95;
+    --slate-50-rgb:         18 17 16;
+    --slate-100-rgb:        18 17 16;
+    --slate-200-rgb:        35 33 28;
+    --slate-300-rgb:        35 33 28;
+    --slate-400-rgb:        87 83 74;
+    --slate-500-rgb:        107 103 95;
+    --slate-600-rgb:        110 105 97;
+    --slate-700-rgb:        110 105 97;
+    --slate-800-rgb:        255 255 255;
+    --slate-900-rgb:        255 255 255;
+    --slate-950-rgb:        244 242 238;
+    --bg-rgb:               244 242 238;
+    --surface-rgb:          255 255 255;
+    --raised-rgb:           255 255 255;
+    --border-rgb:           220 216 208;
+    --border-strong-rgb:    191 186 176;
+    --surface-hover-rgb:    241 239 234;
+   }
 
   /* ═══════════════════════════════════════════════════════════════════════
      AI SURFACE — scientific instrument
@@ -460,7 +643,7 @@
      unambiguous, and design_tokens.test.ts fails if this block reaches them.
      ═══════════════════════════════════════════════════════════════════════ */
   [data-surface="ai"] {
-    --bg:            #0b0d10;
+    --bg:            var(--ai-ground);   /* F-100: one token for the ground and this read of it */
     --surface:       #101318;
     --raised:        #161a20;
     --sunken:        #08090c;
@@ -471,8 +654,8 @@
     --text:          #e9eaec;
     --text-strong:   #f7f8f9;
     --text-dim:      #a8adb5;
-    --text-muted:    #7a8087;
-    --text-faint:    #7d8390;
+    --text-muted:  #82888e;
+    --text-faint:  #828894;
     --accent:        #c9a96a;
     --accent-soft:   rgba(201, 169, 106, .10);
     --accent-ink:    #14100a;
@@ -482,7 +665,7 @@
     --ai-model:      #a78bfa;
     --ok:            #2fbf71;
     --degraded:      #f5a524;
-    --failed:        #e5484d;
+    --failed:  #e7575b;
     --e-1: 0 1px 2px rgba(0, 0, 0, .55);
     --e-2: 0 1px 2px rgba(0, 0, 0, .55), 0 10px 30px -14px rgba(0, 0, 0, .85);
     --e-3: 0 28px 70px -24px rgba(0, 0, 0, .90);
@@ -492,7 +675,40 @@
     --ai-grid:
       repeating-linear-gradient(to right,  var(--hairline) 0 1px, transparent 1px 32px),
       repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 32px);
-  }
+     /* ── 2026-11-06 — F-106 money hues restated as literals, F-113 inks, F-112/F-43 triplets:
+       this surface is dark in both themes, so it declares its own copy instead of
+         inheriting whatever the document theme hands it. */
+    --gain:                 #2fbf71;
+    --loss:                 #e7575b;
+    --warn:                 #f5a524;
+    --bull:                 #22c55e;
+    --bear:                 #f44563;
+    --info:                 #7dd3fc;
+    --on-gain:              #06230f;
+    --on-danger:            #2b0a0c;
+    --on-warn:              #251a02;
+    --warn-rgb:             245 165 36;
+    --bear-rgb:             244 69 99;
+    --bull-rgb:             34 197 94;
+    --text-muted-rgb:       130 136 142;
+    --slate-50-rgb:         247 248 249;
+    --slate-100-rgb:        247 248 249;
+    --slate-200-rgb:        233 234 236;
+    --slate-300-rgb:        233 234 236;
+    --slate-400-rgb:        168 173 181;
+    --slate-500-rgb:        130 136 142;
+    --slate-600-rgb:        130 136 148;
+    --slate-700-rgb:        130 136 148;
+    --slate-800-rgb:        22 26 32;
+    --slate-900-rgb:        16 19 24;
+    --slate-950-rgb:        11 13 16;
+    --bg-rgb:               11 13 16;
+    --surface-rgb:          16 19 24;
+    --raised-rgb:           22 26 32;
+    --border-rgb:           44 42 36;
+    --border-strong-rgb:    72 64 49;
+    --surface-hover-rgb:    23 27 33;
+   }
 
   /* Under the light theme the instrument palette steps aside: each token
      inherits the light root value, so the AI pages read as light like the rest. */
@@ -524,6 +740,18 @@
     --text-muted: inherit;
     --text-strong: inherit;
     --ai-grid: inherit;
+  }
+
+  /* F-100: the instrument's ground is painted by the scroll container the app
+     already has. The page wrapper is `display: contents` — it generates no
+     box and paints nothing, so until this rule the first painted ground
+     behind an AI page was the THEME's, and dark instrument ink on the light
+     ground read near-invisible. Scoping by the surface attribute keeps the
+     other routes on their own theme ground, and painting an existing
+     element's background means no element gains a parent, so nothing can
+     shift. The value is the same token the scope reads --bg from. */
+  .app-shell-scroller:has(> [data-surface="ai"]) {
+    background-color: var(--ai-ground);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -570,9 +798,15 @@
   }
 
   [data-density="ultra"] {
+    --fs-nano:     9px;
     --fs-micro:   10px;
+    --fs-tiny:    10px;
     --fs-label:   11px;
+    --fs-small:   11px;
+    --fs-caption: 11.5px;
     --fs-body:    12px;
+    --fs-body-lg: 12.5px;
+    --fs-title-lg:   23px;
     --fs-value: 13.5px;
     --fs-title:   15px;
     --fs-head:    19px;
@@ -589,12 +823,37 @@
     --sp-5:       12px;
     --sp-6:       16px;
     --lh-body:   1.42;
+
+    /* Numeric spacing at 0.75x — the same ratio `--sp-4` moves by (12 -> 9), so
+       the two spacing scales stay in proportion instead of drifting apart. */
+    --dsp-0: 0px;
+    --dsp-0-5: 1.5px;
+    --dsp-1: 3px;
+    --dsp-1-5: 4.5px;
+    --dsp-2: 6px;
+    --dsp-2-5: 7.5px;
+    --dsp-3: 9px;
+    --dsp-3-5: 10.5px;
+    --dsp-4: 12px;
+    --dsp-5: 15px;
+    --dsp-6: 18px;
+    --dsp-7: 21px;
+    --dsp-8: 24px;
+    --dsp-10: 30px;
+    --dsp-12: 36px;
+    --dsp-24: 72px;
   }
 
   [data-density="comfortable"] {
+    --fs-nano:    11px;
     --fs-micro:   11px;
+    --fs-tiny:    12px;
     --fs-label: 12.5px;
+    --fs-small:   13px;
+    --fs-caption: 13.5px;
     --fs-body:    15px;
+    --fs-body-lg: 16px;
+    --fs-title-lg:   29px;
     --fs-value:   17px;
     --fs-title:   19px;
     --fs-head:    24px;
@@ -611,6 +870,24 @@
     --sp-5:       20px;
     --sp-6:       26px;
     --lh-body:   1.62;
+
+    /* Numeric spacing at 7/6 — `--sp-4` moves 12 -> 14, the same ratio. */
+    --dsp-0: 0px;
+    --dsp-0-5: 2.5px;
+    --dsp-1: 4.5px;
+    --dsp-1-5: 7px;
+    --dsp-2: 9.5px;
+    --dsp-2-5: 11.5px;
+    --dsp-3: 14px;
+    --dsp-3-5: 16.5px;
+    --dsp-4: 18.5px;
+    --dsp-5: 23.5px;
+    --dsp-6: 28px;
+    --dsp-7: 32.5px;
+    --dsp-8: 37.5px;
+    --dsp-10: 46.5px;
+    --dsp-12: 56px;
+    --dsp-24: 112px;
   }
 
   /* Coarse pointer: a finger needs 44px whatever the density says. */
@@ -1415,8 +1692,14 @@
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@container (min-width: 960px) {
-  .stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Five tiles, grouped by meaning: the two money figures take one row (each
+   half of the six-track grid), the three statistics take the next (each a
+   third). 720px of container buys six ~110px tracks — a tier-3 tile spanning
+   two clears its 128px widest value, a tier-2 spanning three its 153px. */
+@container (min-width: 720px) {
+  .stat-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stat-row > .stat-tile[data-tier="2"] { grid-column: span 3; }
+  .stat-row > .stat-tile[data-tier="3"] { grid-column: span 2; }
 }
 
 .stat-tile[data-tier="1"] {

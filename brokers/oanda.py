@@ -176,6 +176,31 @@ def _units(direction: str, quantity: float) -> int:
     return rounded if direction.lower() in ("long", "buy") else -rounded
 
 
+def _normalise_side_value(side: Any, buy_sides: frozenset[str], sell_sides: frozenset[str]) -> str:
+    """Return "buy" or "sell", or raise for anything ambiguous.
+
+    ``trade_executor`` passes an ``OrderSide`` enum, whose ``str()`` is
+    ``"OrderSide.SELL"`` — which ``_units()`` does not recognise as a buy and
+    would therefore treat as a sell by default. Unwrap it explicitly. Shared by
+    the async and synchronous connectors: the refusal table is a rule about
+    OANDA, not about a class, and two copies of it can drift.
+    """
+    raw = getattr(side, "value", side)
+    text = str(raw).strip().lower() if raw is not None else ""
+    # An enum that stringifies as "orderside.buy" rather than exposing .value
+    if "." in text:
+        text = text.rsplit(".", 1)[-1]
+    if text in buy_sides:
+        return "buy"
+    if text in sell_sides:
+        return "sell"
+    raise ValueError(
+        f"Unrecognised order side {side!r}. Refusing rather than defaulting: "
+        "_units() treats any unrecognised direction as a SELL, so guessing "
+        "here would place the opposite of the intended trade."
+    )
+
+
 # ── OANDABroker (async) ───────────────────────────────────────────────────────
 
 
@@ -400,24 +425,10 @@ class OANDABroker:
     def _normalise_side(cls, side: Any) -> str:
         """Return "buy" or "sell", or raise for anything ambiguous.
 
-        ``trade_executor`` passes an ``OrderSide`` enum, whose ``str()`` is
-        ``"OrderSide.SELL"`` — which ``_units()`` does not recognise as a buy and
-        would therefore treat as a sell by default. Unwrap it explicitly.
+        Delegates to the module function so the synchronous ``OANDAConnector``
+        shares the exact same rule — one refusal table, not two that can drift.
         """
-        raw = getattr(side, "value", side)
-        text = str(raw).strip().lower() if raw is not None else ""
-        # An enum that stringifies as "orderside.buy" rather than exposing .value
-        if "." in text:
-            text = text.rsplit(".", 1)[-1]
-        if text in cls._BUY_SIDES:
-            return "buy"
-        if text in cls._SELL_SIDES:
-            return "sell"
-        raise ValueError(
-            f"Unrecognised order side {side!r}. Refusing rather than defaulting: "
-            "_units() treats any unrecognised direction as a SELL, so guessing "
-            "here would place the opposite of the intended trade."
-        )
+        return _normalise_side_value(side, cls._BUY_SIDES, cls._SELL_SIDES)
 
     async def place_market_order(
         self,
@@ -786,6 +797,12 @@ OandaAPI = OANDABroker
 # Wraps the OANDA v20 REST API with requests.Session (no async).
 
 from brokers.base import (
+    BrokerConnector as _BrokerConnector,
+)
+from brokers.base import (
+    MarketOrderResult as _MarketOrderResult,
+)
+from brokers.base import (
     Order as _Order,
 )
 from brokers.base import (
@@ -802,8 +819,20 @@ from brokers.base import (
 )
 
 
-class OANDAConnector:
+class OANDAConnector(_BrokerConnector):
     """Synchronous OANDA v20 REST connector.
+
+    This is the class ``BrokerFactory`` hands out for ``BROKER_TYPE=oanda``,
+    so it carries the same ``place_market_order`` adapter the async broker
+    has (F61/F107): the startup interface check refuses a connector that
+    cannot place an order, and until 2026-11-06 this class was the one
+    broker in the factory that failed it — the adapter had been written on
+    the async class only, which is what the loud-failure test pinned.
+
+    Base ``BrokerConnector`` is not decoration: it puts this class in the
+    concrete-connector sweep (``test_trade_executor_against_real_connectors``
+    collects BrokerConnector subclasses), so its surface can never again be
+    the one unmeasured name in the factory.
 
     Config keys
     -----------
@@ -833,6 +862,7 @@ class OANDAConnector:
                 "OANDA v20 format (expected 101-XXX-XXXXXXXX-XXX). "
                 "Obtain your account ID from the OANDA portal."
             )
+        super().__init__(config)
         env = config.get("environment", "practice")
         self.environment = env
         self.base_url = self.LIVE_URL if env == "live" else self.PRACTICE_URL
@@ -892,8 +922,19 @@ class OANDAConnector:
         order_type: _OrderType = _OrderType.MARKET,
         price: float | None = None,
         stop_price: float | None = None,  # pylint: disable=unused-argument
+        *,
+        client_reference: str | None = None,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
     ) -> _Order | None:
-        """Place a market or limit order. Returns None when not connected."""
+        """Place a market or limit order. Returns None when not connected.
+
+        ``client_reference`` becomes ``clientExtensions.id`` and ``stop_loss``/
+        ``take_profit`` become ``stopLossOnFill``/``takeProfitOnFill`` — the
+        same wire fields the async broker sends, so both paths place the same
+        order (F61/F107). Keyword-only, so existing positional callers are
+        untouched.
+        """
         if not self.connected or not self.session:
             return None
         try:
@@ -913,6 +954,12 @@ class OANDAConnector:
             body["order"]["type"] = "LIMIT"
             body["order"]["price"] = str(price or 0)
             body["order"]["timeInForce"] = "GTC"
+        if client_reference:
+            body["order"]["clientExtensions"] = {"id": client_reference[:32]}
+        if stop_loss is not None:
+            body["order"]["stopLossOnFill"] = {"price": f"{float(stop_loss):.5f}", "timeInForce": "GTC"}
+        if take_profit is not None:
+            body["order"]["takeProfitOnFill"] = {"price": f"{float(take_profit):.5f}", "timeInForce": "GTC"}
         try:
             url = f"{self.base_url}/v3/accounts/{self._account_id}/orders"
             resp = self.session.post(url, json=body, timeout=self._timeout)
@@ -947,6 +994,105 @@ class OANDAConnector:
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.error("OANDAConnector.place_order failed: %s", exc)
             return None
+
+    #: Same refusal table as the async broker — the module function, so the
+    #: two connectors cannot drift.
+    _BUY_SIDES = frozenset({"buy", "long"})
+    _SELL_SIDES = frozenset({"sell", "short"})
+
+    @classmethod
+    def _normalise_side(cls, side: Any) -> str:
+        return _normalise_side_value(side, cls._BUY_SIDES, cls._SELL_SIDES)
+
+    async def get_order(self, order_id: str) -> _Order | None:
+        """Fetch one order by ID (v20 ``GET /orders/{id}``). None when absent."""
+        if not self.connected or not self.session:
+            return None
+        try:
+            url = f"{self.base_url}/v3/accounts/{self._account_id}/orders/{order_id}"
+            resp = self.session.get(url, timeout=self._timeout)
+            resp.raise_for_status()
+            txn = resp.json().get("order", {})
+            if not txn:
+                return None
+            return _Order(
+                id=str(txn.get("id", order_id)),
+                symbol=txn.get("instrument", ""),
+                side=_OrderSide.BUY if int(txn.get("units", 0) or 0) > 0 else _OrderSide.SELL,
+                type=_OrderType.MARKET if txn.get("type") == "MARKET" else _OrderType.LIMIT,
+                quantity=abs(float(txn.get("units", 0) or 0)),
+                price=float(txn.get("price", 0) or 0) or None,
+                status=_OrderStatus.FILLED if txn.get("state") == "FILLED" else _OrderStatus.PENDING,
+                timestamp=datetime.now(UTC),
+            )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.error("OANDAConnector.get_order failed: %s", exc)
+            return None
+
+    async def place_market_order(
+        self,
+        symbol: str,
+        side: Any,
+        quantity: float,
+        client_order_id: str | None = None,
+        stop_loss: float | None = None,
+        take_profit: float | None = None,
+        **_ignored: Any,
+    ) -> _MarketOrderResult:
+        """Place a market order using the interface the executor calls.
+
+        The synchronous twin of ``OANDABroker.place_market_order``: same side
+        refusal, same quantity validation, same ``MarketOrderResult``. F61/F107
+        closed on the async class in 2026-11-04's pass while ``BrokerFactory``
+        hands out THIS class — so ``BROKER_TYPE=oanda`` still refused at
+        startup. This is the half that makes the factory's product placeable.
+
+        **Not venue-verified**, exactly like the async adapter: every test runs
+        against a stubbed transport. Exercise it on a practice account (via
+        ``scripts/record_venue_evidence.py oanda``) before
+        ``OANDA_PRACTICE=false``.
+        """
+        direction = self._normalise_side(side)
+
+        try:
+            qty = float(quantity)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Unreadable order quantity {quantity!r}") from exc
+        if not qty > 0:
+            raise ValueError(f"Order quantity must be positive, got {quantity!r}")
+
+        order = self.place_order(
+            symbol,
+            _OrderSide.BUY if direction == "buy" else _OrderSide.SELL,
+            qty,
+            _OrderType.MARKET,
+            client_reference=client_order_id,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+        )
+
+        if order is None:
+            return _MarketOrderResult(
+                order_id="",
+                average_fill_price=0.0,
+                filled_quantity=0.0,
+                status="rejected",
+                raw={"reason": "not_connected" if not self.connected else "no_fill_transaction", "broker": "oanda"},
+                brackets_applied=False,
+            )
+
+        filled = order.status == _OrderStatus.FILLED
+        return _MarketOrderResult(
+            order_id=str(order.id or ""),
+            average_fill_price=float(order.average_price or order.price or 0.0) if filled else 0.0,
+            filled_quantity=float(order.quantity or 0.0) if filled else 0.0,
+            status="filled" if filled else "pending",
+            raw={"symbol": order.symbol, "quantity": order.quantity, "average_price": order.average_price},
+            # place_order attaches stopLossOnFill/takeProfitOnFill server-side
+            # when they are present in the request, so a bracket that was asked
+            # for was placed. Never claim otherwise (F151).
+            brackets_applied=True,
+        )
 
     def cancel_order(self, order_id: str) -> bool:
         """Cancel a pending order by ID."""

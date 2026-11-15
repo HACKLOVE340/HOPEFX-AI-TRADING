@@ -122,6 +122,28 @@ pins the reverse: a `core -> persistence` import is a violation.
   *decided*. The decision is this document's job.
 
 
+## 2026-11-05 — `ai` may import `strategies`, for one call
+
+The research department reports the market regime for the approved universe, and the
+council reads that report as a positioned finding. The detector is
+`strategies.regime_router.detect_regime`, so `ai/departments/research.py:58` imports it
+— an edge the register did not permit, found by the package gate on the first full
+sweep after the multi-symbol regime work landed.
+
+Three ways out, and two were worse. Copying the detector into `ai` forks the
+definition of a regime: the council would then disagree with the router about what
+"trending" means, which is the class of defect the regime reading was built to remove.
+Pointing at `ml.regime` instead is not the same function — that one is an HMM whose
+fitted artifacts none of these exports have, so the call would fail at the data rather
+than at the boundary. So the edge is registered, and named for what it is: `ai` reads
+the regime detector, not "the strategies package".
+
+`strategies` imports `core`, `ml` and `security`, and `ai` already imports `core` and
+`ml`, so the register stays acyclic. The alternative the platform has used before —
+re-exporting through an already-permitted package via PEP 562 (`cache` re-exporting
+`WatchError` to `execution`) — does not apply here: `ml` may not import `strategies`
+either, so any re-export would have been the same new edge wearing a hop.
+
 ## 2026-10-17 — register existing migration and approval-store boundaries
 
 The package register now records the existing `migrations` and `persistence` directories because both contain `__init__.py` and are therefore in scope for the package gate. `migrations` contains schema scripts and has no repository-package imports. `persistence` contains the SQLite-backed `DurableApprovalStore` and has no repository-package imports; `core` uses it for durable, fail-closed approval records, and the relevant tests exercise that same boundary. The explicit `core -> persistence` and `tests -> persistence` edges describe those observed imports; they do not authorize arbitrary dependencies.

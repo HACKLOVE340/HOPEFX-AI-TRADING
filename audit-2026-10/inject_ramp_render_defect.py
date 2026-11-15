@@ -24,6 +24,9 @@ in the shape `_runs` in core/review_surfaces.py classifies as an injected contro
 (int `injected` > 0, list `survived`).
 """
 
+# ruff: noqa: S108 — dated audit artefact, kept byte-faithful to what ran:
+# S108 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -60,7 +63,7 @@ def digest(path: Path) -> str:
 
 def build() -> tuple[int, str]:
     proc = subprocess.run(
-        ["npx", "vite", "build"], cwd=FRONTEND, capture_output=True, text=True, timeout=900
+        ["npx", "vite", "build"], cwd=FRONTEND, capture_output=True, text=True, timeout=900, check=False
     )
     return proc.returncode, (proc.stdout + proc.stderr)[-2000:]
 
@@ -73,6 +76,7 @@ def run_harness() -> tuple[int, str]:
         text=True,
         timeout=600,
         env={"PATH": "/usr/bin:/bin:/usr/local/bin", "LD_LIBRARY_PATH": "/tmp/al2023/lib", "HOME": "/root"},
+        check=False,
     )
     return proc.returncode, (proc.stdout + proc.stderr)[-3000:]
 
@@ -131,8 +135,10 @@ def main() -> int:
             "tail": out.strip().splitlines()[-6:],
         }
     )
-    print(f"[1] {'CAUGHT' if caught else 'GREEN':7} (expected CAUGHT  ) "
-          f"{'ok' if (caught and named) else 'WRONG'}  {results[0]['label']}")
+    print(
+        f"[1] {'CAUGHT' if caught else 'GREEN':7} (expected CAUGHT  ) "
+        f"{'ok' if (caught and named) else 'WRONG'}  {results[0]['label']}"
+    )
     if not (caught and named):
         survived.append(results[0]["label"])
         print(out)
@@ -173,7 +179,9 @@ def main() -> int:
 
     if not args.keep:
         shutil.rmtree(BACKUP, ignore_errors=True)
-    print(f"injected {payload['injected']} · caught {payload['caught']} · survived {len(survived)} · bad {payload['bad']}")
+    print(
+        f"injected {payload['injected']} · caught {payload['caught']} · survived {len(survived)} · bad {payload['bad']}"
+    )
     print(f"evidence: {EVIDENCE.relative_to(ROOT)}")
     return 0 if not survived else 1
 

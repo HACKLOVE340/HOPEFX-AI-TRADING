@@ -5,11 +5,11 @@ account settings. It models market-order/taker execution against OHLCV data,
 which has no executable ask stream. Every profile carries an assumption status
 and source URLs so reports can distinguish observed data from assumptions.
 """
+
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -48,11 +48,17 @@ class SourceCost:
             raise ValueError("cost_multiplier must be positive")
         return self.fee_bps_per_side / 10_000.0 * cost_multiplier
 
-    def financing_charge_usd(self, lots: float, side: str, weekday: int | None = None, cost_multiplier: float = 1.0) -> float:
+    def financing_charge_usd(
+        self, lots: float, side: str, weekday: int | None = None, cost_multiplier: float = 1.0
+    ) -> float:
         """Signed financing charge: positive is a cost, negative is a credit."""
         if lots < 0 or cost_multiplier <= 0:
             raise ValueError("lots must be non-negative and cost_multiplier positive")
-        rate = self.financing_long_usd_per_lot_night if side.lower() in {"long", "buy"} else self.financing_short_usd_per_lot_night
+        rate = (
+            self.financing_long_usd_per_lot_night
+            if side.lower() in {"long", "buy"}
+            else self.financing_short_usd_per_lot_night
+        )
         multiplier = 3.0 if weekday == 2 else 1.0
         return rate * lots * multiplier * cost_multiplier
 
@@ -110,7 +116,9 @@ class SourceExecutionCostBook:
         try:
             return self._profiles[key]
         except KeyError as exc:
-            raise KeyError(f"no source-specific execution-cost profile for source={source!r} symbol={symbol!r}") from exc
+            raise KeyError(
+                f"no source-specific execution-cost profile for source={source!r} symbol={symbol!r}"
+            ) from exc
 
     def summaries(self) -> list[dict[str, Any]]:
         return [profile.summary() for profile in self._profiles.values()]

@@ -62,6 +62,10 @@ logger = logging.getLogger("measure_component_skill")
 
 HORIZON = 5
 OOS_YEARS = 8
+#: Years of history to load. Seven is docstring-documented in `fetch_gold_ohlcv`
+#: as the nearest clean span: the 40Y file's 2001-2011 region holds 441 bars
+#: with impossible OHLC, and a window that reaches them is refused outright.
+HISTORY_YEARS = 7
 WINDOW = 500
 WARMUP = 250
 CSV = ROOT / "data" / "XAUUSD_40Y.csv"
@@ -119,10 +123,20 @@ def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def load_gold() -> Any:
+def load_gold(years: int = HISTORY_YEARS) -> Any:
+    """The clean window, not the whole file.
+
+    `data/XAUUSD_40Y.csv` holds 441 impossible bars between 2001 and 2011, so
+    `fetch_gold_ohlcv` refuses any window that reaches them — correctly, and its
+    own docstring points at ``--years 7`` as the nearest clean span to
+    ``ml.cached_series.CLEAN_SINCE = 2020-01-01``. This script asked for 40
+    years and was therefore refused for as long as the plausibility gate has
+    existed, which is why the committed ledger drifted from the code it
+    describes: the only way to regenerate it was to widen or override the gate.
+    """
     from ml.train_advanced import fetch_gold_ohlcv
 
-    df = fetch_gold_ohlcv("XAUUSD", 40, use_cached=True, cached_csv=str(CSV), allow_download=False)
+    df = fetch_gold_ohlcv("XAUUSD", years, use_cached=True, cached_csv=str(CSV), allow_download=False)
     df = df.sort_index()
     df = df[~df.index.duplicated(keep="last")]
     return df[["open", "high", "low", "close", "volume"]].astype(float)

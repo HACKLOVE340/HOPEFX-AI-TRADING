@@ -125,22 +125,22 @@ All 10 phases of the HOPEFX AI Trading Framework are present in the repository, 
 ```python
 # All modules can be imported successfully:
 
-from social import copy_trading_engine         # ✅ SUCCESS
-from social import marketplace                 # ✅ SUCCESS
-from social import profile_manager             # ✅ SUCCESS
-from social import leaderboard_manager         # ✅ SUCCESS
+from social import copy_trading_engine  # ✅ SUCCESS
+from social import marketplace  # ✅ SUCCESS
+from social import profile_manager  # ✅ SUCCESS
+from social import leaderboard_manager  # ✅ SUCCESS
 
-from charting import chart_engine              # ✅ SUCCESS
-from charting import indicator_library         # ✅ SUCCESS
-from charting import drawing_toolkit           # ✅ SUCCESS
+from charting import chart_engine  # ✅ SUCCESS
+from charting import indicator_library  # ✅ SUCCESS
+from charting import drawing_toolkit  # ✅ SUCCESS
 
-from mobile import mobile_api                  # ✅ SUCCESS
-from mobile import mobile_auth                 # ✅ SUCCESS
-from mobile import push_notification_manager   # ✅ SUCCESS
+from mobile import mobile_api  # ✅ SUCCESS
+from mobile import mobile_auth  # ✅ SUCCESS
+from mobile import push_notification_manager  # ✅ SUCCESS
 
-from analytics import portfolio_optimizer      # ✅ SUCCESS
-from analytics import options_analyzer         # ✅ SUCCESS
-from analytics import simulation_engine        # ✅ SUCCESS
+from analytics import portfolio_optimizer  # ✅ SUCCESS
+from analytics import options_analyzer  # ✅ SUCCESS
+from analytics import simulation_engine  # ✅ SUCCESS
 ```
 
 **Result: ALL IMPORTS SUCCESSFUL** ✅
@@ -162,18 +162,12 @@ from mobile import mobile_api
 from analytics import portfolio_optimizer
 
 # Use immediately
-relationship = copy_trading_engine.start_copying(
-    follower_id='user123',
-    leader_id='trader456',
-    copy_ratio=1.0
-)
+relationship = copy_trading_engine.start_copying(follower_id="user123", leader_id="trader456", copy_ratio=1.0)
 
-chart = chart_engine.create_chart('EUR/USD', '1h')
+chart = chart_engine.create_chart("EUR/USD", "1h")
 
 result = portfolio_optimizer.optimize_portfolio(
-    assets=['EUR/USD', 'BTC/USD'],
-    returns=historical_data,
-    method='max_sharpe'
+    assets=["EUR/USD", "BTC/USD"], returns=historical_data, method="max_sharpe"
 )
 
 print("✅ All modules working!")

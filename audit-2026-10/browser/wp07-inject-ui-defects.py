@@ -13,6 +13,7 @@ The properties under test are this flow's own: absent is not zero, a hop the
 platform cannot answer is not a zero, a figure without a source is not rendered,
 refusals are distinguishable, and the container decision holds.
 """
+
 import datetime
 import json
 import os
@@ -58,8 +59,8 @@ INJECTIONS = [
         # record row becomes a dash. Aiming at the tail of the old expression
         # produced a mutant that never executed — a survivor that proved nothing.
         "an absent value renders as a zero",
-        "return `<td class=\"num\">${v===null||v===undefined?'<span class=\"dash\">—</span>':fmtNum(v)}</td>`;",
-        "return `<td class=\"num\">${fmtNum(Number(v??0))}</td>`;",
+        'return `<td class="num">${v===null||v===undefined?\'<span class="dash">—</span>\':fmtNum(v)}</td>`;',
+        'return `<td class="num">${fmtNum(Number(v??0))}</td>`;',
         "an absent stop renders as a dash, never as a zero",
     ),
     (
@@ -79,7 +80,7 @@ INJECTIONS = [
     (
         "the popover stops naming resolution",
         '<dt>resolves</dt><dd>${panel?(panel.resolves?"yes — per-request resolution":"no"):"—"}</dd>',
-        '<dt>resolves</dt><dd>yes</dd>',
+        "<dt>resolves</dt><dd>yes</dd>",
         "the source popover names resolution",
     ),
     (
@@ -105,8 +106,8 @@ INJECTIONS = [
     ),
     (
         "a foreign id becomes a claim of absence",
-        "404 — no order <span class=\"mono\">o-9001</span> belongs to this account; that is not a claim it does not exist.",
-        "404 — no order <span class=\"mono\">o-9001</span> exists.",
+        '404 — no order <span class="mono">o-9001</span> belongs to this account; that is not a claim it does not exist.',
+        '404 — no order <span class="mono">o-9001</span> exists.',
         "a foreign id is 404 and never claims absence",
     ),
     (
@@ -118,7 +119,7 @@ INJECTIONS = [
     (
         "escape stops closing the drawer",
         'if (state.drawerOpen){ state.drawerOpen=false; state.announce="record peek closed"; render();\n      document.getElementById("revToggle").focus(); return; }',
-        'if (false){ }',
+        "if (false){ }",
         "escape closes the drawer",
     ),
     (
@@ -175,12 +176,21 @@ INJECTIONS = [
 
 
 def run(harness_in, out_json):
-    env = {"LD_LIBRARY_PATH": os.environ.get("HOPEFX_CHROMIUM_LIBS", str(_temp("al2023") / "lib")),
-           "PATH": "/usr/bin:/bin:/usr/local/bin",
-           "HOME": "/root", "PROTOTYPE": str(harness_in)}
-    proc = subprocess.run(["node", str(HARNESS), str(out_json), str(_temp("wp07-inject-shots"))],
-                          capture_output=True, text=True, env=env,
-                          cwd=str(HARNESS.parent), timeout=600, check=False)
+    env = {
+        "LD_LIBRARY_PATH": os.environ.get("HOPEFX_CHROMIUM_LIBS", str(_temp("al2023") / "lib")),
+        "PATH": "/usr/bin:/bin:/usr/local/bin",
+        "HOME": "/root",
+        "PROTOTYPE": str(harness_in),
+    }
+    proc = subprocess.run(
+        ["node", str(HARNESS), str(out_json), str(_temp("wp07-inject-shots"))],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(HARNESS.parent),
+        timeout=600,
+        check=False,
+    )
     try:
         return json.loads(Path(out_json).read_text()), proc.stdout
     except Exception:
@@ -214,7 +224,10 @@ def main():
         "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "control_script": "audit-2026-10/browser/wp07-inject-ui-defects.py",
         "baseline": {"verdict": res["verdict"], "checks_run": res["checks_run"]},
-        "injections": [], "survived": [], "bad": 0, "verdict": "PASS",
+        "injections": [],
+        "survived": [],
+        "bad": 0,
+        "verdict": "PASS",
     }
 
     bad = []
@@ -223,19 +236,28 @@ def main():
         res, log = run(target, _temp(f"wp07-inject-{i}.json"))
         if res is None:
             bad.append(label)
-            summary["injections"].append({"label": label, "expected": expected,
-                                          "result": "HARNESS DIED", "failures": []})
+            summary["injections"].append(
+                {"label": label, "expected": expected, "result": "HARNESS DIED", "failures": []}
+            )
             print(f"[{i:2}] HARNESS DIED                  {label}\n{log[-400:]}")
             continue
         names = res.get("failure_names", [])
         failed = res.get("failures", [])
         want = [expected] if isinstance(expected, str) else expected
         caught = any(n in names for n in want)
-        summary["injections"].append({"label": label, "expected": want,
-                                      "result": "CAUGHT" if caught else "SURVIVED",
-                                      "failed_checks": names, "failures": failed})
-        print(f"[{i:2}] {'CAUGHT' if caught else 'SURVIVED':7} ({len(failed)} red)  {label}"
-              + ("" if caught else f"\n      expected: {want}\n      got: {failed}"))
+        summary["injections"].append(
+            {
+                "label": label,
+                "expected": want,
+                "result": "CAUGHT" if caught else "SURVIVED",
+                "failed_checks": names,
+                "failures": failed,
+            }
+        )
+        print(
+            f"[{i:2}] {'CAUGHT' if caught else 'SURVIVED':7} ({len(failed)} red)  {label}"
+            + ("" if caught else f"\n      expected: {want}\n      got: {failed}")
+        )
         if not caught:
             bad.append(label)
             summary["survived"].append(label)

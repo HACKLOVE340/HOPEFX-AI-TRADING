@@ -137,7 +137,9 @@ class TestTheRecoveryPathUnlocksTheAccount:
         from pathlib import Path
 
         repo = Path(__file__).resolve().parents[2]
-        spec = importlib.util.spec_from_file_location("_create_superadmin_probe", repo / "scripts" / "create_superadmin.py")
+        spec = importlib.util.spec_from_file_location(
+            "_create_superadmin_probe", repo / "scripts" / "create_superadmin.py"
+        )
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         sys.modules["_create_superadmin_probe"] = module

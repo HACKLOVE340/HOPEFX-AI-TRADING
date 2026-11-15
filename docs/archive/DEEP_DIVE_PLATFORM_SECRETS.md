@@ -221,12 +221,12 @@ from api.websocket_server import WebSocketManager
 ws_manager = WebSocketManager()
 
 # Subscribe to channels
-await ws_manager.subscribe(client, 'prices:XAUUSD')
-await ws_manager.subscribe(client, 'orderbook:XAUUSD')
-await ws_manager.subscribe(client, 'signals:all')
+await ws_manager.subscribe(client, "prices:XAUUSD")
+await ws_manager.subscribe(client, "orderbook:XAUUSD")
+await ws_manager.subscribe(client, "signals:all")
 
 # Broadcast update
-await ws_manager.broadcast('prices:XAUUSD', price_data)
+await ws_manager.broadcast("prices:XAUUSD", price_data)
 ```
 
 ---
@@ -250,13 +250,13 @@ from data.depth_of_market import DepthOfMarketService
 dom_service = DepthOfMarketService()
 
 # Update order book
-dom_service.update_order_book('XAUUSD', bids, asks)
+dom_service.update_order_book("XAUUSD", bids, asks)
 
 # Get current DOM
-dom = dom_service.get_order_book('XAUUSD')
+dom = dom_service.get_order_book("XAUUSD")
 
 # Get imbalance analysis
-analysis = dom_service.get_order_book_analysis('XAUUSD')
+analysis = dom_service.get_order_book_analysis("XAUUSD")
 ```
 
 ---
@@ -281,17 +281,13 @@ order_manager = AdvancedOrderManager(broker)
 
 # Create bracket order
 bracket = order_manager.create_bracket_order(
-    symbol='XAUUSD',
-    entry_price=1950.00,
-    stop_loss_price=1945.00,
-    take_profit_price=1960.00,
-    quantity=1.0
+    symbol="XAUUSD", entry_price=1950.00, stop_loss_price=1945.00, take_profit_price=1960.00, quantity=1.0
 )
 
 # Create OCO order
 oco = order_manager.create_oco_order(
-    order1={'symbol': 'XAUUSD', 'side': 'buy', 'price': 1950},
-    order2={'symbol': 'XAUUSD', 'side': 'sell', 'price': 1940}
+    order1={"symbol": "XAUUSD", "side": "buy", "price": 1950},
+    order2={"symbol": "XAUUSD", "side": "sell", "price": 1940},
 )
 ```
 
@@ -317,11 +313,11 @@ alert_engine = AlertEngine()
 
 # Create price alert
 alert = alert_engine.create_alert(
-    symbol='XAUUSD',
-    condition_type='price_above',
+    symbol="XAUUSD",
+    condition_type="price_above",
     threshold=2000.00,
-    notify_channels=['discord', 'email', 'push'],
-    expires_in_hours=24
+    notify_channels=["discord", "email", "push"],
+    expires_in_hours=24,
 )
 
 # Check alerts (called in main loop)
@@ -350,13 +346,13 @@ from analysis.order_flow import OrderFlowAnalyzer
 analyzer = OrderFlowAnalyzer()
 
 # Analyze order flow
-analysis = analyzer.analyze(trades, timeframe='1h')
+analysis = analyzer.analyze(trades, timeframe="1h")
 
 # Get volume profile
 volume_profile = analyzer.get_volume_profile(trades, price_buckets=50)
 
 # Get key levels
-levels = analyzer.get_key_levels('XAUUSD')
+levels = analyzer.get_key_levels("XAUUSD")
 ```
 
 ---
@@ -377,13 +373,10 @@ Usage:
 ```python
 from analysis.market_scanner import MarketScanner
 
-scanner = MarketScanner(symbols=['XAUUSD', 'EURUSD', 'GBPUSD'])
+scanner = MarketScanner(symbols=["XAUUSD", "EURUSD", "GBPUSD"])
 
 # Run scan
-opportunities = scanner.scan(
-    criteria=['breakout', 'momentum'],
-    min_strength=0.7
-)
+opportunities = scanner.scan(criteria=["breakout", "momentum"], min_strength=0.7)
 
 # Get top opportunities
 top = scanner.get_top_opportunities(limit=5)

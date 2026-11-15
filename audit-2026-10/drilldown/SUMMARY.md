@@ -107,4 +107,3 @@ A control that neither navigates nor changes the page it is on. Some are genuine
 - Environment: paper account with no orders and no reachable market data, so a control whose result depends on live data can look inert here for reasons unrelated to its design (MC-6, MC-7).
 - 'No visible change' means no change in `<main>`'s text, dialogs, rows, canvases or API calls within 5.5 s. A change invisible to those five measures (a colour, a caret) would be missed.
 - Clicking was programmatic (`el.click()`), which bypasses pointer-only affordances.
-

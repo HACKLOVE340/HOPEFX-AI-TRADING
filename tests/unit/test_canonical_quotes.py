@@ -145,6 +145,10 @@ async def test_streamer_bridge_uses_the_last_accepted_quote(monkeypatch):
     monkeypatch.setattr(app_state, "price_engine", None, raising=False)
     monkeypatch.setattr(app_state, "broker", None, raising=False)
     monkeypatch.setattr(app_state, "nuclear_streamer", Streamer(), raising=False)
+    # get_prices reads trading's own module-level app_state, which production
+    # wires to this same singleton via trading.set_state(); the test must make
+    # that wiring explicit or the bridge never sees the streamer.
+    monkeypatch.setattr(trading, "app_state", app_state, raising=False)
     monkeypatch.setattr(trading, "_yf_ticker_map", lambda: {})
     monkeypatch.setattr(_ORCH, "get_display_quote", lambda *args, **kwargs: None)
 
@@ -179,6 +183,8 @@ async def test_streamer_rejected_price_is_not_bridged_as_live(monkeypatch):
     monkeypatch.setattr(app_state, "nuclear_streamer", Streamer(), raising=False)
     monkeypatch.setattr(trading, "_yf_ticker_map", lambda: {})
     monkeypatch.setattr(_ORCH, "get_display_quote", lambda *args, **kwargs: None)
+
+    monkeypatch.setattr(trading, "app_state", app_state, raising=False)
 
     prices = await trading.get_prices(user=SimpleNamespace(sub="test-user"))
 

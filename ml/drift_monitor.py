@@ -125,6 +125,12 @@ class FeatureDrift:
     train_std: float
     live_mean: float
     live_std: float
+    #: Where the reference distribution came from. `percentiles` is the real
+    #: reference the training pipeline can persist; `gaussian_approximation` is
+    #: the seeded reconstruction this module falls back to when a feature's
+    #: stats carry only mean/std. The distinction is emitted rather than logged,
+    #: because a log is not report evidence.
+    reference_source: str = "percentiles"
 
     @property
     def psi_level(self) -> str:
@@ -152,6 +158,7 @@ class FeatureDrift:
             "train_std": round(self.train_std, 6),
             "live_mean": round(self.live_mean, 6),
             "live_std": round(self.live_std, 6),
+            "reference_source": self.reference_source,
         }
 
 
@@ -169,9 +176,26 @@ class DriftReport:
     requires_retrain: bool
     live_samples: int
     features: list[FeatureDrift] = field(default_factory=list)
+    #: Features whose reference was reconstructed from mean/std instead of
+    #: measured percentile bins. Named rather than counted, because "two were
+    #: approximated" is not actionable and "volume and spread were" is.
+    approximated_features: list[str] = field(default_factory=list)
+
+    @property
+    def reference_status(self) -> str:
+        """Measured, approximated, or unmeasured — never silently a fourth thing."""
+        if self.n_features_checked == 0:
+            return "unmeasured"
+        if self.approximated_features:
+            return "approximated"
+        return "measured"
 
     @property
     def overall_status(self) -> str:
+        # Nothing checked is not a clean bill of health. An empty report used to
+        # read `green`, which is the reassuring answer produced by never looking.
+        if self.n_features_checked == 0:
+            return "unmeasured"
         if self.n_red > 0 or self.n_ks_alarm > 2:
             return "red"
         if self.n_yellow > 0 or self.n_ks_alarm > 0:
@@ -181,6 +205,8 @@ class DriftReport:
     def to_dict(self) -> dict[str, Any]:
         return {
             "overall_status": self.overall_status,
+            "reference_status": self.reference_status,
+            "approximated_features": list(self.approximated_features),
             "requires_retrain": self.requires_retrain,
             "live_samples": self.live_samples,
             "n_features_checked": self.n_features_checked,
@@ -334,6 +360,7 @@ class DriftMonitor:
             percentile_bins = feat_stats.get("percentiles")
             if percentile_bins and len(percentile_bins) >= 10:
                 reference = np.array(percentile_bins, dtype=float)
+                reference_source = "percentiles"
             else:
                 # Fallback: reconstruct approximate training distribution from mean/std.
                 # NOTE: This assumes a Gaussian distribution — it may under/over-estimate
@@ -349,6 +376,7 @@ class DriftMonitor:
                 # results. An unseeded draw made drift reports vary between runs.
                 rng = np.random.default_rng(zlib.crc32(feat_name.encode("utf-8")))
                 reference = rng.normal(loc=train_mean, scale=max(train_std, 1e-9), size=max(n_samples, 100))
+                reference_source = "gaussian_approximation"
 
             psi_val = _psi(reference, live_vals)
             ks_p = _ks_pvalue(reference, live_vals)
@@ -363,6 +391,7 @@ class DriftMonitor:
                     train_std=train_std,
                     live_mean=live_mean,
                     live_std=live_std,
+                    reference_source=reference_source,
                 )
             )
 
@@ -386,6 +415,7 @@ class DriftMonitor:
             requires_retrain=requires_retrain,
             live_samples=n_samples,
             features=feature_drifts,
+            approximated_features=[f.feature for f in feature_drifts if f.reference_source != "percentiles"],
         )
 
         if requires_retrain:

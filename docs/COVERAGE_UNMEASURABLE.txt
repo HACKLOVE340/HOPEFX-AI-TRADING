@@ -372,7 +372,6 @@ config/vault.py
 core/__init__.py
 core/background_tasks.py
 core/decision/HOPEFXDecisionEngine.py
-core/email_webhook.py
 core/idempotency.py
 core/middleware.py
 core/page_routes.py

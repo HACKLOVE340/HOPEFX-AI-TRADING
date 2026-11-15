@@ -105,3 +105,28 @@ def get_app_state() -> AppState:
     stale reference if the singleton is ever replaced in tests.
     """
     return app_state
+
+
+def data_quality_engine() -> Any:
+    """The data-quality engine this process validates ticks with.
+
+    Two places can hold it, and the order matters. `app_state.data_quality_engine`
+    is the injected instance a deployment can set; nothing in this repository
+    sets it, which is why reading it alone reported "no data quality engine is
+    constructed in this process" on a platform whose feeds were validating every
+    tick into `data_layer.quality.engine.dqe`. So the singleton is the fallback.
+
+    The fallback lives in `core`, not in the department that needs it, because
+    `ai -> data_layer` is a forbidden edge in `package_register.toml` while
+    `core -> data_layer` is a declared one. Resolving it where ownership permits
+    keeps the dependency stated rather than hidden inside a function-local import
+    that the gate cannot see — the gate reads function-local imports too, which
+    is how this was caught.
+    """
+    engine = getattr(app_state, "data_quality_engine", None)
+    if engine is not None:
+        return engine
+
+    from data_layer.orchestrator import get_data_quality_engine
+
+    return get_data_quality_engine()

@@ -1,0 +1,202 @@
+{
+  "source": "data/XAUUSD_40Y.csv",
+  "bars": 6602,
+  "horizon": 5,
+  "oos_years_per_fold": 1.0,
+  "end_fractions": [
+    0.6,
+    0.68,
+    0.76,
+    0.84,
+    0.92,
+    1.0
+  ],
+  "folds": [
+    {
+      "end_fraction": 0.6,
+      "bars": 3961,
+      "oos_bars": 252,
+      "baseline": {
+        "accuracy": 0.5079,
+        "sharpe": -0.2245,
+        "mean_return": -0.000327,
+        "trades": 252
+      },
+      "ml": {
+        "accuracy": 0.496,
+        "sharpe": 1.2744,
+        "mean_return": 0.00185,
+        "trades": 252,
+        "mean_confidence": 0.1277
+      },
+      "ml_filter": {
+        "accuracy": 0.5046,
+        "sharpe": 1.0534,
+        "mean_return": 0.001761,
+        "trades": 109,
+        "agreement_rate": 0.4325
+      },
+      "filter_beats_baseline_sharpe": true,
+      "filter_beats_baseline_return": true,
+      "error": null
+    },
+    {
+      "end_fraction": 0.68,
+      "bars": 4489,
+      "oos_bars": 252,
+      "baseline": {
+        "accuracy": 0.4405,
+        "sharpe": -1.297,
+        "mean_return": -0.001221,
+        "trades": 252
+      },
+      "ml": {
+        "accuracy": 0.4524,
+        "sharpe": -0.7676,
+        "mean_return": -0.000724,
+        "trades": 252,
+        "mean_confidence": 0.0999
+      },
+      "ml_filter": {
+        "accuracy": 0.4069,
+        "sharpe": -1.7498,
+        "mean_return": -0.00169,
+        "trades": 145,
+        "agreement_rate": 0.5754
+      },
+      "filter_beats_baseline_sharpe": false,
+      "filter_beats_baseline_return": false,
+      "error": null
+    },
+    {
+      "end_fraction": 0.76,
+      "bars": 5018,
+      "oos_bars": 252,
+      "baseline": {
+        "accuracy": 0.6071,
+        "sharpe": 2.3688,
+        "mean_return": 0.004456,
+        "trades": 252
+      },
+      "ml": {
+        "accuracy": 0.6627,
+        "sharpe": 4.7321,
+        "mean_return": 0.008624,
+        "trades": 252,
+        "mean_confidence": 0.0953
+      },
+      "ml_filter": {
+        "accuracy": 0.665,
+        "sharpe": 4.2405,
+        "mean_return": 0.008001,
+        "trades": 206,
+        "agreement_rate": 0.8175
+      },
+      "filter_beats_baseline_sharpe": true,
+      "filter_beats_baseline_return": true,
+      "error": null
+    },
+    {
+      "end_fraction": 0.84,
+      "bars": 5546,
+      "oos_bars": 252,
+      "baseline": {
+        "accuracy": 0.5437,
+        "sharpe": 1.4826,
+        "mean_return": 0.00189,
+        "trades": 252
+      },
+      "ml": {
+        "accuracy": 0.5317,
+        "sharpe": 0.2762,
+        "mean_return": 0.000353,
+        "trades": 252,
+        "mean_confidence": 0.1082
+      },
+      "ml_filter": {
+        "accuracy": 0.5905,
+        "sharpe": 1.9469,
+        "mean_return": 0.002692,
+        "trades": 105,
+        "agreement_rate": 0.4167
+      },
+      "filter_beats_baseline_sharpe": true,
+      "filter_beats_baseline_return": true,
+      "error": null
+    },
+    {
+      "end_fraction": 0.92,
+      "bars": 6074,
+      "oos_bars": 252,
+      "baseline": {
+        "accuracy": 0.5595,
+        "sharpe": 3.0169,
+        "mean_return": 0.004088,
+        "trades": 252
+      },
+      "ml": {
+        "accuracy": 0.6111,
+        "sharpe": 5.2971,
+        "mean_return": 0.00693,
+        "trades": 252,
+        "mean_confidence": 0.097
+      },
+      "ml_filter": {
+        "accuracy": 0.5923,
+        "sharpe": 4.6955,
+        "mean_return": 0.005958,
+        "trades": 233,
+        "agreement_rate": 0.9246
+      },
+      "filter_beats_baseline_sharpe": true,
+      "filter_beats_baseline_return": true,
+      "error": null
+    },
+    {
+      "end_fraction": 1.0,
+      "bars": 6602,
+      "oos_bars": 252,
+      "baseline": {
+        "accuracy": 0.5754,
+        "sharpe": 1.1293,
+        "mean_return": 0.002627,
+        "trades": 252
+      },
+      "ml": {
+        "accuracy": 0.504,
+        "sharpe": 0.8107,
+        "mean_return": 0.001888,
+        "trades": 252,
+        "mean_confidence": 0.1145
+      },
+      "ml_filter": {
+        "accuracy": 0.5847,
+        "sharpe": 1.7945,
+        "mean_return": 0.004822,
+        "trades": 118,
+        "agreement_rate": 0.4683
+      },
+      "filter_beats_baseline_sharpe": true,
+      "filter_beats_baseline_return": true,
+      "error": null
+    }
+  ],
+  "summary": {
+    "folds_attempted": 6,
+    "folds_readable": 6,
+    "folds_unreadable": 0,
+    "filter_beats_rule_sharpe": 5,
+    "filter_beats_rule_return": 5,
+    "ml_beats_rule_accuracy": 3,
+    "mean_baseline_sharpe": 1.0794,
+    "mean_filter_sharpe": 1.9968,
+    "mean_baseline_return": 0.0019,
+    "mean_filter_return": 0.0036,
+    "mean_baseline_accuracy": 0.539,
+    "mean_ml_accuracy": 0.543,
+    "mean_filter_accuracy": 0.5573,
+    "total_filter_trades": 916,
+    "verdict": "the filter beat the rule on risk-adjusted return in 5 of 6 windows \u2014 a majority, not a property of the filter"
+  },
+  "promotion": "none \u2014 this is a measurement of a configuration, not a candidate"
+}

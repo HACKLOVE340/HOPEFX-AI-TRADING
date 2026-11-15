@@ -73,7 +73,7 @@ const WsStatusBar = memo(({ status }: { status: string }) => {
     status === 'connected'     ? 'var(--gain)' :
     status === 'connecting'    ? '#fbbf24' :
     status === 'error'         ? '#ff0033' :
-    status === 'unavailable'   ? '#f97316' : '#475569';
+    status === 'unavailable'   ? '#f97316' : 'var(--text-dim)';
   const label =
     status === 'connected'     ? 'LIVE' :
     status === 'connecting'    ? 'CONNECTING…' :
@@ -152,13 +152,13 @@ const NuclearDashboard = memo(() => {
       <div style={{
         display: 'flex', justifyContent: 'flex-end',
         padding: '4px 12px', borderBottom: '1px solid var(--surface)',
-        background: '#020408', gap: 'var(--space-8)',
+        background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', gap: 'var(--space-8)',
       }}>
         <button
           onClick={handleExplainToggle}
           style={{
             padding: '4px 12px', borderRadius: 4,
-            background: showExplainPanel ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
+            background: showExplainPanel ? 'rgb(var(--ai-model-rgb) / 0.15)' : 'var(--surface-hover)',
             border: `1px solid ${showExplainPanel ? 'var(--accent)' : 'var(--raised)'}`,
             color: showExplainPanel ? 'var(--ai-model)' : 'var(--text-muted)',
             fontSize: 'var(--fs-label)', cursor: 'pointer', fontFamily: 'monospace',
@@ -196,7 +196,7 @@ const s: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: '#020408',
+    background: 'color-mix(in srgb, var(--info) 1%, var(--bg))',
     color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui, sans-serif',
     overflow: 'hidden',

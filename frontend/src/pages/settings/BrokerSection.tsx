@@ -250,7 +250,7 @@ const BrokerSection: React.FC = () => {
 
         {form.type === 'paper' && (
           <div style={{
-            marginTop: 'var(--space-12)', padding: '12px 16px', background: '#0c1a2e',
+            marginTop: 'var(--space-12)', padding: '12px 16px', background: 'color-mix(in srgb, var(--info) 5%, var(--bg))',
             border: '1px solid #1e3a5f', borderRadius: 8, fontSize: 'var(--fs-body)', color: 'var(--link)',
           }}>
             Paper trading uses a simulated account with no real funds. All strategies and risk settings apply normally.

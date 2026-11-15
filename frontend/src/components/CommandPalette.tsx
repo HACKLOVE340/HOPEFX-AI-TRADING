@@ -30,6 +30,8 @@ import { ArrowRight, CreditCard, Search as SearchIcon, Star, StarOff } from 'luc
 import { useStore, type UserRole } from '../store';
 import { isAdmin, isSuperAdmin } from '../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, type NavItem } from './sidebar/navConfig';
+import { LANE_GAP_PX, TALL_FRACTION, isRailLane, readLanes, subscribeLanes } from '../hub/floatingLanes';
+import type { Rect } from '../hub/spatial';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -277,6 +279,56 @@ export const CommandPalette: React.FC = () => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50);
   }, [open]);
 
+  // The ⌘K hint yields to claimed lanes by their measured shape. Rails
+  // (≥ 90% of the viewport — the sidebar) are chrome under this hint's
+  // z-order and never lift it. Short lanes sharing the bottom edge (the ask
+  // dock's strip, the pill's corner) lift it the smallest distance that
+  // clears them. A tall lane that fully covers the hint's corner (the
+  // Platform tasks panel opened spans ~86% of the viewport, bottom-anchored)
+  // cannot be climbed without going off-screen or onto the panel's close
+  // toggle — the hint steps aside and returns the moment the lane releases.
+  // Measured refutations of earlier cuts live in floating_controls_do_not_
+  // collide: climbing every lane put the hint off the top of the screen; the
+  // two-thirds cut ignored the open panel and left the chip on the task list.
+  const hintRef = useRef<HTMLDivElement | null>(null);
+  const [hintBottom, setHintBottom] = useState(24);
+  const [hintHidden, setHintHidden] = useState(false);
+  useEffect(() => {
+    const HINT_BASE = 24;
+    const settle = () => {
+      const el = hintRef.current;
+      if (!el) return;
+      const vh = window.innerHeight;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      const lanes = readLanes().filter((l) => !isRailLane(l, vh));
+      let bottom = HINT_BASE;
+      const probe = { x: rect.x, width: rect.width, height: rect.height };
+      for (let pass = 0; pass < 5; pass++) {
+        const at: Rect = { ...probe, y: vh - bottom - rect.height };
+        const hit = lanes.find((l) => l.x < at.x + at.width && at.x < l.x + l.width && l.y < at.y + at.height && at.y < l.y + l.height);
+        if (!hit) break;
+        // A tall lane in the way (the Platform tasks panel opened spans ~86%
+        // of the viewport, bottom-anchored) cannot be climbed: the next stop
+        // is off the top of the screen or on the panel's own close toggle.
+        // The hint steps aside — the palette stays reachable via Cmd+K —
+        // and returns the moment the lane releases.
+        if (hit.height >= TALL_FRACTION * vh) {
+          setHintHidden(true);
+          setHintBottom(HINT_BASE);
+          return;
+        }
+        const next = vh - hit.y + LANE_GAP_PX;
+        if (next <= bottom) break;
+        bottom = next;
+      }
+      setHintHidden(false);
+      setHintBottom(bottom);
+    };
+    settle();
+    return subscribeLanes(settle);
+  }, []);
+
   // Arrow key navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(s => Math.min(s + 1, filtered.length - 1)); }
@@ -294,10 +346,12 @@ export const CommandPalette: React.FC = () => {
       <CommandContext.Provider value={ctxValue}>
         {/* Keyboard hint in corner — only visible on desktop */}
         <div
+          ref={hintRef}
           onClick={openPalette}
           title="Open command palette (Cmd+K)"
           style={{
-            position: 'fixed', bottom: 24, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
+            position: 'fixed', bottom: hintBottom, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
+            visibility: hintHidden ? 'hidden' : 'visible',
             background: 'var(--surface)', border: '1px solid var(--border)',
             borderRadius: 8, padding: '6px 10px',
             display: 'flex', alignItems: 'center', gap: 'var(--space-6)',

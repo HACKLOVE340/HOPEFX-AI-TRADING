@@ -23,6 +23,22 @@ These tests pin the invariant that matters: **a symbol the UI offers must be
 accepted by every gate that can see it.** They deliberately read the shipped
 default and the shipped ``.env.example`` rather than the process environment,
 because the process environment in CI is not what a deployment runs.
+
+**2026-11-06 (ADR 0046) — the UI half of this file was re-anchored.** It used to
+parse ``const SYMBOLS`` out of ``Trading.tsx``; that array stopped existing when
+the chart pickers started reading the deployment's history coverage (ADR 0043),
+and the parser's failure aborted collection of the entire unit suite — one stale
+regex holding 31,000 tests hostage. What the terminal offers is no longer a
+frontend literal at all: the order ticket offers what the feed broadcasts, the
+trade strip derives from the server's own catalogue (ADR 0044). So the gate is
+now pinned to those authorities directly: every symbol the feed config prices
+must be permitted, and every symbol the strip derives must be permitted, both
+against the code default and the ``.env.example`` copy. Repairing this also
+exposed the live defect the old parser had been looking at the wrong page to
+find: the gate still permitted the old 8 while the terminal offered 12, so
+XAG/USD, XPT/USD, NZD/USD and USD/CAD orders 400'd in a default deployment —
+the ETHUSD failure with four more names, pre-existing since the strip was a
+hand list.
 """
 
 from __future__ import annotations
@@ -33,6 +49,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+FEED_CONFIG = ROOT / "config" / "multi_source_feed.yaml"
 
 
 def _canonical(sym: str) -> str:
@@ -53,19 +70,25 @@ def _env_example_allowed() -> frozenset[str]:
     return parse_allowed_symbols(matches[0])
 
 
-def _ui_symbols() -> list[str]:
-    """The instruments the trading terminal puts in its dropdown."""
-    src = (ROOT / "frontend/src/pages/Trading.tsx").read_text(encoding="utf-8")
-    # Strip comments first — prose in this repo has matched source scans five
-    # times now, and the file's comments name symbols.
-    code = re.sub(r"/\*[\s\S]*?\*/", "", src)
-    code = re.sub(r"^\s*//.*$", "", code, flags=re.M)
+def _broadcast_symbols() -> set[str]:
+    """The symbols the price channel actually broadcasts — the order ticket's
+    dropdown is the live price keys, so this is what the terminal can offer."""
+    from api.ws_live import _SYMBOLS
+    from utils.symbol import canonical
 
-    m = re.search(r"const\s+SYMBOLS\s*=\s*\[([^\]]*)\]", code)
-    assert m, "Could not find the SYMBOLS array in Trading.tsx"
-    symbols = re.findall(r"'([^']+)'", m.group(1))
-    assert symbols, "SYMBOLS array parsed as empty — the regex has gone stale"
-    return symbols
+    assert _SYMBOLS, "the broadcaster exposes no symbols — the import has gone stale"
+    return {canonical(k) for k in _SYMBOLS}
+
+
+def _strip_symbols() -> list[str]:
+    """The trade strip's universe, derived exactly as the frontend derives it
+    (ADR 0044/0048): six-letter tickers slash-joined, the rest passed through —
+    the catalogue is exactly the offerable set."""
+    from api.trading import _SYMBOL_CATALOGUE
+
+    strip = [f"{s[:3]}/{s[3:]}" if re.fullmatch(r"[A-Za-z]{6}", s) else s for s in _SYMBOL_CATALOGUE]
+    assert strip, "catalogue has no members — the derivation has gone stale"
+    return strip
 
 
 # ── The shipped defaults agree with each other ────────────────────────────────
@@ -94,10 +117,34 @@ def test_env_example_matches_the_code_default():
     )
 
 
+def test_the_gate_permits_every_symbol_the_terminal_can_offer():
+    """The order ticket offers what the price channel broadcasts. A broadcast
+    symbol the gate refuses is the ETHUSD defect again: fetchable, quotable,
+    selectable — and then a 400 the moment the operator commits. The reverse
+    holds too: a permitted symbol nothing broadcasts is an order the system
+    cannot price, so it stays refused (fail closed) until it is offerable."""
+    from api.auth import DEFAULT_ALLOWED_SYMBOLS, parse_allowed_symbols
+
+    offered = _broadcast_symbols()
+    permitted = parse_allowed_symbols(DEFAULT_ALLOWED_SYMBOLS)
+
+    assert offered <= permitted, (
+        f"the price channel broadcasts {sorted(offered - permitted)} but the "
+        "default gate refuses them. The terminal offers them, the operator "
+        "commits, the order 400s. Permit them or stop broadcasting them — "
+        "but make the two lists agree (ADR 0046)."
+    )
+    assert permitted <= offered, (
+        f"the default gate permits {sorted(permitted - offered)} but nothing "
+        "broadcasts them: an order would be accepted for an instrument no "
+        "surface can quote. Fail closed — broadcast it or refuse it (ADR 0046)."
+    )
+
+
 # ── Every instrument the UI offers is actually permitted ──────────────────────
 
 
-@pytest.mark.parametrize("ui_symbol", _ui_symbols())
+@pytest.mark.parametrize("ui_symbol", _strip_symbols())
 def test_every_symbol_the_terminal_offers_is_permitted(ui_symbol):
     from api.auth import DEFAULT_ALLOWED_SYMBOLS, parse_allowed_symbols
 
@@ -105,8 +152,12 @@ def test_every_symbol_the_terminal_offers_is_permitted(ui_symbol):
     shipped_default = parse_allowed_symbols(DEFAULT_ALLOWED_SYMBOLS)
 
     assert canonical in shipped_default, (
-        f"Trading.tsx offers {ui_symbol!r} (canonical {canonical!r}) but the code "
-        f"default does not permit it. Selecting it returns 400."
+        f"the trade strip offers {ui_symbol!r} (canonical {canonical!r}) but the "
+        f"code default does not permit it. Selecting it returns 400."
+    )
+    assert canonical in _env_example_allowed(), (
+        f"the trade strip offers {ui_symbol!r} (canonical {canonical!r}) but "
+        f".env.example does not permit it — this is the exact ETHUSD failure."
     )
     assert canonical in _env_example_allowed(), (
         f"Trading.tsx offers {ui_symbol!r} (canonical {canonical!r}) but "

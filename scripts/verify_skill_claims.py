@@ -106,6 +106,49 @@ CUSTOM_SKILLS = (
 )
 
 
+#: Entries under `.claude/skills/` that are not skills. Named rather than
+#: guessed: `ls` counts 74 directories-and-files there and the documents say 71,
+#: so without this list the two numbers look like a drift and get "fixed" in the
+#: wrong direction. It is the count in the prose that is checked, not the `ls`.
+_NOT_SKILLS = frozenset({"README.md", "_vendor", "licenses"})
+
+
+def installed_skill_count() -> int:
+    """Directories under `.claude/skills/` that are actually skills."""
+    return sum(1 for entry in SKILLS.iterdir() if entry.is_dir() and entry.name not in _NOT_SKILLS)
+
+
+def check_documented_skill_count(c: Checks) -> None:
+    """The number in AGENTS.md and CLAUDE.md must be the number on disk.
+
+    A count in prose is the kind of claim that decays without anyone noticing:
+    two skills were added and both documents still said 53 until a later pass
+    counted them. This is the mechanical part; whether the *list* is complete is
+    `check_skill_files`' business.
+    """
+    actual = installed_skill_count()
+    patterns = {
+        "AGENTS.md": r"\*\*(\d+) skills are installed\*\*",
+        "CLAUDE.md": r"holds \*\*(\d+)\*\* skills",
+    }
+    for name, pattern in patterns.items():
+        path = REPO_ROOT / name
+        if not path.exists():
+            c.check(name, "documents the skill count", False, f"{name} is missing")
+            continue
+        match = re.search(pattern, path.read_text(encoding="utf-8"))
+        if match is None:
+            c.check(name, "documents the skill count", False, "no counted sentence found")
+            continue
+        claimed = int(match.group(1))
+        c.check(
+            name,
+            f"skill count is {claimed}",
+            claimed == actual,
+            f"on disk {actual} (excluding {sorted(_NOT_SKILLS)})",
+        )
+
+
 def check_skill_files(c: Checks) -> None:
     for name in CUSTOM_SKILLS:
         path = SKILLS / name / "SKILL.md"
@@ -296,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
 
     c = Checks()
     for fn in (
+        check_documented_skill_count,
         check_skill_files,
         check_invariants,
         check_money_precision,

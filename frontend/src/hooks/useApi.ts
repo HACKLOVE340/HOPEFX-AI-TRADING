@@ -665,6 +665,66 @@ export type AiCoreJobCatalog = {
   execution_kits: AiCoreExecutionKit[];
 };
 
+/** One hand-off between specialists, as the bus recorded it. */
+export type AgentThreadRow = {
+  message_id: string;
+  task_id: string;
+  correlation_id: string;
+  sender: string;
+  recipient: string;
+  topic: string;
+  priority: string;
+  status: string;
+  confidence: number;
+  evidence: string[];
+  recommended_action: string;
+  timestamp: number;
+  delivered: number;
+  failed: string[];
+  fanout: string;
+};
+
+export type AgentThread = {
+  operator: string;
+  limit: number;
+  scope: string;
+  count: number;
+  messages: AgentThreadRow[];
+};
+
+/** One recurring task, as `ai/schedules.py` reports it. */
+export interface RecurringTask {
+  key: string;
+  title: string;
+  env_var: string;
+  default: string;
+  on_by_default: boolean;
+  opt_in: boolean;
+  on: boolean;
+  interval_seconds: number | null;
+  interval_human: string | null;
+  /** `module` when the loop answered for itself, `default`/`environment` otherwise. */
+  interval_source: string;
+  spends_model_calls: boolean;
+  dispatches_paid_work: boolean;
+  entry_point: string | null;
+  depends_on: string;
+  what_it_does: string;
+}
+
+export interface RecurringTasksInventory {
+  generated_at: string;
+  tasks: RecurringTask[];
+  totals: {
+    tasks: number;
+    on: number;
+    off: number;
+    spending_now: string[];
+    dispatches_paid_work: string[];
+  };
+  cost_note: string;
+}
+
 export const aiCoreApi = {
   /** One request for the header — chain, reachability, spend and call counts. */
   summary:      ()               => api.get('/ai-core/summary'),
@@ -699,6 +759,8 @@ export const aiCoreApi = {
     api.post(`/ai-core/review-tasks/${taskId}/decision`, payload),
   safeTool:      (tool: string) => api.post(`/ai-core/tools/${tool}`, {}),
   presenceCapabilities: ()      => api.get('/ai-core/presence-capabilities'),
+  /** The agent-bus thread: what specialists handed to each other, scoped to this operator. */
+  agentThread:    (limit = 50)  => api.get<AgentThread>('/ai-core/agent-thread', { params: { limit } }),
   /** Local fixed-kit catalog and runner availability; never submit its identities from the browser. */
   jobCatalog:     ()               => api.get<AiCoreJobCatalog>('/ai-core/jobs/catalog'),
   /** Backend resolves kit identity and fixed parameters; browser sends only job, opaque reference and operator. */
@@ -717,6 +779,12 @@ export const aiCoreApi = {
     api.post('/safe-platform/generate', payload),
   generateJobs:   ()               => api.get('/safe-platform/generate/jobs'),
   supervisorTasks: ()              => api.get('/safe-platform/supervisor/tasks'),
+  /**
+   * Every recurring task with the interval the running code applies and whether
+   * it spends. Read-only: the inventory reports and cannot start, stop or
+   * re-time a loop, which is why the panel has no controls on it.
+   */
+  schedules:      ()               => api.get<RecurringTasksInventory>('/safe-platform/schedules'),
   cancelGenerate: (jobId: string)  => api.post(`/safe-platform/generate/${jobId}/cancel`, {}),
 };
 
@@ -791,6 +859,13 @@ export const dataLayerApi = {
   health:         ()                   => api.get('/data-layer/health'),
   feedStatus:     ()                   => api.get('/data-layer/feed-status'),
   providerConfiguration: ()           => api.get('/data-layer/provider-configuration'),
+  /**
+   * Which symbols and timeframes the bundled exports can serve, read from
+   * `data/approved_sources/ohlcv`. The chart pickers used to hardcode both
+   * lists and disagreed with reality in both directions; this is the list the
+   * server actually serves.
+   */
+  historyCoverage: ()                 => api.get('/data-layer/history-coverage'),
   tick:           (symbol = 'XAU_USD') => api.get('/data-layer/tick', { params: { symbol } }),
   sentiment:      ()                   => api.get('/data-layer/sentiment'),
   macro:          ()                   => api.get('/data-layer/macro'),

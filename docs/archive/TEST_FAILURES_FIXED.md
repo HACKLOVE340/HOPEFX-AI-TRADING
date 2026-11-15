@@ -127,13 +127,7 @@ def calculate_position_size(
 #### 3. Added validate_trade() Method
 
 ```python
-def validate_trade(
-    self,
-    symbol: str,
-    size: float,
-    side: str,
-    **kwargs
-) -> tuple[bool, str]:
+def validate_trade(self, symbol: str, size: float, side: str, **kwargs) -> tuple[bool, str]:
     """
     Validate if a trade can be executed.
 
@@ -211,11 +205,7 @@ def check_risk_limits(self) -> tuple[bool, list]:
 
 ```python
 def calculate_stop_loss(
-    self,
-    entry_price: float,
-    side: str = "BUY",
-    percent: Optional[float] = None,
-    **kwargs
+    self, entry_price: float, side: str = "BUY", percent: Optional[float] = None, **kwargs
 ) -> float:
     """
     Calculate stop loss price.
@@ -251,11 +241,7 @@ def calculate_stop_loss(
 
 ```python
 def calculate_take_profit(
-    self,
-    entry_price: float,
-    side: str = "BUY",
-    percent: Optional[float] = None,
-    **kwargs
+    self, entry_price: float, side: str = "BUY", percent: Optional[float] = None, **kwargs
 ) -> float:
     """
     Calculate take profit price.
@@ -399,7 +385,7 @@ components = {
 # Cache is optional for health check
 if app_state.cache:
     try:
-        cache_healthy = app_state.cache.health_check() if hasattr(app_state.cache, 'health_check') else True
+        cache_healthy = app_state.cache.health_check() if hasattr(app_state.cache, "health_check") else True
         components["cache"] = "healthy" if cache_healthy else "degraded"
     except Exception as e:
         logger.warning(f"Cache health check failed: {e}")
@@ -410,9 +396,7 @@ else:
 # Consider system healthy if API and config are available
 # Database and cache are optional for basic health
 critical_components = ["api", "config"]
-overall_status = "healthy" if all(
-    components.get(c) == "healthy" for c in critical_components
-) else "degraded"
+overall_status = "healthy" if all(components.get(c) == "healthy" for c in critical_components) else "degraded"
 ```
 
 ### Impact

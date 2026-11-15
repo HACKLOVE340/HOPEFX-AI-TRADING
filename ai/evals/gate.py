@@ -45,6 +45,14 @@ class GateDecision:
     target: str
     score: float
     reason_codes: tuple[str, ...] = field(default_factory=tuple)
+    #: The candidate the report named, or None when it named nobody.
+    candidate: str | None = None
+    #: Cases behind the score. A one-sample 1.00 is not evidence of much.
+    samples: int | None = None
+    #: False when the report does not say what it scored. The gate permits such
+    #: a report only because no caller can yet supply the candidate to compare
+    #: against — the decision says so instead of pretending it was checked.
+    bound: bool = False
 
 
 @dataclass(frozen=True)
@@ -53,8 +61,29 @@ class PromotionGate:
     required_case_ids: tuple[str, ...] = ()
     max_age_s: float = DEFAULT_MAX_AGE_S
 
-    def check(self, report: SuiteReport | None, *, target: str) -> GateDecision:
-        """Permit or refuse promotion to `target`. Raises PromotionRefused."""
+    def check(
+        self,
+        report: SuiteReport | None,
+        *,
+        target: str,
+        expected_candidate: str | None = None,
+        expected_case_set: str | None = None,
+        min_samples: int = 0,
+    ) -> GateDecision:
+        """Permit or refuse promotion to `target`. Raises PromotionRefused.
+
+        `expected_candidate` / `expected_case_set` / `min_samples` turn the
+        score into evidence *about something*. When the caller supplies them,
+        an absent or different identity refuses: a report for candidate A must
+        not promote candidate B, and the gate must not read "no candidate
+        recorded" as "any candidate".
+
+        When the caller supplies none — which is every call site today, because
+        neither promotion path knows the identity of what it is promoting — the
+        decision records `bound=False` and `candidate_unbound` in the reason
+        codes. Silently permitting would be the old behaviour; silently refusing
+        would be a wall.
+        """
         if report is None:
             raise PromotionRefused(("no_eval_report",), f"no eval report for promotion to {target}")
 
@@ -79,6 +108,41 @@ class PromotionGate:
                 f"required eval case(s) failed and cannot be averaged away: {', '.join(blocking)}",
             )
 
+        provenance = report.provenance
+
+        if expected_candidate is not None:
+            if provenance is None:
+                raise PromotionRefused(
+                    ("no_provenance",),
+                    f"the eval report does not record what it scored, so it cannot be evidence about "
+                    f"candidate {expected_candidate!r}",
+                )
+            if not provenance.candidate:
+                raise PromotionRefused(
+                    ("candidate_unbound",),
+                    f"the eval report names no candidate; it cannot promote {expected_candidate!r}",
+                )
+            if provenance.candidate != expected_candidate:
+                raise PromotionRefused(
+                    ("candidate_mismatch",),
+                    f"eval report is evidence about {provenance.candidate!r}, not {expected_candidate!r}",
+                )
+
+        if expected_case_set is not None and (provenance is None or provenance.case_set_hash != expected_case_set):
+            raise PromotionRefused(
+                ("case_set_mismatch",),
+                "the eval report was produced by a different case set than the one being promoted on",
+            )
+
+        if min_samples > 0:
+            samples = provenance.samples if provenance is not None else report.total
+            if samples < min_samples:
+                raise PromotionRefused(
+                    ("insufficient_samples",),
+                    f"{samples} sample(s) is below the declared minimum of {min_samples}; "
+                    "a score over too few cases is not a measurement",
+                )
+
         bar = self.minimum_score[target]
         if report.score < bar:
             raise PromotionRefused(
@@ -86,7 +150,17 @@ class PromotionGate:
                 f"eval score {report.score:.2f} is below the {target} bar of {bar:.2f}",
             )
 
-        return GateDecision(allowed=True, target=target, score=report.score, reason_codes=("eval_gate_passed",))
+        bound = bool(expected_candidate is not None and provenance is not None and provenance.candidate)
+        reasons = ("eval_gate_passed",) if bound else ("eval_gate_passed", "candidate_unbound")
+        return GateDecision(
+            allowed=True,
+            target=target,
+            score=report.score,
+            reason_codes=reasons,
+            candidate=provenance.candidate if provenance is not None else None,
+            samples=provenance.samples if provenance is not None else report.total,
+            bound=bound,
+        )
 
 
 __all__ = ["DEFAULT_MAX_AGE_S", "GateDecision", "PromotionGate", "PromotionRefused"]

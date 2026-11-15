@@ -16,7 +16,6 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-
 def user_session_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from database import connection
 

@@ -45,16 +45,11 @@ def train_candidates(
 ) -> dict[str, Path]:
     """Train and validate one candidate per approved symbol without promoting."""
     if years <= 0 or oos_years <= 0 or oos_years >= years:
-        raise ValueError(
-            "training years and OOS years must be positive, with OOS shorter than training"
-        )
+        raise ValueError("training years and OOS years must be positive, with OOS shorter than training")
     output_dir = Path(output_dir).resolve()
     serving_dir = _SERVING_MODEL_DIR.resolve()
     if output_dir == serving_dir or output_dir.is_relative_to(serving_dir):
-        raise ValueError(
-            "candidate output must not be inside the serving model directory: "
-            f"{output_dir}"
-        )
+        raise ValueError(f"candidate output must not be inside the serving model directory: {output_dir}")
 
     sources: dict[str, ApprovedSource] = approved_daily_sources(
         manifest_path,

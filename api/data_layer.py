@@ -60,6 +60,76 @@ async def data_layer_health(user: TokenPayload = Depends(get_current_user)) -> d
     return orch.health()
 
 
+def _tick_diagnosis(symbol: str) -> dict[str, Any]:
+    """Why this symbol has no tick — a reason, not a shrug.
+
+    "available: false" with "Live feed not started" is the same body for four
+    different situations: no provider configured, a provider configured but not
+    yet polled, a provider answering and the tick being rejected as stale, and a
+    feed that is not running at all. An operator who has just added an API key
+    needs to tell those apart from the response, because three of the four mean
+    "wait or fix the key" and one means "the feed never started".
+    """
+    compact = symbol.replace("/", "").replace("_", "").upper()
+    diagnosis: dict[str, Any] = {
+        "symbol": compact,
+        "reason_code": "feed_not_started",
+        "reason": "the tick feed is not running for this symbol",
+        "sources": [],
+        "last_tick_age_s": None,
+        "hint": None,
+    }
+    try:
+        from data_feed.multi_source_feed import get_feed_status
+
+        status = get_feed_status()
+        entry = (status.get("symbols") or {}).get(compact) or {}
+        sources = entry.get("serviceable_sources") or []
+        diagnosis["sources"] = sources
+        diagnosis["feed_running"] = bool(status.get("running"))
+        if entry.get("last_update"):
+            diagnosis["last_tick_age_s"] = entry.get("age_s")
+            if diagnosis["last_tick_age_s"] is None:
+                try:
+                    stamp = datetime.fromisoformat(str(entry["last_update"]))
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=UTC)
+                    diagnosis["last_tick_age_s"] = round((datetime.now(UTC) - stamp).total_seconds(), 1)
+                except (TypeError, ValueError) as exc:
+                    logger.debug("tick diagnosis: unparseable last_update %r: %s", entry.get("last_update"), exc)
+        if not status.get("running"):
+            diagnosis["reason"] = (
+                "the multi-symbol feed is not running — it starts with the orchestrator "
+                "(POST /api/data-layer/health will show multi_source_feed.running)"
+            )
+        elif not sources:
+            diagnosis["reason_code"] = "no_source_configured"
+            diagnosis["reason"] = (
+                "no provider can price this symbol: set TWELVE_API_KEY or ALPHA_VANTAGE_KEY, "
+                "or give the symbol a ticker in config/multi_source_feed.yaml"
+            )
+            diagnosis["hint"] = "TWELVE_API_KEY / ALPHA_VANTAGE_KEY"
+        elif entry.get("last_update") is None:
+            diagnosis["reason_code"] = "configured_but_silent"
+            diagnosis["reason"] = (
+                f"{', '.join(sources)} can price this symbol but has not returned a tick yet — "
+                "the first poll is in flight, or the provider is rejecting the request"
+            )
+        elif entry.get("fresh") is False:
+            diagnosis["reason_code"] = "stale"
+            diagnosis["reason"] = (
+                f"the last tick is {diagnosis['last_tick_age_s'] or 0:.0f}s old, past the "
+                f"{status.get('max_stale_seconds')}s staleness threshold — the provider "
+                "answered earlier and is not answering now"
+            )
+        else:
+            diagnosis["reason_code"] = "available_but_unreadable"
+            diagnosis["reason"] = "the feed holds a fresh tick that this endpoint could not read"
+    except Exception as exc:  # the diagnosis must never be the failure
+        diagnosis["reason"] = f"feed status unavailable: {type(exc).__name__}"
+    return diagnosis
+
+
 @router.get("/tick")
 async def get_latest_tick(
     symbol: str = Query("XAU_USD"), user: TokenPayload = Depends(get_current_user)
@@ -130,6 +200,7 @@ async def get_latest_tick(
             "available": False,
             "market_live": False,
             "note": note,
+            "diagnosis": _tick_diagnosis(symbol),
             "timestamp": datetime.now(UTC).isoformat(),
             "paper_quote": quote.to_dict() if quote else None,
         }
@@ -338,6 +409,7 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
 
         return {
             "gold_feed": health.get("gold_feed", {}),
+            "multi_source_feed": health.get("multi_source_feed", {}),
             "provider_configuration": provider_configuration()["providers"],
             "news_feeds": health.get("sentiment", {}).get("feed_health", {}),
             "macro_bridge": health.get("macro", {}),
@@ -347,6 +419,59 @@ async def get_feed_health(user: TokenPayload = Depends(get_current_user)) -> dic
     except Exception as exc:
         logger.error("Data layer endpoint error: %s", exc)
         raise HTTPException(status_code=503, detail="Data unavailable — check server logs") from None
+
+
+@router.get("/history-coverage")
+async def get_history_coverage(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    """Which bundled OHLCV history exists, per symbol and timeframe.
+
+    The chart's menu should be the data's menu. Without this a deployment offers
+    every symbol in the feed config and every timeframe in the picker, and the
+    honest answer for half of them is a 503 — which reads as "the platform is
+    broken" rather than "this deployment has no export for that pair".
+
+    Reads the directory only: no file is decompressed, so this is cheap enough to
+    call on page load. Bar counts and `as_of` come from the bars themselves when a
+    chart asks for them.
+    """
+    try:
+        from ml.approved_exports import APPROVED_DIR
+
+        base = APPROVED_DIR
+        coverage: dict[str, list[str]] = {}
+        if base.is_dir():
+            for path in sorted(base.glob("*_*.csv.gz")):
+                stem = path.name[: -len(".csv.gz")]
+                symbol, _, timeframe = stem.rpartition("_")
+                if symbol and timeframe:
+                    coverage.setdefault(symbol, []).append(timeframe)
+        for symbol in coverage:
+            coverage[symbol] = sorted(coverage[symbol])
+        # Chart vocabulary, so a caller does not have to know that H1 means 1h.
+        servable = {
+            "1h": "H1",
+            "4h": "H4",
+            "1d": "D1",
+            "1w": "W1",
+            "1M": "MN1",
+        }
+        chart_timeframes = sorted(
+            tf for tf, export in servable.items() if any(export in tfs for tfs in coverage.values())
+        )
+        return {
+            "directory": str(base),
+            "symbols": coverage,
+            "symbol_count": len(coverage),
+            "chart_timeframes": chart_timeframes,
+            "minutes_available": False,
+            "note": (
+                "These are the bundled exports: history up to the export date, not live bars. "
+                "Anything finer than hourly has no export in this deployment."
+            ),
+        }
+    except Exception as exc:
+        logger.error("Data layer endpoint error: %s", exc)
+        raise HTTPException(status_code=503, detail="History coverage unavailable — check server logs") from None
 
 
 @router.get("/provider-configuration")

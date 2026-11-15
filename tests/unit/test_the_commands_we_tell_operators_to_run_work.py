@@ -167,9 +167,12 @@ _SCRIPT_REF = re.compile(r"((?:[\w.-]+/)*scripts/[A-Za-z0-9_]+\.py)")
 #: quote broken commands on purpose (this report cites `scripts/foo.py` as an
 #: illustration); `.claude/` is agent tooling, and it holds vendored third-party
 #: guidance (`anthropic-best-practices.md` cites `scripts/fill_form.py` as a
-#: teaching example for a different repository's skill). Flagging those would be
-#: noise, and noise is how a real missing script gets ignored.
-_EXCLUDED_DOC_PREFIXES = ("docs/archive/", "docs/audit/", ".claude/")
+#: teaching example for a different repository's skill); `docs/superpowers/plans/`
+#: are build plans — records of intent whose "(new)" rows name components that
+#: were deliberately never built (the multi-symbol plan's VPS-side activation
+#: script is refused scope), not commands for an operator today. Flagging those
+#: would be noise, and noise is how a real missing script gets ignored.
+_EXCLUDED_DOC_PREFIXES = ("docs/archive/", "docs/audit/", ".claude/", "docs/superpowers/plans/")
 
 
 @functools.cache

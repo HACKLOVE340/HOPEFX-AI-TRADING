@@ -29,10 +29,7 @@ def active_model_eligibility(
 
         registry = get_registry()
         symbol_lookup = getattr(registry, "active_version_for_symbol", None)
-        if callable(symbol_lookup):
-            entry = symbol_lookup(symbol)
-        else:
-            entry = registry.active_version()
+        entry = symbol_lookup(symbol) if callable(symbol_lookup) else registry.active_version()
     except Exception as exc:
         return ModelEligibility(False, "REGISTRY_UNAVAILABLE", f"model registry unavailable: {exc}")
 

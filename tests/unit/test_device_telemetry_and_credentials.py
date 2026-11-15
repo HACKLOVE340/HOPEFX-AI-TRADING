@@ -74,9 +74,7 @@ def test_a_metric_never_reported_is_unmeasured_not_zero() -> None:
 def test_a_measured_zero_survives_as_a_measured_zero() -> None:
     """0 % brightness and a missing brightness must not render the same."""
     store = TelemetryStore()
-    store.ingest(
-        Reading("kitchen:light", "brightness_pct", 0, "%", NOW - timedelta(seconds=5), NOW, "device"), now=NOW
-    )
+    store.ingest(Reading("kitchen:light", "brightness_pct", 0, "%", NOW - timedelta(seconds=5), NOW, "device"), now=NOW)
     row = store.snapshot("kitchen:light", ["brightness_pct"], now=NOW)[0]
     assert row["value"] == 0
     assert row["state"] == "measured"
@@ -86,9 +84,7 @@ def test_a_measured_zero_survives_as_a_measured_zero() -> None:
 @pytest.mark.unit
 def test_a_device_that_answers_without_a_value_is_unmeasured_with_a_reason() -> None:
     store = TelemetryStore()
-    store.ingest(
-        Reading("kitchen:light", "power_w", None, "W", NOW - timedelta(seconds=2), NOW, "device"), now=NOW
-    )
+    store.ingest(Reading("kitchen:light", "power_w", None, "W", NOW - timedelta(seconds=2), NOW, "device"), now=NOW)
     row = store.snapshot("kitchen:light", ["power_w"], now=NOW)[0]
     assert row["value"] is None
     assert row["state"] == "unmeasured"
@@ -106,9 +102,7 @@ def test_a_reading_with_no_observation_time_is_rejected() -> None:
 
 @pytest.mark.unit
 def test_a_future_timestamp_is_flagged_rather_than_trusted() -> None:
-    m = evaluate(
-        Reading("kitchen:light", "power_w", 5.0, "W", NOW + timedelta(seconds=90), NOW, "device"), now=NOW
-    )
+    m = evaluate(Reading("kitchen:light", "power_w", 5.0, "W", NOW + timedelta(seconds=90), NOW, "device"), now=NOW)
     assert m.freshness is Freshness.IMPLAUSIBLE_CLOCK
     assert m.age_seconds == -90
     assert "in the future" in m.note
@@ -117,9 +111,7 @@ def test_a_future_timestamp_is_flagged_rather_than_trusted() -> None:
 @pytest.mark.unit
 def test_a_stale_reading_stays_visible_and_is_labelled_stale() -> None:
     store = TelemetryStore(stale_after=timedelta(minutes=5))
-    store.ingest(
-        Reading("kitchen:light", "power_w", 11.0, "W", NOW - timedelta(minutes=9), NOW, "device"), now=NOW
-    )
+    store.ingest(Reading("kitchen:light", "power_w", 11.0, "W", NOW - timedelta(minutes=9), NOW, "device"), now=NOW)
     row = store.snapshot("kitchen:light", ["power_w"], now=NOW)[0]
     assert row["freshness"] == Freshness.STALE.value
     assert row["value"] == 11.0, "a stale reading is still the last known value and must be shown as such"

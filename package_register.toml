@@ -6,7 +6,13 @@
 domain = "intelligence"
 status = "canonical"
 tier = "core"
-imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security"]
+# `strategies` is allowed here for one call: `ai/departments/research.py:58` reads the
+# regime detector (`strategies.regime_router.detect_regime`) so the research department
+# and the council report the regime the router actually uses. The alternative — copying
+# the detector into `ai` — forks the definition of a regime, and `ml.regime` is a
+# different (HMM) detector whose artifacts these exports do not have. Reviewed decision,
+# 2026-11-05 — see docs/architecture/package-ownership.md for the reasoning.
+imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security", "strategies"]
 forbidden_importers = []
 
 [package.analysis]
@@ -41,7 +47,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["api", "core", "database", "monetization", "redis"]
+imports = ["api", "cache", "core", "database", "monetization", "redis"]
 forbidden_importers = []
 
 [package.backtest]
@@ -55,7 +61,7 @@ forbidden_importers = ["api"]
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["analytics", "api", "brokers", "data_layer", "database", "execution", "ml", "redis", "risk", "strategies", "utils"]
+imports = ["analytics", "api", "brokers", "cache", "data_layer", "database", "execution", "ml", "redis", "risk", "strategies", "utils"]
 forbidden_importers = []
 
 [package.brain]
@@ -111,7 +117,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
+imports = ["ai", "analysis", "api", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "compliance", "config", "data", "data_feed", "data_layer", "database", "events", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "payments", "portfolio", "rate_limiting", "redis", "replay", "research", "resilience", "risk", "security", "social", "strategies", "teams", "tracing", "transparency", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.dashboard]
@@ -168,7 +174,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai"]
+imports = ["ai", "infrastructure", "persistence"]
 forbidden_importers = ["brokers", "execution", "risk", "strategies", "backtesting"]
 
 [package.events]
@@ -235,9 +241,11 @@ imports = ["redis", "utils"]
 forbidden_importers = []
 
 # Alembic-style SQL migrations and their package marker. Nothing imports it: it
-# is a sequence of files applied to a database, not a library.
+# is a sequence of files applied to a database, not a library. Registered again
+# 2026-10-18 under `persistence`, where the schema it carries lives; the two
+# entries recorded identical edges, so one table keeps them.
 [package.migrations]
-domain = "platform"
+domain = "persistence"
 status = "canonical"
 tier = "supporting"
 imports = []
@@ -316,16 +324,17 @@ forbidden_importers = []
 # The approval store. The edges below are recorded **as measured**, not as
 # endorsed: core/, execution/, brokers/ and tests/ import it directly today.
 # Whether the approval store should be reached through a repository layer rather
-# than imported by four packages (and whether social/ should hold a direct
-# database handle) is an open review question, logged as F-53 in
+# than imported by several packages (ai, api, brokers — and whether social/ should
+# hold a direct database handle) is an open review question, logged as F-53 in
 # audit-2026-10/IMPLEMENTATION-BACKLOG.md. Recording the edge is what makes the
 # question visible; leaving the package unregistered made the gate red and
 # proved nothing.
 [package.persistence]
-domain = "platform"
+domain = "persistence"
 status = "canonical"
-tier = "supporting"
-imports = []
+tier = "core"
+# Implements the approval contract declared by core and subclasses its error base.
+imports = ["core", "infrastructure"]
 forbidden_importers = []
 
 [package.portfolio]
@@ -374,7 +383,13 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["config", "core", "redis", "security"]
+# `cache` is allowed here for one call: the rollback-history and critical-alert
+# writers (`resilience/auto_rollback.py`, `resilience/service_circuit_breakers.py`)
+# resolve the client Redis URL via `cache.redis_client.redis_url_for_clients()` so
+# an unset REDIS_URL degrades to a logged no-op instead of silently targeting
+# loopback (F-33). The imports are function-scoped, so no import cycle with
+# `cache -> resilience` materialises. Reviewed decision, 2026-11-07.
+imports = ["cache", "config", "core", "redis", "security"]
 forbidden_importers = []
 
 [package.risk]
@@ -388,7 +403,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "payments", "redis", "research", "risk", "security", "strategies", "tutorials", "whitelabel"]
+imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "payments", "redis", "research", "risk", "security", "strategies", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.security]
@@ -489,21 +504,5 @@ tier = "supporting"
 imports = ["cache", "redis", "utils"]
 forbidden_importers = []
 
-# Registered 2026-10-18. Both packages existed unregistered. core no longer imports
-# persistence: the store is injected at the composition roots (ai, api). `migrations` holds only
-# versioned SQL and no Python imports. `persistence` is the durable adapter layer and
-# currently imports the standard library only.
-[package.migrations]
-domain = "persistence"
-status = "canonical"
-tier = "supporting"
-imports = []
-forbidden_importers = []
-
-[package.persistence]
-domain = "persistence"
-status = "canonical"
-tier = "core"
-# Implements the approval contract declared by core and subclasses its error base.
-imports = ["core"]
-forbidden_importers = []
+# `persistence` is the durable adapter layer, registered 2026-10-18 — its table
+# above carries the merged metadata.

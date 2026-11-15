@@ -38,7 +38,7 @@ Routes with a click test: 7 of 97.
 
 **Click test:** not measured for this route (the sweep covers the 69-route priority list; this route is outside it).
 
-**Is it enough? (institutional baseline B1–B6)** 
+**Is it enough? (institutional baseline B1–B6)**
 
 ---
 
@@ -2597,4 +2597,3 @@ Additions the baseline asks for here: B6.1 Instrument header with last, change, 
 Additions the baseline asks for here: B6.1 State the page's purpose, the data it shows and the actions available on it; B6.5 Explicit loading / empty / error / denied states
 
 ---
-

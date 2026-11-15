@@ -1003,6 +1003,13 @@ class RiskManager:
         if halted:
             return self._zero_sizing(symbol, direction, lineage_id, f"halted:{halt_reason}")
 
+        # A NaN or infinite equity poisons every product downstream of it —
+        # notional, caps, quantity — and comparisons against NaN are all False,
+        # so the caps and minimums below would wave it through and mint an
+        # approval token for an unpriceable order. Fail closed here.
+        if not math.isfinite(equity):
+            return self._zero_sizing(symbol, direction, lineage_id, "equity:non_finite")
+
         # _halt_trading acquires _state_lock, so it must be called AFTER the
         # snapshot block above (threading.Lock is non-reentrant).
         if daily_dd >= _MAX_DAILY_LOSS_PCT:
@@ -1135,7 +1142,10 @@ class RiskManager:
             )
 
         raw_mid = getattr(signal, "tick_mid", 0.0)
-        if raw_mid <= 0:
+        # NaN is not `<= 0` — without the finite check a NaN price sized a NaN
+        # quantity, stamped it into a result, and minted an approval token for
+        # an order no book can hold. A price that is not a number is no price.
+        if not math.isfinite(raw_mid) or raw_mid <= 0:
             # No live price available — block the order rather than size at a
             # stale or hardcoded price.  The execution engine stamps tick_mid
             # from the data layer before calling size_order(); a zero here means
@@ -1147,6 +1157,10 @@ class RiskManager:
             return self._zero_sizing(symbol, direction, lineage_id, "tick_mid_unavailable")
         mid_price = raw_mid
         quantity = final_notional / mid_price
+        if not math.isfinite(quantity) or quantity <= 0:
+            # The belt behind the gates: an infinite notional, a pathological
+            # factor, anything that survives above must not become an order.
+            return self._zero_sizing(symbol, direction, lineage_id, "quantity:non_finite")
 
         # ── Stop / TP ──────────────────────────────────────────────────────
         spread = getattr(signal, "tick_spread", 1.0)

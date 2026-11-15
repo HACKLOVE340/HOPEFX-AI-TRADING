@@ -109,11 +109,7 @@ def load_h1_csv(symbol: str, csv_dir: str = H1_CSV_DIR) -> pd.DataFrame | None:
     if "volume" not in df.columns:
         df["volume"] = 0
     df["datetime"] = pd.to_datetime(df["datetime"], utc=True, errors="coerce")
-    df = (
-        df.set_index("datetime")[["open", "high", "low", "close", "volume"]]
-        .sort_index()
-        .dropna()
-    )
+    df = df.set_index("datetime")[["open", "high", "low", "close", "volume"]].sort_index().dropna()
     logger.info("  %d H1 bars loaded for %s", len(df), symbol)
     return df
 
@@ -200,11 +196,7 @@ def load_data(
             df["volume"] = 0
         if "datetime" in df.columns:
             df["datetime"] = pd.to_datetime(df["datetime"], utc=True, errors="coerce")
-            df = (
-                df.set_index("datetime")[["open", "high", "low", "close", "volume"]]
-                .sort_index()
-                .dropna()
-            )
+            df = df.set_index("datetime")[["open", "high", "low", "close", "volume"]].sort_index().dropna()
         else:
             df = df[["open", "high", "low", "close", "volume"]].dropna()
         logger.info("  %d bars loaded from %s", len(df), csv_path)

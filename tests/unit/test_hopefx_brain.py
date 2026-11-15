@@ -15,7 +15,7 @@ from brain.hopefx_brain import BrainDecision, HOPEFXBrain, Regime, get_brain
 
 
 def test_brain_resolves_distinct_predictors_for_each_symbol(monkeypatch):
-    import ml.advanced_predictor as advanced_predictor
+    from ml import advanced_predictor
 
     calls = []
 

@@ -75,6 +75,10 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "proposals": _VIEW,
     "integrations": _VIEW,
     "chat_capabilities": _VIEW,
+    # The schedule inventory: which recurring tasks run, at what interval, and
+    # whether they spend. A view, not a switch — it reports and cannot start,
+    # stop or re-time anything, which is why the admin floor is the whole gate.
+    "schedules": _VIEW,
     "ai_core_review_status": _VIEW,
     # api/ai_core.py -- the AI Core page's read surface. Read-only by
     # construction: every consequential action lives in safe_agent_platform
@@ -155,6 +159,14 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # passes every invocation through ToolBus; it is not arbitrary execution.
     "execute_safe_tool": _PROPOSE,
     "presence_capabilities": _VIEW,
+    # Governed read-only tasks (ADR 0054): the sweep runs only read-only,
+    # allowlisted tools through the same two gates; a cancel is an operator
+    # action on an operator-requested task, so it sits at the approve tier.
+    "create_task": _PROPOSE,
+    "list_tasks": _VIEW,
+    "get_task": _VIEW,
+    "stream_task": _VIEW,
+    "cancel_task": Capability(APPROVE, "admin"),
     "catalog": _VIEW,
     # ── the device operative surface (api/devices.py) ─────────────────────────
     # Reading the inventory, the capability states and the action ledger is a VIEW:
@@ -196,6 +208,9 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # ── propose / plan: an admin may ask, and may not act ─────────────────────
     # Pure evaluation of a multi-agent disagreement: returns side_effects "none"
     # and writes nothing, so it sits at the read tier, not the propose tier.
+    # A POST, but it computes and writes nothing: the same read-only register as
+    # the conflict it sits beside, and gated by the same admin dependency.
+    "explain_trade_argument": _VIEW,
     "resolve_supervisor_conflict": _VIEW,
     "create_supervisor_task": _PROPOSE,
     "cancel_supervisor_task": _PROPOSE,

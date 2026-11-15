@@ -1,0 +1,33 @@
+# Venue evidence — what a broker adapter actually did against a practice venue.
+#
+# Read by scripts/correction_register.py::_p_f61_f107. Wrong in this file, the
+# finding reads as verified when nothing was; absent, it stays PARTIAL, which is
+# the honest default.
+#
+# Written by scripts/record_venue_evidence.py — never by hand, except through it:
+#
+#     python scripts/record_venue_evidence.py --list
+#     python scripts/record_venue_evidence.py --venue oanda --apply
+#     python scripts/record_venue_evidence.py --venue alpaca --from-json order.json --apply
+#
+# One [[venue]] entry per practice order. The fields that matter:
+#
+#   venue           one of the adapters in this repository (oanda, paper, alpaca,
+#                   binance, bybit, ibkr)
+#   verified_on     ISO date
+#   account_type    "practice" — anything else is refused by the recorder
+#   order_id        the id the venue returned; a record without one cites nothing
+#   requested_side  buy/long or sell/short
+#   side_confirmed  what the VENUE booked. This is the field the finding turns on:
+#                   `_units()` treats an unrecognised direction as SELL, so "an
+#                   order was placed" is not the claim — "the side we asked for came
+#                   back" is.
+#   source          "adapter" (recorded by placing through this repository's
+#                   adapter) or "by-hand" (a person placed it in the venue's
+#                   console). Only "adapter" closes F61/F107; by-hand proves the
+#                   account works and says nothing about the code.
+#   practice_marker how the practice account was established, so a later reader can
+#                   see it was not assumed
+#
+# As of 2026-11-04 there are no entries: no order has been placed with any venue
+# from this repository, and F61/F107 correctly reads PARTIAL.

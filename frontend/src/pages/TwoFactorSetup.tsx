@@ -261,7 +261,7 @@ const TwoFactorSetup: React.FC = () => {
           ]}
         />
         <div style={{ ...s.card, textAlign: 'center', padding: '48px 32px' }}>
-          <div style={{ fontSize: 40, marginBottom: 'var(--space-16)' }}><Wrench size="1em" aria-hidden /></div>
+          <div style={{ marginBottom: 'var(--space-16)' }}><Wrench size={40} aria-hidden /></div>
           <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text)', marginBottom: 'var(--space-8)' }}>
             2FA is not available
           </div>
@@ -309,7 +309,7 @@ const TwoFactorSetup: React.FC = () => {
       <div style={{
         ...s.statusBanner,
         background: status.enabled ? 'var(--gain)' : 'var(--raised)',
-        border: '1px solid ' + (status.enabled ? '#166534' : 'var(--border-strong)'),
+        border: '1px solid ' + (status.enabled ? 'var(--gain)' : 'var(--border-strong)'),
       }}>
         <span style={{ fontSize: 'var(--fs-head)'}}>{status.enabled ? <Lock size="1em" aria-label="Two-factor enabled" /> : <LockOpen size="1em" aria-label="Two-factor disabled" />}</span>
         <div style={{ flex: 1 }}>
@@ -387,7 +387,7 @@ const TwoFactorSetup: React.FC = () => {
                   borderRadius: 8, display: 'flex', flexDirection: 'column',
                   alignItems: 'center', justifyContent: 'center', padding: 'var(--space-12)', gap: 'var(--space-8)',
                 }}>
-                  <span style={{ fontSize: 32 }}><Camera size="1em" aria-hidden /></span>
+                  <span ><Camera size={32} aria-hidden /></span>
                   <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textAlign: 'center' }}>
                     QR image unavailable — use manual entry below
                   </div>
@@ -457,7 +457,7 @@ const TwoFactorSetup: React.FC = () => {
       {step === 'backup' && backupCodes.length > 0 && (
         <div style={s.card}>
           <h2 style={s.cardTitle}>Backup Codes</h2>
-          <div style={{ background: '#451a03', border: '1px solid var(--warn)', borderRadius: 8,
+          <div style={{ background: 'color-mix(in srgb, var(--link) 13%, var(--bg))', border: '1px solid var(--warn)', borderRadius: 8,
             padding: '10px 14px', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
             <AlertTriangle size="1em" aria-hidden /> Save these codes now. They will not be shown again.
             Each code can only be used once.
@@ -518,8 +518,8 @@ const TwoFactorSetup: React.FC = () => {
       <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-24)' }} links={[
         { label: 'Settings', icon: Settings,  href: '/settings',  color: 'var(--focus)' },
         { label: 'Profile', icon: User,   href: '/profile',   color: 'var(--ai-model)' },
-        { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: '#fbbf24' },
-        { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: '#34d399' },
+        { label: 'API Keys', icon: Key,  href: '/settings?tab=api-keys', color: 'var(--warn)' },
+        { label: 'Dashboard', icon: BarChart3, href: '/dashboard', color: 'var(--gain)' },
       ]}/>
     </PageShell>
   );
@@ -536,7 +536,7 @@ const s: Record<string, React.CSSProperties> = {
   cardTitle:    { fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', margin: '0 0 10px' },
   cardText:     { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', margin: '0 0 20px', lineHeight: 1.6 },
   btn:          { display: 'block', width: '100%', background: 'var(--link)', border: 'none',
-    borderRadius: 8, color: '#fff', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
+    borderRadius: 8, color: 'var(--accent-ink)', fontSize: 'var(--fs-value)', fontWeight: 600, cursor: 'pointer',
     padding: '12px 0', transition: 'opacity 0.15s' },
   btnSecondary: { display: 'block', width: '100%', background: 'var(--surface-hover)', border: 'none',
     borderRadius: 8, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', fontWeight: 500, cursor: 'pointer',
@@ -554,7 +554,7 @@ const s: Record<string, React.CSSProperties> = {
   backupCode:   { background: 'var(--surface)', border: '1px solid #1e3a5f', borderRadius: 6,
     padding: '10px 12px', fontSize: 'var(--fs-value)', color: 'var(--text-dim)', textAlign: 'center',
     letterSpacing: 3, fontFamily: 'monospace' },
-  errorBox:     { background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8,
+  errorBox:     { background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8,
     padding: '10px 14px', color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-16)' },
   appLink:      { fontSize: 'var(--fs-body)', color: 'var(--link)', textDecoration: 'none',
     padding: '4px 10px', border: '1px solid #1e3a5f', borderRadius: 6,

@@ -118,7 +118,7 @@ class MockStrategy(BaseStrategy):
         self.performance = {...}  # Backward compatibility
 
     def analyze(self, data):
-        return {'analyzed': True, 'data': data}
+        return {"analyzed": True, "data": data}
 
     def generate_signal(self, analysis):
         return Signal(...)
@@ -140,20 +140,11 @@ class MockStrategy(BaseStrategy):
 **Solutions:**
 ```python
 # Before
-strategy = MovingAverageCrossover(
-    name="MA_Test",
-    symbol="EUR_USD",
-    config=test_config,
-    fast_period=10,
-    slow_period=20
-)
+strategy = MovingAverageCrossover(name="MA_Test", symbol="EUR_USD", config=test_config, fast_period=10, slow_period=20)
 
 # After
 config = StrategyConfig(
-    name="MA_Test",
-    symbol="EUR_USD",
-    timeframe="1H",
-    parameters={'fast_period': 10, 'slow_period': 20}
+    name="MA_Test", symbol="EUR_USD", timeframe="1H", parameters={"fast_period": 10, "slow_period": 20}
 )
 strategy = MovingAverageCrossover(config=config)
 ```
@@ -180,6 +171,7 @@ strategy_manager.unregister_strategy(strategy.config.name)
 
 # Status Checks
 from strategies.base import StrategyStatus
+
 assert strategy.status == StrategyStatus.RUNNING
 assert strategy.status == StrategyStatus.STOPPED
 ```
@@ -202,7 +194,7 @@ assert strategy.status == StrategyStatus.STOPPED
 return PaperTradingBroker(initial_balance=100000, config=test_config)
 
 # After
-broker_config = {'initial_balance': 100000}
+broker_config = {"initial_balance": 100000}
 return PaperTradingBroker(config=broker_config)
 ```
 

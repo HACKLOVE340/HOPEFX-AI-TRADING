@@ -143,26 +143,28 @@ function slippageColor(bps: number): string {
   return tokenColor('--text-dim');
 }
 
-const SESSION_COLOURS: Record<string, string> = {
+/** Resolved where drawn, not at import: a module-scope tokenColor() call bakes
+ *  the mount-time theme into every later paint. */
+const sessionColours = (): Record<string, string> => ({
   london:    tokenColor('--link'),
   new_york:  '#8b5cf6',
   asia:      tokenColor('--warn'),
   off_hours: tokenColor('--text-muted'),
-};
+});
 
 function sessionDot(session: string): React.CSSProperties {
   return {
     width: 8, height: 8, borderRadius: '50%',
-    background: SESSION_COLOURS[session] ?? tokenColor('--text-muted'),
+    background: sessionColours()[session] ?? tokenColor('--text-muted'),
     flexShrink: 0, display: 'inline-block',
   };
 }
 
 function sessionChip(session: string): React.CSSProperties {
-  const c = SESSION_COLOURS[session] ?? tokenColor('--text-muted');
+  const c = sessionColours()[session] ?? tokenColor('--text-muted');
   return {
     background: c + '22', border: `1px solid ${c}`, borderRadius: 10,
-    color: c, fontSize: 10, fontWeight: 700, padding: '2px 7px',
+    color: c, fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 7px',
     textTransform: 'capitalize', whiteSpace: 'nowrap',
   };
 }
@@ -436,7 +438,7 @@ const TCADashboard: React.FC = () => {
             {loading && <span style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)'}}>Updating…</span>}
             <button
               onClick={() => navigate('/pnl')}
-              style={{ ...pg.btn, background: 'rgba(139,92,246,0.1)', borderColor: 'rgba(139,92,246,0.3)', color: 'var(--ai-model)' }}
+              style={{ ...pg.btn, background: 'rgb(var(--ai-model-rgb) / 0.1)', borderColor: 'rgb(var(--ai-model-rgb) / 0.3)', color: 'var(--ai-model)' }}
             >
               <TrendingUp size="1em" aria-hidden /> View P&L Impact
             </button>
@@ -615,7 +617,7 @@ const TCADashboard: React.FC = () => {
 
           {alerts.length > 0 && (
             <>
-              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border, var(--border-strong))', marginTop: 'var(--sp-4)' }}>
+              <div style={{ ...pg.panelHdr, borderTop: '1px solid var(--border)', marginTop: 'var(--sp-4)' }}>
                 <span style={pg.panelTitle}>Active Alerts</span>
                 <span style={{ ...pg.badge, background: '#ef444422', color: 'var(--loss)' }}>
                   {alerts.length}
@@ -677,7 +679,7 @@ const TCADashboard: React.FC = () => {
 
         {filteredRecords.length === 0 ? (
           <div style={{ ...pg.empty, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--sp-5)' }}>
-            <div style={{ fontSize: 36 }}><BarChart3 size="1em" aria-hidden /></div>
+            <div ><BarChart3 size={36} aria-hidden /></div>
             <div style={{ fontSize: 'var(--fs-value)', fontWeight: 600, color: 'var(--text-dim)' }}>
               {records.length === 0 ? 'No fill records yet' : 'No records match the current filters'}
             </div>
@@ -688,7 +690,7 @@ const TCADashboard: React.FC = () => {
             </div>
             {records.length === 0 && (
               <button onClick={() => navigate('/trade')}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--pad-row)' }}>
+                style={{ padding: '7px 18px', background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer', marginTop: 'var(--pad-row)' }}>
                 <Zap size="1em" aria-hidden /> Start Trading
               </button>
             )}
@@ -763,25 +765,25 @@ const pg: Record<string, React.CSSProperties> = {
     padding: '20px 24px', maxWidth: 1600, margin: '0 auto',
   },
   btn: {
-    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 6,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 6,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '6px 14px',
   },
   btnCsv: {
-    background: '#0f2a1a', border: '1px solid #166534', borderRadius: 6,
-    color: tokenColor('--gain'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: 'color-mix(in srgb, var(--bull) 14%, var(--bg))', border: '1px solid var(--gain)', borderRadius: 6,
+    color: 'var(--gain)', cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '6px 14px',
   },
   btnDanger: {
-    background: '#2d0a0a', border: '1px solid #7f1d1d', borderRadius: 6,
-    color: tokenColor('--loss'), cursor: 'pointer', fontSize: 12, padding: '6px 14px',
+    background: 'color-mix(in srgb, var(--loss) 6%, var(--bg))', border: '1px solid #7f1d1d', borderRadius: 6,
+    color: 'var(--loss)', cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '6px 14px',
   },
   alertBanner: {
     alignItems: 'center', background: '#ef444422', border: '1px solid #ef4444',
-    borderRadius: 8, color: tokenColor('--loss'), display: 'flex', gap: 'var(--sp-5)',
+    borderRadius: 8, color: 'var(--loss)', display: 'flex', gap: 'var(--sp-5)',
     justifyContent: 'space-between', padding: '10px 16px',
   },
   errorBanner: {
-    background: '#f9731622', border: '1px solid #f97316', borderRadius: 8,
-    color: '#fdba74', fontSize: 12, padding: '10px 16px',
+    background: 'var(--raised)', border: '1px solid var(--warn)', borderRadius: 8,
+    color: 'var(--warn)', fontSize: 'var(--fs-small)', padding: '10px 16px',
   },
   kpiGrid: {
     display: 'grid', gap: 'var(--sp-5)',
@@ -793,31 +795,31 @@ const pg: Record<string, React.CSSProperties> = {
   },
   panel: {
     background: 'var(--surface, #1e293b)',
-    border: '1px solid var(--border, #334155)',
+    border: '1px solid var(--border)',
     borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden',
   },
   panelHdr: {
-    alignItems: 'center', borderBottom: '1px solid var(--border, #334155)',
+    alignItems: 'center', borderBottom: '1px solid var(--border)',
     display: 'flex', justifyContent: 'space-between',
     flexWrap: 'wrap', gap: 'var(--sp-4)', padding: '12px 16px',
   },
-  panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 13, fontWeight: 700 },
+  panelTitle: { color: 'var(--text, #f1f5f9)', fontSize: 'var(--fs-body)', fontWeight: 700 },
   badge: {
-    background: tokenColor('--border-strong'), borderRadius: 10, color: tokenColor('--text-dim'),
-    fontSize: 11, fontWeight: 700, padding: '2px 8px',
+    background: 'var(--border-strong)', borderRadius: 10, color: 'var(--text-dim)',
+    fontSize: 'var(--fs-tiny)', fontWeight: 700, padding: '2px 8px',
   },
-  empty: { color: tokenColor('--text-muted'), fontSize: 12, padding: '24px 16px', textAlign: 'center' },
+  empty: { color: 'var(--text-muted)', fontSize: 'var(--fs-small)', padding: '24px 16px', textAlign: 'center' },
   sessionRow: {
     alignItems: 'center', borderBottom: '1px solid #0f172a',
     display: 'flex', justifyContent: 'space-between', padding: '10px 16px',
   },
   alertRow: {
-    borderBottom: '1px solid #1e293b', display: 'flex',
+    borderBottom: '1px solid var(--border)', display: 'flex',
     justifyContent: 'space-between', padding: '10px 16px',
   },
-  table: { borderCollapse: 'collapse', fontSize: 12, width: '100%' },
+  table: { borderCollapse: 'collapse', fontSize: 'var(--fs-small)', width: '100%' },
   th: {
-    background: tokenColor('--sunken'), color: tokenColor('--text-muted'), fontSize: 10, fontWeight: 700,
+    background: 'var(--sunken)', color: 'var(--text-muted)', fontSize: 'var(--fs-nano)', fontWeight: 700,
     letterSpacing: 0.5, padding: '8px 12px', textAlign: 'left',
     textTransform: 'uppercase', whiteSpace: 'nowrap',
   },
@@ -827,26 +829,26 @@ const pg: Record<string, React.CSSProperties> = {
     padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap',
   },
   rowEven: { background: 'transparent' },
-  rowOdd:  { background: '#0f172a55' },
+  rowOdd:  { background: 'rgb(var(--slate-900-rgb) / 0.33)' },
   brokerBadge: {
-    background: '#1e3a5f', border: '1px solid #1d4ed8', borderRadius: 4,
-    color: '#93c5fd', fontSize: 11, fontWeight: 700, padding: '2px 7px',
+    background: 'var(--raised)', border: '1px solid var(--focus)', borderRadius: 4,
+    color: 'var(--info)', fontSize: 'var(--fs-tiny)', fontWeight: 700, padding: '2px 7px',
   },
   alertPill: {
     background: '#ef444422', border: '1px solid #ef4444', borderRadius: 10,
-    color: tokenColor('--loss'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: 'var(--loss)', fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 8px',
   },
   okPill: {
     background: '#16a34a22', border: '1px solid #16a34a', borderRadius: 10,
-    color: tokenColor('--gain'), fontSize: 10, fontWeight: 700, padding: '2px 8px',
+    color: 'var(--gain)', fontSize: 'var(--fs-nano)', fontWeight: 700, padding: '2px 8px',
   },
   select: {
-    background: tokenColor('--sunken'), border: '1px solid #334155', borderRadius: 6,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 12, padding: '4px 8px',
+    background: 'var(--sunken)', border: '1px solid var(--border-strong)', borderRadius: 6,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-small)', padding: '4px 8px',
   },
   pageBtn: {
-    background: tokenColor('--raised'), border: '1px solid #334155', borderRadius: 4,
-    color: tokenColor('--text-dim'), cursor: 'pointer', fontSize: 'var(--fs-body)', lineHeight: 1,
+    background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4,
+    color: 'var(--text-dim)', cursor: 'pointer', fontSize: 'var(--fs-body)', lineHeight: 1,
     padding: '2px 8px',
   },
 };

@@ -422,6 +422,10 @@ class TestABroadcasterThatDiesIsRestarted:
         with (
             patch.object(ws_live, "_BROADCASTER_SPECS", [("victim", fake)]),
             patch.object(ws_live, "_broadcaster_tasks", []),
+            # A lifespan shutdown anywhere earlier in the session leaves
+            # `_broadcasters_stopping` True (shutdown semantics), which would
+            # suppress the very restart this test asserts. Pin the running state.
+            patch.object(ws_live, "_broadcasters_stopping", False),
         ):
 
             async def boom():
@@ -452,6 +456,10 @@ class TestABroadcasterThatDiesIsRestarted:
         with (
             patch.object(ws_live, "_BROADCASTER_SPECS", [("quiet", fake)]),
             patch.object(ws_live, "_broadcaster_tasks", []),
+            # A lifespan shutdown anywhere earlier in the session leaves
+            # `_broadcasters_stopping` True (shutdown semantics), which would
+            # suppress the very restart this test asserts. Pin the running state.
+            patch.object(ws_live, "_broadcasters_stopping", False),
         ):
 
             async def ends():
@@ -479,6 +487,10 @@ class TestABroadcasterThatDiesIsRestarted:
         with (
             patch.object(ws_live, "_BROADCASTER_SPECS", [("victim", fake)]),
             patch.object(ws_live, "_broadcaster_tasks", []),
+            # A lifespan shutdown anywhere earlier in the session leaves
+            # `_broadcasters_stopping` True (shutdown semantics), which would
+            # suppress the very restart this test asserts. Pin the running state.
+            patch.object(ws_live, "_broadcasters_stopping", False),
         ):
 
             async def forever():

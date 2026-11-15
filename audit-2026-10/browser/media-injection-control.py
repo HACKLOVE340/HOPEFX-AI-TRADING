@@ -34,6 +34,7 @@ Evidence is written to audit-2026-10/design/media-injected-defects.json in the s
 `_runs` in core/review_surfaces.py classifies as an injected control (what was
 injected, what survived, and the verdict those two fields imply).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]   # the repository root
+ROOT = Path(__file__).resolve().parents[2]  # the repository root
 FRONTEND = ROOT / "frontend"
 BACKUP = Path(tempfile.gettempdir()) / "media-injection-backup"
 EVIDENCE = ROOT / "audit-2026-10" / "design" / "media-injected-defects.json"
@@ -206,9 +207,7 @@ def main() -> int:
                         "failed_tests": failed,
                     }
                 )
-                print(
-                    f"[{index:2}] {'CAUGHT' if caught else 'SURVIVED':8} ({len(failed)} red)  {label}"
-                )
+                print(f"[{index:2}] {'CAUGHT' if caught else 'SURVIVED':8} ({len(failed)} red)  {label}")
                 if not caught:
                     print(f"      expected red: {expects}")
                     print(f"      actually red: {failed[:6]}")

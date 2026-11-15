@@ -189,18 +189,35 @@ class CachedSeries:
         A repaired series must never read like an original one. The sidecar is
         written by scripts/clamp_ohlc.py and sits beside the CSV.
         """
-        return self._provenance() is not None
+        return any("bars_edited" in record for record in self._provenance_records())
 
-    def _provenance(self) -> dict | None:
+    def _provenance_records(self) -> list[dict]:
+        """Every sidecar entry, whichever shape the writer used.
+
+        Two writers share the `<stem>.provenance.json` name and disagree about
+        its shape: scripts/clamp_ohlc.py writes one object saying how many bars
+        it reconstructed, and scripts/import_price_history.py appends a *list*
+        of import records. Reading it as an object described a refreshed file
+        by raising `AttributeError: 'list' object has no attribute 'get'` —
+        which is what the committed XAUUSD_40Y.csv did after its first real
+        import until this was fixed. A description that crashes is worse than
+        no description: the caller most in need of the provenance is the one
+        asking what happened to the file.
+        """
         sidecar = self.source.with_name(f"{self.source.stem}.provenance.json")
         if not sidecar.exists():
-            return None
+            return []
         try:
             import json
 
-            return json.loads(sidecar.read_text())
+            payload = json.loads(sidecar.read_text())
         except Exception:
-            return None
+            return []
+        if isinstance(payload, dict):
+            return [payload]
+        if isinstance(payload, list):
+            return [record for record in payload if isinstance(record, dict)]
+        return []
 
     @property
     def integrity(self) -> IntegrityReport:
@@ -234,9 +251,17 @@ class CachedSeries:
             f"{self.frame.index[0].date()} → {self.as_of.date()} "
             f"({self.age_days}d old) · {self.source.name}"
         )
-        prov = self._provenance()
-        if prov is not None:
-            line += f" · ⚑ repaired: {prov.get('bars_edited', '?')} bars reconstructed"
+        records = self._provenance_records()
+        repairs = [record for record in records if "bars_edited" in record]
+        if repairs:
+            edited = sum(int(record.get("bars_edited") or 0) for record in repairs)
+            line += f" · ⚑ repaired: {edited} bars reconstructed"
+        imports = [record for record in records if "bars_added" in record]
+        if imports:
+            last = imports[-1]
+            appended = int(last.get("bars_added") or 0)
+            stamp = str(last.get("imported_at", ""))[:10] or "unknown date"
+            line += f" · ⚑ imported: {appended} bar(s) appended {stamp}"
         report = self.integrity
         return line if report.clean else f"{line} · ⚠ {report.summary()}"
 

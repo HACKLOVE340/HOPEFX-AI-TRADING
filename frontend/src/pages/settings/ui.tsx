@@ -65,7 +65,7 @@ export const Toggle: React.FC<ToggleProps> = ({ id, label, description, checked,
                  focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)]"
       style={{
         width: 44, height: 24, borderRadius: 12, flexShrink: 0, marginLeft: 'var(--space-16)',
-        background: checked ? 'var(--gain)' : '#374151',
+        background: checked ? 'var(--gain)' : 'var(--border-strong)',
         position: 'relative', cursor: disabled ? 'not-allowed' : 'pointer',
         transition: 'background 0.2s',
       }}
@@ -141,7 +141,7 @@ export const Input: React.FC<InputProps> = ({ icon, style, ...props }) => (
         ...style,
       }}
       onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--link)'; props.onFocus?.(e); }}
-      onBlur={(e) => { e.currentTarget.style.borderColor = '#334155'; props.onBlur?.(e); }}
+      onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-strong)'; props.onBlur?.(e); }}
     />
   </div>
 );
@@ -227,10 +227,10 @@ export const Button: React.FC<ButtonProps> = ({
   variant = 'primary', size = 'md', loading, children, style, disabled, ...props
 }) => {
   const bg = variant === 'primary' ? 'var(--link)'
-    : variant === 'danger' ? '#dc2626'
-    : variant === 'secondary' ? '#1e293b'
+    : variant === 'danger' ? 'var(--loss)'
+    : variant === 'secondary' ? 'var(--border-strong)'
     : 'transparent';
-  const border = variant === 'secondary' ? '1px solid #334155'
+  const border = variant === 'secondary' ? '1px solid var(--border-strong)'
     : variant === 'ghost' ? '1px solid transparent'
     : 'none';
   // 44px minimum target (rubric: touch-target-size, CRITICAL). `sm` was
@@ -248,7 +248,7 @@ export const Button: React.FC<ButtonProps> = ({
       style={{
         padding, fontSize, fontWeight: 600, background: bg, border,
         minHeight: size === 'lg' ? 52 : 44,
-        borderRadius: 8, color: '#fff', cursor: disabled || loading ? 'not-allowed' : 'pointer',
+        borderRadius: 8, color: 'var(--text)', cursor: disabled || loading ? 'not-allowed' : 'pointer',
         opacity: disabled || loading ? 0.6 : 1, transition: 'opacity 0.15s, transform 0.1s',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-6)',
         ...style,
@@ -275,9 +275,9 @@ interface StatusBadgeProps {
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
   const colors = {
-    ok:      { bg: '#052e16', border: '#166534', text: '#22c55e' },
-    error:   { bg: '#450a0a', border: '#7f1d1d', text: '#f87171' },
-    warning: { bg: '#451a03', border: '#78350f', text: '#fbbf24' },
+    ok:      { bg: '#052e16', border: 'var(--gain)', text: 'var(--gain)' },
+    error:   { bg: '#450a0a', border: '#7f1d1d', text: 'var(--loss)' },
+    warning: { bg: '#451a03', border: 'color-mix(in srgb, var(--warn) 45%, transparent)', text: 'var(--warn)' },
     info:    { bg: '#0c1a2e', border: 'var(--accent-soft)', text: 'var(--focus)' },
   }[status];
   return (

@@ -108,7 +108,7 @@ HOPEFX uses fractional Kelly with a hard cap:
 
 ```python
 # Effective position size
-kelly_size = kelly_fraction * full_kelly_pct   # e.g., 0.25 × 4% = 1%
+kelly_size = kelly_fraction * full_kelly_pct  # e.g., 0.25 × 4% = 1%
 position_size = min(kelly_size, MAX_POSITION_SIZE_PCT)  # Hard cap at 1%
 ```
 

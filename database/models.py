@@ -665,6 +665,13 @@ class CalibrationObservation(Base):
     stated = Column(Float, nullable=False)
     predicted_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
     correct = Column(Boolean, nullable=True)
+    #: Which model this prediction was about, when the caller knew. Nullable and
+    #: NULL rather than "" on purpose: a row written before these columns existed
+    #: is *unattributed*, and an empty string is a value that would compare equal
+    #: to another empty string and quietly pool two models' records.
+    model_version = Column(String(120), nullable=True)
+    #: Digest of the feature set the model saw, when the caller knew it.
+    feature_hash = Column(String(64), nullable=True)
     resolved_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=_utcnow, nullable=False)
 
@@ -2621,6 +2628,8 @@ class SharedRLServingPointer(Base):
         CheckConstraint("revision >= 0", name="ck_shared_rl_pointer_revision_nonnegative"),
         Index("ix_shared_rl_pointer_updated", "tenant_id", "updated_at"),
     )
+
+
 # ── Follow — the trader→trader relation ───────────────────────────────────────
 #
 # `POST /api/profiles/{id}/follow` used to be a pair of integer increments on

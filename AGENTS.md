@@ -399,15 +399,16 @@ and closed), `tests/unit/test_database_restore.py` (six fail-closed refusals).
    from monetization.subscription import require_plan
    from fastapi import Depends
 
+
    @router.get("/my-endpoint")
-   async def my_endpoint(user=Depends(require_plan("professional"))):
-       ...
+   async def my_endpoint(user=Depends(require_plan("professional"))): ...
    ```
    Plan tiers: `free`, `starter`, `professional`, `enterprise`, `elite`.
 
 3. **Mount the router** in `api/server.py`:
    ```python
    from api.my_module import router as my_router
+
    app.include_router(my_router, prefix="/api/my-module", tags=["my-module"])
    ```
 
@@ -430,9 +431,9 @@ and closed), `tests/unit/test_database_restore.py` (six fail-closed refusals).
    ```python
    from strategies.base import BaseStrategy, Signal, SignalType
 
+
    class MyStrategy(BaseStrategy):
-       def generate_signal(self, market_data: dict) -> Signal:
-           ...
+       def generate_signal(self, market_data: dict) -> Signal: ...
    ```
 
 2. **Register with StrategyBrain** if the strategy should participate in
@@ -466,6 +467,7 @@ and closed), `tests/unit/test_database_restore.py` (six fail-closed refusals).
    ```python
    from brokers.base import BaseBroker, Order, Position
 
+
    class MyBroker(BaseBroker):
        async def connect(self) -> None: ...
        async def place_order(self, order: Order) -> str: ...
@@ -478,6 +480,7 @@ and closed), `tests/unit/test_database_restore.py` (six fail-closed refusals).
    ```python
    try:
        from brokers.my_broker import MyBroker
+
        cls._brokers["mybroker"] = MyBroker
    except Exception as exc:
        logger.debug("mybroker unavailable: %s", exc)
@@ -593,7 +596,11 @@ want to override. See `ARCHITECTURE.md` — WORDMAP.json section for details.
 
 ## Agent Skills
 
-**71 skills are installed** in `.claude/skills/`. CLAUDE.md carries the full
+**71 skills are installed** in `.claude/skills/` — `ls` there shows 74 entries,
+and the three that are not skills are `README.md`, `_vendor/` and `licenses/`.
+Counting `ls` and calling it a drift has already cost one pass; the arithmetic is
+written down here and `python scripts/verify_skill_claims.py` checks the number
+against the directories on disk. CLAUDE.md carries the full
 list grouped by when to reach for each; `.claude/skills/README.md` carries the
 provenance, licences, and local patches. This section previously said "two
 skills are installed", naming only the two below — that was wrong in the way

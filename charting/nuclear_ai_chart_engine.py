@@ -243,9 +243,7 @@ class NuclearAIChartEngine:
         """Return the latest chart state synchronously (for HTTP polling)."""
         return self._build_state()
 
-    def inject_news_event(
-        self, text: str, volatility: float = 1.0, sentiment: float = 0.0
-    ) -> dict[str, Any]:
+    def inject_news_event(self, text: str, volatility: float = 1.0, sentiment: float = 0.0) -> dict[str, Any]:
         """
         Score a news event immediately and return the nuclear assessment.
         Called by connect_to_life.py when a news item arrives.
@@ -333,9 +331,7 @@ class NuclearAIChartEngine:
 
     # ── Indicator computation ─────────────────────────────────────────────────
 
-    def _compute_indicators(
-        self, bars: dict[str, list[dict[str, Any]]]
-    ) -> dict[str, dict[str, Any]]:
+    def _compute_indicators(self, bars: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
         """Compute the full technical indicator suite over the 1h bar series.
 
         Uses charting.indicators.IndicatorLibrary so every indicator added to
@@ -859,9 +855,7 @@ class NuclearAIChartEngine:
 
     # ── Prediction path ───────────────────────────────────────────────────────
 
-    def _build_prediction_path(
-        self, price_data: dict[str, Any], nuclear_data: dict[str, Any]
-    ) -> list[dict[str, Any]]:
+    def _build_prediction_path(self, price_data: dict[str, Any], nuclear_data: dict[str, Any]) -> list[dict[str, Any]]:
         """
         Build a forward price prediction path with confidence cones.
         Under nuclear conditions, shows expected drawdown scenarios.

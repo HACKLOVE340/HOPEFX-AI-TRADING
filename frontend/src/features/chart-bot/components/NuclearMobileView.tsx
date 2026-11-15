@@ -9,7 +9,7 @@ import { useNuclearStore } from '../store/nuclear-store';
 import { useNuclearWS } from '../hooks/useNuclearWS';
 import { useStore } from '../../../store';
 import { fmtPrice, fmtPctRaw, fmtPnl } from '../../../lib/utils';
-import { severityColor, actionColor } from '../types/nuclear';
+import { severityColor, severityInk, actionColor } from '../types/nuclear';
 import NuclearCandleChart from './NuclearCandleChart';
 import NuclearAlertOverlay from './NuclearAlertOverlay';
 import { BarChart3, Lock } from 'lucide-react';
@@ -29,7 +29,7 @@ const MobileGaugeStrip = memo(() => {
       borderColor: color,
       background: isAlert ? `rgba(255,0,51,0.1)` : `rgba(0,255,136,0.04)`,
     }}>
-      <div style={{ ...ms.severityCircle, background: color, boxShadow: `0 0 10px ${color}` }}>
+      <div style={{ ...ms.severityCircle, background: color, color: severityInk(severity), boxShadow: `0 0 10px ${color}` }}>
         {severity}
       </div>
       <div style={ms.gaugeCenter}>
@@ -190,7 +190,7 @@ const ms: Record<string, React.CSSProperties> = {
   root: {
     display: 'flex', flexDirection: 'column',
     height: '100%', width: '100%',
-    background: '#020408', color: 'var(--text-strong)',
+    background: 'color-mix(in srgb, var(--info) 1%, var(--bg))', color: 'var(--text-strong)',
     fontFamily: 'monospace, system-ui', overflow: 'hidden',
   },
   statusBar: {
@@ -214,7 +214,7 @@ const ms: Record<string, React.CSSProperties> = {
   severityCircle: {
     width: 36, height: 36, borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 'var(--fs-value)', fontWeight: 900, color: '#000', flexShrink: 0,
+    fontSize: 'var(--fs-value)', fontWeight: 900, flexShrink: 0,
   },
   gaugeCenter: { flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' },
   gaugeTrack: { height: 4, background: 'var(--raised)', borderRadius: 2, overflow: 'hidden' },
@@ -246,7 +246,7 @@ const ms: Record<string, React.CSSProperties> = {
   accordionBody: { padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' },
   explainText: { fontSize: 'var(--fs-body)', color: 'var(--text-dim)', lineHeight: 1.7, margin: 0 },
   analogBox: {
-    background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)',
+    background: 'rgb(var(--warn-rgb) / 0.06)', border: '1px solid rgb(var(--warn-rgb) / 0.2)',
     borderRadius: 6, padding: '8px 10px',
   },
   analogLabel: { fontSize: 'var(--fs-micro)', color: 'var(--warn)', letterSpacing: 2, fontWeight: 700, display: 'block', marginBottom: 'var(--space-4)' },

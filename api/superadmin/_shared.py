@@ -156,16 +156,26 @@ def _get_config_store() -> Any:
         return None
 
 
+class AuditUnavailable(RuntimeError):
+    """A durable superadmin audit row could not be written."""
+
+
 def _log_superadmin_action(
     user: "TokenPayload | str",
     action: str,
     detail: "str | dict | object" = "",
-) -> None:
+) -> bool:
     """Write a superadmin action to the AuditLogEntry table with hash-chain integrity.
 
     Each row's hash_chain is SHA-256(prev_hash + sequence_number + actor + action + detail + timestamp),
-    forming a tamper-evident linked chain.  Falls back to logger-only on any DB error
-    so that superadmin operations are never blocked by audit failures.
+    forming a tamper-evident linked chain.
+
+    **Returns whether the row was committed.** It returns ``False`` — and logs —
+    when the write fell back to logger-only, which is what every caller did
+    implicitly before: the helper returned nothing, so "audited" and "not
+    audited" looked the same from the outside. Read-only platform actions may
+    ignore this; an action that starts a process or moves money must not. Use
+    ``require_superadmin_audit`` for those.
 
     Accepts either a TokenPayload object or a bare user-id string for ``user``.
     ``detail`` may be a string, dict, or any JSON-serialisable object; it is
@@ -219,9 +229,25 @@ def _log_superadmin_action(
             db.commit()
         finally:
             db.close()
+        return True
     except Exception as exc:
-        # Never block a superadmin operation due to audit DB failure.
-        logger.error("SUPERADMIN audit DB write failed (action still executed): %s", exc)
+        logger.error("SUPERADMIN audit DB write failed: %s", exc)
+        return False
+
+
+def require_superadmin_audit(
+    user: "TokenPayload | str",
+    action: str,
+    detail: "str | dict | object" = "",
+) -> None:
+    """Write the audit row, or raise. For actions that must not run unaudited.
+
+    A logger line is not a record: it is not durable, not hash-chained and not
+    queryable. An operation whose whole justification is "the audit chain says
+    who did it" has to refuse when the chain did not accept the row.
+    """
+    if not _log_superadmin_action(user, action, detail):
+        raise AuditUnavailable(f"the audit record for {action} was not persisted")
 
 
 # ── Pydantic request/response models ─────────────────────────────────────────

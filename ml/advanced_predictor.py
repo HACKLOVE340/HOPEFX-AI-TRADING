@@ -468,6 +468,17 @@ class AdvancedPredictor:
         return self._version
 
     @property
+    def artifact_digest(self) -> str:
+        """SHA-256 of the artefact bytes that were deserialised, or "" if none.
+
+        The prediction contract records this. It is deliberately the digest of
+        the file, not of the version string: ``sha256("advanced_oos_v1")`` is
+        the same constant for every artefact that ever carried that name, which
+        is why it was useless as an integrity signal.
+        """
+        return self._loaded_sha256 or ""
+
+    @property
     def meta(self) -> dict[str, Any]:
         return dict(self._meta)
 
@@ -896,11 +907,7 @@ def get_predictor(symbol: str | None = None) -> AdvancedPredictor:
 
         with _predictor_lock:
             cached = _symbol_predictors.get(key)
-            if (
-                cached is None
-                or cached[0] != identity
-                or cached[1]._model_path.resolve() != Path(path).resolve()
-            ):
+            if cached is None or cached[0] != identity or cached[1]._model_path.resolve() != Path(path).resolve():
                 predictor = AdvancedPredictor(model_path=Path(path))
                 predictor._version = identity[0]
                 _symbol_predictors[key] = (identity, predictor)

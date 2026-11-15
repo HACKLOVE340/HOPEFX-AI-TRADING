@@ -237,9 +237,7 @@ class OHLCVBuilder:
         # Closed bar history per (symbol, timeframe): bounded deque of BarState.
         # Public slice access is provided by get_closed_bars(), which returns a list.
         self._max_history: int = 500
-        self._closed_bars: dict[tuple[str, str], deque[BarState]] = defaultdict(
-            lambda: deque(maxlen=self._max_history)
-        )
+        self._closed_bars: dict[tuple[str, str], deque[BarState]] = defaultdict(lambda: deque(maxlen=self._max_history))
 
         # Callbacks
         self._callbacks: list[BarCloseCallback] = []

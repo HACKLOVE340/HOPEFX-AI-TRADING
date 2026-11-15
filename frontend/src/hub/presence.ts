@@ -217,3 +217,50 @@ export function derivePresence(input: PresenceInputs): Presence {
       : 'Nothing needs you. The feed is live; risk headroom has not been measured yet.',
   };
 }
+
+// ── Per-channel life levels (ADR 0049) ──────────────────────────────────────
+// The presence picture draws a light-filament from each panel into the
+// figure's core. How bright each filament flows is a derivation from the same
+// real inputs `derivePresence` reads — never a decoration the picture invents.
+
+/** The five panels the picture shows, keyed as the engine reads them. */
+export interface PresenceChannels {
+  /** The WebSocket itself — the platform's voice. */
+  presence: number;
+  /** Model vendors actually reachable. */
+  modelRoute: number;
+  /** Agent work: running flows, queued waits, idle capability. */
+  agents: number;
+  /** Risk headroom — measured, or not. */
+  risk: number;
+  /** The market feed — the one channel that is simply data or nothing. */
+  market: number;
+}
+
+export type PresenceChannelId = keyof PresenceChannels;
+
+/**
+ * How alive each channel is, from the same inputs the presence derives from.
+ *
+ * The vocabulary is deliberately three-valued, because the picture can only
+ * tell three truths apart:
+ *  - `1` — flowing: live data is arriving on this channel right now;
+ *  - `0.5` — present but still: the channel exists, nothing is moving on it
+ *    (idle capability, or a value nobody has measured);
+ *  - `0` — dark: the channel is gone. A dark filament is the honest picture
+ *    of "no data", and the figure visibly stops receiving it.
+ */
+export function channelLevels(inputs: PresenceInputs): PresenceChannels {
+  return {
+    presence: inputs.wsStatus === 'connected' ? 1 : inputs.wsStatus === 'connecting' ? 0.5 : 0,
+    modelRoute:
+      inputs.providersReachable === null || inputs.providersReachable === undefined
+        ? 0.5
+        : inputs.providersReachable > 0
+          ? 1
+          : 0,
+    agents: inputs.jobsRunning > 0 ? 1 : 0.5,
+    risk: inputs.riskHeadroom !== null && inputs.riskHeadroom !== undefined ? 1 : 0.5,
+    market: inputs.feedStale ? 0 : 1,
+  };
+}

@@ -21,6 +21,7 @@ Usage:
 Exit 1 when --fail-on-live is given and a row is live, or when the census is short of the
 route list; 2 when the file is not a finished pass (no `finishedAt`).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -86,14 +87,18 @@ def describe(data: dict, routes: list[str] | None = None) -> dict:
 def print_report(r: dict, against: dict | None = None) -> int:
     rc = 0
     print(f"theme={r['theme']}  worst_frame={r['worst_frame']}  settle={r['settle_ms']}ms  finished={r['finished']}")
-    print(f"rows {r['measured_rows']}/{r['entries']} measured · {r['elements']} elements · "
-          f"{r['live_rows']} live · {r['exempt']} disabled-exempt · {r['animating']} animating (pinned) · "
-          f"{r['unresolved']} unresolved-by-method")
+    print(
+        f"rows {r['measured_rows']}/{r['entries']} measured · {r['elements']} elements · "
+        f"{r['live_rows']} live · {r['exempt']} disabled-exempt · {r['animating']} animating (pinned) · "
+        f"{r['unresolved']} unresolved-by-method"
+    )
     if r["route_list"] is not None:
         want = len(r["route_list"])
         if r["measured_rows"] < want:
             rc = 1
-            print(f"  SHORT: {want} routes in the list, {r['measured_rows']} measured — a missing row is not a clean row")
+            print(
+                f"  SHORT: {want} routes in the list, {r['measured_rows']} measured — a missing row is not a clean row"
+            )
         else:
             print(f"  coverage: all {want} routes measured")
     for route, n, low, ex in r["live"]:
@@ -108,10 +113,8 @@ def print_report(r: dict, against: dict | None = None) -> int:
         prev_pages = {p["route"]: p for p in against["pages"]}
         cur_pages = {p["route"]: p for p in (r.get("_pages") or [])}
         if cur_pages:
-            gained = [rt for rt, p in cur_pages.items()
-                      if "measured" in p and "measured" not in prev_pages.get(rt, {})]
-            lost = [rt for rt, p in cur_pages.items()
-                    if "measured" not in p and "measured" in prev_pages.get(rt, {})]
+            gained = [rt for rt, p in cur_pages.items() if "measured" in p and "measured" not in prev_pages.get(rt, {})]
+            lost = [rt for rt, p in cur_pages.items() if "measured" not in p and "measured" in prev_pages.get(rt, {})]
             was_live = {rt for rt, p in prev_pages.items() if p.get("below_live")}
             now_live = {rt for rt, p in cur_pages.items() if p.get("below_live")}
             if gained:
@@ -143,8 +146,9 @@ def main() -> int:
         print(f"{args.census}: no `finishedAt` — a running census is not evidence")
         return 2
     if args.routes:
-        report["route_list"] = [l.strip() for l in pathlib.Path(args.routes).read_text().splitlines()
-                                if l.strip() and not l.startswith("#")]
+        report["route_list"] = [
+            l.strip() for l in pathlib.Path(args.routes).read_text().splitlines() if l.strip() and not l.startswith("#")
+        ]
     rc = print_report(report, load(args.against) if args.against else None)
     return rc if args.fail_on_live else (rc if rc == 1 and report["unmeasured"] else 0)
 

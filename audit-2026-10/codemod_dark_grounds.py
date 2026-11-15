@@ -102,14 +102,22 @@ RGBA_RE = re.compile(r"rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*
 
 # ── pins: (path, marker, reason) ────────────────────────────────────────────────
 PINS: list[tuple[str, str, str]] = [
-    ("frontend/src/pages/settings/AppearanceSection.tsx", "#1e293b", "theme_switcher: these hexes are the token values"),
+    (
+        "frontend/src/pages/settings/AppearanceSection.tsx",
+        "#1e293b",
+        "theme_switcher: these hexes are the token values",
+    ),
     ("frontend/src/components/CandleChart.tsx", "#1e293b", "canvas: lightweight-charts cannot read var()"),
     ("frontend/src/components/LineChart.tsx", "#ffffff", "canvas: chart background"),
     ("frontend/src/components/charts/AIChart.tsx", "#ffb800", "canvas: chart line colours"),
     ("frontend/src/components/charts/EquityCurveChart.tsx", "rgba(0,212,255", "canvas: area gradient"),
     ("frontend/src/components/QRCode.tsx", "#1e293b", "canvas: QR renderer defaults (inverted QR still scans)"),
     ("frontend/src/pages/settings/AccessibilitySection.tsx", "#0077bb", "colour_blind_palette: Okabe-Ito values"),
-    ("frontend/src/components/GlobalAttackMap.tsx", "#1e293b", "map_chrome: Leaflet controls over an always-dark basemap"),
+    (
+        "frontend/src/components/GlobalAttackMap.tsx",
+        "#1e293b",
+        "map_chrome: Leaflet controls over an always-dark basemap",
+    ),
     ("frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx", "#20304a", "dark_panel_aesthetic"),
     ("frontend/src/components/ai/GenerationWorkbench.tsx", "#20304a", "dark_panel_aesthetic"),
     ("frontend/src/components/ai/AIChat.tsx", "#1e4a7f", "dark_panel_aesthetic: own-message bubble"),
@@ -117,15 +125,27 @@ PINS: list[tuple[str, str, str]] = [
     ("frontend/src/pages/TermsAndRiskDisclosure.tsx", "rgba(15,23,42", "page_band: deliberate dark band, inks walked"),
     ("frontend/src/components/GlobalAttackMap.tsx", "rgba(15,23,42", "map_chrome: dark controls over the basemap"),
     ("frontend/src/components/charts/EquityCurveChart.tsx", "rgba(255,59,92", "canvas: drawdown series colour"),
-    ("frontend/src/features/chart-bot/components/NuclearCandleChart.tsx", "rgba(59,130,246", "canvas: chart series/cone options"),
-    ("frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx", "rgba(239,68,68", "canvas: chart data colours"),
+    (
+        "frontend/src/features/chart-bot/components/NuclearCandleChart.tsx",
+        "rgba(59,130,246",
+        "canvas: chart series/cone options",
+    ),
+    (
+        "frontend/src/features/chart-bot/components/NuclearEquityPanel.tsx",
+        "rgba(239,68,68",
+        "canvas: chart data colours",
+    ),
     ("frontend/src/features/chart-bot/utils/design-tokens.ts", "rgba(251,191,36", "canvas: chart-bot palette table"),
     ("frontend/src/pages/Dashboard.tsx", "topColor", "canvas: area series options beside DOM styles"),
     ("frontend/src/pages/PnLDashboard.tsx", "topColor", "canvas: area series options beside DOM styles"),
     ("frontend/src/pages/WalkForward.tsx", "#fb923c", "categorical: 8 chart series hues, tokens would collide"),
     ("frontend/src/pages/GeopoliticalRiskPage.tsx", "#84cc16", "categorical: map-layer legend hues"),
     ("frontend/src/components/panels/OrderBookDepth.tsx", "rgba(0,230,118", "canvas: depth chart bars"),
-    ("frontend/src/components/panels/LiveSignalFeed.tsx", "rgba(0,230,118", "keyframes: pulse ring from the bull colour"),
+    (
+        "frontend/src/components/panels/LiveSignalFeed.tsx",
+        "rgba(0,230,118",
+        "keyframes: pulse ring from the bull colour",
+    ),
 ]
 
 SKIP_FILES = {"frontend/src/test"}
@@ -164,11 +184,7 @@ def scan(root: Path) -> dict[str, list[tuple[int, str, str]]]:
         stripped = re.sub(r"/\*[\s\S]*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), stripped)
         for i, line in enumerate(stripped.splitlines(), 1):
             for lit in exact:
-                if (
-                    lit in line
-                    and lit.strip("'\"") not in pinned
-                    and "var(--" not in line.split(lit)[0][-14:]
-                ):
+                if lit in line and lit.strip("'\"") not in pinned and "var(--" not in line.split(lit)[0][-14:]:
                     found.setdefault(rel, []).append((i, lit, line.strip()[:110]))
             if any(marker in line for marker in pinned):
                 continue
@@ -182,7 +198,7 @@ def scan(root: Path) -> dict[str, list[tuple[int, str, str]]]:
 def apply(root: Path) -> tuple[int, int]:
     sites = scan(root)
     exact_count = rgba_count = 0
-    for rel, hits in sites.items():
+    for rel, _hits in sites.items():
         path = root / rel
         text = path.read_text(encoding="utf-8")
         pinned = {marker for p, marker, _ in PINS if p == rel}

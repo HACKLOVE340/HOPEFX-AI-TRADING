@@ -576,6 +576,7 @@ grep -rn "get_market_data\|stream_prices\|get_price" brokers/ api/ core/ --inclu
 Replace every such call with:
 ```python
 from data_layer.orchestrator import orchestrator
+
 tick = orchestrator.get_latest_tick()
 ```
 
@@ -867,6 +868,7 @@ To profile a specific endpoint, add a temporary profiling middleware:
 # Temporary — remove after profiling
 import cProfile, pstats, io
 from fastapi import Request
+
 
 @app.middleware("http")
 async def profile_middleware(request: Request, call_next):

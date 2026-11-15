@@ -215,13 +215,60 @@ class TestGetDriftMonitor:
 class TestDriftReport:
     def test_overall_status_green(self):
         r = _empty_report(100)
+        r.n_features_checked = 5
         r.n_green = 5
         assert r.overall_status == "green"
 
     def test_overall_status_red_when_n_red_gt_0(self):
         r = _empty_report(100)
+        r.n_features_checked = 5
         r.n_red = 1
         assert r.overall_status == "red"
+
+    def test_nothing_checked_is_unmeasured_not_green(self):
+        """An empty report used to read `green` — health from never looking."""
+        r = _empty_report(100)
+        assert r.overall_status == "unmeasured"
+        assert r.reference_status == "unmeasured"
+
+    def test_approximated_reference_is_named_not_counted(self):
+        r = _empty_report(100)
+        r.n_features_checked = 2
+        r.n_green = 2
+        r.approximated_features = ["volume"]
+        assert r.reference_status == "approximated"
+        assert r.to_dict()["approximated_features"] == ["volume"]
+
+    def test_measured_reference_is_measured(self):
+        r = _empty_report(100)
+        r.n_features_checked = 2
+        r.n_green = 2
+        assert r.reference_status == "measured"
+
+
+class TestReferenceProvenance:
+    """The report says where its reference came from, rather than a log line."""
+
+    def test_mean_std_only_stats_are_marked_approximated(self):
+        monitor = DriftMonitor({"volume": {"mean": 10.0, "std": 2.0}})
+        live = pd.DataFrame({"volume": np.random.default_rng(7).normal(10.5, 2.0, 300)})
+        report = monitor.compute(live)
+
+        assert report.n_features_checked == 1
+        assert report.features[0].reference_source == "gaussian_approximation"
+        assert report.reference_status == "approximated"
+        assert report.to_dict()["approximated_features"] == ["volume"]
+
+    def test_percentile_stats_are_measured(self):
+        rng = np.random.default_rng(42)
+        bins = np.percentile(rng.normal(0, 1, 1000), np.linspace(0, 100, 20)).tolist()
+        monitor = DriftMonitor({"f1": {"mean": 0.0, "std": 1.0, "percentiles": bins}})
+        live = pd.DataFrame({"f1": np.random.default_rng(0).normal(0, 1, 300)})
+        report = monitor.compute(live)
+
+        assert report.reference_status == "measured"
+        assert report.features[0].reference_source == "percentiles"
+        assert report.to_dict()["approximated_features"] == []
 
 
 # ── _empty_report tests ───────────────────────────────────────────────────────

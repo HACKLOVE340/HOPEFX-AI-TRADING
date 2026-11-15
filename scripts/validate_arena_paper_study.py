@@ -6,6 +6,7 @@ execution costs, future targets, vendor evidence, or staging authorization.
 It is a readiness gate only; a non-zero result is expected until all evidence
 has been supplied through the approved secure workflow.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -69,7 +70,12 @@ def validate_costs(root: Path, errors: list[str]) -> None:
     venues = obj.get("venues")
     if not isinstance(venues, list) or not {"Coinbase Exchange", "Dukascopy"}.issubset(venues):
         errors.append("execution costs: calibrated venue coverage must include Coinbase Exchange and Dukascopy")
-    nonempty(obj, ("venue", "account_type", "account_currency", "effective_date", "fee_schedule_source"), "execution costs", errors)
+    nonempty(
+        obj,
+        ("venue", "account_type", "account_currency", "effective_date", "fee_schedule_source"),
+        "execution costs",
+        errors,
+    )
     fills = obj.get("quote_fill_observations")
     if not isinstance(fills, list) or not fills:
         errors.append("execution costs: quote_fill_observations must be a non-empty list")
@@ -79,7 +85,9 @@ def validate_costs(root: Path, errors: list[str]) -> None:
     elif any(calibration.get(key) is None for key in ("mean_slippage_bps", "p95_slippage_bps", "p99_slippage_bps")):
         errors.append("execution costs: mean/p95/p99 slippage calibration is required")
     observations_by_venue = obj.get("observations_by_venue")
-    if not isinstance(observations_by_venue, dict) or any(observations_by_venue.get(venue, 0) < 30 for venue in ("Coinbase Exchange", "Dukascopy")):
+    if not isinstance(observations_by_venue, dict) or any(
+        observations_by_venue.get(venue, 0) < 30 for venue in ("Coinbase Exchange", "Dukascopy")
+    ):
         errors.append("execution costs: at least 30 quote/fill observations are required for each venue")
 
 
@@ -110,7 +118,21 @@ def validate_holdout(root: Path, errors: list[str]) -> None:
             errors.append("fresh holdout: base_timeframe must be D1")
         if metadata.get("target_horizons_bars") != [1, 5]:
             errors.append("fresh holdout: target_horizons_bars must be [1, 5]")
-        nonempty(metadata, ("training_cutoff_utc", "holdout_start_utc", "holdout_end_utc", "previous_oos_end_utc", "observation_available_utc", "source", "raw_sha256", "target_formula"), "fresh holdout metadata", errors)
+        nonempty(
+            metadata,
+            (
+                "training_cutoff_utc",
+                "holdout_start_utc",
+                "holdout_end_utc",
+                "previous_oos_end_utc",
+                "observation_available_utc",
+                "source",
+                "raw_sha256",
+                "target_formula",
+            ),
+            "fresh holdout metadata",
+            errors,
+        )
         if metadata.get("target_formula") != REQUIRED_TARGET_FORMULA:
             errors.append("fresh holdout: target_formula does not match the committed forward-return definition")
         if metadata.get("model_frozen") is not True:
@@ -148,7 +170,10 @@ def validate_sources(root: Path, errors: list[str]) -> None:
                 errors.append("source validation: approved source manifest has no exports")
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"source validation: invalid approved source manifest ({exc})")
-    for label, filename in (("vendor evidence", "vendor-evidence.json"), ("session-calendar evidence", "session-calendar-evidence.json")):
+    for label, filename in (
+        ("vendor evidence", "vendor-evidence.json"),
+        ("session-calendar evidence", "session-calendar-evidence.json"),
+    ):
         obj = load_json(root / filename, label, errors)
         if obj is not None:
             if obj.get("simulation_only") is True:
@@ -166,7 +191,19 @@ def validate_staging(root: Path, errors: list[str]) -> None:
         return
     if obj.get("simulation_only") is True:
         errors.append("staging evidence: simulation-only placeholder cannot satisfy readiness")
-    nonempty(obj, ("environment", "endpoint", "test_identity_reference", "authorization_owner", "tested_at_utc", "test_performed"), "staging evidence", errors)
+    nonempty(
+        obj,
+        (
+            "environment",
+            "endpoint",
+            "test_identity_reference",
+            "authorization_owner",
+            "tested_at_utc",
+            "test_performed",
+        ),
+        "staging evidence",
+        errors,
+    )
     if obj.get("authorization_confirmed") is not True:
         errors.append("staging evidence: authorization_confirmed must be true")
     if obj.get("endpoint_kind") != "authorized-non-production" or obj.get("not_mock") is not True:

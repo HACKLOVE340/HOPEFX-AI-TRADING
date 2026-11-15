@@ -1,0 +1,296 @@
+{
+  "schema_version": 1,
+  "status": "evaluated_not_promoted",
+  "protocol": "purged expanding walk-forward; costs measured on each fit window; same folds for every arm",
+  "symbols": [
+    "XAUUSD",
+    "BTCUSD",
+    "ETHUSD"
+  ],
+  "missing_approved_exports": [],
+  "horizon": 10,
+  "cutoff": "2026-10-30",
+  "folds": [
+    {
+      "fold": 2,
+      "test_start": "2007-08-16",
+      "test_end": "2014-08-25",
+      "fit_n": 1760,
+      "calibration_n": 427,
+      "test_n": 2195,
+      "pooled_costs": {
+        "symbol": "pooled",
+        "false_long": 0.9160928635275124,
+        "false_short": 1.0,
+        "threshold": 0.4781046268503878,
+        "rationale": "mean up-move 0.00714, mean down-move 0.00654, up base rate 0.5173 over 1759 bars; false-long is 0.916x false-short (unclamped)"
+      },
+      "symbol_costs": {
+        "XAUUSD": {
+          "symbol": "XAUUSD",
+          "false_long": 0.9160928635275124,
+          "false_short": 1.0,
+          "threshold": 0.4781046268503878,
+          "rationale": "mean up-move 0.00714, mean down-move 0.00654, up base rate 0.5173 over 1759 bars; false-long is 0.916x false-short (unclamped)"
+        }
+      }
+    },
+    {
+      "fold": 3,
+      "test_start": "2014-08-26",
+      "test_end": "2020-10-16",
+      "fit_n": 3516,
+      "calibration_n": 866,
+      "test_n": 5419,
+      "pooled_costs": {
+        "symbol": "pooled",
+        "false_long": 1.0491499966651932,
+        "false_short": 1.0,
+        "threshold": 0.5119927766989192,
+        "rationale": "mean up-move 0.00754, mean down-move 0.00791, up base rate 0.5437 over 3515 bars; false-long is 1.049x false-short (unclamped)"
+      },
+      "symbol_costs": {
+        "XAUUSD": {
+          "symbol": "XAUUSD",
+          "false_long": 1.0491499966651932,
+          "false_short": 1.0,
+          "threshold": 0.5119927766989192,
+          "rationale": "mean up-move 0.00754, mean down-move 0.00791, up base rate 0.5437 over 3515 bars; false-long is 1.049x false-short (unclamped)"
+        }
+      }
+    },
+    {
+      "fold": 4,
+      "test_start": "2020-10-17",
+      "test_end": "2026-10-20",
+      "fit_n": 7856,
+      "calibration_n": 1925,
+      "test_n": 6257,
+      "pooled_costs": {
+        "symbol": "pooled",
+        "false_long": 0.9145479238332217,
+        "false_short": 1.0,
+        "threshold": 0.4776834846746249,
+        "rationale": "mean up-move 0.01708, mean down-move 0.01562, up base rate 0.5274 over 7853 bars; false-long is 0.915x false-short (unclamped)"
+      },
+      "symbol_costs": {
+        "BTCUSD": {
+          "symbol": "BTCUSD",
+          "false_long": 0.9629366526178348,
+          "false_short": 1.0,
+          "threshold": 0.49055920950563114,
+          "rationale": "mean up-move 0.02648, mean down-move 0.02550, up base rate 0.5511 over 1526 bars; false-long is 0.963x false-short (unclamped)"
+        },
+        "ETHUSD": {
+          "symbol": "ETHUSD",
+          "false_long": 0.7732957711659977,
+          "false_short": 1.0,
+          "threshold": 0.4360782807582806,
+          "rationale": "mean up-move 0.04567, mean down-move 0.03532, up base rate 0.4922 over 1282 bars; false-long is 0.773x false-short (unclamped)"
+        },
+        "XAUUSD": {
+          "symbol": "XAUUSD",
+          "false_long": 0.9969274211343565,
+          "false_short": 1.0,
+          "threshold": 0.4992306733752251,
+          "rationale": "mean up-move 0.00736, mean down-move 0.00734, up base rate 0.5292 over 5045 bars; false-long is 0.997x false-short (unclamped)"
+        }
+      }
+    }
+  ],
+  "per_symbol": {
+    "BTCUSD": {
+      "oos_n": 4101,
+      "majority_baseline": 0.554011216776396,
+      "cost_profile": {
+        "symbol": "BTCUSD",
+        "false_long": 0.9629366526178348,
+        "false_short": 1.0,
+        "threshold": 0.49055920950563114,
+        "rationale": "mean up-move 0.02648, mean down-move 0.02550, up base rate 0.5511 over 1526 bars; false-long is 0.963x false-short (unclamped)"
+      },
+      "ensemble": {
+        "accuracy_at_0_5": 0.467934650085345,
+        "delta_vs_majority_at_0_5": -0.08607656669105096,
+        "cost_rule_threshold": 0.49055920950563114,
+        "cost_rule_accuracy": 0.4730553523530846,
+        "cost_rule_balanced_accuracy": 0.4765084148961566,
+        "cost_rule_expected_cost": 0.5188198124124442,
+        "cost_rule_predicted_up_rate": 0.4654962204340405,
+        "cost_rule_base_rate": 0.554011216776396,
+        "delta_vs_majority_at_cost_threshold": -0.08095586442331137
+      },
+      "xgb_symmetric": {
+        "accuracy_at_0_5": 0.554011216776396,
+        "delta_vs_majority_at_0_5": 0.0,
+        "cost_rule_threshold": 0.49055920950563114,
+        "cost_rule_accuracy": 0.554011216776396,
+        "cost_rule_balanced_accuracy": 0.5,
+        "cost_rule_expected_cost": 0.4294589460224384,
+        "cost_rule_predicted_up_rate": 1.0,
+        "cost_rule_base_rate": 0.554011216776396,
+        "delta_vs_majority_at_cost_threshold": 0.0
+      },
+      "xgb_asymmetric": {
+        "accuracy_at_0_5": 0.520360887588393,
+        "delta_vs_majority_at_0_5": -0.033650329188002925,
+        "cost_rule_threshold": 0.49055920950563114,
+        "cost_rule_accuracy": 0.5193855157278713,
+        "cost_rule_balanced_accuracy": 0.506435224936277,
+        "cost_rule_expected_cost": 0.47047425609295557,
+        "cost_rule_predicted_up_rate": 0.6205803462570105,
+        "cost_rule_base_rate": 0.554011216776396,
+        "delta_vs_majority_at_cost_threshold": -0.03462570104852469
+      }
+    },
+    "ETHUSD": {
+      "oos_n": 3796,
+      "majority_baseline": 0.529768177028451,
+      "cost_profile": {
+        "symbol": "ETHUSD",
+        "false_long": 0.7732957711659977,
+        "false_short": 1.0,
+        "threshold": 0.4360782807582806,
+        "rationale": "mean up-move 0.04567, mean down-move 0.03532, up base rate 0.4922 over 1282 bars; false-long is 0.773x false-short (unclamped)"
+      },
+      "ensemble": {
+        "accuracy_at_0_5": 0.48472075869336145,
+        "delta_vs_majority_at_0_5": -0.04504741833508957,
+        "cost_rule_threshold": 0.4360782807582806,
+        "cost_rule_accuracy": 0.48893572181243417,
+        "cost_rule_balanced_accuracy": 0.485512315318967,
+        "cost_rule_expected_cost": 0.4500882461434361,
+        "cost_rule_predicted_up_rate": 0.5566385669125395,
+        "cost_rule_base_rate": 0.529768177028451,
+        "delta_vs_majority_at_cost_threshold": -0.04083245521601686
+      },
+      "xgb_symmetric": {
+        "accuracy_at_0_5": 0.529768177028451,
+        "delta_vs_majority_at_0_5": 0.0,
+        "cost_rule_threshold": 0.4360782807582806,
+        "cost_rule_accuracy": 0.529768177028451,
+        "cost_rule_balanced_accuracy": 0.5,
+        "cost_rule_expected_cost": 0.36362828017157683,
+        "cost_rule_predicted_up_rate": 1.0,
+        "cost_rule_base_rate": 0.529768177028451,
+        "delta_vs_majority_at_cost_threshold": 0.0
+      },
+      "xgb_asymmetric": {
+        "accuracy_at_0_5": 0.512118018967334,
+        "delta_vs_majority_at_0_5": -0.017650158061117027,
+        "cost_rule_threshold": 0.4360782807582806,
+        "cost_rule_accuracy": 0.5126448893572181,
+        "cost_rule_balanced_accuracy": 0.49894905749470353,
+        "cost_rule_expected_cost": 0.409418066747004,
+        "cost_rule_predicted_up_rate": 0.7299789251844047,
+        "cost_rule_base_rate": 0.529768177028451,
+        "delta_vs_majority_at_cost_threshold": -0.017123287671232945
+      }
+    },
+    "XAUUSD": {
+      "oos_n": 5974,
+      "majority_baseline": 0.5554067626380984,
+      "cost_profile": {
+        "symbol": "XAUUSD",
+        "false_long": 0.9969274211343565,
+        "false_short": 1.0,
+        "threshold": 0.4992306733752251,
+        "rationale": "mean up-move 0.00736, mean down-move 0.00734, up base rate 0.5292 over 5045 bars; false-long is 0.997x false-short (unclamped)"
+      },
+      "ensemble": {
+        "accuracy_at_0_5": 0.5234348844994978,
+        "delta_vs_majority_at_0_5": -0.031971878138600585,
+        "cost_rule_threshold": 0.4992306733752251,
+        "cost_rule_accuracy": 0.5234348844994978,
+        "cost_rule_balanced_accuracy": 0.5128714450932119,
+        "cost_rule_expected_cost": 0.47576945438480917,
+        "cost_rule_predicted_up_rate": 0.5967525945764982,
+        "cost_rule_base_rate": 0.5554067626380984,
+        "delta_vs_majority_at_cost_threshold": -0.031971878138600585
+      },
+      "xgb_symmetric": {
+        "accuracy_at_0_5": 0.5554067626380984,
+        "delta_vs_majority_at_0_5": 0.0,
+        "cost_rule_threshold": 0.4992306733752251,
+        "cost_rule_accuracy": 0.5554067626380984,
+        "cost_rule_balanced_accuracy": 0.5,
+        "cost_rule_expected_cost": 0.4432271895769753,
+        "cost_rule_predicted_up_rate": 1.0,
+        "cost_rule_base_rate": 0.5554067626380984,
+        "delta_vs_majority_at_cost_threshold": 0.0
+      },
+      "xgb_asymmetric": {
+        "accuracy_at_0_5": 0.5306327418814865,
+        "delta_vs_majority_at_0_5": -0.024774020756611947,
+        "cost_rule_threshold": 0.4992306733752251,
+        "cost_rule_accuracy": 0.5314697020421828,
+        "cost_rule_balanced_accuracy": 0.4950898757779763,
+        "cost_rule_expected_cost": 0.4673920962454521,
+        "cost_rule_predicted_up_rate": 0.827753598928691,
+        "cost_rule_base_rate": 0.5554067626380984,
+        "delta_vs_majority_at_cost_threshold": -0.023937060595915605
+      }
+    }
+  },
+  "pooled": {
+    "oos_n": 13871,
+    "majority_baseline": 0.5479777954004759,
+    "cost_profile": {
+      "symbol": "pooled",
+      "false_long": 0.9462660505522068,
+      "false_short": 1.0,
+      "threshold": 0.48619563100518876,
+      "rationale": "mean up-move 0.01744, mean down-move 0.01651, up base rate 0.5241 over 16065 bars; false-long is 0.946x false-short (unclamped)"
+    },
+    "arms": {
+      "ensemble": {
+        "accuracy_at_0_5": 0.4964314036478985,
+        "delta_vs_majority_at_0_5": -0.05154639175257736,
+        "cost_rule_threshold": 0.48619563100518876,
+        "cost_rule_accuracy": 0.5172662389157234,
+        "cost_rule_balanced_accuracy": 0.5007152798454497,
+        "cost_rule_expected_cost": 0.4664171728733253,
+        "cost_rule_predicted_up_rate": 0.6725542498738375,
+        "cost_rule_base_rate": 0.5479777954004759,
+        "delta_vs_majority_at_cost_threshold": -0.030711556484752434
+      },
+      "xgb_symmetric": {
+        "accuracy_at_0_5": 0.5479777954004759,
+        "delta_vs_majority_at_0_5": 0.0,
+        "cost_rule_threshold": 0.48619563100518876,
+        "cost_rule_accuracy": 0.5479777954004759,
+        "cost_rule_balanced_accuracy": 0.5,
+        "cost_rule_expected_cost": 0.42773326630829334,
+        "cost_rule_predicted_up_rate": 1.0,
+        "cost_rule_base_rate": 0.5479777954004759,
+        "delta_vs_majority_at_cost_threshold": 0.0
+      },
+      "xgb_asymmetric": {
+        "accuracy_at_0_5": 0.5225290173743782,
+        "delta_vs_majority_at_0_5": -0.025448778026097685,
+        "cost_rule_threshold": 0.48619563100518876,
+        "cost_rule_accuracy": 0.52137553168481,
+        "cost_rule_balanced_accuracy": 0.49989855905386404,
+        "cost_rule_expected_cost": 0.46104113643259076,
+        "cost_rule_predicted_up_rate": 0.7238122702040228,
+        "cost_rule_base_rate": 0.5479777954004759,
+        "delta_vs_majority_at_cost_threshold": -0.026602263715665875
+      }
+    },
+    "verdicts": {
+      "ensemble": {
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "xgb_symmetric": {
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      },
+      "xgb_asymmetric": {
+        "beats_majority_at_0_5": false,
+        "beats_majority_at_cost_threshold": false
+      }
+    }
+  },
+  "promotion_decision": "blocked: staging evidence only; this script never registers or promotes"
+}

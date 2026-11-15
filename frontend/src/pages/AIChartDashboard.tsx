@@ -23,12 +23,16 @@ import { AIChart } from '../components/charts/AIChart';
 import { cn, extractApiError } from '../lib/utils';
 import { useStore, selectWsStatus, selectIsAuth, useHasHydrated } from '../store';
 import { tradingApi } from '../hooks/useApi';
+import { useChartCoverage } from '../hooks/useChartCoverage';
+import { symbolChoices, timeframeChoices } from '../lib/chartCoverage';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-
-const SYMBOLS    = ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD', 'ETH/USD'];
-const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
-type  TF         = (typeof TIMEFRAMES)[number];
+//
+// Neither list is a constant any more. Six symbols were hardcoded here while the
+// order allowlist holds eight, so AUD/USD and USD/CHF had no panel; and the
+// timeframe row offered 1m/5m/15m, which the bundled exports cannot serve (no
+// minutes) and omitted 1w/1M, the two that show years. Both now come from
+// `GET /api/data-layer/history-coverage` — see `lib/chartCoverage.ts`.
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -52,7 +56,7 @@ interface MarketRegime {
 
 
 function regimeColor(r?: string): string {
-  if (!r) return '#64748b';
+  if (!r) return 'var(--text-muted)';
   const l = r.toLowerCase();
   if (l.includes('bull') || l.includes('trend_up'))   return 'var(--bull)';
   if (l.includes('bear') || l.includes('trend_down')) return 'var(--bear)';
@@ -162,18 +166,29 @@ function RegimeStrip() {
 
 // ── Timeframe selector ────────────────────────────────────────────────────────
 
-function TfSelector({ value, onChange }: { value: TF; onChange: (tf: TF) => void }) {
+function TfSelector({
+  value, onChange, choices,
+}: {
+  value: string;
+  onChange: (tf: string) => void;
+  choices: ReturnType<typeof timeframeChoices>;
+}) {
   return (
     <div className="flex items-center gap-1">
-      {TIMEFRAMES.map((tf) => (
+      {choices.map(({ timeframe: tf, needsFeed }) => (
         <button
           key={tf}
           onClick={() => onChange(tf)}
+          aria-pressed={value === tf}
+          title={needsFeed
+            ? `${tf} needs a live intraday feed — the bundled history contains no minutes`
+            : `${tf} is served from the bundled history with no feed configured`}
           className={cn(
             'px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors',
             value === tf
               ? 'bg-accent-soft border-accent text-[var(--link)]'
               : 'bg-transparent border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--border-strong)]',
+            needsFeed && value !== tf && 'opacity-60 border-dashed',
           )}
         >
           {tf}
@@ -203,7 +218,7 @@ class ChartErrorBoundary extends React.Component<
           <span className="text-[var(--bear)] text-xs font-semibold">{this.props.label} failed to load</span>
           <span className="text-[var(--text-muted)] text-[10px]">{this.state.message}</span>
           <button
-            className="mt-2 px-3 py-1 text-[11px] bg-[var(--border)] text-[var(--text-dim)] rounded hover:bg-[#263548]"
+            className="mt-2 px-3 py-1 text-[11px] bg-[var(--border)] text-[var(--text-dim)] rounded hover:bg-raised"
             onClick={() => this.setState({ hasError: false, message: '' })}
           >
             Retry
@@ -219,7 +234,10 @@ class ChartErrorBoundary extends React.Component<
 
 export default function AIChartDashboard() {
   const navigate = useNavigate();
-  const [timeframe, setTimeframe] = useState<TF>('1h');
+  const [timeframe, setTimeframe] = useState('1h');
+  const coverage  = useChartCoverage();
+  const symbols   = symbolChoices(coverage);
+  const timeframes = timeframeChoices(symbols[0] ?? 'XAU/USD', coverage);
 
   return (
     <PageShell title="AI Chart Dashboard" width="standard" related={[
@@ -251,7 +269,7 @@ export default function AIChartDashboard() {
             <RadioTower size="1em" aria-hidden /> Signals
           </button>
         </div>
-        <TfSelector value={timeframe} onChange={setTimeframe} />
+        <TfSelector value={timeframe} onChange={setTimeframe} choices={timeframes} />
       </div>
 
       {/* ── Regime / brain strip ───────────────────────────────────── */}
@@ -262,12 +280,12 @@ export default function AIChartDashboard() {
       {/* ── Charts grid ────────────────────────────────────────────── */}
       <div className="flex-1 min-h-0 overflow-y-auto p-2">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-          {SYMBOLS.map((sym) => (
+          {symbols.map((sym) => (
             <div key={`${sym}-${timeframe}`} className="relative">
               <button
                 onClick={() => navigate('/trade', { state: { signal: { symbol: sym } } })}
                 className="absolute top-2 right-2 z-10 px-2 py-1 rounded text-[10px] font-bold"
-                style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', color: 'var(--link)', cursor: 'pointer' }}
+                style={{ background: 'color-mix(in srgb, var(--link) 15%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.3)', color: 'var(--link)', cursor: 'pointer' }}
                 title={`Go to Trade page for ${sym}`}
               >
                 <Zap size="1em" aria-hidden /> Trade

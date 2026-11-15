@@ -52,16 +52,16 @@ interface TraceSpan {
 // ── Status colour helper ──────────────────────────────────────────────────────
 
 function statusColor(s: string): string {
-  if (s === 'ok') return '#22c55e';
-  if (s === 'warning') return '#f59e0b';
-  if (s === 'degraded') return '#f97316';
-  return '#ef4444';
+  if (s === 'ok') return 'var(--gain)';
+  if (s === 'warning') return 'var(--warn)';
+  if (s === 'degraded') return 'var(--degraded)';
+  return 'var(--loss)';
 }
 
 function statusBg(s: string): string {
   if (s === 'ok') return '#052e16';
   if (s === 'warning') return '#451a03';
-  if (s === 'degraded') return '#431407';
+  if (s === 'degraded') return 'color-mix(in srgb, var(--warn) 13%, var(--surface))';
   return '#450a0a';
 }
 
@@ -224,9 +224,9 @@ const HealthEnginePanel: React.FC = () => {
   };
 
   const statusColor = (s: string) =>
-    s === 'ok' ? '#22c55e' : s === 'warning' || s === 'degraded' ? '#f59e0b' : '#ef4444';
+    s === 'ok' ? 'var(--gain)' : s === 'warning' || s === 'degraded' ? 'var(--warn)' : 'var(--loss)';
 
-  const overallColor = report ? statusColor(report.overall) : '#64748b';
+  const overallColor = report ? statusColor(report.overall) : 'var(--text-muted)';
 
   const HTABS = [
     { id: 'report',  label: 'Live Report', icon: BarChart3 },
@@ -258,10 +258,10 @@ const HealthEnginePanel: React.FC = () => {
       {report && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-8)', marginBottom: 'var(--space-16)' }}>
           {[
-            { label: 'Total', value: report.total_components, color: '#94a3b8' },
-            { label: 'OK', value: report.ok_count, color: '#22c55e' },
-            { label: 'Warnings', value: report.warning_count, color: '#f59e0b' },
-            { label: 'Errors', value: report.error_count, color: '#ef4444' },
+            { label: 'Total', value: report.total_components, color: 'var(--text-muted)' },
+            { label: 'OK', value: report.ok_count, color: 'var(--gain)' },
+            { label: 'Warnings', value: report.warning_count, color: 'var(--warn)' },
+            { label: 'Errors', value: report.error_count, color: 'var(--loss)' },
           ].map(m => (
             <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 0', textAlign: 'center' }}>
               <div style={{ fontSize: 'var(--fs-head)', fontWeight: 800, color: m.color }}>{m.value}</div>
@@ -467,7 +467,7 @@ const DiagnosticsPanel: React.FC = () => {
   };
 
   const score = summary ? Number(summary.health_score ?? 0) : null;
-  const scoreColor = score === null ? '#94a3b8' : score >= 90 ? '#22c55e' : score >= 70 ? '#f59e0b' : '#ef4444';
+  const scoreColor = score === null ? 'var(--text-muted)' : score >= 90 ? 'var(--gain)' : score >= 70 ? 'var(--warn)' : 'var(--loss)';
 
   const DTABS = [
     { id: 'summary',     label: 'Summary', icon: BarChart3 },
@@ -507,13 +507,13 @@ const DiagnosticsPanel: React.FC = () => {
           <div style={{ display: 'flex', gap: 'var(--space-12)', flexWrap: 'wrap', marginBottom: 'var(--space-16)' }}>
             {[
               { label: 'Health Score', value: score !== null ? `${score}%` : '—', color: scoreColor },
-              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: '#94a3b8' },
-              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: '#22c55e' },
-              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: '#f59e0b' },
-              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: '#ef4444' },
-              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: '#dc2626' },
-              { label: 'Healer Running', value: summary.healer_running ? 'YES' : 'NO', color: summary.healer_running ? '#22c55e' : '#ef4444' },
-              { label: 'Drift Events', value: String(summary.healer_drift_events ?? 0), color: '#f59e0b' },
+              { label: 'Total Checks', value: String(summary.total_checks ?? 0), color: 'var(--text-muted)' },
+              { label: 'OK', value: String((summary.counts as Record<string,number>)?.ok ?? 0), color: 'var(--gain)' },
+              { label: 'Warnings', value: String((summary.counts as Record<string,number>)?.warning ?? 0), color: 'var(--warn)' },
+              { label: 'Errors', value: String((summary.counts as Record<string,number>)?.error ?? 0), color: 'var(--loss)' },
+              { label: 'Critical', value: String((summary.counts as Record<string,number>)?.critical ?? 0), color: 'var(--loss)' },
+              { label: 'Healer Running', value: summary.healer_running ? 'YES' : 'NO', color: summary.healer_running ? 'var(--gain)' : 'var(--loss)' },
+              { label: 'Drift Events', value: String(summary.healer_drift_events ?? 0), color: 'var(--warn)' },
               { label: 'Patches Applied', value: String(summary.healer_patches_applied ?? 0), color: 'var(--focus)' },
             ].map(m => (
               <div key={m.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center', minWidth: 80 }}>
@@ -526,7 +526,7 @@ const DiagnosticsPanel: React.FC = () => {
             <div>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 'var(--space-8)' }}>Top Issues</div>
               {(summary.top_issues as Array<Record<string,string>>).map((issue, i) => (
-                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid #dc262633', marginBottom: 'var(--space-6)' }}>
+                <div key={i} style={{ padding: '10px 14px', borderRadius: 8, background: 'var(--loss)', border: '1px solid color-mix(in srgb, var(--loss) 10%, var(--surface))', marginBottom: 'var(--space-6)' }}>
                   <div style={{ fontWeight: 600, fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{issue.check_name}</div>
                   <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{issue.message}</div>
                   {issue.remediation && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-4)' }}>Fix: {issue.remediation}</div>}
@@ -548,7 +548,7 @@ const DiagnosticsPanel: React.FC = () => {
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '8px 12px', borderRadius: 6, marginBottom: 'var(--space-4)',
                   background: r.status === 'ok' ? 'var(--gain)' : r.status === 'warning' ? '#451a03' : 'var(--loss)',
-                  border: `1px solid ${r.status === 'ok' ? '#16a34a33' : r.status === 'warning' ? '#d9770633' : '#dc262633'}`,
+                  border: `1px solid ${r.status === 'ok' ? 'rgb(var(--gain-rgb) / 0.2)' : r.status === 'warning' ? 'rgb(var(--warn-rgb) / 0.2)' : 'rgb(var(--loss-rgb) / 0.2)'}`,
                 }}>
                   <div>
                     <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{r.check_name}</span>
@@ -576,8 +576,8 @@ const DiagnosticsPanel: React.FC = () => {
           )}
           {latestResults.map((r, i) => {
             const status = String(r.status ?? r.result ?? 'unknown');
-            const statusColor = status === 'ok' || status === 'pass' ? '#22c55e'
-              : status === 'warning' || status === 'warn' ? '#f59e0b' : '#ef4444';
+            const statusColor = status === 'ok' || status === 'pass' ? 'var(--gain)'
+              : status === 'warning' || status === 'warn' ? 'var(--warn)' : 'var(--loss)';
             return (
               <div key={i} style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -685,11 +685,11 @@ const RoutesPanel: React.FC = () => {
 
   const methodColor = (m: string) => {
     const upper = m.toUpperCase();
-    if (upper === 'GET')    return '#22c55e';
+    if (upper === 'GET')    return 'var(--gain)';
     if (upper === 'POST')   return 'var(--link)';
-    if (upper === 'PUT' || upper === 'PATCH') return '#f59e0b';
-    if (upper === 'DELETE') return '#ef4444';
-    return '#94a3b8';
+    if (upper === 'PUT' || upper === 'PATCH') return 'var(--warn)';
+    if (upper === 'DELETE') return 'var(--loss)';
+    return 'var(--text-muted)';
   };
 
   return (
@@ -773,10 +773,10 @@ const ValidatePanel: React.FC = () => {
   };
 
   const layerColor = (layer: Record<string, unknown>) => {
-    if (layer.error) return '#ef4444';
-    if (layer.match) return '#22c55e';
-    if (layer.found) return '#f59e0b';
-    return '#64748b';
+    if (layer.error) return 'var(--loss)';
+    if (layer.match) return 'var(--gain)';
+    if (layer.found) return 'var(--warn)';
+    return 'var(--text-muted)';
   };
 
   return (
@@ -1078,10 +1078,10 @@ const SystemReliabilitySection: React.FC = () => {
         {status && (
           <div style={{ display: 'flex', gap: 'var(--space-16)', marginTop: 'var(--space-16)', flexWrap: 'wrap' }}>
             {[
-              { label: 'Total', value: status.total_components, color: '#94a3b8' },
-              { label: 'Healthy', value: status.ok_count, color: '#22c55e' },
-              { label: 'Warning', value: status.warning_count, color: '#f59e0b' },
-              { label: 'Error', value: status.error_count, color: '#ef4444' },
+              { label: 'Total', value: status.total_components, color: 'var(--text-muted)' },
+              { label: 'Healthy', value: status.ok_count, color: 'var(--gain)' },
+              { label: 'Warning', value: status.warning_count, color: 'var(--warn)' },
+              { label: 'Error', value: status.error_count, color: 'var(--loss)' },
               { label: 'Probe Time', value: `${status.probe_duration_ms}ms`, color: 'var(--focus)' },
             ].map((m) => (
               <div key={m.label} style={{
@@ -1097,7 +1097,7 @@ const SystemReliabilitySection: React.FC = () => {
       </Card>
 
       {error && (
-        <div style={{ background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 16px', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)', color: 'var(--loss)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-12)' }}>
+        <div style={{ background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 8, padding: '10px 16px', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)', color: 'var(--loss)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-12)' }}>
           <span><XCircle size="1em" aria-hidden /> {error}</span>
           <button
             onClick={fetchStatus}
@@ -1162,7 +1162,7 @@ const SystemReliabilitySection: React.FC = () => {
           {tracesErr && <ActionBanner message={tracesErr} ok={false} onDismiss={() => setTracesErr('')} />}
           {traceTestResult && (
             <div style={{ background: 'var(--gain)', border: '1px solid var(--gain)', borderRadius: 8, padding: '10px 14px', marginBottom: 'var(--space-12)', fontSize: 'var(--fs-body)'}}>
-              <CheckCircle2 size="1em" aria-hidden /> Test trace emitted — trace_id: <code style={{ color: '#86efac' }}>{String(traceTestResult.trace_id)}</code>
+              <CheckCircle2 size="1em" aria-hidden /> Test trace emitted — trace_id: <code style={{ color: 'var(--gain)' }}>{String(traceTestResult.trace_id)}</code>
               {' | '}DB: <strong>{String((traceTestResult.probes as Record<string,string>)?.database)}</strong>
               {' | '}Redis: <strong>{String((traceTestResult.probes as Record<string,string>)?.redis)}</strong>
               {' | '}Broker: <strong>{String((traceTestResult.probes as Record<string,string>)?.broker)}</strong>
@@ -1199,9 +1199,9 @@ const SystemReliabilitySection: React.FC = () => {
             <>
               <div style={{ display: 'flex', gap: 'var(--space-12)', marginBottom: 'var(--space-16)', flexWrap: 'wrap' }}>
                 {[
-                  { label: 'Passed', value: selfTest.passed, color: '#22c55e' },
-                  { label: 'Failed', value: selfTest.failed, color: '#ef4444' },
-                  { label: 'Total', value: selfTest.total, color: '#94a3b8' },
+                  { label: 'Passed', value: selfTest.passed, color: 'var(--gain)' },
+                  { label: 'Failed', value: selfTest.failed, color: 'var(--loss)' },
+                  { label: 'Total', value: selfTest.total, color: 'var(--text-muted)' },
                   { label: 'Duration', value: `${selfTest.duration_ms}ms`, color: 'var(--focus)' },
                 ].map((m) => (
                   <div key={m.label} style={{
@@ -1283,7 +1283,7 @@ const SystemReliabilitySection: React.FC = () => {
               <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', marginBottom: 'var(--space-8)' }}>
                 {statusHistory.slice(0, 60).map((snap, i) => {
                   const overall = snap.overall as string;
-                  const color = overall === 'ok' ? '#22c55e' : overall === 'warning' ? '#f59e0b' : '#ef4444';
+                  const color = overall === 'ok' ? 'var(--gain)' : overall === 'warning' ? 'var(--warn)' : 'var(--loss)';
                   return (
                     <div
                       key={i}
@@ -1309,7 +1309,7 @@ const SystemReliabilitySection: React.FC = () => {
                   <tbody>
                     {statusHistory.map((snap, i) => {
                       const overall = snap.overall as string;
-                      const color = overall === 'ok' ? '#22c55e' : overall === 'warning' ? '#f59e0b' : '#ef4444';
+                      const color = overall === 'ok' ? 'var(--gain)' : overall === 'warning' ? 'var(--warn)' : 'var(--loss)';
                       return (
                         <tr key={i} style={{ borderBottom: '1px solid var(--hairline)' }}>
                           <td style={{ padding: '5px 10px', color: 'var(--text-dim)', fontFamily: 'monospace' }}>
@@ -1359,7 +1359,7 @@ const SystemReliabilitySection: React.FC = () => {
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         padding: '8px 12px', borderRadius: 6,
                         background: info.set ? 'var(--gain)' : (info.required ? 'var(--loss)' : 'var(--raised)'),
-                        border: `1px solid ${info.set ? '#16a34a33' : (info.required ? '#dc262633' : 'var(--border-strong)')}`,
+                        border: `1px solid ${info.set ? 'rgb(var(--gain-rgb) / 0.2)' : (info.required ? 'rgb(var(--loss-rgb) / 0.2)' : 'var(--border-strong)')}`,
                       }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', minWidth: 0 }}>
                           <span style={{ fontFamily: 'monospace', fontSize: 'var(--fs-body)', color: 'var(--text)' }}>{key}</span>

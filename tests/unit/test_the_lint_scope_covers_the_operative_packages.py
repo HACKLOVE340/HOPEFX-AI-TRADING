@@ -117,8 +117,10 @@ def test_the_ruff_version_is_pinned():
     )
 
 
-@pytest.mark.skipif(shutil.which("ruff") is None and not (REPO / ".venv/bin/ruff").exists(),
-                    reason="ruff is not installed in this environment")
+@pytest.mark.skipif(
+    shutil.which("ruff") is None and not (REPO / ".venv/bin/ruff").exists(),
+    reason="ruff is not installed in this environment",
+)
 def test_the_lint_gate_passes_as_ci_runs_it():
     """Run the gate's own command. A list that cannot pass is not a gate."""
     ruff = REPO / ".venv/bin/ruff"
@@ -139,6 +141,5 @@ def test_the_lint_gate_passes_as_ci_runs_it():
         timeout=600,
     )
     assert result.returncode == 0, (
-        "the lint gate CI runs does not pass on this tree:\n"
-        f"{result.stdout[-4000:]}{result.stderr[-1000:]}"
+        f"the lint gate CI runs does not pass on this tree:\n{result.stdout[-4000:]}{result.stderr[-1000:]}"
     )

@@ -250,6 +250,15 @@
    "description": "Headlines scored for sentiment, newest first."
   },
   {
+   "path": "/backtest",
+   "label": "Backtest",
+   "group": "analytics",
+   "hub": "analytics",
+   "plan": "professional",
+   "access": "user",
+   "description": "Run one strategy over a range on this deployment's own history."
+  },
+  {
    "path": "/correlation",
    "label": "Correlation",
    "group": "analytics",

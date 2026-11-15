@@ -194,15 +194,60 @@ class TestValidation:
 
 
 class TestBuiltFromGit:
-    def test_it_reads_a_real_range(self) -> None:
+    """Against a repository this test builds, not against the checkout.
+
+    These two cases read `HEAD~1..HEAD` of the real repository. On a shallow
+    clone — which is what CI's default `actions/checkout` produces, and what any
+    single-commit sandbox is — that range is empty, so both failed for a reason
+    that has nothing to do with `from_git`: the function was right to report no
+    commits. Building two commits in a temporary repository tests the behaviour
+    the class is named for, and tests it identically on a full clone.
+    """
+
+    @staticmethod
+    def _git(repo, *args: str) -> None:
+        import subprocess
+
+        subprocess.run(
+            ["git", "-c", "user.name=Change Records", "-c", "user.email=changes@example.test", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    @pytest.fixture()
+    def repo(self, tmp_path, monkeypatch):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        self._git(repo, "init", "-b", "main")
+        (repo / "risk").mkdir()
+        (repo / "risk" / "manager.py").write_text("RISK = 0.01\n")
+        self._git(repo, "add", "-A")
+        self._git(repo, "commit", "-m", "Base risk manager")
+        (repo / "docs").mkdir()
+        (repo / "docs" / "note.md").write_text("note\n")
+        self._git(repo, "add", "-A")
+        self._git(
+            repo,
+            "commit",
+            "-m",
+            "Document the risk cap\n\nExpected-Effect: refusals fall to zero",
+        )
+        # `_git` runs in the module's ROOT; point it at the repository built here.
+        monkeypatch.setattr(cr, "ROOT", repo)
+        return repo
+
+    def test_it_reads_a_real_range(self, repo) -> None:
         record = cr.from_git("HEAD~1..HEAD")
         assert record.commits, "no commits found for HEAD~1..HEAD"
         assert record.change_id
-        assert record.actor
+        assert record.actor == "Change Records"
+        assert record.expected_effect, "the commit trailer was not read"
 
-    def test_the_paths_are_the_ones_that_changed(self) -> None:
+    def test_the_paths_are_the_ones_that_changed(self, repo) -> None:
         record = cr.from_git("HEAD~1..HEAD")
-        assert record.paths, "a commit that changed no files is not a change"
+        assert record.paths == ("docs/note.md",), record.paths
 
     def test_an_empty_range_produces_no_commits(self) -> None:
         record = cr.from_git("HEAD..HEAD")

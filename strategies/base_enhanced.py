@@ -200,9 +200,7 @@ class StrategyAdapter(EnhancedStrategy):
         raw_timeframe = getattr(cfg, "timeframe", None) or getattr(legacy_strategy, "timeframe", "5m")
         symbol = raw_symbol if isinstance(raw_symbol, str) else "XAUUSD"
         timeframe = raw_timeframe if isinstance(raw_timeframe, str) else "5m"
-        super().__init__(
-            StrategyConfig(name=name, symbol=symbol, timeframe=timeframe)
-        )
+        super().__init__(StrategyConfig(name=name, symbol=symbol, timeframe=timeframe))
         self.legacy = legacy_strategy
 
     def generate_signal(

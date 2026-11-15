@@ -32,13 +32,14 @@ import { useStore, selectWsStatus, useHasHydrated, selectIsAuth, selectSignals, 
 const TRADE_CROSS_LINKS = [
   { label: 'Trading Terminal', href: '/terminal',       icon: Monitor, color: 'var(--link)' },
   { label: 'Dashboard',        href: '/dashboard',      icon: BarChart3, color: 'var(--focus)' },
-  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: '#34d399' },
-  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: '#f59e0b' },
+  { label: 'Watchlist',        href: '/watchlist',      icon: Eye,  color: 'var(--gain)' },
+  { label: 'Risk Calculator',  href: '/risk-calculator',icon: Shield,  color: 'var(--warn)' },
   { label: 'Trade Journal',    href: '/journal',        icon: NotebookPen, color: 'var(--ai-model)' },
-  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: '#f97316' },
+  { label: 'Copy Trading',     href: '/copy-trading',   icon: Repeat, color: 'var(--degraded)' },
 ];
 import { usePositions, useAccount } from '../hooks/useOrchestratorData';
 import { tradingApi } from '../hooks/useApi';
+import { useTradeableSymbols } from '../hooks/useInstrumentSpecs';
 import { OrderEntryForm } from '../components/panels/OrderEntryForm';
 import { PositionsTable } from '../components/panels/PositionsTable';
 import { Sparkline } from '../components/ui/Sparkline';
@@ -48,15 +49,14 @@ import type { PriceTick } from '../types';
 import { AlertTriangle, BarChart3, Briefcase, CandlestickChart, Eye, Monitor, NotebookPen, Repeat, Shield, X } from 'lucide-react';
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-// Tradable universe — mirrors the 6-char pairs in config/multi_source_feed.yaml
-// (metals, FX majors, crypto) that the store's normaliseSymbol maps cleanly to
-// BASE/QUOTE. Oil/indices (USOIL/NAS100/US30) use non-standard tickers and are
-// intentionally excluded here until their slash-mapping is handled.
-const SYMBOLS = [
-  'XAU/USD', 'XAG/USD', 'XPT/USD',
-  'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'USD/CAD', 'NZD/USD',
-  'BTC/USD', 'ETH/USD',
-];
+// The strip's universe is the server's catalogue, filtered to tickers that map
+// cleanly to BASE/QUOTE, via `useTradeableSymbols` (ADR 0044). This page carried
+// a hand-copied list of twelve for the same reason every duplicated list in this
+// codebase did — it was written before the question "what can I trade?" had an
+// answer the client could read — and a hand copy is a claim that goes stale the
+// day the catalogue moves. The offline default lives beside the hook and is
+// verified against the catalogue, order included, by
+// `tests/unit/test_instrument_specs_match_the_frontend.py`.
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
         'hover-lift flex flex-col gap-1.5 px-3 py-2.5 rounded-lg border text-left transition-all',
         'min-w-[148px] flex-shrink-0',
         selected
-          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_#3b82f6]'
+          ? 'bg-accent-soft border-accent shadow-[0_0_0_1px_var(--info)]'
           : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--border-strong)]',
       )}
     >
@@ -108,7 +108,7 @@ const SymbolCard: React.FC<SymbolCardProps> = ({ symbol, tick, history, selected
           <span
             className={cn(
               'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-              isUp ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+              isUp ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
             )}
           >
             {isUp ? '+' : ''}{change.toFixed(2)}%
@@ -290,7 +290,7 @@ function TradeHistoryTab() {
                 <td className="px-3 py-2">
                   <span className={cn(
                     'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase',
-                    isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+                    isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
                   )}>
                     {isLong ? '▲ Long' : '▼ Short'}
                   </span>
@@ -342,7 +342,7 @@ const AISignalPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
           <div key={sig.id} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border)]">
             <span className={cn(
               'text-[10px] font-bold px-2 py-0.5 rounded uppercase',
-              isLong ? 'bg-[var(--bull)]/10 text-[var(--bull)]' : 'bg-[var(--bear)]/10 text-[var(--bear)]',
+              isLong ? 'bg-[var(--raised)] text-[var(--bull)]' : 'bg-[var(--raised)] text-[var(--bear)]',
             )}>
               {isLong ? '▲ Long' : '▼ Short'}
             </span>
@@ -441,8 +441,9 @@ function BottomSection() {
 const KeyboardHints: React.FC = () => (
   <div className="flex flex-wrap gap-3 px-3 py-1.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[10px] text-[var(--text-muted)]">
     {[
-      // Digits select from SYMBOLS, of which only the first nine are reachable
-      // by a single keypress — the hint said 1–6 while twelve are listed.
+      // Digits select from the catalogue-derived strip, of which only the first
+      // nine are reachable by a single keypress — the hint once said 1–6 while
+      // twelve were listed, which is what a hand-maintained count buys you.
       ['1–9', 'Select symbol'],
       // B and S pre-select a side in the order ticket. They do NOT place an
       // order; labelling them "Buy market" on a live trading terminal claimed a
@@ -471,18 +472,21 @@ const Trade: React.FC = () => {
 
   const [searchParams] = useSearchParams();
   const urlSymbol = (searchParams.get('symbol') || '').toUpperCase().replace('_', '/');
+  const { symbols, failed } = useTradeableSymbols();
   const [selectedSymbol, setSelectedSymbol] = useState(
-    SYMBOLS.includes(urlSymbol) ? urlSymbol : (signalState?.symbol ?? 'XAU/USD'),
+    symbols.includes(urlSymbol) ? urlSymbol : (signalState?.symbol ?? 'XAU/USD'),
   );
 
   // Deep link (price-ticker drill-down): arriving with ?symbol= while already
   // mounted must still switch the instrument. ?side= (order-book level pick)
   // pre-selects the side the way the B/S keys do — it never places an order.
+  // A `signalState.symbol` the strip does not list is passed through untouched:
+  // the form owns validity, the strip only decides which card is highlighted.
   useEffect(() => {
-    if (SYMBOLS.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
+    if (symbols.includes(urlSymbol)) setSelectedSymbol(urlSymbol);
     const urlSide = (searchParams.get('side') || '').toLowerCase();
     if (urlSide === 'buy' || urlSide === 'sell') setPendingSide(urlSide);
-  }, [urlSymbol, searchParams]);
+  }, [urlSymbol, searchParams, symbols]);
   const [closingAll, setClosingAll]         = useState(false);
   const [pendingSide, setPendingSide]       = useState<'buy' | 'sell' | null>(null);
   const prices      = useStore((s) => s.prices);
@@ -541,14 +545,14 @@ const Trade: React.FC = () => {
         return;
       }
       const idx = parseInt(e.key, 10) - 1;
-      const sym = SYMBOLS[idx];
-      // Bind then guard: the bounds check does not narrow SYMBOLS[idx] for the
+      const sym = symbols[idx];
+      // Bind then guard: the bounds check does not narrow symbols[idx] for the
       // compiler (audit #38).
       if (sym) setSelectedSymbol(sym);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
+  }, [symbols]);
 
   return (
     <PageShell
@@ -585,7 +589,7 @@ const Trade: React.FC = () => {
             <button
               onClick={handleCloseAll}
               disabled={closingAll}
-              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--bear)]/10 border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--bear)]/20 transition-colors disabled:opacity-50 min-h-[36px]"
+              className="flex items-center px-2.5 py-1.5 rounded text-[11px] font-bold bg-[var(--raised)] border border-[var(--bear)]/30 text-[var(--bear)] hover:bg-[var(--raised)] transition-colors disabled:opacity-50 min-h-[36px]"
             >
               {closingAll ? 'Closing…' : <><X size="1em" aria-hidden="true" /> Close All</>}
             </button>
@@ -608,9 +612,23 @@ const Trade: React.FC = () => {
       {/* Keyboard shortcut hints */}
       <KeyboardHints />
 
-      {/* Symbol selector strip — numbers 1-6 select via keyboard */}
+      {/* Catalogue provenance — F1-01: the offline list must not render like a
+          fact. Every other read on this page degrades loudly; the strip was the
+          one surface that could silently show the built-in twelve as if the
+          server had answered. When the catalogue could not be read, say so
+          beside the cards it affects. */}
+      {failed && (
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded bg-warn border border-warn text-[10px]">
+          <span className="text-warn font-bold"><AlertTriangle size="1em" aria-hidden /></span>
+          <span className="text-warn font-semibold">
+            Instrument catalogue unreachable — showing the built-in list; the live set may differ.
+          </span>
+        </div>
+      )}
+
+      {/* Symbol selector strip — digits 1–9 select via keyboard */}
       <div className="stagger flex gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-[var(--border)]">
-        {SYMBOLS.map((sym, _i) => (
+        {symbols.map((sym, _i) => (
           <SymbolCard
             key={sym}
             symbol={sym}

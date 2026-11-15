@@ -289,37 +289,43 @@ class TestLeaderboardKey:
 
     @pytest.fixture
     def mock_profiles(self, monkeypatch):
-        """Inject two synthetic TraderProfile-like objects into the profile manager."""
+        """Wire the seams the current ranking path reads (F-137 rewrite).
 
-        class _FakeProfile:
-            def __init__(self, trader_id, username, sharpe, pnl, trades, followers, win_rate):
-                self.trader_id = trader_id
-                self.username = username
-                self.sharpe_ratio = sharpe
-                self.total_pnl = pnl
-                self.total_trades = trades
-                self.total_followers = followers
-                self.win_rate = win_rate
+        `_ranked_traders` no longer enumerates `social.profiles`'s in-process
+        manager — membership is measured: `api.profiles.list_traders_for_ranking`
+        names the durable identities, each trader's own `get_closed_trades`
+        broker call supplies the outcomes, and `_relation_counts` supplies the
+        follow figures. The fixture fakes exactly those three seams; patching
+        the old manager left the real directory answering an empty test
+        database and the snapshot write skipped as "no measured closed trades".
+        """
+        from datetime import UTC, datetime, timedelta
+        from types import SimpleNamespace
 
-        _profiles = [
-            _FakeProfile("t1", "AlphaBot", 2.1, 5000.0, 200, 80, 65.0),
-            _FakeProfile("t2", "BetaTrader", 1.4, 3000.0, 150, 40, 58.0),
+        def _trade(pnl, hours_ago):
+            return SimpleNamespace(realized_pnl=float(pnl), exit_time=datetime.now(UTC) - timedelta(hours=hours_ago))
+
+        _closed = {
+            "t1": [_trade(100, 5), _trade(200, 6), _trade(-50, 7)],
+            "t2": [_trade(300, 5), _trade(250, 6)],
+        }
+        _identities = [
+            {"trader_id": "t1", "username": "AlphaBot", "stored_display_name": "AlphaBot"},
+            {"trader_id": "t2", "username": "BetaTrader", "stored_display_name": "BetaTrader"},
         ]
 
-        class _FakeMgr:
-            def list_profiles(self, public_only=True):
-                return _profiles
+        async def _fake_broker_call(trader_id, method, *args, **kwargs):
+            assert method == "get_closed_trades"
+            return _closed[trader_id]
 
-        monkeypatch.setattr("api.social_feed.TraderProfileManager", _FakeMgr, raising=False)
-        # Also patch the import inside _build_leaderboard_snapshot
-        import sys
-        import types
+        monkeypatch.setattr(
+            "api.profiles.list_traders_for_ranking",
+            lambda limit=500: [dict(identity) for identity in _identities],
+        )
+        monkeypatch.setattr("api.trading._user_broker_call", _fake_broker_call)
+        monkeypatch.setattr("api.profiles._relation_counts", lambda trader_id: ({"t1": 80, "t2": 40}.get(trader_id, 0), 0))
 
-        fake_social = types.ModuleType("social.profiles")
-        fake_social.TraderProfileManager = _FakeMgr
-        monkeypatch.setitem(sys.modules, "social.profiles", fake_social)
-
-        return _profiles
+        return _identities
 
     def test_refresh_leaderboard_cache_writes_key(self, db_session, mock_profiles):
         """refresh_leaderboard_cache() must write the leaderboard key."""
@@ -367,15 +373,15 @@ class TestLeaderboardKey:
         ranks = [e["rank"] for e in entries]
         assert ranks == list(range(1, len(ranks) + 1)), f"Non-sequential ranks: {ranks}"
 
-    def test_leaderboard_sorted_by_sharpe_descending(self, db_session, mock_profiles):
-        """Entries are ranked highest Sharpe first."""
+    def test_leaderboard_sorted_by_return_descending(self, db_session, mock_profiles):
+        """Entries are ranked highest measured mean P&L first (the production sort)."""
         from api.db_store import db_get
         from api.social_feed import refresh_leaderboard_cache
 
         refresh_leaderboard_cache()
         entries = db_get("leaderboard").get("monthly", [])
-        sharpes = [e["sharpe"] for e in entries]
-        assert sharpes == sorted(sharpes, reverse=True), "Leaderboard not sorted by Sharpe descending"
+        returns = [e["return_3m"] for e in entries]
+        assert returns == sorted(returns, reverse=True), "Leaderboard not sorted by measured return descending"
 
     def test_get_leaderboard_endpoint_reads_from_db_store(self, db_session, monkeypatch):
         """GET /api/leaderboard returns the persisted snapshot when the key exists.

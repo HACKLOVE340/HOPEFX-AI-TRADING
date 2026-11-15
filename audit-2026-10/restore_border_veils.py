@@ -12,6 +12,7 @@ original alpha, and leaves the fills pinned. It pairs the two versions line by
 line, so a file that has other uncommitted work in it is untouched outside the
 single expression it restores.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -31,7 +32,7 @@ BORDER_HINT = re.compile(r"border[A-Za-z]*\s*[:=]")
 
 def is_border(text: str, at: int) -> bool:
     """Is the veil at `at` in a border position rather than a fill?"""
-    head = text[max(0, at - 40):at]
+    head = text[max(0, at - 40) : at]
     return bool(BORDER_HINT.search(head)) and not re.search(r"(background|backgroundColor|bg)\s*[:=]\s*$", head)
 
 
@@ -40,8 +41,7 @@ def main() -> int:
     changed_files = changed = 0
     for cur in sorted(SRC.rglob("*.tsx")) + sorted(SRC.rglob("*.ts")):
         rel = cur.relative_to(ROOT).as_posix()
-        head = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=ROOT,
-                              capture_output=True, text=True)
+        head = subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=ROOT, capture_output=True, text=True, check=False)
         if head.returncode:
             continue
         old_lines = head.stdout.split("\n")
@@ -58,16 +58,21 @@ def main() -> int:
                 if not hits:
                     continue
                 origs = [m for m in ORIG.finditer(o_line)]
-                rebuilt, cursor = [], 0
+                rebuilt = []
                 for m in hits:
-                    role, pct = m.group(1), int(m.group(2))
+                    role, _pct = m.group(1), int(m.group(2))
                     # match the same role on the HEAD line; else keep it pinned
                     cand = next((o for o in origs if o.group(1) == role), None)
                     if cand is None:
                         continue
                     origs.remove(cand)
-                    rebuilt.append((m.start(), m.end(),
-                                    f"rgb(var(--{role}-rgb) / {cand.group(2).lstrip('0') or '0'})".replace(" / .", " / 0.")))
+                    rebuilt.append(
+                        (
+                            m.start(),
+                            m.end(),
+                            f"rgb(var(--{role}-rgb) / {cand.group(2).lstrip('0') or '0'})".replace(" / .", " / 0."),
+                        )
+                    )
                 for start, end, text in reversed(rebuilt):
                     n_line = n_line[:start] + text + n_line[end:]
                 if n_line != new_lines[j1 + k]:
@@ -79,8 +84,7 @@ def main() -> int:
             print(f"  {rel}: {touched} border(s) restored")
             if not report:
                 cur.write_text("\n".join(out), encoding="utf8")
-    print(f"\n{changed} borders in {changed_files} files "
-          f"({'would restore' if report else 'restored'})")
+    print(f"\n{changed} borders in {changed_files} files ({'would restore' if report else 'restored'})")
     return 0
 
 

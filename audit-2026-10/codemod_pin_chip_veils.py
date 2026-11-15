@@ -48,8 +48,28 @@ from pathlib import Path
 
 SRC = Path("frontend/src")
 
-PAGE_GROUND_CAP = {"loss": 12, "gain": 6, "warn": 6, "accent": 7, "info": 10, "ai-model": 12, "link": 16, "bull": 6, "bear": 12}
-SURFACE_CAP = {"loss": 11, "gain": 14, "warn": 14, "accent": 15, "info": 17, "ai-model": 19, "link": 22, "bull": 14, "bear": 11}
+PAGE_GROUND_CAP = {
+    "loss": 12,
+    "gain": 6,
+    "warn": 6,
+    "accent": 7,
+    "info": 10,
+    "ai-model": 12,
+    "link": 16,
+    "bull": 6,
+    "bear": 12,
+}
+SURFACE_CAP = {
+    "loss": 11,
+    "gain": 14,
+    "warn": 14,
+    "accent": 15,
+    "info": 17,
+    "ai-model": 19,
+    "link": 22,
+    "bull": 14,
+    "bear": 11,
+}
 
 FILL = re.compile(r"rgb\(var\(--([a-z-]+)-rgb\)\s*/\s*(\.?\d+(?:\.\d+)?)\)")
 HEAD = re.compile(r"(border[a-zA-Z]*|solid|outline|boxShadow|textShadow)\s*:?\s*[\"'`]?$")

@@ -184,9 +184,9 @@ ma_config = StrategyConfig(
     symbol="EUR/USD",
     timeframe="1H",
     parameters={
-        'fast_period': 10,
-        'slow_period': 20,
-    }
+        "fast_period": 10,
+        "slow_period": 20,
+    },
 )
 strategy = MovingAverageCrossover(config=ma_config)
 self.strategy_manager.add_strategy("MA_Crossover_EURUSD", strategy)

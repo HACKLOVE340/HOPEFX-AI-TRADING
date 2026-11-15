@@ -26,6 +26,7 @@ import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -33,6 +34,9 @@ from api.auth import TokenPayload, require_role
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from ml.shared_candidate_serving import SharedCandidateServingAdapter
 
 # The POST routes below already required admin individually, but the GET routes
 # did not — drift reports, shadow-deployment state, retrain history and
@@ -85,6 +89,8 @@ class SharedRLPredictionRequest(BaseModel):
     decision_event_id: UUID
     decision_bar_at: datetime
     preceding_source_bar_at: datetime
+
+
 class SharedRLActivationRequest(BaseModel):
     """Human attestation required before a shared PPO policy can serve."""
 
@@ -108,7 +114,7 @@ class SharedRLDeactivationRequest(BaseModel):
 
 
 @router.get("/health", response_model=dict)
-async def mlops_health():
+async def mlops_health() -> dict[str, Any]:
     """Return MLOps pipeline health metrics."""
     from ml.continuous_learning import get_continuous_learning_pipeline
 
@@ -117,7 +123,7 @@ async def mlops_health():
 
 
 @router.get("/drift", response_model=dict)
-async def get_drift_status():
+async def get_drift_status() -> dict[str, Any]:
     """Return the latest drift detection report."""
     from ml.continuous_learning import get_continuous_learning_pipeline
 
@@ -132,7 +138,7 @@ async def get_drift_status():
 
 
 @router.post("/retrain", response_model=dict)
-async def trigger_retraining(request: ManualRetrainRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def trigger_retraining(request: ManualRetrainRequest, user: TokenPayload = Depends(require_role("admin"))) -> dict[str, Any]:
     """
     Trigger a manual retraining run.
 
@@ -183,7 +189,7 @@ async def trigger_retraining(request: ManualRetrainRequest, user: TokenPayload =
 
 
 @router.get("/shadow", response_model=dict)
-async def get_shadow_status():
+async def get_shadow_status() -> dict[str, Any]:
     """Return status of all shadow model deployments."""
     from ml.continuous_learning import get_continuous_learning_pipeline
 
@@ -221,7 +227,7 @@ async def activate_shared_rl_candidate(
     candidate_manifest_id: str,
     request: SharedRLActivationRequest,
     user: TokenPayload = Depends(require_admin_2fa),
-):
+) -> dict[str, Any]:
     """Activate a reviewed PPO candidate; training itself never promotes."""
     from database.connection import SessionLocal
     from ai.learning.experience_store import DurableExperienceStore
@@ -271,7 +277,7 @@ async def shared_rl_serving_status(
     symbol: str,
     timeframe: str,
     user: TokenPayload = Depends(require_admin_2fa),
-):
+) -> dict[str, Any]:
     """Read the active shared PPO pointer for a tenant/scope (superadmin + 2FA)."""
     from database.connection import SessionLocal
     from ai.learning.experience_store import DurableExperienceStore
@@ -309,7 +315,7 @@ async def deactivate_shared_rl_policy(
     timeframe: str,
     request: SharedRLDeactivationRequest,
     user: TokenPayload = Depends(require_admin_2fa),
-):
+) -> dict[str, Any]:
     """Fail closed for one active shared PPO policy, preserving its audit trail."""
     if request.tenant_id != tenant_id:
         raise HTTPException(status_code=422, detail="tenant_id in path and body must match")
@@ -350,7 +356,7 @@ async def deactivate_shared_rl_policy(
 
 
 @router.post("/promote/{version_id}", response_model=dict)
-async def promote_model(version_id: str, user: TokenPayload = Depends(require_admin_2fa)):
+async def promote_model(version_id: str, user: TokenPayload = Depends(require_admin_2fa)) -> dict[str, Any]:
     """
     Promote a shadow model to production.
 
@@ -381,7 +387,7 @@ async def promote_model(version_id: str, user: TokenPayload = Depends(require_ad
 
 
 @router.get("/retrain/history", response_model=dict)
-async def get_retrain_history():
+async def get_retrain_history() -> dict[str, Any]:
     """Return the history of model retrains / promotions for the MLOps dashboard."""
     from ml.continuous_learning import get_continuous_learning_pipeline
 
@@ -395,7 +401,7 @@ async def get_retrain_history():
 
 
 @router.get("/models/{version_id}/metrics", response_model=dict)
-async def get_model_metrics(version_id: str):
+async def get_model_metrics(version_id: str) -> dict[str, Any]:
     """Return metrics for a specific model version (from shadow-deployment results)."""
     from ml.continuous_learning import get_continuous_learning_pipeline
 
@@ -409,7 +415,7 @@ async def get_model_metrics(version_id: str):
     }
 
 
-def _shared_rl_adapter(tenant_id: str):
+def _shared_rl_adapter(tenant_id: str) -> SharedCandidateServingAdapter:
     """Build a tenant-bound candidate adapter at the trainer's candidate root."""
     from ai.learning.experience_store import DurableExperienceStore
     from database.connection import SessionLocal
@@ -430,7 +436,7 @@ async def approve_shared_rl_candidate(
     candidate_manifest_id: str,
     body: SharedRLCandidateApprovalRequest,
     user: TokenPayload = Depends(require_admin_2fa),
-):
+) -> dict[str, Any]:
     """Create an immutable, review-gated suggestion-serving activation manifest."""
     from ml.shared_candidate_serving import SharedCandidateServingError
 
@@ -479,7 +485,7 @@ async def predict_shared_rl_candidate(
     activation_manifest_id: str,
     body: SharedRLPredictionRequest,
     user: TokenPayload = Depends(require_admin_2fa),
-):
+) -> dict[str, Any]:
     """Return one causally validated PPO suggestion; this route cannot place orders."""
     from ml.shared_candidate_serving import (
         LiveStateSignal,
@@ -615,7 +621,9 @@ async def predict_shared_rl_candidate(
     except SharedCandidateServingError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
     except Exception as exc:
-        logger.warning("shared PPO prediction failed (%s)", type(exc).__name__)
+        # The type name alone made a live 503 undebuggable; the refusal message
+        # (e.g. which ExperienceValidationError fired) is the actionable part.
+        logger.warning("shared PPO prediction failed: %s: %s", type(exc).__name__, exc)
         raise HTTPException(
             status_code=503,
             detail="Shared PPO prediction is temporarily unavailable.",
@@ -637,7 +645,7 @@ async def revoke_shared_rl_candidate(
     activation_manifest_id: str,
     body: SharedRLCandidateRevocationRequest,
     user: TokenPayload = Depends(require_admin_2fa),
-):
+) -> dict[str, Any]:
     """Append an immutable revocation event so future prediction loads fail closed."""
     from ml.shared_candidate_serving import SharedCandidateServingError
 

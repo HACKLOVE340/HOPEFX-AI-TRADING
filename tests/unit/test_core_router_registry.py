@@ -300,9 +300,7 @@ def test_scan_tick_provider_returns_row_mappings(monkeypatch):
     from core.router_registry import _scan_tick_rows
 
     store = MagicMock()
-    store.query.return_value = pd.DataFrame(
-        [{"ts_ns": 123, "bid": 1.1, "ask": 1.2, "mid": 1.15, "volume": 4.0}]
-    )
+    store.query.return_value = pd.DataFrame([{"ts_ns": 123, "bid": 1.1, "ask": 1.2, "mid": 1.15, "volume": 4.0}])
     monkeypatch.setattr(data_layer.tick_store, "get_tick_store", lambda: store)
 
     rows = _scan_tick_rows("XAUUSD", 25)

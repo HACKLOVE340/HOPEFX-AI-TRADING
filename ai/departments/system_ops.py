@@ -91,6 +91,50 @@ def service_health(*, operator: str, **_: Any) -> dict[str, Any]:
     return {"available": True, "neural_engine": engine}
 
 
+def model_serving(*, operator: str, registry: Any | None = None, **_: Any) -> dict[str, Any]:
+    """What is serving inference, and whether anything earned the right to.
+
+    The registry answers three things this action keeps apart: whether a version
+    is promoted, which pointer was refused and in what state, and what paper
+    inference is allowed to use in the meantime. On 2026-11-05 the answer was
+    "nothing is promoted; the pointer is quarantined; paper uses it under a
+    recorded caveat" — and the platform reported that nowhere an operator could
+    see it. `active_version()` returning None was a log line, not a status.
+
+    `operator` is accepted and unused: serving identity is not per-operator.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        reg = registry or get_registry()
+        state = reg.serving_state()
+    except Exception as exc:
+        logger.warning("system_ops: model serving state unavailable: %s", exc)
+        return _unavailable(f"the model registry could not be read: {type(exc).__name__}: {exc}")
+
+    loaded: str | None = None
+    try:
+        from ml.live_inference import _predictor
+
+        if _predictor is not None and getattr(_predictor, "_model", None) is not None:
+            loaded = str(getattr(_predictor, "version", ""))
+    except Exception:  # the registry answer stands on its own
+        loaded = None
+
+    return {
+        "available": True,
+        "promoted": state.get("promoted"),
+        "pointer": state.get("pointer"),
+        "pointer_state": state.get("pointer_state"),
+        "reason": state.get("reason", ""),
+        "paper": state.get("paper"),
+        "assessed_at": state.get("assessed_at"),
+        # A model loaded in this process is a fact about this process; it is not
+        # evidence that the model is promoted, which is why it is a separate field.
+        "loaded_version": loaded,
+    }
+
+
 def recent_failures(*, operator: str, **_: Any) -> dict[str, Any]:
     """What has been failing, and — separately — what nobody counted.
 

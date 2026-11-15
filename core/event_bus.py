@@ -37,7 +37,7 @@ import struct
 import threading
 import time
 from collections import defaultdict
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -278,6 +278,7 @@ class MemoryMappedEventStore:
 # not re-read from the environment on every subscribe() call.
 _LOCAL_QUEUE_MAXSIZE: int = int(os.environ.get("EVENT_BUS_LOCAL_QUEUE_MAXSIZE", "10000"))
 
+
 # Prometheus counter for fallback queue drops (optional — degrades gracefully)
 class _CounterLike(Protocol):
     def labels(self, **labels: str) -> _CounterLike: ...
@@ -471,7 +472,7 @@ class PubsubPollHungError(RuntimeError):
     """
 
 
-def _consume_task_exception(task: asyncio.Future) -> None:
+def _consume_task_exception(task: asyncio.Future[Any]) -> None:
     """Mark a finished task's exception as retrieved so it is never logged as unhandled."""
     if not task.cancelled():
         task.exception()
@@ -811,10 +812,27 @@ class EventBus:
 
         # Redis path with auto-reconnect. It is its own generator so that its
         # final release is bounded and runs on every exit (see the method).
+        # The caller-isolation guard lives HERE, at the public entry: an
+        # `athrow` lands on THIS yield, not on the transport's inner one, so a
+        # guard only on the transport would be unreachable through the only
+        # seam consumers use (measured: `subscribe().athrow(RuntimeError)`
+        # escaped and killed the consumer the inner guard believed it
+        # protected). GeneratorExit and cancellation still pass through.
         async for msg in self._subscribe_redis(tuple(channels)):
-            yield msg
+            try:
+                yield msg
+            except GeneratorExit:
+                raise
+            except asyncio.CancelledError:
+                raise
+            except Exception as _caller_exc:
+                logger.exception(
+                    "EventBus: caller raised inside async-for on channels %s — subscription continues. Error: %s",
+                    channels,
+                    _caller_exc,
+                )
 
-    async def _subscribe_redis(self, channels: tuple[str, ...]) -> AsyncIterator[dict]:
+    async def _subscribe_redis(self, channels: tuple[str, ...]) -> AsyncIterator[dict[str, Any]]:
         """Redis transport for `subscribe`: reconnect, breaker, bounded release.
 
         Extracted so that ONE bounded release of the pubsub connection covers
@@ -989,7 +1007,7 @@ class EventBus:
             # dead peer cannot park the cancellation path.
             await _release_pubsub(pubsub)
 
-    async def _delegate_to_local_fallback(self, channels: tuple[str, ...]) -> AsyncIterator[dict]:
+    async def _delegate_to_local_fallback(self, channels: tuple[str, ...]) -> AsyncIterator[dict[str, Any]]:
         """Yield from the in-process fallback once the transport has given up.
 
         ``subscribe``'s contract is that a subscription ends when its CONSUMER
@@ -1137,3 +1155,16 @@ async def publish(channel: str, message: dict[str, Any]) -> None:
     instead of importing ``bus`` directly.
     """
     await bus.publish(channel, message)
+
+
+async def resilient_subscribe(*channels: str) -> AsyncGenerator[dict[str, Any], None]:
+    """Module-level subscribe over the global bus — the receiving twin of `publish`.
+
+    The same convenience, named for the semantics a cross-process listener
+    actually cares about: `EventBus.subscribe` reconnects a dropped Redis
+    connection and degrades to the local bus when Redis is gone, so a caller
+    that wants breach/tick events reaches for *this* name rather than the
+    singleton. The kill-switch's cross-pod listener imports it by name.
+    """
+    async for message in bus.subscribe(*channels):
+        yield message

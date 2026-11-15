@@ -28,6 +28,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { Bot, Eye, Hand, Mic, Minimize2, Monitor, Send, Square, UserRound, Volume2, VolumeX, X } from 'lucide-react';
 
+import { CommandCenter } from './presence/CommandCenter';
+import type { PlaneFacts } from './presence/panelField';
 import { PresenceCore } from './PresenceCore';
 import { PresenceReferenceCards } from './PresenceReferenceCards';
 import { PresencePicture } from './PresencePicture';
@@ -42,9 +44,10 @@ import { appendPoint, pointingAt, recogniseGesture, type TrackPoint } from './ge
 import { useHandGestures } from './useHandGestures';
 import { useFrameBudget } from './useFrameBudget';
 import type { SceneGraph } from './sceneGraph';
-import type { Presence } from './presence';
+import type { Presence, PresenceChannels } from './presence';
 import type { Surface } from './workspace';
 import { place, type LayoutName } from './layout';
+import { ASK_DOCK_LANE, releaseLane, reserveLane } from './floatingLanes';
 import { positionOf, type Layer, type Position } from './spatial';
 import { selectRenderer, singleProjection, type Projection, type Representation } from './projection';
 import { SurfaceView } from './SurfaceView';
@@ -64,7 +67,7 @@ const C = {
   hull: 'rgba(14,23,40,.82)',
   edge: '#1e2d47',
   edge2: '#2b3d5c',
-  text: '#e7edf7',
+  text: 'var(--text)',
   dim: '#a7b5c9',
   quiet: '#70809a',
   core: 'var(--link)',
@@ -97,7 +100,24 @@ const control: React.CSSProperties = {
 
 export interface PresenceStageProps {
   presence: Presence;
+  /** Per-channel evidence levels for the picture's life layer (ADR 0049). */
+  channels?: PresenceChannels;
   surfaces: readonly Surface[];
+  /**
+   * Which composition the plane wears while nothing is open.
+   *
+   * `stage` is the owner's face of the presence (ADR 0045, 2026-11-06): the
+   * approved artwork when the caller can navigate, otherwise the core and its
+   * suggestion cards. The drawn head exists only outside this composition —
+   * the artwork *is* the figure, so the core draws nothing over it.
+   * `command_center` — the figure in the chamber ringed by the ambient panel
+   * field — held this seat from 2026-11-03 to 2026-11-06 and was reversed by
+   * the owner: the panel stack was not the approved picture, and it is not to
+   * be the default face again without a new owner decision.
+   */
+  composition?: 'stage' | 'command_center';
+  /** What the hosting page measured, for the ambient field's statuses. */
+  planeFacts?: PlaneFacts;
   focusedId: string | null;
   listening: boolean;
   muted: boolean;
@@ -178,13 +198,18 @@ export interface PresenceStageProps {
 }
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
-  presence, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
+  presence, channels, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
+  composition = 'stage', planeFacts,
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
   projections, representation = 'core',
   onCommand, onTalk, onStop, onToggleMute, onCloseSurface, onPinSurface, onDrillSurface, onOpenPath, aiBudget, onExit,
 }) => {
   const [typed, setTyped] = useState('');
+  // The artwork composition has no permanent Ask bar — the print's bottom band
+  // is the invitation ("SUMMON ANY WORKSPACE"), and summoning it opens this
+  // overlay. Escape or sending closes it again.
+  const [summonOpen, setSummonOpen] = useState(false);
   // Where the figure looks while a reference card is open. Null when none is.
   const [cardGaze, setCardGaze] = useState<{ x: number; y: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -301,7 +326,49 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   // The default Presence tab is the owner-approved 16:9 HOPEFX scene. Keep
   // the older procedural plane available for standalone tests and callers that
   // do not provide navigation, but never stack both visual systems in the app.
-  const referenceArtwork = !hasSurfaces && Boolean(onOpenPath);
+  const referenceArtwork = composition === 'stage' && !hasSurfaces && Boolean(onOpenPath);
+  // The approved composition owns the idle plane, including the space the
+  // reference artwork used to take: two idles at once is not a composition.
+  const commandCenterShown = composition === 'command_center' && !hasSurfaces;
+  // The ask bar renders whenever the artwork owns the plane and the operator
+  // has summoned it, or whenever the surfaces view owns the plane at all.
+  const askDockOpen = !referenceArtwork || summonOpen;
+  const askFormRef = useRef<HTMLFormElement | null>(null);
+
+  // The dock claims the strip it occupies, so the persistent floating
+  // controls — the support launcher, the ⌘K hint — yield instead of landing
+  // on it. Measured in Chromium at 1440x781 before this claim existed: the
+  // launcher parked at its default bottom of 20 covered 58 of the Screen
+  // button's 92 pixels (its z-index of 1200 took the clicks), and the ⌘K
+  // hint covered the Ask label and the first 70px of the input. A strip
+  // cannot dodge, so it claims; everything that can dodge, avoids — the same
+  // registry the presence panel already reads its avoid-list from.
+  useEffect(() => {
+    if (!askDockOpen) {
+      releaseLane(ASK_DOCK_LANE);
+      return;
+    }
+    const el = askFormRef.current;
+    if (!el) return;
+    const publish = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        reserveLane(ASK_DOCK_LANE, { x: r.x, y: r.y, width: r.width, height: r.height });
+      }
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    // The strip's height changes when a status line wraps into it; jsdom
+    // suites without a stub have no ResizeObserver, and the mount publish
+    // already covers them.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', publish);
+      releaseLane(ASK_DOCK_LANE);
+    };
+  }, [askDockOpen]);
 
   // Multi-display permission is requested only by an operator action. Once
   // measured, secondary surfaces render through React portals into real popup
@@ -585,7 +652,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       screenStreamRef.current = stream;
       if (screenVideoRef.current) {
         screenVideoRef.current.srcObject = stream;
-        void screenVideoRef.current.play().catch(() => undefined);
+        // The preview is the operator's own just-granted capture, but a refused
+        // play() fires no error event — the rejected promise is the only signal
+        // the stage will ever get, so it is shown, not swallowed.
+        void screenVideoRef.current.play().catch((err: unknown) => {
+          setScreenReason(`Screen preview refused to play (${err instanceof DOMException ? err.name : String(err)}).`);
+        });
       }
       for (const track of stream.getTracks()) {
         track.addEventListener?.('ended', stopScreenShare, { once: true });
@@ -601,7 +673,9 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
   useEffect(() => {
     if (!screenOn || !screenVideoRef.current || !screenStreamRef.current) return;
     screenVideoRef.current.srcObject = screenStreamRef.current;
-    void screenVideoRef.current.play().catch(() => undefined);
+    void screenVideoRef.current.play().catch((err: unknown) => {
+      setScreenReason(`Screen preview refused to play (${err instanceof DOMException ? err.name : String(err)}).`);
+    });
   }, [screenOn]);
 
   useEffect(
@@ -917,15 +991,42 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             <div style={{ width: 'min(100%, calc(100vh * 1.7778))', maxWidth: 1536 }}>
               <PresencePicture
                 presence={presence}
+                channels={channels}
                 aiBudget={aiBudget}
                 onOpen={(path) => onOpenPath?.(path)}
+                onSummon={() => setSummonOpen(true)}
               />
             </div>
           </div>
         )}
         {/* The procedural cards remain available to standalone stage callers;
             the live app uses the single reference artwork above. */}
-        {!hasSurfaces && !referenceArtwork && <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />}
+        {!hasSurfaces && !referenceArtwork && !commandCenterShown && (
+          <PresenceReferenceCards onCommand={onCommand} onTurn={setCardGaze} />
+        )}
+        {commandCenterShown && (
+          <div
+            style={{
+              gridColumn: '1 / -1',
+              alignSelf: 'stretch',
+              minHeight: 0,
+              height: '100%',
+              position: 'relative',
+              zIndex: 0,
+            }}
+          >
+            <CommandCenter
+              presence={presence}
+              facts={planeFacts}
+              reducedMotion={motion.level !== 'full'}
+              utterance={utterance}
+              speechProgress={speechProgress}
+              speaking={speaking}
+              onSummon={() => inputRef.current?.focus()}
+              figureScale={scale}
+            />
+          </div>
+        )}
         <div
           style={{
             position: 'relative',
@@ -936,9 +1037,20 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             alignContent: anchor === 'top_left' ? 'start' : anchor === 'bottom_right' ? 'end' : 'center',
             gap: 'var(--space-14)',
             minWidth: 0,
+            // In the artwork composition this column holds only display-only
+            // overlays (the recent-conversation hull, the explainer) — and on
+            // a touch viewport their boxes sit exactly over the artwork's
+            // summon band: measured at 390x844, first the conversation hull
+            // and then the explainer's hull intercepted every tap, so a phone
+            // operator could not open the workspace from the artwork at all.
+            // Neither offers touch anything (the hover titles do not exist
+            // there), so the whole column passes the pointer through; the 3D
+            // presence is not rendered in this composition, and desktop hover
+            // is untouched.
+            pointerEvents: referenceArtwork && width < 768 ? 'none' : undefined,
           }}
         >
-          {!referenceArtwork && (threeDReady ? (
+          {!referenceArtwork && !commandCenterShown && (threeDReady ? (
             <Suspense fallback={presenceCore}>
               <LivePresence3D
                 presence={presence}
@@ -955,18 +1067,51 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
           {lastFew.length > 0 && (
             <ol
               aria-label="Recent conversation"
-              style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 'var(--space-4)', maxWidth: '46ch' }}
+              style={{
+                margin: 0,
+                padding: '10px 12px',
+                listStyle: 'none',
+                display: 'grid',
+                gap: 'var(--space-4)',
+                width: 'min(100%, 46ch)',
+                // A conversation over the artwork needs a hull, not raw text:
+                // unbounded, the operator answer painted itself across the
+                // whole picture (the 2026-11-06 screenshot's wall of text).
+                maxHeight: '38vh',
+                overflowY: 'auto',
+                background: 'rgba(10,17,30,.82)',
+                border: `1px solid ${C.edge2}`,
+                borderRadius: 10,
+                backdropFilter: 'blur(8px)',
+                WebkitBackdropFilter: 'blur(8px)',
+              }}
             >
               {lastFew.map((line, i) => (
                 <li
                   key={`${line.at}-${i}`}
                   data-cognitive-stream={line.who === 'ai' ? 'operator' : undefined}
-                  style={{ fontSize: 'var(--fs-body)', color: C.dim, textAlign: 'center' }}
+                  title={line.text}
+                  style={{
+                    fontSize: 'var(--fs-body)',
+                    color: C.dim,
+                    textAlign: 'center',
+                    // Presentation-only clamp: three lines in the recent list;
+                    // the full text stays on hover (title) and in the
+                    // accessibility tree, and long answers live in the
+                    // explainer aside or the workspace chat, not over the art.
+                    display: '-webkit-box',
+                    WebkitLineClamp: 3,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
                 >
                   <span style={{ color: line.who === 'ai' ? C.core : C.quiet, fontWeight: 700 }}>
                     {line.who === 'ai' ? '' : 'You: '}
                   </span>
-                  {line.text}
+                  {/* The stage renders plain text: the platform reference
+                      composes markdown for the chat surfaces, and the emphasis
+                      markers read as litter here. */}
+                  {line.text.replace(/\*\*/g, '')}
                   {line.interrupted && <em style={{ color: C.quiet }}> — interrupted</em>}
                 </li>
               ))}
@@ -986,7 +1131,12 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
             aria-label="Workspace"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(12, 1fr)',
+              // minmax(0,1fr), not 1fr: a bare 1fr track has an auto minimum,
+              // so a long sentence or an underscored kind (agent_activity)
+              // widened the panel past the stage and the stage clipped it
+              // mid-word — the 2026-11-06 screenshot cut "understood" in
+              // half. The 1128 grid already used minmax; this one now agrees.
+              gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
               gap: 'var(--space-12)',
               alignContent: 'start',
               maxHeight: '100%',
@@ -1134,10 +1284,13 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
 
       {/* Ask. One line, always here, because the way to make something appear
           should never be hidden behind a menu. */}
-      {!referenceArtwork && <form
-        onSubmit={submit}
+      {askDockOpen && <form
+        ref={askFormRef}
+        onSubmit={(e) => { submit(e); if (referenceArtwork) setSummonOpen(false); }}
+        onKeyDown={(e) => { if (referenceArtwork && e.key === 'Escape') setSummonOpen(false); }}
         style={{
-          position: 'relative',
+          position: referenceArtwork ? 'absolute' : 'relative',
+          ...(referenceArtwork ? { left: 0, right: 0, bottom: 0, zIndex: 3 } : {}),
           display: 'flex',
           gap: 'var(--space-9)',
           flexWrap: 'wrap',
@@ -1153,6 +1306,7 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         <input aria-labelledby="hub-ask-label"
           id="hub-ask"
           ref={inputRef}
+          autoFocus={referenceArtwork && summonOpen}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           placeholder="Show me everything affecting gold · focus on risk · simplify this"

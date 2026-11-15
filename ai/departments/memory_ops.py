@@ -34,6 +34,19 @@ applied at the read, so anything that forgot to apply it leaked. `ai/memory/
 tiers.py` keys by operator, so a call that forgets the argument finds nothing
 rather than finding everybody — and this module never passes an operator it was
 not given.
+
+## Workspace and channel are the caller's, and the default is the narrow one
+
+BOPS row 7 asks memory to be remembered per workspace and to follow the person
+across channels. Both live on the entry (`ai/memory/tiers.py`); this module
+forwards them and adds `recall_workspace`, which reads one workspace grouped by
+the channel each fact arrived on.
+
+Neither argument is inferred here. A caller that does not name a workspace gets
+the operator's own (`workspace_id or operator`, the rule the store already
+applied); a caller that names one it has no memory in gets an empty answer, not
+somebody else's. A department that guessed a workspace from a session cookie
+would be handing one client's recollection to another.
 """
 
 from __future__ import annotations
@@ -53,8 +66,20 @@ def _unavailable(reason: str) -> dict[str, Any]:
     return {"available": False, "reason": reason}
 
 
-def recall_memory(*, operator: str, kind: str | None = None, **_: Any) -> dict[str, Any]:
-    """One operator's memory, across the tiers, bounded."""
+def recall_memory(
+    *,
+    operator: str,
+    kind: str | None = None,
+    workspace_id: str | None = None,
+    channel: str | None = None,
+    **_: Any,
+) -> dict[str, Any]:
+    """One operator's memory in one workspace, across the tiers, bounded.
+
+    `workspace_id` and `channel` are optional so an existing caller keeps its
+    answer; when they are given, the read is narrowed and the scope is echoed
+    back so the model can attribute what it recalls.
+    """
     if not operator or not operator.strip():
         # Not a default and not everybody's memory. An unscoped recall is the
         # P0 above with a longer reach.
@@ -65,8 +90,11 @@ def recall_memory(*, operator: str, kind: str | None = None, **_: Any) -> dict[s
     except Exception as exc:  # pragma: no cover
         return _unavailable(f"the memory package could not be imported: {type(exc).__name__}")
 
+    if workspace_id is not None and not workspace_id.strip():
+        return _unavailable("a recall in a blank workspace would be a recall in everybody's")
+
     try:
-        by_tier = tiers.recall_all(operator=operator)
+        by_tier = tiers.recall_all(operator=operator, workspace_id=workspace_id, channel=channel)
     except Exception as exc:
         logger.warning("memory_ops: recall failed: %s", exc)
         return _unavailable(f"memory could not be read: {type(exc).__name__}")
@@ -83,12 +111,57 @@ def recall_memory(*, operator: str, kind: str | None = None, **_: Any) -> dict[s
     return {
         "available": True,
         "operator": operator,
+        "workspace_id": workspace_id or operator,
+        "channel": channel,
         "tiers": trimmed,
         # Stated. A truncated recall that looked complete would have the model
         # reason from a history it believes is all of it.
         "dropped_by_limit": dropped,
         "limit_per_tier": RECALL_LIMIT,
     }
+
+
+def recall_workspace(
+    *,
+    operator: str,
+    workspace_id: str | None = None,
+    limit: int = RECALL_LIMIT,
+    **_: Any,
+) -> dict[str, Any]:
+    """One workspace's memory grouped by the channel each entry arrived on.
+
+    BOPS row 7's read. The answer says which channel a fact came from, because a
+    recollection handed back without attribution is one the assistant can only
+    present as anonymous, and "you told the voice line that on Tuesday" is a
+    different sentence from "I know that".
+    """
+    if not operator or not operator.strip():
+        return _unavailable("a workspace recall needs an operator; a workspace is not an identity")
+    if workspace_id is not None and not workspace_id.strip():
+        return _unavailable("a blank workspace would read every workspace this operator has")
+
+    try:
+        from ai.memory import tiers
+    except Exception as exc:  # pragma: no cover
+        return _unavailable(f"the memory package could not be imported: {type(exc).__name__}")
+
+    try:
+        found = tiers.recall_across_channels(
+            operator=operator,
+            workspace_id=workspace_id,
+            limit=max(1, int(limit)),
+        )
+    except Exception as exc:
+        logger.warning("memory_ops: workspace recall failed: %s", exc)
+        return _unavailable(f"memory could not be read: {type(exc).__name__}")
+
+    found["available"] = True
+    found["operator"] = operator
+    found["limit_per_channel"] = max(1, int(limit))
+    # Said outright: a workspace with nothing in it and a backend outage are
+    # different answers, and only one of them means "you have never told me".
+    found["empty"] = found.get("total", 0) == 0
+    return found
 
 
 def memory_health(*, operator: str, **_: Any) -> dict[str, Any]:
@@ -151,9 +224,20 @@ def describe_retention(*, operator: str, **_: Any) -> dict[str, Any]:
             "erasure is the operator's right and needs a human who meant it, so it runs through "
             "ai/memory/governance.py:forget from an authenticated request, never from a model's tool loop."
         ),
-        "what_this_agent_can_do": ("recall_memory", "memory_health", "describe_retention"),
+        "what_this_agent_can_do": (
+            "recall_memory",
+            "recall_workspace",
+            "memory_health",
+            "describe_retention",
+        ),
         "what_this_agent_cannot_do": ("forget", "correct", "approve a long-term memory"),
     }
 
 
-__all__ = ["RECALL_LIMIT", "describe_retention", "memory_health", "recall_memory"]
+__all__ = [
+    "RECALL_LIMIT",
+    "describe_retention",
+    "memory_health",
+    "recall_memory",
+    "recall_workspace",
+]

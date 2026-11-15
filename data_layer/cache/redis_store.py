@@ -85,6 +85,7 @@ def _decode_float_object(raw: str) -> dict[str, float] | None:
         return None
     return cast(dict[str, float], value)
 
+
 _OHLCV_TTL: dict[str, int] = {
     "1m": 300,
     "5m": 900,

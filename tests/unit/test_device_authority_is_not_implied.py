@@ -73,7 +73,9 @@ def _grant(**overrides) -> Grant:
     return Grant(**base)
 
 
-def _verdict(grant: Grant, authority: Authority, *, device_id: str = "kitchen:light", enrollment: Enrollment | None = None):
+def _verdict(
+    grant: Grant, authority: Authority, *, device_id: str = "kitchen:light", enrollment: Enrollment | None = None
+):
     return scope_verdict(
         enrollment or _enrollment(),
         [grant],

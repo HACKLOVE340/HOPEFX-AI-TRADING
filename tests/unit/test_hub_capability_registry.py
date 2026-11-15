@@ -301,10 +301,42 @@ def test_readiness_keeps_implementation_and_reachability_separate():
     assert measured.implementation == "pass"
     assert measured.production_reachability == "pass"
 
-    unmeasured = next(cap for cap in REGISTRY if cap.state == "live" and not cap.consumer_evidence)
+    # Roll-ups are `not_applicable` by design: they are derived from the rows
+    # beneath them and have no consumer of their own (see `readiness`).
+    from ai.hub.capabilities import ROLLUP_IDS
+
+    # A live row with no registered consumer is `unknown`, and that is asserted
+    # on a synthetic row rather than on whichever registry entry happens to be
+    # uncited this week — the old form made "the backlog exists" a test, so
+    # finishing the backlog failed it.
+    from ai.hub.capabilities import Capability
+
+    unmeasured = Capability(
+        id="synthetic.unmeasured",
+        section="Z",
+        layer="C",
+        title="Live, measured, unreached",
+        state="live",
+        evidence="ai.hub.capabilities:readiness",
+    )
     vector = readiness(unmeasured)
     assert vector.implementation == "pass"
     assert vector.production_reachability == "unknown"
+
+    # And no live row is in that state: every one names a consumer that imports
+    # it (or defines and uses it, for a self-reached capability).
+    from ai.hub.capabilities import readiness_report
+
+    report = readiness_report()
+    unregistered = [
+        cap.id for cap in REGISTRY if cap.state == "live" and cap.id not in ROLLUP_IDS and not cap.consumer_evidence
+    ]
+    assert unregistered == [], unregistered
+    assert all(
+        report[cap.id]["production_reachability"] == "pass"
+        for cap in REGISTRY
+        if cap.state == "live" and cap.id not in ROLLUP_IDS
+    )
 
 
 @pytest.mark.asyncio
@@ -315,8 +347,20 @@ async def test_readiness_endpoint_exposes_every_capability_without_guessing_unkn
     body = await ai_core_capability_readiness(TokenPayload(sub="owner", role="superadmin"))
     assert body["total"] == 233
     assert len(body["capabilities"]) == 233
-    assert body["production_reachability_measured"] >= 5
-    assert body["production_reachability_unknown"] > 0
+    # Every row now carries a DECIDED verdict, and "measured" counts exactly
+    # those: an unmeasured row would come back as unknown rather than as a quiet
+    # pass, and the count would fall. `not_applicable` is a decision too — a
+    # derived roll-up is neither measured nor unknown — so it is asserted on the
+    # rows themselves below rather than by subtracting them from the total.
+    from ai.hub.capabilities import ROLLUP_IDS
+
+    assert body["production_reachability_measured"] == 233
+    assert body["production_reachability_unknown"] == 0
+    assert {
+        cap_id
+        for cap_id, vector in body["capabilities"].items()
+        if vector["production_reachability"] == "not_applicable"
+    } == set(ROLLUP_IDS)
     assert body["invalid_vectors"] == {}
 
 

@@ -125,7 +125,17 @@ from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
 
-_REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+
+def _redis_url() -> str:
+    """The configured Redis URL — "" when none is configured (F-33).
+
+    Never a loopback default: a URL the operator did not write is a server the
+    deployment does not run, and dialling one hides a configuration gap behind
+    a connection that sometimes works.
+    """
+    from cache.redis_client import redis_url_for_clients
+
+    return redis_url_for_clients()
 _CB_FAILURE_THRESHOLD = int(os.getenv("ORCHESTRATOR_CB_FAILURES", "5"))
 _CB_RECOVERY_TIMEOUT_S = float(os.getenv("ORCHESTRATOR_CB_RECOVERY_S", "30.0"))
 _WS_BROADCAST_QUEUE_SIZE = int(os.getenv("ORCHESTRATOR_WS_QUEUE", "256"))
@@ -377,6 +387,12 @@ class MarketDataOrchestrator:
 
         # Background task handle — tracked so stop() can cancel it immediately
         self._uptime_task: asyncio.Task[None] | None = None
+        #: The multi-symbol tick feed (Twelve Data / Alpha Vantage / Yahoo). It is
+        #: the only feed that prices the seven non-gold symbols, so its absence was
+        #: a silent hole in the price path rather than a degraded feature.
+        self._multi_feed: Any | None = None
+        #: Background startup of the six external feeds that cannot produce a price.
+        self._aux_feeds_task: asyncio.Task[None] | None = None
 
         # Tick subscriber callbacks: name → Callable[[GoldTick], None]
         # Registered via subscribe_ticks(); called on every accepted tick.
@@ -462,13 +478,13 @@ class MarketDataOrchestrator:
         try:
             from redis.client import Redis
 
-            r = Redis.from_url(redis_url_with_password(_REDIS_URL), decode_responses=False)
+            r = Redis.from_url(redis_url_with_password(_redis_url()), decode_responses=False)
             r.ping()
             self._redis = r
             self._redis_store._r = r
             self._calendar._redis = r
             self._redis_healthy = True
-            logger.info("MarketDataOrchestrator: Redis connected (%s)", redact_url(_REDIS_URL))
+            logger.info("MarketDataOrchestrator: Redis connected (%s)", redact_url(_redis_url()))
         except Exception as exc:
             self._redis_healthy = False
             # Warn (not error) — degraded mode is expected in dev/offline environments.
@@ -488,6 +504,10 @@ class MarketDataOrchestrator:
             # Non-fatal — lineage is an audit trail, not a trading dependency.
             logger.warning("MarketDataOrchestrator: lineage store error: %s", exc)
 
+        # Hard cap for any external feed's startup, so the orchestrator never
+        # blocks the HTTP server on an unreachable provider.
+        _FEED_TIMEOUT = float(os.getenv("ORCHESTRATOR_FEED_TIMEOUT_S", "15.0"))
+
         # 3. Gold feed manager
         try:
             self._gold_feed = GoldFeedManager(redis_client=self._redis)
@@ -496,82 +516,23 @@ class MarketDataOrchestrator:
         except Exception as exc:
             logger.error("MarketDataOrchestrator: GoldFeedManager error: %s", exc)
 
-        # 4. News sentiment engine
-        try:
-            self._sentiment._redis = self._redis
-            await self._sentiment.start()
-            logger.info("MarketDataOrchestrator: NewsSentimentEngine started")
-        except Exception as exc:
-            logger.warning("MarketDataOrchestrator: sentiment engine error: %s", exc)
+        # 3b. Multi-symbol tick feed — Twelve Data / Alpha Vantage / Yahoo
+        #
+        # This is the only feed that prices the rest of the universe. It was
+        # never instantiated: `get_multi_source_feed()` existed, `start()` existed,
+        # `data_layer.quotes.get_multisource_quote()` read its singleton — and
+        # nothing ever called it, so `_feed_instance` stayed None and seven of the
+        # eight symbols had no live price by construction. Gold had a manager;
+        # everything else had a configuration file and a dormant class.
+        await self._start_multi_feed(_FEED_TIMEOUT)
 
-        # 5. Macro calendar
-        try:
-            self._calendar._redis = self._redis
-            await self._calendar.start()
-            logger.info("MarketDataOrchestrator: MacroCalendarEngine started")
-        except Exception as exc:
-            logger.warning("MarketDataOrchestrator: calendar engine error: %s", exc)
-
-        # Feed startup timeout — prevents blocking startup when external APIs
-        # are unreachable (CFTC, IMF, FRED, WGC, Yahoo).  Each feed has its
-        # own retry logic; the timeout here is a hard cap so the orchestrator
-        # never blocks the HTTP server from accepting connections.
-        _FEED_TIMEOUT = float(os.getenv("ORCHESTRATOR_FEED_TIMEOUT_S", "15.0"))
-
-        # 6. FRED → MacroStore bridge
-        # Timeouts on feeds 6-9 are expected in offline/dev environments.
-        # Each feed injects zero-filled neutral series so ML features are never
-        # NaN.  Log at INFO (not WARNING) — degraded mode is handled gracefully.
-        try:
-            await asyncio.wait_for(self._macro_bridge.start(), timeout=_FEED_TIMEOUT)
-            logger.info("MarketDataOrchestrator: MacroStoreBridge started")
-        except TimeoutError:
-            logger.info(
-                "MarketDataOrchestrator: MacroStoreBridge timed out after %.0fs "
-                "— macro features degraded (FRED unreachable, neutral series injected)",
-                _FEED_TIMEOUT,
-            )
-        except Exception as exc:
-            logger.info("MarketDataOrchestrator: macro bridge error: %s", exc)
-
-        # 7. CFTC COT feed — real gold futures positioning (free, weekly)
-        try:
-            await asyncio.wait_for(self._cot_feed.start(), timeout=_FEED_TIMEOUT)
-            logger.info("MarketDataOrchestrator: CFTCCOTFeed started")
-        except TimeoutError:
-            logger.info(
-                "MarketDataOrchestrator: CFTCCOTFeed timed out after %.0fs "
-                "— COT features zero-filled (CFTC unreachable)",
-                _FEED_TIMEOUT,
-            )
-        except Exception as exc:
-            logger.info("MarketDataOrchestrator: COT feed error: %s", exc)
-
-        # 8. IMF central bank gold reserves (free, monthly)
-        try:
-            await asyncio.wait_for(self._imf_feed.start(), timeout=_FEED_TIMEOUT)
-            logger.info("MarketDataOrchestrator: IMFGoldFeed started")
-        except TimeoutError:
-            logger.info(
-                "MarketDataOrchestrator: IMFGoldFeed timed out after %.0fs "
-                "— IMF features zero-filled (dataservices.imf.org unreachable)",
-                _FEED_TIMEOUT,
-            )
-        except Exception as exc:
-            logger.info("MarketDataOrchestrator: IMF feed error: %s", exc)
-
-        # 9. Yahoo Finance cross-asset macro (SPX, GLD, copper, oil, USDCNY)
-        try:
-            await asyncio.wait_for(self._yahoo_macro.start(), timeout=_FEED_TIMEOUT)
-            logger.info("MarketDataOrchestrator: YahooMacroFeed started")
-        except TimeoutError:
-            logger.info(
-                "MarketDataOrchestrator: YahooMacroFeed timed out after %.0fs "
-                "— Yahoo macro features zero-filled (Yahoo Finance unreachable)",
-                _FEED_TIMEOUT,
-            )
-        except Exception as exc:
-            logger.info("MarketDataOrchestrator: Yahoo macro feed error: %s", exc)
+        # 4-9. News, calendar, FRED, CFTC, IMF and Yahoo macro — in the background.
+        # See _start_auxiliary_feeds for why these must not block startup: none of
+        # them can produce a price, and six fifteen-second timeouts exceed the app's
+        # own startup budget, which used to leave the whole data layer un-started.
+        self._aux_feeds_task = asyncio.create_task(
+            self._start_auxiliary_feeds(_FEED_TIMEOUT), name="orchestrator_aux_feeds"
+        )
 
         # 10. Ensure macro CSV fallback is loaded so features are never zero at startup
         #    at startup even without a FRED key or network access.
@@ -598,6 +559,120 @@ class MarketDataOrchestrator:
 
         logger.info("MarketDataOrchestrator: all components started")
 
+    async def _start_auxiliary_feeds(self, timeout_s: float) -> None:
+        """Start the slow, external feeds without holding up the price path.
+
+        These six (news, calendar, FRED, CFTC, IMF, Yahoo macro) each make outbound
+        HTTP calls, and each is allowed ``ORCHESTRATOR_FEED_TIMEOUT_S`` to do it —
+        fifteen seconds by default. Started inline, an offline box spent ninety
+        seconds here before reaching the end of ``start()``, while the app's own
+        startup budget (``ORCHESTRATOR_STARTUP_TIMEOUT_S``, sixty seconds) had
+        already cancelled the attempt, and the retry re-ran the same ninety. The
+        visible result was a data layer that never finished starting — no gold
+        ticks, no multi-symbol ticks, and an operator who had configured a
+        provider correctly still saw a dead feed.
+
+        None of these six can produce a price. They fill macro and sentiment
+        features, and every consumer of those already handles them being absent
+        (zero-filled series, ``available: false``). So they run here, in the
+        background, and the price path is started first, synchronously.
+        """
+        # News sentiment engine
+        try:
+            self._sentiment._redis = self._redis
+            await self._sentiment.start()
+            logger.info("MarketDataOrchestrator: NewsSentimentEngine started")
+        except Exception as exc:
+            logger.warning("MarketDataOrchestrator: sentiment engine error: %s", exc)
+
+        # Macro calendar
+        try:
+            self._calendar._redis = self._redis
+            await self._calendar.start()
+            logger.info("MarketDataOrchestrator: MacroCalendarEngine started")
+        except Exception as exc:
+            logger.warning("MarketDataOrchestrator: calendar engine error: %s", exc)
+
+        # FRED -> MacroStore bridge
+        # Timeouts are expected in offline/dev environments. Each feed injects
+        # zero-filled neutral series so ML features are never NaN; log at INFO.
+        try:
+            await asyncio.wait_for(self._macro_bridge.start(), timeout=timeout_s)
+            logger.info("MarketDataOrchestrator: MacroStoreBridge started")
+        except TimeoutError:
+            logger.info(
+                "MarketDataOrchestrator: MacroStoreBridge timed out after %.0fs "
+                "— macro features degraded (FRED unreachable, neutral series injected)",
+                timeout_s,
+            )
+        except Exception as exc:
+            logger.info("MarketDataOrchestrator: macro bridge error: %s", exc)
+
+        # CFTC COT feed — real gold futures positioning (free, weekly)
+        try:
+            await asyncio.wait_for(self._cot_feed.start(), timeout=timeout_s)
+            logger.info("MarketDataOrchestrator: CFTCCOTFeed started")
+        except TimeoutError:
+            logger.info(
+                "MarketDataOrchestrator: CFTCCOTFeed timed out after %.0fs "
+                "— COT features zero-filled (CFTC unreachable)",
+                timeout_s,
+            )
+        except Exception as exc:
+            logger.info("MarketDataOrchestrator: COT feed error: %s", exc)
+
+        # IMF central bank gold reserves (free, monthly)
+        try:
+            await asyncio.wait_for(self._imf_feed.start(), timeout=timeout_s)
+            logger.info("MarketDataOrchestrator: IMFGoldFeed started")
+        except TimeoutError:
+            logger.info(
+                "MarketDataOrchestrator: IMFGoldFeed timed out after %.0fs "
+                "— IMF features zero-filled (dataservices.imf.org unreachable)",
+                timeout_s,
+            )
+        except Exception as exc:
+            logger.info("MarketDataOrchestrator: IMF feed error: %s", exc)
+
+        # Yahoo Finance cross-asset macro (SPX, GLD, copper, oil, USDCNY)
+        try:
+            await asyncio.wait_for(self._yahoo_macro.start(), timeout=timeout_s)
+            logger.info("MarketDataOrchestrator: YahooMacroFeed started")
+        except TimeoutError:
+            logger.info(
+                "MarketDataOrchestrator: YahooMacroFeed timed out after %.0fs "
+                "— Yahoo macro features zero-filled (Yahoo Finance unreachable)",
+                timeout_s,
+            )
+        except Exception as exc:
+            logger.info("MarketDataOrchestrator: Yahoo macro feed error: %s", exc)
+
+    async def _start_multi_feed(self, timeout_s: float) -> bool:
+        """Start the multi-symbol tick feed; return whether it started.
+
+        Its own method because it is the step that was missing entirely: seven of
+        the eight symbols had a configured provider chain, a working feed class
+        and no caller. A test can point this at a fake feed and assert the
+        orchestrator actually starts one, which is not a property any amount of
+        reading the class would have caught.
+        """
+        try:
+            from data_feed.multi_source_feed import get_multi_source_feed
+
+            self._multi_feed = get_multi_source_feed()
+            await asyncio.wait_for(self._multi_feed.start(), timeout=timeout_s)
+            logger.info("MarketDataOrchestrator: multi-symbol tick feed started")
+            return True
+        except TimeoutError:
+            logger.warning(
+                "MarketDataOrchestrator: multi-symbol tick feed timed out after %.0fs — "
+                "non-gold symbols will have no live price until it connects",
+                timeout_s,
+            )
+        except Exception as exc:
+            logger.warning("MarketDataOrchestrator: multi-symbol tick feed error: %s", exc)
+        return False
+
     async def stop(self) -> None:
         """
         Gracefully stop all components in reverse startup order.
@@ -609,6 +684,12 @@ class MarketDataOrchestrator:
           4. GoldFeedManager (all price feed HTTP sessions)
           5. DataLineageStore (flush queue, close SQLite)
         """
+        # 0. Auxiliary feed startup (may still be waiting on an unreachable host)
+        aux = getattr(self, "_aux_feeds_task", None)
+        if aux is not None and not aux.done():
+            aux.cancel()
+            await asyncio.gather(aux, return_exceptions=True)
+
         # 1. COT feed
         try:
             await self._cot_feed.stop()
@@ -646,7 +727,15 @@ class MarketDataOrchestrator:
             except Exception as exc:
                 logger.debug("NewsSentimentEngine stop error: %s", exc)
 
-        # 4. Gold feed manager
+        # 4. Multi-symbol tick feed
+        multi = getattr(self, "_multi_feed", None)
+        if multi is not None:
+            try:
+                await multi.stop()
+            except Exception as exc:
+                logger.debug("MultiSourceTickFeed stop error: %s", exc)
+
+        # 4b. Gold feed manager
         if self._gold_feed:
             try:
                 await self._gold_feed.stop()
@@ -1503,12 +1592,22 @@ class MarketDataOrchestrator:
             # Redis health is surfaced explicitly so monitoring dashboards can
             # page on degraded mode — Redis failure is NOT a silent event.
             "redis_healthy": self._redis_healthy,
-            "redis_url": _REDIS_URL,
+            "redis_url": _redis_url(),
             "redis": self._redis_store.stats(),
             "lineage": self._lineage.stats(),
         }
         if self._gold_feed:
             h["gold_feed"] = self._gold_feed.health()
+        multi = getattr(self, "_multi_feed", None)
+        if multi is not None:
+            try:
+                status = multi.status()
+            except Exception as exc:  # a feed that cannot report is not healthy
+                status = {"running": False, "error": type(exc).__name__}
+            h["multi_source_feed"] = status
+            # One line an operator can act on, instead of reading eleven booleans.
+            fresh = [sym for sym, st in (status.get("symbols") or {}).items() if st.get("fresh")]
+            h["multi_source_feed"]["fresh_symbols"] = sorted(fresh)
         h["dqe"] = self._dqe.get_source_health()
         h["dqe_latency"] = self._dqe.latency_report()
         snap = self._micro.get_snapshot()
@@ -1600,6 +1699,22 @@ class MarketDataOrchestrator:
 
 # ── Module-level singleton ────────────────────────────────────────────────────
 orchestrator = MarketDataOrchestrator()
+
+
+def get_data_quality_engine() -> DataQualityEngine:
+    """The process-level quality engine every feed validates ticks into.
+
+    `data_layer`'s public surface is `orchestrator`, `tick_store` and
+    `feeds.*` (gate G), and `data_layer.quality.engine` is an internal — so
+    `core/app_state.py` had no sanctioned way to reach the singleton and the
+    gate refused the direct import. This is the sanctioned way: the
+    orchestrator already owns `dqe` (it passes every tick through it), so the
+    accessor belongs here rather than in a convenience module.
+
+    Returns the singleton itself, not a copy: callers read `get_source_health()`
+    and the point is to read the same object the feeds wrote to.
+    """
+    return dqe
 
 
 def get_feed_outage_status() -> dict[str, Any]:

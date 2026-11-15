@@ -110,10 +110,10 @@ def calculate_commission(trade_amount: float, tier: str) -> float:
         Commission amount to charge
     """
     commission_rates = {
-        'starter': 0.005,      # 0.5%
-        'professional': 0.003,  # 0.3%
-        'enterprise': 0.002,    # 0.2%
-        'elite': 0.001          # 0.1%
+        "starter": 0.005,  # 0.5%
+        "professional": 0.003,  # 0.3%
+        "enterprise": 0.002,  # 0.2%
+        "elite": 0.001,  # 0.1%
     }
 
     rate = commission_rates.get(tier.lower(), 0.005)

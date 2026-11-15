@@ -6,23 +6,27 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload
-from core.ai_tool_permissions import ToolPermissionRegistry, ToolPermission, ToolRisk
-from persistence.approval_store import DurableApprovalStore
+from core.ai_tool_permissions import ToolPermissionRegistry
 from ._shared import _log_superadmin_action, _require_superadmin
 
 router = APIRouter(prefix="/superadmin/ai-operations", tags=["ai-operations"])
 
-_registry = ToolPermissionRegistry(
-    (
-        ToolPermission("market.read", "1.0.0", ToolRisk.READ_ONLY),
-        ToolPermission("paper.order", "1.0.0", ToolRisk.PAPER_TRADING),
-        ToolPermission("live.order", "1.0.0", ToolRisk.LIVE_TRADING),
-    ),
-    version="permissions-2026-09-05",
-    # The router owns its own durable store, as the tool bus does. It does not reach
-    # into the `ai` package for one.
-    approval_store=DurableApprovalStore.from_env(),
-)
+
+def _registry() -> ToolPermissionRegistry:
+    """The department registry, which is the one the ToolBus is built from.
+
+    This router kept a second, hand-written catalog — three tools at version
+    `permissions-2026-09-05` — that nothing validated against the real one and
+    that no bus was ever built from. It could not answer for the actions that
+    exist, and it could answer for tools that do not: the review surface for AI
+    tool permissions was reviewing a list nobody executed.
+
+    Imported lazily because `ai.departments` builds the action table and the
+    durable approval store, which a router should not do at import time.
+    """
+    from ai.departments import permission_registry
+
+    return permission_registry()
 
 
 class ToolReviewBody(BaseModel):
@@ -33,7 +37,21 @@ class ToolReviewBody(BaseModel):
 
 @router.get("/permissions")
 async def get_permissions(user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    return {"version": _registry.version, "tools": sorted(_registry._permissions)}
+    try:
+        registry = _registry()
+    except Exception as exc:  # a registry that cannot be built is not an empty catalog
+        raise HTTPException(
+            status_code=503,
+            detail=f"the department tool registry is unavailable: {type(exc).__name__}",
+        ) from exc
+    names = registry.tool_names()
+    return {
+        "version": registry.version,
+        "tools": list(names),
+        # Which of them need a durable human approval, read from the same object
+        # that will enforce it.
+        "approval_required": [name for name in names if registry.approval_required(name)],
+    }
 
 
 @router.post("/permissions/review")
@@ -41,7 +59,14 @@ async def review_permission(
     body: ToolReviewBody,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    review = _registry.review(body.tool_name, approved=body.approved, live_mode=body.live_mode)
+    try:
+        registry = _registry()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"the department tool registry is unavailable: {type(exc).__name__}",
+        ) from exc
+    review = registry.review(body.tool_name, approved=body.approved, live_mode=body.live_mode)
     _log_superadmin_action(user, "ai_tool_permission_review", f"tool={body.tool_name} allowed={review.allowed}")
     return {
         "allowed": review.allowed,

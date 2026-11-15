@@ -22,6 +22,10 @@ SCOPE
   --report   list what would change, write nothing
   (default)  rewrite in place
 """
+
+# ruff: noqa: PLR2004 — dated audit artefact, kept byte-faithful to what ran:
+# PLR2004 are measurement thresholds and scratch paths recorded as-is,
+# not patterns to copy; structural findings are fixed in place.
 from __future__ import annotations
 
 import argparse
@@ -49,7 +53,7 @@ ROLE_INK = {
 CANVAS = re.compile(r"lightweight-charts|chart\.js|echarts|from 'recharts'")
 EXEMPT_PATH = re.compile(r"features/chart-bot/|\.test\.tsx?$")
 
-FLOOR = 4.55          # AA for body text plus the same +0.05 margin the gate uses
+FLOOR = 4.55  # AA for body text plus the same +0.05 margin the gate uses
 
 
 COMMENT = re.compile(r"/\*[\s\S]*?\*/")
@@ -74,7 +78,7 @@ def light_palette(css: str) -> dict[str, str]:
             if not depth:
                 break
         j += 1
-    body = css[i + 1:j]
+    body = css[i + 1 : j]
     return dict(re.findall(r"(--[a-z0-9-]+):\s*([^;]+);", body))
 
 
@@ -82,7 +86,7 @@ def lum(hex6: str) -> float:
     hex6 = hex6.lstrip("#")
     vals = []
     for i in (0, 2, 4):
-        c = int(hex6[i:i + 2], 16) / 255
+        c = int(hex6[i : i + 2], 16) / 255
         vals.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
     return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
 
@@ -93,10 +97,9 @@ def ratio(a: str, b: str) -> float:
 
 
 def tint(ink: str, alpha: float, ground: str) -> str:
-    c = lambda h: [int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]  # noqa: E731
+    c = lambda h: [int(h.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]  # noqa: E731
     a, b = c(ink), c(ground)
-    return "#" + "".join(
-        f"{round(a[i] * alpha + b[i] * (1 - alpha)):02x}" for i in range(3))
+    return "#" + "".join(f"{round(a[i] * alpha + b[i] * (1 - alpha)):02x}" for i in range(3))
 
 
 def cap_for(ink: str, ground: str) -> float:
@@ -139,10 +142,7 @@ def carries_ink(window: str, role: str) -> bool:
     `text-<role>` class, with a boundary so `--gain-rgb` (the veil) never counts.
     """
     ink_text = re.sub(r"color-mix\(in srgb,\s*", "", window)
-    return bool(
-        re.search(rf"text-{role}(?![a-z0-9-])", ink_text)
-        or re.search(rf"--{role}(?![a-z0-9-])", ink_text)
-    )
+    return bool(re.search(rf"text-{role}(?![a-z0-9-])", ink_text) or re.search(rf"--{role}(?![a-z0-9-])", ink_text))
 
 
 def sources():
@@ -195,7 +195,7 @@ def main() -> int:
                 if not is_fill(line, m.start()):
                     skipped += 1
                     return m.group(0)
-                alpha = float(raw if raw.startswith(".") else raw)
+                alpha = float(raw)
                 # Pin EVERY own-ink veil, not only the over-cap ones. A veil at 0.10
                 # is legible on a card and under the floor on the page ground, and
                 # which of the two is behind it is not a property of this line. Pinned,
@@ -205,9 +205,11 @@ def main() -> int:
                 # Tailwind arbitrary values cannot contain spaces: the underscore
                 # form is what the class attribute needs, plain spaces elsewhere.
                 if m.group(0) in line and ("class" in window or "bg-[" in window):
-                    replacement = (f"color-mix(in_srgb,var(--{role})_{pct}%,var(--surface))"
-                                   if "in_srgb" in m.group(0) or "bg-[rgb(" in window
-                                   else f"color-mix(in srgb, var(--{role}) {pct}%, var(--surface))")
+                    replacement = (
+                        f"color-mix(in_srgb,var(--{role})_{pct}%,var(--surface))"
+                        if "in_srgb" in m.group(0) or "bg-[rgb(" in window
+                        else f"color-mix(in srgb, var(--{role}) {pct}%, var(--surface))"
+                    )
                     # a class attribute needs the underscore form regardless
                     if "bg-[rgb(" in window:
                         replacement = f"color-mix(in_srgb,var(--{role})_{pct}%,var(--surface))"
@@ -223,9 +225,11 @@ def main() -> int:
             print(f"  {rel}: {touched}")
             if not args.report:
                 path.write_text("\n".join(out), encoding="utf8")
-    print(f"\n{changed_sites} veils in {changed_files} files "
-          f"({'would change' if args.report else 'changed'}); "
-          f"{skipped} left alone (decorative, or already under the cap)")
+    print(
+        f"\n{changed_sites} veils in {changed_files} files "
+        f"({'would change' if args.report else 'changed'}); "
+        f"{skipped} left alone (decorative, or already under the cap)"
+    )
     return 0
 
 

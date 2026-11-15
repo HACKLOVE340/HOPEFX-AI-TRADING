@@ -62,9 +62,7 @@ def _client(sub: str) -> TestClient:
 
     app = FastAPI()
     app.include_router(create_signals_router())
-    app.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        sub=sub, role="trader", two_factor_verified=True
-    )
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub=sub, role="trader", two_factor_verified=True)
     return TestClient(app)
 
 
@@ -109,8 +107,7 @@ def test_an_account_never_sees_another_accounts_alerts():
     other = b.get("/api/signals/alerts")
     assert other.status_code == 200, other.text
     assert other.json()["alerts"] == [], (
-        "a second account must not see the first account's alert; "
-        "before F-48 this list returned every account's alerts"
+        "a second account must not see the first account's alert; before F-48 this list returned every account's alerts"
     )
     assert other.json()["count"] == 0
 

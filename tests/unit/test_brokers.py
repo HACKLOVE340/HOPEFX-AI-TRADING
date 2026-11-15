@@ -34,6 +34,7 @@ def _static_price_offline_demo(monkeypatch):
     """
     monkeypatch.setenv("PAPER_RAISE_ON_STALE", "false")
 
+
 @pytest.fixture
 def paper_broker():
     """Synchronous paper broker fixture for sync test methods."""

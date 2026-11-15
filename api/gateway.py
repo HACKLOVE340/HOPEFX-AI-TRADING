@@ -76,6 +76,7 @@ class APIGateway:
         if _REDIS_AVAILABLE:
             try:
                 from cache.redis_client import redis_url_for_clients
+                from redis_url import redis_url_with_password
 
                 # F-33: one source for the URL, and no client when none is configured —
                 # the in-process limiter below is the honest fallback, not a loopback
@@ -85,7 +86,7 @@ class APIGateway:
                     logger.debug("Gateway: REDIS_URL is not configured — in-process rate limiter only")
                 else:
                     self._redis_client = _redis_lib.from_url(
-                        redis_url,
+                        redis_url_with_password(redis_url),
                         socket_connect_timeout=2,
                         socket_timeout=2,
                     )

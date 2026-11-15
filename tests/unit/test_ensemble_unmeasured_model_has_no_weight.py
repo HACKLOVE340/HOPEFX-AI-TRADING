@@ -32,6 +32,24 @@ def test_the_ensemble_confidence_is_absent_when_no_model_has_history():
     result = ep._combine_predictions({"random_forest": _mp("random_forest", 10.0, None, 1.0)})
     assert result.prediction is None
     assert result.confidence is None
+    # Zero volatility is a measured property of a steady ensemble; an ensemble
+    # that measured nothing has no volatility reading either.
+    assert result.volatility_factor is None
+
+
+def test_an_ensemble_with_no_members_measures_nothing():
+    """The empty case used to report 0.0 / 0.0 / 0.0 and `divergent`.
+
+    That is a measured prediction of zero from an ensemble that never ran, plus
+    a consensus word between models that were never asked. Rule 2: unmeasured is
+    absent, never zero.
+    """
+    result = _predictor()._combine_predictions({})
+    assert result.prediction is None
+    assert result.confidence is None
+    assert result.volatility_factor is None
+    assert result.consensus == "unmeasured"
+    assert result.predictions_by_model == {}
 
 
 def test_ensemble_confidence_averages_only_measured_members():

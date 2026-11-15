@@ -142,17 +142,58 @@ def test_canary_is_refused_without_an_eval_report() -> None:
     assert "no_eval_report" in reason
 
 
-def test_canary_is_allowed_with_a_passing_report() -> None:
-    import time
+def test_canary_is_allowed_with_a_passing_report_bound_to_the_serving_candidate(monkeypatch) -> None:
+    """A bound report clears the gate.
 
+    It used to clear the gate while naming nobody, and the reason said
+    `candidate_unbound` — a sentence about the defect rather than a decision.
+    The report now has to name the candidate the registry will serve and the
+    suite it was produced by, so both are supplied here.
+    """
     import api.safe_agent_platform as sp
-    from ai.evals.suite import SuiteReport
+    from ai.evals.runner import default_case_count, default_case_set_hash
+    from ai.evals.suite import EvalProvenance, SuiteReport
 
-    sp.set_eval_report(SuiteReport(score=0.97, total=10, passed=10, failed_case_ids=(), ran_at=time.time()))
+    monkeypatch.setattr(sp, "_serving_candidate", lambda: ("stacking_ensemble_v9", "0" * 64))
+    samples = default_case_count()
+    sp.set_eval_report(
+        SuiteReport(
+            score=0.97,
+            total=samples,
+            passed=samples,
+            failed_case_ids=(),
+            provenance=EvalProvenance(
+                case_set_hash=default_case_set_hash(),
+                samples=samples,
+                candidate="stacking_ensemble_v9",
+            ),
+        )
+    )
     try:
         allowed, reason = sp._eval_gate_allows("canary")
-        assert allowed is True
-        assert reason == "eval_gate_passed"
+        assert allowed is True, reason
+        assert "candidate_unbound" not in reason
+        assert "candidate_unresolved" not in reason
+    finally:
+        sp.set_eval_report(None)
+
+
+def test_canary_refuses_an_unbound_promotion_even_when_the_score_passes() -> None:
+    """The shipped pointer is quarantined, so nothing is servable and nothing promotes.
+
+    This is the dossier's defect stated as a decision: a passing score used to be
+    enough to promote, because no caller had a candidate to compare it against.
+    """
+    import api.safe_agent_platform as sp
+    from ai.evals.runner import default_case_count
+    from ai.evals.suite import SuiteReport
+
+    samples = default_case_count()
+    sp.set_eval_report(SuiteReport(score=0.99, total=samples, passed=samples, failed_case_ids=()))
+    try:
+        allowed, reason = sp._eval_gate_allows("canary")
+        assert allowed is False, "an unbound 0.99 must not authorise a promotion"
+        assert reason == "candidate_unresolved", reason
     finally:
         sp.set_eval_report(None)
 

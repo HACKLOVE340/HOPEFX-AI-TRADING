@@ -272,14 +272,23 @@ def train(
     eval_freq: int = 10_000,
     n_eval_episodes: int = 20,
     save_path: Path = MODEL_SAVE_PATH,
-) -> None:
-    """Train the PPO nuclear decision agent and save to disk."""
+) -> Any | None:
+    """Train the PPO nuclear decision agent and save to disk.
+
+    Returns the trained model, in memory, or ``None`` when the dependencies are
+    absent. It returns it so that a caller which wants to evaluate the model it
+    just trained does not have to reload the artefact to do it: the walk-forward
+    loop did exactly that, reloading the `.zip` from disk, which the model
+    provenance ratchet — correctly — counts as an ungated loader. An artefact
+    this process wrote seconds earlier is not an external one, and the answer is
+    not to gate a round trip nobody needed.
+    """
     if not _GYM_AVAILABLE or not _SB3_AVAILABLE:
         logger.error(
             "gymnasium and stable-baselines3 are required for training. "
             "Install with: pip install gymnasium stable-baselines3"
         )
-        return
+        return None
 
     save_path = Path(save_path)
     save_path.parent.mkdir(parents=True, exist_ok=True)
@@ -346,6 +355,7 @@ def train(
     # progress_bar requires tqdm+rich; degrade gracefully if absent
     try:
         import rich  # pylint: disable=unused-import  # noqa: F401
+
         importlib.import_module("tqdm")
 
         _progress_bar = True
@@ -375,6 +385,7 @@ def train(
             obs = eval_env.reset()
 
     logger.info("Post-training eval reward (500 steps): %.4f", total_reward)
+    return model
 
 
 # ── Walk-forward wrapper ───────────────────────────────────────────────────────
@@ -400,15 +411,19 @@ def walk_forward_train(
     for fold in range(n_folds):
         fold_path = Path(f"ml/rl_models/fold_{fold}_ppo.zip")
         logger.info("--- Fold %d/%d ---", fold + 1, n_folds)
-        train(
+        model = train(
             total_timesteps=timesteps_per_fold,
             reward_mode=reward_mode,
             save_path=fold_path,
             eval_freq=max(timesteps_per_fold // 10, 1000),
         )
+        if model is None:
+            logger.error("Fold %d did not train (missing dependencies) — stopping", fold + 1)
+            return
 
-        # Evaluate fold model
-        model = PPO.load(str(fold_path))
+        # Evaluate the model we just trained, in memory. Reloading `fold_path`
+        # here was an ungated `PPO.load` of a file this process had written
+        # moments earlier, and it is also a needless round trip.
         env = NuclearDecisionEnv(episode_length=200, reward_mode=reward_mode)
         obs, _ = env.reset()
         fold_reward = 0.0

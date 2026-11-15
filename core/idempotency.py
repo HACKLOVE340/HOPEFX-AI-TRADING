@@ -105,9 +105,16 @@ def _build_client() -> Any:
     url = redis_url_for_clients()
     if not url.strip():
         raise RuntimeError("REDIS_URL is empty")
-    url = inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None)
 
-    client = _redis_lib.from_url(url, decode_responses=True, socket_timeout=1.0)
+    # mypy cannot see through the repo's redis/ shim (importlib loads the real
+    # redis-py at runtime); the from_url call is real, the type error is not.
+    # The password is injected at the call site: REDIS_PASSWORD reaches the
+    # client even when the URL is stored bare, and an embedded credential wins.
+    client = _redis_lib.from_url(  # type: ignore[attr-defined]
+        inject_redis_password(url, os.getenv("REDIS_PASSWORD", "") or None),
+        decode_responses=True,
+        socket_timeout=1.0,
+    )
     client.ping()
     return client
 
@@ -224,12 +231,11 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
         return None
 
     try:
-        existing = json.loads(existing_raw)
+        existing: dict[str, Any] = json.loads(existing_raw)
     except (TypeError, ValueError):
         logger.warning("idempotency: corrupt entry for %s — treating as first use", full)
         _overwrite(full, reservation)
         return None
-
     if existing.get("fp") != fp:
         raise IdempotencyKeyReused(
             "This Idempotency-Key was already used for a different request. Use a new key for a new order."
@@ -240,7 +246,23 @@ def begin(user_id: str, key: str, body: Any) -> dict[str, Any] | None:
             "A request with this Idempotency-Key is still being processed. Retry shortly; do not submit a new order."
         )
 
-    return existing.get("response")
+    response = existing.get("response")
+    if existing.get("state") != "done" or not isinstance(response, dict):
+        # A completed entry we cannot trust (unknown state, or a response that
+        # is not a dict). Returning None would mean "first use — place a new
+        # order", which is exactly the duplication this store exists to
+        # prevent (R-01); refusing is the closed failure.
+        logger.error(
+            "idempotency: completed entry for %s is corrupt (state=%r) — refusing the replay",
+            full,
+            existing.get("state"),
+        )
+        raise IdempotencyConflict(
+            "The stored result for this Idempotency-Key is unreadable. Do not resubmit; "
+            "check the order's state with the broker before retrying."
+        )
+
+    return response
 
 
 def complete(user_id: str, key: str, body: Any, response: Any) -> None:

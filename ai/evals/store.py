@@ -46,7 +46,7 @@ import json
 import logging
 from typing import Any, Protocol
 
-from ai.evals.suite import SuiteReport
+from ai.evals.suite import EvalProvenance, SuiteReport
 from redis_url import redis_url_with_password
 
 logger = logging.getLogger(__name__)
@@ -143,6 +143,10 @@ def _encode(report: SuiteReport) -> str:
             "passed": int(report.passed),
             "failed_case_ids": list(report.failed_case_ids),
             "ran_at": float(report.ran_at),
+            # Persisted because a restored report is judged by the same gate as
+            # a fresh one: dropping provenance here would make a restart a way
+            # to launder an unbound score into an apparently ordinary one.
+            "provenance": report.provenance.as_dict() if report.provenance is not None else None,
         }
     )
 
@@ -157,12 +161,24 @@ def _decode(payload: str) -> SuiteReport | None:
     """
     try:
         data = json.loads(payload)
+        raw = data.get("provenance")
+        provenance = None
+        if isinstance(raw, dict) and raw.get("case_set_hash"):
+            provenance = EvalProvenance(
+                case_set_hash=str(raw["case_set_hash"]),
+                samples=int(raw.get("samples") or 0),
+                served_model=(str(raw["served_model"]) if raw.get("served_model") else None),
+                provider_chain=tuple(str(p) for p in raw.get("provider_chain") or ()),
+                candidate=(str(raw["candidate"]) if raw.get("candidate") else None),
+                artifact_digest=(str(raw["artifact_digest"]) if raw.get("artifact_digest") else None),
+            )
         return SuiteReport(
             score=float(data["score"]),
             total=int(data["total"]),
             passed=int(data["passed"]),
             failed_case_ids=tuple(str(c) for c in data.get("failed_case_ids", ())),
             ran_at=float(data["ran_at"]),
+            provenance=provenance,
         )
     except Exception:
         logger.warning("ai.evals.store: stored report could not be read; the gate will refuse", exc_info=True)

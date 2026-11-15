@@ -12,13 +12,14 @@
  * Requires: enterprise plan
  */
 
+import type { AxiosResponse } from 'axios';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { replayApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
-import { AlertTriangle, BarChart3, Bot, Check, NotebookPen, Pause, Rewind, SkipForward, TrendingUp, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bot, Check, NotebookPen, Pause, Rewind, SkipForward, Square, TrendingUp, X } from 'lucide-react';
 // Playback speed options (ms between auto-step ticks)
 /** 1× — the speed used if an index somehow falls outside SPEED_OPTIONS. */
 const DEFAULT_SPEED_MS = 500;
@@ -46,7 +47,9 @@ interface ReplaySession {
   end_date: string;
   current_bar: number;
   total_bars: number;
-  status: 'created' | 'running' | 'paused' | 'completed';
+  /** The engine's own state vocabulary (replay/models.py ReplayState): idle | playing | paused | finished.
+   *  'created'/'running'/'completed' are legacy browser-era spellings kept so old cached sessions still render. */
+  status: 'idle' | 'playing' | 'paused' | 'finished' | 'created' | 'running' | 'completed';
   current_price: number;
   equity: number;
   pnl: number;
@@ -104,7 +107,7 @@ function MiniChart({ bars, currentBar }: { bars: OHLCBar[]; currentBar: number }
         const x    = i * barW + barW * 0.1;
         const bw   = barW * 0.8;
         const bull = b.close >= b.open;
-        const col  = bull ? '#22c55e' : '#ef4444';
+        const col  = bull ? 'var(--gain)' : 'var(--loss)';
         const oY   = scaleY(b.open);
         const cY   = scaleY(b.close);
         const hY   = scaleY(b.high);
@@ -164,6 +167,200 @@ function SessionCard({ session, selected, onClick }: {
 
 const SYMBOLS    = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'US30', 'NAS100'];
 const TIMEFRAMES = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
+
+/** The engine's own speed values (replay/models.py ReplaySpeed, minus PAUSED). */
+const ENGINE_SPEEDS = [1, 2, 5, 10, 50, 100];
+
+/** Terminal spellings: the engine says 'finished'; old cached sessions say 'completed'. */
+const isFinishedSession = (s: ReplaySession): boolean => s.status === 'finished' || s.status === 'completed';
+
+/**
+ * The engine transport: play / pause / resume / stop / speed drive the SESSION's
+ * server-side loop (`/replay/sessions/{id}/play|pause|resume|stop|speed`), not
+ * this browser's interval. The buttons follow the server's state vocabulary and
+ * a refusal is displayed (role=alert) instead of being sent to console.error —
+ * that silence is exactly how a refused replay looked like a working one.
+ */
+function EngineTransport({ session, onSession }: {
+  session: ReplaySession;
+  onSession: (s: ReplaySession) => void;
+}) {
+  const qc = useQueryClient();
+  const [note, setNote] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const mut = useMutation({
+    mutationFn: async ({ action, speed }: { action: 'play' | 'pause' | 'resume' | 'stop' | 'speed'; speed?: number }): Promise<AxiosResponse> => {
+      const id = session.session_id;
+      if (action === 'play') return replayApi.play(id);
+      if (action === 'pause') return replayApi.pause(id);
+      if (action === 'resume') return replayApi.resume(id);
+      if (action === 'stop') return replayApi.stop(id);
+      return replayApi.setSpeed(id, speed!);
+    },
+    onSuccess: (res, vars) => {
+      setRefusal(null);
+      const data = res.data as { session_id?: string; status?: string; speed?: number };
+      if (vars.action === 'speed') setNote(`Engine accepted — replay speed set to ${data.speed ?? vars.speed}×.`);
+      else setNote(`Engine accepted — the session's own transport: ${data.status ?? vars.action}.`);
+      if (data?.session_id) onSession(data as unknown as ReplaySession);
+      qc.invalidateQueries({ queryKey: ['replay-sessions'] });
+    },
+    onError: (err: unknown) => {
+      setNote(null);
+      setRefusal(extractApiError(err, 'The engine refused the transport call.'));
+    },
+  });
+  const finished = isFinishedSession(session);
+  const playing = session.status === 'playing';
+  const paused = session.status === 'paused';
+  const idle = session.status === 'idle' || session.status === 'created' || session.status === 'running';
+  const btnStyle = (enabled: boolean): React.CSSProperties => ({
+    padding: '8px 14px', border: '1px solid var(--border-strong)', borderRadius: 6,
+    background: enabled ? 'var(--surface)' : 'transparent',
+    color: enabled ? 'var(--text)' : 'var(--text-faint)',
+    fontSize: 'var(--fs-body)', fontWeight: 600, cursor: enabled ? 'pointer' : 'not-allowed',
+    opacity: enabled ? 1 : 0.55,
+  });
+  return (
+    <div data-block="engine-transport" style={{ borderTop: '1px solid var(--border)', marginTop: 'var(--space-12)', paddingTop: 'var(--space-12)' }}>
+      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-8)' }}>
+        Engine transport
+      </div>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" data-transport="play" disabled={!(idle)} title={playing ? 'The engine is already playing' : finished ? 'A finished session cannot be restarted' : paused ? 'The session is held — resume it' : 'Start the session\u2019s own loop'}
+          onClick={() => mut.mutate({ action: 'play' })} style={btnStyle(idle)}>▶ Play</button>
+        <button type="button" data-transport="pause" disabled={!playing} title={playing ? 'Hold the engine between bars' : 'Only a playing session can be paused'}
+          onClick={() => mut.mutate({ action: 'pause' })} style={btnStyle(playing)}><Pause size={12} aria-hidden /> Pause</button>
+        <button type="button" data-transport="resume" disabled={!paused} title={paused ? 'Resume the held engine' : 'Only a held session can resume'}
+          onClick={() => mut.mutate({ action: 'resume' })} style={btnStyle(paused)}>Resume</button>
+        <button type="button" data-transport="stop" disabled={!(playing || paused)} title={playing || paused ? 'Stop the engine and close the session out' : 'Only a live session can be stopped'}
+          onClick={() => mut.mutate({ action: 'stop' })} style={btnStyle(playing || paused)}><Square size={12} aria-hidden /> Stop</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '2px 4px' }}
+          role="group" aria-label="Engine speed">
+          {ENGINE_SPEEDS.map((sp) => (
+            <button key={sp} type="button" data-engine-speed={sp} title={`Set the engine speed to ${sp}×`}
+              onClick={() => mut.mutate({ action: 'speed', speed: sp })}
+              style={{ padding: '4px 8px', borderRadius: 4, border: 'none', fontSize: 'var(--fs-label)', fontWeight: 600, cursor: 'pointer', background: 'transparent', color: 'var(--text-muted)' }}>
+              {sp}×
+            </button>
+          ))}
+        </div>
+      </div>
+      {refusal && <div role="alert" style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{refusal}</div>}
+      {note && <div role="status" style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--gain)' }}>{note}</div>}
+    </div>
+  );
+}
+
+/**
+ * The practice ticket: an order inside the replay. It says what it is, it will
+ * not submit without a size (or a LIMIT without a price), and a stop it records
+ * is labelled NOT ENFORCED — the engine has no trigger loop, so a protective
+ * label would be a lie (the router's half is test_replay_transport_controls.py).
+ */
+function PracticeTicket({ session }: { session: ReplaySession }) {
+  const qc = useQueryClient();
+  const [side, setSide] = useState<'BUY' | 'SELL'>('BUY');
+  const [size, setSize] = useState('0.1');
+  const [orderType, setOrderType] = useState<'MARKET' | 'LIMIT'>('MARKET');
+  const [limitPrice, setLimitPrice] = useState('');
+  const [stopLoss, setStopLoss] = useState('');
+  const [takeProfit, setTakeProfit] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [filled, setFilled] = useState<null | {
+    side: string; size: number; price: number; order_type: string; status: string;
+    stops_enforced?: boolean; stop_loss?: number | null; take_profit?: number | null;
+  }>(null);
+  const sizeNum = Number(size);
+  const canPlace = Number.isFinite(sizeNum) && sizeNum > 0
+    && (orderType === 'MARKET' || (limitPrice.trim() !== '' && Number.isFinite(Number(limitPrice))));
+  const mut = useMutation({
+    mutationFn: () => replayApi.placeOrder(session.session_id, {
+      side,
+      size: sizeNum,
+      order_type: orderType,
+      price: orderType === 'LIMIT' ? Number(limitPrice) : null,
+      stop_loss: stopLoss.trim() !== '' ? Number(stopLoss) : null,
+      take_profit: takeProfit.trim() !== '' ? Number(takeProfit) : null,
+    }),
+    onSuccess: (res) => {
+      const t = res.data as { stops_enforced?: boolean; stop_loss?: number | null; take_profit?: number | null };
+      setRefusal(null);
+      setFilled(res.data as NonNullable<typeof filled>);
+      setNote(t.stops_enforced === false && (t.stop_loss != null || t.take_profit != null)
+        ? 'Practice order filled — stops are recorded and not enforced; this engine runs no trigger loop.'
+        : 'Practice order filled. Nothing here reached a broker or an exchange.');
+      qc.invalidateQueries({ queryKey: ['replay-sessions'] });
+    },
+    onError: (err: unknown) => {
+      setNote(null);
+      setFilled(null);
+      setRefusal(extractApiError(err, 'The practice order was refused by the router.'));
+    },
+  });
+  const field = (label: string, value: string, onChange: (v: string) => void, type = 'number', step?: string): React.ReactNode => (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+      {label}
+      <input type={type} {...(step ? { step } : {})} value={value} onChange={(e) => onChange(e.target.value)}
+        aria-label={label}
+        style={{ width: 110, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)' }} />
+    </label>
+  );
+  return (
+    <div data-block="practice-ticket" style={{ borderTop: '1px solid var(--border)', marginTop: 'var(--space-12)', paddingTop: 'var(--space-12)' }}>
+      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-8)' }}>
+        Practice ticket
+      </div>
+      <p style={{ margin: '0 0 var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
+        Nothing here reaches a broker or an exchange. A stop-loss or take-profit is
+        recorded against the fill and reported as not enforced — this engine runs no
+        trigger loop.
+      </p>
+      <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div role="group" aria-label="Practice side" style={{ display: 'flex', gap: 2, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: 2 }}>
+          {(['BUY', 'SELL'] as const).map((sd) => (
+            <button key={sd} type="button" onClick={() => setSide(sd)} aria-pressed={side === sd}
+              style={{ padding: '6px 10px', borderRadius: 4, border: 'none', fontSize: 'var(--fs-label)', fontWeight: 700, cursor: 'pointer',
+                background: side === sd ? (sd === 'BUY' ? 'var(--gain)' : 'var(--loss)') : 'transparent',
+                color: side === sd ? '#fff' : 'var(--text-muted)' }}>
+              {sd}
+            </button>
+          ))}
+        </div>
+        {field('practice size', size, setSize, 'number', 'any')}
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 'var(--fs-label)', color: 'var(--text-dim)' }}>
+          practice order type
+          <select value={orderType} onChange={(e) => setOrderType(e.target.value as 'MARKET' | 'LIMIT')} aria-label="practice order type"
+            style={{ width: 110, background: 'var(--surface)', border: '1px solid var(--border-strong)', borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)' }}>
+            <option value="MARKET">MARKET</option>
+            <option value="LIMIT">LIMIT</option>
+          </select>
+        </label>
+        {orderType === 'LIMIT' && field('practice limit price', limitPrice, setLimitPrice, 'number', 'any')}
+        {field('practice stop loss', stopLoss, setStopLoss, 'number', 'any')}
+        {field('practice take profit', takeProfit, setTakeProfit, 'number', 'any')}
+        <button type="button" data-action="place-practice-order" disabled={!canPlace || mut.isPending}
+          onClick={() => mut.mutate()}
+          style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6,
+            fontSize: 'var(--fs-body)', fontWeight: 600, cursor: canPlace && !mut.isPending ? 'pointer' : 'not-allowed',
+            opacity: canPlace && !mut.isPending ? 1 : 0.5 }}>
+          {mut.isPending ? 'Placing…' : 'Place practice order'}
+        </button>
+      </div>
+      {note && <div role="status" style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--gain)' }}>{note}</div>}
+      {refusal && <div role="alert" style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-body)', color: 'var(--loss)' }}>{refusal}</div>}
+      {filled && (
+        <div data-block="last-practice-trade" style={{ marginTop: 'var(--space-8)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 12px', fontSize: 'var(--fs-body)', display: 'flex', gap: 'var(--space-12)', alignItems: 'center', flexWrap: 'wrap' }}>
+          <strong style={{ color: filled.side === 'BUY' ? 'var(--gain)' : 'var(--loss)', textTransform: 'uppercase' }}>{filled.side}</strong>
+          <span style={{ color: 'var(--text-dim)' }}>{filled.size} @ {Number.isFinite(filled.price) ? filled.price : '—'}</span>
+          <span style={{ color: 'var(--text-muted)' }}>{filled.order_type} · {filled.status}</span>
+          <span style={{ color: 'var(--warn)', fontWeight: 600 }}>stops recorded, not enforced</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const ReplayPage: React.FC = () => {
   const qc = useQueryClient();
@@ -236,7 +433,7 @@ const ReplayPage: React.FC = () => {
     setAutoPlay(true);
     autoRef.current = setInterval(() => {
       const s = selectedRef.current;
-      if (!s || s.status === 'completed') { stopAutoPlay(); return; }
+      if (!s || isFinishedSession(s)) { stopAutoPlay(); return; }
       stepMut.mutate(s.session_id);
     }, ms);
   }, [stepMut, stopAutoPlay]);
@@ -264,7 +461,7 @@ const ReplayPage: React.FC = () => {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         const s = selectedRef.current;
-        if (s && s.status !== 'completed') stepMut.mutate(s.session_id);
+        if (s && !isFinishedSession(s)) stepMut.mutate(s.session_id);
       } else if (e.key === 'Escape') {
         stopAutoPlay();
         setSelected(null);
@@ -293,19 +490,19 @@ const ReplayPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
             <Link to="/ai-chart"
-              style={{ padding: '7px 14px', background: 'rgba(59,130,246,0.12)', color: 'var(--link)', border: '1px solid rgba(59,130,246,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--link) 12%, var(--surface))', color: 'var(--link)', border: '1px solid rgb(var(--link-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <TrendingUp size="1em" aria-hidden /> AI Charts
             </Link>
             <Link to="/walk-forward"
-              style={{ padding: '7px 14px', background: 'rgba(167,139,250,0.12)', color: 'var(--ai-model)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--ai-model) 12%, var(--surface))', color: 'var(--ai-model)', border: '1px solid rgb(var(--ai-model-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <BarChart3 size="1em" aria-hidden /> Walk-Forward
             </Link>
             <Link to="/ai-strategy"
-              style={{ padding: '7px 14px', background: 'rgba(52,211,153,0.12)', color: 'var(--gain)', border: '1px solid rgba(52,211,153,0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
+              style={{ padding: '7px 14px', background: 'color-mix(in srgb, var(--gain) 12%, var(--surface))', color: 'var(--gain)', border: '1px solid rgb(var(--gain-rgb) / 0.35)', borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, textDecoration: 'none' }}>
               <Bot size="1em" aria-hidden /> AI Strategy
             </Link>
             <button onClick={() => setShowCreate((s: boolean) => !s)}
-              style={{ padding: '7px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '7px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                 borderRadius: 8, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               + New Session
             </button>
@@ -315,7 +512,7 @@ const ReplayPage: React.FC = () => {
 
       {/* Create form */}
       {showCreate && (
-        <div style={{ background: 'var(--raised)', border: '1px solid #3b82f644', borderRadius: 12,
+        <div style={{ background: 'var(--raised)', border: '1px solid rgb(var(--info-rgb) / 0.27)', borderRadius: 12,
           padding: 'var(--space-20)', marginBottom: 'var(--space-20)' }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text)' }}>New Replay Session</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 'var(--space-12)', marginBottom: 'var(--space-12)' }}>
@@ -350,7 +547,7 @@ const ReplayPage: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', flexWrap: 'wrap' }}>
             <button onClick={() => createMut.mutate()} disabled={createMut.isPending}
-              style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+              style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                 borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
                 opacity: createMut.isPending ? 0.5 : 1 }}>
               {createMut.isPending ? 'Creating…' : 'Create Session'}
@@ -375,18 +572,18 @@ const ReplayPage: React.FC = () => {
           {isLoading && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: 'var(--space-20)', textAlign: 'center' }}>Loading…</div>}
           {isError && (
             <div style={{ textAlign: 'center', padding: 'var(--space-24)' }}>
-              <div role="alert" style={{ color: 'var(--loss)', marginBottom: 'var(--space-12)' }}>{extractApiError(error, 'Failed to load replay sessions')}</div>
-              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: 'var(--text-strong)', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
+              <div role="alert" style={{ color: 'var(--accent-ink)', marginBottom: 'var(--space-12)' }}>{extractApiError(error, 'Failed to load replay sessions')}</div>
+              <button type="button" onClick={() => { void refetch(); }} style={{ padding: '8px 14px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none', borderRadius: 6, cursor: 'pointer' }}>Retry loading sessions</button>
             </div>
           )}
           {!isLoading && !isError && sessions.length === 0 && (
             <div style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 12,
               padding: 'var(--space-40)', textAlign: 'center' }}>
-              <div style={{ fontSize: 32, marginBottom: 'var(--space-12)' }}><TrendingUp size="1em" aria-hidden /></div>
+              <div style={{ marginBottom: 'var(--space-12)' }}><TrendingUp size={32} aria-hidden /></div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginBottom: 'var(--space-8)' }}>No replay sessions</div>
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-muted)', marginBottom: 'var(--space-16)' }}>Create a session to replay historical market data</div>
               <button onClick={() => setShowCreate(true)}
-                style={{ padding: '7px 18px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '7px 18px', background: 'color-mix(in srgb, var(--link) 15%, var(--surface))', border: '1px solid rgb(var(--link-rgb) / 0.4)', borderRadius: 8, color: 'var(--link)', fontSize: 'var(--fs-body)', fontWeight: 700, cursor: 'pointer' }}>
                 <BarChart3 size="1em" aria-hidden /> New replay session
               </button>
             </div>
@@ -422,8 +619,8 @@ const ReplayPage: React.FC = () => {
                   {Number.isFinite(selected.pnl) ? `${selected.pnl >= 0 ? '+' : ''}${selected.pnl.toFixed(2)}` : '—'}
                 </div>
                 <button onClick={() => deleteMut.mutate(selected.session_id)}
-                  style={{ padding: '6px 10px', background: '#ef444422', color: 'var(--loss)',
-                    border: '1px solid #ef444444', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
+                  style={{ padding: '6px 10px', background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)',
+                    border: '1px solid rgb(var(--loss-rgb) / 0.27)', borderRadius: 6, fontSize: 'var(--fs-label)', cursor: 'pointer' }}>
                   Delete
                 </button>
                 <button onClick={() => setSelected(null)}
@@ -449,20 +646,20 @@ const ReplayPage: React.FC = () => {
             {/* Controls */}
             <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center', marginBottom: 'var(--space-12)', flexWrap: 'wrap' }}>
               <button onClick={() => stepMut.mutate(selected.session_id)}
-                disabled={stepMut.isPending || selected.status === 'completed'}
+                disabled={stepMut.isPending || isFinishedSession(selected)}
                 title="Step one bar (→)"
-                style={{ padding: '8px 16px', background: 'var(--link)', color: '#fff', border: 'none',
+                style={{ padding: '8px 16px', background: 'var(--link)', color: 'var(--accent-ink)', border: 'none',
                   borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                  opacity: (stepMut.isPending || selected.status === 'completed') ? 0.5 : 1 }}>
+                  opacity: (stepMut.isPending || isFinishedSession(selected)) ? 0.5 : 1 }}>
                 <SkipForward size="1em" aria-hidden /> Step
               </button>
               <button onClick={toggleAutoPlay}
-                disabled={selected.status === 'completed'}
+                disabled={isFinishedSession(selected)}
                 title="Play/Pause (Space)"
                 style={{ padding: '8px 16px',
                   background: autoPlay ? 'var(--loss)' : 'var(--gain)',
-                  color: '#fff', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                  opacity: selected.status === 'completed' ? 0.5 : 1 }}>
+                  color: 'var(--text)', border: 'none', borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
+                  opacity: isFinishedSession(selected) ? 0.5 : 1 }}>
                 {autoPlay ? <><Pause size="1em" aria-hidden="true" /> Pause</> : '▶ Play'}
               </button>
 
@@ -485,17 +682,21 @@ const ReplayPage: React.FC = () => {
                   aria-label="Bars to advance" min={1} max={500} style={{ width: 60, background: 'var(--surface)', border: '1px solid var(--border-strong)',
                     borderRadius: 6, padding: '7px 8px', color: 'var(--text)', fontSize: 'var(--fs-body)'}} />
                 <button onClick={() => runMut.mutate({ id: selected.session_id, bars: runBars })}
-                  disabled={runMut.isPending || selected.status === 'completed'}
-                  style={{ padding: '8px 14px', background: 'var(--warn)', color: '#000', border: 'none',
+                  disabled={runMut.isPending || isFinishedSession(selected)}
+                  style={{ padding: '8px 14px', background: 'var(--warn)', color: 'var(--on-warn)', border: 'none',
                     borderRadius: 6, fontSize: 'var(--fs-body)', fontWeight: 600, cursor: 'pointer',
-                    opacity: (runMut.isPending || selected.status === 'completed') ? 0.5 : 1 }}>
+                    opacity: (runMut.isPending || isFinishedSession(selected)) ? 0.5 : 1 }}>
                   Run {runBars}
                 </button>
               </div>
-              {selected.status === 'completed' && (
+              {isFinishedSession(selected) && (
                 <span style={{ fontSize: 'var(--fs-body)', color: 'var(--gain)', fontWeight: 600 }}><Check size="1em" aria-hidden /> Completed</span>
               )}
             </div>
+            {/* The session's own server-side transport, and the practice ticket */}
+            <EngineTransport session={selected} onSession={setSelected} />
+            <PracticeTicket session={selected} />
+
             {/* Keyboard hint */}
             <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginBottom: 'var(--space-16)' }}>
               Keyboard: <kbd style={{ background: 'var(--raised)', padding: '1px 5px', borderRadius: 3, color: 'var(--text-muted)' }}>Space</kbd> play/pause ·

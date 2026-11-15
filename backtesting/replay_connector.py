@@ -619,13 +619,14 @@ def create_replay_router():
             import redis as _r
 
             from cache.redis_client import redis_url_for_clients
+            from redis_url import redis_url_with_password
 
             # F-33: one source for the URL. No Redis configured means sessions stay in
             # the in-process `_SESSIONS` dict instead of on a loopback server.
             url = redis_url_for_clients()
             if not url:
                 return None
-            c = _r.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+            c = _r.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             c.ping()
             return c
         except Exception:
@@ -687,24 +688,45 @@ def create_replay_router():
         try:
             from brokers.ohlcv_store import OHLCVStore
 
-            store = OHLCVStore()
-            bars_raw = store.get_bars(symbol, timeframe, start_date, end_date)
-            if bars_raw:
-                return [
-                    {
-                        "time": int(b["timestamp"].timestamp())
-                        if hasattr(b.get("timestamp", 0), "timestamp")
-                        else int(b.get("time", 0)),
-                        "open": float(b["open"]),
-                        "high": float(b["high"]),
-                        "low": float(b["low"]),
-                        "close": float(b["close"]),
-                        "volume": float(b.get("volume", 0)),
-                    }
-                    for b in bars_raw
-                ]
-        except Exception:  # nosec B110  # noqa: S110
-            pass
+            # OHLCVStore's real API: one instance per timeframe, `get()` returns
+            # the recent window as a DataFrame. (This read `store.get_bars(...)` —
+            # a method that has never existed — so the bare except swallowed the
+            # AttributeError on EVERY call and replay always served the synthetic
+            # random walk below while looking like it had loaded the store.)
+            store = OHLCVStore(timeframe=timeframe)
+            frame = store.get(symbol, bars=500, allow_partial=True)
+            if frame is not None and not frame.empty:
+                import pandas as _pd
+
+                start_ts = _pd.Timestamp(start_date)
+                end_ts = _pd.Timestamp(end_date)
+                index = frame.index
+                if index.tz is None:
+                    index = index.tz_localize("UTC")
+                else:
+                    index = index.tz_convert("UTC")
+                if start_ts.tzinfo is None:
+                    start_ts = start_ts.tz_localize("UTC")
+                if end_ts.tzinfo is None:
+                    end_ts = end_ts.tz_localize("UTC")
+                mask = (index >= start_ts) & (index <= end_ts + _pd.Timedelta(days=1) - _pd.Timedelta(seconds=1))
+                window = frame.loc[_pd.Series(mask, index=frame.index)]
+                if not window.empty:
+                    return [
+                        {
+                            "time": int(ts.timestamp()),
+                            "open": float(row["open"]),
+                            "high": float(row["high"]),
+                            "low": float(row["low"]),
+                            "close": float(row["close"]),
+                            "volume": float(row.get("volume", 0) or 0),
+                        }
+                        for ts, row in window.iterrows()
+                    ]
+        except Exception:
+            # The store failing is worth one line: a silent fallthrough made the
+            # synthetic walk below indistinguishable from loaded data.
+            logger.warning("Replay: OHLCV store unavailable for %s %s — falling back to synthetic bars", symbol, timeframe)
 
         # Synthetic fallback — realistic random walk
         SEED_PRICES = {

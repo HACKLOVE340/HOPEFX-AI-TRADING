@@ -767,6 +767,7 @@ async def chat(
         session_id=memory_session,
         text=req.message,
         source="api.brain.chat",
+        channel="chat",
     )
 
     # `_detect_llm_backend` is kept as a second witness: it can only name a
@@ -782,6 +783,7 @@ async def chat(
             session_id=memory_session,
             text=offline_reply,
             source="api.brain.chat:offline",
+            channel="chat",
         )
         tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
@@ -827,6 +829,7 @@ async def chat(
             session_id=memory_session,
             text=reply.text,
             source="api.brain.chat:model",
+            channel="chat",
         )
         tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(
@@ -853,6 +856,7 @@ async def chat(
             session_id=memory_session,
             text=offline_reply,
             source="api.brain.chat:offline",
+            channel="chat",
         )
         tiers.end_turn(key[0], session_id=memory_session)
         return ChatResponse(

@@ -54,7 +54,9 @@ def _no_stepup_client(*, role: str = "superadmin", two_factor: bool = False) -> 
 def _admin_client() -> TestClient:
     app = FastAPI()
     app.include_router(router)
-    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="root", role="admin", two_factor_verified=True)
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(
+        sub="root", role="admin", two_factor_verified=True
+    )
     return TestClient(app)
 
 
@@ -89,7 +91,9 @@ def test_every_geospatial_endpoint_has_a_policy_row() -> None:
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
         and any(
-            isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and getattr(d.func.value, "id", "") == "router"
+            isinstance(d, ast.Call)
+            and isinstance(d.func, ast.Attribute)
+            and getattr(d.func.value, "id", "") == "router"
             for d in node.decorator_list
         )
     }
@@ -116,16 +120,24 @@ def test_recording_a_position_needs_the_second_factor() -> None:
     assert "2FA" in refused.json()["detail"]
 
     # and with it, the route works
-    assert _no_stepup_client(role="superadmin", two_factor=True).post(
-        "/api/geospatial/location/rover-1/observations", json=body
-    ).status_code == 201
+    assert (
+        _no_stepup_client(role="superadmin", two_factor=True)
+        .post("/api/geospatial/location/rover-1/observations", json=body)
+        .status_code
+        == 201
+    )
 
 
 @pytest.mark.unit
 def test_the_reads_answer_for_an_admin_without_the_second_factor(runtime: GeospatialRuntime) -> None:
     """Reading the surface is an admin privilege; asking for it must not need a step-up."""
     client = _admin_client()
-    for path in ("/api/geospatial/surface", "/api/geospatial/layers", "/api/geospatial/watches", "/api/geospatial/shares"):
+    for path in (
+        "/api/geospatial/surface",
+        "/api/geospatial/layers",
+        "/api/geospatial/watches",
+        "/api/geospatial/shares",
+    ):
         response = client.get(path)
         assert response.status_code == 200, f"{path} answered {response.status_code}: {response.text[:200]}"
 
@@ -187,18 +199,25 @@ def test_a_missing_coordinate_is_refused_rather_than_defaulted(runtime: Geospati
     """Defaults are how an unmeasured reading becomes a measured zero."""
     response = _client().post("/api/geospatial/location/rover-1/observations", json={"latitude": 51.5})
     assert response.status_code == 422, response.text
-    assert _client().post(
-        "/api/geospatial/location/rover-1/observations", json={"latitude": None, "longitude": None}
-    ).status_code == 422
+    assert (
+        _client()
+        .post("/api/geospatial/location/rover-1/observations", json={"latitude": None, "longitude": None})
+        .status_code
+        == 422
+    )
 
 
 @pytest.mark.unit
 def test_the_recorded_source_is_kept_and_never_upgraded(runtime: GeospatialRuntime) -> None:
     """What an asset says about itself is a report, and the payload says so."""
-    response = _client().post(
-        "/api/geospatial/location/rover-1/observations",
-        json={"latitude": 51.5, "longitude": -0.12, "source": "reported_asset"},
-    ).json()
+    response = (
+        _client()
+        .post(
+            "/api/geospatial/location/rover-1/observations",
+            json={"latitude": 51.5, "longitude": -0.12, "source": "reported_asset"},
+        )
+        .json()
+    )
     assert response["fix"]["source"] == "reported_asset"
     assert "reported_asset" in response["statement"]
     assert "not an independent measurement" in response["statement"]
@@ -327,10 +346,14 @@ def test_an_unusable_bounding_box_is_refused(runtime: GeospatialRuntime, bbox: s
 @pytest.mark.unit
 def test_an_unpriced_live_layer_is_named_rather_than_summed_as_zero(runtime: GeospatialRuntime) -> None:
     """The defect the owner reported: an unknown cost became 0.0 in the total."""
-    payload = _admin_client().get(
-        "/api/geospatial/layers/budget",
-        params={"monthly_request_budget": 1000, "project": ["overlay.weather:unknown", "overlay.traffic:500"]},
-    ).json()
+    payload = (
+        _admin_client()
+        .get(
+            "/api/geospatial/layers/budget",
+            params={"monthly_request_budget": 1000, "project": ["overlay.weather:unknown", "overlay.traffic:500"]},
+        )
+        .json()
+    )
     assert payload["cost_state"] == "not_measured", payload
     assert payload["projected_cost"] is None, "an unpriced layer contributed a number to the total"
     assert "overlay.weather" in payload["cost_unknown_layers"]
@@ -435,13 +458,21 @@ def test_a_watch_evaluates_only_what_was_recorded_and_says_against_how_many(runt
 
 @pytest.mark.unit
 def test_a_watch_fires_on_a_recorded_fix_inside_its_radius(runtime: GeospatialRuntime) -> None:
-    watch_id = _client().post(
-        "/api/geospatial/watches",
-        json={"label": "dock", "device_ids": ["rover-1"], "latitude": 51.5001, "longitude": -0.1201, "radius_m": 300},
-    ).json()["watch_id"]
-    _client().post(
-        "/api/geospatial/location/rover-1/observations", json={"latitude": 51.50005, "longitude": -0.12005}
+    watch_id = (
+        _client()
+        .post(
+            "/api/geospatial/watches",
+            json={
+                "label": "dock",
+                "device_ids": ["rover-1"],
+                "latitude": 51.5001,
+                "longitude": -0.1201,
+                "radius_m": 300,
+            },
+        )
+        .json()["watch_id"]
     )
+    _client().post("/api/geospatial/location/rover-1/observations", json={"latitude": 51.50005, "longitude": -0.12005})
     evaluated = _client().post(f"/api/geospatial/watches/{watch_id}/evaluate").json()
     assert evaluated["evaluated_against"] == 1
     assert evaluated["fired"], evaluated
@@ -486,10 +517,14 @@ def test_a_share_coarsens_the_coordinate_before_the_recipient_sees_it(runtime: G
 @pytest.mark.unit
 def test_a_revoked_share_stops_the_next_check(runtime: GeospatialRuntime) -> None:
     _client().post("/api/geospatial/location/rover-1/observations", json={"latitude": 51.5, "longitude": -0.12})
-    share_id = _client().post(
-        "/api/geospatial/shares",
-        json={"recipient": "partner@example.com", "device_ids": ["rover-1"], "precision_reduction_m": 100.0},
-    ).json()["share_id"]
+    share_id = (
+        _client()
+        .post(
+            "/api/geospatial/shares",
+            json={"recipient": "partner@example.com", "device_ids": ["rover-1"], "precision_reduction_m": 100.0},
+        )
+        .json()["share_id"]
+    )
     revoked = _client().post(f"/api/geospatial/shares/{share_id}/revoke")
     assert revoked.status_code == 200, revoked.text
     assert revoked.json()["share"]["revoked_at"], "the revocation must be recorded, not just promised"
@@ -515,9 +550,7 @@ def test_a_share_for_an_unenrolled_device_is_refused(runtime: GeospatialRuntime)
 
 @pytest.mark.unit
 def test_a_follow_carries_its_own_limits_and_refuses_a_second_one(runtime: GeospatialRuntime) -> None:
-    started = _client().post(
-        "/api/geospatial/follow/rover-1/start", json={"max_duration_seconds": 600, "max_fixes": 5}
-    )
+    started = _client().post("/api/geospatial/follow/rover-1/start", json={"max_duration_seconds": 600, "max_fixes": 5})
     assert started.status_code == 201, started.text
     body = started.json()
     assert body["state"] == "following"
@@ -537,9 +570,11 @@ def test_a_follow_carries_its_own_limits_and_refuses_a_second_one(runtime: Geosp
 def test_a_recorded_fix_feeds_the_active_follow_and_the_budget_stops_it(runtime: GeospatialRuntime) -> None:
     """A follow that has spent its fixes stops itself; it does not run on past its budget."""
     _client().post("/api/geospatial/follow/rover-1/start", json={"max_duration_seconds": 600, "max_fixes": 1})
-    recorded = _client().post(
-        "/api/geospatial/location/rover-1/observations", json={"latitude": 51.5, "longitude": -0.12}
-    ).json()
+    recorded = (
+        _client()
+        .post("/api/geospatial/location/rover-1/observations", json={"latitude": 51.5, "longitude": -0.12})
+        .json()
+    )
     assert recorded["follow"] is not None, "a recorded fix did not reach the active follow"
     assert recorded["follow"]["accepted"] is True
     assert _admin_client().get("/api/geospatial/location/rover-1").json()["state"] == "recorded"

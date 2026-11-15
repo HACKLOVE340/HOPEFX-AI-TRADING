@@ -22,6 +22,8 @@ export interface CouncilReading {
   stance: 'concern' | 'clear' | 'unknown' | 'no_rule';
   severity: 'info' | 'warning' | 'critical';
   summary: string;
+  /** The question this reading answers. Only same-topic readings can contradict. */
+  topic?: string;
 }
 
 export interface CouncilSynthesis {
@@ -157,14 +159,22 @@ export const CouncilPanel: React.FC = () => {
                 Confidence is agreement among the readings that took a stance, lowered by each measurement that is
                 missing. {(body.counts.concern ?? 0) + (body.counts.clear ?? 0)} of {body.readings.length} readings took a stance.
               </p>
-              {synth.disagreements.length > 0 && (
+              {synth.disagreements.length > 0 ? (
                 <>
                   <p className="council-subhead">Disagreements, kept visible</p>
                   <ul>
                     {synth.disagreements.map((d) => <li key={d}>{d}</li>)}
                   </ul>
                 </>
-              )}
+              ) : (body.counts.concern ?? 0) > 0 ? (
+                // An absent section reads as a section that failed to load. A
+                // concern nobody contradicted is a fact worth stating: the
+                // disagreement list is empty because no two readings answered
+                // the same question, not because nobody looked.
+                <p className="council-subhead">
+                  Concerns raised, but no department contradicted another on the same question.
+                </p>
+              ) : null}
               {synth.unresolved.length > 0 && (
                 <p className="council-subhead">
                   Not measured: {Array.from(new Set(synth.unresolved)).map((d) => LABEL[d] ?? d).join(', ')}

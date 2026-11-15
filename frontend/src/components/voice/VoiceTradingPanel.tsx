@@ -129,7 +129,7 @@ const VoiceTradingPanel: React.FC = () => {
     <div style={panelStyle}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-8)' }}>
         <span style={{ fontSize: 'var(--fs-body)', fontWeight: 800, color: 'var(--loss)' }}><Mic size="1em" aria-hidden /> Voice Trading</span>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--loss)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 800, color: 'var(--loss)', background: 'var(--raised)', border: '1px solid var(--loss)', borderRadius: 6, padding: '1px 7px' }}>
           SUPER ADMIN
         </span>
       </div>
@@ -179,7 +179,7 @@ const VoiceTradingPanel: React.FC = () => {
             <div style={{
               fontSize: 'var(--fs-value)', fontWeight: 800,
               color: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
-              background: '#0f1e35', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 'var(--space-16)',
+              background: 'color-mix(in srgb, var(--info) 8%, var(--bg))', border: '1px solid #1e3a5f', borderRadius: 9, padding: '12px 14px', marginBottom: 'var(--space-16)',
             }}>
               {describeIntent(pending)}
             </div>
@@ -198,7 +198,7 @@ const VoiceTradingPanel: React.FC = () => {
                 disabled={busy}
                 style={{
                   background: pending.kind === 'kill_switch' ? 'var(--loss)' : 'var(--link)',
-                  border: 'none', borderRadius: 9, color: '#fff', cursor: busy ? 'wait' : 'pointer',
+                  border: 'none', borderRadius: 9, color: 'var(--text)', cursor: busy ? 'wait' : 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 800, padding: '9px 18px',
                 }}
               >

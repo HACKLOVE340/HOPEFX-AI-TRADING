@@ -206,39 +206,30 @@ Phase 3 implementation is now 100% complete with all 16 payment system modules i
 ### Complete Payment Flow
 
 ```python
-from payments import (
-    wallet_manager,
-    payment_gateway,
-    security_manager,
-    compliance_manager,
-    PaymentMethod
-)
+from payments import wallet_manager, payment_gateway, security_manager, compliance_manager, PaymentMethod
 from decimal import Decimal
 
 # 1. Create user wallet
-wallet = wallet_manager.create_wallet('user123')
+wallet = wallet_manager.create_wallet("user123")
 
 # 2. Verify security (2FA)
-if security_manager.verify_2fa('user123', '123456'):
-
+if security_manager.verify_2fa("user123", "123456"):
     # 3. Check KYC level
-    kyc_info = security_manager.get_kyc_info('user123')
+    kyc_info = security_manager.get_kyc_info("user123")
 
     # 4. Validate transaction limits
     allowed, reason = security_manager.validate_transaction(
-        user_id='user123',
-        amount=Decimal('4500.00'),
-        transaction_type='deposit'
+        user_id="user123", amount=Decimal("4500.00"), transaction_type="deposit"
     )
 
     if allowed:
         # 5. Initiate payment
         payment = payment_gateway.initiate_deposit(
-            user_id='user123',
-            amount=Decimal('4500.00'),
-            currency='USD',
+            user_id="user123",
+            amount=Decimal("4500.00"),
+            currency="USD",
             method=PaymentMethod.BITCOIN,
-            wallet_type='subscription'
+            wallet_type="subscription",
         )
 
         print(f"Deposit address: {payment.deposit_address}")
@@ -247,24 +238,19 @@ if security_manager.verify_2fa('user123', '123456'):
 
         # 7. Confirm payment (webhook or manual)
         payment_gateway.confirm_payment(
-            payment_id=payment.payment_id,
-            external_reference='BTC-TXN-ABC123',
-            status='completed'
+            payment_id=payment.payment_id, external_reference="BTC-TXN-ABC123", status="completed"
         )
 
         # 8. Run AML check
         aml_check = compliance_manager.run_aml_check(
-            user_id='user123',
-            transaction_id=payment.payment_id,
-            amount=Decimal('4500.00'),
-            transaction_type='deposit'
+            user_id="user123", transaction_id=payment.payment_id, amount=Decimal("4500.00"), transaction_type="deposit"
         )
 
         if aml_check:
             print(f"AML Flag: {aml_check.reason}")
 
         # 9. Check wallet balance
-        balance = wallet_manager.get_balance('user123')
+        balance = wallet_manager.get_balance("user123")
         print(f"New balance: ${balance['total_balance']}")
 ```
 
@@ -274,23 +260,15 @@ if security_manager.verify_2fa('user123', '123456'):
 from payments.crypto import bitcoin_client
 
 # Generate deposit address
-address_info = bitcoin_client.generate_deposit_address('user123')
+address_info = bitcoin_client.generate_deposit_address("user123")
 print(f"Send BTC to: {address_info['address']}")
 
 # Monitor deposit (called by webhook or cron)
-deposit = bitcoin_client.process_deposit(
-    user_id='user123',
-    amount=Decimal('0.1'),
-    tx_hash='abc123...'
-)
+deposit = bitcoin_client.process_deposit(user_id="user123", amount=Decimal("0.1"), tx_hash="abc123...")
 # Wallet credited after 3 confirmations
 
 # Withdraw
-withdrawal = bitcoin_client.process_withdrawal(
-    user_id='user123',
-    amount=Decimal('0.05'),
-    destination_address='bc1q...'
-)
+withdrawal = bitcoin_client.process_withdrawal(user_id="user123", amount=Decimal("0.05"), destination_address="bc1q...")
 ```
 
 ### Fintech Payment (Paystack)
@@ -300,25 +278,20 @@ from payments.fintech import paystack_client
 
 # Initialize payment
 payment = paystack_client.initialize_payment(
-    user_id='user123',
-    amount=Decimal('4500.00'),
-    currency='USD',
-    email='user@example.com'
+    user_id="user123", amount=Decimal("4500.00"), currency="USD", email="user@example.com"
 )
 
 # User completes payment at: payment['authorization_url']
 
 # Verify (webhook handler)
-verified = paystack_client.verify_transaction(
-    reference=payment['reference']
-)
+verified = paystack_client.verify_transaction(reference=payment["reference"])
 
 # Withdraw to bank
 payout = paystack_client.initiate_transfer(
-    user_id='user123',
-    amount=Decimal('1000.00'),
-    bank_code='058',  # GTBank
-    account_number='0123456789'
+    user_id="user123",
+    amount=Decimal("1000.00"),
+    bank_code="058",  # GTBank
+    account_number="0123456789",
 )
 ```
 
@@ -331,24 +304,24 @@ payout = paystack_client.initiate_transfer(
 ```python
 # All endpoints ready for integration
 
-POST /api/wallet/deposit
-POST /api/wallet/withdraw
-GET  /api/wallet/balance
-GET  /api/wallet/transactions
-GET  /api/wallet/deposit-address/{crypto}
-POST /api/wallet/transfer
-GET  /api/wallet/methods
+POST / api / wallet / deposit
+POST / api / wallet / withdraw
+GET / api / wallet / balance
+GET / api / wallet / transactions
+GET / api / wallet / deposit - address / {crypto}
+POST / api / wallet / transfer
+GET / api / wallet / methods
 ```
 
 ### Admin Wallet API
 
 ```python
-GET  /admin/wallet/revenue
-POST /admin/wallet/withdraw
-GET  /admin/wallet/pending
-POST /admin/wallet/approve/{id}
-GET  /admin/wallet/transactions
-GET  /admin/wallet/compliance-reports
+GET / admin / wallet / revenue
+POST / admin / wallet / withdraw
+GET / admin / wallet / pending
+POST / admin / wallet / approve / {id}
+GET / admin / wallet / transactions
+GET / admin / wallet / compliance - reports
 ```
 
 ---
@@ -365,30 +338,19 @@ from payments import payment_gateway, wallet_manager
 
 # 1. User selects tier (e.g., Professional - $4,500)
 # 2. Payment initiated
-payment = payment_gateway.initiate_deposit(
-    user_id='user123',
-    amount=Decimal('4500.00'),
-    method='bitcoin'
-)
+payment = payment_gateway.initiate_deposit(user_id="user123", amount=Decimal("4500.00"), method="bitcoin")
 
 # 3. Payment confirmed (webhook)
 # 4. Debit wallet for subscription
 wallet_manager.debit_wallet(
-    user_id='user123',
-    amount=Decimal('4500.00'),
-    wallet_type='subscription',
-    transaction_type='payment'
+    user_id="user123", amount=Decimal("4500.00"), wallet_type="subscription", transaction_type="payment"
 )
 
 # 5. Create subscription
-subscription = subscription_manager.create_subscription(
-    user_id='user123',
-    tier='professional',
-    duration_days=30
-)
+subscription = subscription_manager.create_subscription(user_id="user123", tier="professional", duration_days=30)
 
 # 6. Generate access code
-code = access_code_generator.generate_code(tier='professional')
+code = access_code_generator.generate_code(tier="professional")
 
 # 7. Activate user
 # 8. Send confirmation email
@@ -404,23 +366,16 @@ from payments import wallet_manager
 # Commission calculated (0.3% = $30)
 
 # 1. Check commission wallet balance
-balance = wallet_manager.get_balance('user123')
+balance = wallet_manager.get_balance("user123")
 
-if balance['commission_balance'] >= 30:
+if balance["commission_balance"] >= 30:
     # 2. Debit commission wallet
     wallet_manager.debit_wallet(
-        user_id='user123',
-        amount=Decimal('30.00'),
-        wallet_type='commission',
-        transaction_type='commission'
+        user_id="user123", amount=Decimal("30.00"), wallet_type="commission", transaction_type="commission"
     )
 
     # 3. Record commission
-    commission_tracker.record_commission(
-        user_id='user123',
-        trade_id='TRD-001',
-        amount=Decimal('30.00')
-    )
+    commission_tracker.record_commission(user_id="user123", trade_id="TRD-001", amount=Decimal("30.00"))
 else:
     # Request commission top-up
     print("Insufficient commission balance")
@@ -572,26 +527,26 @@ import unittest
 from decimal import Decimal
 from payments import wallet_manager, WalletType
 
-class TestWalletManager(unittest.TestCase):
 
+class TestWalletManager(unittest.TestCase):
     def test_create_wallet(self):
-        wallet = wallet_manager.create_wallet('test_user')
+        wallet = wallet_manager.create_wallet("test_user")
         self.assertIsNotNone(wallet)
-        self.assertEqual(wallet.user_id, 'test_user')
-        self.assertEqual(wallet.subscription_balance, Decimal('0'))
+        self.assertEqual(wallet.user_id, "test_user")
+        self.assertEqual(wallet.subscription_balance, Decimal("0"))
 
     def test_credit_wallet(self):
-        wallet_manager.create_wallet('test_user')
+        wallet_manager.create_wallet("test_user")
         success, msg, txn = wallet_manager.credit_wallet(
-            user_id='test_user',
-            amount=Decimal('100.00'),
+            user_id="test_user",
+            amount=Decimal("100.00"),
             wallet_type=WalletType.SUBSCRIPTION,
-            transaction_type='deposit'
+            transaction_type="deposit",
         )
         self.assertTrue(success)
 
-        balance = wallet_manager.get_balance('test_user')
-        self.assertEqual(balance['subscription_balance'], Decimal('100.00'))
+        balance = wallet_manager.get_balance("test_user")
+        self.assertEqual(balance["subscription_balance"], Decimal("100.00"))
 ```
 
 ---

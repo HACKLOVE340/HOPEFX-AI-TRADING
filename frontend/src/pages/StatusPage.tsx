@@ -261,7 +261,7 @@ const StatusPage: React.FC = () => {
     return (
       <PageShell {...shell}>
         <div style={{ ...styles.banner, background: 'var(--loss)', border: '1px solid var(--loss)' }}>
-          <span style={{ fontSize: 32 }}><XCircle size="1em" aria-hidden /></span>
+          <span ><XCircle size={32} aria-hidden /></span>
           <div>
             <div style={styles.bannerTitle}>Status unavailable</div>
             <div style={styles.bannerSub}>{error ?? 'No data received from the API.'}</div>
@@ -289,7 +289,7 @@ const StatusPage: React.FC = () => {
         background: STATUS_BG[status],
         border: `1px solid ${STATUS_BORDER[status]}`,
       }}>
-        <span style={{ fontSize: 32 }}>{(() => { const I = STATUS_ICON[status] ?? HelpCircle; return <I size="1em" aria-hidden />; })()}</span>
+        <span>{(() => { const I = STATUS_ICON[status] ?? HelpCircle; return <I size={32} aria-hidden />; })()}</span>
         <div>
           <div style={styles.bannerTitle}>{STATUS_TEXT[status]}</div>
           <div style={styles.bannerSub}>
@@ -301,9 +301,9 @@ const StatusPage: React.FC = () => {
             onClick={() => navigate('/dashboard')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold
                        text-[var(--link)] cursor-pointer transition-colors duration-150
-                       hover:bg-[rgba(59,130,246,0.25)] focus-visible:outline-none
+                       hover:bg-[color-mix(in_srgb,var(--link)_22%,var(--surface))] focus-visible:outline-none
                        focus-visible:ring-2 focus-visible:ring-sky-500"
-            style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)' }}
+            style={{ background: 'rgb(var(--link-rgb) / 0.15)', border: '1px solid rgb(var(--link-rgb) / 0.4)' }}
           >
             <LayoutDashboard size={14} strokeWidth={1.75} aria-hidden /> Dashboard
           </button>
@@ -336,8 +336,8 @@ const StatusPage: React.FC = () => {
           {liveGate && (
             <div style={{
               display: 'flex', alignItems: 'flex-start', gap: 'var(--space-12)',
-              background: liveGate.allowed ? 'rgba(34,197,94,0.08)' : 'rgba(251,191,36,0.08)',
-              border: `1px solid ${liveGate.allowed ? 'rgba(34,197,94,0.3)' : 'rgba(251,191,36,0.3)'}`,
+              background: liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.08)' : 'rgb(var(--warn-rgb) / 0.08)',
+              border: `1px solid ${liveGate.allowed ? 'rgb(var(--gain-rgb) / 0.3)' : 'rgb(var(--warn-rgb) / 0.3)'}`,
               borderRadius: 10, padding: '12px 16px', marginBottom: 'var(--space-10)',
             }}>
               {liveGate.allowed
@@ -350,7 +350,7 @@ const StatusPage: React.FC = () => {
                     : 'Live trading is blocked'}
                 </div>
                 {liveGate.reason && (
-                  <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.55, color: 'var(--text-dim)' }}>
+                  <p style={{ margin: '4px 0 0', fontSize: 'var(--fs-caption)', lineHeight: 1.55, color: 'var(--text-dim)' }}>
                     {liveGate.reason}
                   </p>
                 )}

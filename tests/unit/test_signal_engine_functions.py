@@ -429,6 +429,42 @@ class TestPredictBasic:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _contracted_prediction(probability: float, version: str = "advanced_oos_v1"):
+    """A prediction with the typed contract `predict()` now attaches.
+
+    The shape-compatible dict this replaced is exactly what
+    `core/signal_engine._compute_ml_probability` refuses since ADR 0027: shape is
+    not provenance, and a number assembled anywhere in the process must not be
+    served as a model opinion.
+    """
+    from datetime import UTC, datetime
+
+    from ml.prediction_contract import PredictionContract, attach
+
+    contract = PredictionContract(
+        decision_id="XAUUSD:1:served",
+        symbol="XAUUSD",
+        event_time=datetime.now(UTC),
+        model_version=version,
+        artifact_digest="a" * 64,
+        provider_chain=("model",),
+        calibrator="raw",
+        feature_schema_digest="b" * 64,
+        probability=probability,
+        confidence=probability,
+        direction="long",
+    )
+    return attach(
+        {
+            "fallback": False,
+            "probability": round(probability, 4),
+            "model_version": version,
+            "evidence": {"model_quality_passed": True},
+        },
+        contract,
+    )
+
+
 class TestComputeMlProbability:
     def test_returns_neutral_without_model_probability_when_ml_unavailable(self):
         from core.signal_engine import _compute_ml_probability
@@ -442,12 +478,7 @@ class TestComputeMlProbability:
         from core.signal_engine import _compute_ml_probability
 
         gateway = MagicMock()
-        gateway.predict.return_value = {
-            "fallback": False,
-            "probability": 0.71,
-            "model_version": "advanced_oos_v1",
-            "evidence": {"model_quality_passed": True},
-        }
+        gateway.predict.return_value = _contracted_prediction(0.71)
 
         with (
             patch("core.signal_engine._ML_AVAILABLE", True),

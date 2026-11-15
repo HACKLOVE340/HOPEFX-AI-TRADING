@@ -71,18 +71,10 @@ data_source = YFinanceDataSource()
 df = data_source.fetch("GC=F", period="5y", interval="1d")
 
 # Configure strategy
-config = StrategyConfig(
-    name="ma_crossover",
-    symbol="XAUUSD",
-    parameters={"fast_period": 20, "slow_period": 50}
-)
+config = StrategyConfig(name="ma_crossover", symbol="XAUUSD", parameters={"fast_period": 20, "slow_period": 50})
 
 # Run backtest
-engine = BacktestEngine(
-    initial_capital=100_000,
-    commission_bps=35,
-    slippage_bps=5
-)
+engine = BacktestEngine(initial_capital=100_000, commission_bps=35, slippage_bps=5)
 result = engine.run(MovingAverageCrossover(config), df)
 
 # Print metrics
@@ -167,10 +159,7 @@ wf_result = engine.walk_forward(
     data=df,
     n_folds=5,
     oos_fraction=0.3,
-    parameter_grid={
-        "fast_period": [10, 20, 50],
-        "slow_period": [50, 100, 200]
-    }
+    parameter_grid={"fast_period": [10, 20, 50], "slow_period": [50, 100, 200]},
 )
 print(wf_result.summary())
 ```

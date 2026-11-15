@@ -48,7 +48,10 @@ def _fake_spawn(monkeypatch):
         # Leave the run "running" so 409 can be observed; tests finish it.
 
     monkeypatch.setattr(admin_jobs, "_spawn", fake)
-    monkeypatch.setattr(admin_jobs, "_audit", lambda *a, **k: None)
+    # `_audit` now reports whether the row was committed, and a job does not
+    # start unaudited — so the stand-in has to say "acknowledged". The refusal
+    # itself is covered by tests/unit/test_admin_job_audit_is_required.py.
+    monkeypatch.setattr(admin_jobs, "_audit", lambda *a, **k: True)
     admin_jobs._RUNS.clear()
     admin_jobs._ACTIVE.clear()
     yield calls

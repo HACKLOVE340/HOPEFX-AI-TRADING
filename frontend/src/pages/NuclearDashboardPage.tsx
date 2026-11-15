@@ -48,7 +48,7 @@ const NuclearDashboardPage: React.FC = () => (
     badge={
       <span style={{
         fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 8px', borderRadius: 10,
-        background: 'color-mix(in srgb, var(--loss) 11%, var(--surface))', color: 'var(--loss)',
+        background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', color: 'var(--loss)',
         border: '1px solid rgb(var(--loss-rgb) / 0.35)', letterSpacing: 1,
       }}>
         ● LIVE

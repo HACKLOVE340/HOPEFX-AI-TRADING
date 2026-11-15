@@ -159,7 +159,7 @@ FilterResult(
     passed=False,
     gate="regime",
     reason="HIGH_VOL_PARABOLIC regime: parabolic blow-off or post-bubble crash "
-           "detected. Model accuracy drops to below-chance (Fold-2: 44.4%).",
+    "detected. Model accuracy drops to below-chance (Fold-2: 44.4%).",
     regime="HIGH_VOL_PARABOLIC",
 )
 ```
@@ -203,6 +203,7 @@ print("Parabolic regime:", is_parabolic_bubble_regime(df))
 
 # Check distribution over history
 from ml.regime_conditional import _detect_parabolic_mask
+
 mask = _detect_parabolic_mask(df)
 print(f"Parabolic bars: {mask.sum()} / {len(df)} ({mask.mean():.1%})")
 print("Parabolic periods:", df[mask]["Date"].dt.year.value_counts().sort_index().head(20))

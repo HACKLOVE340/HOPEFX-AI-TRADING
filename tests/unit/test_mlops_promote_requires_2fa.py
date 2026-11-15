@@ -122,7 +122,10 @@ def test_shared_rl_activation_reaches_service_only_with_superadmin_and_totp(monk
             tenant_id=store.tenant_id,
             candidate_id=candidate_id,
             actor_id=actor_id,
-            reviewed=review.reviewed_leakage and review.reviewed_oos and review.reviewed_costs_and_risk and review.reviewed_live_feed,
+            reviewed=review.reviewed_leakage
+            and review.reviewed_oos
+            and review.reviewed_costs_and_risk
+            and review.reviewed_live_feed,
         )
         return ActivationResult(candidate_id, "b" * 64, "XAU_USD", "H1", 3, "event-id")
 

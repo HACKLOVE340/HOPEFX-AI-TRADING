@@ -4,10 +4,10 @@
  *
  * Why this test exists (audit F-31, reproduced by the 100-platform research
  * packet's isolated frontend verification): `AIChat` passed its `hubContext` as
- * the SIGNAL argument of `aiAssistantApi.send`, whose fifth parameter is an
- * `AbortSignal`. TypeScript rejected the file (TS2345 at AIChat.tsx:344-345) so
- * `npm run build` failed, and the non-streaming path had no cancellation at all
- * — a 90 s+ CPU-model turn with a stop button that did nothing.
+ * the SIGNAL argument of `aiAssistantApi.send`, whose fifth parameter is the
+ * `HubChatContext` and whose sixth is an `AbortSignal` (the merged tree keeps
+ * that order; this file previously argued them reversed, which put the signal
+ * in the body and the context in the axios options).
  *
  * The contract asserted here: the context goes in the BODY (`hub_context`, the
  * same key the streaming path sends) and the signal goes in the AXIOS OPTIONS;
@@ -42,7 +42,7 @@ describe('aiAssistantApi.send', () => {
   beforeEach(() => post.mockClear());
 
   it('sends the hub context in the body, not as the signal', async () => {
-    await aiAssistantApi.send('hello', 'assistant', undefined, undefined, undefined, ctx);
+    await aiAssistantApi.send('hello', 'assistant', undefined, undefined, ctx);
     expect(post).toHaveBeenCalledTimes(1);
     const [, body, opts] = post.mock.calls[0] as unknown as [string, Record<string, unknown>, Record<string, unknown>];
     expect(body.hub_context).toEqual(ctx);
@@ -51,7 +51,7 @@ describe('aiAssistantApi.send', () => {
 
   it('hands the caller their own AbortSignal so the turn can be stopped', async () => {
     const controller = new AbortController();
-    await aiAssistantApi.send('hello', 'assistant', undefined, undefined, controller.signal, ctx);
+    await aiAssistantApi.send('hello', 'assistant', undefined, undefined, ctx, controller.signal);
     const [, , opts] = post.mock.calls[0] as unknown as [string, unknown, Record<string, unknown>];
     expect(opts.signal).toBe(controller.signal);
     expect(controller.signal.aborted).toBe(false);
@@ -67,7 +67,7 @@ describe('aiAssistantApi.send', () => {
 
   it('keeps generation id and images beside the context', async () => {
     await aiAssistantApi.send(
-      'hello', 'assistant', [{ media_type: 'image/png', data_b64: 'x' }] as never, 'gen-1', undefined, ctx,
+      'hello', 'assistant', [{ media_type: 'image/png', data_b64: 'x' }] as never, 'gen-1', ctx,
     );
     const [, body] = post.mock.calls[0] as unknown as [string, Record<string, unknown>];
     expect(body.generation_id).toBe('gen-1');

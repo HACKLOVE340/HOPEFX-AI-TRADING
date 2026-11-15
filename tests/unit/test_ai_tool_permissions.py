@@ -28,11 +28,45 @@ def test_unknown_tools_fail_closed(tmp_path) -> None:
     assert review.reason_codes == ("tool_not_registered",)
 
 
-def test_read_only_and_paper_tools_are_allowed(tmp_path) -> None:
+def test_only_reading_runs_free(tmp_path) -> None:
+    """Owner decision 2026-11-04 (BOPS row 14): reads run free, writes ask.
+
+    A paper order used to be allowed with no approval, because only `live_trading`
+    and `irreversible` risk were in the set. Paper money is still state a person
+    did not ask to move, so the rule is the tier: anything above `READ_ONLY` needs
+    a durable approval bound to the exact invocation.
+    """
     registry = _registry(tmp_path)
 
     assert registry.review("market.read").allowed is True
-    assert registry.review("paper.order").allowed is True
+    assert registry.review("paper.order").allowed is False
+    assert registry.review("paper.order").reason_codes == ("human_approval_required",)
+
+
+def test_a_paper_tool_runs_with_a_bound_approval(tmp_path) -> None:
+    registry = _registry(tmp_path)
+    parameters = {"symbol": "EURUSD", "qty": 1}
+    approval = registry.issue_approval(
+        "paper.order", parameters=parameters, requester="operator-1", scope="account:paper"
+    )
+
+    assert (
+        registry.review(
+            "paper.order",
+            approved=approval,
+            parameters=parameters,
+            requester="operator-1",
+            scope="account:paper",
+        ).allowed
+        is True
+    )
+
+
+def test_an_unregistered_read_tool_still_needs_a_registration(tmp_path) -> None:
+    """The tier rule must not become a path around registration."""
+    review = _registry(tmp_path).review("some.other.read")
+    assert review.allowed is False
+    assert review.reason_codes == ("tool_not_registered",)
 
 
 def test_live_trading_requires_approval_and_live_mode(tmp_path) -> None:

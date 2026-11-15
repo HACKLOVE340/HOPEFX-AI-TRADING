@@ -59,11 +59,12 @@ def _get_redis():
         # unconfigured cache as unavailable instead of dialling loopback and calling
         # whatever answers there the app's Redis.
         from cache.redis_client import redis_url_for_clients
+        from redis_url import redis_url_with_password
 
         url = redis_url_for_clients()
         if not url:
             return None
-        client = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+        client = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
         client.ping()
         return client
     except Exception:  # nosec B110 — Redis optional
@@ -561,11 +562,12 @@ async def _run_checks() -> dict[str, Any]:
             import redis as _redis
 
             from cache.redis_client import redis_url_for_clients
+            from redis_url import redis_url_with_password
 
             url = redis_url_for_clients()
             if not url:
                 return {"status": "degraded", "message": "Redis not configured (REDIS_URL unset) — in-process fallback"}
-            r = _redis.from_url(url, socket_connect_timeout=1, socket_timeout=1)
+            r = _redis.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
             info = r.info("server")
             version = info.get("redis_version", "?")
             return {"status": "healthy", "message": f"Redis {version} connected"}

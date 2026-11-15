@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import ast
 import contextlib
-import importlib.util
 import json
 import logging
 import os
@@ -459,6 +458,13 @@ def _ast_sandbox_check(tree: ast.AST) -> list[str]:
 #: as a compile error, so with the gate shut (the default) every generation
 #: spent three model calls asking for a fix to code that had nothing wrong with
 #: it, then returned no strategy at all.
+_VALIDATED_NOT_LOADED = (
+    "Generated code passed the AST screen and instantiated cleanly inside the sandbox. "
+    "It was NOT loaded into this process: a strategy object has to live here to be "
+    "backtested, and loading model-written Python here is the thing the sandbox exists "
+    "to avoid. Review the code and deploy it through the reviewed runner."
+)
+
 _EXEC_DISABLED = (
     "LLM code execution is disabled. Executing model-generated Python in "
     "the trading process is off by default; set LLM_CODE_EXECUTION_ENABLED=true "
@@ -621,14 +627,17 @@ def _compile_strategy(code: str) -> tuple[Any | None, str | None]:
         if not result.get("ok"):
             return None, result.get("error", "Unknown sandbox error")
 
-        # Re-import in the parent process. The AST screen passed and the
-        # sandbox confirmed the class instantiates — and this is still an exec
-        # of model-produced Python, which is why the caller gates it.
-        spec = importlib.util.spec_from_file_location("_gen_strategy", tmp_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)  # nosec B302
-        cls = module.GeneratedStrategy
-        return cls(), None
+        # Deliberately NOT re-imported here.
+        #
+        # This used to load the same bytes in the parent process to get a
+        # strategy object for the backtest, so a deployment that set
+        # LLM_CODE_EXECUTION_ENABLED=true executed model-written Python *in the
+        # trading process* — the one thing the sandbox was added to prevent. The
+        # sandbox result is the evidence; an instance in this process would be
+        # the hazard, and a flag is not a containment boundary. Anything that
+        # needs to run generated code does it in a bounded child, as the dry run
+        # in `backtesting/strategy_dry_run.py` already does.
+        return None, _VALIDATED_NOT_LOADED
 
     except (ImportError, AttributeError, RuntimeError) as exc:
         return None, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
@@ -896,7 +905,7 @@ class LLMAgent:
 
             # ── compile ───────────────────────────────────────────────────────
             instance, compile_error = _compile_strategy(code)
-            if instance is None and compile_error == _EXEC_DISABLED:
+            if instance is None and compile_error in {_EXEC_DISABLED, _VALIDATED_NOT_LOADED}:
                 # The execution gate is shut (the default) and stays shut.
                 # What CAN still be checked without running anything is
                 # checked, and a strategy that passes is returned for review —
@@ -930,6 +939,13 @@ class LLMAgent:
                             "NOT executed or backtested, because running model-written code on this server is off "
                             "(LLM_CODE_EXECUTION_ENABLED=false). Review it before deploying; deployment validates "
                             "it again."
+                            if compile_error == _EXEC_DISABLED
+                            else (
+                                "Validated without loading it here: it parses, passes the sandbox screens, and "
+                                "instantiated cleanly inside the bounded sandbox. No strategy object was created "
+                                "in this process, because that would execute model-written Python in the trading "
+                                "server. Review it before deploying; deployment runs it through the dry run."
+                            )
                         ),
                     )
                 )

@@ -5,6 +5,7 @@ This tool never calls providers, installs dependencies, places trades, or upgrad
 an implementation claim. It reports what is present in the checkout and what has
 not yet been audited.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -192,13 +193,34 @@ def markdown(rows: list[dict[str, object]], repo: Path, catalogue: Path) -> str:
         lines.extend([f"- `{key}`: {value}" for key, value in sorted(counts.items())])
     else:
         lines.append("- None parsed")
-    lines.extend(["", "## Matrix", "", "| ID | Reference | Audit state | Status | Verification | Report | Local records mentioned |", "|---|---|---|---|---|---|---|"])
+    lines.extend(
+        [
+            "",
+            "## Matrix",
+            "",
+            "| ID | Reference | Audit state | Status | Verification | Report | Local records mentioned |",
+            "|---|---|---|---|---|---|---|",
+        ]
+    )
     for row in rows:
         record_values = row.get("local_records_mentioned")
         records = ", ".join(str(value) for value in record_values) if isinstance(record_values, list) else "—"
         report = f"`{row['report']}`" if row["report"] else "—"
-        lines.append(f"| {row['id']} | {row['title']} | {row['audit_state']} | {row.get('status') or '—'} | {row.get('verification_level') or 'unverified'} | {report} | {records} |")
-    lines.extend(["", "## Evidence rules", "", "- Do not upgrade a row from static evidence to runtime readiness without executable tests or canary evidence.", "- Do not treat a native analogue as proof of named upstream integration.", "- Do not treat configuration, a route, a visual asset, or a mock as provider/runtime proof.", "- Keep missing local research records and missing reports as explicit blockers.", ""])
+        lines.append(
+            f"| {row['id']} | {row['title']} | {row['audit_state']} | {row.get('status') or '—'} | {row.get('verification_level') or 'unverified'} | {report} | {records} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Evidence rules",
+            "",
+            "- Do not upgrade a row from static evidence to runtime readiness without executable tests or canary evidence.",
+            "- Do not treat a native analogue as proof of named upstream integration.",
+            "- Do not treat configuration, a route, a visual asset, or a mock as provider/runtime proof.",
+            "- Keep missing local research records and missing reports as explicit blockers.",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -234,7 +256,23 @@ def main() -> int:
     markdown_out.parent.mkdir(parents=True, exist_ok=True)
     json_out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     markdown_out.write_text(markdown(rows, repo, catalogue), encoding="utf-8")
-    print(json.dumps({k: payload[k] for k in ("total_references", "audited_reports", "static_only_reports", "not_audited_reports", "json_out", "markdown_out")}, indent=2, default=str))
+    print(
+        json.dumps(
+            {
+                k: payload[k]
+                for k in (
+                    "total_references",
+                    "audited_reports",
+                    "static_only_reports",
+                    "not_audited_reports",
+                    "json_out",
+                    "markdown_out",
+                )
+            },
+            indent=2,
+            default=str,
+        )
+    )
     return 0
 
 

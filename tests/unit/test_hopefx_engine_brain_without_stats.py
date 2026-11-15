@@ -38,7 +38,10 @@ def _engine(brain):
 
 def test_status_does_not_raise_for_a_brain_without_stats():
     status = _engine(_CanonicalBrainWithoutStats())._get_status()
-    assert status["brain_signal_rate"] == 0
+    # An unmeasured rate is null, not 0 — 0 would read as "measured, no
+    # signals", which is a different operational state (see
+    # test_the_engine_reports_a_brain_it_cannot_count).
+    assert status["brain_signal_rate"] is None
     assert status["last_signal"] is None
     assert status["mode"] == "paper"
 

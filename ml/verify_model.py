@@ -79,15 +79,18 @@ def validate_trade_evidence(
             "whose model_sha256 equals the active artifact's sha256",
             empty,
         )
-    if not isinstance(data, dict) or data.get("model_sha256") != model_sha256:
-        return False, "trade evidence model_sha256 does not match the active artifact", empty
+    recorded_digest, bind_why = sidecar_digest(data)
+    if recorded_digest is None or recorded_digest != model_sha256:
+        # Read through the shared declaration (both known names; disagreeing
+        # names record no digest), so a ledger written under either field
+        # binds — and an unknown or self-contradicting one is refused.
+        detail = f" ({bind_why})" if bind_why else ""
+        return False, f"trade evidence does not bind the active artifact{detail}", empty
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
     if expected_symbol is not None:
-        canonical_expected = "".join(
-            char for char in expected_symbol.upper() if char.isascii() and char.isalnum()
-        )
+        canonical_expected = "".join(char for char in expected_symbol.upper() if char.isascii() and char.isalnum())
         canonical_observed = {
             "".join(char for char in str(group.get("symbol", "")).upper() if char.isascii() and char.isalnum())
             for group in symbols

@@ -48,6 +48,7 @@ except ImportError:
     nn = _FakeNN()
 
 if TYPE_CHECKING:
+
     class _TorchModuleBase:
         """Static base declaration for the dynamically loaded optional torch module."""
 

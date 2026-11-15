@@ -161,28 +161,21 @@ from payments.crypto import bitcoin_client
 from decimal import Decimal
 
 # Generate deposit address
-address_info = bitcoin_client.generate_deposit_address('user123')
+address_info = bitcoin_client.generate_deposit_address("user123")
 
 print(f"""
-Deposit Address: {address_info['address']}
-QR Code: {address_info['qr_code']}
-Min Deposit: {address_info['min_deposit']} BTC
-Confirmations Required: {address_info['confirmations_required']}
+Deposit Address: {address_info["address"]}
+QR Code: {address_info["qr_code"]}
+Min Deposit: {address_info["min_deposit"]} BTC
+Confirmations Required: {address_info["confirmations_required"]}
 """)
 
 # After user sends Bitcoin, process deposit
-deposit = bitcoin_client.process_deposit(
-    user_id='user123',
-    amount=Decimal('0.1'),
-    tx_hash='abc123...',
-    confirmations=3
-)
+deposit = bitcoin_client.process_deposit(user_id="user123", amount=Decimal("0.1"), tx_hash="abc123...", confirmations=3)
 
 # Withdraw Bitcoin
 withdrawal = bitcoin_client.process_withdrawal(
-    user_id='user123',
-    amount=Decimal('0.05'),
-    destination_address='bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh'
+    user_id="user123", amount=Decimal("0.05"), destination_address="bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
 )
 ```
 
@@ -194,27 +187,24 @@ from decimal import Decimal
 
 # Initialize payment
 payment = paystack_client.initialize_payment(
-    user_id='user123',
-    amount=Decimal('4500.00'),
-    currency='USD',
-    email='user@example.com'
+    user_id="user123", amount=Decimal("4500.00"), currency="USD", email="user@example.com"
 )
 
 print(f"""
-Payment URL: {payment['authorization_url']}
-Reference: {payment['reference']}
-Access Code: {payment['access_code']}
+Payment URL: {payment["authorization_url"]}
+Reference: {payment["reference"]}
+Access Code: {payment["access_code"]}
 """)
 
 # Verify payment (webhook callback)
-verified = paystack_client.verify_transaction(payment['reference'])
+verified = paystack_client.verify_transaction(payment["reference"])
 
 # Withdraw to bank
 payout = paystack_client.initiate_transfer(
-    user_id='user123',
-    amount=Decimal('1000.00'),
-    bank_code='058',  # GTBank
-    account_number='0123456789'
+    user_id="user123",
+    amount=Decimal("1000.00"),
+    bank_code="058",  # GTBank
+    account_number="0123456789",
 )
 ```
 
@@ -228,41 +218,29 @@ from payments import (
     security_manager,
     compliance_manager,
     PaymentMethod,
-    TransactionType
+    TransactionType,
 )
 from decimal import Decimal
 
-user_id = 'user123'
-amount = Decimal('4500.00')
+user_id = "user123"
+amount = Decimal("4500.00")
 
 # Step 1: Security validation
-allowed, reason = security_manager.validate_transaction(
-    user_id=user_id,
-    amount=amount,
-    transaction_type='deposit'
-)
+allowed, reason = security_manager.validate_transaction(user_id=user_id, amount=amount, transaction_type="deposit")
 
 if not allowed:
     raise ValueError(f"Transaction blocked: {reason}")
 
 # Step 2: AML check
 aml_check = compliance_manager.run_aml_check(
-    user_id=user_id,
-    transaction_id=None,
-    amount=amount,
-    transaction_type='deposit'
+    user_id=user_id, transaction_id=None, amount=amount, transaction_type="deposit"
 )
 
-if aml_check and aml_check.risk_level == 'critical':
+if aml_check and aml_check.risk_level == "critical":
     raise ValueError("Transaction flagged for review")
 
 # Step 3: Initiate payment
-payment = payment_gateway.initiate_deposit(
-    user_id=user_id,
-    amount=amount,
-    currency='USD',
-    method=PaymentMethod.BITCOIN
-)
+payment = payment_gateway.initiate_deposit(user_id=user_id, amount=amount, currency="USD", method=PaymentMethod.BITCOIN)
 
 # Step 4: Record transaction
 txn = transaction_manager.record_transaction(
@@ -270,9 +248,9 @@ txn = transaction_manager.record_transaction(
     wallet_id=f"WAL-{user_id}",
     type=TransactionType.DEPOSIT,
     amount=amount,
-    currency='USD',
-    method='bitcoin',
-    wallet_type='subscription'
+    currency="USD",
+    method="bitcoin",
+    wallet_type="subscription",
 )
 
 # Step 5: After payment confirmed
@@ -281,11 +259,7 @@ transaction_manager.complete_transaction(txn.transaction_id)
 
 # Step 6: Credit wallet
 wallet_manager.credit_wallet(
-    user_id=user_id,
-    amount=amount,
-    wallet_type='subscription',
-    transaction_type='deposit',
-    method='bitcoin'
+    user_id=user_id, amount=amount, wallet_type="subscription", transaction_type="deposit", method="bitcoin"
 )
 
 # Step 7: Update security limits

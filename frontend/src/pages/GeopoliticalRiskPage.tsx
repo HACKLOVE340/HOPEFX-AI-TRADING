@@ -92,7 +92,7 @@ const LayerSelector = memo(({ allLayers, active, onChange }: LayerSelectorProps)
   <div style={s.layerGrid}>
     {allLayers.map((layer) => {
       const on = active.has(layer);
-      const color = LAYER_COLORS[layer] ?? '#64748b';
+      const color = LAYER_COLORS[layer] ?? 'var(--text-muted)';
       return (
         <button
           key={layer}
@@ -319,7 +319,7 @@ const GeopoliticalRiskPage: React.FC = () => {
         actions={
           <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
             <Link to="/research"
-              style={{ background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'color-mix(in srgb, var(--ai-model) 10%, var(--surface))', border: '1px solid rgb(var(--ai-model-rgb) / 0.3)', borderRadius: 8, color: 'var(--ai-model)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Microscope size="1em" aria-hidden /> Research
             </Link>
             <Link to="/correlation"
@@ -327,7 +327,7 @@ const GeopoliticalRiskPage: React.FC = () => {
               <BarChart3 size="1em" aria-hidden /> Correlation
             </Link>
             <Link to="/nuclear"
-              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
+              style={{ background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))', border: '1px solid rgb(var(--loss-rgb) / 0.3)', borderRadius: 8, color: 'var(--loss)', fontSize: 'var(--fs-body)', fontWeight: 600, padding: '7px 14px', textDecoration: 'none' }}>
               <Radiation size="1em" aria-hidden /> Nuclear AI
             </Link>
             <Link
@@ -358,12 +358,12 @@ const GeopoliticalRiskPage: React.FC = () => {
       </div>
 
       <CrossLinkBar title="Related" style={{ marginTop: 'var(--space-8)' }} links={[
-        { label: 'Research',          href: '/research',    icon: Microscope, color: '#a78bfa' },
+        { label: 'Research',          href: '/research',    icon: Microscope, color: 'var(--ai-model)' },
         { label: 'Correlation',       href: '/correlation', icon: Link2, color: 'var(--focus)' },
-        { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: '#f97316' },
-        { label: 'Nuclear AI',        href: '/nuclear',     icon: Radiation, color: '#ef4444' },
-        { label: 'Signal Feed',       href: '/signals',     icon: Radio, color: '#4ade80' },
-        { label: 'Trade XAU/USD',     href: '/trade',       icon: Zap, color: '#fbbf24' },
+        { label: 'Economic Calendar', href: '/calendar',    icon: Calendar, color: 'var(--degraded)' },
+        { label: 'Nuclear AI',        href: '/nuclear',     icon: Radiation, color: 'var(--loss)' },
+        { label: 'Signal Feed',       href: '/signals',     icon: Radio, color: 'var(--gain)' },
+        { label: 'Trade XAU/USD',     href: '/trade',       icon: Zap, color: 'var(--warn)' },
       ]} />
       <RelatedPages
         links={[
@@ -445,8 +445,8 @@ const s: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
   },
   groupBtnActive: {
-    background: 'rgba(59,130,246,0.15)',
-    border: '1px solid #3b82f6',
+    background: 'color-mix(in srgb, var(--info) 15%, var(--surface))',
+    border: '1px solid var(--info)',
     color: 'var(--focus)',
   },
 
@@ -466,7 +466,7 @@ const s: Record<string, React.CSSProperties> = {
     whiteSpace: 'nowrap' as const,
   },
   tabActive: {
-    background: 'rgba(239,68,68,0.12)',
+    background: 'color-mix(in srgb, var(--loss) 10%, var(--surface))',
     border: '1px solid var(--loss)',
     color: 'var(--loss)',
   },
@@ -475,7 +475,7 @@ const s: Record<string, React.CSSProperties> = {
     position: 'relative' as const,
     width: '100%',
     paddingBottom: '60%',
-    background: '#060d18',
+    background: 'color-mix(in srgb, var(--info) 1%, var(--bg))',
     borderRadius: 6,
     overflow: 'hidden',
     border: '1px solid var(--raised)',
