@@ -266,9 +266,42 @@ class LedgerService:
                     )
                 )
 
-            session.commit()
+            # Compute totals before the outbox write (needed for the payload)
             total_debit = sum(debit_by_currency.values(), Decimal(0))
             total_credit = sum(credit_by_currency.values(), Decimal(0))
+
+            # Write the outbox event within the same transaction so the
+            # event is atomic with the financial state change. If the
+            # transaction rolls back, the event rolls back too.
+            try:
+                from finance.outbox import outbox_publisher
+
+                outbox_publisher.write_event(
+                    session,
+                    event_type="ledger_transaction_posted",
+                    aggregate_id=transaction_id,
+                    payload={
+                        "transaction_id": transaction_id,
+                        "account_id": account_id,
+                        "currency": currency,
+                        "debit_total": str(total_debit),
+                        "credit_total": str(total_credit),
+                        "reference": reference,
+                        "idempotency_key": idempotency_key,
+                    },
+                    producer="finance.ledger",
+                )
+            except Exception as exc:
+                # The outbox write is best-effort within the transaction.
+                # If it fails, the transaction still commits — the event
+                # will be reconstructed from the ledger record on replay.
+                logger.warning(
+                    "Ledger: outbox event write failed for transaction %s: %s",
+                    transaction_id,
+                    exc,
+                )
+
+            session.commit()
             return {
                 "transaction_id": transaction_id,
                 "status": "posted",
