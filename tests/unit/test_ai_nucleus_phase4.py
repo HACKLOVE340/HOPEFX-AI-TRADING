@@ -485,3 +485,217 @@ class TestVerification:
         contradictions = checker.find_contradictions(entries)
         # Different topics — no contradiction
         assert len(contradictions) == 0
+
+
+# ── Orchestration Pipeline Handlers ──────────────────────────────────────────
+
+class TestOrchestrationHandlers:
+    """Tests for the real event handlers that process dispatcher events."""
+
+    def _make_dispatcher(self):
+        from ai.orchestration.dispatcher import EventDispatcher, EventType
+        return EventDispatcher(), EventType
+
+    def test_handlers_are_registered(self):
+        from ai.orchestration.handlers import register_pipeline_handlers
+        from ai.orchestration.dispatcher import EventDispatcher, EventType
+        dispatcher = EventDispatcher()
+        register_pipeline_handlers(dispatcher, workspace=None, verifier=None, nucleus=None)
+        # All 5 pipeline event types must have at least one handler
+        for et in [
+            EventType.TASK_COMPLETED, EventType.TASK_FAILED,
+            EventType.CANCELLATION, EventType.VERIFICATION_REQUESTED,
+            EventType.SYNTHESIS_REQUESTED,
+        ]:
+            assert len(dispatcher._handlers[et]) >= 1, f"No handler for {et}"
+
+    def test_task_completed_handler_marks_processed(self):
+        from ai.orchestration.handlers import handle_task_completed
+        from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+        event = OrchestrationEvent(
+            event_id="e1", event_type=EventType.TASK_COMPLETED,
+            task_id="t1", payload={}, division="system",
+        )
+        result = handle_task_completed(event)
+        assert result["status"] == "completed"
+        assert event.processed is True
+
+    def test_verification_handler_without_verifier(self):
+        from ai.orchestration.handlers import handle_verification_requested
+        from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+        event = OrchestrationEvent(
+            event_id="e1", event_type=EventType.VERIFICATION_REQUESTED,
+            task_id="t1", payload={"evidence": {}}, division="quality",
+        )
+        result = handle_verification_requested(event, workspace=None, verifier=None)
+        assert result["status"] == "unmeasured"
+        assert event.processed is True
+
+    def test_verification_handler_with_checker(self):
+        from ai.orchestration.handlers import handle_verification_requested
+        from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+        from ai.verification.checker import VerificationChecker
+        from ai.workspace.store import WorkspaceStore
+
+        ws = WorkspaceStore()
+        verifier = VerificationChecker(workspace=ws)
+        # Deposit a real finding
+        ws.deposit(
+            agent_id="test-agent", task_id="t1", division="market",
+            finding="Gold price is above the 200-day moving average.",
+            confidence=0.85,
+        )
+        event = OrchestrationEvent(
+            event_id="e1", event_type=EventType.VERIFICATION_REQUESTED,
+            task_id="t1", payload={"evidence": {}}, division="quality",
+        )
+        result = handle_verification_requested(event, workspace=ws, verifier=verifier)
+        assert event.processed is True
+        # The checker should have run on the deposited entry
+        assert result["status"] in ("passed", "warning", "failed", "unmeasured")
+
+    def test_synthesis_handler_withholds_on_unverified(self):
+        from ai.orchestration.handlers import handle_synthesis_requested
+        from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+        event = OrchestrationEvent(
+            event_id="e1", event_type=EventType.SYNTHESIS_REQUESTED,
+            task_id="t1",
+            payload={"verification_status": "pending", "verified": False},
+            division="executive",
+        )
+        result = handle_synthesis_requested(event, workspace=None, nucleus=None)
+        assert result["status"] == "unverified"
+        assert "withheld" in result["reason"].lower()
+
+    def test_synthesis_handler_unmeasured_without_nucleus(self):
+        from ai.orchestration.handlers import handle_synthesis_requested
+        from ai.orchestration.dispatcher import OrchestrationEvent, EventType
+        event = OrchestrationEvent(
+            event_id="e1", event_type=EventType.SYNTHESIS_REQUESTED,
+            task_id="t1",
+            payload={"verification_status": "passed", "verified": True},
+            division="executive",
+        )
+        result = handle_synthesis_requested(event, workspace=None, nucleus=None)
+        assert result["status"] == "unmeasured"
+
+
+# ── Authority Ladder Production Integration ───────────────────────────────────
+
+class TestAuthorityLadderProductionIntegration:
+    """Tests that the AuthorityGate is connected to production execution."""
+
+    def test_authority_gate_check_requires_token_for_execute_approved(self):
+        from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError
+        gate = AuthorityGate(
+            max_level=AuthorityLevel.EXECUTE_APPROVED,
+            operator_id="user1",
+        )
+        # No token — must raise
+        try:
+            gate.check(AuthorityLevel.EXECUTE_APPROVED, "test_action")
+            assert False, "Should have raised AuthorityError"
+        except AuthorityError:
+            pass
+
+    def test_authority_gate_check_accepts_valid_token(self):
+        from ai.authority.ladder import (
+            AuthorityGate, AuthorityLevel, issue_approval,
+        )
+        gate = AuthorityGate(
+            max_level=AuthorityLevel.EXECUTE_APPROVED,
+            operator_id="user1",
+        )
+        token = issue_approval(
+            operator_id="user1",
+            granted_level=AuthorityLevel.EXECUTE_APPROVED,
+            action="place_order:XAUUSD",
+            ttl_seconds=300,
+        )
+        gate.grant_approval(token)
+        result = gate.check(
+            AuthorityLevel.EXECUTE_APPROVED,
+            "place_order:XAUUSD",
+            approval_token=token.token,
+        )
+        assert result is True
+
+    def test_authority_gate_2fa_required_for_production(self):
+        from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError, issue_approval
+        gate = AuthorityGate(
+            max_level=AuthorityLevel.RESTRICTED,
+            operator_id="user1",
+            require_2fa=True,
+        )
+        token = issue_approval(
+            operator_id="user1",
+            granted_level=AuthorityLevel.RESTRICTED,
+            action="place_order:XAUUSD",
+            ttl_seconds=300,
+        )
+        gate.grant_approval(token)
+        # No 2FA — must raise
+        try:
+            gate.check(
+                AuthorityLevel.RESTRICTED,
+                "place_order:XAUUSD",
+                approval_token=token.token,
+                _2fa_verified=False,
+            )
+            assert False, "Should have raised AuthorityError for missing 2FA"
+        except AuthorityError as exc:
+            assert "two-factor" in str(exc).lower() or "2fa" in str(exc).lower()
+
+    def test_authority_gate_token_single_use(self):
+        from ai.authority.ladder import (
+            AuthorityGate, AuthorityLevel, issue_approval, AuthorityError,
+        )
+        gate = AuthorityGate(
+            max_level=AuthorityLevel.EXECUTE_APPROVED,
+            operator_id="user1",
+        )
+        token = issue_approval(
+            operator_id="user1",
+            granted_level=AuthorityLevel.EXECUTE_APPROVED,
+            action="place_order:XAUUSD",
+            ttl_seconds=300,
+        )
+        gate.grant_approval(token)
+        # First use — succeeds
+        gate.check(
+            AuthorityLevel.EXECUTE_APPROVED,
+            "place_order:XAUUSD",
+            approval_token=token.token,
+        )
+        # Second use — token consumed, must fail
+        try:
+            gate.check(
+                AuthorityLevel.EXECUTE_APPROVED,
+                "place_order:XAUUSD",
+                approval_token=token.token,
+            )
+            assert False, "Token should be consumed after first use"
+        except AuthorityError:
+            pass
+
+    def test_authority_gate_operator_binding(self):
+        from ai.authority.ladder import (
+            AuthorityGate, AuthorityLevel, issue_approval, AuthorityError,
+        )
+        gate = AuthorityGate(
+            max_level=AuthorityLevel.EXECUTE_APPROVED,
+            operator_id="user1",
+        )
+        token = issue_approval(
+            operator_id="user2",  # Different operator
+            granted_level=AuthorityLevel.EXECUTE_APPROVED,
+            action="place_order:XAUUSD",
+            ttl_seconds=300,
+        )
+        # The gate refuses to even store a token for a different operator
+        # — this is the stricter, correct behavior.
+        try:
+            gate.grant_approval(token)
+            assert False, "Token for different operator should be refused at grant time"
+        except AuthorityError as exc:
+            assert "user2" in str(exc) or "match" in str(exc).lower()

@@ -52,6 +52,22 @@ except Exception:
 _dispatcher = EventDispatcher()
 _nucleus = CentralNucleus(workspace=_workspace)
 
+# Register the orchestration pipeline handlers so the event fabric
+# actually processes events. Without this, the dispatcher emits events
+# into the void — verification, synthesis, and completion stages never
+# run. The handlers are bound to the shared workspace, verifier, and
+# nucleus instances.
+try:
+    from ai.orchestration.handlers import register_pipeline_handlers
+    register_pipeline_handlers(
+        _dispatcher,
+        workspace=_workspace,
+        verifier=_verifier,
+        nucleus=_nucleus,
+    )
+except Exception:
+    pass
+
 # Durable approval token store: persisted to a JSON file so tokens
 # survive application restarts and are consistent across workers.
 # Each token is stored as a serializable record; gates are rebuilt

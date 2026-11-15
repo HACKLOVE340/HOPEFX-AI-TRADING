@@ -430,6 +430,60 @@ def _check_live_deployment_gates(*, force_live: bool = False) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Authority Ladder gate — production financial actions require RESTRICTED
+# authority with a valid, single-use approval token and 2FA verification.
+# This connects the AuthorityGate model to the actual order execution path.
+# ---------------------------------------------------------------------------
+
+
+def _check_authority_ladder(user: Any, order: Any) -> None:
+    """
+    Block production order execution unless the AuthorityGate permits it.
+
+    Placing an order is a RESTRICTED-level action (production financial
+    operation). The AuthorityGate requires an explicit approval token
+    issued by a superadmin, the token's operator must match the caller,
+    and 2FA must be verified server-side.
+
+    Paper broker orders are exempt — they are not production financial
+    actions. This exemption is deliberate: paper trading is a simulation
+    and does not move real money.
+
+    Raises HTTPException(403) when the authority gate refuses.
+    """
+    broker_type = os.getenv("BROKER_TYPE", "paper").lower()
+    if broker_type == "paper":
+        return  # paper orders are simulations, not production financial actions
+
+    from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError
+
+    gate = AuthorityGate(
+        max_level=AuthorityLevel.RESTRICTED,
+        operator_id=user.sub,
+        require_2fa=True,
+    )
+
+    # The approval token must be supplied by the caller (superadmin-issued).
+    # In a production deployment, this would come from a prior
+    # /api/nucleus/authority/approval call or a signed request header.
+    approval_token = getattr(order, "approval_token", None) or ""
+    _2fa_verified = getattr(user, "two_factor_verified", False)
+
+    try:
+        gate.check(
+            AuthorityLevel.RESTRICTED,
+            action=f"place_order:{getattr(order, 'symbol', 'unknown')}",
+            approval_token=approval_token or None,
+            _2fa_verified=_2fa_verified,
+        )
+    except AuthorityError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Authority ladder refusal: {exc}",
+        ) from exc
+
+
+# ---------------------------------------------------------------------------
 # Per-user order rate limiting (sliding window, Redis-backed with in-memory fallback)
 # Default: 10 orders per 60 seconds per authenticated user.
 # Override via env: ORDER_RATE_LIMIT and ORDER_RATE_WINDOW.
@@ -1940,6 +1994,7 @@ async def place_order(
         _run_gate(gates, "kill_switch", _check_kill_switch)  # hard block — must be first
         _run_gate(gates, "trading_paused", _check_trading_paused)  # soft halt set by superadmin /engine/pause
         _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)  # Sharpe gate + CI model guard
+        _run_gate(gates, "authority_ladder", lambda: _check_authority_ladder(user, order))  # RESTRICTED + approval token
     except HTTPException as refuse:
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
     # Rate limit enforced via Depends(_order_rate_limit_dep) above.
