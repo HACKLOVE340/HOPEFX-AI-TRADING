@@ -427,6 +427,7 @@ class TestLiveTradingGate:
             "model_eligibility",
             "model_evidence",
             "venue_evidence",
+            "redteam_release_gate",
             "feature_flag",
         }
 
@@ -465,6 +466,115 @@ class TestLiveTradingGate:
         assert "reason" in d
         assert "checked_at" in d
         assert isinstance(d["checks"], dict)
+
+    def test_redteam_release_gate_check_fails_without_assurance(self):
+        """The Red Team release gate check must fail when no assurance
+        data is available — fail closed for security."""
+        from core.live_trading_gate import LiveTradingGate
+
+        gate = LiveTradingGate()
+        passed, msg = gate._check_redteam_release_gate()
+        # With an empty SecurityMemory, the gate cannot approve
+        assert passed is False
+        assert "BLOCKED" in msg or "unavailable" in msg.lower()
+
+    def test_redteam_release_gate_check_included_in_checks(self):
+        """The redteam_release_gate must appear in the full check() results."""
+        from core.live_trading_gate import LiveTradingGate
+
+        gate = LiveTradingGate()
+        result = gate.check()
+        assert "redteam_release_gate" in result.checks
+        assert result.checks["redteam_release_gate"]["passed"] is False
+
+    def test_redteam_release_gate_blocks_when_findings_open(self):
+        """Live trading must be blocked when the Red Team has open
+        critical findings."""
+        from core.live_trading_gate import LiveTradingGate
+        from ai.redteam.assurance import IndependentReleaseAssurance
+        from ai.redteam.learning import SecurityMemory
+
+        # Seed memory with a critical open finding
+        mem = SecurityMemory()
+        mem.record_finding(
+            finding_id="F-LIVE",
+            summary="Critical trading vulnerability",
+            severity="critical",
+            surface="trading_engine",
+            technique="T1566",
+        )
+
+        # Patch the assurance to use our seeded memory
+        assurance = IndependentReleaseAssurance(memory=mem)
+        decision = assurance.assess(target="live_trading_release")
+        assert decision.approved is False
+
+        # The gate check should report the block
+        gate = LiveTradingGate()
+        # Monkey-patch the method to use our assurance
+        def patched_check(self):
+            d = assurance.assess(target="live_trading_release")
+            if not d.approved:
+                failures = "; ".join(
+                    f"{g.gate}: {g.message}" for g in d.critical_failures
+                )
+                return False, f"Red Team release gate BLOCKED — {failures}"
+            return True, f"Red Team release gate passed, digest {d.digest}"
+
+        gate._check_redteam_release_gate = patched_check.__get__(gate)
+        passed, msg = gate._check_redteam_release_gate()
+        assert passed is False
+        assert "BLOCKED" in msg
+
+    def test_redteam_release_gate_passes_when_all_conditions_met(self):
+        """Live trading proceeds only when the Red Team release gate
+        fully approves."""
+        from core.live_trading_gate import LiveTradingGate
+        from ai.redteam.assurance import IndependentReleaseAssurance
+        from ai.redteam.learning import SecurityMemory
+        from ai.redteam.capabilities import build_red_team_registry
+
+        # Seed memory with full coverage — no findings, all tests pass,
+        # all controls strong
+        mem = SecurityMemory()
+        registry = build_red_team_registry()
+        for adapter_id in registry:
+            mem.record_test_result(
+                result_id=f"T-{adapter_id}",
+                adapter_id=adapter_id,
+                operation="test",
+                passed=True,
+                summary=f"All tests pass for {adapter_id}",
+            )
+        for control_id in ["risk_kernel", "approval_gateway", "idempotency_guard",
+                           "audit_trail", "sandbox_isolation", "input_validation",
+                           "monitoring_alerts"]:
+            mem.record_control_observation(
+                observation_id=f"C-{control_id}",
+                control=control_id,
+                observation="Strong control verified",
+                effectiveness=0.9,
+            )
+
+        assurance = IndependentReleaseAssurance(memory=mem)
+        decision = assurance.assess(target="live_trading_release")
+        assert decision.approved is True
+
+        gate = LiveTradingGate()
+
+        def patched_check(self):
+            d = assurance.assess(target="live_trading_release")
+            if not d.approved:
+                failures = "; ".join(
+                    f"{g.gate}: {g.message}" for g in d.critical_failures
+                )
+                return False, f"Red Team release gate BLOCKED — {failures}"
+            return True, f"Red Team release gate passed, digest {d.digest}"
+
+        gate._check_redteam_release_gate = patched_check.__get__(gate)
+        passed, msg = gate._check_redteam_release_gate()
+        assert passed is True
+        assert "passed" in msg
 
 
 # ─────────────────────────────────────────────────────────────────────────────

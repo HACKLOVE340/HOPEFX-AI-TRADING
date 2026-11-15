@@ -466,6 +466,48 @@ class LiveTradingGate:
             logger.warning("Live model evidence verification unavailable: %s", exc)
             return False, f"Model evidence unavailable: {exc}"
 
+    def _check_redteam_release_gate(self) -> tuple[bool, str]:
+        """Check that the Red Team independent release gate has approved.
+
+        This is the security assurance check: the Red Team's
+        :class:`~ai.redteam.assurance.IndependentReleaseAssurance` must
+        have run and returned ``approved=True`` before any live order is
+        permitted. The check re-derives the decision independently from
+        security memory, the campaign ledger, and the evidence log.
+
+        If the Red Team module is unavailable (e.g. in a stripped-down
+        deployment), the check fails closed — live trading is blocked
+        until the Red Team release gate is available and passes.
+        """
+        try:
+            from ai.redteam.assurance import IndependentReleaseAssurance
+
+            assurance = IndependentReleaseAssurance()
+            decision = assurance.assess(target="live_trading_release")
+
+            if not decision.approved:
+                failures = "; ".join(
+                    f"{g.gate}: {g.message}" for g in decision.critical_failures
+                )
+                return False, (
+                    f"Red Team release gate BLOCKED — {decision.failed_gates} "
+                    f"gate(s) failed. {failures}"
+                )
+            return True, (
+                f"Red Team release gate passed — {decision.passed_gates}/"
+                f"{len(decision.gates)} gates verified, digest {decision.digest}"
+            )
+        except ImportError:
+            # Red Team module not available — fail closed for security
+            return False, (
+                "Red Team release gate unavailable — the independent "
+                "security assurance module is not installed. Live trading "
+                "is blocked until the Red Team release gate is available."
+            )
+        except Exception as exc:
+            logger.warning("Red Team release gate check failed: %s", exc)
+            return False, f"Red Team release gate unavailable: {exc}"
+
     # ── Master check ──────────────────────────────────────────────────────────
 
     def check(self) -> GateResult:
@@ -485,6 +527,7 @@ class LiveTradingGate:
             ("sharpe_gate", self._check_sharpe_gate),
             ("model_evidence", self._check_model_evidence),
             ("venue_evidence", self._check_venue_evidence),
+            ("redteam_release_gate", self._check_redteam_release_gate),
             ("feature_flag", self._check_feature_flag),
         ]
 
