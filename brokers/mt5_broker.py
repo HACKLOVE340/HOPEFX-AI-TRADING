@@ -28,7 +28,7 @@ import logging
 import os
 from typing import Any
 
-from brokers.base import BrokerConnector, Order, OrderSide, OrderStatus, OrderType, Position, AccountInfo
+from brokers.base import BrokerConnector, BrokerUnavailableError, Order, OrderSide, OrderStatus, OrderType, Position, AccountInfo
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +140,7 @@ class MT5Broker(BrokerConnector):
     async def get_positions(self) -> list[Position]:
         """Return all open positions as Position objects (conforms to BrokerConnector interface)."""
         if not self._assert_connected("get_positions"):
-            return []
+            raise BrokerUnavailableError("MT5Broker.get_positions: broker is not connected")
         loop = asyncio.get_running_loop()
         raw_positions = await loop.run_in_executor(None, self._sync_positions)
         positions: list[Position] = []
@@ -166,7 +166,7 @@ class MT5Broker(BrokerConnector):
     async def get_positions_raw(self) -> list[dict[str, Any]]:
         """Return all open positions as raw MT5 dicts."""
         if not self._assert_connected("get_positions_raw"):
-            return []
+            raise BrokerUnavailableError("MT5Broker.get_positions_raw: broker is not connected")
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._sync_positions)
 

@@ -1403,7 +1403,10 @@ class RiskManager:
         take_profit_price: float | None = None,
         volatility: float = 0.0,
         data_quality: float | None = None,
-        **kwargs,
+        *,
+        price: float | None = None,
+        tick_ts: int | None = None,
+        existing_positions: list[Any] | None = None,
     ) -> PositionSizingResult:
         """
         Convenience wrapper around size_order() for callers that supply
@@ -1416,6 +1419,17 @@ class RiskManager:
         ``data_quality`` is the caller's own measurement of the market data
         behind this decision, if it has one. When omitted, sizing uses the
         orchestrator's tick confidence and refuses if that is unavailable.
+
+        ``price`` is accepted as an alias for ``entry_price`` (legacy
+        callers). ``tick_ts`` carries the age of the market data this
+        signal was derived from, so the pre-trade staleness invariant has
+        something to measure. ``existing_positions`` is accepted so
+        callers can supply portfolio context; it is recorded for
+        portfolio-level exposure checks.
+
+        The signature is explicit — no ``**kwargs`` — so a mis-named
+        argument raises ``TypeError`` instead of vanishing silently.
+        See docs/HARDENING_BACKLOG.md S1-08.
 
         Returns a PositionSizingResult with an additional .approved property
         and .recommended_size alias for downstream consumers.
@@ -1432,7 +1446,7 @@ class RiskManager:
         effective_confidence = float(signal_strength) if confidence == _DEFAULT_CONFIDENCE else float(confidence)
 
         # Accept ``price`` as an alias for ``entry_price`` (legacy callers)
-        effective_entry = float(entry_price) or float(kwargs.pop("price", 0.0))
+        effective_entry = float(entry_price) or float(price or 0.0)
 
         # tick_ts carries the age of the market data this signal was derived
         # from, so the pre-trade staleness invariant has something to measure.
@@ -1444,7 +1458,7 @@ class RiskManager:
             confidence=effective_confidence,
             probability=probability,
             tick_mid=effective_entry,
-            tick_ts=kwargs.pop("tick_ts", None),
+            tick_ts=tick_ts,
             stop_loss_price=stop_loss_price,
             take_profit_price=take_profit_price,
             # Callers that have measured their data quality (backtests,

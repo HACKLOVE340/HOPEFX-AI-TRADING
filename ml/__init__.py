@@ -732,13 +732,21 @@ def _load_models() -> None:
                     _n_features,
                     _trained_at,
                 )
+                # Fail closed: a model whose out-of-sample accuracy is below
+                # the 0.60 threshold is not authorized for live serving. The
+                # previous code logged a warning and activated it anyway,
+                # which meant a 0.573-OOS model would serve live signals with
+                # no gate between the model and the order path.
                 if isinstance(_oos_acc, float) and _oos_acc < 0.60:
-                    _ml_logger.warning(
-                        "advanced_oos.pkl OOS accuracy %.3f is below 60%% — "
-                        "model may need retraining. Run: "
+                    _ml_logger.error(
+                        "advanced_oos.pkl OOS accuracy %.3f is below the 60%% "
+                        "threshold — REFUSING to activate the model for live "
+                        "serving. Retrain with: "
                         "python ml/train_advanced.py --years 50 --oos-years 8",
                         _oos_acc,
                     )
+                    _macro_xgb = None
+                    _model_version = "none"
             except Exception as _exc:
                 _ml_logger.info(
                     "Active ML model: advanced_oos.pkl — OOS accuracy (metadata sidecar unreadable: %s)",

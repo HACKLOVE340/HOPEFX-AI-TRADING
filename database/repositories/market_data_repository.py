@@ -68,7 +68,7 @@ class MarketDataRepository(AsyncRepository[MarketData]):
                 and_(
                     MarketData.symbol == symbol,
                     MarketData.timeframe == timeframe,
-                    MarketData.timestamp >= since,
+                    MarketData.timestamp >= since,  # type: ignore[arg-type]
                 )
             )
             .order_by(asc(MarketData.timestamp))
@@ -142,15 +142,15 @@ class MarketDataRepository(AsyncRepository[MarketData]):
             )
             session.add(bar)
         else:
-            bar.open = open_
-            bar.high = high
-            bar.low = low
-            bar.close = close
-            bar.volume = volume
+            bar.open = open_  # type: ignore[assignment]
+            bar.high = high  # type: ignore[assignment]
+            bar.low = low  # type: ignore[assignment]
+            bar.close = close  # type: ignore[assignment]
+            bar.volume = volume  # type: ignore[assignment]
             if spread is not None:
-                bar.spread = spread
+                bar.spread = spread  # type: ignore[assignment]
             if tick_count is not None:
-                bar.tick_count = tick_count
+                bar.tick_count = tick_count  # type: ignore[assignment]
             session.add(bar)
 
         await session.flush()
@@ -245,7 +245,7 @@ class MarketDataRepository(AsyncRepository[MarketData]):
             )
             result = await session.execute(stmt)
             await session.flush()
-            return result.rowcount
+            return result.rowcount  # type: ignore[attr-defined]
         else:
             # Fallback: individual upserts
             count = 0
@@ -280,8 +280,8 @@ class MarketDataRepository(AsyncRepository[MarketData]):
             and_(
                 MarketData.symbol == symbol,
                 MarketData.timeframe == timeframe,
-                MarketData.timestamp < before,
+                MarketData.timestamp < before,  # type: ignore[arg-type]
             )
         )
         result = await session.execute(stmt)
-        return result.rowcount
+        return result.rowcount  # type: ignore[attr-defined]

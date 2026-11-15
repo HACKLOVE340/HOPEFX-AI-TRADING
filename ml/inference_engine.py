@@ -182,7 +182,7 @@ def _prefix_counts(names: list[str]) -> dict[str, int]:
     return dict(counts.most_common())
 
 
-def _init_prometheus():
+def _init_prometheus() -> Any:
     """
     Initialise Prometheus counters/gauges/histograms with dedup guard.
 
@@ -192,40 +192,40 @@ def _init_prometheus():
 
     class _Noop:
         class _C:
-            def labels(self, **_kw):
+            def labels(self, **_kw: Any) -> Any:
                 return self
 
-            def inc(self, *a, **kw):
+            def inc(self, *a: Any, **kw: Any) -> Any:
                 pass
 
-            def observe(self, *a, **kw):
+            def observe(self, *a: Any, **kw: Any) -> Any:
                 pass
 
-            def set(self, *a, **kw):
+            def set(self, *a: Any, **kw: Any) -> Any:
                 pass
 
-        def __getattr__(self, _name):
+        def __getattr__(self, _name: str) -> Any:
             return self._C()
 
     try:
         from prometheus_client import REGISTRY, Counter, Gauge, Histogram
 
-        def _counter(name, doc, labels=None):
+        def _counter(name: str, doc: str, labels: Any = None) -> Any:
             try:
                 return Counter(name, doc, labels or [])
             except ValueError:
                 return REGISTRY._names_to_collectors.get(name)
 
-        def _histogram(name, doc, labels=None, buckets=None):
+        def _histogram(name: str, doc: str, labels: Any = None, buckets: Any = None) -> Any:
             kw = {"labelnames": labels or []}
             if buckets:
                 kw["buckets"] = buckets
             try:
-                return Histogram(name, doc, **kw)
+                return Histogram(name, doc, **kw)  # type: ignore[arg-type]
             except ValueError:
                 return REGISTRY._names_to_collectors.get(name)
 
-        def _gauge(name, doc, labels=None):
+        def _gauge(name: str, doc: str, labels: Any = None) -> Any:
             try:
                 return Gauge(name, doc, labels or [])
             except ValueError:
@@ -557,7 +557,7 @@ class InferenceEngine:
 
     # ── Lazy loaders ──────────────────────────────────────────────────────────
 
-    def _get_predictor(self, symbol: str | None = None):
+    def _get_predictor(self, symbol: str | None = None) -> Any:
         if self._reload_failure_reason:
             return None
         try:
@@ -572,7 +572,7 @@ class InferenceEngine:
                     previous_path = getattr(previous, "model_path", None)
                     if previous_path is not None:
                         self._previous_model_path = Path(previous_path)
-                self._predictor = candidate
+                self._predictor = candidate  # type: ignore[assignment]
                 self._active_model_path = Path(candidate.model_path)
                 self._meta_cache = None
                 logger.info(
@@ -632,7 +632,7 @@ class InferenceEngine:
             logger.debug("MTF fusion unavailable: %s", exc)
             return None
 
-    def _get_online_learner(self):
+    def _get_online_learner(self) -> Any:
         """
         Return the SklearnOnlineLearner singleton if online learning is enabled.
 
@@ -649,13 +649,13 @@ class InferenceEngine:
         try:
             from ml.online_learner import get_online_learner
 
-            self._online_learner = get_online_learner()
+            self._online_learner = get_online_learner()  # type: ignore[assignment]
             return self._online_learner
         except Exception as exc:
             logger.debug("Online learner unavailable: %s", exc)
             return None
 
-    def _load_calibrator(self):
+    def _load_calibrator(self) -> Any:
         """Load isotonic calibrator from saved_models if available."""
         if self._calibrator is not None:
             return self._calibrator
@@ -678,7 +678,7 @@ class InferenceEngine:
             return None
 
         try:
-            import joblib
+            import joblib  # type: ignore[import-untyped]
 
             self._calibrator = joblib.load(cal_path)  # nosec B301 - integrity-checked immediately above
             logger.debug("InferenceEngine: isotonic calibrator loaded")
@@ -875,7 +875,7 @@ class InferenceEngine:
                 return True
 
             nan_cols = numeric.columns[numeric.isnull().any()].tolist()
-            inf_cols = numeric.columns[np.isinf(numeric).any()].tolist()
+            inf_cols = numeric.columns[np.isinf(numeric).any()].tolist()  # type: ignore[call-overload]
             bad_cols = sorted(set(nan_cols + inf_cols))
             if bad_cols:
                 logger.warning(
@@ -1302,7 +1302,7 @@ class InferenceEngine:
             logger.debug("InferenceEngine: ml:prediction publish setup failed: %s", event_exc)
         return False
 
-    def _model_quality_gate(self):
+    def _model_quality_gate(self) -> Any:
         """The gate, configured from the constants this file already enforced.
 
         Built per call rather than cached: the thresholds are module-level and
@@ -1317,7 +1317,7 @@ class InferenceEngine:
             minimum_data_quality=_MIN_DATA_QUALITY,
         )
 
-    def _evaluate_model_quality(self, *, drift_z: float | None, data_quality: float | None):
+    def _evaluate_model_quality(self, *, drift_z: float | None, data_quality: float | None) -> Any:
         """Score this prediction's calibration, drift and data quality.
 
         Returns the snapshot, or ``None`` if the gate could not be evaluated at
@@ -1356,7 +1356,7 @@ class InferenceEngine:
             logger.error("InferenceEngine: model quality gate could not be evaluated", exc_info=True)
             return None
 
-    def _enforce_model_quality(self, snapshot) -> None:
+    def _enforce_model_quality(self, snapshot: Any) -> None:
         """Refuse the prediction when the gate says so and blocking is enabled.
 
         Raises ``RuntimeError`` specifically: `HOPEFXDecisionEngine._phase2_ml`
@@ -1833,7 +1833,7 @@ class InferenceEngine:
         try:
             from data_layer.orchestrator import validate_features as _vf
 
-            X = _vf(X, strict=True, label_col="y")
+            X = _vf(X, strict=True, label_col="y")  # type: ignore[assignment]
         except Exception as _val_exc:
             logger.warning(
                 "InferenceEngine: feature validation failed for %s: %s — returning neutral",
@@ -2334,7 +2334,7 @@ class InferenceEngine:
         except Exception:
             return 0.0
 
-    def get_data_layer_tick(self):
+    def get_data_layer_tick(self) -> Any:
         """
         Return the latest validated GoldTick from the orchestrator.
 
@@ -2691,7 +2691,7 @@ class InferenceEngine:
                     self._previous_model_path = Path(previous_path)
 
             _install_advanced_predictor(new_predictor)
-            self._predictor = new_predictor
+            self._predictor = new_predictor  # type: ignore[assignment]
             self._active_model_path = target
             self._meta_cache = None
             self._reload_failure_reason = None

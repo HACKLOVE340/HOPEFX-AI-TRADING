@@ -92,6 +92,7 @@ from typing import Any
 from brokers.base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -357,8 +358,8 @@ class CMEComexConnector(BrokerConnector):
             try:
                 return self._ibkr_connector.get_positions()
             except Exception as exc:
-                logger.warning("CME: IBKR positions failed: %s", exc)
-        return []
+                raise BrokerUnavailableError(f"CME get_positions failed: {exc}") from exc
+        raise BrokerUnavailableError("CME get_positions: no execution path available")
 
     def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel a pending order. Not supported on paper path; IBKR delegates."""
@@ -452,10 +453,10 @@ class CMEComexConnector(BrokerConnector):
                 import concurrent.futures
 
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    future = pool.submit(asyncio.run, self._fix_adapter.send_order(fix_order))
+                    future = pool.submit(asyncio.run, self._fix_adapter.send_order(fix_order))  # type: ignore[union-attr]
                     report = future.result(timeout=10.0)
             else:
-                report = loop.run_until_complete(self._fix_adapter.send_order(fix_order))
+                report = loop.run_until_complete(self._fix_adapter.send_order(fix_order))  # type: ignore[union-attr]
         except Exception as exc:
             raise RuntimeError(f"CME FIX send_order failed: {exc}") from exc
 
@@ -480,7 +481,7 @@ class CMEComexConnector(BrokerConnector):
             from brokers.ibkr_connector import IBKRConnector
 
             self._ibkr_connector = IBKRConnector(
-                {
+                {  # type: ignore[arg-type]
                     "host": os.getenv("IBKR_HOST", "127.0.0.1"),
                     "port": int(os.getenv("IBKR_PORT", "7497")),
                     "client_id": int(os.getenv("IBKR_CLIENT_ID", "10")),
@@ -506,7 +507,7 @@ class CMEComexConnector(BrokerConnector):
     ) -> CMEFill:
         """Route GC futures order through IBKR TWS."""
         t0 = time.monotonic()
-        order = self._ibkr_connector.place_order(
+        order = self._ibkr_connector.place_order(  # type: ignore[union-attr]
             symbol="GC",
             side=side,
             order_type=order_type,
@@ -518,8 +519,8 @@ class CMEComexConnector(BrokerConnector):
         # Order.id is the canonical field (brokers/base.py); order_id is not an attribute.
         _order_id = getattr(order, "id", None) or getattr(order, "order_id", str(uuid.uuid4()))
         return CMEFill(
-            order_id=_order_id,
-            cl_ord_id=_order_id,
+            order_id=_order_id,  # type: ignore[arg-type]
+            cl_ord_id=_order_id,  # type: ignore[arg-type]
             symbol=symbol,
             side=side.value,
             contracts=order.filled_quantity or quantity,
@@ -610,7 +611,7 @@ class CMEComexConnector(BrokerConnector):
             _url = redis_url_for_clients()
             if not _url:
                 raise RuntimeError("REDIS_URL is not configured")
-            r = _redis_lib.from_url(
+            r = _redis_lib.from_url(  # type: ignore[attr-defined]
                 redis_url_with_password(_url),
                 socket_connect_timeout=1,
                 socket_timeout=1,
@@ -678,7 +679,7 @@ class CMEComexConnector(BrokerConnector):
         """Return fill statistics for monitoring."""
         if not self._fills:
             return {"fills": 0, "source": "none"}
-        sources = {}
+        sources = {}  # type: ignore[var-annotated]
         for f in self._fills:
             sources[f.source] = sources.get(f.source, 0) + 1
         avg_latency = sum(f.latency_ms for f in self._fills) / len(self._fills)

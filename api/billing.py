@@ -27,6 +27,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 
 UTC = timezone.utc
 
@@ -105,19 +106,19 @@ def require_payments_configured() -> None:
 # ── Lazy imports (graceful if packages missing) ───────────────────────────────
 
 
-def _get_subscription_manager():
+def _get_subscription_manager() -> Any:
     from monetization.subscription import subscription_manager
 
     return subscription_manager
 
 
-def _get_affiliate_manager():
+def _get_affiliate_manager() -> Any:
     from monetization.affiliate import affiliate_manager
 
     return affiliate_manager
 
 
-def _get_flutterwave():
+def _get_flutterwave() -> Any:
     from payments.fintech.flutterwave import FlutterwaveClient
 
     return FlutterwaveClient(secret_key=os.getenv("FLUTTERWAVE_SECRET_KEY", ""))
@@ -239,7 +240,7 @@ _PLANS = [
 
 
 @router.get("/plans", summary="List available subscription plans")
-async def get_plans():
+async def get_plans() -> Any:
     """Return all available subscription plans with pricing and feature details."""
     return {"plans": _PLANS}
 
@@ -250,7 +251,7 @@ async def get_plans():
 
 
 @router.get("/subscription")
-async def get_subscription(user: TokenPayload = Depends(get_current_user)):
+async def get_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the authenticated user's active subscription.
 
@@ -309,7 +310,7 @@ def _tier_features(tier: str) -> list:
     t = tier.lower()
     for plan in _PLANS:
         if plan["id"] == t:
-            return list(plan["features"])
+            return list(plan["features"])  # type: ignore[call-overload]
     return ["paper_trading"]
 
 
@@ -323,7 +324,7 @@ def _tier_features(tier: str) -> list:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _already_credited(wallet_manager, user_id: str, reference: str) -> bool:
+def _already_credited(wallet_manager: Any, user_id: str, reference: str) -> bool:
     """Has this external payment already moved money for this user?
 
     Queried against the SAME session factory the ledger writes through, so the
@@ -443,7 +444,7 @@ def _credit_confirmed_deposit(data: dict) -> dict:
 
 
 @router.post("/webhook/stripe", include_in_schema=True)
-async def stripe_webhook(request: Request):
+async def stripe_webhook(request: Request) -> Any:
     """
     Stripe webhook receiver — production client with signature verification.
 
@@ -520,7 +521,7 @@ async def stripe_webhook(request: Request):
 
 
 @router.get("/stripe/config", dependencies=[Depends(require_payments_configured)])
-async def stripe_config():
+async def stripe_config() -> Any:
     """
     Return safe Stripe configuration for the frontend (no secret keys).
     Used by the checkout page to initialise Stripe.js.
@@ -547,7 +548,7 @@ async def create_payment_intent(
     body: CreatePaymentIntentRequest,
     request: Request,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Create a Stripe PaymentIntent for the authenticated user.
 
@@ -600,7 +601,7 @@ async def create_payment_intent(
 
 
 @router.post("/affiliate/generate-link")
-async def generate_referral_link(user: TokenPayload = Depends(get_current_user)):
+async def generate_referral_link(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get or create the authenticated user's unique referral link.
 
@@ -652,7 +653,7 @@ _TRIAL_DAYS: int = int(os.getenv("NEW_USER_TRIAL_DAYS", "14"))
 async def activate_free_tier(
     body: FreeTierBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Called immediately after successful registration.
 
@@ -773,7 +774,7 @@ class FlutterwaveVerifyBody(BaseModel):
 async def flutterwave_init(
     body: FlutterwaveInitBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Initialise a Flutterwave payment session.
 
@@ -824,7 +825,7 @@ async def flutterwave_init(
 async def flutterwave_verify(
     body: FlutterwaveVerifyBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Verify a Flutterwave transaction and activate the subscription.
 
@@ -896,7 +897,7 @@ async def flutterwave_verify(
 
 
 @router.get("/payments/flutterwave/status", dependencies=[Depends(require_payments_configured)])
-async def flutterwave_status():
+async def flutterwave_status() -> Any:
     """Return whether Flutterwave is configured."""
     key = os.getenv("FLUTTERWAVE_SECRET_KEY", "")
     return {
@@ -956,7 +957,7 @@ def _broker_label(broker: object) -> str:
 
 
 @router.get("/balance")
-async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
+async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> Any:
     """
     Return the balance the platform stands behind, and say where it came from.
 
@@ -988,7 +989,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
     """
     from decimal import ROUND_HALF_UP, Decimal
 
-    def _account_field(account, name: str) -> float:
+    def _account_field(account: Any, name: str) -> float:
         """Read a field from a broker account that may be an object OR a mapping.
 
         This was `getattr(account, name, 0) or account.get(name, 0)`, and the
@@ -1003,7 +1004,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
             value = account.get(name, 0)
         return float(value if value is not None else 0)
 
-    def _cents(value) -> float:
+    def _cents(value: Any) -> float:
         """Quantize to cents, HALF_UP.
 
         `round(x, 2)` is banker's rounding: `round(2.675, 2)` is 2.67. On a
@@ -1194,8 +1195,8 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))):
 async def list_payments(
     period: str | None = None,
     page: int = 1,
-    user=None,  # TokenPayload — typed loosely to avoid circular import
-) -> dict:
+    user: Any = None,  # TokenPayload — typed loosely to avoid circular import
+) -> Any:
     """
     Return paginated payment history for the superadmin financial panel.
 
@@ -1209,7 +1210,7 @@ async def list_payments(
     """
     PAGE_SIZE = 50
     offset = (page - 1) * PAGE_SIZE
-    payments: list[dict] = []
+    payments: list[Any] = []
 
     # ── 1. Stripe charges ─────────────────────────────────────────────────────
     try:
@@ -1337,8 +1338,8 @@ async def list_payments(
 async def process_refund(
     payment_id: str,
     reason: str = "requested_by_customer",
-    user=None,
-) -> dict:
+    user: Any = None,
+) -> Any:
     """
     Issue a refund for a payment.
 
@@ -1382,10 +1383,10 @@ async def process_refund(
             return {
                 "ok": True,
                 "payment_id": payment_id,
-                "refund_id": refund.get("id"),
-                "status": refund.get("status", "pending"),
-                "amount": (refund.get("amount", 0) or 0) / 100,
-                "currency": (refund.get("currency", "usd") or "usd").upper(),
+                "refund_id": getattr(refund, "id", None),
+                "status": getattr(refund, "status", "pending"),
+                "amount": (getattr(refund, "amount", 0) or 0) / 100,
+                "currency": (getattr(refund, "currency", "usd") or "usd").upper(),
             }
     except Exception as exc:
         logger.warning("process_refund: Stripe direct refund failed: %s", exc)
@@ -1408,7 +1409,7 @@ async def process_refund(
     )
 
 
-async def get_affiliate_stats(user=None) -> dict:
+async def get_affiliate_stats(user: Any = None) -> dict:
     """
     Return aggregate affiliate program statistics for the superadmin panel.
 
@@ -1473,7 +1474,7 @@ async def get_affiliate_stats(user=None) -> dict:
 
 
 @router.get("/payment-methods")
-async def list_payment_methods(user: TokenPayload = Depends(get_current_user)):
+async def list_payment_methods(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the authenticated user's saved Stripe payment methods.
 
@@ -1501,7 +1502,7 @@ class AttachPaymentMethodBody(BaseModel):
 async def attach_payment_method(
     body: AttachPaymentMethodBody,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Attach a Stripe payment method to the authenticated user's customer record
     and set it as the default invoice payment method.
@@ -1529,7 +1530,7 @@ async def attach_payment_method(
 async def detach_payment_method(
     payment_method_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Detach (remove) a saved payment method from the authenticated user's
     Stripe customer record.
@@ -1569,7 +1570,7 @@ async def get_transactions(
     limit: int = 50,
     offset: int = 0,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """
     Return the authenticated user's transaction history.
 
@@ -1627,7 +1628,7 @@ async def get_transactions(
         logger.debug("Subscription payment history unavailable: %s", exc)
 
     # Sort by date descending, apply pagination
-    def _sort_key(tx: dict):
+    def _sort_key(tx: dict) -> Any:
         d = tx.get("date")
         if d is None:
             return ""
@@ -1702,7 +1703,7 @@ _DEFAULT_ACCOUNT_MANAGER = {
 
 
 @router.get("/elite/account-manager", summary="Get dedicated account manager contact (Elite)")
-async def get_account_manager(user: TokenPayload = Depends(require_plan("elite"))):
+async def get_account_manager(user: TokenPayload = Depends(require_plan("elite"))) -> Any:
     """
     Return the dedicated account manager details for the authenticated Elite user.
 
@@ -1726,7 +1727,7 @@ class SupportTicketRequest(BaseModel):
 async def create_support_ticket(
     body: SupportTicketRequest,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Create a dedicated support ticket for an Elite subscriber.
 
@@ -1776,7 +1777,7 @@ async def list_support_tickets(
     limit: int = 50,
     offset: int = 0,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Return all support tickets submitted by the authenticated Elite user.
 
@@ -1808,7 +1809,7 @@ async def list_support_tickets(
 async def get_ticket_timeline(
     ticket_id: str,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Return the event timeline for a specific Elite support ticket.
     Timeline events include: created, status changes, replies, and resolution.
@@ -1879,7 +1880,7 @@ class CustomDevRequest(BaseModel):
 async def submit_custom_dev_request(
     body: CustomDevRequest,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Submit a bespoke development request (strategy, indicator, integration, etc.)
     for an Elite subscriber.
@@ -1927,7 +1928,7 @@ async def list_custom_dev_requests(
     limit: int = 50,
     offset: int = 0,
     user: TokenPayload = Depends(require_plan("elite")),
-):
+) -> Any:
     """
     Return all custom development requests submitted by the authenticated Elite user.
     """
@@ -1953,7 +1954,7 @@ async def list_custom_dev_requests(
 
 
 @router.post("/subscription/cancel", summary="Cancel active subscription")
-async def cancel_subscription(user: TokenPayload = Depends(get_current_user)):
+async def cancel_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
     try:
         from api.db_store import db_get, db_set
 
@@ -1967,7 +1968,7 @@ async def cancel_subscription(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/subscription/resume", summary="Resume cancelled subscription")
-async def resume_subscription(user: TokenPayload = Depends(get_current_user)):
+async def resume_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
     try:
         from api.db_store import db_get, db_set
 
@@ -1981,7 +1982,7 @@ async def resume_subscription(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.post("/subscription/change", summary="Change subscription plan")
-async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_current_user)):
+async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_current_user)) -> Any:
     plan = body.get("plan", "")
     # Derived, not transcribed. The other hand-written copy of this set — in
     # api/superadmin/users.py — had drifted and was missing "elite", so the same
@@ -2009,7 +2010,7 @@ async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_
 async def set_default_payment_method(
     payment_method_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     try:
         from api.db_store import db_get, db_set
 
@@ -2027,7 +2028,7 @@ async def list_invoices(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     try:
         from api.db_store import db_get
 
@@ -2040,7 +2041,7 @@ async def list_invoices(
 
 
 @router.get("/invoices/{invoice_id}", summary="Get invoice detail")
-async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     try:
         from api.db_store import db_get
 
@@ -2065,7 +2066,7 @@ async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_
     summary="Live crypto exchange rates for checkout",
     dependencies=[Depends(require_payments_configured)],
 )
-async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
+async def crypto_rates(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return live BTC/ETH/USDT rates in USD for the crypto checkout flow."""
     try:
         import aiohttp
@@ -2103,7 +2104,7 @@ async def crypto_rates(user: TokenPayload = Depends(get_current_user)):
 async def create_crypto_order(
     payload: dict,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Create a crypto payment order and return a deposit address."""
     import uuid as _uuid
 
@@ -2243,7 +2244,7 @@ def _public_crypto_order(order: dict) -> dict:
 
 
 @router.get("/crypto/order/{order_id}", summary="Get crypto order status")
-async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return the current status of a crypto payment order."""
     try:
         from api.db_store import db_get
@@ -2259,7 +2260,7 @@ async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_curre
 
 
 @router.post("/crypto/order/{order_id}/cancel", summary="Cancel a pending crypto order")
-async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)):
+async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Cancel a pending crypto payment order."""
     try:
         from api.db_store import db_get, db_set

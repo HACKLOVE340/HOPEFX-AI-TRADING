@@ -50,5 +50,5 @@ def evaluate_calibration(intervals: Sequence[PredictionInterval], outcomes: Sequ
         nominal_coverage=c,
         empirical_coverage=float(np.mean((y >= lo) & (y <= hi))),
         mean_width=float(np.mean(hi - lo)),
-        mean_pinball=0.5 * (pinball_loss(y, lo, t_lo) + pinball_loss(y, hi, t_hi)),
+        mean_pinball=0.5 * (pinball_loss(y, lo, t_lo) + pinball_loss(y, hi, t_hi)),  # type: ignore[arg-type]
     )

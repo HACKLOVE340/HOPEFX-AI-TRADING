@@ -58,13 +58,13 @@ def _await(value: Any) -> Any:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return asyncio.run(value)
+        return asyncio.run(value)  # type: ignore[arg-type]
     # Called from inside a loop: run the coroutine on its own loop in a thread
     # rather than raising "cannot be called from a running event loop".
     import concurrent.futures
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, value).result()
+        return pool.submit(asyncio.run, value).result()  # type: ignore[arg-type]
 
 
 def _headlines(source: Any, limit: int) -> list[Any]:

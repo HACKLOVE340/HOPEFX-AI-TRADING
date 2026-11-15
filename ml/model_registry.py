@@ -938,7 +938,7 @@ class ModelRegistry:
         old_manifest = json.loads(json.dumps(manifest))
         now = datetime.now(UTC).isoformat()
         active_models = {symbol: candidate_by_symbol[canonical] for canonical, symbol in expected_by_canonical.items()}
-        previously_active = set()
+        previously_active = set()  # type: ignore[var-annotated]
         prior_mapping = manifest.get("active_models")
         if isinstance(prior_mapping, dict):
             previously_active.update(name for name in prior_mapping.values() if isinstance(name, str))
@@ -1341,12 +1341,12 @@ class ModelRegistry:
         pointer_state = entry.get("state") if isinstance(entry, dict) else None
         promoted = bool(entry) and is_active_state(pointer_state)
         served = manifest.get("serving") if isinstance(manifest.get("serving"), dict) else {}
-        paper = served.get("paper") if isinstance(served.get("paper"), dict) else None
+        paper = served.get("paper") if isinstance(served.get("paper"), dict) else None  # type: ignore[union-attr]
         paper_entry = manifest["versions"].get(paper.get("version")) if paper and paper.get("version") else None
         if promoted:
             reason = f"'{pointer}' is active and serving."
-        elif served.get("reason"):
-            reason = str(served["reason"])
+        elif served.get("reason"):  # type: ignore[union-attr]
+            reason = str(served["reason"])  # type: ignore[index]
         elif pointer and entry:
             reason = f"the serving pointer '{pointer}' has state '{pointer_state}', so it is not served as active"
         elif pointer:
@@ -1358,7 +1358,7 @@ class ModelRegistry:
             "pointer": pointer,
             "pointer_state": pointer_state,
             "reason": reason,
-            "assessed_at": served.get("assessed_at"),
+            "assessed_at": served.get("assessed_at"),  # type: ignore[union-attr]
             "paper": (
                 {
                     "version": paper.get("version"),

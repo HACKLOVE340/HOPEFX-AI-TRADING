@@ -287,7 +287,7 @@ class TradeExecutor:
             signal_at = float(raw_signal_at) if isinstance(raw_signal_at, (int, float)) else (now if is_paper else None)
         price = signal.get("price", signal.get("entry_price", signal.get("current_price")))
         try:
-            measured_price = float(price)
+            measured_price = float(price)  # type: ignore[arg-type]
         except (TypeError, ValueError, OverflowError):
             measured_price = 0.0
         notional = abs(size * measured_price)
@@ -599,7 +599,7 @@ class TradeExecutor:
         if order_status in ("filled", "partial"):
             quantity = getattr(order, "filled_quantity", None)
             try:
-                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan
+                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan  # type: ignore[arg-type]
             except (TypeError, ValueError, OverflowError):
                 parsed_quantity = math.nan
             if math.isfinite(parsed_quantity) and parsed_quantity > 0:
@@ -626,7 +626,7 @@ class TradeExecutor:
             # See docs/HARDENING_BACKLOG.md S7-01.
             raw_fill_price = getattr(order, "average_fill_price", None)
             try:
-                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan
+                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan  # type: ignore[arg-type]
             except (TypeError, ValueError, OverflowError):
                 measured_fill_price = math.nan
             _price_unconfirmed = not math.isfinite(measured_fill_price) or measured_fill_price <= 0
@@ -673,7 +673,7 @@ class TradeExecutor:
                 id=order_ref,
                 symbol=symbol,
                 side="long" if side == "buy" else "short",
-                quantity=measured_quantity,
+                quantity=measured_quantity,  # type: ignore[arg-type]
                 entry_price=_entry_price,
                 current_price=_entry_price,
                 commission=_commission,
@@ -684,7 +684,7 @@ class TradeExecutor:
             # Marks a position whose entry price is provisional (S7-01). Set as
             # an attribute rather than a constructor arg so this works with any
             # Position implementation the tracker accepts.
-            position.price_unconfirmed = _price_unconfirmed
+            position.price_unconfirmed = _price_unconfirmed  # type: ignore[attr-defined]
             await self.position_tracker.add_position(position)
 
             # The position is now tracked, so the crash window is closed and the
@@ -715,7 +715,7 @@ class TradeExecutor:
             # remainder that is NOT resubmitted here. Surface it explicitly so
             # the shortfall is observable rather than silently dropped.
             if order_status == "partial":
-                _remainder = size - measured_quantity
+                _remainder = size - measured_quantity  # type: ignore[operator]
                 logger.warning(
                     "TradeExecutor: PARTIAL fill on %s — requested=%s filled=%s "
                     "remainder=%s NOT resubmitted (order_id=%s)",

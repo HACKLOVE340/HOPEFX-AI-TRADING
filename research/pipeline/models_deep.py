@@ -43,6 +43,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -50,9 +51,9 @@ logger = logging.getLogger(__name__)
 
 # ── PyTorch (preferred; lighter than TF for this use-case) ───────────────────
 try:
-    import torch
+    import torch  # type: ignore[import-not-found]
     from torch import nn, optim
-    from torch.utils.data import DataLoader, TensorDataset
+    from torch.utils.data import DataLoader, TensorDataset  # type: ignore[import-not-found]
 
     TORCH_AVAILABLE = True
 except ImportError:
@@ -444,13 +445,13 @@ class DeepPredictor:
         self._history: dict = {"train_loss": [], "val_loss": [], "lr": []}
 
         # Defer heavy torch initialisation to _init_torch() called by fit/predict
-        self.model = None
-        self.optimizer = None
-        self.scheduler = None
-        self.criterion = None
-        self.device = None
+        self.model: Any = None
+        self.optimizer: Any = None
+        self.scheduler: Any = None
+        self.criterion: Any = None
+        self.device: Any = None
         self.use_amp = False
-        self._scaler = None
+        self._scaler: Any = None
 
     def _init_torch(self) -> None:
         """Initialise PyTorch model, optimiser, and loss. Called lazily."""
@@ -465,7 +466,7 @@ class DeepPredictor:
             self.device = torch.device(self._device_str)
 
         self.use_amp = self._use_amp_requested and self.device.type == "cuda"
-        self._scaler = torch.cuda.amp.GradScaler() if self.use_amp else None
+        self._scaler: Any = torch.cuda.amp.GradScaler() if self.use_amp else None  # type: ignore[no-redef]
 
         self.model = self._build_model(self.n_features, self.seq_len, **self._model_kwargs).to(self.device)
         self.optimizer = optim.AdamW(self.model.parameters(), lr=self.lr, weight_decay=1e-4)
@@ -539,7 +540,7 @@ class DeepPredictor:
                 )
 
         train_loader = self._to_loader(X_train, y_train, shuffle=True)
-        val_loader = self._to_loader(X_val, y_val, shuffle=False) if X_val is not None else None
+        val_loader = self._to_loader(X_val, y_val, shuffle=False) if X_val is not None else None  # type: ignore[arg-type]
 
         best_val_loss = float("inf")
         patience_counter = 0
@@ -657,7 +658,7 @@ class DeepPredictor:
 
         Returns a dict with keys: accuracy, auc, f1, n_samples.
         """
-        from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
+        from sklearn.metrics import accuracy_score, f1_score, roc_auc_score  # type: ignore[import-untyped]
 
         proba = self.predict(X)
         preds = (proba >= threshold).astype(int)

@@ -25,9 +25,9 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 try:
-    import aiofiles
+    import aiofiles  # type: ignore[import-untyped]
 except ImportError:
-    aiofiles = None  # type: ignore[assignment]
+    aiofiles = None
 
 
 _HELD_TASKS: set = set()  # strong refs to fire-and-forget tasks; discarded on completion

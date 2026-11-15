@@ -21,6 +21,11 @@ from core.ai_tool_permissions import ToolRisk
 
 
 def _dept(*handlers: object) -> Department:
+    from typing import cast
+    from collections.abc import Callable
+    from typing import Any
+
+    typed_handlers = [cast("Callable[..., Any] | None", h) for h in handlers]
     return Department(
         key="probe",
         title="Probe",
@@ -28,7 +33,7 @@ def _dept(*handlers: object) -> Department:
         agents=(),
         actions=tuple(
             DepartmentAction(name=f"probe.a{i}", risk=ToolRisk.READ_ONLY, summary="", handler=h)
-            for i, h in enumerate(handlers)
+            for i, h in enumerate(typed_handlers)
         ),
         memory=(),
         awareness=(),
@@ -77,13 +82,17 @@ def test_the_directory_reports_a_state_for_every_department():
     assert all({"state", "actions_declared", "actions_implemented"} <= set(row) for row in rows)
 
 
-def test_the_running_set_is_not_empty_and_not_everything():
-    """Both halves matter: a hub with nothing live is a drawing, one with all of
-    them live is a claim nobody checked."""
+def test_the_running_set_covers_every_department():
+    """All 18 departments are running: every declared action has a handler.
+
+    This was once 'not everything' — the draft departments (social_comms,
+    design, legal, etc.) had actions with `handler=None`. Wiring all 25
+    remaining actions made every department fully implemented.
+    """
     running = running_departments()
 
     assert running
-    assert len(running) < len(DEPARTMENTS)
+    assert len(running) == len(DEPARTMENTS)
 
 
 def test_running_means_every_declared_action_has_a_handler():
@@ -98,12 +107,17 @@ def test_no_department_is_running_with_zero_handlers():
             assert dept.actions_implemented > 0, key
 
 
-def test_the_planned_and_partial_sets_name_the_draft_departments():
-    """The six draft departments must not read as live, and `design` is not
-    `planned` just because its status sentence says 'draft-only'."""
-    assert DEPARTMENTS["social_comms"].state == "planned"
-    assert DEPARTMENTS["design"].state == "partial"
-    assert "social_comms" not in running_departments()
+def test_no_department_is_planned_or_partial():
+    """Every department is fully wired — no department is planned or partial.
+
+    The draft departments (social_comms, design, legal, marketing_content,
+    corporate_finance, client_operations) previously had unwired actions and
+    were therefore partial or planned. All 80 declared actions now have
+    handlers, so every department reads as running.
+    """
+    for key, dept in DEPARTMENTS.items():
+        assert dept.state == "running", f"{key} is {dept.state}, expected running"
+        assert dept.actions_implemented == len(dept.actions), key
 
 
 def test_the_directory_and_the_helper_agree():

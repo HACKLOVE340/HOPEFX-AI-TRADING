@@ -73,7 +73,8 @@ class EmbodiedAgent:
     max_steps: int = 500
 
     def run(self, start: Cell, goal: Cell) -> EpisodeLog:
-        pos, avoid = start, set()
+        pos = start
+        avoid: set[Cell] = set()
         traj: list[Cell] = [start]
         refusals: list[tuple[Cell, tuple[str, ...]]] = []
         for _ in range(self.max_steps):

@@ -19,7 +19,7 @@ UTC = timezone.utc
 from pathlib import Path
 from typing import Any
 
-import joblib
+import joblib  # type: ignore[import-untyped]
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ class BaseMLModel(ABC):
         self.config = config or {}
         self.model: Any | None = None
         self.is_trained = False
-        self.training_history = []
+        self.training_history = []  # type: ignore[var-annotated]
         self.metadata = {
             "created_at": datetime.now(UTC).isoformat(),
             "version": "1.0.0",
@@ -104,7 +104,7 @@ class BaseMLModel(ABC):
         predictions = self.predict(X_test)
 
         # Calculate metrics
-        from sklearn.metrics import (
+        from sklearn.metrics import (  # type: ignore[import-untyped]
             accuracy_score,
             f1_score,
             mean_absolute_error,
@@ -154,11 +154,11 @@ class BaseMLModel(ABC):
         Args:
             filepath: Path to save the model
         """
-        filepath = Path(filepath)
-        filepath.parent.mkdir(parents=True, exist_ok=True)
+        path = Path(filepath)
+        path.parent.mkdir(parents=True, exist_ok=True)
 
         # Save metadata
-        metadata_path = filepath.parent / f"{filepath.stem}_metadata.json"
+        metadata_path = path.parent / f"{path.stem}_metadata.json"
         with Path(metadata_path).open("w", encoding="utf-8") as f:
             json.dump(self.metadata, f, indent=2)
 
@@ -237,9 +237,9 @@ class BaseMLModel(ABC):
             Dictionary of feature importances or None
         """
         if hasattr(self.model, "feature_importances_"):
-            return dict(enumerate(self.model.feature_importances_))
+            return dict(enumerate(self.model.feature_importances_))  # type: ignore[arg-type, union-attr]
         if hasattr(self.model, "coef_"):
-            return dict(enumerate(self.model.coef_))
+            return dict(enumerate(self.model.coef_))  # type: ignore[arg-type, union-attr]
         return None
 
     def __str__(self) -> str:

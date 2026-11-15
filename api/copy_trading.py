@@ -28,13 +28,14 @@ from api.auth import TokenPayload
 # Admin and superadmin bypass require_plan by design.
 # Advertised in frontend/src/lib/subscription.ts as: copy-trading -> professional
 from monetization.subscription import require_plan
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/copy-trading", tags=["Copy Trading"])
 
 
-def _get_copy_engine():
+def _get_copy_engine() -> Any:
     """Retrieve the copy trading engine from app state."""
     try:
         from core.app_state import app_state
@@ -50,7 +51,7 @@ def _get_copy_engine():
             from social import copy_trading_engine
 
             engine = copy_trading_engine
-            app_state.copy_trading_engine = engine
+            app_state.copy_trading_engine = engine  # type: ignore[assignment]
         return engine
     except Exception as e:
         logger.warning(f"Copy trading engine init failed: {e}")
@@ -58,7 +59,7 @@ def _get_copy_engine():
 
 
 @router.get("/my-copies")
-async def get_my_copies(user: TokenPayload = Depends(require_plan("professional"))):
+async def get_my_copies(user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """
     Retrieve all active copy trading subscriptions for the current user.
     Returns: list of copies with master trader info, performance, and settings.
@@ -81,7 +82,7 @@ async def get_my_copies(user: TokenPayload = Depends(require_plan("professional"
 
 
 @router.post("/copies/{copy_id}/pause")
-async def pause_copy(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def pause_copy(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Pause an active copy trading subscription."""
     engine = _get_copy_engine()
     if not engine:
@@ -97,7 +98,7 @@ async def pause_copy(copy_id: str, user: TokenPayload = Depends(require_plan("pr
 
 
 @router.post("/copies/{copy_id}/resume")
-async def resume_copy(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def resume_copy(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Resume a paused copy trading subscription."""
     engine = _get_copy_engine()
     if not engine:
@@ -113,7 +114,7 @@ async def resume_copy(copy_id: str, user: TokenPayload = Depends(require_plan("p
 
 
 @router.post("/copies/{copy_id}/stop")
-async def stop_copy(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def stop_copy(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Stop and remove a copy trading subscription permanently."""
     engine = _get_copy_engine()
     if not engine:
@@ -129,7 +130,7 @@ async def stop_copy(copy_id: str, user: TokenPayload = Depends(require_plan("pro
 
 
 @router.patch("/copies/{copy_id}/risk")
-async def adjust_copy_risk(copy_id: str, payload: dict, user: TokenPayload = Depends(require_plan("professional"))):
+async def adjust_copy_risk(copy_id: str, payload: dict, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """
     Adjust risk settings for a copy trading subscription.
     Payload: { max_drawdown_pct, lot_multiplier, max_open_trades }
@@ -148,7 +149,7 @@ async def adjust_copy_risk(copy_id: str, payload: dict, user: TokenPayload = Dep
 
 
 @router.get("/copies/{copy_id}/performance")
-async def get_copy_performance(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))):
+async def get_copy_performance(copy_id: str, user: TokenPayload = Depends(require_plan("professional"))) -> Any:
     """Get performance metrics for a specific copy subscription (must belong to the requesting user)."""
     engine = _get_copy_engine()
     if not engine:
@@ -177,7 +178,7 @@ async def get_master_traders(
     # Replaced with the two fields that are actually tracked.
     sort_by: str = Query("profit", pattern="^(profit|win_rate|followers|sharpe|trades)$"),
     limit: int = Query(20, ge=1, le=100),
-):
+) -> Any:
     """
     Get list of available master traders to copy.
     Sorted by the specified metric.

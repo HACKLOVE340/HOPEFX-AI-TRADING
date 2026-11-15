@@ -45,6 +45,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, require_role
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ _baseline_info: dict = {"last_built": None, "file_count": 0, "status": "unknown"
 async def get_attack_log(
     limit: int = Query(100, ge=1, le=500),
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Return recent attack events: brute-force attempts, rate-limit violations,
     invalid JWT floods, SQL injection probes, etc.
@@ -83,7 +84,7 @@ async def get_attack_log(
     try:
         from security.monitor import get_security_monitor
 
-        monitor = get_security_monitor()
+        monitor: Any = get_security_monitor()
         return {
             "events": monitor.recent_attacks(limit=limit),
             "total": monitor.attack_count(),
@@ -130,7 +131,7 @@ def record_attack_event(event_type: str, ip: str, details: dict | None = None) -
 @router.get("/alerts", response_model=None, summary="Active security alerts")
 async def get_security_alerts(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Return active (unresolved) security alerts.
 
@@ -143,7 +144,7 @@ async def get_security_alerts(
     try:
         from security.monitor import get_security_monitor
 
-        monitor = get_security_monitor()
+        monitor: Any = get_security_monitor()
         alerts.extend(monitor.active_alerts())
     except Exception as _exc:
         logger.debug("Security monitor alerts unavailable: %s", _exc)
@@ -194,7 +195,7 @@ async def get_security_alerts(
 # =============================================================================
 
 
-def _lockdown_manager():
+def _lockdown_manager() -> Any:
     """Return the singleton :class:`~security.lockdown.LockdownManager`, or ``None``.
 
     ``None`` means the module could not be imported at all — the one condition
@@ -216,7 +217,7 @@ def _lockdown_manager():
 @router.get("/lockdown", response_model=None, summary="Lockdown status")
 async def get_lockdown_status(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return whether the platform is in lockdown mode and why."""
     mgr = _lockdown_manager()
     if mgr is not None:
@@ -247,7 +248,7 @@ class LockdownRequest(BaseModel):
 async def activate_lockdown(
     req: LockdownRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Toggle the platform-wide lockdown.
 
@@ -349,7 +350,7 @@ async def _lift_lockdown(user: TokenPayload) -> dict:
 )
 async def clear_lockdown(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Deactivate an active lockdown.
 
@@ -366,7 +367,7 @@ async def clear_lockdown(
 @router.get("/blocked-ips", response_model=None, summary="List blocked IP addresses")
 async def list_blocked_ips(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Return the current list of blocked IP addresses.
 
@@ -376,7 +377,7 @@ async def list_blocked_ips(
     try:
         import redis as _redis
 
-        r = _redis.Redis(
+        r = _redis.Redis(  # type: ignore[attr-defined]
             host=os.getenv("REDIS_HOST", "localhost"),
             port=int(os.getenv("REDIS_PORT", "6379")),
             socket_connect_timeout=1,
@@ -408,12 +409,12 @@ async def list_blocked_ips(
 @router.get("/heal/status", response_model=None, summary="Self-healer status")
 async def get_heal_status(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return the current status of the autonomous self-healing subsystem."""
     try:
         from security.self_healer import get_healer
 
-        healer = get_healer()
+        healer: Any = get_healer()
         return healer.status()
     except Exception as exc:
         logger.debug("Self-healer unavailable: %s", exc)
@@ -433,12 +434,12 @@ async def get_heal_status(
 async def get_heal_drift(
     limit: int = Query(50, ge=1, le=200),
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return recent feature-drift events detected by the self-healer."""
     try:
         from ml.drift_monitor import get_drift_monitor
 
-        monitor = get_drift_monitor()
+        monitor: Any = get_drift_monitor()
         report = monitor.latest_report()
         events = report.get("drift_events", [])[:limit] if report else []
         return {"drift_events": events, "total": len(events)}
@@ -452,12 +453,12 @@ async def get_heal_patches(
     limit: int = Query(50, ge=1, le=200),
     status_filter: str | None = Query(None, alias="status"),
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return the patch records managed by the self-healer."""
     try:
         from security.self_healer import get_healer
 
-        healer = get_healer()
+        healer: Any = get_healer()
         patches = healer.list_patches(limit=limit, status=status_filter)
         return {"patches": patches, "total": len(patches)}
     except Exception as exc:
@@ -476,7 +477,7 @@ async def get_heal_patches(
 )
 async def trigger_integrity_scan(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Immediately kick off a file-integrity scan.
 
@@ -487,7 +488,7 @@ async def trigger_integrity_scan(
     try:
         from security.self_healer import get_healer
 
-        healer = get_healer()
+        healer: Any = get_healer()
         result = healer.scan_now()
         logger.info("Integrity scan triggered by admin: user=%s", user.sub)
         return {"status": "triggered", "triggered_at": triggered_at, **result}
@@ -505,7 +506,7 @@ async def trigger_integrity_scan(
 )
 async def rebuild_baseline(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Rebuild the cryptographic file-integrity baseline.
 
@@ -516,7 +517,7 @@ async def rebuild_baseline(
     try:
         from security.self_healer import get_healer
 
-        healer = get_healer()
+        healer: Any = get_healer()
         result = healer.rebuild_baseline()
         logger.warning("Integrity baseline rebuilt: user=%s", user.sub)
         _baseline_info.update({"last_built": rebuilt_at, "status": "ok"})
@@ -540,12 +541,12 @@ async def rebuild_baseline(
 @router.get("/av/status", response_model=None, summary="Antivirus engine status")
 async def get_av_status(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return the current status of the antivirus scanning engine."""
     try:
         from security.antivirus import get_av_engine
 
-        engine = get_av_engine()
+        engine: Any = get_av_engine()
         return engine.status()
     except Exception as exc:
         logger.debug("AV engine unavailable: %s", exc)
@@ -563,12 +564,12 @@ async def get_av_status(
 async def get_av_threats(
     limit: int = Query(50, ge=1, le=500),
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return detected threats, most recent first."""
     try:
         from security.antivirus import get_av_engine
 
-        engine = get_av_engine()
+        engine: Any = get_av_engine()
         threats = engine.list_threats(limit=limit)
         return {"threats": threats, "total": engine.threat_count()}
     except Exception as exc:
@@ -581,7 +582,7 @@ async def get_av_threats(
 @router.post("/av/scan", response_model=None, summary="Trigger a full AV scan (admin)")
 async def trigger_av_scan(
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Kick off a full antivirus scan of the deployment directory.
 
@@ -592,7 +593,7 @@ async def trigger_av_scan(
     try:
         from security.antivirus import get_av_engine
 
-        engine = get_av_engine()
+        engine: Any = get_av_engine()
         result = engine.scan_all()
         logger.info("AV scan triggered: user=%s", user.sub)
         return {"status": "triggered", "triggered_at": triggered_at, **result}
@@ -621,7 +622,7 @@ class QuarantineRequest(BaseModel):
 async def quarantine_threat(
     req: QuarantineRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Move a detected threat to quarantine.
 
@@ -631,7 +632,7 @@ async def quarantine_threat(
     try:
         from security.antivirus import get_av_engine
 
-        engine = get_av_engine()
+        engine: Any = get_av_engine()
         result = engine.quarantine(req.threat_id, reason=req.reason)
         logger.warning("Threat quarantined: threat_id=%s user=%s", req.threat_id, user.sub)
         return {"status": "quarantined", "threat_id": req.threat_id, **result}
@@ -658,7 +659,7 @@ async def quarantine_threat(
 
 
 @router.get("/status", response_model=None, summary="Security system status summary")
-async def get_security_status(user: TokenPayload = Depends(require_role("admin"))):
+async def get_security_status(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Consolidated security status for the SecurityDashboard page."""
     lockdown_active = False
     try:
@@ -697,7 +698,7 @@ async def get_security_status(user: TokenPayload = Depends(require_role("admin")
 async def unblock_ip_address(
     body: dict,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Unblock a previously blocked IP address."""
     ip = body.get("ip", "").strip()
     if not ip:
@@ -720,7 +721,7 @@ async def unblock_ip_address(
 async def block_ip_address(
     body: dict,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Block an IP address from accessing the platform."""
     ip = body.get("ip", "").strip()
     reason = body.get("reason", "Manual block")

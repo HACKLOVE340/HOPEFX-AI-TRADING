@@ -220,7 +220,7 @@ It never shows a placeholder as a result.
 
 ## 7. AI presence
 
-`frontend/node_modules` is absent, so the requested vitest run could not run here. Run
+Frontend dependencies are not installed, so the requested vitest run could not run here. Run
 `cd frontend && npm ci && npx vitest run src/test/the_head*.test.ts
 src/test/the_head_everywhere_hears_the_voice.test.ts` to get the figures.
 

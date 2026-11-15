@@ -285,7 +285,7 @@ def _render(tool: str, value: Any) -> str:
         reason = value.get("reason") if isinstance(value, dict) else None
         return f"I tried the {tool.replace('_', ' ')} lookup, but it was not available ({reason or 'no result'})."
     data = value.get("data", value)
-    lines = []
+    lines: list[str] = []
     if isinstance(data, dict):
         for k, v in data.items():
             if isinstance(v, (str, int, float, bool)) and len(lines) < MAX_LOOKUP_FIELDS and k != "available":

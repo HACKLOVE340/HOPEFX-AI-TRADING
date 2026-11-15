@@ -51,9 +51,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import IsolationForest
-from sklearn.neighbors import LocalOutlierFactor
-from sklearn.preprocessing import StandardScaler
+from sklearn.ensemble import IsolationForest  # type: ignore[import-untyped]
+from sklearn.neighbors import LocalOutlierFactor  # type: ignore[import-untyped]
+from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +243,7 @@ class AnomalyWeighter:
     # ── Persistence ───────────────────────────────────────────────────────────
 
     def save(self, path: str | Path) -> None:
-        import joblib
+        import joblib  # type: ignore[import-untyped]
 
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -370,7 +370,7 @@ class AnomalyWeightStore:
             lo = ohlcv_df["low"]
             v = ohlcv_df.get("volume", pd.Series(np.ones(len(c)), index=c.index))
 
-            log_ret = np.log(c / c.shift(1)).fillna(0)
+            log_ret = np.log(c / c.shift(1)).fillna(0)  # type: ignore[attr-defined]
             hl_range = ((h - lo) / c.replace(0, np.nan)).fillna(0)
             vol_mean = v.rolling(20).mean()
             vol_std = v.rolling(20).std().replace(0, np.nan)
@@ -383,12 +383,12 @@ class AnomalyWeightStore:
             feat = np.column_stack(
                 [
                     log_ret.values,
-                    hl_range.values,
-                    vol_z.values,
-                    atr14.values,
-                    sma20_dist.values,
+                    hl_range.values,  # type: ignore[list-item]
+                    vol_z.values,  # type: ignore[list-item]
+                    atr14.values,  # type: ignore[list-item]
+                    sma20_dist.values,  # type: ignore[list-item]
                     sq_ret.values,
-                    close_loc.values,
+                    close_loc.values,  # type: ignore[list-item]
                 ]
             )
             return np.nan_to_num(feat, nan=0.0, posinf=0.0, neginf=0.0)

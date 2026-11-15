@@ -280,12 +280,12 @@ class JobRunner:
         if not self._leased_store:
             return
         try:
-            if self._owner_started and not self._store.renew_owner(self._owner_id):
+            if self._owner_started and not self._store.renew_owner(self._owner_id):  # type: ignore[union-attr]
                 self._lose_ownership("the worker lease expired before admission")
                 self._owner_id = uuid.uuid4().hex
                 self._owner_started = False
             if not self._owner_started:
-                if not self._store.start_owner(self._owner_id):
+                if not self._store.start_owner(self._owner_id):  # type: ignore[union-attr]
                     raise JobPersistenceUnavailable("could not acquire the worker lease")
                 self._owner_started = True
         except JobPersistenceUnavailable:
@@ -310,12 +310,12 @@ class JobRunner:
                     self._heartbeat = None
                     return
                 try:
-                    if not self._store.renew_owner(self._owner_id):
+                    if not self._store.renew_owner(self._owner_id):  # type: ignore[union-attr]
                         self._lose_ownership("the worker lease expired")
                         self._heartbeat = None
                         return
                     for job in active:
-                        if self._store.cancel_requested(job.operator, job.id):
+                        if self._store.cancel_requested(job.operator, job.id):  # type: ignore[union-attr]
                             self.cancel(job.id, operator=job.operator)
                     self._reap()
                 except Exception:
@@ -360,7 +360,7 @@ class JobRunner:
             return record
         if record.owner_id and self._leased_store:
             try:
-                if self._store.owner_alive(record.owner_id):
+                if self._store.owner_alive(record.owner_id):  # type: ignore[union-attr]
                     return record
             except Exception as exc:
                 # An unavailable heartbeat is unknown, not evidence of death.
@@ -896,7 +896,7 @@ class JobRunner:
             if job is None:
                 if self._leased_store and operator and operator.strip():
                     try:
-                        return self._store.request_cancel(operator, job_id)
+                        return self._store.request_cancel(operator, job_id)  # type: ignore[union-attr]
                     except Exception as exc:
                         raise JobPersistenceUnavailable("shared cancellation is unavailable") from exc
                 return False
@@ -906,7 +906,7 @@ class JobRunner:
                 return False
             if job.owner_id and self._leased_store:
                 try:
-                    if not self._store.request_cancel(job.operator, job_id):
+                    if not self._store.request_cancel(job.operator, job_id):  # type: ignore[union-attr]
                         return False
                 except Exception as exc:
                     raise JobPersistenceUnavailable("shared cancellation is unavailable") from exc
@@ -1035,7 +1035,7 @@ class JobRunner:
             self._heartbeat_stop.set()
             if self._leased_store and self._owner_started:
                 try:
-                    self._store.release_owner(self._owner_id)
+                    self._store.release_owner(self._owner_id)  # type: ignore[union-attr]
                 except Exception:
                     logger.exception("ai.jobs: owner release failed; lease will expire")
                 self._lose_ownership("the owning runner shut down")

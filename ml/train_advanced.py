@@ -1232,7 +1232,7 @@ class SharpeProgressTracker:
         se = _sharpe_se(n, sr_est=sharpe if sharpe > 0 else 1.52)
 
         gate_passed = bool(n >= self._target_n and sharpe >= self._target_sharpe)
-        credible = bool(se <= 0.10)
+        credible = bool(se <= 0.10)  # type: ignore[operator]
 
         pct = round(min(n / self._target_n * 100, 100.0), 1)
 
