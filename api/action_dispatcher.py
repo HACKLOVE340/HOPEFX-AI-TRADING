@@ -178,7 +178,7 @@ def _handler_noop(args: dict, operator_id: str, context: dict) -> dict:
 
 def _handler_kill_switch(args: dict, operator_id: str, context: dict) -> dict:
     """Activate the platform kill switch."""
-    from risk.risk_manager import get_risk_manager
+    from risk.manager import get_risk_manager
 
     rm = get_risk_manager()
     reason = args.get("reason", "authority_execute")
@@ -189,7 +189,7 @@ def _handler_kill_switch(args: dict, operator_id: str, context: dict) -> dict:
 
 def _handler_deactivate_kill_switch(args: dict, operator_id: str, context: dict) -> dict:
     """Deactivate the platform kill switch."""
-    from risk.risk_manager import get_risk_manager
+    from risk.manager import get_risk_manager
 
     rm = get_risk_manager()
     reason = args.get("reason", "authority_execute")
@@ -200,7 +200,7 @@ def _handler_deactivate_kill_switch(args: dict, operator_id: str, context: dict)
 
 def _handler_emergency_stop(args: dict, operator_id: str, context: dict) -> dict:
     """Emergency stop — activates kill switch and halts trading."""
-    from risk.risk_manager import get_risk_manager
+    from risk.manager import get_risk_manager
 
     rm = get_risk_manager()
     reason = args.get("reason", "emergency_stop")

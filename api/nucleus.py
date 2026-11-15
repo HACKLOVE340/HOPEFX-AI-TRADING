@@ -132,7 +132,7 @@ def _load_approval_store() -> dict[str, dict]:
             ".approval_store.json",
         ), 'r') as f:
             return _json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (FileNotFoundError, _json.JSONDecodeError):
         return {}
 
 
