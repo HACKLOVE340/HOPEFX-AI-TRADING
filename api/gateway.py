@@ -246,6 +246,22 @@ class APIGateway:
                 raise HTTPException(status_code=400, detail=f"action must be buy | sell | close, got {action!r}")
             if quantity <= 0:
                 raise HTTPException(status_code=400, detail=f"quantity must be > 0, got {quantity}")
+            # ── Fail-closed pre-trade gates (kill switch, trading paused,
+            #    risk manager availability) — same gates the REST order route
+            #    in api/trading.py enforces. Without these the gateway could
+            #    route an order past a kill switch or a trading pause.
+            try:
+                from risk.enforcement import enforce_pre_trade_gates
+
+                enforce_pre_trade_gates()
+            except HTTPException:
+                raise
+            except Exception as exc:
+                logger.error("Gateway pre-trade gate error: %s", exc)
+                raise HTTPException(
+                    status_code=503,
+                    detail="Trading halted — pre-trade gate error",
+                ) from exc
             try:
                 from core.app_state import app_state
 

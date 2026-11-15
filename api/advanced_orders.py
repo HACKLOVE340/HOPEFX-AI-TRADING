@@ -160,6 +160,13 @@ async def submit_oco(request: OCORequest, user: TokenPayload = Depends(get_curre
     Pairs a stop-loss and take-profit. When one fills, the other is cancelled.
     Uses native broker support when available; falls back to in-memory monitoring.
     """
+    # ── Fail-closed pre-trade gates — kill switch, trading paused,
+    #    risk manager availability. Advanced order submissions are order
+    #    placements and must respect the same halts as REST orders.
+    from risk.enforcement import enforce_pre_trade_gates
+
+    enforce_pre_trade_gates()
+
     from execution.advanced_orders import get_advanced_order_manager
 
     manager = get_advanced_order_manager()
@@ -197,6 +204,11 @@ async def submit_trailing_stop(request: TrailingStopRequest, user: TokenPayload 
     The stop price follows the market by trail_distance_pips.
     Optionally, trailing only activates after activation_price is reached.
     """
+    # ── Fail-closed pre-trade gates
+    from risk.enforcement import enforce_pre_trade_gates
+
+    enforce_pre_trade_gates()
+
     from execution.advanced_orders import get_advanced_order_manager
 
     manager = get_advanced_order_manager()
@@ -234,6 +246,11 @@ async def submit_stop_limit(request: StopLimitRequest, user: TokenPayload = Depe
     When price reaches stop_price, a limit order at limit_price is placed.
     Provides price certainty at the cost of fill certainty.
     """
+    # ── Fail-closed pre-trade gates
+    from risk.enforcement import enforce_pre_trade_gates
+
+    enforce_pre_trade_gates()
+
     from execution.advanced_orders import get_advanced_order_manager
 
     manager = get_advanced_order_manager()
