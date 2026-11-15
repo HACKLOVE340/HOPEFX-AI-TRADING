@@ -130,10 +130,10 @@ class PurpleTeamIntegration:
             reporter=reporter,
         )
 
-        # Record in security memory
-        memory_entry_id = f"MEM-{uuid.uuid4().hex[:12]}"
+        # Record in security memory — use the same finding_id so that
+        # status updates (close_finding, accept_risk) can locate it.
         self._memory.record_finding(
-            finding_id=memory_entry_id,
+            finding_id=finding_id,
             summary=summary,
             severity=severity,
             surface=surface,
@@ -151,7 +151,7 @@ class PurpleTeamIntegration:
         return FindingReport(
             finding_id=finding_id,
             campaign_finding=finding,
-            memory_entry_id=memory_entry_id,
+            memory_entry_id=finding_id,
             status=finding.status,
             timestamp=time.time(),
         )
@@ -256,6 +256,13 @@ class PurpleTeamIntegration:
         )
         finding = self._campaign.get(finding_id)
 
+        # Update the finding's status in security memory to "closed"
+        self._memory.update_finding_status(
+            finding_id=finding_id,
+            status="closed",
+            regression_test=regression_test,
+        )
+
         # Record the resolution in security memory
         memory_entry_id = f"MEM-{uuid.uuid4().hex[:12]}"
         self._memory.record_test_result(
@@ -287,6 +294,9 @@ class PurpleTeamIntegration:
             note=rationale,
         )
         finding = self._campaign.get(finding_id)
+
+        # Update the finding's status in security memory to "accepted_risk"
+        self._memory.update_finding_status(finding_id=finding_id, status="accepted_risk")
 
         memory_entry_id = f"MEM-{uuid.uuid4().hex[:12]}"
         self._memory.record_test_result(

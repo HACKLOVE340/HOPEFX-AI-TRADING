@@ -651,10 +651,10 @@ def report_finding(*, surface: str, technique: str, reproducer: str, severity: s
     )
 
 
-def verify_remediation(*, finding_id: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def verify_remediation(*, finding_id: str, operator: str = "red-team-operator", regression_test: str | None = None, approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
         "redteam.purple_team_remediation", "verify_remediation",
-        operator=operator, finding_id=finding_id,
+        operator=operator, finding_id=finding_id, regression_test=regression_test,
     approved=approved,
     )
 

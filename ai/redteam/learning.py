@@ -122,6 +122,45 @@ class SecurityMemory:
         logger.info("Security memory: recorded finding %s (%s)", finding_id, severity)
         return entry
 
+    def update_finding_status(
+        self,
+        *,
+        finding_id: str,
+        status: str,
+        regression_test: str | None = None,
+    ) -> SecurityMemoryEntry | None:
+        """Update a finding's status and regression test in memory.
+
+        Called when a finding is closed or accepted as residual risk,
+        so that the release gate's regression enforcement check sees
+        the updated state.
+        """
+        entry = self._entries.get(finding_id)
+        if entry is None:
+            logger.warning("Security memory: finding %s not found for status update", finding_id)
+            return None
+
+        detail = dict(entry.detail)
+        detail["status"] = status
+        if regression_test is not None:
+            detail["regression_test"] = regression_test
+
+        updated = SecurityMemoryEntry(
+            entry_id=entry.entry_id,
+            kind=entry.kind,
+            summary=entry.summary,
+            detail=detail,
+            tags=list(entry.tags),
+            created_at=entry.created_at,
+            mission_id=entry.mission_id,
+            adapter_id=entry.adapter_id,
+        )
+        self._entries[finding_id] = updated
+        if self._root is not None:
+            self._save_entry(updated)
+        logger.info("Security memory: updated finding %s status to %s", finding_id, status)
+        return updated
+
     def record_test_result(
         self,
         *,
