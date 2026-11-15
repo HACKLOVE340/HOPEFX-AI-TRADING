@@ -860,6 +860,59 @@ def recommend_detections(*, operator: str = "red-team-operator", approved: bool 
     }
 
 
+def run_adaptive_cycle(*, max_candidates: int = 5, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Run one adaptive testing cycle: plan → execute → record."""
+    from ai.redteam.executor import AdaptiveTestingExecutor
+    executor = AdaptiveTestingExecutor()
+    report = executor.run_cycle(max_candidates=max_candidates)
+    return {
+        "status": "executed",
+        "cycle_id": report.cycle_id,
+        "passed_count": report.passed_count,
+        "failed_count": report.failed_count,
+        "skipped_count": report.skipped_count,
+        "passed_ratio": round(report.passed_ratio, 4),
+        "duration_ms": round(report.duration_ms, 2),
+        "executions": [
+            {
+                "test_id": e.test_id,
+                "capability": e.capability,
+                "finding_id": e.finding_id,
+                "passed": e.passed,
+                "error": e.error,
+            }
+            for e in report.executions
+        ],
+        "operator": operator,
+    }
+
+
+def run_adaptive_loop(*, max_cycles: int = 3, max_candidates: int = 5, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Run the full adaptive testing loop: multiple cycles until exhausted."""
+    from ai.redteam.executor import AdaptiveTestingExecutor
+    executor = AdaptiveTestingExecutor()
+    reports = executor.run_loop(max_cycles=max_cycles, max_candidates_per_cycle=max_candidates)
+    return {
+        "status": "completed",
+        "total_cycles": len(reports),
+        "total_passed": sum(r.passed_count for r in reports),
+        "total_failed": sum(r.failed_count for r in reports),
+        "total_skipped": sum(r.skipped_count for r in reports),
+        "cycles": [
+            {
+                "cycle_id": r.cycle_id,
+                "passed_count": r.passed_count,
+                "failed_count": r.failed_count,
+                "skipped_count": r.skipped_count,
+                "passed_ratio": round(r.passed_ratio, 4),
+                "duration_ms": round(r.duration_ms, 2),
+            }
+            for r in reports
+        ],
+        "operator": operator,
+    }
+
+
 # ── Intelligence core actions ─────────────────────────────────────────────
 
 def build_attack_graph(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
@@ -1035,6 +1088,8 @@ __all__ = [
     "plan_adaptive_tests",
     "assess_detection_coverage",
     "recommend_detections",
+    "run_adaptive_cycle",
+    "run_adaptive_loop",
     "build_attack_graph",
     "reason_attack_paths",
     "gateway_status",

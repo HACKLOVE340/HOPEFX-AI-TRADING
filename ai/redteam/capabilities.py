@@ -1789,3 +1789,7 @@ __all__ = [
     "ReleaseAssuranceAdapter",
     "build_red_team_registry",
 ]
+
+# Imported at module level (after all adapter classes are defined) to
+# avoid circular imports — capabilities_assurance imports from this module.
+from ai.redteam.capabilities_assurance import ReleaseAssuranceAdapter

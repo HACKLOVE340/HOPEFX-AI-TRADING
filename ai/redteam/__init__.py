@@ -141,6 +141,11 @@ from ai.redteam.assurance import (
     ReleaseGateDecision,
     IndependentReleaseAssurance,
 )
+from ai.redteam.executor import (
+    TestExecutionRecord,
+    CycleReport,
+    AdaptiveTestingExecutor,
+)
 
 __all__ = [
     # Intelligence core
@@ -200,4 +205,8 @@ __all__ = [
     "GateCheck",
     "ReleaseGateDecision",
     "IndependentReleaseAssurance",
+    # Phase 7: adaptive testing execution loop
+    "TestExecutionRecord",
+    "CycleReport",
+    "AdaptiveTestingExecutor",
 ]
