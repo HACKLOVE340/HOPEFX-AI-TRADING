@@ -2861,3 +2861,61 @@ export const redteamApi = {
   dataModel:        () => api.get('/red-team/data-model'),
   adapters:         () => api.get('/red-team/adapters'),
 };
+
+// ── AI Nucleus: Central Intelligence, Workspace, Verification, Authority, Instances, Orchestration ──
+
+export const nucleusApi = {
+  // Complexity classification
+  classify: (request: string) =>
+    api.get('/nucleus/classify', { params: { request } }),
+
+  // Agent selection
+  selectAgents: (request: string) =>
+    api.get('/nucleus/agents', { params: { request } }),
+
+  // Nucleus planning & execution
+  plan: (body: { request: string }) =>
+    api.post('/nucleus/plan', body),
+  execute: (body: { request: string }) =>
+    api.post('/nucleus/execute', body),
+
+  // Workspace
+  workspace: (params?: { agent_id?: string; task_id?: string; division?: string; limit?: number }) =>
+    api.get('/nucleus/workspace', { params }),
+  workspaceStats: () =>
+    api.get('/nucleus/workspace/stats'),
+  deposit: (body: { agent_id: string; task_id: string; finding: string; confidence?: number; division?: string; operator_id?: string; disagreements?: string[] }) =>
+    api.post('/nucleus/workspace/deposit', body),
+  markVerified: (entryId: string, body: { verified?: boolean }) =>
+    api.post(`/nucleus/workspace/verify/${entryId}`, body),
+
+  // Verification
+  verify: (taskId?: string) =>
+    api.get('/nucleus/verification', { params: { task_id: taskId } }),
+
+  // Authority ladder
+  authority: () =>
+    api.get('/nucleus/authority'),
+  issueApproval: (body: { action: string; level: string; operator_id?: string }) =>
+    api.post('/nucleus/authority/approval', body),
+
+  // Instance scaling
+  instances: (roleId?: string) =>
+    api.get('/nucleus/instances', { params: { role_id: roleId } }),
+  spawnInstance: (body: { role_id: string; workload?: string; count?: number }) =>
+    api.post('/nucleus/instances/spawn', body),
+  startInstance: (instanceId: string) =>
+    api.post(`/nucleus/instances/${instanceId}/start`),
+  completeInstance: (instanceId: string, body: { result?: string; progress?: number }) =>
+    api.post(`/nucleus/instances/${instanceId}/complete`, body),
+  scaleDown: (body: { role_id: string; keep_completed?: boolean }) =>
+    api.post('/nucleus/instances/scale-down', body),
+
+  // Orchestration
+  orchestration: (taskId?: string, limit?: number) =>
+    api.get('/nucleus/orchestration', { params: { task_id: taskId, limit } }),
+  runPipeline: (body: { task_id: string; division?: string; evidence?: Record<string, unknown> }) =>
+    api.post('/nucleus/orchestration/pipeline', body),
+  orchestrationStats: () =>
+    api.get('/nucleus/orchestration/stats'),
+};

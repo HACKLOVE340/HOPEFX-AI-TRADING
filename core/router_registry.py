@@ -243,6 +243,7 @@ def register_routers(
     from api.chat import router as chat_router
     from api.professional_control_plane import router as control_plane_router
     from api.safe_agent_platform import router as safe_agent_platform_router
+    from api.nucleus import router as nucleus_router
 
     # Registered here, not only in api/server.py::create_api_app: production runs
     # `python app.py`, which registers routers through this module. create_api_app
@@ -358,6 +359,7 @@ def register_routers(
         calendar_router,
         control_plane_router,
         safe_agent_platform_router,
+        nucleus_router,
         superadmin_ai_operations_router,
         ai_core_router,
         ai_core_actions_router,

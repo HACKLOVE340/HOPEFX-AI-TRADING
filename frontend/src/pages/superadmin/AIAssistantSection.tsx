@@ -31,11 +31,11 @@ import {
   Lock, Unlock, RotateCw, Play, Ban, ArrowRight,
   MessagesSquare, Brain as BrainIcon, Radar, Crosshair,
   GitBranch, Package, Terminal, HeartPulse, Bell, ClipboardCheck, Image,
-  Workflow, ListTree, PanelTop, Sparkle,
+  Workflow, ListTree, PanelTop, Sparkle, Boxes, Network,
 } from 'lucide-react';
 import {
   aiAssistantApi, aiCoreApi, superadminApi, safePlatformApi,
-  memoryApi, aiNoticeApi, presenceSignalApi, brainIntelligenceApi,
+  memoryApi, aiNoticeApi, presenceSignalApi, brainIntelligenceApi, nucleusApi,
 } from '../../hooks/useApi';
 import { useStore, selectUser } from '../../store';
 import { usePolling } from '../../hooks/usePolling';
@@ -108,6 +108,12 @@ export default function AIAssistantSection() {
     { id: 'vision', label: 'Vision', icon: <Eye size={15} /> },
     { id: 'agent-mode', label: 'Agent Mode', icon: <Workflow size={15} /> },
     { id: 'task-runner', label: 'Task Runner', icon: <ListTree size={15} /> },
+    { id: 'nucleus', label: 'Nucleus', icon: <Brain size={15} /> },
+    { id: 'workspace', label: 'Workspace', icon: <Database size={15} /> },
+    { id: 'verification', label: 'Verification', icon: <ClipboardCheck size={15} /> },
+    { id: 'authority', label: 'Authority', icon: <ShieldCheck size={15} /> },
+    { id: 'instances', label: 'Instances', icon: <Boxes size={15} /> },
+    { id: 'orchestration', label: 'Orchestration', icon: <Network size={15} /> },
   ];
 
   return (
@@ -164,6 +170,12 @@ export default function AIAssistantSection() {
       {subTab === 'vision' && <VisionPanel />}
       {subTab === 'agent-mode' && <AgentModePanel />}
       {subTab === 'task-runner' && <TaskRunnerPanel />}
+      {subTab === 'nucleus' && <NucleusPanel />}
+      {subTab === 'workspace' && <WorkspacePanel />}
+      {subTab === 'verification' && <VerificationPanel />}
+      {subTab === 'authority' && <AuthorityPanel />}
+      {subTab === 'instances' && <InstancesPanel />}
+      {subTab === 'orchestration' && <OrchestrationPanel />}
     </div>
   );
 }
@@ -3872,6 +3884,1021 @@ function TaskRunnerPanel() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Nucleus Panel (1: Central Intelligence Nucleus) ───────────────────────
+
+function NucleusPanel() {
+  const [request, setRequest] = useState('');
+  const [result, setResult] = useState<Awaited<ReturnType<typeof nucleusApi.classify>> | null>(null);
+  const [agents, setAgents] = useState<Awaited<ReturnType<typeof nucleusApi.selectAgents>> | null>(null);
+  const [plan, setPlan] = useState<Awaited<ReturnType<typeof nucleusApi.plan>> | null>(null);
+  const [running, setRunning] = useState(false);
+  const [execResult, setExecResult] = useState<Awaited<ReturnType<typeof nucleusApi.execute>> | null>(null);
+
+  const runClassify = async () => {
+    if (!request.trim()) return;
+    setRunning(true);
+    try {
+      const [cls, ag, pl] = await Promise.all([
+        nucleusApi.classify(request),
+        nucleusApi.selectAgents(request),
+        nucleusApi.plan({ request }),
+      ]);
+      setResult(cls);
+      setAgents(ag);
+      setPlan(pl);
+    } catch (err) {
+      setResult(null);
+      setAgents(null);
+      setPlan(null);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const runExecute = async () => {
+    if (!request.trim()) return;
+    setRunning(true);
+    setExecResult(null);
+    try {
+      const res = await nucleusApi.execute({ request });
+      setExecResult(res);
+    } catch (err) {
+      setExecResult(null);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const complexityTone = (level: string) =>
+    level === 'simple' ? 'var(--gain)' :
+    level === 'complex' ? 'var(--warn)' : 'var(--ai-model)';
+
+  return (
+    <div>
+      <SectionCard
+        title="Central Intelligence Nucleus"
+        icon={<Brain size={18} />}
+        accent="var(--ai-model)"
+        subtitle="Complexity classification, agent selection, task planning, and execution synthesis"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Request input */}
+          <div style={{ marginBottom: 'var(--space-20)' }}>
+            <label style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 'var(--space-8)' }}>
+              Request for the Nucleus
+            </label>
+            <textarea
+              value={request}
+              onChange={(e) => setRequest(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runClassify(); } }}
+              placeholder="Describe a task — the nucleus will classify its complexity, select agents, and plan execution. e.g. 'Audit the full platform health, model chain, and capability readiness across all divisions'"
+              rows={3}
+              disabled={running}
+              style={{
+                width: '100%', resize: 'none', padding: '12px 14px', borderRadius: 10,
+                border: '1px solid var(--border-strong)', background: 'var(--bg)',
+                color: 'var(--text-strong)', fontSize: 'var(--fs-body)', outline: 'none', fontFamily: 'inherit',
+              }}
+            />
+            <div style={{ display: 'flex', gap: 'var(--space-8)', marginTop: 'var(--space-10)' }}>
+              <button
+                onClick={runClassify}
+                disabled={!request.trim() || running}
+                style={{
+                  padding: '8px 18px', borderRadius: 8, border: 'none',
+                  background: running || !request.trim() ? 'var(--raised)' : 'var(--ai-model)',
+                  color: running || !request.trim() ? 'var(--text-muted)' : '#fff',
+                  fontWeight: 700, cursor: running || !request.trim() ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                {running ? 'Planning…' : 'Classify & Plan'}
+              </button>
+              <button
+                onClick={runExecute}
+                disabled={!request.trim() || running}
+                style={{
+                  padding: '8px 18px', borderRadius: 8, border: '1px solid var(--ai-model)',
+                  background: running || !request.trim() ? 'var(--raised)' : 'transparent',
+                  color: running || !request.trim() ? 'var(--text-muted)' : 'var(--ai-model)',
+                  fontWeight: 700, cursor: running || !request.trim() ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                Execute
+              </button>
+            </div>
+          </div>
+
+          {/* Complexity classification */}
+          {result && (
+            <div style={{
+              padding: 'var(--space-16)', borderRadius: 10,
+              background: 'var(--surface)', border: `1px solid ${complexityTone(result.data?.complexity || '')}`,
+              marginBottom: 'var(--space-16)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-8)' }}>
+                <Brain size={18} style={{ color: complexityTone(result.data?.complexity || '') }} />
+                <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Complexity Classification</span>
+                <span style={{
+                  fontSize: 'var(--fs-label)', padding: '2px 12px', borderRadius: 4,
+                  background: `${complexityTone(result.data?.complexity || '')}22`,
+                  color: complexityTone(result.data?.complexity || ''), fontWeight: 700,
+                }}>
+                  {result.data?.complexity?.toUpperCase()}
+                </span>
+              </div>
+              <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', margin: 0, lineHeight: 1.6 }}>
+                {result.data?.description}
+              </p>
+            </div>
+          )}
+
+          {/* Agent assignments */}
+          {agents && agents.data?.agents && agents.data.agents.length > 0 && (
+            <div style={{ marginBottom: 'var(--space-16)' }}>
+              <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+                Selected Agents ({agents.data.count})
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+                {agents.data.agents.map((a: any, i: number) => (
+                  <div key={i} style={{
+                    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                    padding: '8px 12px', borderRadius: 8,
+                    background: 'var(--bg)', border: '1px solid var(--border)',
+                  }}>
+                    <Bot size={14} style={{ color: 'var(--ai-model)' }} />
+                    <div style={{ flex: 1 }}>
+                      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>{a.role}</span>
+                      <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', marginLeft: 'var(--space-8)', fontFamily: 'monospace' }}>{a.agent_id}</span>
+                    </div>
+                    <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'capitalize' }}>{a.division}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Plan */}
+          {plan && plan.data && (
+            <div style={{
+              padding: 'var(--space-16)', borderRadius: 10,
+              background: 'var(--bg)', border: '1px solid var(--border)',
+              marginBottom: 'var(--space-16)',
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-8)' }}>
+                <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Execution Plan</span>
+                <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', fontFamily: 'monospace' }}>{plan.data.plan_id?.slice(0, 12)}</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Synthesis</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ai-model)', fontWeight: 600 }}>{plan.data.synthesis_strategy}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Est. Cost</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>${plan.data.estimated_cost?.toFixed(2)}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Graph Tasks</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>{plan.data.graph_tasks?.length || 0}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Execution result */}
+          {execResult && execResult.data && (
+            <div style={{
+              padding: 'var(--space-16)', borderRadius: 10,
+              background: 'var(--surface)', border: '1px solid var(--ai-model)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
+                <Sparkle size={16} style={{ color: 'var(--ai-model)' }} />
+                <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Execution Result</span>
+                <span style={{
+                  fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                  background: 'var(--gain)22', color: 'var(--gain)', fontWeight: 600,
+                }}>{execResult.data.status}</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Agents</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>{execResult.data.agents_dispatched}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Cost</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>${execResult.data.cost?.toFixed(2)}</div>
+                </div>
+              </div>
+              <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.6, fontFamily: 'monospace' }}>
+                {execResult.data.synthesis}
+              </p>
+            </div>
+          )}
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Workspace Panel (4: Shared Intelligence Workspace) ─────────────────────
+
+function WorkspacePanel() {
+  const wsQ = useQuery({
+    queryKey: ['nucleus', 'workspace'],
+    queryFn: async () => (await nucleusApi.workspace()).data,
+    refetchInterval: 15000,
+  });
+
+  const statsQ = useQuery({
+    queryKey: ['nucleus', 'workspace-stats'],
+    queryFn: async () => (await nucleusApi.workspaceStats()).data,
+    refetchInterval: 30000,
+  });
+
+  const [depositAgent, setDepositAgent] = useState('');
+  const [depositTask, setDepositTask] = useState('');
+  const [depositFinding, setDepositFinding] = useState('');
+  const [depositConfidence, setDepositConfidence] = useState(0.7);
+  const [depositMsg, setDepositMsg] = useState('');
+
+  const handleDeposit = async () => {
+    if (!depositAgent || !depositTask || !depositFinding) return;
+    try {
+      await nucleusApi.deposit({
+        agent_id: depositAgent,
+        task_id: depositTask,
+        finding: depositFinding,
+        confidence: depositConfidence,
+      });
+      setDepositMsg('Finding deposited successfully');
+      setDepositAgent('');
+      setDepositTask('');
+      setDepositFinding('');
+      setDepositConfidence(0.7);
+      wsQ.refetch();
+      statsQ.refetch();
+    } catch (err) {
+      setDepositMsg(`Error: ${extractApiError(err, 'deposit failed')}`);
+    }
+  };
+
+  const stats = statsQ.data;
+
+  return (
+    <div>
+      <SectionCard
+        title="Shared Intelligence Workspace"
+        icon={<Database size={18} />}
+        accent="var(--ai-model)"
+        subtitle="The single communication channel between agent divisions — evidence with provenance"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Stats */}
+          {stats && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-20)' }}>
+              <KpiTile label="Total Entries" value={String(stats.total_entries ?? 0)} icon={<Database size={20} />} accent="var(--ai-model)" />
+              <KpiTile label="Agents" value={String(stats.agents ?? 0)} icon={<Bot size={20} />} accent="var(--accent)" />
+              <KpiTile label="Verified" value={String(stats.verified_entries ?? 0)} icon={<ClipboardCheck size={20} />} accent="var(--gain)" />
+              <KpiTile label="Unverified" value={String(stats.unverified_entries ?? 0)} icon={<AlertTriangle size={20} />} accent="var(--warn)" />
+            </div>
+          )}
+
+          {/* Deposit form */}
+          <div style={{
+            padding: 'var(--space-16)', borderRadius: 10,
+            background: 'var(--bg)', border: '1px solid var(--border)',
+            marginBottom: 'var(--space-20)',
+          }}>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Deposit Evidence
+            </h4>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
+              <input
+                value={depositAgent}
+                onChange={(e) => setDepositAgent(e.target.value)}
+                placeholder="Agent ID (e.g. agent-system)"
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
+              />
+              <input
+                value={depositTask}
+                onChange={(e) => setDepositTask(e.target.value)}
+                placeholder="Task ID"
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
+              />
+            </div>
+            <textarea
+              value={depositFinding}
+              onChange={(e) => setDepositFinding(e.target.value)}
+              placeholder="Finding or evidence to deposit..."
+              rows={2}
+              style={{
+                width: '100%', resize: 'none', padding: '8px 12px', borderRadius: 8,
+                border: '1px solid var(--border)', background: 'var(--bg)',
+                color: 'var(--text-strong)', fontSize: 'var(--fs-label)', outline: 'none', fontFamily: 'inherit',
+                marginBottom: 'var(--space-8)',
+              }}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
+              <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Confidence: {depositConfidence.toFixed(2)}</label>
+              <input
+                type="range" min="0" max="1" step="0.05"
+                value={depositConfidence}
+                onChange={(e) => setDepositConfidence(parseFloat(e.target.value))}
+                style={{ flex: 1, accentColor: 'var(--ai-model)' }}
+              />
+              <button
+                onClick={handleDeposit}
+                disabled={!depositAgent || !depositTask || !depositFinding}
+                style={{
+                  padding: '6px 14px', borderRadius: 6, border: 'none',
+                  background: !depositAgent || !depositTask || !depositFinding ? 'var(--raised)' : 'var(--ai-model)',
+                  color: !depositAgent || !depositTask || !depositFinding ? 'var(--text-muted)' : '#fff',
+                  fontWeight: 700, cursor: !depositAgent || !depositTask || !depositFinding ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                Deposit
+              </button>
+            </div>
+            {depositMsg && (
+              <p style={{ fontSize: 'var(--fs-2xs)', color: depositMsg.startsWith('Error') ? 'var(--loss)' : 'var(--gain)', marginTop: 'var(--space-6)' }}>{depositMsg}</p>
+            )}
+          </div>
+
+          {/* Entries list */}
+          <div>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Workspace Entries
+            </h4>
+            {wsQ.isLoading ? (
+              <LoadingRows rows={3} />
+            ) : wsQ.isError ? (
+              <ErrorState message={extractApiError(wsQ.error, 'Failed to load workspace')} onRetry={() => wsQ.refetch()} />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+                {(wsQ.data?.entries || []).slice(0, 20).map((e: any, i: number) => (
+                  <div key={i} style={{
+                    padding: '10px 14px', borderRadius: 8,
+                    background: 'var(--bg)', border: `1px solid ${e.verified ? 'var(--gain)' : 'var(--border)'}`,
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
+                        <Bot size={12} style={{ color: 'var(--ai-model)' }} />
+                        <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-strong)', fontFamily: 'monospace' }}>{e.agent_id}</span>
+                        {e.division && <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', textTransform: 'capitalize' }}>{e.division}</span>}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
+                        <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>{Math.round((e.confidence || 0) * 100)}%</span>
+                        {e.verified && <ClipboardCheck size={12} style={{ color: 'var(--gain)' }} />}
+                      </div>
+                    </div>
+                    <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>{e.finding}</p>
+                    {e.disagreements && e.disagreements.length > 0 && (
+                      <p style={{ fontSize: 'var(--fs-2xs)', color: 'var(--loss)', marginTop: '4px' }}>
+                        ⚠ {e.disagreements.join('; ')}
+                      </p>
+                    )}
+                  </div>
+                ))}
+                {(wsQ.data?.entries || []).length === 0 && (
+                  <div style={{ textAlign: 'center', padding: 'var(--space-20)', color: 'var(--text-muted)' }}>
+                    No entries in the workspace yet
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Verification Panel (5: Independent Verification Layer) ─────────────────
+
+function VerificationPanel() {
+  const verifyQ = useQuery({
+    queryKey: ['nucleus', 'verification'],
+    queryFn: async () => (await nucleusApi.verify()).data,
+    refetchInterval: 30000,
+  });
+
+  const [running, setRunning] = useState(false);
+
+  const runVerify = async () => {
+    setRunning(true);
+    try {
+      await verifyQ.refetch();
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const record = verifyQ.data;
+  const statusTone = (status: string) =>
+    status === 'passed' ? 'var(--gain)' :
+    status === 'warning' ? 'var(--warn)' :
+    status === 'failed' ? 'var(--loss)' : 'var(--ai-model)';
+
+  return (
+    <div>
+      <SectionCard
+        title="Independent Verification Layer"
+        icon={<ClipboardCheck size={18} />}
+        accent="var(--gain)"
+        subtitle="Epistemically independent check — reads the workspace, has no execution authority"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Run verification */}
+          <div style={{ marginBottom: 'var(--space-20)' }}>
+            <button
+              onClick={runVerify}
+              disabled={running}
+              style={{
+                padding: '8px 18px', borderRadius: 8, border: 'none',
+                background: running ? 'var(--raised)' : 'var(--gain)',
+                color: running ? 'var(--text-muted)' : '#fff',
+                fontWeight: 700, cursor: running ? 'not-allowed' : 'pointer',
+                fontSize: 'var(--fs-label)',
+              }}
+            >
+              {running ? 'Verifying…' : 'Run Verification Pass'}
+            </button>
+          </div>
+
+          {/* Overall status */}
+          {record && (
+            <div style={{
+              padding: 'var(--space-16)', borderRadius: 10,
+              background: 'var(--surface)', border: `1px solid ${statusTone(record.overall_status)}`,
+              marginBottom: 'var(--space-20)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', marginBottom: 'var(--space-8)' }}>
+                <ClipboardCheck size={18} style={{ color: statusTone(record.overall_status) }} />
+                <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Overall Status</span>
+                <span style={{
+                  fontSize: 'var(--fs-label)', padding: '2px 12px', borderRadius: 4,
+                  background: `${statusTone(record.overall_status)}22`,
+                  color: statusTone(record.overall_status), fontWeight: 700, textTransform: 'uppercase',
+                }}>
+                  {record.overall_status}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 'var(--space-8)' }}>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Checked</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 700 }}>{record.total_checked}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Passed</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--gain)', fontWeight: 700 }}>{record.passed}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Warnings</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--warn)', fontWeight: 700 }}>{record.warnings}</div>
+                </div>
+                <div>
+                  <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>Failed</span>
+                  <div style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', fontWeight: 700 }}>{record.failed}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Contradictions */}
+          {record && record.contradictions && record.contradictions.length > 0 && (
+            <div style={{
+              padding: 'var(--space-16)', borderRadius: 10,
+              background: 'var(--loss)11', border: '1px solid var(--loss)',
+              marginBottom: 'var(--space-20)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
+                <AlertTriangle size={16} style={{ color: 'var(--loss)' }} />
+                <span style={{ fontWeight: 700, color: 'var(--loss)' }}>Contradictions Detected ({record.contradictions.length})</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+                {record.contradictions.map((c: string, i: number) => (
+                  <div key={i} style={{
+                    padding: '8px 12px', borderRadius: 6,
+                    background: 'var(--bg)', border: '1px solid var(--loss)33',
+                  }}>
+                    <span style={{ fontSize: 'var(--fs-label)', color: 'var(--loss)', fontFamily: 'monospace' }}>{c}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Results */}
+          {record && record.results && record.results.length > 0 && (
+            <div>
+              <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+                Entry Results
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+                {record.results.slice(0, 20).map((r: any, i: number) => (
+                  <div key={i} style={{
+                    padding: '8px 12px', borderRadius: 8,
+                    background: 'var(--bg)', border: `1px solid ${statusTone(r.status)}44`,
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-strong)', fontFamily: 'monospace' }}>{r.entry_id?.slice(0, 16)}</span>
+                      <span style={{
+                        fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                        background: `${statusTone(r.status)}22`, color: statusTone(r.status), fontWeight: 600,
+                      }}>{r.status}</span>
+                    </div>
+                    {r.issues && r.issues.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        {r.issues.map((issue: string, j: number) => (
+                          <span key={j} style={{ fontSize: 'var(--fs-2xs)', color: 'var(--loss)' }}>• {issue}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!record && !running && (
+            <div style={{ textAlign: 'center', padding: 'var(--space-20)', color: 'var(--text-muted)' }}>
+              Run a verification pass to check workspace entries
+            </div>
+          )}
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Authority Panel (6: Authority Ladder) ───────────────────────────────────
+
+function AuthorityPanel() {
+  const authQ = useQuery({
+    queryKey: ['nucleus', 'authority'],
+    queryFn: async () => (await nucleusApi.authority()).data,
+    refetchInterval: 30000,
+  });
+
+  const [approvalAction, setApprovalAction] = useState('');
+  const [approvalLevel, setApprovalLevel] = useState('execute_approved');
+  const [approvalMsg, setApprovalMsg] = useState('');
+
+  const handleIssue = async () => {
+    if (!approvalAction) return;
+    try {
+      const res = await nucleusApi.issueApproval({
+        action: approvalAction,
+        level: approvalLevel,
+        operator_id: 'superadmin',
+      });
+      setApprovalMsg(`Approval token issued for "${approvalAction}" — expires in 5 minutes`);
+      setApprovalAction('');
+      authQ.refetch();
+    } catch (err) {
+      setApprovalMsg(`Error: ${extractApiError(err, 'failed to issue approval')}`);
+    }
+  };
+
+  const ladder = authQ.data?.ladder || [];
+  const currentLevel = authQ.data?.current_level || 'observe';
+
+  return (
+    <div>
+      <SectionCard
+        title="Authority Ladder"
+        icon={<ShieldCheck size={18} />}
+        accent="var(--warn)"
+        subtitle="Six-level permission model — every action carries its authority level"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Ladder visualization */}
+          <div style={{
+            padding: 'var(--space-16)', borderRadius: 10,
+            background: 'var(--bg)', border: '1px solid var(--border)',
+            marginBottom: 'var(--space-20)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-12)' }}>
+              <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Current Context Level</span>
+              <span style={{
+                fontSize: 'var(--fs-label)', padding: '4px 14px', borderRadius: 6,
+                background: 'var(--warn)22', color: 'var(--warn)', fontWeight: 700, textTransform: 'uppercase',
+              }}>{currentLevel}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+              {ladder.map((level: any, i: number) => {
+                const tone = (level as { granted?: boolean }).granted ? 'var(--gain)' : 'var(--text-faint)';
+                const opacity = (level as { granted?: boolean }).granted ? '45%' : '20%';
+                return (
+                  <div key={i} style={{
+                    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                    padding: '10px 14px', borderRadius: 8,
+                    background: `${tone}${opacity}`, border: `1px solid ${tone}33`,
+                  }}>
+                    <div style={{
+                      width: 28, height: 28, borderRadius: '50%',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      background: tone, color: '#fff', fontSize: 'var(--fs-label)', fontWeight: 700, flexShrink: 0,
+                    }}>{i + 1}</div>
+                    <div style={{ flex: 1 }}>
+                      <span style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}>
+                        {level.level}
+                      </span>
+                      <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-muted)', marginLeft: 'var(--space-8)' }}>
+                        {level.description}
+                      </span>
+                    </div>
+                    {level.granted && (
+                      <ShieldCheck size={14} style={{ color: 'var(--gain)' }} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Issue approval */}
+          <div style={{
+            padding: 'var(--space-16)', borderRadius: 10,
+            background: 'var(--surface)', border: '1px solid var(--warn)',
+          }}>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Issue Approval Token
+            </h4>
+            <p style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-10)' }}>
+              Approval tokens are single-use, expire in 5 minutes, and are required for RESTRICTED and EXECUTE_APPROVED actions.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 'var(--space-8)' }}>
+              <input
+                value={approvalAction}
+                onChange={(e) => setApprovalAction(e.target.value)}
+                placeholder="Action to approve (e.g. promote_model)"
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
+              />
+              <select
+                value={approvalLevel}
+                onChange={(e) => setApprovalLevel(e.target.value)}
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}
+              >
+                <option value="execute_approved">Execute (approved)</option>
+                <option value="restricted">Restricted</option>
+              </select>
+              <button
+                onClick={handleIssue}
+                disabled={!approvalAction}
+                style={{
+                  padding: '8px 16px', borderRadius: 8, border: 'none',
+                  background: !approvalAction ? 'var(--raised)' : 'var(--warn)',
+                  color: !approvalAction ? 'var(--text-muted)' : '#fff',
+                  fontWeight: 700, cursor: !approvalAction ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                Issue
+              </button>
+            </div>
+            {approvalMsg && (
+              <p style={{ fontSize: 'var(--fs-2xs)', color: approvalMsg.startsWith('Error') ? 'var(--loss)' : 'var(--gain)', marginTop: 'var(--space-8)' }}>{approvalMsg}</p>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Instances Panel (2: Dynamic Instance Scaling) ──────────────────────────
+
+function InstancesPanel() {
+  const instancesQ = useQuery({
+    queryKey: ['nucleus', 'instances'],
+    queryFn: async () => (await nucleusApi.instances()).data,
+    refetchInterval: 15000,
+  });
+
+  const [roleId, setRoleId] = useState('');
+  const [count, setCount] = useState(1);
+  const [workload, setWorkload] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const handleSpawn = async () => {
+    if (!roleId) return;
+    try {
+      await nucleusApi.spawnInstance({ role_id: roleId, count, workload });
+      setMsg(`Spawned ${count} instance(s) of ${roleId}`);
+      setRoleId('');
+      setWorkload('');
+      setCount(1);
+      instancesQ.refetch();
+    } catch (err) {
+      setMsg(`Error: ${extractApiError(err, 'spawn failed')}`);
+    }
+  };
+
+  const handleStart = async (id: string) => {
+    try { await nucleusApi.startInstance(id); instancesQ.refetch(); } catch (err) { setMsg(extractApiError(err, 'start failed')); }
+  };
+
+  const handleComplete = async (id: string) => {
+    try { await nucleusApi.completeInstance(id, { result: 'Analysis complete', progress: 1.0 }); instancesQ.refetch(); } catch (err) { setMsg(extractApiError(err, 'complete failed')); }
+  };
+
+  const handleScaleDown = async (role: string) => {
+    try { await nucleusApi.scaleDown({ role_id: role, keep_completed: true }); instancesQ.refetch(); } catch (err) { setMsg(extractApiError(err, 'scale-down failed')); }
+  };
+
+  const instances = instancesQ.data?.instances || [];
+  const stats = instancesQ.data?.stats;
+  const statusTone = (s: string) =>
+    s === 'completed' ? 'var(--gain)' :
+    s === 'running' ? 'var(--ai-model)' :
+    s === 'failed' ? 'var(--loss)' :
+    s === 'terminated' ? 'var(--text-faint)' : 'var(--warn)';
+
+  return (
+    <div>
+      <SectionCard
+        title="Dynamic Instance Scaling"
+        icon={<Boxes size={18} />}
+        accent="var(--accent)"
+        subtitle="Create multiple instances of an agent role when workloads demand it"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Stats */}
+          {stats && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-20)' }}>
+              <KpiTile label="Total" value={String(stats.total_instances ?? 0)} icon={<Boxes size={20} />} accent="var(--accent)" />
+              <KpiTile label="Active Roles" value={String(stats.active_roles ?? 0)} icon={<Bot size={20} />} accent="var(--ai-model)" />
+              <KpiTile label="Running" value={String(stats.by_status?.running ?? 0)} icon={<RefreshCw size={20} />} accent="var(--ai-model)" />
+              <KpiTile label="Completed" value={String(stats.by_status?.completed ?? 0)} icon={<CheckCircle2 size={20} />} accent="var(--gain)" />
+            </div>
+          )}
+
+          {/* Spawn form */}
+          <div style={{
+            padding: 'var(--space-16)', borderRadius: 10,
+            background: 'var(--bg)', border: '1px solid var(--border)',
+            marginBottom: 'var(--space-20)',
+          }}>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Spawn Instances
+            </h4>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px 1fr auto', gap: 'var(--space-8)', alignItems: 'end' }}>
+              <div>
+                <label style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', display: 'block', marginBottom: '4px' }}>Role ID</label>
+                <input
+                  value={roleId}
+                  onChange={(e) => setRoleId(e.target.value)}
+                  placeholder="e.g. agent-system"
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', display: 'block', marginBottom: '4px' }}>Count</label>
+                <input
+                  type="number" min="1" max="50" value={count}
+                  onChange={(e) => setCount(Math.max(1, Math.min(50, parseInt(e.target.value) || 1)))}
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}
+                />
+              </div>
+              <div>
+                <label style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', display: 'block', marginBottom: '4px' }}>Workload</label>
+                <input
+                  value={workload}
+                  onChange={(e) => setWorkload(e.target.value)}
+                  placeholder="Optional workload description"
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}
+                />
+              </div>
+              <button
+                onClick={handleSpawn}
+                disabled={!roleId}
+                style={{
+                  padding: '8px 16px', borderRadius: 8, border: 'none',
+                  background: !roleId ? 'var(--raised)' : 'var(--accent)',
+                  color: !roleId ? 'var(--text-muted)' : '#fff',
+                  fontWeight: 700, cursor: !roleId ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                Spawn
+              </button>
+            </div>
+            {msg && <p style={{ fontSize: 'var(--fs-2xs)', color: msg.startsWith('Error') ? 'var(--loss)' : 'var(--gain)', marginTop: 'var(--space-8)' }}>{msg}</p>}
+          </div>
+
+          {/* Instances list */}
+          <div>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Active Instances ({instances.length})
+            </h4>
+            {instancesQ.isLoading ? (
+              <LoadingRows rows={3} />
+            ) : instancesQ.isError ? (
+              <ErrorState message={extractApiError(instancesQ.error, 'Failed to load instances')} onRetry={() => instancesQ.refetch()} />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+                {instances.map((inst: any, i: number) => (
+                  <div key={i} style={{
+                    padding: '10px 14px', borderRadius: 8,
+                    background: 'var(--bg)', border: `1px solid ${statusTone(inst.status || '')}44`,
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
+                        <Boxes size={12} style={{ color: statusTone(inst.status || '') }} />
+                        <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-strong)', fontFamily: 'monospace' }}>{inst.instance_id?.slice(0, 12)}</span>
+                        <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>{inst.role_id}</span>
+                      </div>
+                      <span style={{
+                        fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                        background: `${statusTone(inst.status || '')}22`, color: statusTone(inst.status || ''), fontWeight: 600,
+                      }}>{inst.status}</span>
+                    </div>
+                    {inst.workload && (
+                      <p style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-muted)', margin: '4px 0' }}>{inst.workload}</p>
+                    )}
+                    {inst.status === 'spawned' && (
+                      <button onClick={() => handleStart(inst.instance_id!)} style={{ fontSize: 'var(--fs-2xs)', color: 'var(--ai-model)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>Start →</button>
+                    )}
+                    {inst.status === 'running' && (
+                      <button onClick={() => handleComplete(inst.instance_id!)} style={{ fontSize: 'var(--fs-2xs)', color: 'var(--gain)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>Complete →</button>
+                    )}
+                  </div>
+                ))}
+                {instances.length === 0 && (
+                  <div style={{ textAlign: 'center', padding: 'var(--space-20)', color: 'var(--text-muted)' }}>
+                    No instances yet — spawn one above
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Orchestration Panel (3: Event-Driven Orchestration) ────────────────────
+
+function OrchestrationPanel() {
+  const eventsQ = useQuery({
+    queryKey: ['nucleus', 'orchestration'],
+    queryFn: async () => (await nucleusApi.orchestration()).data,
+    refetchInterval: 15000,
+  });
+
+  const statsQ = useQuery({
+    queryKey: ['nucleus', 'orchestration-stats'],
+    queryFn: async () => (await nucleusApi.orchestrationStats()).data,
+    refetchInterval: 30000,
+  });
+
+  const [taskId, setTaskId] = useState('');
+  const [division, setDivision] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const handleRunPipeline = async () => {
+    if (!taskId) return;
+    try {
+      await nucleusApi.runPipeline({ task_id: taskId, division });
+      setMsg(`Pipeline emitted for task ${taskId}`);
+      setTaskId('');
+      setDivision('');
+      eventsQ.refetch();
+      statsQ.refetch();
+    } catch (err) {
+      setMsg(`Error: ${extractApiError(err, 'pipeline failed')}`);
+    }
+  };
+
+  const events = eventsQ.data?.events || [];
+  const stats = statsQ.data;
+
+  const eventTone = (type: string) => {
+    if (type.includes('created') || type.includes('started')) return 'var(--accent)';
+    if (type.includes('completed') || type.includes('done')) return 'var(--gain)';
+    if (type.includes('failed') || type.includes('cancel')) return 'var(--loss)';
+    if (type.includes('verification')) return 'var(--warn)';
+    if (type.includes('synthesis')) return 'var(--ai-model)';
+    if (type.includes('evidence')) return 'var(--link)';
+    return 'var(--text-muted)';
+  };
+
+  return (
+    <div>
+      <SectionCard
+        title="Event-Driven Orchestration"
+        icon={<Network size={18} />}
+        accent="var(--link)"
+        subtitle="Structured event bus — agents communicate through events, not conversations"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Stats */}
+          {stats && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 'var(--space-8)', marginBottom: 'var(--space-20)' }}>
+              <KpiTile label="Total Events" value={String(stats.total_events ?? 0)} icon={<Network size={20} />} accent="var(--link)" />
+              <KpiTile label="Tasks" value={String(stats.tasks ?? 0)} icon={<ListChecks size={20} />} accent="var(--accent)" />
+              <KpiTile label="Handlers" value={String(Object.keys(stats.registered_handlers || {}).length)} icon={<Zap size={20} />} accent="var(--ai-model)" />
+              <KpiTile label="Event Types" value={String(Object.keys(stats.events_by_type || {}).length)} icon={<Layers3 size={20} />} accent="var(--text-muted)" />
+            </div>
+          )}
+
+          {/* Run pipeline */}
+          <div style={{
+            padding: 'var(--space-16)', borderRadius: 10,
+            background: 'var(--bg)', border: '1px solid var(--border)',
+            marginBottom: 'var(--space-20)',
+          }}>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Emit Task Pipeline
+            </h4>
+            <p style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-10)' }}>
+              Emits the full lifecycle: created → started → evidence → completed → verification → synthesis
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 'var(--space-8)' }}>
+              <input
+                value={taskId}
+                onChange={(e) => setTaskId(e.target.value)}
+                placeholder="Task ID"
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
+              />
+              <input
+                value={division}
+                onChange={(e) => setDivision(e.target.value)}
+                placeholder="Division (optional)"
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}
+              />
+              <button
+                onClick={handleRunPipeline}
+                disabled={!taskId}
+                style={{
+                  padding: '8px 16px', borderRadius: 8, border: 'none',
+                  background: !taskId ? 'var(--raised)' : 'var(--link)',
+                  color: !taskId ? 'var(--text-muted)' : '#fff',
+                  fontWeight: 700, cursor: !taskId ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                Emit
+              </button>
+            </div>
+            {msg && <p style={{ fontSize: 'var(--fs-2xs)', color: msg.startsWith('Error') ? 'var(--loss)' : 'var(--gain)', marginTop: 'var(--space-8)' }}>{msg}</p>}
+          </div>
+
+          {/* Event timeline */}
+          <div>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Event Timeline
+            </h4>
+            {eventsQ.isLoading ? (
+              <LoadingRows rows={3} />
+            ) : eventsQ.isError ? (
+              <ErrorState message={extractApiError(eventsQ.error, 'Failed to load events')} onRetry={() => eventsQ.refetch()} />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+                {events.slice(0, 30).map((e: any, i: number) => {
+                  const tone = eventTone(e.event_type || '');
+                  return (
+                    <div key={i} style={{
+                      display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                      padding: '8px 12px', borderRadius: 8,
+                      background: 'var(--bg)', border: `1px solid ${tone}44`,
+                    }}>
+                      <div style={{
+                        width: 8, height: 8, borderRadius: '50%',
+                        background: tone, flexShrink: 0,
+                      }} />
+                      <div style={{ flex: 1 }}>
+                        <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600, fontFamily: 'monospace' }}>{e.event_type}</span>
+                        <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', marginLeft: 'var(--space-8)', fontFamily: 'monospace' }}>{e.task_id?.slice(0, 12)}</span>
+                        {e.division && <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', marginLeft: 'var(--space-8)', textTransform: 'capitalize' }}>{e.division}</span>}
+                      </div>
+                      {e.processed ? (
+                        <CheckCircle2 size={12} style={{ color: 'var(--gain)' }} />
+                      ) : (
+                        <CircleDot size={12} style={{ color: 'var(--text-faint)' }} />
+                      )}
+                    </div>
+                  );
+                })}
+                {events.length === 0 && (
+                  <div style={{ textAlign: 'center', padding: 'var(--space-20)', color: 'var(--text-muted)' }}>
+                    No events yet — emit a pipeline above
+                  </div>
+                )}
               </div>
             )}
           </div>

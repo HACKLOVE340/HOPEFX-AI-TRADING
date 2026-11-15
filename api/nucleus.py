@@ -1,0 +1,374 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""API endpoints for the HOPEFX Central Intelligence Nucleus.
+
+Exposes the six intelligence systems built in Phase 3:
+
+* **Nucleus** — complexity classification, agent selection, planning
+* **Workspace** — shared evidence store with provenance
+* **Verification** — independent verification layer
+* **Authority** — the 6-level authority ladder
+* **Instances** — dynamic instance scaling
+* **Orchestration** — event-driven dispatch
+
+All endpoints are superadmin-gated. Read-only by default; execution
+endpoints require the appropriate authority level.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from ai.authority.ladder import AuthorityGate, AuthorityLevel, issue_approval
+from ai.instances.scaler import InstanceScaler
+from ai.nucleus.planner import CentralNucleus, classify_complexity, select_agents
+from ai.orchestration.dispatcher import EventDispatcher, EventType
+from ai.verification.checker import VerificationChecker
+from ai.workspace.store import WorkspaceStore
+from api.auth import TokenPayload, require_role
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/nucleus", tags=["AI Nucleus"])
+
+
+# ── Process-wide singletons ──────────────────────────────────────────────────
+
+_workspace = WorkspaceStore()
+_verifier = VerificationChecker(workspace=_workspace)
+_scaler = InstanceScaler()
+_dispatcher = EventDispatcher()
+_nucleus = CentralNucleus(workspace=_workspace)
+
+# Default authority gate: observe level (read-only)
+_authority = AuthorityGate(max_level=AuthorityLevel.OBSERVE)
+
+
+def _superadmin(user: TokenPayload = Depends(require_role("superadmin"))) -> str:
+    return user.sub
+
+
+# ── Complexity Classification ────────────────────────────────────────────────
+
+
+@router.get("/classify")
+async def classify_request(
+    request: str = Query(..., min_length=1, max_length=2000, description="The request to classify"),
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Classify a request's complexity level (simple/complex/deep)."""
+    level = classify_complexity(request)
+    return {
+        "request": request[:200],
+        "complexity": str(level),
+        "description": {
+            "simple": "Direct answer from knowledge base — no agents dispatched",
+            "complex": "One or two specialist agents dispatched",
+            "deep": "Full council investigation with parallel divisions",
+        }[str(level)],
+    }
+
+
+# ── Agent Selection ──────────────────────────────────────────────────────────
+
+
+@router.get("/agents")
+async def select_agents_endpoint(
+    request: str = Query(..., min_length=1, max_length=2000),
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Select agents for a request by matching division keywords."""
+    assignments = select_agents(request)
+    return {
+        "request": request[:200],
+        "agents": [
+            {
+                "agent_id": a.agent_id,
+                "role": a.role,
+                "reason": a.reason,
+                "division": a.division,
+            }
+            for a in assignments
+        ],
+        "count": len(assignments),
+    }
+
+
+# ── Nucleus Planning & Execution ────────────────────────────────────────────
+
+
+@router.post("/plan")
+async def plan_request(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Create an execution plan for a request (without executing)."""
+    request = body.get("request", "")
+    if not request:
+        raise HTTPException(status_code=400, detail="request is required")
+    plan = _nucleus.plan(request)
+    return plan.to_dict()
+
+
+@router.post("/execute")
+async def execute_request(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Plan and execute a request end-to-end through the nucleus."""
+    request = body.get("request", "")
+    if not request:
+        raise HTTPException(status_code=400, detail="request is required")
+    result = _nucleus.execute(request, workspace=_workspace)
+    return result
+
+
+# ── Workspace ───────────────────────────────────────────────────────────────
+
+
+@router.get("/workspace")
+async def workspace_list(
+    agent_id: str | None = Query(None),
+    task_id: str | None = Query(None),
+    division: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Read entries from the shared intelligence workspace."""
+    entries = _workspace.read(agent_id=agent_id, task_id=task_id, division=division, limit=limit)
+    return {
+        "entries": [e.to_dict() for e in entries],
+        "count": len(entries),
+        "stats": _workspace.stats(),
+    }
+
+
+@router.get("/workspace/stats")
+async def workspace_stats(
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Return workspace statistics."""
+    return _workspace.stats()
+
+
+@router.post("/workspace/deposit")
+async def workspace_deposit(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Deposit a finding into the workspace."""
+    agent_id = body.get("agent_id", "")
+    task_id = body.get("task_id", "")
+    finding = body.get("finding", "")
+    if not agent_id or not task_id or not finding:
+        raise HTTPException(status_code=400, detail="agent_id, task_id, and finding are required")
+    entry = _workspace.deposit(
+        agent_id=agent_id,
+        task_id=task_id,
+        finding=finding,
+        confidence=float(body.get("confidence", 0.5)),
+        division=body.get("division", ""),
+        operator_id=body.get("operator_id", "default"),
+        disagreements=tuple(body.get("disagreements", [])),
+    )
+    return entry.to_dict()
+
+
+@router.post("/workspace/verify/{entry_id}")
+async def workspace_mark_verified(
+    entry_id: str,
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Mark a workspace entry as independently verified."""
+    verified = bool(body.get("verified", True))
+    success = _workspace.mark_verified(entry_id, verified)
+    if not success:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"entry_id": entry_id, "verified": verified}
+
+
+# ── Verification ─────────────────────────────────────────────────────────────
+
+
+@router.get("/verification")
+async def verification_check(
+    task_id: str | None = Query(None),
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Run a verification pass over workspace entries."""
+    record = _verifier.verify(task_id=task_id)
+    return record.to_dict()
+
+
+# ── Authority Ladder ─────────────────────────────────────────────────────────
+
+
+@router.get("/authority")
+async def authority_ladder(
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Return the full authority ladder with current context marked."""
+    return {
+        "current_level": str(_authority.max_level),
+        "ladder": _authority.ladder(),
+    }
+
+
+@router.post("/authority/approval")
+async def authority_issue_approval(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Issue a human approval token for a restricted action."""
+    action = body.get("action", "")
+    level = body.get("level", "execute_approved")
+    if not action:
+        raise HTTPException(status_code=400, detail="action is required")
+    try:
+        level_enum = AuthorityLevel(level)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
+    operator_id = body.get("operator_id", "superadmin")
+    token = issue_approval(action, level_enum, operator_id)
+    _authority.grant_approval(token)
+    return {
+        "token": token.token,
+        "action": token.action,
+        "granted_level": str(token.granted_level),
+        "expires_at": token.expires_at,
+    }
+
+
+# ── Instance Scaling ─────────────────────────────────────────────────────────
+
+
+@router.get("/instances")
+async def instances_list(
+    role_id: str | None = Query(None),
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """List agent instances, optionally filtered by role."""
+    instances = _scaler.list_instances(role_id=role_id)
+    return {
+        "instances": [i.to_dict() for i in instances],
+        "count": len(instances),
+        "stats": _scaler.stats(),
+    }
+
+
+@router.post("/instances/spawn")
+async def instances_spawn(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Spawn a new agent instance from a role."""
+    role_id = body.get("role_id", "")
+    if not role_id:
+        raise HTTPException(status_code=400, detail="role_id is required")
+    workload = body.get("workload", "")
+    count = int(body.get("count", 1))
+    if count > 50:
+        raise HTTPException(status_code=400, detail="count must be <= 50")
+    if count == 1:
+        instance = _scaler.spawn(role_id, workload=workload)
+        return instance.to_dict()
+    instances = _scaler.scale_up(role_id, count, workload=workload)
+    return {
+        "instances": [i.to_dict() for i in instances],
+        "count": len(instances),
+    }
+
+
+@router.post("/instances/{instance_id}/start")
+async def instances_start(
+    instance_id: str,
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Start an agent instance."""
+    success = _scaler.start(instance_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Instance not found or not in SPAWNED state")
+    return {"instance_id": instance_id, "status": "running"}
+
+
+@router.post("/instances/{instance_id}/complete")
+async def instances_complete(
+    instance_id: str,
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Complete an agent instance."""
+    result = body.get("result", "")
+    progress = float(body.get("progress", 1.0))
+    success = _scaler.complete(instance_id, result=result, progress=progress)
+    if not success:
+        raise HTTPException(status_code=404, detail="Instance not found")
+    return {"instance_id": instance_id, "status": "completed"}
+
+
+@router.post("/instances/scale-down")
+async def instances_scale_down(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Terminate instances of a role."""
+    role_id = body.get("role_id", "")
+    if not role_id:
+        raise HTTPException(status_code=400, detail="role_id is required")
+    keep_completed = bool(body.get("keep_completed", True))
+    terminated = _scaler.scale_down(role_id, keep_completed=keep_completed)
+    return {"role_id": role_id, "terminated": terminated}
+
+
+# ── Orchestration ───────────────────────────────────────────────────────────
+
+
+@router.get("/orchestration")
+async def orchestration_events(
+    task_id: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Return orchestration event history."""
+    events = _dispatcher.history(task_id=task_id, limit=limit)
+    return {
+        "events": [e.to_dict() for e in events],
+        "count": len(events),
+        "stats": _dispatcher.stats(),
+    }
+
+
+@router.post("/orchestration/pipeline")
+async def orchestration_pipeline(
+    body: dict[str, Any],
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Emit a full task pipeline through the event dispatcher."""
+    task_id = body.get("task_id", "")
+    if not task_id:
+        raise HTTPException(status_code=400, detail="task_id is required")
+    division = body.get("division", "")
+    evidence = body.get("evidence")
+    events = _dispatcher.emit_task_pipeline(
+        task_id,
+        division=division,
+        evidence=evidence,
+    )
+    return {
+        "task_id": task_id,
+        "events": {k: e.to_dict() for k, e in events.items()},
+        "stage_count": len(events),
+    }
+
+
+@router.get("/orchestration/stats")
+async def orchestration_stats(
+    _: str = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Return orchestration dispatcher statistics."""
+    return _dispatcher.stats()

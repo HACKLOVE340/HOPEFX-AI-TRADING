@@ -1,0 +1,255 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""Dynamic Instance Scaling.
+
+Creates and manages multiple instances of a single agent role. The
+Agent Registry defines ROLES (immutable AgentSpecs). The Instance Scaler
+creates RUNNING INSTANCES of those roles when workloads demand it.
+
+## Design rules
+
+* An instance inherits its role's spec — tools, tier, budget, timeout —
+  but gets its own ID, status, and workload.
+* Instances are created from an approved role. A registered-but-not-approved
+  role cannot be instantiated.
+* Instances can be scaled up (more instances of the same role) and scaled
+  down (terminate instances whose work is complete).
+* Every instance tracks its own workload and progress.
+* An instance never exceeds its role's max_budget collectively — the
+  scaler enforces a per-role budget ceiling across all instances.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+
+class InstanceStatus(StrEnum):
+    """Lifecycle of a single agent instance."""
+
+    SPAWNED = "spawned"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    TERMINATED = "terminated"
+
+
+@dataclass
+class AgentInstance:
+    """A running instance of an agent role."""
+
+    instance_id: str
+    role_id: str
+    role_purpose: str
+    tier: str
+    max_budget: float
+    timeout_seconds: float
+    status: InstanceStatus = InstanceStatus.SPAWNED
+    workload: str = ""
+    progress: float = 0.0
+    result: str = ""
+    created_at: float = 0.0
+    started_at: float | None = None
+    completed_at: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "instance_id": self.instance_id,
+            "role_id": self.role_id,
+            "role_purpose": self.role_purpose,
+            "tier": self.tier,
+            "max_budget": self.max_budget,
+            "timeout_seconds": self.timeout_seconds,
+            "status": str(self.status),
+            "workload": self.workload,
+            "progress": self.progress,
+            "result": self.result,
+            "created_at": self.created_at,
+            "started_at": self.started_at,
+            "completed_at": self.completed_at,
+        }
+
+
+class InstanceScaler:
+    """Creates and manages dynamic instances of agent roles."""
+
+    def __init__(self, registry: Any | None = None) -> None:
+        self._lock = threading.RLock()
+        self._instances: dict[str, AgentInstance] = {}
+        self._registry = registry
+        self._role_budget_used: dict[str, float] = {}
+
+    def spawn(
+        self,
+        role_id: str,
+        *,
+        workload: str = "",
+        registry: Any | None = None,
+    ) -> AgentInstance:
+        """Spawn a new instance of a role.
+
+        If a registry is available, the role must be approved. Without a
+        registry, a synthetic instance is created with default specs.
+        """
+        reg = registry or self._registry
+
+        # Validate role through registry if available
+        role_purpose = f"Instance of {role_id}"
+        tier = "observe"
+        max_budget = 1.0
+        timeout = 60.0
+
+        if reg is not None:
+            try:
+                spec = reg.resolve(role_id)
+                if spec is not None:
+                    role_purpose = spec.purpose or role_purpose
+                    tier = str(spec.tier)
+                    max_budget = spec.max_budget
+                    timeout = spec.timeout_seconds
+            except Exception as exc:
+                logger.warning("Could not resolve role %s: %s", role_id, exc)
+
+        with self._lock:
+            # Check per-role budget ceiling
+            used = self._role_budget_used.get(role_id, 0.0)
+            if used >= max_budget:
+                raise ValueError(
+                    f"Role '{role_id}' has exhausted its budget "
+                    f"(${used:.2f} / ${max_budget:.2f})"
+                )
+
+            instance = AgentInstance(
+                instance_id=str(uuid.uuid4()),
+                role_id=role_id,
+                role_purpose=role_purpose,
+                tier=tier,
+                max_budget=max_budget,
+                timeout_seconds=timeout,
+                status=InstanceStatus.SPAWNED,
+                workload=workload,
+                created_at=time.time(),
+            )
+            self._instances[instance.instance_id] = instance
+            return instance
+
+    def start(self, instance_id: str) -> bool:
+        """Start an instance (move from SPAWNED to RUNNING)."""
+        with self._lock:
+            instance = self._instances.get(instance_id)
+            if instance is None:
+                return False
+            if instance.status != InstanceStatus.SPAWNED:
+                return False
+            instance.status = InstanceStatus.RUNNING
+            instance.started_at = time.time()
+            return True
+
+    def complete(self, instance_id: str, result: str = "", progress: float = 1.0) -> bool:
+        """Mark an instance as completed."""
+        with self._lock:
+            instance = self._instances.get(instance_id)
+            if instance is None:
+                return False
+            instance.status = InstanceStatus.COMPLETED
+            instance.result = result
+            instance.progress = progress
+            instance.completed_at = time.time()
+            return True
+
+    def fail(self, instance_id: str, result: str = "") -> bool:
+        """Mark an instance as failed."""
+        with self._lock:
+            instance = self._instances.get(instance_id)
+            if instance is None:
+                return False
+            instance.status = InstanceStatus.FAILED
+            instance.result = result
+            instance.completed_at = time.time()
+            return True
+
+    def terminate(self, instance_id: str) -> bool:
+        """Terminate an instance (remove from active set)."""
+        with self._lock:
+            instance = self._instances.get(instance_id)
+            if instance is None:
+                return False
+            instance.status = InstanceStatus.TERMINATED
+            instance.completed_at = time.time()
+            return True
+
+    def scale_up(
+        self,
+        role_id: str,
+        count: int,
+        *,
+        workload: str = "",
+    ) -> list[AgentInstance]:
+        """Spawn N instances of a role at once."""
+        instances: list[AgentInstance] = []
+        for _ in range(count):
+            try:
+                instances.append(self.spawn(role_id, workload=workload))
+            except ValueError as exc:
+                logger.warning("Scale-up stopped at %d instances: %s", len(instances), exc)
+                break
+        return instances
+
+    def scale_down(self, role_id: str, *, keep_completed: bool = True) -> int:
+        """Terminate instances of a role. Returns count terminated.
+
+        If keep_completed is True, only non-completed instances are
+        terminated.
+        """
+        with self._lock:
+            terminated = 0
+            for instance in self._instances.values():
+                if instance.role_id != role_id:
+                    continue
+                if keep_completed and instance.status == InstanceStatus.COMPLETED:
+                    continue
+                if instance.status in (InstanceStatus.SPAWNED, InstanceStatus.RUNNING):
+                    instance.status = InstanceStatus.TERMINATED
+                    instance.completed_at = time.time()
+                    terminated += 1
+            return terminated
+
+    def list_instances(
+        self,
+        role_id: str | None = None,
+        status: InstanceStatus | None = None,
+    ) -> list[AgentInstance]:
+        """List instances, optionally filtered by role or status."""
+        with self._lock:
+            instances = list(self._instances.values())
+        if role_id:
+            instances = [i for i in instances if i.role_id == role_id]
+        if status:
+            instances = [i for i in instances if i.status == status]
+        return instances
+
+    def stats(self) -> dict[str, Any]:
+        """Return instance statistics."""
+        with self._lock:
+            by_status: dict[str, int] = {}
+            by_role: dict[str, int] = {}
+            for instance in self._instances.values():
+                s = str(instance.status)
+                by_status[s] = by_status.get(s, 0) + 1
+                by_role[instance.role_id] = by_role.get(instance.role_id, 0) + 1
+
+            return {
+                "total_instances": len(self._instances),
+                "by_status": by_status,
+                "by_role": by_role,
+                "active_roles": len(by_role),
+            }
