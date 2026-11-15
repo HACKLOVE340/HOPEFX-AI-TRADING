@@ -11,10 +11,16 @@ synthesis, or completion stages.
 Each handler is a pure function of the event and the shared context
 (workspace, verifier, nucleus). Handlers are registered on the
 EventDispatcher at API startup.
+
+The verification handler uses the EvidenceVerifier (when available)
+for full source resolution, calculation checking, cross-corroboration,
+and independent review. Falls back to the heuristic checker for
+backward compatibility.
 """
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import Any
 
@@ -37,17 +43,36 @@ def handle_task_completed(event: OrchestrationEvent) -> dict[str, Any]:
     return {"status": "completed", "task_id": event.task_id}
 
 
+def handle_task_failed(event: OrchestrationEvent) -> dict[str, Any]:
+    """Record a task failure for audit and escalation."""
+    event.processed = True
+    event.payload["failure_recorded"] = True
+    return {"status": "failed", "task_id": event.task_id}
+
+
+def handle_cancellation(event: OrchestrationEvent) -> dict[str, Any]:
+    """Record a cancellation for audit."""
+    event.processed = True
+    event.payload["cancellation_recorded"] = True
+    return {"status": "cancelled", "task_id": event.task_id}
+
+
 def handle_verification_requested(
     event: OrchestrationEvent,
     *,
     workspace: Any | None = None,
     verifier: Any | None = None,
 ) -> dict[str, Any]:
-    """Run the VerificationChecker on deposited evidence.
+    """Run the EvidenceVerifier on deposited evidence.
 
     Called when VERIFICATION_REQUESTED fires. Reads the evidence
-    payload from the event, runs the checker, and emits a
-    VERIFICATION_COMPLETED event with the actual status.
+    payload from the event, runs full evidence verification (source
+    resolution, calculation checking, cross-corroboration, independent
+    review), and emits the actual status.
+
+    If the verifier is an EvidenceVerifier, uses verify_all() for
+    cross-corroboration. Falls back to the heuristic checker for
+    backward compatibility.
     """
     event.processed = True
     evidence = event.payload.get("evidence", {})
@@ -57,33 +82,50 @@ def handle_verification_requested(
         details = "No verifier available"
     else:
         try:
-            # The checker verifies entries from the workspace.
-            # If evidence entries are present, verify each one.
             if evidence and workspace is not None:
                 entries = workspace.read(task_id=event.task_id)
-                results = []
-                for entry in entries:
-                    result = verifier.check_entry(entry)
-                    results.append(result.to_dict() if hasattr(result, "to_dict") else dict(result))
-                if results:
-                    # Overall status is the worst result (failed > warning > passed)
-                    statuses = [r.get("status", "unknown") for r in results]
-                    if "failed" in statuses:
-                        status = "failed"
-                    elif "warning" in statuses:
-                        status = "warning"
-                    else:
-                        status = "passed"
-                    details = f"Verified {len(results)} entries"
-                else:
+                if not entries:
                     status = "unmeasured"
                     details = "No entries found for task"
+                else:
+                    # Prefer the EvidenceVerifier's full verification
+                    if hasattr(verifier, "verify_all"):
+                        result = verifier.verify_all(entries=entries)
+                        status = result.get("overall_status", "unmeasured")
+                        n = result.get("total_checked", 0)
+                        contradictions = result.get("contradictions", [])
+                        details = (
+                            f"Evidence-verified {n} entries "
+                            f"(sources, calculations, corroboration)"
+                        )
+                        if contradictions:
+                            details += f"; {len(contradictions)} contradictions"
+                    else:
+                        # Fallback to heuristic checker
+                        results = []
+                        for entry in entries:
+                            r = verifier.check_entry(entry)
+                            results.append(
+                                r.to_dict() if hasattr(r, "to_dict") else dict(r)
+                            )
+                        statuses = [r.get("status", "unknown") for r in results]
+                        if "failed" in statuses:
+                            status = "failed"
+                        elif "warning" in statuses:
+                            status = "warning"
+                        else:
+                            status = "passed"
+                        details = f"Heuristic-verified {len(results)} entries"
             else:
                 # No workspace evidence — run the checker's verify()
-                result = verifier.verify(evidence)
-                status = getattr(result, "status", "unmeasured")
-                if isinstance(result, dict):
-                    status = result.get("status", "unmeasured")
+                if hasattr(verifier, "verify_all"):
+                    result = verifier.verify_all(entries=[])
+                    status = result.get("overall_status", "unmeasured")
+                else:
+                    result = verifier.verify(evidence)
+                    status = getattr(result, "status", "unmeasured")
+                    if isinstance(result, dict):
+                        status = result.get("status", "unmeasured")
                 details = "Verified evidence payload"
         except Exception as exc:
             logger.warning("Verification handler failed for task %s: %s", event.task_id, exc)
@@ -153,20 +195,6 @@ def handle_synthesis_requested(
         }
 
 
-def handle_task_failed(event: OrchestrationEvent) -> dict[str, Any]:
-    """Record a task failure for audit and escalation."""
-    event.processed = True
-    event.payload["failure_recorded"] = True
-    return {"status": "failed", "task_id": event.task_id}
-
-
-def handle_cancellation(event: OrchestrationEvent) -> dict[str, Any]:
-    """Record a cancellation for audit."""
-    event.processed = True
-    event.payload["cancellation_recorded"] = True
-    return {"status": "cancelled", "task_id": event.task_id}
-
-
 def register_pipeline_handlers(
     dispatcher: Any,
     *,
@@ -180,8 +208,6 @@ def register_pipeline_handlers(
     completion, failure, and cancellation stages to real handlers
     that use the shared workspace, verifier, and nucleus instances.
     """
-    import functools
-
     # Task lifecycle handlers
     dispatcher.register(EventType.TASK_COMPLETED, handle_task_completed)
     dispatcher.register(EventType.TASK_FAILED, handle_task_failed)

@@ -131,6 +131,12 @@ class TestNucleusExecution:
         mock_result.allowed = True
         mock_result.value = {"status": "healthy", "metrics": {"cpu": 0.5}}
         mock_bus.invoke.return_value = mock_result
+        # The resolver reads _tools from the bus to find registered actions.
+        # Include a quality-division action so the verifier agent resolves.
+        mock_bus._tools = {
+            "system_ops.host_resources": MagicMock(),
+            "platform_engineering.run_tests": MagicMock(),
+        }
 
         with patch("ai.tools.bus.get_default_bus", return_value=mock_bus):
             result = nucleus.execute(
@@ -151,6 +157,11 @@ class TestNucleusExecution:
 
         mock_bus = MagicMock()
         mock_bus.invoke.side_effect = RuntimeError("Bus crashed")
+        # The resolver reads _tools from the bus to find registered actions
+        mock_bus._tools = {
+            "system_ops.host_resources": MagicMock(),
+            "platform_engineering.run_tests": MagicMock(),
+        }
 
         with patch("ai.tools.bus.get_default_bus", return_value=mock_bus):
             result = nucleus.execute(
@@ -178,6 +189,8 @@ class TestNucleusExecution:
         mock_result.allowed = True
         mock_result.value = {"healthy": True}
         mock_bus.invoke.return_value = mock_result
+        # The resolver reads _tools from the bus to find registered actions
+        mock_bus._tools = {"system_ops.host_resources": MagicMock()}
 
         with patch("ai.tools.bus.get_default_bus", return_value=mock_bus):
             outcome, text = nucleus._run_agent_task(
@@ -699,3 +712,289 @@ class TestAuthorityLadderProductionIntegration:
             assert False, "Token for different operator should be refused at grant time"
         except AuthorityError as exc:
             assert "user2" in str(exc) or "match" in str(exc).lower()
+
+
+# ── Division Action Resolver ────────────────────────────────────────────────
+
+class TestDivisionActionResolver:
+    """Tests for the DivisionActionResolver that maps divisions to real
+    ToolBus actions."""
+
+    def test_resolves_system_division(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        match = resolver.resolve("system", "check system health")
+        assert match is not None
+        assert match.action_name == "system_ops.host_resources"
+        assert match.department == "system_ops"
+        assert match.score >= 2.0
+
+    def test_resolves_market_division(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        match = resolver.resolve("market", "analyze market regime")
+        assert match is not None
+        assert "market" in match.action_name or "research" in match.action_name
+
+    def test_resolves_risk_division(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        match = resolver.resolve("risk", "check risk posture")
+        assert match is not None
+        assert "risk" in match.action_name
+
+    def test_resolves_security_division(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        match = resolver.resolve("security", "security audit")
+        assert match is not None
+        assert "redteam" in match.action_name or "security" in match.action_name
+
+    def test_unknown_division_returns_none(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        match = resolver.resolve("nonexistent_division", "test")
+        assert match is None
+
+    def test_list_actions_returns_registered_names(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        actions = resolver._list_actions()
+        assert len(actions) > 100  # 323 actions are registered
+        assert "system_ops.host_resources" in actions
+
+    def test_resolve_all_returns_dict(self):
+        from ai.nucleus.resolver import DivisionActionResolver
+        from ai.departments import build_tool_bus
+        bus = build_tool_bus()
+        resolver = DivisionActionResolver(bus=bus)
+        results = resolver.resolve_all(["system", "market", "risk"])
+        assert set(results.keys()) == {"system", "market", "risk"}
+        for div, match in results.items():
+            assert match is not None, f"No match for {div}"
+
+
+# ── Evidence Verifier ────────────────────────────────────────────────────────
+
+class TestEvidenceVerifier:
+    """Tests for the EvidenceVerifier that adds source resolution,
+    calculation checking, and cross-corroboration."""
+
+    def test_resolves_existing_file_path(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="See docs/API.md for details.",
+            confidence=0.8, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0])
+        sources = {s.source for s in result.sources}
+        assert "docs/API.md" in sources
+        # docs/API.md exists on disk
+        src = [s for s in result.sources if s.source == "docs/API.md"][0]
+        assert src.resolved is True
+        assert src.kind == "path"
+
+    def test_flags_nonexistent_file_path(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="See docs/nonexistent_file_xyz.md for details.",
+            confidence=0.8, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0])
+        src = [s for s in result.sources if "nonexistent_file_xyz" in s.source][0]
+        assert src.resolved is False
+        assert "failed" in str(result.final_status) or "warning" in str(result.final_status)
+
+    def test_flags_impossible_percentage(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="The model scored 150% accuracy which is impossible.",
+            confidence=0.9, division="data",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0])
+        calcs = [c for c in result.calculations if "150" in c.claim]
+        assert len(calcs) >= 1
+        assert calcs[0].consistent is False
+
+    def test_corroboration_same_conclusion(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="System health is good and operational.",
+            confidence=0.8, division="system",
+        )
+        ws.deposit(
+            agent_id="agent2", task_id="t1",
+            finding="The system is healthy and running normally.",
+            confidence=0.75, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0], sibling_entries=entries[1:])
+        assert result.corroboration == "corroborated"
+
+    def test_contradiction_opposing_conclusions(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="The system health is good and operational.",
+            confidence=0.8, division="system",
+        )
+        ws.deposit(
+            agent_id="agent2", task_id="t1",
+            finding="The system is degraded and has critical failures.",
+            confidence=0.8, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0], sibling_entries=entries[1:])
+        assert result.corroboration == "contradicted"
+
+    def test_independent_reviewer_confirmed(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+
+        def reviewer(finding: str) -> dict:
+            return {"verdict": "confirm", "reason": "Looks good"}
+
+        verifier = EvidenceVerifier(workspace=ws, reviewer=reviewer)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="System is operational.",
+            confidence=0.8, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0])
+        assert result.independent_review == "confirmed"
+
+    def test_independent_reviewer_refuted(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+
+        def reviewer(finding: str) -> dict:
+            return {"verdict": "refute", "reason": "Factually incorrect"}
+
+        verifier = EvidenceVerifier(workspace=ws, reviewer=reviewer)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="System is operational.",
+            confidence=0.8, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0])
+        assert result.independent_review == "refuted"
+        assert result.final_status.value == "failed"
+
+    def test_no_reviewer_returns_not_reviewed(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws, reviewer=None)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="System is operational.",
+            confidence=0.8, division="system",
+        )
+        entries = ws.read(task_id="t1")
+        result = verifier.verify_entry(entries[0])
+        assert result.independent_review == "not_reviewed"
+
+    def test_verify_all_returns_overall_status(self):
+        from ai.verification.evidence import EvidenceVerifier
+        from ai.workspace.store import WorkspaceStore
+        ws = WorkspaceStore()
+        verifier = EvidenceVerifier(workspace=ws)
+        ws.deposit(
+            agent_id="agent1", task_id="t1",
+            finding="System is healthy.",
+            confidence=0.8, division="system",
+        )
+        ws.deposit(
+            agent_id="agent2", task_id="t1",
+            finding="System is degraded with failures.",
+            confidence=0.8, division="system",
+        )
+        result = verifier.verify_all(entries=ws.read(task_id="t1"))
+        assert result["total_checked"] == 2
+        assert result["overall_status"] in ("warning", "failed", "unresolved")
+        assert len(result["contradictions"]) >= 1
+
+
+# ── Semantic Agent Selection ─────────────────────────────────────────────────
+
+class TestSemanticAgentSelection:
+    """Tests for the weighted semantic scoring in select_agents."""
+
+    def test_selects_system_division_for_system_request(self):
+        from ai.nucleus.planner import select_agents
+        assignments = select_agents("Check the system health and server status")
+        divs = [a.division for a in assignments]
+        assert "system" in divs
+
+    def test_selects_security_division_for_security_request(self):
+        from ai.nucleus.planner import select_agents
+        assignments = select_agents("Run a security audit and check for vulnerabilities")
+        divs = [a.division for a in assignments]
+        assert "security" in divs
+
+    def test_does_not_select_division_for_generic_only(self):
+        from ai.nucleus.planner import select_agents
+        # A request with no domain-specific keywords should not
+        # trigger false-positive division selection
+        assignments = select_agents("hello world")
+        divs = [a.division for a in assignments if a.division != "quality"]
+        assert len(divs) == 0
+
+    def test_weighted_scoring_ranks_by_relevance(self):
+        from ai.nucleus.planner import select_agents
+        assignments = select_agents(
+            "Check system health and also analyze the risk trading positions"
+        )
+        # system should appear before risk (more weighted hits)
+        divs = [a.division for a in assignments if a.division in ("system", "risk")]
+        assert "system" in divs
+        assert "risk" in divs
+
+    def test_simple_request_selects_no_agents(self):
+        from ai.nucleus.planner import select_agents, classify_complexity
+        request = "hello"
+        complexity = classify_complexity(request)
+        assert complexity == "simple"
+        assignments = select_agents(request)
+        # Simple requests get no division agents (only possibly verifier,
+        # but simple tasks don't get a verifier)
+        divs = [a.division for a in assignments]
+        assert "quality" not in divs

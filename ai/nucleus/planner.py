@@ -33,12 +33,15 @@ Three levels, each with a different execution strategy:
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
+
+from ai.nucleus.resolver import DivisionActionResolver
 
 logger = logging.getLogger(__name__)
 
@@ -147,60 +150,129 @@ def classify_complexity(request: str) -> ComplexityLevel:
 
 
 #: Division keyword → division name mapping for agent selection.
-_DIVISION_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("system", ("system", "engine", "status", "health", "server", "infra", "platform")),
-    ("model", ("model", "chain", "routing", "provider", "budget", "ml", "eval", "inference")),
-    ("capability", ("capab", "readiness", "registry", "surface", "depart", "council")),
-    ("risk", ("risk", "kill switch", "trading", "trade", "position", "pause", "resume")),
-    ("market", ("market", "intel", "insight", "brain", "analyze", "xau", "gold", "price")),
-    ("memory", ("memory", "notice", "watch", "policy", "remember", "forget")),
-    ("research", ("research", "literature", "paper", "discovery", "hypothesis")),
-    ("security", ("security", "threat", "red team", "adversarial", "pen test", "vulnerab")),
-    ("data", ("data", "forecast", "predict", "simulate", "statistic", "metric")),
-    ("engineering", ("engineering", "code", "debug", "test", "api", "database", "infrastructure")),
-    ("creative", ("creative", "image", "video", "audio", "design", "story", "multimedia")),
-    ("business", ("business", "strategy", "product", "market opportunity", "planning")),
+#: Each keyword carries a weight — domain-specific terms weight higher
+#: than generic ones. The scorer counts weighted hits to rank divisions.
+_DIVISION_KEYWORDS: tuple[tuple[str, tuple[tuple[str, float], ...]], ...] = (
+    ("system", (
+        ("system", 2.0), ("engine", 1.5), ("status", 1.0), ("health", 1.0),
+        ("server", 1.5), ("infra", 1.5), ("platform", 1.0),
+    )),
+    ("model", (
+        ("model", 2.0), ("chain", 1.0), ("routing", 1.5), ("provider", 1.5),
+        ("budget", 1.0), ("ml", 2.0), ("eval", 1.5), ("inference", 1.5),
+    )),
+    ("capability", (
+        ("capab", 2.0), ("readiness", 2.0), ("registry", 1.5),
+        ("surface", 1.0), ("depart", 1.5), ("council", 1.5),
+    )),
+    ("risk", (
+        ("risk", 2.0), ("kill switch", 2.0), ("trading", 1.5), ("trade", 1.0),
+        ("position", 1.0), ("pause", 1.5), ("resume", 1.5), ("derisk", 2.0),
+    )),
+    ("market", (
+        ("market", 2.0), ("intel", 1.5), ("insight", 1.0), ("brain", 1.5),
+        ("analyze", 0.5), ("xau", 2.0), ("gold", 1.5), ("price", 1.0),
+        ("regime", 2.0), ("backtest", 2.0),
+    )),
+    ("memory", (
+        ("memory", 2.0), ("notice", 1.5), ("watch", 1.0), ("policy", 1.0),
+        ("remember", 1.5), ("forget", 1.5), ("recall", 1.5),
+    )),
+    ("research", (
+        ("research", 2.0), ("literature", 2.0), ("paper", 1.5),
+        ("discovery", 2.0), ("hypothesis", 2.0), ("walk_forward", 2.0),
+    )),
+    ("security", (
+        ("security", 2.0), ("threat", 2.0), ("red team", 2.0),
+        ("adversarial", 2.0), ("pen test", 2.0), ("vulnerab", 2.0),
+        ("scan", 1.5), ("audit", 1.5),
+    )),
+    ("data", (
+        ("data", 1.5), ("forecast", 1.5), ("predict", 1.5),
+        ("simulate", 1.5), ("statistic", 2.0), ("metric", 1.0),
+        ("feed", 1.5), ("stale", 1.5),
+    )),
+    ("engineering", (
+        ("engineering", 2.0), ("code", 1.5), ("debug", 2.0), ("test", 1.0),
+        ("api", 1.5), ("database", 1.5), ("infrastructure", 1.5),
+        ("fix", 1.5), ("bug", 2.0),
+    )),
+    ("creative", (
+        ("creative", 2.0), ("image", 1.5), ("video", 1.5), ("audio", 1.5),
+        ("design", 1.5), ("story", 1.5), ("multimedia", 2.0),
+    )),
+    ("business", (
+        ("business", 2.0), ("strategy", 1.5), ("product", 1.5),
+        ("marketing", 2.0), ("content", 1.5), ("finance", 2.0),
+        ("pricing", 1.5), ("client", 1.5),
+    )),
 )
+
+#: Minimum weighted score for a division to be selected.
+_DIVISION_MIN_SCORE = 2.0
 
 
 def select_agents(
     request: str,
     registry: Any | None = None,
 ) -> tuple[AgentAssignment, ...]:
-    """Select agents for a request by matching division keywords.
+    """Select agents for a request using weighted semantic scoring.
+
+    Each division is scored by the weighted sum of its keywords that
+    appear in the request text. Domain-specific keywords (e.g.
+    "vulnerab", "backtest") carry more weight than generic ones
+    (e.g. "status", "test"). Divisions scoring below the threshold
+    are not selected — this prevents false-positive agent selection
+    from a single generic keyword match.
 
     If a governed registry is available, agents are matched by role.
-    Otherwise, synthetic agent IDs are generated from the division names
-    so the plan is still structurally valid.
+    Otherwise, synthetic agent IDs are generated from the division
+    names so the plan is still structurally valid.
     """
     lowered = request.lower()
-    assignments: list[AgentAssignment] = []
+    scored: list[tuple[float, str, str]] = []  # (score, division, reason)
 
-    for division, keywords in _DIVISION_KEYWORDS:
-        if any(kw in lowered for kw in keywords):
-            # Try to find a real agent in the registry for this division
-            agent_id = f"agent-{division}"
-            role = f"{division.title()} Specialist"
-            reason = f"Request mentions {division} domain keywords"
+    for division, weighted_keywords in _DIVISION_KEYWORDS:
+        score = 0.0
+        matched_terms: list[str] = []
+        for keyword, weight in weighted_keywords:
+            if keyword in lowered:
+                score += weight
+                matched_terms.append(keyword)
 
-            # If registry is available, try to resolve a real agent
-            if registry is not None:
-                try:
-                    resolved = registry.resolve(agent_id)
-                    if resolved is not None:
-                        role = resolved.purpose or role
-                        agent_id = resolved.agent_id
-                except Exception:
-                    pass
-
-            assignments.append(
-                AgentAssignment(
-                    agent_id=agent_id,
-                    role=role,
-                    reason=reason,
-                    division=division,
-                )
+        if score >= _DIVISION_MIN_SCORE:
+            reason = (
+                f"Request scores {score:.1f} for {division} division "
+                f"(matched: {', '.join(matched_terms[:5])})"
             )
+            scored.append((score, division, reason))
+
+    # Sort by score descending — most relevant divisions first
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    assignments: list[AgentAssignment] = []
+    for score, division, reason in scored:
+        agent_id = f"agent-{division}"
+        role = f"{division.title()} Specialist"
+
+        # If registry is available, try to resolve a real agent
+        if registry is not None:
+            try:
+                resolved = registry.resolve(agent_id)
+                if resolved is not None:
+                    role = resolved.purpose or role
+                    agent_id = resolved.agent_id
+            except Exception:
+                pass
+
+        assignments.append(
+            AgentAssignment(
+                agent_id=agent_id,
+                role=role,
+                reason=reason,
+                division=division,
+            )
+        )
 
     # Always include a verification agent for complex/deep tasks
     if classify_complexity(request) != ComplexityLevel.SIMPLE:
@@ -435,10 +507,16 @@ class CentralNucleus:
     ) -> tuple[TaskOutcome, str]:
         """Run a single agent's assigned task through the real ToolBus.
 
+        Uses the DivisionActionResolver to find the actual registered
+        ToolBus action that matches the assignment's division — not a
+        hardcoded name. The resolver queries the bus for its registered
+        tool names and scores them against the division's action hints,
+        returning the best match.
+
         Returns a structured (outcome, result_text) tuple. The outcome
         is determined by the execution result — not by searching text.
-        If the handler is not available, refused, or raises, the
-        outcome is FAILED with the actual error.
+        If no action matches, the handler is refused, or it raises,
+        the outcome is FAILED with the actual error.
         """
         division = assignment.division or "general"
         role = assignment.role
@@ -456,24 +534,27 @@ class CentralNucleus:
                     f"a registered department handler on the bus."
                 )
 
-            # Map division to a department action name
-            action_map = {
-                "system": "read_system_status",
-                "model": "read_model_health",
-                "capability": "read_capability_registry",
-                "risk": "read_risk_posture",
-                "market": "score_regime",
-                "memory": "recall_memory",
-                "research": "run_backtest",
-                "security": "read_security_posture",
-                "data": "read_data_quality",
-                "engineering": "read_platform_health",
-                "creative": "read_creative_status",
-                "business": "read_business_ops",
-                "quality": "read_quality_metrics",
-            }
+            # Resolve the division to a real registered action.
+            # This replaces the hardcoded action_map that used names
+            # not present on the bus (e.g. read_system_status when
+            # the bus registers system_ops.host_resources).
+            resolver = DivisionActionResolver(bus=bus)
+            match = resolver.resolve(division, request)
 
-            action = action_map.get(division, f"read_{division}_status")
+            if match is None:
+                registered = resolver._list_actions()
+                return (
+                    TaskOutcome.FAILED,
+                    f"[{division.title()} Division — {role}] "
+                    f"Task: {assignment.reason}. "
+                    f"No registered ToolBus action matches division "
+                    f"'{division}'. {len(registered)} actions are "
+                    f"registered on the bus; none match this division's "
+                    f"action hints. The agent cannot execute without a "
+                    f"matching handler."
+                )
+
+            action = match.action_name
 
             # Invoke the handler through the ToolBus with the correct
             # `operator` keyword argument (required by ToolBus.invoke)
@@ -503,7 +584,6 @@ class CentralNucleus:
                 )
 
             # Serialize the real handler result
-            import json
             if isinstance(value, (dict, list)):
                 value_str = json.dumps(value, default=str, indent=2)
             else:
@@ -513,7 +593,9 @@ class CentralNucleus:
                 TaskOutcome.SUCCEEDED,
                 f"[{division.title()} Division — {role}] "
                 f"Task: {assignment.reason}. "
-                f"Handler '{action}' executed successfully on the ToolBus. "
+                f"Handler '{action}' (department: {match.department}) "
+                f"executed successfully on the ToolBus. "
+                f"Match: {match.reason}. "
                 f"Result: {value_str[:500]}"
             )
 

@@ -28,6 +28,7 @@ from ai.instances.scaler import InstanceScaler
 from ai.nucleus.planner import CentralNucleus, classify_complexity, select_agents
 from ai.orchestration.dispatcher import EventDispatcher, EventType
 from ai.verification.checker import VerificationChecker
+from ai.verification.evidence import EvidenceVerifier
 from ai.workspace.store import WorkspaceStore
 from api.auth import TokenPayload, require_role
 
@@ -39,7 +40,11 @@ router = APIRouter(prefix="/api/nucleus", tags=["AI Nucleus"])
 # ── Process-wide singletons ──────────────────────────────────────────────────
 
 _workspace = WorkspaceStore()
-_verifier = VerificationChecker(workspace=_workspace)
+# The EvidenceVerifier wraps the heuristic VerificationChecker with
+# source resolution, calculation verification, cross-corroboration,
+# and pluggable independent review. It remains read-only.
+_checker = VerificationChecker(workspace=_workspace)
+_verifier = EvidenceVerifier(workspace=_workspace)
 # Connect the scaler to the governed agent registry so that role
 # approval is verified before instances can start. If the registry
 # is unavailable, the scaler warns and creates synthetic instances
