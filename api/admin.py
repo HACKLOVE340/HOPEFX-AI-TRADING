@@ -944,6 +944,90 @@ def get_system_metrics(user: TokenPayload = Depends(require_role("admin"))) -> A
     }
 
 
+@router.get("/redteam/observability", response_model=None, summary="Red Team operational observability")
+def get_redteam_observability(user: TokenPayload = Depends(require_role("admin"))) -> Any:
+    """Red Team operational status: metrics, acceptance gates, kill switch,
+    adapter health, and open findings — all from live Red Team modules.
+
+    Requires: role >= 'admin'.
+    """
+    try:
+        from ai.redteam.metrics import SecurityMetricsEngine
+        from ai.redteam.acceptance_gates import AcceptanceGateVerifier
+        from ai.redteam.policy import RedTeamPolicyGateway
+        from ai.redteam.capabilities import build_red_team_registry
+        from ai.redteam.campaign import RedTeamCampaign
+    except ImportError:
+        return {"available": False, "error": "Red Team modules not available"}
+
+    # Metrics summary
+    metrics_report = SecurityMetricsEngine().generate_report()
+    metrics_summary = {
+        "total_metrics": len(metrics_report.metrics),
+        "report_id": metrics_report.report_id,
+        "generated_at": metrics_report.generated_at,
+    }
+
+    # Acceptance gate summary
+    gate_report = AcceptanceGateVerifier().verify()
+    gate_summary = {
+        "all_passed": gate_report.all_passed,
+        "total_checks": gate_report.total_checks,
+        "passed_gates": len(gate_report.passed_gates),
+        "failed_gates": len(gate_report.failed_gates),
+        "critical_failures": gate_report.total_critical_failures,
+        "gates_total": len(gate_report.verdicts),
+    }
+
+    # Policy gateway / kill switch status
+    gateway = RedTeamPolicyGateway()
+    gateway_status = {
+        "kill_switch_active": gateway.kill_switch_active,
+        "scopes": gateway.scopes(),
+    }
+
+    # Adapter health
+    registry = build_red_team_registry()
+    adapter_health = {
+        "total_adapters": len(registry),
+        "healthy": 0,
+        "degraded": 0,
+        "unhealthy": 0,
+    }
+    for adapter in registry.values():
+        try:
+            # Lightweight health check — verify spec is intact
+            if adapter.spec is not None and adapter.spec.capabilities:
+                adapter_health["healthy"] += 1
+            else:
+                adapter_health["degraded"] += 1
+        except Exception:
+            adapter_health["unhealthy"] += 1
+
+    # Open findings
+    try:
+        campaign = RedTeamCampaign()
+        findings = campaign.all_findings()
+        open_findings = sum(1 for f in findings if f.status in ("open", "investigating", "triaged"))
+        findings_summary = {
+            "total_findings": len(findings),
+            "open_findings": open_findings,
+            "closed_findings": sum(1 for f in findings if f.status == "closed"),
+        }
+    except Exception:
+        findings_summary = {"total_findings": 0, "open_findings": 0, "closed_findings": 0}
+
+    return {
+        "available": True,
+        "metrics": metrics_summary,
+        "acceptance_gates": gate_summary,
+        "policy_gateway": gateway_status,
+        "adapter_health": adapter_health,
+        "findings": findings_summary,
+        "overall_status": "healthy" if (gate_summary["all_passed"] and not gateway_status["kill_switch_active"]) else "degraded",
+    }
+
+
 # ── Aliases expected by tests ─────────────────────────────────────────────────
 _activity_log = activity_log
 

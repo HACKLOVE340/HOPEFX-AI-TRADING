@@ -57,6 +57,10 @@ def get_posture(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
     adapter_health = m.get("METRIC-ADAPTER-002")
     blocked = m.get("METRIC-SAFETY-001")
 
+    # Policy gateway / kill switch status
+    from ai.redteam.policy import RedTeamPolicyGateway
+    gateway = RedTeamPolicyGateway()
+
     return {
         "critical_count": critical.value if critical else 0,
         "high_count": high.value if high else 0,
@@ -65,6 +69,8 @@ def get_posture(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
         "blocked_actions": blocked.value if blocked else 0,
         "self_assessment_passed": self_assessment.overall_passed,
         "self_assessment_critical_failures": self_assessment.critical_failures,
+        "kill_switch_active": gateway.kill_switch_active,
+        "policy_scopes": gateway.scopes(),
         "generated_at": report.generated_at,
     }
 
