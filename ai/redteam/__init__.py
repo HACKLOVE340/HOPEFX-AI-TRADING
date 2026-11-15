@@ -150,6 +150,10 @@ from ai.redteam.release_cache import (
     CachedDecision,
     ReleaseGateCache,
 )
+from ai.redteam.council_pipeline import (
+    CouncilActionPlan,
+    CouncilActionPipeline,
+)
 
 __all__ = [
     # Intelligence core
@@ -215,4 +219,6 @@ __all__ = [
     "AdaptiveTestingExecutor",
     "CachedDecision",
     "ReleaseGateCache",
+    "CouncilActionPlan",
+    "CouncilActionPipeline",
 ]

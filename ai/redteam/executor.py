@@ -212,6 +212,74 @@ class AdaptiveTestingExecutor:
 
         return report
 
+    def run_cycle_with_plan(
+        self,
+        *,
+        plan: Any,
+        max_candidates: int = 5,
+    ) -> CycleReport:
+        """Execute a pre-built plan (e.g., from CouncilActionPipeline).
+
+        Unlike :meth:`run_cycle` which generates its own plan from
+        risk state, this method accepts an externally-built plan
+        (such as a :class:`CouncilActionPlan` or
+        :class:`AdaptiveTestPlan`) and executes its candidates
+        through the sandbox.
+
+        Parameters
+        ----------
+        plan:
+            Any object with a ``candidates`` attribute (list of
+            :class:`TestCandidate` or compatible objects).
+        max_candidates:
+            Maximum number of tests to execute in this cycle.
+        """
+        cycle_id = f"CYCLE-{int(time.time())}-{uuid.uuid4().hex[:6]}"
+
+        # Extract candidates from the plan
+        candidates = list(plan.candidates)[:max_candidates]
+
+        report = CycleReport(
+            cycle_id=cycle_id,
+            plan=plan if isinstance(plan, AdaptiveTestPlan) else _plan_wrapper(plan),
+            started_at=time.time(),
+        )
+
+        if not candidates:
+            report.finished_at = time.time()
+            logger.info("Adaptive testing cycle %s: plan has no candidates", cycle_id)
+            return report
+
+        registry = self._get_registry()
+
+        for candidate in candidates:
+            target_adapter = self._find_adapter_for_capability(
+                candidate.capability, registry, None,
+            )
+            if target_adapter is None:
+                report.skipped_count += 1
+                continue
+
+            execution = self._execute_candidate(candidate, target_adapter)
+            report.executions.append(execution)
+
+            if execution.passed:
+                report.passed_count += 1
+            else:
+                report.failed_count += 1
+
+            self._record_result(execution, candidate)
+
+        report.finished_at = time.time()
+
+        logger.info(
+            "Adaptive testing cycle %s: %d passed, %d failed, %d skipped (%.1f%% pass rate)",
+            cycle_id, report.passed_count, report.failed_count,
+            report.skipped_count, report.passed_ratio * 100,
+        )
+
+        return report
+
     def run_loop(
         self,
         *,
@@ -363,6 +431,16 @@ class AdaptiveTestingExecutor:
                     "target": candidate.target,
                 },
             )
+
+
+def _plan_wrapper(plan: Any) -> AdaptiveTestPlan:
+    """Wrap an external plan in an AdaptiveTestPlan for the CycleReport."""
+    candidates = list(plan.candidates) if hasattr(plan, "candidates") else []
+    return AdaptiveTestPlan(
+        plan_id=getattr(plan, "plan_id", f"EXTERNAL-{int(time.time())}"),
+        candidates=candidates,
+        rationale=getattr(plan, "rationale", "Externally-built plan"),
+    )
 
 
 __all__ = [

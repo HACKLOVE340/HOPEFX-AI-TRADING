@@ -140,7 +140,7 @@ class TestRedTeamDepartmentRegistration:
 
     def test_declared_action_count(self, redteam_dept):
         """The department declares 57 actions across 20 divisions + intelligence core."""
-        assert len(redteam_dept.actions) == 82
+        assert len(redteam_dept.actions) == 84
 
     def test_all_actions_in_global_registry(self):
         names = {a.name for a in all_actions()}
@@ -972,8 +972,10 @@ class TestAllActionsBondedThroughBus:
                 kwargs = {"technique": "T1566"}
             elif name == "redteam.campaign_summary" or name == "redteam.open_findings" or name == "redteam.prioritize_findings" or name == "redteam.council_status" or name == "redteam.learn_from_history":
                 kwargs = {}
-            elif name == "redteam.council_analyze":
+            elif name == "redteam.council_analyze" or name == "redteam.build_council_plan":
                 kwargs = {"target": "asset:oms"}
+            elif name == "redteam.run_council_pipeline":
+                kwargs = {"target": "asset:oms", "max_candidates": 2}
             elif name == "redteam.gateway_status" or name == "redteam.audit_trail":
                 kwargs = {}
             else:

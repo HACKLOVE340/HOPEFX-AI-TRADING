@@ -996,7 +996,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "redteam": Department(
         key="redteam",
         title="Red Team — Adversary Simulation & Security Testing",
-        status="running: 20 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor",
+        status="running: 20 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline",
         agents=(
             "Red Team Director",
             "Threat Intelligence Analyst",
@@ -1104,6 +1104,8 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action("redteam", "recommend_detections", ToolRisk.READ_ONLY, "Recommend detections to fill coverage gaps.", redteam.recommend_detections),
             _action("redteam", "run_adaptive_cycle", ToolRisk.PAPER_TRADING, "Run one adaptive testing cycle: plan → execute → record.", redteam.run_adaptive_cycle, approval=True),
             _action("redteam", "run_adaptive_loop", ToolRisk.PAPER_TRADING, "Run the full adaptive testing loop until exhausted.", redteam.run_adaptive_loop, approval=True),
+            _action("redteam", "build_council_plan", ToolRisk.READ_ONLY, "Build a unified test plan from council recommendations + adaptive risk state.", redteam.build_council_plan),
+            _action("redteam", "run_council_pipeline", ToolRisk.PAPER_TRADING, "Build a council-action plan and execute it through the adaptive executor.", redteam.run_council_pipeline, approval=True),
             # Intelligence core
             _action("redteam", "build_attack_graph", ToolRisk.READ_ONLY, "Build the attack-path intelligence graph with HOPEFX assets.", redteam.build_attack_graph),
             _action("redteam", "reason_attack_paths", ToolRisk.READ_ONLY, "Run adversary reasoning against a target in the graph.", redteam.reason_attack_paths),

@@ -913,6 +913,63 @@ def run_adaptive_loop(*, max_cycles: int = 3, max_candidates: int = 5, operator:
     }
 
 
+def build_council_plan(*, target: str, max_candidates: int = 10, use_adaptive: bool = True, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Build a unified test plan from council recommendations + adaptive risk state."""
+    from ai.redteam.council_pipeline import CouncilActionPipeline
+    pipeline = CouncilActionPipeline()
+    plan = pipeline.build_plan(
+        target=target,
+        max_candidates=max_candidates,
+        use_adaptive=use_adaptive,
+    )
+    return {
+        "status": "planned",
+        "plan_id": plan.plan_id,
+        "target": plan.target,
+        "rationale": plan.rationale,
+        "total_candidates": len(plan.candidates),
+        "council_candidates": len(plan.council_candidates),
+        "adaptive_candidates": len(plan.adaptive_candidates),
+        "candidates": [
+            {
+                "test_id": c.test_id,
+                "capability": c.capability,
+                "rationale": c.rationale,
+                "finding_id": c.finding_id,
+                "priority_score": round(c.priority_score, 4),
+                "severity": c.severity,
+                "target": c.target,
+                "confidence": c.confidence,
+            }
+            for c in plan.candidates
+        ],
+        "operator": operator,
+    }
+
+
+def run_council_pipeline(*, target: str, max_candidates: int = 5, use_adaptive: bool = True, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Build a council-action plan and execute it through the adaptive executor."""
+    from ai.redteam.council_pipeline import CouncilActionPipeline
+    pipeline = CouncilActionPipeline()
+    plan, report = pipeline.execute(
+        target=target,
+        max_candidates=max_candidates,
+        use_adaptive=use_adaptive,
+    )
+    return {
+        "status": "executed",
+        "plan_id": plan.plan_id,
+        "target": plan.target,
+        "cycle_id": report.cycle_id,
+        "passed_count": report.passed_count,
+        "failed_count": report.failed_count,
+        "skipped_count": report.skipped_count,
+        "passed_ratio": round(report.passed_ratio, 4),
+        "duration_ms": round(report.duration_ms, 2),
+        "operator": operator,
+    }
+
+
 # ── Intelligence core actions ─────────────────────────────────────────────
 
 def build_attack_graph(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
@@ -1090,6 +1147,8 @@ __all__ = [
     "recommend_detections",
     "run_adaptive_cycle",
     "run_adaptive_loop",
+    "build_council_plan",
+    "run_council_pipeline",
     "build_attack_graph",
     "reason_attack_paths",
     "gateway_status",
