@@ -1,11 +1,17 @@
 """Dev launcher: patches redis to use fakeredis so the auth service's
 token-revocation store works without a real Redis server.
 
-The auth service fails closed when it cannot reach Redis for token
-revocation checks. In development we substitute fakeredis (in-memory)
-so the platform is fully functional without a Redis deployment.
+Also sets OLLAMA_BASE_URL to the local Ollama-compatible server so the
+AI gateway can use the local LLM instead of offline fallback.
 """
+import os
 import sys
+
+# Point the AI gateway at the local Ollama-compatible server
+os.environ["OLLAMA_BASE_URL"] = "http://localhost:11434"
+os.environ["LLM_BACKEND"] = "ollama"
+os.environ["LOCAL_MODEL_AUTOSTART"] = "true"
+os.environ["LOCAL_MODEL_NAMES"] = "llama3"
 
 # Patch redis module to use fakeredis before the app imports it
 import fakeredis
