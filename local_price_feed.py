@@ -164,19 +164,24 @@ class LocalPriceFeed:
         }
 
     def _inject_into_orchestrator(self, tick_data: dict[str, Any]) -> None:
-        """Inject a tick into the MarketDataOrchestrator's full pipeline.
+        """Inject a tick into the full data pipeline.
 
-        Stores the tick in the GoldFeedManager's consensus slot so
-        ``orchestrator.get_latest_tick()`` can retrieve it, then runs
-        ``_on_tick()`` for microstructure, lineage, and WS broadcast.
+        Routing by symbol:
+          - XAUUSD → GoldFeedManager consensus slot (orchestrator.get_latest_tick)
+          - Other symbols → MultiSourceFeed state (get_multisource_quote / 
+            get_display_quote / trading prices)
+          - All symbols → orchestrator._on_tick() (microstructure, lineage, WS)
+
+        This ensures every consumer path finds the tick: data-layer tick
+        endpoint, trading prices endpoint, watchlist, and ML features.
         """
         try:
             from data_layer.orchestrator import orchestrator
             from data_layer.types import FeedSource, GoldTick, TickQuality
 
             symbol = tick_data["symbol"]
-            # Canonical gold symbol is XAU_USD; map XAUUSD → XAU_USD for storage
-            store_symbol = "XAU_USD" if symbol == "XAUUSD" else symbol
+            is_gold = symbol == "XAUUSD"
+            store_symbol = "XAU_USD" if is_gold else symbol
 
             tick = GoldTick(
                 symbol=store_symbol,
@@ -191,11 +196,34 @@ class LocalPriceFeed:
                 lineage_id=f"local-{int(time.time() * 1000)}-{symbol}",
             )
 
-            # Store in GoldFeedManager consensus slot so get_latest_tick() finds it
-            if hasattr(orchestrator, "_gold_feed") and orchestrator._gold_feed is not None:
+            # ── Gold symbol → GoldFeedManager consensus slot ────────────────
+            # orchestrator.get_latest_tick() reads _gold_feed._consensus_tick
+            # after the Redis cache miss. Store XAUUSD there so the data-layer
+            # tick endpoint and trading prices both find it.
+            if is_gold:
+                if hasattr(orchestrator, "_gold_feed") and orchestrator._gold_feed is not None:
+                    try:
+                        orchestrator._gold_feed._consensus_tick = tick
+                        orchestrator._gold_feed._last_consensus_at = time.time()
+                    except Exception:
+                        pass
+
+            # ── Non-gold symbols → MultiSourceFeed state ─────────────────────
+            # get_multisource_quote() reads msf._feed_instance._states[symbol]
+            # which is how get_display_quote() and the trading prices endpoint
+            # find non-gold prices. Without this, EURUSD/GBPUSD/etc return None.
+            if not is_gold:
                 try:
-                    orchestrator._gold_feed._consensus_tick = tick
-                    orchestrator._gold_feed._last_consensus_at = time.time()
+                    from data_feed.multi_source_feed import _feed_instance as msf
+                    if msf is not None:
+                        state = msf._states.get(symbol)
+                        if state is not None:
+                            state.current_price = tick.mid
+                            state.last_update = tick.timestamp
+                            state.active_source = "local_feed"
+                            state.history.append((tick.mid, tick.timestamp))
+                            if len(state.history) > state.__class__.__slots__.__len__() and len(state.history) > 5000:
+                                state.history = state.history[-5000:]
                 except Exception:
                     pass
 
