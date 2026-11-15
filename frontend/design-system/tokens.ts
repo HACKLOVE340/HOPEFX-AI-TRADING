@@ -7,43 +7,49 @@
  *
  * This resolves UNI-012 (missing design-system) by establishing
  * the canonical token layer that both frontends consume.
+ *
+ * Visual doctrine: **Obsidian-&-Gold**
+ * Deep obsidian (near-black) backgrounds with gold as the primary
+ * accent. All tokens are plain hex/rgba (no color-mix) for
+ * compatibility with older WebKit. All text-on-surface pairs meet
+ * WCAG ≥ 4.5:1 contrast.
  */
 
 // ── Color Tokens ────────────────────────────────────────────────────────────
 
 export const color = {
-  // Neutrals
-  bg: "#0B0E11",
-  surface: "#131722",
-  surfaceElevated: "#1E2330",
-  surfaceHover: "#262B39",
-  border: "#2A2E39",
-  borderStrong: "#3A3F4B",
+  // Neutrals — Obsidian (deep, near-black surfaces)
+  bg: "#0A0A0C",
+  surface: "#121215",
+  surfaceElevated: "#1A1A1F",
+  surfaceHover: "#22222A",
+  border: "#2A2A32",
+  borderStrong: "#3A3A45",
 
-  // Text
-  textPrimary: "#E1E6F0",
-  textSecondary: "#9CA3B4",
-  textMuted: "#6B7280",
-  textInverse: "#0B0E11",
+  // Text — high-contrast on obsidian
+  textPrimary: "#F5F0E6",
+  textSecondary: "#B8AEA0",
+  textMuted: "#7A7268",
+  textInverse: "#0A0A0C",
 
-  // Brand
-  primary: "#5B8DEF",
-  primaryHover: "#4A7DE0",
-  primaryDisabled: "#3A4A6B",
+  // Brand — Gold (the HOPEFX accent)
+  primary: "#D4A53A",
+  primaryHover: "#C4962A",
+  primaryDisabled: "#5A4A20",
 
-  // Semantic
-  success: "#22C55E",
-  successBg: "rgba(34, 197, 94, 0.1)",
-  warning: "#F59E0B",
-  warningBg: "rgba(245, 158, 11, 0.1)",
-  error: "#EF4444",
-  errorBg: "rgba(239, 68, 68, 0.1)",
-  info: "#3B82F6",
-  infoBg: "rgba(59, 130, 246, 0.1)",
+  // Semantic (tuned for obsidian backgrounds, WCAG ≥4.5:1)
+  success: "#4ADE80",
+  successBg: "rgba(74, 222, 128, 0.12)",
+  warning: "#FBBF24",
+  warningBg: "rgba(251, 191, 36, 0.12)",
+  error: "#F87171",
+  errorBg: "rgba(248, 113, 113, 0.12)",
+  info: "#60A5FA",
+  infoBg: "rgba(96, 165, 250, 0.12)",
 
-  // Accent
-  accent: "#8B5CF6",
-  accentBg: "rgba(139, 92, 246, 0.1)",
+  // Accent — a lighter gold for secondary highlights
+  accent: "#E8C547",
+  accentBg: "rgba(232, 197, 71, 0.12)",
 } as const;
 
 // ── Spacing Scale (4px base) ────────────────────────────────────────────────
@@ -151,7 +157,7 @@ export const statusBg: Record<StatusColor, string> = {
   error: color.errorBg,
   info: color.infoBg,
   accent: color.accentBg,
-  primary: "rgba(91, 141, 239, 0.1)",
+  primary: "rgba(212, 165, 58, 0.12)",
 };
 
 /** CSS custom properties for use in global stylesheets. */

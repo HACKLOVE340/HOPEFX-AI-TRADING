@@ -24,7 +24,7 @@ before any structural changes.
 |---|---|---|---|
 | 1 | Repository instructions and owner directives | ✅ Done | Branch active, 47 commits ahead, all on `arena/baccd4c0` |
 | 2 | Repository, branch, HEAD, working-tree state | ✅ Done | Clean working tree, HEAD at `2a760901e` |
-| 3 | Canonical master register | ✅ Done | Found `docs/MASTER_INVARIANT_TRIAGE.md` (501 items), `docs/CONSTITUTION_COVERAGE.md`, `audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md`. No single `HOPEFX_MASTER_PROJECT_REGISTER.md` exists — the register is split across three documents |
+| 3 | Canonical master register | ✅ Done | Consolidated into `docs/HOPEFX_MASTER_PROJECT_REGISTER.md` (this session). Previously split across `docs/MASTER_INVARIANT_TRIAGE.md` (501 items), `docs/CONSTITUTION_COVERAGE.md`, and `audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md`. The unified register is now the single source of truth for workstream status, invariant enforcement, and finding resolution. |
 | 4 | Branches, PRs, latest Arena commits | ✅ Done | 47 commits on current branch since base. Latest: shared-state integrity, agent delegation, connector dispatch, durable ledger |
 | 5 | Frontend inventory | ✅ Done | Two frontends: `frontend/` (React/Vite/TS) and `dashboard/` (React/Vite). Both have components, pages, stores, hooks |
 | 6 | Backend module, API, business workflow inventory | ✅ Done | 18 domain areas mapped. 1,139 API routes across ~100 API modules |
@@ -686,17 +686,17 @@ Based on the audit findings, the highest-priority work in dependency order:
 - **Evidence-based verification** for AI agent outputs
 - **Real agent execution** via DivisionActionResolver
 
-### What HOPEFX Lacks
+### What HOPEFX Lacks (as of baseline audit)
 
-- **Double-entry financial ledger** — the most critical gap. No authoritative financial source of truth.
-- **Reconciliation** — no broker-vs-internal comparison mechanism.
-- **OMS SUBMISSION_UNKNOWN** — the most dangerous gap in order management.
-- **Risk enforcement verification** across all execution routes.
-- **Lifecycle state machines** for strategies, models, and agents.
-- **Transactional outbox** and **DLQ** for the event system.
-- **Unified frontend** — two separate React applications.
+- **Double-entry financial ledger** — RESOLVED: `LedgerService` with per-currency balancing, mandatory idempotency, atomic reversals.
+- **Reconciliation** — RESOLVED: `ReconciliationService` with tolerance-based broker-vs-internal comparison.
+- **OMS SUBMISSION_UNKNOWN** — partially addressed: `OrderStatus` enum extended with 16 states; full broker-acknowledgement tracking pending.
+- **Risk enforcement verification** — RESOLVED: `RiskEnforcementService` with fail-closed default and `RiskDecision` persistence.
+- **Lifecycle state machines** — RESOLVED: `LifecycleManager` with authoritative persistent state for strategies, models, and agents.
+- **Transactional outbox** and **DLQ** — RESOLVED: `OutboxPublisher` with cross-worker claim safety, retry, DLQ, and stale-claim reclaim.
+- **Unified frontend** — two separate React applications. **UNI-001 still pending.**
 - **Disaster recovery verification** — backups exist but restore is not tested.
-- **Independent AI verification** — improved but not fully independent.
+- **Independent AI verification** — improved with 14 integration tests; fully independent review still pending.
 
 ### Overall Assessment
 
