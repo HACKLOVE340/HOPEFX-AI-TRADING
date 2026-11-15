@@ -91,14 +91,22 @@ class GraphNode:
 
 @dataclass(frozen=True)
 class GraphEdge:
-    """A relationship between two nodes with provenance and evidence."""
+    """A relationship between two nodes with full provenance metadata.
+
+    Per Master Spec §6.2: every edge carries provenance, timestamp,
+    confidence, and source. The graph distinguishes confirmed from
+    hypothesized connections via ``evidence_status``.
+    """
 
     source: str
     target: str
     relation: str  # e.g. "exposes", "authenticates", "controls", "vulnerable_to"
     confidence: float  # 0.0 to 1.0
     evidence_status: str  # "unverified", "hypothesised", "observed", "confirmed"
-    source_ref: str = ""  # provenance reference
+    source_ref: str = ""  # provenance reference (e.g. adapter ID, test ID)
+    source_agent: str = ""  # the agent/tool that recorded this edge
+    timestamp: float = 0.0  # when the edge was recorded (epoch seconds)
+    confirmed: bool = False  # True only when evidence has been independently verified
 
 
 class AttackPathGraph:
@@ -169,10 +177,39 @@ class AttackPathGraph:
                     "confidence": e.confidence,
                     "evidence_status": e.evidence_status,
                     "source_ref": e.source_ref,
+                    "source_agent": e.source_agent,
+                    "timestamp": e.timestamp,
+                    "confirmed": e.confirmed,
                 }
                 for e in self._edges
             ],
         }
+
+    def confirmed_edges(self) -> list[GraphEdge]:
+        """Return only edges with independently verified evidence."""
+        return [e for e in self._edges if e.confirmed]
+
+    def hypothesized_edges(self) -> list[GraphEdge]:
+        """Return only edges that are hypothesized (not yet confirmed)."""
+        return [e for e in self._edges if not e.confirmed]
+
+    def edges_by_status(self, status: str) -> list[GraphEdge]:
+        """Return edges filtered by evidence status."""
+        return [e for e in self._edges if e.evidence_status == status]
+
+    def mark_edge_confirmed(self, edge: GraphEdge) -> GraphEdge:
+        """Return a new edge marked as confirmed with current timestamp."""
+        return GraphEdge(
+            source=edge.source,
+            target=edge.target,
+            relation=edge.relation,
+            confidence=edge.confidence,
+            evidence_status="confirmed",
+            source_ref=edge.source_ref,
+            source_agent=edge.source_agent,
+            timestamp=time.time(),
+            confirmed=True,
+        )
 
 
 def _require_edge_nodes(nodes: dict[str, GraphNode], edge: GraphEdge) -> None:
@@ -252,15 +289,30 @@ class EvidenceRecord:
 
 @dataclass(frozen=True)
 class AttackHypothesis:
-    """A competing explanation for a potential weakness."""
+    """A competing explanation for a potential weakness.
+
+    Per Master Spec §6.4: records hypothesis, supporting evidence,
+    contradictory evidence, assumptions, confidence, impact if true,
+    testability, test authorization, result, and revised confidence.
+    A hypothesis must not become a confirmed vulnerability merely
+    because multiple AI agents repeat it.
+    """
 
     id: str
     description: str
     prerequisites: tuple[str, ...]  # node IDs that must hold
     attack_path: tuple[str, ...]  # node IDs forming the path
-    confidence: float  # 0.0 to 1.0
+    confidence: float  # 0.0 to 1.0 — initial assessment
     status: str = "hypothesised"  # hypothesised, supported, disproven, confirmed
     evidence: tuple[str, ...] = ()  # evidence record IDs
+    supporting_evidence: tuple[str, ...] = ()  # evidence IDs that support the hypothesis
+    contradictory_evidence: tuple[str, ...] = ()  # evidence IDs that contradict it
+    assumptions: tuple[str, ...] = ()  # assumptions the hypothesis relies on
+    impact_if_true: str = ""  # what happens if this hypothesis is confirmed
+    testability: str = "unknown"  # "testable", "untestable", "requires_authorization"
+    test_authorization: str = "none"  # "none", "pending", "granted", "denied"
+    test_result: str = ""  # outcome of the test: "not_run", "passed", "failed", "inconclusive"
+    revised_confidence: float | None = None  # updated confidence after testing (None = not revised)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -271,7 +323,31 @@ class AttackHypothesis:
             "confidence": self.confidence,
             "status": self.status,
             "evidence": list(self.evidence),
+            "supporting_evidence": list(self.supporting_evidence),
+            "contradictory_evidence": list(self.contradictory_evidence),
+            "assumptions": list(self.assumptions),
+            "impact_if_true": self.impact_if_true,
+            "testability": self.testability,
+            "test_authorization": self.test_authorization,
+            "test_result": self.test_result,
+            "revised_confidence": self.revised_confidence,
         }
+
+    @property
+    def effective_confidence(self) -> float:
+        """Return revised confidence if available, otherwise initial confidence."""
+        return self.revised_confidence if self.revised_confidence is not None else self.confidence
+
+    @property
+    def is_confirmed_by_evidence(self) -> bool:
+        """A hypothesis is confirmed only when supported evidence exists
+        and no contradictory evidence outweighs it — not merely because
+        agents repeat it."""
+        return (
+            self.status == "confirmed"
+            and bool(self.supporting_evidence)
+            and not bool(self.contradictory_evidence)
+        )
 
 
 @dataclass(frozen=True)

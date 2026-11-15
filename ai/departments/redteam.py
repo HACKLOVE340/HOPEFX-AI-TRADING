@@ -1818,6 +1818,39 @@ def search_scenarios(*, query: str = "", operator: str = "red-team-operator", ap
     }
 
 
+# ── Master Spec §14 — Security Observability & Metrics ──────────────────
+
+def generate_security_metrics(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Generate a security metrics report from actual records (§14)."""
+    from ai.redteam.metrics import SecurityMetricsEngine
+    report = SecurityMetricsEngine().generate_report()
+    return {
+        "status": "completed",
+        "report_id": report.report_id,
+        "generated_at": report.generated_at,
+        "total_metrics": report.to_dict()["total_metrics"],
+        "metrics": [m.to_dict() for m in report.metrics],
+        "operator": operator,
+    }
+
+
+# ── Master Spec §16 — Framework and Control Mapping ─────────────────────
+
+def generate_framework_mapping(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Generate a framework mapping report across all supported frameworks (§16)."""
+    from ai.redteam.framework_mapping import FrameworkMapper
+    report = FrameworkMapper().build_mappings()
+    return {
+        "status": "completed",
+        "report_id": report.report_id,
+        "generated_at": report.generated_at,
+        "total_mappings": report.total_mappings,
+        "frameworks_covered": report.frameworks_covered,
+        "mappings": [m.to_dict() for m in report.mappings],
+        "operator": operator,
+    }
+
+
 __all__ = [
     "lookup_ttp",
     "map_campaign",
@@ -2053,4 +2086,8 @@ __all__ = [
     "list_scenarios",
     "get_scenario",
     "search_scenarios",
+    # Master Spec §14 — Security observability and metrics
+    "generate_security_metrics",
+    # Master Spec §16 — Framework and control mapping
+    "generate_framework_mapping",
 ]

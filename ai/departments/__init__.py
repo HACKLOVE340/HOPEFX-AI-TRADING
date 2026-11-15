@@ -1264,6 +1264,10 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action("redteam", "list_scenarios", ToolRisk.READ_ONLY, "List all scenarios in the security test scenario library (§12).", redteam.list_scenarios),
             _action("redteam", "get_scenario", ToolRisk.READ_ONLY, "Get a specific scenario from the library (§12).", redteam.get_scenario),
             _action("redteam", "search_scenarios", ToolRisk.READ_ONLY, "Search scenarios in the library by query string (§12).", redteam.search_scenarios),
+            # Master Spec §14 — Security observability and metrics
+            _action("redteam", "generate_security_metrics", ToolRisk.READ_ONLY, "Generate a security metrics report from actual records (§14).", redteam.generate_security_metrics),
+            # Master Spec §16 — Framework and control mapping
+            _action("redteam", "generate_framework_mapping", ToolRisk.READ_ONLY, "Generate a framework mapping report across all supported frameworks (§16).", redteam.generate_framework_mapping),
         ),
         memory=(
             "attack-path graph",

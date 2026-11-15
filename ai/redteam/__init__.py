@@ -173,6 +173,16 @@ from ai.redteam.scenarios import (
     ScenarioLibrary,
     build_default_scenario_library,
 )
+from ai.redteam.metrics import (
+    MetricSnapshot,
+    SecurityMetricsReport,
+    SecurityMetricsEngine,
+)
+from ai.redteam.framework_mapping import (
+    ControlMapping,
+    FrameworkMappingReport,
+    FrameworkMapper,
+)
 
 __all__ = [
     # Intelligence core
@@ -252,4 +262,12 @@ __all__ = [
     "SecurityScenario",
     "ScenarioLibrary",
     "build_default_scenario_library",
+    # Master Spec §14 — Security observability and metrics
+    "MetricSnapshot",
+    "SecurityMetricsReport",
+    "SecurityMetricsEngine",
+    # Master Spec §16 — Framework and control mapping
+    "ControlMapping",
+    "FrameworkMappingReport",
+    "FrameworkMapper",
 ]

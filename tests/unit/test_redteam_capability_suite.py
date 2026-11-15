@@ -140,7 +140,7 @@ class TestRedTeamDepartmentRegistration:
 
     def test_declared_action_count(self, redteam_dept):
         """The department declares 211 actions across 40 divisions + intelligence core."""
-        assert len(redteam_dept.actions) == 211
+        assert len(redteam_dept.actions) == 213
 
     def test_all_actions_in_global_registry(self):
         names = {a.name for a in all_actions()}

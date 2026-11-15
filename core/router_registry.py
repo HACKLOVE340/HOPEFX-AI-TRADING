@@ -230,6 +230,7 @@ def register_routers(
     from api.ai_core_jobs import router as ai_core_jobs_router
     from api.ai_core_tasks import router as ai_core_tasks_router
     from api.ai_core_thread import router as ai_core_thread_router
+    from api.redteam import router as redteam_router
     from api.telephony_webhook import router as telephony_webhook_router
     from api.devices import router as devices_router
     from api.geospatial import router as geospatial_router
@@ -360,6 +361,7 @@ def register_routers(
         superadmin_ai_operations_router,
         ai_core_router,
         ai_core_actions_router,
+        redteam_router,
         ai_core_tasks_router,
         ai_core_jobs_router,
         ai_core_thread_router,
