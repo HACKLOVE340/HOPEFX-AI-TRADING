@@ -230,9 +230,28 @@ def upgrade() -> None:
         op.create_index("ix_event_outbox_status", "event_outbox", ["status"])
         op.create_index("ix_event_outbox_created_at", "event_outbox", ["created_at"])
 
+    # ── lifecycle_states ─────────────────────────────────────────────────
+    if not _has_table("lifecycle_states"):
+        op.create_table(
+            "lifecycle_states",
+            sa.Column("id", _PK, primary_key=True, autoincrement=True),
+            sa.Column("component_id", sa.String(100), nullable=False),
+            sa.Column("component_type", sa.String(20), nullable=False),
+            sa.Column("current_status", sa.String(40), nullable=False),
+            sa.Column("transition_count", sa.Integer(), nullable=False, server_default="0"),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.UniqueConstraint("component_type", "component_id", name="uq_lifecycle_component"),
+        )
+        op.create_index("ix_lifecycle_states_component_id", "lifecycle_states", ["component_id"])
+        op.create_index("ix_lifecycle_states_component_type", "lifecycle_states", ["component_type"])
+        op.create_index("ix_lifecycle_states_current_status", "lifecycle_states", ["current_status"])
+        op.create_index("ix_lifecycle_states_created_at", "lifecycle_states", ["created_at"])
+
 
 def downgrade() -> None:
     tables = [
+        "lifecycle_states",
         "event_outbox",
         "risk_decisions",
         "position_events",

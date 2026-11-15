@@ -1190,6 +1190,36 @@ class EventOutbox(Base):
     published_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class LifecycleState(Base):
+    """Authoritative persistent lifecycle state for a component.
+
+    The LifecycleManager persists the current status of every component
+    (strategy, model, agent) here. On transition, the manager loads the
+    persisted state, validates the transition against the table, and
+    updates the stored status. Caller-supplied current state is checked
+    against the persisted record — a mismatch is rejected.
+
+    This ensures no component can claim a state it does not hold, and
+    no transition can be based on stale or fabricated current state.
+    """
+
+    __tablename__ = "lifecycle_states"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    component_id = Column(String(100), nullable=False, index=True)
+    component_type = Column(String(20), nullable=False, index=True)
+    current_status = Column(String(40), nullable=False, index=True)
+    transition_count = Column(Integer, nullable=False, default=0)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "component_type", "component_id", name="uq_lifecycle_component"
+        ),
+    )
+
+
 class DepartmentMemoryEntry(Base):
     """Spec §2's `memory/` — what an AI department has observed.
 

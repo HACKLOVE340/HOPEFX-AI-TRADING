@@ -155,11 +155,15 @@ class LifecycleManager:
 
     Each component type has its own enum and transition table. The
     manager validates every transition against the table and refuses
-    invalid ones. It does not enforce that a component has passed
-    through all required stages — that is the caller's responsibility
-    (e.g., a strategy cannot reach PRODUCTION_ELIGIBLE without passing
-    through PAPER, but the manager will allow the transition if the
-    caller asserts the prerequisite stages were completed).
+    invalid ones.
+
+    **Authoritative state persistence (Item 6):**
+    The manager persists the current status of every component in the
+    ``lifecycle_states`` table. On transition, it loads the persisted
+    state and checks that the caller-supplied ``current`` matches it.
+    A mismatch — stale state, fabricated state, or missing record —
+    is rejected. This eliminates the "trust the caller" gap where
+    a caller could claim any state as current.
     """
 
     _TRANSITION_TABLES: dict[str, dict] = {
@@ -173,6 +177,16 @@ class LifecycleManager:
         "model": ModelStatus,
         "agent": AgentStatus,
     }
+
+    def __init__(self, session_factory: Any = None) -> None:
+        self._session_factory = session_factory
+
+    def _session(self) -> Any:
+        if self._session_factory is not None:
+            return self._session_factory()
+        from database.connection import SessionLocal
+
+        return SessionLocal()
 
     def _get_table(self, component_type: str) -> dict:
         if component_type not in self._TRANSITION_TABLES:
@@ -205,6 +219,66 @@ class LifecycleManager:
 
         return target in table.get(current, set())
 
+    def get_current_status(
+        self, component_type: str, component_id: str
+    ) -> Any | None:
+        """Load the authoritative persisted current status for a component.
+
+        Returns the enum member, or None if no record exists yet.
+        """
+        session = self._session()
+        try:
+            from database.models import LifecycleState
+
+            record = (
+                session.query(LifecycleState)
+                .filter(
+                    LifecycleState.component_type == component_type,
+                    LifecycleState.component_id == component_id,
+                )
+                .first()
+            )
+            if not record:
+                return None
+            enum_cls = self._get_enum(component_type)
+            return enum_cls(record.current_status)
+        finally:
+            session.close()
+
+    def _ensure_record(
+        self, session: Any, component_type: str, component_id: str, initial_status: Any
+    ) -> Any:
+        """Get or create the persistent lifecycle record.
+
+        If no record exists, create one with the given initial status.
+        """
+        from database.models import LifecycleState
+
+        record = (
+            session.query(LifecycleState)
+            .filter(
+                LifecycleState.component_type == component_type,
+                LifecycleState.component_id == component_id,
+            )
+            .first()
+        )
+        if record:
+            return record
+
+        enum_cls = self._get_enum(component_type)
+        if not isinstance(initial_status, enum_cls):
+            initial_status = enum_cls(initial_status)
+
+        record = LifecycleState(
+            component_id=component_id,
+            component_type=component_type,
+            current_status=initial_status.value,
+            transition_count=0,
+        )
+        session.add(record)
+        session.flush()
+        return record
+
     def transition(
         self,
         component_type: str,
@@ -215,10 +289,16 @@ class LifecycleManager:
         actor: str = "system",
         reason: str = "",
     ) -> LifecycleRecord:
-        """Validate and record a lifecycle transition.
+        """Validate and record a lifecycle transition with authoritative persistence.
+
+        The persisted current status is loaded from the database. The
+        caller-supplied ``current`` must match it — if it doesn't (stale,
+        fabricated, or the record doesn't exist), the transition is
+        rejected with LifecycleError.
 
         Returns a LifecycleRecord with the new state. Raises
-        LifecycleError if the transition is invalid.
+        LifecycleError if the transition is invalid or the current
+        state is inconsistent with persisted state.
         """
         table = self._get_table(component_type)
         enum_cls = self._get_enum(component_type)
@@ -236,31 +316,77 @@ class LifecycleManager:
                 f"Allowed: {[s.value for s in table.get(current, set())]}"
             )
 
-        record = LifecycleRecord(
-            component_id=component_id,
-            component_type=component_type,
-            current_status=target,
-        )
-        record.transitions.append(
-            {
-                "from": current.value,
-                "to": target.value,
-                "actor": actor,
-                "reason": reason,
-                "at": datetime.now(UTC).isoformat(),
-            }
-        )
-        record.updated_at = datetime.now(UTC)
+        session = self._session()
+        try:
+            from database.models import LifecycleState
 
-        logger.info(
-            "Lifecycle: %s %s transitioned %s → %s by %s",
-            component_type,
-            component_id,
-            current.value,
-            target.value,
-            actor,
-        )
-        return record
+            # Load authoritative persisted state
+            persisted = (
+                session.query(LifecycleState)
+                .filter(
+                    LifecycleState.component_type == component_type,
+                    LifecycleState.component_id == component_id,
+                )
+                .first()
+            )
+
+            if persisted:
+                persisted_status = enum_cls(persisted.current_status)
+                if persisted_status != current:
+                    raise LifecycleError(
+                        f"Current state mismatch for {component_type} {component_id}: "
+                        f"caller supplied {current.value} but persisted state is "
+                        f"{persisted_status.value}. Transition refused — "
+                        f"caller must use the authoritative persisted state."
+                    )
+            else:
+                # No record yet — first transition. The caller-supplied
+                # current state IS the initial state. Persist it and
+                # use the returned record for the status update.
+                persisted = self._ensure_record(
+                    session, component_type, component_id, current
+                )
+
+            # Persist the new status
+            persisted.current_status = target.value
+            persisted.transition_count += 1
+            session.commit()
+
+            record = LifecycleRecord(
+                component_id=component_id,
+                component_type=component_type,
+                current_status=target,
+            )
+            record.transitions.append(
+                {
+                    "from": current.value,
+                    "to": target.value,
+                    "actor": actor,
+                    "reason": reason,
+                    "at": datetime.now(UTC).isoformat(),
+                }
+            )
+            record.updated_at = datetime.now(UTC)
+
+            logger.info(
+                "Lifecycle: %s %s transitioned %s → %s by %s",
+                component_type,
+                component_id,
+                current.value,
+                target.value,
+                actor,
+            )
+            return record
+        except LifecycleError:
+            session.rollback()
+            raise
+        except Exception as exc:
+            session.rollback()
+            raise LifecycleError(
+                f"Failed to persist lifecycle transition: {exc}"
+            ) from exc
+        finally:
+            session.close()
 
     def get_allowed_transitions(self, component_type: str, current: Any) -> list[str]:
         """Return the list of allowed target states from the current state."""

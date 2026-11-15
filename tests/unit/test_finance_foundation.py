@@ -447,10 +447,26 @@ class TestLifecycleManager(unittest.TestCase):
         from finance.lifecycle import LifecycleManager
 
         self.lm = LifecycleManager()
+        self._mock_session = MagicMock()
+        self._patcher = patch.object(
+            self.lm, "_session", return_value=self._mock_session
+        )
+        self._patcher.start()
+        self.addCleanup(self._patcher.stop)
+
+    def _make_persisted(self, status_value: str, transition_count: int = 0):
+        """Create a mock LifecycleState record."""
+        record = MagicMock()
+        record.current_status = status_value
+        record.transition_count = transition_count
+        return record
 
     def test_strategy_forward_transition(self) -> None:
         """A valid strategy lifecycle transition succeeds."""
         from finance.lifecycle import StrategyStatus
+
+        # First transition: no persisted record, so current is the initial state
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
 
         record = self.lm.transition(
             "strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED
@@ -462,6 +478,8 @@ class TestLifecycleManager(unittest.TestCase):
         """An invalid strategy transition raises LifecycleError."""
         from finance.lifecycle import LifecycleError, StrategyStatus
 
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
+
         with self.assertRaises(LifecycleError):
             self.lm.transition(
                 "strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.APPROVED
@@ -471,9 +489,20 @@ class TestLifecycleManager(unittest.TestCase):
         """A full model lifecycle path works."""
         from finance.lifecycle import ModelStatus
 
+        # First transition creates the record
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
         r1 = self.lm.transition("model", "m-1", ModelStatus.TRAINING, ModelStatus.EVALUATED)
+
+        # Second transition: persisted record now exists at EVALUATED
+        persisted = self._make_persisted(ModelStatus.EVALUATED.value, 1)
+        self._mock_session.query.return_value.filter.return_value.first.return_value = persisted
         r2 = self.lm.transition("model", "m-1", ModelStatus.EVALUATED, ModelStatus.APPROVED)
+
+        # Third transition: persisted at APPROVED
+        persisted.current_status = ModelStatus.APPROVED.value
+        persisted.transition_count = 2
         r3 = self.lm.transition("model", "m-1", ModelStatus.APPROVED, ModelStatus.DEPLOYED)
+
         self.assertEqual(r1.current_status, ModelStatus.EVALUATED)
         self.assertEqual(r3.current_status, ModelStatus.DEPLOYED)
 
@@ -481,15 +510,29 @@ class TestLifecycleManager(unittest.TestCase):
         """A full agent lifecycle path works."""
         from finance.lifecycle import AgentStatus
 
-        r1 = self.lm.transition("agent", "a-1", AgentStatus.REGISTERED, AgentStatus.CONFIGURED)
-        r2 = self.lm.transition("agent", "a-1", AgentStatus.CONFIGURED, AgentStatus.EVALUATED)
-        r3 = self.lm.transition("agent", "a-1", AgentStatus.EVALUATED, AgentStatus.APPROVED)
+        # Create initial record
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
+        self.lm.transition("agent", "a-1", AgentStatus.REGISTERED, AgentStatus.CONFIGURED)
+
+        persisted = self._make_persisted(AgentStatus.CONFIGURED.value, 1)
+        self._mock_session.query.return_value.filter.return_value.first.return_value = persisted
+        self.lm.transition("agent", "a-1", AgentStatus.CONFIGURED, AgentStatus.EVALUATED)
+
+        persisted.current_status = AgentStatus.EVALUATED.value
+        persisted.transition_count = 2
+        self.lm.transition("agent", "a-1", AgentStatus.EVALUATED, AgentStatus.APPROVED)
+
+        persisted.current_status = AgentStatus.APPROVED.value
+        persisted.transition_count = 3
         r4 = self.lm.transition("agent", "a-1", AgentStatus.APPROVED, AgentStatus.ACTIVE)
+
         self.assertEqual(r4.current_status, AgentStatus.ACTIVE)
 
     def test_terminal_state_rejects_transition(self) -> None:
         """Terminal states (retired) accept no further transitions."""
         from finance.lifecycle import LifecycleError, ModelStatus
+
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
 
         with self.assertRaises(LifecycleError):
             self.lm.transition("model", "m-1", ModelStatus.RETIRED, ModelStatus.DEPLOYED)
@@ -498,10 +541,48 @@ class TestLifecycleManager(unittest.TestCase):
         """String status values are normalized to enum members."""
         from finance.lifecycle import StrategyStatus
 
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
+
         record = self.lm.transition(
             "strategy", "strat-1", "research", "backtested"
         )
         self.assertEqual(record.current_status, StrategyStatus.BACKTESTED)
+
+    def test_stale_current_state_rejected(self) -> None:
+        """A caller-supplied current that mismatches persisted state is rejected.
+
+        This is the core Item 6 fix: the manager no longer trusts the
+        caller's assertion of current state — it validates against the
+        authoritative persisted record.
+        """
+        from finance.lifecycle import LifecycleError, StrategyStatus
+
+        # Persisted state is BACKTESTED, but caller claims RESEARCH
+        persisted = self._make_persisted(StrategyStatus.BACKTESTED.value, 1)
+        self._mock_session.query.return_value.filter.return_value.first.return_value = persisted
+
+        with self.assertRaises(LifecycleError) as ctx:
+            self.lm.transition(
+                "strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED
+            )
+        self.assertIn("mismatch", str(ctx.exception).lower())
+
+    def test_get_current_status_returns_persisted(self) -> None:
+        """get_current_status loads the authoritative persisted state."""
+        from finance.lifecycle import StrategyStatus
+
+        persisted = self._make_persisted(StrategyStatus.MONITORED.value, 5)
+        self._mock_session.query.return_value.filter.return_value.first.return_value = persisted
+
+        status = self.lm.get_current_status("strategy", "strat-1")
+        self.assertEqual(status, StrategyStatus.MONITORED)
+
+    def test_get_current_status_none_when_no_record(self) -> None:
+        """get_current_status returns None when no record exists."""
+        self._mock_session.query.return_value.filter.return_value.first.return_value = None
+
+        status = self.lm.get_current_status("strategy", "strat-unknown")
+        self.assertIsNone(status)
 
     def test_get_allowed_transitions(self) -> None:
         """Allowed transitions are returned correctly."""
