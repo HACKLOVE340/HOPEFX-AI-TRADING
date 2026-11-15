@@ -37,7 +37,7 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "finance", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.audit]
@@ -198,7 +198,14 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["api", "brokers", "cache", "config", "core", "data_layer", "infrastructure", "invariants", "market_data", "ml", "notifications", "persistence", "research", "resilience", "risk", "shadow", "social"]
+imports = ["api", "brokers", "cache", "config", "core", "data_layer", "finance", "infrastructure", "invariants", "market_data", "ml", "notifications", "persistence", "research", "resilience", "risk", "shadow", "social"]
+forbidden_importers = []
+
+[package.finance]
+domain = "financial"
+status = "canonical"
+tier = "core"
+imports = ["database", "core", "events"]
 forbidden_importers = []
 
 [package.explainability]
@@ -474,7 +481,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "chaos", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "events", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "chaos", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "events", "execution", "explainability", "finance", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.tracing]
