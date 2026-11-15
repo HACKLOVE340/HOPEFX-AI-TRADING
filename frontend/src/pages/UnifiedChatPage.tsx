@@ -487,7 +487,10 @@ const UnifiedChatPage: React.FC = () => {
     } else if (kind === 'financial') {
       loadPromises.push(superadminApi.revenueStats().then(r => setPanelData({ revenue: r.data })));
     } else if (kind === 'feature-flags') {
-      loadPromises.push(superadminApi.featureFlags().then(r => setPanelData({ flags: r.data })));
+      loadPromises.push(superadminApi.featureFlags().then(r => {
+        const data = r.data as { flags?: Array<Record<string, unknown>> };
+        setPanelData({ flags: Array.isArray(data?.flags) ? data.flags : [] });
+      }));
     } else if (kind === 'logs') {
       loadPromises.push(superadminApi.logs({ limit: '100' }).then(r => setPanelData({ logs: r.data })));
     } else if (kind === 'platform') {
@@ -796,7 +799,7 @@ const UnifiedChatPage: React.FC = () => {
               value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} rows={1}
               disabled={activeEntry?.kind !== 'assistant' && activeEntry?.kind !== 'community'} />
             <div className="uc-composer-actions">
-              {activeEntry?.kind === 'assistant' && (sending ? (
+              {(activeEntry?.kind === 'assistant' || activeEntry?.kind === 'community') && (sending ? (
                 <button className="uc-cancel-btn" onClick={() => { setSending(false); }} title="Stop">
                   <Square size={16} />
                 </button>
@@ -1019,7 +1022,7 @@ const UnifiedChatPage: React.FC = () => {
     }
 
     if (kind === 'financial') {
-      const r = d as Record<string, unknown>;
+      const r = (d as { revenue?: Record<string, unknown> }).revenue || {};
       return (
         <div className="uc-panel-card">
           <div className="uc-panel-card-header">
