@@ -598,6 +598,32 @@ async def execute_intervention(
             )
         authorization_basis = "approval"
 
+    # ── Fail-closed pre-trade gates ────────────────────────────────────────
+    # An intervention that closes a position is an order placement. It must
+    # respect the same halts as every other order route — a kill switch that
+    # is active, or a trading pause, blocks this execution just as it blocks
+    # a REST order. The gates are checked AFTER the approval is consumed so
+    # that a halted deployment does not burn an approval token.
+    from risk.enforcement import enforce_pre_trade_gates
+
+    try:
+        enforce_pre_trade_gates()
+    except Exception as exc:
+        _event(
+            intervention_id,
+            "refused",
+            user.sub,
+            gate="pre_trade_halt",
+            reason=str(exc),
+        )
+        if isinstance(exc, HTTPException):
+            raise
+        raise InterventionRefusal(
+            "pre_trade_halt",
+            f"trading is halted: {exc}",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        ) from exc
+
     # From here the approval is spent. Every exit path records an outcome, which
     # is why the ledger write is not in a `finally` that could mask a refusal.
     _event(
