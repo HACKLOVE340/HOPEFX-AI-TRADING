@@ -132,6 +132,7 @@ const Settings            = React.lazy(() => import('./pages/Settings'));
 const TwoFactorSetup      = React.lazy(() => import('./pages/TwoFactorSetup'));
 const NotificationsPage   = React.lazy(() => import('./pages/NotificationsPage'));
 const KYCPage             = React.lazy(() => import('./pages/KYCPage'));
+const UnifiedChatPage     = React.lazy(() => import('./pages/UnifiedChatPage'));
 const ChatPage            = React.lazy(() => import('./pages/ChatPage'));
 const AIAssistant         = React.lazy(() => import('./pages/AIAssistant'));
 const AIWorkspace         = React.lazy(() => import('./pages/AIWorkspace').then(m => ({ default: m.AIWorkspace })));
@@ -718,7 +719,7 @@ const AppShell: React.FC = () => {
             <Route path="/notifications"   element={wrap(<AuthGuard><NotificationsPage /></AuthGuard>)} />
             <Route path="/support"         element={wrap(<AuthGuard><Support /></AuthGuard>)} />
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
-            <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
+            <Route path="/chat"            element={wrap(<AuthGuard><UnifiedChatPage /></AuthGuard>)} />
             <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
             <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />

@@ -40,7 +40,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/marketplace': 'Strategies and indicators published by other traders.',
   '/affiliate': 'Your referrals, conversions and commission.',
   '/teams': 'Shared books and desks you belong to.',
-  '/chat': 'Talk to other traders in real time.',
+  '/chat': 'Unified chat: AI assistant, community, and admin — all in one place.',
   '/copy-trading': 'Mirror another trader, with your own sizing and limits.',
 
   '/profile': 'Your public trader profile and what others can see.',
