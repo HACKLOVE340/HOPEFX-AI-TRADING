@@ -215,6 +215,8 @@ def upgrade() -> None:
             sa.Column("status", sa.String(20), nullable=False, server_default="pending"),
             sa.Column("attempt_count", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("error_json", sa.Text(), nullable=True),
+            sa.Column("claimed_by", sa.String(100), nullable=True),
+            sa.Column("claimed_at", sa.DateTime(timezone=True), nullable=True),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
             sa.CheckConstraint(

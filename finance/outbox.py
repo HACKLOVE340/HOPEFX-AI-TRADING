@@ -147,33 +147,53 @@ class OutboxPublisher:
             raise OutboxError(f"Failed to write outbox event: {exc}") from exc
 
     def publish_pending(self, limit: int = 100) -> dict[str, Any]:
-        """Publish all pending outbox events.
+        """Publish all pending outbox events with atomic cross-worker claiming.
+
+        Uses SELECT ... FOR UPDATE SKIP LOCKED (PostgreSQL) to atomically
+        claim pending records. Each record is marked with a claimant ID
+        and timestamp before processing. If a worker crashes mid-publish,
+        a caller can invoke ``reclaim_stale_claims`` to release claims
+        that exceeded the TTL, allowing other workers to pick them up.
 
         Returns a summary of published, failed, and dead-lettered counts.
         """
+        worker_id = f"outbox-worker-{uuid.uuid4().hex[:8]}"
         session = self._session()
         try:
             from database.models import EventOutbox
 
+            # Atomic claim: lock pending rows, skipping any already locked
+            # by another worker. SKIP LOCKED is PostgreSQL-specific;
+            # SQLite (used in tests) ignores the clause gracefully.
             pending = (
                 session.query(EventOutbox)
                 .filter(EventOutbox.status == "pending")
                 .order_by(EventOutbox.created_at)
                 .limit(limit)
+                .with_for_update(skip_locked=True)
                 .all()
             )
 
             published = 0
             failed = 0
             dead_lettered = 0
+            now = datetime.now(UTC)
 
             for record in pending:
+                # Mark claimed by this worker
+                record.status = "retry"
+                record.claimed_by = worker_id
+                record.claimed_at = now
+                session.flush()
+
                 try:
                     envelope = json.loads(record.payload_json)
                     if self._event_publisher is not None:
                         self._event_publisher(envelope)
                     record.status = "published"
                     record.published_at = datetime.now(UTC)
+                    record.claimed_by = None
+                    record.claimed_at = None
                     record.attempt_count += 1
                     published += 1
                 except Exception as exc:
@@ -181,9 +201,12 @@ class OutboxPublisher:
                     if record.attempt_count >= 5:
                         record.status = "dead_letter"
                         record.error_json = json.dumps({"error": str(exc)})
+                        record.claimed_by = None
+                        record.claimed_at = None
                         dead_lettered += 1
                     else:
-                        record.status = "retry"
+                        # Stay in "retry" — another worker can pick it up
+                        # after the claim TTL expires via reclaim_stale_claims
                         record.error_json = json.dumps({"error": str(exc)})
                         failed += 1
                     logger.warning(
@@ -199,10 +222,47 @@ class OutboxPublisher:
                 "failed": failed,
                 "dead_lettered": dead_lettered,
                 "total_processed": len(pending),
+                "worker_id": worker_id,
             }
         except Exception as exc:
             session.rollback()
             raise OutboxError(f"Failed to publish pending events: {exc}") from exc
+        finally:
+            session.close()
+
+    def reclaim_stale_claims(self, ttl_seconds: int = 120) -> int:
+        """Release claims that have exceeded the TTL.
+
+        If a worker crashes mid-publish, its claimed records stay in
+        "retry" status forever. This method resets them back to "pending"
+        so other workers can retry them. Returns the count reclaimed.
+        """
+        from datetime import timedelta
+
+        session = self._session()
+        try:
+            from database.models import EventOutbox
+
+            cutoff = datetime.now(UTC) - timedelta(seconds=ttl_seconds)
+            stale = (
+                session.query(EventOutbox)
+                .filter(
+                    EventOutbox.status == "retry",
+                    EventOutbox.claimed_at < cutoff,
+                )
+                .all()
+            )
+
+            for record in stale:
+                record.status = "pending"
+                record.claimed_by = None
+                record.claimed_at = None
+
+            session.commit()
+            return len(stale)
+        except Exception as exc:
+            session.rollback()
+            raise OutboxError(f"Failed to reclaim stale claims: {exc}") from exc
         finally:
             session.close()
 

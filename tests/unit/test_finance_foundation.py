@@ -369,7 +369,7 @@ class TestPositionEventService(unittest.TestCase):
         """Position consistency check compares event sum vs expected."""
         # get_account_events returns list of dicts with quantity_change as string
         mock_events = [{"quantity_change": "1.0"}, {"quantity_change": "2.0"}]
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = []
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = []
         # Patch get_account_events to return our mock events
         with patch.object(self.service, "get_account_events", return_value=mock_events):
             result = self.service.verify_position_consistency(
@@ -518,7 +518,7 @@ class TestOutboxPublisher(unittest.TestCase):
         })
         mock_record.attempt_count = 0
 
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [mock_record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
         self.publisher._event_publisher = lambda envelope: None
 
         result = self.publisher.publish_pending()
@@ -538,12 +538,97 @@ class TestOutboxPublisher(unittest.TestCase):
         })
         mock_record.attempt_count = 4
 
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.all.return_value = [mock_record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
         self.publisher._event_publisher = lambda envelope: (_ for _ in ()).throw(RuntimeError("bus down"))
 
         result = self.publisher.publish_pending()
         self.assertEqual(result["dead_lettered"], 1)
         self.assertEqual(mock_record.status, "dead_letter")
+
+    def test_publish_marks_claim(self) -> None:
+        """Each processed record is marked with a claimant before publishing."""
+        mock_record = MagicMock()
+        mock_record.status = "pending"
+        mock_record.event_id = "evt-3"
+        mock_record.payload_json = json.dumps({
+            "event_id": "evt-3",
+            "event_type": "order_submitted",
+            "aggregate_id": "order-1",
+            "payload": {},
+        })
+        mock_record.attempt_count = 0
+        mock_record.claimed_by = None
+        mock_record.claimed_at = None
+
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
+        self.publisher._event_publisher = lambda envelope: None
+
+        result = self.publisher.publish_pending()
+        self.assertEqual(result["published"], 1)
+        self.assertIsNotNone(result.get("worker_id"))
+        # Claim cleared after successful publish
+        self.assertIsNone(mock_record.claimed_by)
+        self.assertIsNone(mock_record.claimed_at)
+
+    def test_failed_publish_keeps_claim(self) -> None:
+        """A failed publish leaves the claim in place for TTL-based reclaim."""
+        mock_record = MagicMock()
+        mock_record.status = "pending"
+        mock_record.event_id = "evt-4"
+        mock_record.payload_json = json.dumps({
+            "event_id": "evt-4",
+            "event_type": "order_submitted",
+            "aggregate_id": "order-1",
+            "payload": {},
+        })
+        mock_record.attempt_count = 0
+        mock_record.claimed_by = None
+        mock_record.claimed_at = None
+
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
+        self.publisher._event_publisher = lambda envelope: (_ for _ in ()).throw(RuntimeError("bus down"))
+
+        result = self.publisher.publish_pending()
+        self.assertEqual(result["failed"], 1)
+        # Record stays in "retry" with claim intact
+        self.assertEqual(mock_record.status, "retry")
+        self.assertIsNotNone(mock_record.claimed_by)
+        self.assertIsNotNone(mock_record.claimed_at)
+
+    def test_reclaim_stale_claims(self) -> None:
+        """Stale claims are reset back to pending for retry."""
+        from datetime import UTC, datetime, timedelta
+
+        stale_record = MagicMock()
+        stale_record.status = "retry"
+        stale_record.claimed_by = "dead-worker"
+        stale_record.claimed_at = datetime.now(UTC) - timedelta(seconds=200)
+
+        self._mock_session.query.return_value.filter.return_value.all.return_value = [stale_record]
+
+        count = self.publisher.reclaim_stale_claims(ttl_seconds=120)
+        self.assertEqual(count, 1)
+        self.assertEqual(stale_record.status, "pending")
+        self.assertIsNone(stale_record.claimed_by)
+        self.assertIsNone(stale_record.claimed_at)
+
+    def test_reclaim_skips_fresh_claims(self) -> None:
+        """Claims within the TTL are not reclaimed."""
+        from datetime import UTC, datetime
+
+        fresh_record = MagicMock()
+        fresh_record.status = "retry"
+        fresh_record.claimed_by = "active-worker"
+        fresh_record.claimed_at = datetime.now(UTC)
+
+        # The query filters by claimed_at < cutoff, so fresh claims
+        # return no rows from the database — the mock returns [].
+        self._mock_session.query.return_value.filter.return_value.all.return_value = []
+
+        count = self.publisher.reclaim_stale_claims(ttl_seconds=120)
+        self.assertEqual(count, 0)
+        # fresh_record was never returned, so its state is unchanged
+        self.assertEqual(fresh_record.status, "retry")
 
 
 # ═══════════════════════════════════════════════════════════════════════════

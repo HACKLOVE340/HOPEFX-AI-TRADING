@@ -1184,6 +1184,8 @@ class EventOutbox(Base):
     status = Column(String(20), nullable=False, default="pending", index=True)
     attempt_count = Column(Integer, nullable=False, default=0)
     error_json = Column(Text, nullable=True)
+    claimed_by = Column(String(100), nullable=True)
+    claimed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
     published_at = Column(DateTime(timezone=True), nullable=True)
 
