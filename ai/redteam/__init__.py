@@ -36,6 +36,14 @@
 * ``policy`` -- execution gateway with kill switch, scope validation, human
                 approval, rate limiting, and audit trail.
 
+**Isolated execution infrastructure (new)**
+* ``isolation`` -- per-mission ephemeral state: synthetic accounts, paper
+                  brokers, fake ledgers. Nothing here can reach a real venue.
+* ``evidence``  -- hash-chained, append-only evidence log. Each entry
+                  digests the previous, so tampering breaks the chain.
+* ``sandbox``   -- bounded executor that wraps adapter execution with
+                  timeout, output capture, and evidence collection.
+
 All deterministic heuristics and safe internal simulations. No network calls,
 no model calls, no autonomous action. The load-bearing controls remain the
 approval gates downstream.
@@ -67,6 +75,22 @@ from ai.redteam.policy import (
     AuditEntry,
     RedTeamPolicyGateway,
 )
+from ai.redteam.isolation import (
+    SyntheticAccount,
+    PaperOrder,
+    PaperPosition,
+    PaperBroker,
+    FakeLedger,
+    IsolationContext,
+)
+from ai.redteam.evidence import (
+    EvidenceEntry,
+    EvidenceCollector,
+)
+from ai.redteam.sandbox import (
+    SandboxResult,
+    RedTeamSandbox,
+)
 
 __all__ = [
     # Intelligence core
@@ -92,4 +116,15 @@ __all__ = [
     "ScopeEntry",
     "AuditEntry",
     "RedTeamPolicyGateway",
+    # Isolated execution
+    "SyntheticAccount",
+    "PaperOrder",
+    "PaperPosition",
+    "PaperBroker",
+    "FakeLedger",
+    "IsolationContext",
+    "EvidenceEntry",
+    "EvidenceCollector",
+    "SandboxResult",
+    "RedTeamSandbox",
 ]
