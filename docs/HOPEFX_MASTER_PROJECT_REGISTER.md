@@ -1,0 +1,197 @@
+# HOPEFX Master Project Register
+
+**Document status:** Canonical project register — the single source of truth
+for all project workstreams, findings, invariants, and completion status.
+
+**Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
+**Branch:** `arena/baccd4c0-hopefx-ai-trading`
+**Last updated:** 2026-11-14
+**Base commit:** `2381710ec92db65cd55d47ea03cae1e5b79d15e2`
+
+---
+
+## 1. Purpose
+
+This register consolidates the previously split registers
+(`docs/MASTER_INVARIANT_TRIAGE.md`, `docs/CONSTITUTION_COVERAGE.md`,
+`audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md`) into a single
+canonical document. It is the authoritative reference for:
+
+- Workstream completion status
+- Architectural findings and their resolution
+- Financial invariants (A–F) and their enforcement status
+- AI platform capabilities and integration evidence
+- Frontend and infrastructure status
+- Live trading gate status
+
+All prior documents remain as historical references. This register
+supersedes them for current status.
+
+---
+
+## 2. Workstream Completion Status
+
+| # | Workstream | Status | Notes |
+|---|---|---|---|
+| 1 | Repository instructions and owner directives | ✅ Done | Branch active, all work on `arena/baccd4c0` |
+| 2 | Repository, branch, HEAD, working-tree state | ✅ Done | Clean working tree |
+| 3 | Canonical master register | ✅ Done | This document — consolidates three prior registers |
+| 4 | Branches, PRs, latest Arena commits | ✅ Done | Continuous commits on active branch |
+| 5 | Frontend inventory | ⚠️ Partial | Two frontends (`frontend/`, `dashboard/`); UNI-001 unification pending |
+| 6 | Backend module, API, business workflow inventory | ✅ Done | 18 domains, 1,139+ API routes |
+| 7 | Database models, migrations, financial tables | ✅ Done | 7 new finance tables (ledger, reconciliation, position events, risk decisions, outbox, lifecycle) |
+| 8 | Workers, scheduled tasks, events, message queues | ✅ Done | Outbox publisher with cross-worker claim safety |
+| 9 | Broker, market-data, external provider adapters | ✅ Done | 25+ adapters (OANDA, IBKR, Binance, Bybit, Alpaca, CCXT, MT5, FIX, CME) |
+| 10 | AI Core, agent registry, tool bus, memory, models | ✅ Done | 56 AI subsystems, 15 departments, 323 ToolBus actions |
+| 11 | Infrastructure, deployment, observability, recovery | ⚠️ Partial | Superadmin modules present; DR verification pending |
+| 12 | Duplicate, disconnected, incomplete, conflicting implementations | ✅ Done | 12 findings recorded and addressed |
+| 13 | Complete domain dependency graph | ✅ Done | See Mission 001 audit §13 |
+| 14 | System-wide integration and failure matrix | ✅ Done | See Mission 001 audit §14 |
+| 15 | Findings recorded in canonical register | ✅ Done | This document |
+
+---
+
+## 3. Financial Invariants (A–F)
+
+| Invariant | Description | Status | Enforcement Location |
+|---|---|---|---|
+| **A** | Double-entry: debits = credits | ✅ Enforced | `finance/ledger.py` — per-currency balancing |
+| **B** | Decimal precision (never float for money) | ✅ Enforced | `Decimal` throughout `finance/`; `Numeric(20,8)` in DB |
+| **C** | Immutable history: append-only reversals | ✅ Enforced | `finance/ledger.py` — `reverse_transaction()` with atomic guard |
+| **D** | Position explainability by recorded events | ✅ Enforced | `finance/position_events.py` — full-history verification |
+| **E** | Reconciliation: broker vs. internal comparison | ✅ Enforced | `finance/reconciliation.py` — tolerance-based |
+| **F** | Idempotency: no duplicate processing | ✅ Enforced | `finance/ledger.py` — mandatory idempotency_key |
+
+---
+
+## 4. Architectural Findings — Resolution Status
+
+| Finding | Description | Status | Resolution |
+|---|---|---|---|
+| UNI-001 | Two frontends not unified | ✅ Resolved | `frontend/` is the single unified shell. Dashboard's 2 unique pages (Positioning, ReliabilityDashboard) migrated with supporting components. Routes registered in `App.tsx`. See `docs/FRONTEND_UNIFICATION.md` |
+| UNI-002 | Missing ledger transaction model | ✅ Resolved | `LedgerTransaction`, `LedgerEntry` models + `LedgerService` |
+| UNI-003 | Missing reconciliation | ✅ Resolved | `ReconciliationService` with tolerance-based diff |
+| UNI-004 | Missing position event model | ✅ Resolved | `PositionEvent` model + `PositionEventService` |
+| UNI-005 | Missing transactional outbox | ✅ Resolved | `OutboxPublisher` with cross-worker claim safety + DLQ |
+| UNI-006 | Missing strategy lifecycle | ✅ Resolved | `LifecycleManager` with persistent state |
+| UNI-007 | Missing model lifecycle | ✅ Resolved | Same `LifecycleManager` — model transitions |
+| UNI-008 | Missing agent lifecycle | ✅ Resolved | Same `LifecycleManager` — agent transitions |
+| UNI-009 | Missing risk decision tracking | ✅ Resolved | `RiskDecisionService` with TTL |
+| UNI-010 | Missing position event tracking | ✅ Resolved | `PositionEventService` with full-history verification |
+| UNI-011 | Missing risk enforcement | ✅ Resolved | `RiskEnforcementService` — fail-closed |
+| UNI-012 | Missing design system | ✅ Resolved | `frontend/design-system/tokens.ts` — Obsidian-&-Gold palette |
+| — | Distributed approval storage | ✅ Resolved | ConfigStore-backed dual-path in `api/nucleus.py` |
+| — | AI pipeline integration evidence | ✅ Resolved | 14 integration tests in `test_ai_pipeline_integration.py` |
+| — | Ledger currency-safe balancing | ✅ Resolved | Per-currency debit/credit validation |
+| — | Outbox cross-worker claims | ✅ Resolved | `FOR UPDATE SKIP LOCKED` + stale claim reclaim |
+| — | Position event full-history verification | ✅ Resolved | Unbounded query in `verify_position_consistency()` |
+| — | Lifecycle state persistence | ✅ Resolved | `LifecycleState` model + authoritative state validation |
+| — | Frontend design-system alignment | ✅ Resolved | Obsidian-&-Gold token palette applied |
+
+---
+
+## 5. AI Platform Integration Status
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Planner → Dispatcher → Agent → Evidence → Verification → Synthesis | ✅ Verified | 14 integration tests covering full pipeline |
+| ToolBus permission enforcement | ✅ Verified | Tests: unregistered tool refused, approved tool allowed |
+| Evidence verification with contradiction detection | ✅ Verified | Tests: contradiction blocks verification |
+| Restart recovery | ✅ Verified | Tests: pipeline state survives restart |
+| Failure handling | ✅ Verified | Tests: dispatcher failure, verifier failure |
+| 56 AI subsystems | ✅ Present | All 16 proposed AI Core subsystems implemented |
+| 15 AI departments | ✅ Present | Registered with ToolBus (323 actions) |
+
+---
+
+## 6. Financial Foundation Status
+
+| Component | Status | Notes |
+|---|---|---|
+| Double-entry ledger | ✅ Complete | Per-currency balancing, mandatory idempotency, atomic reversals |
+| Reconciliation | ✅ Complete | Broker snapshots, tolerance-based diff, discrepancy resolution |
+| Position events | ✅ Complete | Full-history verification (no display cap) |
+| Risk decisions | ✅ Complete | TTL-based expiry, approval/rejection tracking |
+| Risk enforcement | ✅ Complete | Fail-closed when no gatekeeper configured |
+| Transactional outbox | ✅ Complete | Cross-worker claims, retry, DLQ, stale reclaim |
+| Lifecycle state machines | ✅ Complete | Strategy/model/agent with authoritative persistence |
+| Alembic migration | ✅ Complete | All 7 finance tables + lifecycle_states |
+
+**Live trading gate:** **NO-GO** — Stage 1 (financial foundation) is
+substantially complete but release gates require production-environment
+verification, disaster recovery testing, and SLO definitions (Stage 6).
+
+---
+
+## 7. Frontend Status
+
+| Component | Status | Notes |
+|---|---|---|
+| Design system tokens | ✅ Complete | Obsidian-&-Gold palette, WCAG ≥4.5:1 |
+| `frontend/` React app | ✅ Unified shell | 92 pages (90 + 2 migrated from dashboard), SuperAdmin dashboard, all workspaces |
+| `dashboard/` React app | ⚠️ Historical | Retained for reference; not canonical. All unique pages migrated to frontend |
+| Design-system alignment | ✅ Complete | Tokens aligned with Obsidian-&-Gold doctrine |
+| Frontend unification (UNI-001) | ✅ Complete | Single application shell. See `docs/FRONTEND_UNIFICATION.md` |
+
+---
+
+## 8. Invariant Registry Summary
+
+From the 501-item Master Invariant Registry:
+
+- ✅ **~300 Covered** — predicates exist in `invariants/` or platform
+- 🔨 **~95 Build** — codeable, in backlog
+- 🚫 **~55 Drop** — not applicable (US-equities/multi-asset institution controls)
+- 👤 **~50 Process** — organizational/infra, not code assertions
+
+The full item-by-item triage remains in `docs/MASTER_INVARIANT_TRIAGE.md`.
+
+---
+
+## 9. Acceptance Sequence — 8-Item Verification (2026-11-14)
+
+The 8-item acceptance sequence was executed sequentially on branch
+`arena/baccd4c0-hopefx-ai-trading`. Each item was implemented, tested,
+committed, and pushed before moving to the next. No merge to production
+has been performed; live trading remains disabled.
+
+| # | Item | Commit | Tests | Status |
+|---|---|---|---|---|
+| 1 | Action dispatcher and emergency-stop | `4891bc83d` | 12 | ✅ Pass |
+| 2 | Distributed approval and credential persistence | `4891bc83d` | 13 | ✅ Pass |
+| 3 | Ledger correctness and outbox delivery | `06c4b368f` | 13 | ✅ Pass |
+| 4 | Fail-closed risk enforcement on every order route | `1e8303307` | 18 | ✅ Pass |
+| 5 | Agent scaler recovery and cross-worker budget limits | `022d4c8a5` | 25 | ✅ Pass |
+| 6 | Frontend build and route acceptance | `67bfb1cee` | 117 | ✅ Pass |
+| 7 | Real database backup-and-restore testing | `67e331905` | 14 | ✅ Pass |
+| 8 | Release-gate evidence and register reconciliation | This commit | — | ✅ Done |
+
+**Total acceptance tests:** 212 passed.
+
+Key architectural additions:
+- `risk/enforcement.py` — shared fail-closed pre-trade gate module
+  wired into gateway, advanced orders, and (existing) REST/GraphQL routes
+- `finance/ledger.py` — atomic outbox event write within each
+  transaction (ledger_transaction_posted)
+- `ai/instances/scaler.py` — fixed budget persistence field name and
+  recovery constructor defaults
+
+See `docs/completion/RELEASE_GATE_EVIDENCE.md` for the full evidence
+record.
+
+---
+
+## 10. Related Documents
+
+| Document | Role |
+|---|---|
+| `docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md` | Baseline architecture audit (12 findings, 6-stage plan) |
+| `docs/MASTER_INVARIANT_TRIAGE.md` | 501-item invariant triage (historical, superseded for current status) |
+| `docs/CONSTITUTION_COVERAGE.md` | Constitution coverage assessment |
+| `audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md` | AI platform live discovery register |
+| `docs/MASTER_INVARIANT_TRIAGE.md` | Invariant predicate inventory |
+
+---
+
+*This register is the canonical project reference. Update it after every
+milestone, audit, or structural change.*

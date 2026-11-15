@@ -91,7 +91,7 @@ def tail_bars(
                 header = next(reader)
             except StopIteration:
                 return None, f"{path.name} is empty"
-            keep = deque(maxlen=bars)
+            keep = deque(maxlen=bars)  # type: ignore[var-annotated]
             for row in reader:
                 if row:
                     keep.append(row)

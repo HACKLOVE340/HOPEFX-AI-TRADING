@@ -229,7 +229,7 @@ def _load_strategy(
     params: dict | None = None,
     symbol: str = "XAUUSD",
     timeframe: str = "1h",
-):
+) -> Any:
     """Build a strategy through `strategies.registry`.
 
     This used to import the class straight out of `_STRATEGY_MAP` and call `cls(**params)`,
@@ -374,7 +374,7 @@ def _fetch_ohlcv(symbol: str, start: str, end: str, freq: str) -> pd.DataFrame:
 
     # 1. Try yfinance
     try:
-        import yfinance as yf
+        import yfinance as yf  # type: ignore[import-untyped]
 
         interval_map = {"1d": "1d", "1h": "1h", "15m": "15m", "5m": "5m"}
         interval = interval_map.get(freq, "1d")
@@ -538,7 +538,7 @@ async def _run_backtest(req: BacktestRequest) -> dict:
             "losing_trades": result.losing_trades,
             "profit_factor": result.profit_factor,
             "sharpe_se": result.sharpe_se,
-            "strategy_errors": errors[:5],
+            "strategy_errors": errors[:5],  # type: ignore[dict-item]
             "bars": len(result.equity_curve or []),
         }
     )
@@ -584,7 +584,7 @@ def _run_real_backtest(
 
     end_dt = datetime.now(UTC)
     start_dt = end_dt - timedelta(days=days)
-    req = BacktestRequest(
+    req = BacktestRequest(  # type: ignore[call-arg]
         strategy=strategy_name,
         symbol=symbol,
         start_date=start_dt.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -595,7 +595,7 @@ def _run_real_backtest(
 
 
 @router.get("/strategies")
-async def list_strategies(_user: TokenPayload = Depends(get_current_user)):
+async def list_strategies(_user: TokenPayload = Depends(get_current_user)) -> Any:
     """List the strategies this deployment can actually build.
 
     The list is filtered by the registry that builds them, so it cannot advertise a name
@@ -614,7 +614,7 @@ async def list_strategies(_user: TokenPayload = Depends(get_current_user)):
 async def run_backtest(
     req: BacktestRequest,
     _user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> BacktestResult:
     """
     Run a backtest for the given strategy and symbol.
 
@@ -728,7 +728,7 @@ async def run_backtest(
 async def list_walk_forward_results(
     _user: TokenPayload = Depends(get_current_user),
     limit: int = 20,
-):
+) -> Any:
     """Return the caller's walk-forward results, newest first."""
     _load_wf_results_from_db()
     mine = [r for r in _wf_results.values() if _visible_run(r, _user.sub)]
@@ -737,7 +737,7 @@ async def list_walk_forward_results(
 
 
 @router.get("/walk-forward/latest")
-async def get_latest_walk_forward(_user: TokenPayload = Depends(get_current_user)):
+async def get_latest_walk_forward(_user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return the most recent walk-forward result.
 
     Returns 404 when no walk-forward run has been executed yet.
@@ -759,7 +759,7 @@ async def get_latest_walk_forward(_user: TokenPayload = Depends(get_current_user
 
 
 @router.get("/walk-forward/{run_id}")
-async def get_walk_forward(run_id: str, _user: TokenPayload = Depends(get_current_user)):
+async def get_walk_forward(run_id: str, _user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return one of the caller's walk-forward results."""
     _load_wf_results_from_db()
     return _owned_run(_wf_results, run_id, _user.sub, kind="Walk-forward result")
@@ -804,7 +804,7 @@ def _run_backtest_window(
     catastrophic for walk-forward, which needs each fold measured over its own
     period — see `_walk_forward_execute` below (F123).
     """
-    req = BacktestRequest(
+    req = BacktestRequest(  # type: ignore[call-arg]
         strategy=strategy_name,
         symbol=symbol,
         start_date=start.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -941,7 +941,7 @@ async def run_walk_forward(
     req: WalkForwardRequest,
     background_tasks: BackgroundTasks,
     _user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """Trigger a walk-forward backtest. Returns run_id immediately; poll GET /walk-forward/{run_id}."""
     run_id = str(uuid.uuid4())
 
@@ -970,7 +970,7 @@ async def run_walk_forward(
 async def list_results(
     _user: TokenPayload = Depends(get_current_user),
     limit: int = 20,
-):
+) -> Any:
     """Return the caller's most recent backtest results, newest first.
 
     This returned every user's runs: a result carries the strategy, symbol,
@@ -986,7 +986,7 @@ async def list_results(
 async def list_results_alias(
     _user: TokenPayload = Depends(get_current_user),
     limit: int = 20,
-):
+) -> Any:
     """Alias for GET /results — used by the frontend backtesting list view."""
     return await list_results(_user=_user, limit=limit)
 
@@ -995,7 +995,7 @@ async def list_results_alias(
 async def get_result(
     run_id: str,
     _user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Get one of the caller's backtest results by run_id."""
     _load_results_from_db()
     if run_id not in _results:
@@ -1016,7 +1016,7 @@ async def get_result(
 async def download_pdf_report(
     run_id: str,
     _user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Generate and stream a PDF report for a completed backtest.
 
@@ -1090,7 +1090,7 @@ class MultiSymbolBacktestResponse(BaseModel):
 async def run_multi_symbol_backtest(
     req: MultiSymbolBacktestRequest,
     _user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Run the multi-symbol backtest engine and return pooled results.
 
@@ -1160,7 +1160,7 @@ async def run_multi_symbol_backtest(
 async def get_latest_multi_symbol_report(
     extended: bool = False,
     _user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Return the most recent saved multi-symbol backtest report.
 
@@ -1193,7 +1193,7 @@ async def get_latest_multi_symbol_report(
     import math
     from fastapi.responses import JSONResponse as _JSONResponse
 
-    def _sanitise(obj):
+    def _sanitise(obj: Any) -> Any:
         if isinstance(obj, float) and not math.isfinite(obj):
             return None
         if isinstance(obj, dict):
@@ -1211,7 +1211,7 @@ async def get_latest_multi_symbol_report(
 )
 async def get_reconciled_investigation(
     _user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Return the root cause investigation for the -4.18 Sharpe reconciled backtest.
 
@@ -1259,7 +1259,7 @@ async def get_reconciled_investigation(
 async def refresh_reconciled_investigation(
     background_tasks: BackgroundTasks,
     _user: TokenPayload = Depends(require_plan("professional")),
-):
+) -> Any:
     """
     Trigger a fresh root cause investigation run in the background.
 
@@ -1267,7 +1267,7 @@ async def refresh_reconciled_investigation(
     Poll GET /api/backtest/reconciled/investigation to retrieve results.
     """
 
-    def _run():
+    def _run() -> Any:
         try:
             import json as _json
             import sys
@@ -1327,7 +1327,7 @@ async def run_replay_backtest(
     """
     run_id = str(uuid.uuid4())[:12]
 
-    async def _run():
+    async def _run() -> Any:
         try:
             from backtesting.replay_connector import ReplayBacktestRunner
 
@@ -1402,7 +1402,7 @@ async def run_regime_stress_test(
     """
     run_id = str(uuid.uuid4())[:12]
 
-    async def _run():
+    async def _run() -> Any:
         try:
             from backtesting.replay_connector import (
                 STRESS_REGIMES,
@@ -1503,7 +1503,7 @@ def _resolve_strategy(strategy_name: str) -> Any:
     is not found in the registry.
     """
 
-    def _microstructure_heuristic(timestamp, symbol, tick, positions, capital, history):
+    def _microstructure_heuristic(timestamp: Any, symbol: Any, tick: Any, positions: Any, capital: Any, history: Any) -> Any:
         """Minimal OFI-based strategy for testing the replay pipeline."""
         from backtesting.engine import Order, OrderSide, OrderType
         # uuid is already imported at module level; alias to avoid shadowing
@@ -1546,7 +1546,7 @@ def _resolve_strategy(strategy_name: str) -> Any:
     return fn
 
 
-def _pdf_imports():
+def _pdf_imports() -> Any:
     """Import reportlab modules, raising HTTP 503 if not installed."""
     try:
         from reportlab.lib import colors
@@ -1576,7 +1576,7 @@ def _pdf_imports():
         ) from None
 
 
-def _pdf_styles(ParagraphStyle, getSampleStyleSheet, colors):
+def _pdf_styles(ParagraphStyle: Any, getSampleStyleSheet: Any, colors: Any) -> Any:
     """Build and return the paragraph style dict for the PDF report."""
     styles = getSampleStyleSheet()
     return {
@@ -1781,7 +1781,7 @@ async def _compat_run_backtest(
     user: TokenPayload = Depends(require_plan("professional")),
 ) -> dict[str, Any]:
     """Alias: POST /api/backtesting/run → run_backtest."""
-    return await run_backtest(body, user)
+    return await run_backtest(body, user)  # type: ignore[return-value]
 
 
 @_compat_router.get("/results", include_in_schema=False)
@@ -1836,4 +1836,4 @@ async def _compat_wf_run(
 ) -> dict[str, Any]:
     """Alias: POST /api/backtesting/walk-forward/run → run_backtest (walk-forward mode)."""
     # Delegate to the primary run endpoint; callers may set body.walk_forward = True
-    return await run_backtest(body, user)
+    return await run_backtest(body, user)  # type: ignore[return-value]

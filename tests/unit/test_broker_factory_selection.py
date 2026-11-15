@@ -1134,9 +1134,11 @@ class TestCMEComexConnector:
         assert info is not None
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         c = self._make_connector()
-        positions = c.get_positions()
-        assert isinstance(positions, list)
+        with pytest.raises(BrokerUnavailableError, match="no execution path"):
+            c.get_positions()
 
     def test_get_market_data_not_connected(self):
         c = self._make_connector()
@@ -1213,9 +1215,11 @@ class TestCPPShimConnector:
         assert info is not None
 
     def test_get_positions_not_connected(self):
+        # CPPShimConnector.get_positions is a stub that always returns [] —
+        # it is a C++ shim bridge, not a real broker with position state.
         c = self._make_connector()
         positions = c.get_positions()
-        assert isinstance(positions, list)
+        assert positions == []
 
 
 # ---------------------------------------------------------------------------
@@ -1537,9 +1541,11 @@ class TestOandaBroker:
 
     @pytest.mark.asyncio
     async def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         b = self._make_broker()
-        result = await b.get_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            await b.get_positions()
 
     @pytest.mark.asyncio
     async def test_place_order_not_connected(self):
@@ -1736,11 +1742,12 @@ class TestIBKRBrokerReal:
 
     @pytest.mark.asyncio
     async def test_get_open_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
         from brokers.ibkr import IBKRBroker
 
         broker = IBKRBroker()
-        result = await broker.get_open_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            await broker.get_open_positions()
 
     @pytest.mark.asyncio
     async def test_place_order_not_connected(self):
@@ -2123,9 +2130,11 @@ class TestMT5BrokerConnector:
 
     @pytest.mark.asyncio
     async def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         b = self._make_broker()
-        positions = await b.get_positions()
-        assert positions == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            await b.get_positions()
 
     @pytest.mark.asyncio
     async def test_get_orders_not_connected(self):

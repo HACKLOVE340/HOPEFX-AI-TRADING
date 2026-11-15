@@ -24,7 +24,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 try:
-    import MetaTrader5 as mt5
+    import MetaTrader5 as mt5  # type: ignore[import-not-found]
 
     MT5_AVAILABLE = True
 except ImportError:
@@ -37,6 +37,7 @@ except ImportError:
 from .base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -108,7 +109,7 @@ class MT5Connector(BrokerConnector):
         if not all([self.server, self.login, self.password]):
             raise ValueError("MT5 connector requires: server, login, password")
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         """
         Connect to MT5 server (any broker/prop firm).
 
@@ -161,7 +162,7 @@ class MT5Connector(BrokerConnector):
 
             return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         """Disconnect from MT5."""
         try:
             mt5.shutdown()
@@ -173,7 +174,7 @@ class MT5Connector(BrokerConnector):
 
             return False
 
-    def place_order(
+    def place_order(  # type: ignore[override]
         self,
         symbol: str,
         side: OrderSide,
@@ -278,7 +279,7 @@ class MT5Connector(BrokerConnector):
                 # Pending order accepted but not yet filled.
                 _status = OrderStatus.PENDING
                 _filled_qty = filled_vol
-                _avg_price = fill_price if fill_price > 0 else price
+                _avg_price = fill_price if fill_price > 0 else price  # type: ignore[assignment]
 
             # Create Order object
             order = Order(
@@ -306,7 +307,7 @@ class MT5Connector(BrokerConnector):
             logger.error("place_order failed for %s: %s", symbol, e)
             return None
 
-    def cancel_order(self, order_id: str) -> bool:
+    def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel pending order."""
         if not self.connected:
             return False
@@ -325,7 +326,7 @@ class MT5Connector(BrokerConnector):
 
             return False
 
-    def get_order(self, order_id: str) -> Order | None:
+    def get_order(self, order_id: str) -> Order | None:  # type: ignore[override]
         """Get order by ID."""
         if not self.connected:
             return None
@@ -342,10 +343,10 @@ class MT5Connector(BrokerConnector):
 
             return None
 
-    def get_positions(self, symbol: str | None = None) -> list[Position]:
+    def get_positions(self, symbol: str | None = None) -> list[Position]:  # type: ignore[override]
         """Get open positions."""
         if not self.connected:
-            return []
+            raise BrokerUnavailableError("MT5 get_positions: broker is not connected")
 
         try:
             positions = mt5.positions_get(symbol=symbol) if symbol else mt5.positions_get()
@@ -375,10 +376,9 @@ class MT5Connector(BrokerConnector):
 
         except Exception as e:
             logger.error("Get positions error: %s", e)
+            raise BrokerUnavailableError(f"MT5 get_positions failed: {e}") from e
 
-            return []
-
-    def close_position(self, symbol: str, quantity: float | None = None) -> bool:
+    def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """Close position (full or partial)."""
         if not self.connected:
             return False
@@ -431,7 +431,7 @@ class MT5Connector(BrokerConnector):
 
             return False
 
-    def get_account_info(self) -> AccountInfo | None:
+    def get_account_info(self) -> AccountInfo | None:  # type: ignore[override]
         """Get account information."""
         if not self.connected:
             logger.warning("get_account_info called while not connected to MT5")
@@ -456,7 +456,7 @@ class MT5Connector(BrokerConnector):
             logger.error("get_account_info failed: %s", e)
             return None
 
-    def get_market_data(  # pylint: disable=arguments-differ
+    def get_market_data(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         timeframe: str = "H1",

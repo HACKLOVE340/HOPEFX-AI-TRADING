@@ -784,6 +784,14 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       presence={presence}
       refused={face.refused}
       reactedWithinMs={face.reactedWithinMs}
+      // Defect 6 (AI_PRESENCE_ACTUAL.md): `mimicking` needs `visionLive` —
+      // frames actually arriving — and the stage knew its camera state but
+      // never passed it, so the mode could never fire. The hand detector's
+      // status is `measured` only when it is receiving frames
+      // (`HandDetector.receiving`), which is the per-frame measurement the
+      // face needs; before that it is a state an operator is in, not a
+      // claim that the camera is live.
+      visionLive={hands.status.state === 'measured'}
       // §26. The heaviest thing on this screen is the animated canvas, so
       // it is the first thing the frame budget takes away. Anything below
       // full fidelity stops it — the presence still draws, it stops

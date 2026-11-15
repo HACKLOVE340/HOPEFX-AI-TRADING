@@ -772,6 +772,35 @@ export const aiCoreApi = {
   /** Which models each vendor currently serves. `provider` narrows it to one. */
   models:       (provider?: string) =>
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),
+  /** The Cluster A department directory and what is actually wired. */
+  departments:  ()                  => api.get('/ai-core/departments'),
+  /** Capability registry: what the Hub spec asks for and how much is real. */
+  capabilityRegistry: ()           => api.get('/ai-core/capabilities/registry'),
+  /** Per-capability readiness dimensions, without collapsing unknowns into success. */
+  capabilityReadiness: ()          => api.get('/ai-core/capabilities/readiness'),
+  /** What the PLATFORM can do, derived from the running route table. */
+  appSurface:   ()                  => api.get('/ai-core/capabilities/app'),
+  /** AI self-context: what the Core knows about its own runtime. */
+  selfContext:  ()                  => api.get('/ai-core/self/context'),
+  /** AI self-calibration: confidence and calibration readings. */
+  selfCalibration: ()               => api.get('/ai-core/self/calibration'),
+  /** AI self-depths: reasoning depth levels per capability. */
+  selfDepths:   ()                  => api.get('/ai-core/self/depths'),
+  /** AI telemetry: live call, latency and throughput metrics. */
+  telemetry:   ()                   => api.get('/ai-core/telemetry'),
+  /** AI review status: pending review queue and decisions. */
+  reviewStatus: ()                  => api.get('/ai-core/review-status'),
+  /** Create a bounded AI Core task (platform_health_sweep, model_route_sweep). */
+  createCoreTask: (kind: string) => api.post('/ai-core/tasks', { kind }),
+  /** List all AI Core tasks (live + durable history). */
+  listCoreTasks: () => api.get('/ai-core/tasks'),
+  /** Get a single AI Core task snapshot. */
+  getCoreTask: (taskId: string) => api.get(`/ai-core/tasks/${taskId}`),
+  /** Cancel a running AI Core task. */
+  cancelCoreTask: (taskId: string) => api.post(`/ai-core/tasks/${taskId}/cancel`, {}),
+  /** Stream a task's progress via SSE (event-stream). */
+  streamCoreTask: (taskId: string, onEvent: (event: { type: string; data?: unknown }) => void, signal?: AbortSignal) =>
+    _streamTaskProgress(taskId, onEvent, signal),
 
   // ── concurrent generation ───────────────────────────────────────────────────
   // Submit returns immediately with a job id; the screen polls `jobs` for every
@@ -1953,6 +1982,92 @@ async function _streamChatRequest(
   }
 }
 
+/**
+ * _streamTaskProgress — consume the SSE stream from GET /ai-core/tasks/:id/stream.
+ *
+ * The endpoint emits `event: snapshot`, `event: progress`, `event: notice`,
+ * and `event: terminal` blocks. This reads them line by line and dispatches
+ * each as a typed event to the caller.
+ */
+async function _streamTaskProgress(
+  taskId: string,
+  onEvent: (event: { type: string; data?: unknown }) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const BASE_URL = (window as unknown as { __API_BASE_URL__?: string }).__API_BASE_URL__ || '/api';
+  const url = `${BASE_URL}/ai-core/tasks/${encodeURIComponent(taskId)}/stream`;
+
+  let bearer = useStore.getState().token;
+  let csrf: string | null = null;
+  if (!bearer) {
+    try {
+      csrf = await _getCsrfToken();
+    } catch { /* non-fatal */ }
+  }
+
+  const headers: Record<string, string> = { Accept: 'text/event-stream' };
+  if (bearer) {
+    headers.Authorization = 'Bearer ' + bearer;
+    headers['X-Access-Token'] = bearer;
+  }
+  if (csrf) headers[CSRF_HEADER] = csrf;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers,
+    signal,
+  });
+
+  if (response.status === 401) {
+    const outcome = await _silentRefresh();
+    if (outcome.token) {
+      bearer = outcome.token;
+      headers.Authorization = 'Bearer ' + bearer;
+      headers['X-Access-Token'] = bearer;
+    }
+  }
+
+  if (!response.ok || !response.body) {
+    onEvent({ type: 'error', data: `Stream failed: ${response.status}` });
+    return;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() || '';
+
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        let eventType = '';
+        let dataStr = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) eventType = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+        }
+        if (!eventType) continue;
+        let data: unknown = dataStr;
+        if (dataStr) {
+          try { data = JSON.parse(dataStr); } catch { /* keep as string */ }
+        }
+        onEvent({ type: eventType, data });
+        if (eventType === 'terminal') return;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export const aiAssistantApi = {
   /** Send a message (and optionally images) to the AI assistant. `session_id`
    *  isolates conversation history (e.g. "assistant" vs "support"). The model
@@ -2643,6 +2758,78 @@ export const safePlatformApi = {
   proposeUpgrade: (body: {
     component: string; target: string; compatibility_checks: string[]; migration_plan: string;
   }) => api.post<{ proposal: ProposalRow; message: string }>('/safe-platform/upgrades/propose', body),
+
+  // ── vision & diagnostics ───────────────────────────────────────────────────
+  visionInterpret: (payload: { image_data: string; media_type: string; prompt?: string }) =>
+    api.post('/safe-platform/vision/interpret', payload, { timeout: 120_000 }),
+  runDiagnostics: (payload: Record<string, unknown> = {}) =>
+    api.post('/safe-platform/diagnostics/run', payload),
+  diagnosticsRun: (runId: string) =>
+    api.get(`/safe-platform/diagnostics/runs/${runId}`),
+  modelHealth: () =>
+    api.get('/safe-platform/models/health'),
+
+  // ── integrations & schedules ──────────────────────────────────────────────
+  integrations: () =>
+    api.get('/safe-platform/integrations'),
+  integrationAction: (payload: Record<string, unknown>) =>
+    api.post('/safe-platform/integrations/action', payload),
+  chatCapabilities: () =>
+    api.get('/safe-platform/chat/capabilities'),
+};
+
+// ── AI Memory API ────────────────────────────────────────────────────────────
+// Backend: /api/memory/*
+
+export const memoryApi = {
+  list:          (params?: Record<string, unknown>) => api.get('/memory', { params }),
+  tiers:         ()  => api.get('/memory/tiers'),
+  update:        (entryId: string, payload: Record<string, unknown>) =>
+    api.patch(`/memory/${entryId}`, payload),
+  longTermPending: () => api.get('/memory/long-term/pending'),
+  approveLongTerm: (proposalId: string) =>
+    api.post(`/memory/long-term/${proposalId}/approve`, {}),
+  rejectLongTerm:  (proposalId: string) =>
+    api.post(`/memory/long-term/${proposalId}/reject`, {}),
+  forget:        (payload: { entry_id?: string; tier?: string; reason?: string }) =>
+    api.post('/memory/forget', payload),
+};
+
+// ── AI Notifications (proactive) ─────────────────────────────────────────────
+// Backend: /api/ai-notifications/*
+
+export const aiNoticeApi = {
+  list:        () => api.get('/ai-notifications'),
+  acknowledge: (key: string) => api.post(`/ai-notifications/${key}/acknowledge`, {}),
+  release:     () => api.post('/ai-notifications/release', {}),
+  policy:      () => api.get('/ai-notifications/policy'),
+  setPolicy:   (payload: Record<string, unknown>) => api.put('/ai-notifications/policy', payload),
+  watches:     () => api.get('/ai-notifications/watches'),
+  addWatch:    (payload: Record<string, unknown>) => api.post('/ai-notifications/watches', payload),
+  markReviewed: (surfaceId: string) => api.post(`/ai-notifications/reviewed/${surfaceId}`, {}),
+};
+
+// ── AI Presence Signals ───────────────────────────────────────────────────────
+// Backend: /api/ai-presence-signals/*
+
+export const presenceSignalApi = {
+  signals: () => api.get('/ai-presence-signals/signals'),
+};
+
+// ── Brain Market Intelligence ─────────────────────────────────────────────────
+// Backend: /api/brain/*
+
+export const brainIntelligenceApi = {
+  health:      () => api.get('/brain/health'),
+  status:      () => api.get('/brain/status'),
+  marketAnalysis: () => api.get('/brain/market-analysis'),
+  insights:    (params?: Record<string, unknown>) => api.get('/brain/insights', { params }),
+  analyze:     (payload: { symbol: string; timeframe?: string }) =>
+    api.post('/brain/analyze', payload, { timeout: 120_000 }),
+  complete:    (payload: Record<string, unknown>) =>
+    api.post('/brain/complete', payload, { timeout: 120_000 }),
+  embed:       (payload: Record<string, unknown>) =>
+    api.post('/brain/embed', payload, { timeout: 60_000 }),
 };
 
 export const devicesApi = {
@@ -2658,4 +2845,77 @@ export const devicesApi = {
   submitJob:        (body: { job_type: string; approval_ref: string; profile?: string; years?: string; runs?: string }) =>
     api.post('/devices/operative/jobs', body),
   cancelJob:        (jobId: string) => api.post(`/devices/operative/jobs/${encodeURIComponent(jobId)}/cancel`, {}),
+};
+
+// ── Red Team ──────────────────────────────────────────────────────────────────
+
+export const redteamApi = {
+  metrics:          () => api.get('/red-team/metrics'),
+  posture:          () => api.get('/red-team/posture'),
+  findings:         () => api.get('/red-team/findings'),
+  selfAssessment:   () => api.get('/red-team/self-assessment'),
+  challenge:        () => api.get('/red-team/challenge'),
+  scenarios:        () => api.get('/red-team/scenarios'),
+  frameworks:       () => api.get('/red-team/frameworks'),
+  acceptanceGates:  () => api.get('/red-team/acceptance-gates'),
+  dataModel:        () => api.get('/red-team/data-model'),
+  adapters:         () => api.get('/red-team/adapters'),
+};
+
+// ── AI Nucleus: Central Intelligence, Workspace, Verification, Authority, Instances, Orchestration ──
+
+export const nucleusApi = {
+  // Complexity classification
+  classify: (request: string) =>
+    api.get('/nucleus/classify', { params: { request } }),
+
+  // Agent selection
+  selectAgents: (request: string) =>
+    api.get('/nucleus/agents', { params: { request } }),
+
+  // Nucleus planning & execution
+  plan: (body: { request: string }) =>
+    api.post('/nucleus/plan', body),
+  execute: (body: { request: string }) =>
+    api.post('/nucleus/execute', body),
+
+  // Workspace
+  workspace: (params?: { agent_id?: string; task_id?: string; division?: string; limit?: number }) =>
+    api.get('/nucleus/workspace', { params }),
+  workspaceStats: () =>
+    api.get('/nucleus/workspace/stats'),
+  deposit: (body: { agent_id: string; task_id: string; finding: string; confidence?: number; division?: string; operator_id?: string; disagreements?: string[] }) =>
+    api.post('/nucleus/workspace/deposit', body),
+  markVerified: (entryId: string, body: { verified?: boolean }) =>
+    api.post(`/nucleus/workspace/verify/${entryId}`, body),
+
+  // Verification
+  verify: (taskId?: string) =>
+    api.get('/nucleus/verification', { params: { task_id: taskId } }),
+
+  // Authority ladder
+  authority: () =>
+    api.get('/nucleus/authority'),
+  issueApproval: (body: { action: string; level: string; operator_id?: string }) =>
+    api.post('/nucleus/authority/approval', body),
+
+  // Instance scaling
+  instances: (roleId?: string) =>
+    api.get('/nucleus/instances', { params: { role_id: roleId } }),
+  spawnInstance: (body: { role_id: string; workload?: string; count?: number }) =>
+    api.post('/nucleus/instances/spawn', body),
+  startInstance: (instanceId: string) =>
+    api.post(`/nucleus/instances/${instanceId}/start`),
+  completeInstance: (instanceId: string, body: { result?: string; progress?: number }) =>
+    api.post(`/nucleus/instances/${instanceId}/complete`, body),
+  scaleDown: (body: { role_id: string; keep_completed?: boolean }) =>
+    api.post('/nucleus/instances/scale-down', body),
+
+  // Orchestration
+  orchestration: (taskId?: string, limit?: number) =>
+    api.get('/nucleus/orchestration', { params: { task_id: taskId, limit } }),
+  runPipeline: (body: { task_id: string; division?: string; evidence?: Record<string, unknown> }) =>
+    api.post('/nucleus/orchestration/pipeline', body),
+  orchestrationStats: () =>
+    api.get('/nucleus/orchestration/stats'),
 };

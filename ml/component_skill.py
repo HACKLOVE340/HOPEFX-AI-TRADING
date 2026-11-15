@@ -273,7 +273,7 @@ def active_model_weight() -> ComponentWeight:
                     reason=(
                         f"declared model is not serving (state={record.get('state')!r}): weight stays 0 "
                         f"until an active, integrity-verified model's oos_auc_ci_low clears the bar "
-                        f"(recorded oos_auc_ci_low={record_metrics.get('oos_auc_ci_low')!r})"
+                        f"(recorded oos_auc_ci_low={record_metrics.get('oos_auc_ci_low')!r})"  # type: ignore[union-attr]
                     ),
                     identity=record.get("sha256"),
                 )

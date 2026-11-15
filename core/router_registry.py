@@ -230,6 +230,7 @@ def register_routers(
     from api.ai_core_jobs import router as ai_core_jobs_router
     from api.ai_core_tasks import router as ai_core_tasks_router
     from api.ai_core_thread import router as ai_core_thread_router
+    from api.redteam import router as redteam_router
     from api.telephony_webhook import router as telephony_webhook_router
     from api.devices import router as devices_router
     from api.geospatial import router as geospatial_router
@@ -242,6 +243,7 @@ def register_routers(
     from api.chat import router as chat_router
     from api.professional_control_plane import router as control_plane_router
     from api.safe_agent_platform import router as safe_agent_platform_router
+    from api.nucleus import router as nucleus_router
 
     # Registered here, not only in api/server.py::create_api_app: production runs
     # `python app.py`, which registers routers through this module. create_api_app
@@ -357,9 +359,11 @@ def register_routers(
         calendar_router,
         control_plane_router,
         safe_agent_platform_router,
+        nucleus_router,
         superadmin_ai_operations_router,
         ai_core_router,
         ai_core_actions_router,
+        redteam_router,
         ai_core_tasks_router,
         ai_core_jobs_router,
         ai_core_thread_router,

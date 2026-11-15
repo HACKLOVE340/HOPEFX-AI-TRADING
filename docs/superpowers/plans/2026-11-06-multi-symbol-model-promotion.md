@@ -60,15 +60,15 @@ live-trading activation is claimed.
 | `ml/model_eligibility.py` | Resolve and verify the model mapped to the requested instrument rather than applying a single global model to every symbol. |
 | `ml/live_inference.py`, `ml/inference_engine.py`, `ml/advanced_predictor.py`, `core/live_trading_gate.py` | Update only call sites that currently assume one global active model; keep existing refusal semantics. |
 | `.github/workflows/retrain.yml`, `.github/workflows/quarterly_retrain.yml` | Refresh approved multi-symbol daily data, train isolated candidates, run bundle gates, and report blocked versus completed promotion accurately. |
-| `scripts/activate_model_bundle.py` (new) | VPS-side fixed-purpose command: validate an immutable staged bundle ID and application revision, then invoke atomic registry promotion without accepting arbitrary commands or paths. |
+| `scripts/activate_model_bundle.py` (planned, not yet created) | VPS-side fixed-purpose command: validate an immutable staged bundle ID and application revision, then invoke atomic registry promotion without accepting arbitrary commands or paths. |
 | `scripts/ci/package_model_bundle.py` (new) | Build a deterministic candidate archive and transfer manifest from the already-gated candidates; no repository write or registry mutation. |
 | `docker-compose.yml`, `deployments/` | Mount persistent active model state read-only in API/trading services; prevent workers from writing active state and make the configured registry path identical across serving processes. |
 | VPS-owned activation wrapper and local-only reload endpoint/socket | Restrict activation to fixed bundle-ID input; serialize with deploys; request and verify bounded reload without granting Docker access. |
 | `docs/runbooks/model-bundle-promotion.md` (new) | Document the dedicated SSH account, pinned host key and GitHub environment secret names, server prerequisites, replay behavior, and refusal/rollback semantics; never include secret values. |
 | `tests/unit/test_model_bundle.py` (new) | Test approved source validation, configured symbol completeness, candidate identity, and failure behavior. |
 | `tests/unit/test_model_registry_symbol_bundle.py` (new) | Test symbol lookup, every promotion refusal, all-or-nothing activation, and legacy registry behavior. |
-| `tests/unit/test_model_eligibility_symbol_routing.py` (new) | Test symbol-specific inference eligibility and refusal for missing, stale, mismatched, or tampered candidates. |
-| `tests/unit/test_model_bundle_activation.py` (new) | Test archive identity, strict bundle ID/path validation, revision mismatch, duplicate activation, and refusal without registry mutation. |
+| `tests/unit/test_model_eligibility_symbol_routing.py` (planned, not yet created) | Test symbol-specific inference eligibility and refusal for missing, stale, mismatched, or tampered candidates. |
+| `tests/unit/test_model_bundle_activation.py` (planned, not yet created) | Test archive identity, strict bundle ID/path validation, revision mismatch, duplicate activation, and refusal without registry mutation. |
 | `tests/unit/test_retrain_workflow_checks_its_own_output.py` | Assert both workflows train the approved bundle, gate the complete output, and do not claim success or skip real evidence requirements. |
 | `tests/unit/test_retrain_horizon5_data_source_and_output.py` | Assert candidate training reads only the selected approved source and preserves isolated output semantics. |
 | `docs/ai/MASTER_OUTSTANDING.md`, `AGENTS.md`, `CLAUDE.md` | Update only measured A0 status and contributor routing/state made stale by this implementation; keep unclosed evidence blockers explicit. |

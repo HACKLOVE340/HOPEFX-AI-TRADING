@@ -398,9 +398,9 @@ class AlertEngine:
             self._alerts_by_symbol[symbol].append(alert_id)
 
             # Update stats
-            self._stats["total_alerts_created"] += 1
+            self._stats["total_alerts_created"] += 1  # type: ignore[operator]
             type_key = condition_type.value
-            self._stats["alerts_by_type"][type_key] = self._stats["alerts_by_type"].get(type_key, 0) + 1
+            self._stats["alerts_by_type"][type_key] = self._stats["alerts_by_type"].get(type_key, 0) + 1  # type: ignore[index, attr-defined]
 
             logger.info("Alert created: %s - %s for %s", alert_id, name, symbol)
 
@@ -696,11 +696,11 @@ class AlertEngine:
 
         # Indicator conditions
         if ctype == AlertConditionType.INDICATOR_ABOVE:
-            indicator_value = indicators.get(condition.indicator, 0)
+            indicator_value = indicators.get(condition.indicator, 0)  # type: ignore[arg-type]
             return indicator_value > threshold, indicator_value
 
         if ctype == AlertConditionType.INDICATOR_BELOW:
-            indicator_value = indicators.get(condition.indicator, 0)
+            indicator_value = indicators.get(condition.indicator, 0)  # type: ignore[arg-type]
             return indicator_value < threshold, indicator_value
 
         # RSI conditions
@@ -750,8 +750,8 @@ class AlertEngine:
         self._trigger_history.append(trigger)
 
         # Update stats
-        self._stats["total_triggers"] += 1
-        self._stats["triggers_by_symbol"][alert.symbol] = self._stats["triggers_by_symbol"].get(alert.symbol, 0) + 1
+        self._stats["total_triggers"] += 1  # type: ignore[operator]
+        self._stats["triggers_by_symbol"][alert.symbol] = self._stats["triggers_by_symbol"].get(alert.symbol, 0) + 1  # type: ignore[index, attr-defined]
 
         logger.info("Alert triggered: %s - %s", alert.id, alert.name)
 

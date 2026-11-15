@@ -33,11 +33,12 @@ from __future__ import annotations
 import math
 import re
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum
 from itertools import pairwise
-from typing import Final
+from typing import Any, Final, cast
 
 from ai.vault.protected import is_protected
 
@@ -271,12 +272,16 @@ class ImprovementLedger:
             unknown = set(fields) - allowed
             if unknown:
                 raise ImprovementError(f"unknown or immutable fields: {sorted(unknown)}")
-            candidate = replace(p, **{k: (tuple(v) if k in {"touches", "evidence"} else v) for k, v in fields.items()})  # type: ignore[arg-type]
+            updates: dict[str, Any] = {
+                k: (tuple(cast("Iterable[Any]", v)) if k in {"touches", "evidence"} else v)
+                for k, v in fields.items()
+            }
+            candidate = replace(p, **updates)
             check_not_forbidden(
                 candidate.touches, candidate.proposed_solution, candidate.observed_problem, candidate.dependencies
             )
             for k, v in fields.items():
-                setattr(p, k, tuple(v) if k in {"touches", "evidence"} else v)  # type: ignore[call-overload]
+                setattr(p, k, tuple(cast("Iterable[Any]", v)) if k in {"touches", "evidence"} else v)
             return p
 
     # lifecycle ----------------------------------------------------------------

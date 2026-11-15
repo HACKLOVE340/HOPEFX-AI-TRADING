@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSock
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
+from typing import Any
 
 logger = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -61,7 +62,7 @@ _MEM_DMS: dict[str, list[dict]] = {}
 _MEM_ONLINE: dict[str, float] = {}
 
 
-def _redis():
+def _redis() -> Any:
     try:
         import redis as _r
 
@@ -74,7 +75,7 @@ def _redis():
         url = redis_url_for_clients()
         if not url:
             return None
-        c = _r.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+        c = _r.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
         c.ping()
         return c
     except Exception:

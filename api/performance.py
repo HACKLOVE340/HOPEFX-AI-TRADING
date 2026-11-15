@@ -157,13 +157,13 @@ async def _personal_equity_and_trades(user_id: str) -> tuple[list[EquityPoint], 
 
 
 @router.get("/account/equity-curve", response_model=list[EquityPoint])
-async def account_equity_curve(user: TokenPayload = Depends(require_role("user"))):
+async def account_equity_curve(user: TokenPayload = Depends(require_role("user"))) -> Any:
     points, _ = await _personal_equity_and_trades(user.sub)
     return points
 
 
 @router.get("/account", response_model=PublicPerformance)
-async def account_performance(user: TokenPayload = Depends(require_role("user"))):
+async def account_performance(user: TokenPayload = Depends(require_role("user"))) -> Any:
     """
     This account's own record, counted from the same rows the trade list shows.
 
@@ -225,7 +225,7 @@ async def account_performance(user: TokenPayload = Depends(require_role("user"))
 
 
 @router.get("/account/weekly")
-async def account_weekly(user: TokenPayload = Depends(require_role("user"))):
+async def account_weekly(user: TokenPayload = Depends(require_role("user"))) -> Any:
     """Seven-day results from this account's closed trades."""
     points, closed = await _personal_equity_and_trades(user.sub)
     cutoff = datetime.now(UTC) - timedelta(days=7)
@@ -462,20 +462,20 @@ def _compute_public_stats(
         else:
             finite = [
                 v
-                for v in closed_trade_pnls
+                for v in closed_trade_pnls  # type: ignore[attr-defined]
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
             ]
-            closed_trade_counts = (len(closed_trade_pnls), len(finite), sum(v > 0 for v in finite))
+            closed_trade_counts = (len(closed_trade_pnls), len(finite), sum(v > 0 for v in finite))  # type: ignore[arg-type]
 
     if closed_trade_counts is None:
         total_trades: int | None = None
         win_rate = None
         trades_note = "The closed-trade store could not be read, so the record is not measured."
     else:
-        total_trades, measured, wins = closed_trade_counts
-        win_rate = round(wins / total_trades * 100, 1) if total_trades and measured == total_trades else None
-        if total_trades and measured != total_trades:
-            trades_note = f"{total_trades} closed trades on record, but only {measured} have finite realised P&L. Win rate is unmeasured."
+        total_trades, measured, wins = closed_trade_counts  # type: ignore[misc]
+        win_rate = round(wins / total_trades * 100, 1) if total_trades and measured == total_trades else None  # type: ignore[has-type]
+        if total_trades and measured != total_trades:  # type: ignore[has-type]
+            trades_note = f"{total_trades} closed trades on record, but only {measured} have finite realised P&L. Win rate is unmeasured."  # type: ignore[has-type]
         elif total_trades:
             trades_note = f"{total_trades} closed trades on record."
         else:
@@ -556,7 +556,7 @@ def _compute_public_stats(
 )
 async def equity_curve(
     _user: TokenPayload = Depends(require_role("user")),
-):
+) -> Any:
     """
     Return the equity curve as a list of {time, value} points.
     Used by the dashboard equity chart and drawdown chart.
@@ -574,7 +574,7 @@ async def equity_curve(
     response_model=PublicPerformance,
     summary="Public performance summary",
 )
-async def public_performance():
+async def public_performance() -> Any:
     """
     Public (no auth required) performance summary.
     Sharpe ratio is only computed after 50+ data points to prevent
@@ -593,7 +593,7 @@ async def public_performance():
 )
 async def generate_weekly_report(
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Manually trigger the weekly performance report.
     Generates JSON + HTML output in reports/output/ and sends email if configured.
@@ -636,7 +636,7 @@ async def generate_weekly_report(
 )
 async def get_latest_weekly_report(
     _user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """
     Return the most recently generated weekly report as JSON.
     Returns 404 if no report has been generated yet.
@@ -663,7 +663,7 @@ async def get_latest_weekly_report(
 )
 async def list_weekly_reports(
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Return a list of all generated weekly report filenames."""
     output_dir = _Path(__file__).parent.parent / "reports" / "output"
     reports = sorted(output_dir.glob("weekly_*.json"), reverse=True)
@@ -678,13 +678,13 @@ async def list_weekly_reports(
 
 
 @router.get("/summary", summary="Authenticated account performance summary")
-async def performance_summary(_user: TokenPayload = Depends(require_role("user"))):
+async def performance_summary(_user: TokenPayload = Depends(require_role("user"))) -> Any:
     """Authenticated account stats; the public route stays deployment-wide."""
     return await account_performance(user=_user)
 
 
 @router.get("/weekly-reports", summary="List weekly reports (alias for /weekly-report/list)")
-async def weekly_reports_list(_user: TokenPayload = Depends(require_role("trader"))):
+async def weekly_reports_list(_user: TokenPayload = Depends(require_role("trader"))) -> Any:
     """List all generated weekly reports — alias used by performanceExtApi."""
     output_dir = _Path(__file__).parent.parent / "reports" / "output"
     reports = sorted(output_dir.glob("weekly_*.json"), reverse=True)
@@ -696,7 +696,7 @@ async def trade_breakdown(
     _user: TokenPayload = Depends(require_role("user")),
     symbol: str | None = None,
     strategy: str | None = None,
-):
+) -> Any:
     """Return trade counts and P&L grouped by symbol and strategy."""
     trades = await _owned_trades(_user.sub)
     by_symbol: dict = {}
@@ -761,7 +761,7 @@ async def trade_breakdown(
 
 
 @router.get("/attribution", summary="P&L attribution by factor")
-async def performance_attribution(_user: TokenPayload = Depends(require_role("trader"))):
+async def performance_attribution(_user: TokenPayload = Depends(require_role("trader"))) -> Any:
     """Return only attribution backed by recorded trade provenance."""
     trades = await _owned_trades(_user.sub)
     total_pnl = sum(float(t.get("realized_pnl", 0.0) or 0.0) for t in trades)
@@ -774,7 +774,7 @@ async def performance_attribution(_user: TokenPayload = Depends(require_role("tr
 
 
 @router.get("/metrics", summary="Performance metrics (alias for /summary)")
-async def performance_metrics(_user: TokenPayload = Depends(require_role("user"))):
+async def performance_metrics(_user: TokenPayload = Depends(require_role("user"))) -> Any:
     """Alias for /summary — used by frontend performanceApi.getMetrics()."""
     return await account_performance(user=_user)
 
@@ -783,7 +783,7 @@ async def performance_metrics(_user: TokenPayload = Depends(require_role("user")
 async def export_performance(
     format: str = "csv",
     _user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Export full trade history as CSV or JSON blob."""
     import csv
     import io
@@ -907,7 +907,7 @@ def _load_trades() -> list[dict]:
                         "quantity": float(qty or 0.0),
                         "entry_price": float(getattr(t, "entry_price", 0) or 0.0),
                         "exit_price": (
-                            float(getattr(t, "exit_price", None))
+                            float(getattr(t, "exit_price", None))  # type: ignore[arg-type]
                             if getattr(t, "exit_price", None) is not None
                             else None
                         ),
@@ -916,10 +916,10 @@ def _load_trades() -> list[dict]:
                         "status": status_str,
                         "strategy": getattr(t, "strategy", None) or "unknown",
                         "entry_time": (
-                            entry_time.isoformat() if hasattr(entry_time, "isoformat") else str(entry_time or "")
+                            entry_time.isoformat() if hasattr(entry_time, "isoformat") else str(entry_time or "")  # type: ignore[union-attr]
                         ),
                         "exit_time": (
-                            exit_time.isoformat()
+                            exit_time.isoformat()  # type: ignore[union-attr]
                             if hasattr(exit_time, "isoformat")
                             else (str(exit_time) if exit_time else None)
                         ),

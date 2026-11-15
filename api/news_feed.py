@@ -16,13 +16,14 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Query
 import contextlib
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/news", tags=["News Feed"])
 
 
-def _get_news_manager():
+def _get_news_manager() -> Any:
     """Retrieve the news feed manager from app state."""
     try:
         from core.app_state import app_state
@@ -32,14 +33,14 @@ def _get_news_manager():
             from data_layer.feeds.news.manager import NewsFeedManager
 
             mgr = NewsFeedManager()
-            app_state.news_feed_manager = mgr
+            app_state.news_feed_manager = mgr  # type: ignore[attr-defined]
         return mgr
     except Exception as e:
         logger.warning(f"News manager init failed: {e}")
         return None
 
 
-def _get_nuclear_scorer():
+def _get_nuclear_scorer() -> Any:
     """Retrieve the geopolitical risk scorer (WORDMAP + optional LLM).
 
     Returns an LLMGeopoliticalScorer, which wraps the deterministic
@@ -55,14 +56,14 @@ def _get_nuclear_scorer():
             from news.geopolitical_llm import LLMGeopoliticalScorer
 
             scorer = LLMGeopoliticalScorer()
-            app_state.nuclear_scorer = scorer
+            app_state.nuclear_scorer = scorer  # type: ignore[attr-defined]
         return scorer
     except Exception as e:
         logger.warning(f"Nuclear scorer init failed: {e}")
         return None
 
 
-async def _severity(scorer, text: str) -> int:
+async def _severity(scorer: Any, text: str) -> int:
     """Return the 0–10 geopolitical severity for a text.
 
     Uses the scorer's async LLM path when available (falls back to WORDMAP
@@ -83,7 +84,7 @@ async def get_news_feed(
     limit: int = Query(50, ge=1, le=200),
     symbol: str | None = Query(None),
     impact: str | None = Query(None, pattern="^(high|medium|low)$"),
-):
+) -> Any:
     """
     Retrieve the latest news articles with sentiment scoring.
     Each article includes: title, source, published_at, url, sentiment,
@@ -129,7 +130,7 @@ async def get_news_feed(
 @router.get("/nuclear-score")
 async def get_nuclear_score(
     symbol: str | None = Query("XAUUSD"),
-):
+) -> Any:
     """
     Get the current nuclear wordmap score for a symbol.
     Returns the aggregate sentiment danger level based on recent news.
@@ -169,7 +170,7 @@ async def get_nuclear_score(
 @router.get("/calendar")
 async def get_economic_calendar(
     days_ahead: int = Query(7, ge=1, le=30),
-):
+) -> Any:
     """
     Get upcoming economic events that may impact trading.
     """
@@ -194,7 +195,7 @@ sentiment_router = APIRouter(prefix="/api/sentiment", tags=["Sentiment"])
 @sentiment_router.get("/latest")
 async def get_sentiment_latest(
     symbol: str | None = Query("XAUUSD"),
-):
+) -> Any:
     """
     Get the latest aggregated sentiment overview for a symbol.
     Returns: overall_score, bullish/bearish/neutral percentages, nuclear_alert.
@@ -223,7 +224,7 @@ async def get_sentiment_latest(
             text = article.get("title", "") + " " + article.get("summary", "")
             scores.append(await _severity(scorer, text))
         if scores:
-            overall_score = sum(scores) / len(scores)
+            overall_score = sum(scores) / len(scores)  # type: ignore[assignment]
             # Severity scale 0–10: ≥5 means at least "pause new entries".
             nuclear_alert = overall_score >= 5
 

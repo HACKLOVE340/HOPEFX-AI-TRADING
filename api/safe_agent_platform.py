@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from api.auth import TokenPayload, require_role
 from ai.policy.roles import quorum
 from api.superadmin._shared import require_superadmin_2fa
-from core.config_store import config_store
+from api.state_store import safe_platform_state
 
 logger = logging.getLogger(__name__)
 
@@ -110,56 +110,6 @@ _MODELS = [
         "secret_status": "server-managed",
     },
 ]
-_INTEGRATIONS: list[dict[str, Any]] = [
-    {
-        "id": "ai-gateway",
-        "name": "AI Gateway",
-        "category": "model",
-        "status": "available",
-        "scopes": ["generate", "reason"],
-        "token": "managed",
-    },
-    {
-        "id": "web-research",
-        "name": "External Research",
-        "category": "research",
-        "status": "not_connected",
-        "scopes": ["read:public_sources"],
-        "token": "server-only",
-    },
-    {
-        "id": "broker",
-        "name": "Broker Account",
-        "category": "execution",
-        "status": "paper_only",
-        "scopes": ["read:account", "paper:orders"],
-        "token": "redacted",
-    },
-]
-_PROPOSALS: list[dict[str, Any]] = []
-_APPROVALS: list[dict[str, Any]] = []
-_PROPOSALS_KEY = "safe_platform:proposals"
-_APPROVALS_KEY = "safe_platform:approvals"
-_INTEGRATIONS_KEY = "safe_platform:integrations"
-_TASKS_KEY = "safe_platform:tasks"
-_ROUTES_KEY = "safe_platform:model_routes"
-_EVIDENCE_KEY = "safe_platform:diagnostic_evidence"
-#: Diagnostic runs retained. Old runs age out; the endpoint says what it keeps.
-_EVIDENCE_LIMIT = 200
-_TASKS: list[dict[str, Any]] = []
-_ROUTES: list[dict[str, Any]] = []
-_EVIDENCE: list[dict[str, Any]] = []
-#: Both limits go through `rate_limiting/advanced.py`, which is Redis-backed
-#: with an in-process fallback, rebinds its client when the event loop changes,
-#: and re-probes after a Redis failure instead of disabling itself permanently.
-#:
-#: This module used to keep two module dicts instead. That made the limit
-#: per-process — with `API_WORKERS>1` each worker enforced its own full
-#: allowance, so 20/minute was 20 per worker and reset on every restart, the
-#: same defect `ai/gateway/budget_store.py` records for the spend ceiling — and
-#: it was a SECOND mechanism for a job this repository already does properly in
-#: one place. Two mechanisms are two places for the same bug, and only one of
-#: them gets the next fix.
 _MAX_REQUESTS_PER_MINUTE = 20
 _MAX_RESEARCH_UNITS_PER_HOUR = 30
 
@@ -171,81 +121,51 @@ def _reject_untrusted_instructions(value: str) -> None:
         raise HTTPException(status_code=400, detail="Research input contains an unsafe instruction pattern")
 
 
-def _load_state() -> None:
-    """Hydrate governance state from the shared Redis/DB config store."""
-    stored_proposals = config_store.get(_PROPOSALS_KEY, default=[])
-    stored_approvals = config_store.get(_APPROVALS_KEY, default=[])
-    stored_integrations = config_store.get(_INTEGRATIONS_KEY, default=[])
-    stored_tasks = config_store.get(_TASKS_KEY, default=[])
-    stored_routes = config_store.get(_ROUTES_KEY, default=[])
-    stored_evidence = config_store.get(_EVIDENCE_KEY, default=[])
-    if isinstance(stored_proposals, list):
-        _PROPOSALS.extend(item for item in stored_proposals if isinstance(item, dict))
-    if isinstance(stored_approvals, list):
-        _APPROVALS.extend(item for item in stored_approvals if isinstance(item, dict))
-    if isinstance(stored_tasks, list):
-        _TASKS.extend(item for item in stored_tasks if isinstance(item, dict))
-    if isinstance(stored_routes, list):
-        _ROUTES.extend(item for item in stored_routes if isinstance(item, dict))
-    if isinstance(stored_evidence, list):
-        _EVIDENCE.extend(item for item in stored_evidence if isinstance(item, dict))
-    if isinstance(stored_integrations, list):
-        for stored in stored_integrations:
-            if isinstance(stored, dict) and stored.get("id"):
-                current = next((entry for entry in _INTEGRATIONS if entry["id"] == stored["id"]), None)
-                if current:
-                    current.update(
-                        {
-                            key: value
-                            for key, value in stored.items()
-                            if key not in {"secret", "token_value", "access_token", "refresh_token"}
-                        }
-                    )
+def _init_integrations() -> None:
+    """Seed default integrations into the shared store when it is empty.
 
-
-def _save_state(changed_by: str) -> None:
-    """Persist proposals and approvals without ever persisting secret values.
-
-    Raises 503 when any write fails. `config_store.set` returns bool -- "True if
-    at least the DB write succeeded" -- and logs `ConfigStore.set: DB write
-    failed` otherwise. Every one of these five calls used to ignore that return
-    value, so a failed write still returned 200 to the operator: state survived
-    only in the module-level lists below, an approval recorded that way vanished
-    on restart, and the operator had been told it was recorded.
+    The defaults live here as a fallback: the store is the source of truth,
+    and on a fresh deployment with no prior writes the integration catalog
+    starts empty. Without this seed the /integrations endpoint would return
+    an empty list on a brand-new deployment.
     """
-    failed: list[str] = []
-
-    def _write(key: str, value: object) -> None:
-        if not config_store.set(key, value, changed_by=changed_by):
-            failed.append(key)
-
-    _write(_PROPOSALS_KEY, _PROPOSALS)
-    _write(_APPROVALS_KEY, _APPROVALS)
-    _write(
-        _INTEGRATIONS_KEY,
-        [
-            {
-                key: value
-                for key, value in item.items()
-                if key not in {"secret", "token_value", "access_token", "refresh_token"}
-            }
-            for item in _INTEGRATIONS
-        ],
+    if safe_platform_state.get_integrations():
+        return
+    # Seed the default catalog once. After this, all changes go through
+    # the store — no module-level list is the working copy.
+    defaults = [
+        {
+            "id": "ai-gateway",
+            "name": "AI Gateway",
+            "category": "model",
+            "status": "available",
+            "scopes": ["generate", "reason"],
+            "token": "managed",
+        },
+        {
+            "id": "web-research",
+            "name": "External Research",
+            "category": "research",
+            "status": "not_connected",
+            "scopes": ["read:public_sources"],
+            "token": "server-only",
+        },
+        {
+            "id": "broker",
+            "name": "Broker Account",
+            "category": "execution",
+            "status": "paper_only",
+            "scopes": ["read:account", "paper:orders"],
+            "token": "redacted",
+        },
+    ]
+    safe_platform_state.mutate(
+        {safe_platform_state.KEY_INTEGRATIONS: defaults},
+        changed_by="system",
     )
-    _write(_TASKS_KEY, _TASKS)
-    _write(_ROUTES_KEY, _ROUTES)
-    _write(_EVIDENCE_KEY, _EVIDENCE)
-
-    if failed:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                f"Could not persist the safe-platform state: {', '.join(failed)}. The action was NOT recorded durably."
-            ),
-        )
 
 
-_load_state()
+_init_integrations()
 
 
 def _superadmin_2fa(user: TokenPayload = Depends(require_superadmin_2fa)) -> TokenPayload:
@@ -358,7 +278,7 @@ def _changes_are_redacted(changes: dict[str, Any] | str | None) -> bool:
     if isinstance(changes, dict):
         stack: list[tuple[str, Any]] = list(changes.items())
     else:
-        stack: list[tuple[str, Any]] = [("", changes)]  # type: ignore[list-item]
+        stack: list[tuple[str, Any]] = [("", changes)]  # type: ignore[no-redef]
     while stack:
         key, value = stack.pop()
         if isinstance(value, dict):
@@ -715,9 +635,8 @@ def queue_observation_proposal(proposal: dict[str, Any]) -> dict[str, Any]:
     attributed to a department. `ai/awareness` calls it in-process through the
     startup factory, which is the only caller.
     """
-    _PROPOSALS.append(proposal)
     try:
-        _save_state(proposal.get("created_by", "awareness"))
+        safe_platform_state.add_proposal(proposal, proposal.get("created_by", "awareness"))
     except Exception:
         logger.exception("could not persist an awareness proposal; it is queued in this process only")
     return proposal
@@ -1037,8 +956,8 @@ async def overview(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
         "human_approval_required": True,
         "agents": copy.deepcopy(_AGENTS),
         "models": copy.deepcopy(_MODELS),
-        "integrations": copy.deepcopy(_INTEGRATIONS),
-        "pending_proposals": len([p for p in _PROPOSALS if p["status"] == "pending"]),
+        "integrations": copy.deepcopy(safe_platform_state.get_integrations()),
+        "pending_proposals": len([p for p in safe_platform_state.get_proposals() if p["status"] == "pending"]),
         "capabilities": {
             "external_read": True,
             "external_write": False,
@@ -1063,9 +982,9 @@ async def route_model(request: ModelRouteRequest, user: TokenPayload = Depends(_
         "changed_at": datetime.now(UTC).isoformat(),
         "side_effects": "none",
     }
-    _ROUTES[:] = [item for item in _ROUTES if item.get("role") != request.role]
-    _ROUTES.append(route)
-    _save_state(user.sub)
+    routes = [item for item in safe_platform_state.get_routes() if item.get("role") != request.role]
+    routes.append(route)
+    safe_platform_state.set_routes(routes, user.sub)
     return {
         "route": route,
         "message": "Route recorded as pending verification; no provider call or secret change was performed.",
@@ -1074,7 +993,8 @@ async def route_model(request: ModelRouteRequest, user: TokenPayload = Depends(_
 
 @router.get("/models/routes")
 async def model_routes(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    return {"items": copy.deepcopy(_ROUTES), "status": "pending_health_check" if _ROUTES else "unconfigured"}
+    routes = safe_platform_state.get_routes()
+    return {"items": copy.deepcopy(routes), "status": "pending_health_check" if routes else "unconfigured"}
 
 
 @router.post("/supervisor/tasks")
@@ -1097,8 +1017,7 @@ async def create_supervisor_task(
         "created_at": datetime.now(UTC).isoformat(),
         "events": [{"type": "task_created", "actor": user.sub}],
     }
-    _TASKS.append(task)
-    _save_state(user.sub)
+    safe_platform_state.add_task(task, user.sub)
     return {"task": copy.deepcopy(task), "message": "Task accepted for planning. No tool or external action has run."}
 
 
@@ -1106,23 +1025,29 @@ async def create_supervisor_task(
 async def list_supervisor_tasks(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     # Task prompts and tool results belong to their creator. Legacy records
     # without ownership cannot be safely shown to any operator.
-    mine = [task for task in _TASKS if task.get("created_by") == user.sub]
+    mine = [task for task in safe_platform_state.get_tasks() if task.get("created_by") == user.sub]
     return {"items": list(reversed(copy.deepcopy(mine))), "side_effects": "blocked_until_human_approval"}
 
 
 @router.post("/supervisor/tasks/{task_id}/cancel")
 async def cancel_supervisor_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == task_id and item.get("created_by") == user.sub), None)
+    task = safe_platform_state.get_task(task_id, created_by=user.sub)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") in {"completed_reviewable_run", "incomplete_reviewable_run", "cancelled"}:
         raise HTTPException(status_code=409, detail="Task cannot be cancelled in its current state")
-    task["status"] = "cancelled"
-    task.setdefault("events", []).append(
-        {"type": "task_cancelled", "actor": user.sub, "at": datetime.now(UTC).isoformat()}
+    safe_platform_state.update_task(
+        task_id,
+        {
+            "status": "cancelled",
+            "events": list(task.get("events", [])) + [
+                {"type": "task_cancelled", "actor": user.sub, "at": datetime.now(UTC).isoformat()}
+            ],
+        },
+        user.sub,
     )
-    _save_state(user.sub)
-    return {"task": copy.deepcopy(task), "message": "Task cancelled and all future tool execution blocked."}
+    updated = safe_platform_state.get_task(task_id, created_by=user.sub)
+    return {"task": copy.deepcopy(updated), "message": "Task cancelled and all future tool execution blocked."}
 
 
 @router.get("/models/health")
@@ -1136,7 +1061,7 @@ async def model_health(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
 
 @router.post("/supervisor/tasks/plan")
 async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
+    task = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if not request.requires_approval:
@@ -1155,12 +1080,20 @@ async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = De
         "side_effects": "blocked",
         "approval_required": True,
     }
-    task["status"] = "awaiting_human_review"
-    task["plan"] = plan
-    task.setdefault("events", []).append({"type": "plan_created", "actor": user.sub, "plan_id": plan["id"]})
-    _save_state(user.sub)
+    safe_platform_state.update_task(
+        request.task_id,
+        {
+            "status": "awaiting_human_review",
+            "plan": plan,
+            "events": list(task.get("events", [])) + [
+                {"type": "plan_created", "actor": user.sub, "plan_id": plan["id"]}
+            ],
+        },
+        user.sub,
+    )
+    updated = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     return {
-        "task": copy.deepcopy(task),
+        "task": copy.deepcopy(updated),
         "plan": plan,
         "message": "Plan created. External content is untrusted evidence and no tool has executed.",
     }
@@ -1168,25 +1101,33 @@ async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = De
 
 @router.post("/supervisor/tasks/{task_id}/approve")
 async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == task_id and item.get("created_by") == user.sub), None)
+    task = safe_platform_state.get_task(task_id, created_by=user.sub)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") != "awaiting_human_review":
         raise HTTPException(status_code=409, detail="Task has no reviewable plan")
-    task["status"] = "approved_for_restricted_execution"
-    task["approved_by"] = user.sub
-    task["approved_at"] = datetime.now(UTC).isoformat()
-    task.setdefault("events", []).append({"type": "human_approval", "actor": user.sub})
-    _save_state(user.sub)
+    safe_platform_state.update_task(
+        task_id,
+        {
+            "status": "approved_for_restricted_execution",
+            "approved_by": user.sub,
+            "approved_at": datetime.now(UTC).isoformat(),
+            "events": list(task.get("events", [])) + [
+                {"type": "human_approval", "actor": user.sub}
+            ],
+        },
+        user.sub,
+    )
+    updated = safe_platform_state.get_task(task_id, created_by=user.sub)
     return {
-        "task": copy.deepcopy(task),
+        "task": copy.deepcopy(updated),
         "message": "Human approval recorded. Execution remains restricted to approved tools and environments.",
     }
 
 
 @router.post("/supervisor/tasks/delegate")
 async def delegate_supervisor_task(request: DelegationRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
+    task = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     available = {agent["id"]: agent for agent in _AGENTS}
@@ -1205,13 +1146,19 @@ async def delegate_supervisor_task(request: DelegationRequest, user: TokenPayloa
         "created_by": user.sub,
         "created_at": datetime.now(UTC).isoformat(),
     }
-    task["delegation"] = delegation
-    task.setdefault("events", []).append(
-        {"type": "delegation_planned", "actor": user.sub, "delegation_id": delegation["id"]}
+    safe_platform_state.update_task(
+        request.task_id,
+        {
+            "delegation": delegation,
+            "events": list(task.get("events", [])) + [
+                {"type": "delegation_planned", "actor": user.sub, "delegation_id": delegation["id"]}
+            ],
+        },
+        user.sub,
     )
-    _save_state(user.sub)
+    updated = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     return {
-        "task": copy.deepcopy(task),
+        "task": copy.deepcopy(updated),
         "delegation": delegation,
         "message": "Delegation plan recorded. Specialists cannot execute tools until the task plan is approved.",
     }
@@ -1220,13 +1167,13 @@ async def delegate_supervisor_task(request: DelegationRequest, user: TokenPayloa
 @router.post("/research/request")
 async def request_external_research(request: ResearchRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     await _enforce_rate_limit(user)
-    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
+    task = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     await _consume_research_budget(user)
     _reject_untrusted_instructions(request.query)
     connector = (
-        next((item for item in _INTEGRATIONS if item["id"] == request.connector_id), None)
+        safe_platform_state.get_integration(request.connector_id)
         if request.connector_id
         else None
     )
@@ -1241,77 +1188,233 @@ async def request_external_research(request: ResearchRequest, user: TokenPayload
             "requested_by": user.sub,
             "requested_at": datetime.now(UTC).isoformat(),
         }
-        task.setdefault("events", []).append({"type": "research_blocked", "actor": user.sub, "evidence": evidence})
-        _save_state(user.sub)
+        safe_platform_state.update_task(
+            request.task_id,
+            {
+                "events": list(task.get("events", [])) + [
+                    {"type": "research_blocked", "actor": user.sub, "evidence": evidence}
+                ],
+            },
+            user.sub,
+        )
         return {"research": evidence, "message": "No external request was made."}
-    return {
-        "research": {
-            "status": "queued_for_connector",
+    # Dispatch the research request through the real connector. This is
+    # an actual invocation of the research_intelligence.fetch_market_news
+    # ToolBus action — not a "queued" placeholder. The dispatch result
+    # is recorded durably and returned to the caller.
+    from api.research_connector import dispatch_research
+
+    dispatch = dispatch_research(
+        query=request.query,
+        sources=request.sources,
+        connector_id=request.connector_id or "",
+        operator=user.sub,
+        task_id=request.task_id,
+    )
+
+    # Record the dispatch in the task's event log
+    safe_platform_state.update_task(
+        request.task_id,
+        {
+            "events": list(task.get("events", [])) + [
+                {
+                    "type": "research_dispatched",
+                    "actor": user.sub,
+                    "dispatch_id": dispatch["dispatch_id"],
+                    "dispatch_status": dispatch["status"],
+                    "acknowledged": dispatch.get("acknowledged", False),
+                }
+            ],
+        },
+        user.sub,
+    )
+
+    if dispatch["status"] == "dispatched" and dispatch.get("acknowledged"):
+        research_result = {
+            "status": "dispatched",
+            "dispatch_id": dispatch["dispatch_id"],
             "query": request.query,
             "sources": request.sources,
             "attribution_required": True,
             "timestamp_required": True,
+            "results": dispatch.get("results", {}),
             "requested_by": user.sub,
-        },
-        "message": "Research queued through the authorized connector; results must be attributed and remain untrusted evidence.",
-    }
+            "dispatched_at": dispatch["dispatched_at"],
+        }
+        message = (
+            "Research dispatched through the authorized connector; results must "
+            "be attributed and remain untrusted evidence."
+        )
+    else:
+        research_result = {
+            "status": dispatch["status"],
+            "dispatch_id": dispatch["dispatch_id"],
+            "query": request.query,
+            "sources": request.sources,
+            "error": dispatch.get("error", "dispatch did not complete"),
+            "requested_by": user.sub,
+            "dispatched_at": dispatch["dispatched_at"],
+        }
+        message = (
+            f"Research dispatch did not complete: {dispatch.get('error', 'unknown')}. "
+            "No results were returned."
+        )
+
+    return {"research": research_result, "message": message}
 
 
 @router.post("/supervisor/tasks/execute")
 async def execute_supervisor_task(
     request: TaskExecutionRequest, user: TokenPayload = Depends(_superadmin_2fa)
 ) -> dict[str, Any]:
-    task = next((item for item in _TASKS if item["id"] == request.task_id and item.get("created_by") == user.sub), None)
+    task = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") != "approved_for_restricted_execution":
         raise HTTPException(status_code=409, detail="Task requires a current human-approved plan")
     if request.confirmation != "EXECUTE APPROVED PLAN":
         raise HTTPException(status_code=400, detail="Explicit execution confirmation is required")
-    from ai.agent.runtime import OrchestrationRefused, execute_read_only
 
-    approved_tools = list(task.get("plan", {}).get("tools", []) or [])
-    try:
-        runtime = await execute_read_only(
-            request=str(task.get("prompt") or task.get("plan", {}).get("summary") or request.task_id),
-            tools=approved_tools,
-            operator=user.sub,
-            deadline_s=request.deadline_s,
-        )
-    except OrchestrationRefused as exc:
-        raise HTTPException(status_code=409, detail=f"Approved plan cannot execute: {exc}") from None
+    prompt = str(task.get("prompt") or task.get("plan", {}).get("summary") or request.task_id)
+    delegation = task.get("delegation")
+    execution_id = _id("execution", [request.task_id, datetime.now(UTC).isoformat()])
 
-    execution = {
-        "id": _id("execution", [request.task_id, datetime.now(UTC).isoformat()]),
-        "task_id": request.task_id,
-        "mode": request.mode,
-        "status": "completed_read_only_run"
-        if not runtime["errors"] and runtime["results"].get("complete")
-        else "incomplete_read_only_run",
-        "tool_calls": runtime["results"],
-        "errors": runtime["errors"],
-        "tracking": runtime["tracking"],
-        "graph": runtime["plan"]["graph"],
-        "deadline_s": runtime["deadline_s"],
-        "elapsed_s": runtime["elapsed_s"],
-        "external_calls": "only_if_an_approved_read_only_tool_performed_one",
-        "trading": "not_permitted_by_generic_orchestrator",
-        "rollback_checkpoint": "not_needed_read_only_tools_only",
-        "executed_by": user.sub,
-        "executed_at": datetime.now(UTC).isoformat(),
-    }
-    task["status"] = (
+    # When a delegation plan is present, dispatch the specialist agents
+    # through the CentralNucleus — the same path the AI SuperAdmin Assistant
+    # uses. This is real agent execution: the nucleus resolves each division
+    # to a registered ToolBus action, dispatches it, and collects structured
+    # outcomes. Without a delegation, fall back to the generic read-only
+    # orchestrator for backward compatibility with tool-only plans.
+    if delegation and delegation.get("agents"):
+        from ai.nucleus.planner import CentralNucleus
+        from ai.workspace.store import WorkspaceStore
+
+        ws = WorkspaceStore()
+        nucleus = CentralNucleus(workspace=ws)
+
+        # Build a per-agent prompt that routes each specialist to its division
+        agent_prompts = []
+        for agent_spec in delegation["agents"]:
+            agent_prompts.append(
+                f"[{agent_spec['id']} — {agent_spec['mission']}] "
+                f"Task: {prompt}"
+            )
+
+        # Execute each specialist agent through the nucleus. The nucleus
+        # plans, resolves divisions to real ToolBus actions, dispatches,
+        # and collects outcomes. Results are deposited into the workspace
+        # for the verifier and synthesis steps.
+        agent_results: list[dict[str, Any]] = []
+        overall_status = "completed_read_only_run"
+
+        for agent_prompt in agent_prompts:
+            agent_id = agent_prompt.split("—")[0].strip().lstrip("[")
+            try:
+                result = nucleus.execute(
+                    agent_prompt,
+                    workspace=ws,
+                    operator_id=user.sub,
+                )
+                agent_results.append({
+                    "agent_id": agent_id,
+                    "status": result.get("status", "unknown"),
+                    "agents_dispatched": result.get("agents_dispatched", 0),
+                    "synthesis": result.get("synthesis", ""),
+                    "cost": result.get("cost", 0.0),
+                    "verification": result.get("verification"),
+                })
+                if result.get("status") in {"completed_with_failures", "failed"}:
+                    overall_status = "incomplete_read_only_run"
+            except Exception as exc:
+                logger.error("execute_supervisor_task: nucleus dispatch for %s failed: %s", agent_id, exc)
+                agent_results.append({
+                    "agent_id": agent_id,
+                    "status": "failed",
+                    "error": str(exc),
+                })
+                overall_status = "incomplete_read_only_run"
+
+        execution = {
+            "id": execution_id,
+            "task_id": request.task_id,
+            "mode": request.mode,
+            "status": overall_status,
+            "execution_path": "central_nucleus_delegated",
+            "agent_dispatches": agent_results,
+            "tool_calls": {
+                a["agent_id"]: {
+                    "status": a.get("status", "unknown"),
+                    "agents_dispatched": a.get("agents_dispatched", 0),
+                    "synthesis": a.get("synthesis", ""),
+                }
+                for a in agent_results
+            },
+            "errors": {
+                a["agent_id"]: a.get("error", "")
+                for a in agent_results
+                if a.get("status") == "failed"
+            },
+            "external_calls": "only_if_an_approved_read_only_tool_performed_one",
+            "trading": "not_permitted_by_generic_orchestrator",
+            "rollback_checkpoint": "not_needed_read_only_tools_only",
+            "executed_by": user.sub,
+            "executed_at": datetime.now(UTC).isoformat(),
+        }
+    else:
+        # No delegation — use the generic read-only orchestrator.
+        from ai.agent.runtime import OrchestrationRefused, execute_read_only
+
+        approved_tools = list(task.get("plan", {}).get("tools", []) or [])
+        try:
+            runtime = await execute_read_only(
+                request=prompt,
+                tools=approved_tools,
+                operator=user.sub,
+                deadline_s=request.deadline_s,
+            )
+        except OrchestrationRefused as exc:
+            raise HTTPException(status_code=409, detail=f"Approved plan cannot execute: {exc}") from None
+
+        execution = {
+            "id": execution_id,
+            "task_id": request.task_id,
+            "mode": request.mode,
+            "status": "completed_read_only_run"
+            if not runtime["errors"] and runtime["results"].get("complete")
+            else "incomplete_read_only_run",
+            "execution_path": "generic_read_only_orchestrator",
+            "tool_calls": runtime["results"],
+            "errors": runtime["errors"],
+            "tracking": runtime["tracking"],
+            "graph": runtime["plan"]["graph"],
+            "deadline_s": runtime["deadline_s"],
+            "elapsed_s": runtime["elapsed_s"],
+            "external_calls": "only_if_an_approved_read_only_tool_performed_one",
+            "trading": "not_permitted_by_generic_orchestrator",
+            "rollback_checkpoint": "not_needed_read_only_tools_only",
+            "executed_by": user.sub,
+            "executed_at": datetime.now(UTC).isoformat(),
+        }
+
+    new_status = (
         "completed_reviewable_run" if execution["status"] == "completed_read_only_run" else "incomplete_reviewable_run"
     )
-    task.setdefault("events", []).append(
-        {"type": "restricted_execution", "actor": user.sub, "execution_id": execution["id"], "mode": request.mode}
+    safe_platform_state.update_task(
+        request.task_id,
+        {
+            "status": new_status,
+            "events": list(task.get("events", [])) + [
+                {"type": "restricted_execution", "actor": user.sub, "execution_id": execution["id"], "mode": request.mode}
+            ],
+            "last_execution": execution,
+        },
+        user.sub,
     )
-    task["last_execution"] = execution
-    _save_state(user.sub)
+    updated = safe_platform_state.get_task(request.task_id, created_by=user.sub)
     return {
-        "task": copy.deepcopy(task),
+        "task": copy.deepcopy(updated),
         "execution": execution,
-        "message": "Approved read-only orchestration finished; inspect the task's result and errors before treating it as complete.",
+        "message": "Approved execution finished; inspect the task's result and errors before treating it as complete.",
     }
 
 
@@ -1459,7 +1562,7 @@ async def run_diagnostics(request: DiagnosticRequest, user: TokenPayload = Depen
         },
         {
             "id": "model-readiness",
-            "severity": "warning" if not _ROUTES else "info",
+            "severity": "warning" if not safe_platform_state.get_routes() else "info",
             "title": "Model route health requires an explicit provider probe",
             "evidence": ["provider_call_not_performed", "route_health_pending"],
         },
@@ -1476,9 +1579,7 @@ async def run_diagnostics(request: DiagnosticRequest, user: TokenPayload = Depen
     # so the endpoint returned "persisted_in_audit_store" and the run_id it
     # handed the operator resolved to nothing. It is now in the persisted set,
     # capped so an audit store cannot grow without bound.
-    _EVIDENCE.append(evidence)
-    del _EVIDENCE[:-_EVIDENCE_LIMIT]
-    _save_state(user.sub)
+    safe_platform_state.append_evidence(evidence, user.sub, limit=_EVIDENCE_LIMIT)
     return {
         "run_id": run_id,
         "status": "complete",
@@ -1492,7 +1593,7 @@ async def run_diagnostics(request: DiagnosticRequest, user: TokenPayload = Depen
 
 def diagnostic_evidence(run_id: str) -> dict[str, Any] | None:
     """The stored evidence for a diagnostic run, or None when it is not held."""
-    return next((item for item in _EVIDENCE if item.get("run_id") == run_id), None)
+    return safe_platform_state.get_evidence_for_run(run_id)
 
 
 @router.get("/diagnostics/runs/{run_id}")
@@ -1516,7 +1617,7 @@ async def diagnostics_graph(_: TokenPayload = Depends(_admin)) -> dict[str, Any]
         {"id": "frontend", "label": "Frontend", "state": "observable"},
         {"id": "api", "label": "FastAPI", "state": "observable"},
         {"id": "brain", "label": "Decision Brain", "state": "observable"},
-        {"id": "models", "label": "Model Router", "state": "pending_health_check" if _ROUTES else "unconfigured"},
+        {"id": "models", "label": "Model Router", "state": "pending_health_check" if safe_platform_state.get_routes() else "unconfigured"},
         {"id": "data", "label": "Market Data", "state": "observable"},
         {"id": "risk", "label": "Risk Gates", "state": "fail_closed"},
         {"id": "sandbox", "label": "Restricted Sandbox", "state": "paper_only"},
@@ -1559,8 +1660,7 @@ async def create_proposal(request: ProposalRequest, user: TokenPayload = Depends
         "rollback": {"required": True, "checkpoint": "created-before-apply", "automatic": True},
         "required_approvals": 2 if request.kind in {"repair", "upgrade"} else 1,
     }
-    _PROPOSALS.append(proposal)
-    _save_state(user.sub)
+    safe_platform_state.add_proposal(proposal, user.sub)
     return {"proposal": copy.deepcopy(proposal), "message": "Proposal created. No change has been applied."}
 
 
@@ -1587,8 +1687,7 @@ async def propose_upgrade(request: UpgradeRequest, user: TokenPayload = Depends(
         "required_approvals": 2,
         "rollback": {"required": True, "automatic_on_failed_health_gate": True},
     }
-    _PROPOSALS.append(proposal)
-    _save_state(user.sub)
+    safe_platform_state.add_proposal(proposal, user.sub)
     return {
         "proposal": copy.deepcopy(proposal),
         "message": "Upgrade proposal created. Compatibility checks and human approvals are required before any execution.",
@@ -1597,27 +1696,32 @@ async def propose_upgrade(request: UpgradeRequest, user: TokenPayload = Depends(
 
 @router.get("/proposals")
 async def proposals(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    return {"items": list(reversed(copy.deepcopy(_PROPOSALS))), "approval_required": True}
+    return {"items": list(reversed(copy.deepcopy(safe_platform_state.get_proposals()))), "approval_required": True}
 
 
 @router.post("/approvals")
 async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     await _enforce_rate_limit(user)
-    proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
+    proposals = safe_platform_state.get_proposals()
+    proposal = next((p for p in proposals if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
     if proposal["status"] != "pending":
         raise HTTPException(status_code=409, detail="Proposal is no longer pending")
     # An approval window belongs to a change. Machine-raised observations
-    # (F-96) carry no `expires_at` — `watchers._raise_proposal` sets none — and
+    # (F-96) carry no `expires_at` -- `watchers._raise_proposal` sets none -- and
     # reading the missing key here answered 500 for every machine-raised row on
     # the deployment instead of letting a person acknowledge or dismiss it.
     expires_raw = proposal.get("expires_at")
     if expires_raw is not None and datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
-        proposal["status"] = "expired"
-        _save_state(user.sub)
+        safe_platform_state.update_proposal(
+            request.proposal_id, {"status": "expired"}, user.sub
+        )
         raise HTTPException(status_code=409, detail="Proposal approval window has expired")
-    if any(a["proposal_id"] == request.proposal_id and a["approver"] == user.sub for a in _APPROVALS):
+    if any(
+        a["proposal_id"] == request.proposal_id and a["approver"] == user.sub
+        for a in safe_platform_state.get_approvals_for_proposal(request.proposal_id)
+    ):
         raise HTTPException(status_code=409, detail="This approver has already decided on the proposal")
     decision = {
         "proposal_id": request.proposal_id,
@@ -1627,34 +1731,35 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
         "reason": request.reason,
         "created_at": datetime.now(UTC).isoformat(),
     }
-    _APPROVALS.append(decision)
+    safe_platform_state.add_approval(decision, user.sub)
     if request.decision == "reject":
-        proposal["status"] = "rejected"
+        safe_platform_state.update_proposal(
+            request.proposal_id, {"status": "rejected"}, user.sub
+        )
     elif proposal.get("kind") == "observation":
         # An observation's approval is an acknowledgement: a person looked at
         # it (F-96). There is nothing to execute, so no quorum is computed and
-        # no `approved_pending_execution` is ever implied. (Machine-raised rows
-        # also carry no `required_approvals` — that key belongs to a change.)
-        proposal["status"] = "acknowledged"
+        # no `approved_pending_execution` is ever implied.
+        safe_platform_state.update_proposal(
+            request.proposal_id, {"status": "acknowledged"}, user.sub
+        )
     else:
-        decisions = [a for a in _APPROVALS if a["proposal_id"] == request.proposal_id]
-        # Quorum rule (plan Part 1B.2). "An approver cannot decide twice" was
-        # already enforced above and is correct, but both approvers could be
-        # admins -- so two admins could approve a repair between them with no
-        # superadmin involved, which is the overtake case this closes.
-        #
-        # The rule itself now lives in ai/policy/roles.py:quorum, because it
-        # also has to gate api/security/fixes.py -- the queue an AI-authored
-        # code patch actually passes, which required a single admin while this
-        # copy of the rule sat here. One definition, two callers.
+        decisions = safe_platform_state.get_approvals_for_proposal(request.proposal_id)
+        # Quorum rule (plan Part 1B.2). The rule itself lives in
+        # ai/policy/roles.py:quorum -- one definition, multiple callers.
         verdict = quorum(decisions, kind=proposal["kind"], required=proposal.get("required_approvals", 2))
         if verdict.met:
-            proposal["status"] = "approved_pending_execution"
+            safe_platform_state.update_proposal(
+                request.proposal_id, {"status": "approved_pending_execution"}, user.sub
+            )
         elif verdict.needs_superadmin and not verdict.has_superadmin:
-            proposal["quorum_pending"] = "awaiting_superadmin_approval"
-    _save_state(user.sub)
+            safe_platform_state.update_proposal(
+                request.proposal_id, {"quorum_pending": "awaiting_superadmin_approval"}, user.sub
+            )
+    proposals = safe_platform_state.get_proposals()
+    updated = next((p for p in proposals if p["id"] == request.proposal_id), None)
     return {
-        "proposal": copy.deepcopy(proposal),
+        "proposal": copy.deepcopy(updated),
         "decision": decision,
         "message": "Approval recorded. Execution remains separately gated.",
     }
@@ -1662,7 +1767,8 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
 
 @router.post("/proposals/{proposal_id}/checkpoint")
 async def create_proposal_checkpoint(proposal_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    proposal = next((p for p in _PROPOSALS if p["id"] == proposal_id), None)
+    proposals = safe_platform_state.get_proposals()
+    proposal = next((p for p in proposals if p["id"] == proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
     if (_refusal := _observation_refusal(proposal)) is not None:
@@ -1677,8 +1783,13 @@ async def create_proposal_checkpoint(proposal_id: str, user: TokenPayload = Depe
         "restore_target": "last-known-good",
         "live_mutation": False,
     }
-    proposal.setdefault("checkpoints", []).append(checkpoint)
-    _save_state(user.sub)
+    safe_platform_state.update_proposal(
+        proposal_id,
+        {
+            "checkpoints": list(proposal.get("checkpoints", [])) + [checkpoint],
+        },
+        user.sub,
+    )
     return {"checkpoint": checkpoint, "message": "Checkpoint recorded before any restricted execution."}
 
 
@@ -1699,7 +1810,8 @@ def _validation_status(checks: dict[str, bool], environment: str) -> str:
 
 @router.post("/proposals/validate")
 async def validate_proposal(request: ValidationRequest, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
+    proposals = safe_platform_state.get_proposals()
+    proposal = next((p for p in proposals if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
     if (_refusal := _observation_refusal(proposal)) is not None:
@@ -1716,8 +1828,7 @@ async def validate_proposal(request: ValidationRequest, user: TokenPayload = Dep
             detail="Proposal has no approval window recorded, so it cannot be validated or executed.",
         )
     if datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
-        proposal["status"] = "expired"
-        _save_state(user.sub)
+        safe_platform_state.update_proposal(request.proposal_id, {"status": "expired"}, user.sub)
         raise HTTPException(status_code=409, detail="Proposal validation window has expired")
     if request.environment == "canary" and not proposal.get("checkpoints"):
         raise HTTPException(status_code=409, detail="A last-known-good checkpoint is required before canary validation")
@@ -1744,8 +1855,13 @@ async def validate_proposal(request: ValidationRequest, user: TokenPayload = Dep
         "validated_by": user.sub,
         "validated_at": datetime.now(UTC).isoformat(),
     }
-    proposal.setdefault("validations", []).append(validation)
-    _save_state(user.sub)
+    safe_platform_state.update_proposal(
+        request.proposal_id,
+        {
+            "validations": list(proposal.get("validations", [])) + [validation],
+        },
+        user.sub,
+    )
     return {"validation": validation, "message": "Validation completed without applying the proposal."}
 
 
@@ -1753,7 +1869,8 @@ async def validate_proposal(request: ValidationRequest, user: TokenPayload = Dep
 async def execute_proposal(
     request: ProposalExecutionRequest, user: TokenPayload = Depends(_superadmin_2fa)
 ) -> dict[str, Any]:
-    proposal = next((p for p in _PROPOSALS if p["id"] == request.proposal_id), None)
+    proposals = safe_platform_state.get_proposals()
+    proposal = next((p for p in proposals if p["id"] == request.proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
     if (_refusal := _observation_refusal(proposal)) is not None:
@@ -1766,8 +1883,7 @@ async def execute_proposal(
             status_code=409, detail="Proposal has no approval window recorded, so it cannot be executed."
         )
     if datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
-        proposal["status"] = "expired"
-        _save_state(user.sub)
+        safe_platform_state.update_proposal(request.proposal_id, {"status": "expired"}, user.sub)
         raise HTTPException(status_code=409, detail="Proposal approval window has expired")
     if request.confirmation != "EXECUTE APPROVED PROPOSAL":
         raise HTTPException(status_code=400, detail="Explicit execution confirmation is required")
@@ -1791,11 +1907,17 @@ async def execute_proposal(
         "executed_by": user.sub,
         "executed_at": datetime.now(UTC).isoformat(),
     }
-    proposal["status"] = "executed_reviewable_simulation"
-    proposal["last_execution"] = execution
-    _save_state(user.sub)
+    safe_platform_state.update_proposal(
+        request.proposal_id,
+        {
+            "status": "executed_reviewable_simulation",
+            "last_execution": execution,
+        },
+        user.sub,
+    )
+    updated = next((p for p in safe_platform_state.get_proposals() if p["id"] == request.proposal_id), None)
     return {
-        "proposal": copy.deepcopy(proposal),
+        "proposal": copy.deepcopy(updated),
         "execution": execution,
         "message": "Proposal simulation completed; no production, live trading, credentials, or security controls were mutated.",
     }
@@ -1803,7 +1925,8 @@ async def execute_proposal(
 
 @router.post("/proposals/{proposal_id}/rollback")
 async def rollback_proposal(proposal_id: str, user: TokenPayload = Depends(_superadmin_2fa)) -> dict[str, Any]:
-    proposal = next((p for p in _PROPOSALS if p["id"] == proposal_id), None)
+    proposals = safe_platform_state.get_proposals()
+    proposal = next((p for p in proposals if p["id"] == proposal_id), None)
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposal not found")
     if (_refusal := _observation_refusal(proposal)) is not None:
@@ -1812,13 +1935,19 @@ async def rollback_proposal(proposal_id: str, user: TokenPayload = Depends(_supe
         raise HTTPException(status_code=409, detail="Proposal is not eligible for rollback")
     if not proposal.get("checkpoints"):
         raise HTTPException(status_code=409, detail="Rollback requires a recorded checkpoint")
-    proposal["status"] = "rollback_requested"
-    proposal["rollback_requested_by"] = user.sub
-    proposal["rollback_requested_at"] = datetime.now(UTC).isoformat()
-    proposal["rollback_checkpoint"] = proposal["checkpoints"][-1]["id"]
-    _save_state(user.sub)
+    safe_platform_state.update_proposal(
+        proposal_id,
+        {
+            "status": "rollback_requested",
+            "rollback_requested_by": user.sub,
+            "rollback_requested_at": datetime.now(UTC).isoformat(),
+            "rollback_checkpoint": proposal["checkpoints"][-1]["id"],
+        },
+        user.sub,
+    )
+    updated = next((p for p in safe_platform_state.get_proposals() if p["id"] == proposal_id), None)
     return {
-        "proposal": copy.deepcopy(proposal),
+        "proposal": copy.deepcopy(updated),
         "message": "Rollback recorded for the restricted change runner; no live mutation was performed.",
     }
 
@@ -1826,7 +1955,7 @@ async def rollback_proposal(proposal_id: str, user: TokenPayload = Depends(_supe
 @router.get("/integrations")
 async def integrations(_: TokenPayload = Depends(_admin)) -> dict[str, Any]:
     return {
-        "items": copy.deepcopy(_INTEGRATIONS),
+        "items": copy.deepcopy(safe_platform_state.get_integrations()),
         "secret_values": "never_returned",
         "external_access": "allowlisted_and_scope_limited",
     }
@@ -1837,7 +1966,7 @@ async def integration_action(
     request: IntegrationAction, user: TokenPayload = Depends(_superadmin_2fa)
 ) -> dict[str, Any]:
     await _enforce_rate_limit(user)
-    item = next((entry for entry in _INTEGRATIONS if entry["id"] == request.integration_id), None)
+    item = safe_platform_state.get_integration(request.integration_id)
     if not item:
         raise HTTPException(status_code=404, detail="Integration not found")
     if request.action == "authorize":
@@ -1854,17 +1983,28 @@ async def integration_action(
         message = "Rotation requested through the provider; secret values remain server-only."
     else:
         message = "Health probe recorded as pending provider verification."
-    item["last_action"] = {
-        "action": request.action,
-        "reason": request.reason,
-        "actor": user.sub,
-        "at": datetime.now(UTC).isoformat(),
-    }
-    _save_state(user.sub)
+    safe_platform_state.update_integration(
+        request.integration_id,
+        {
+            "last_action": {
+                "action": request.action,
+                "reason": request.reason,
+                "actor": user.sub,
+                "at": datetime.now(UTC).isoformat(),
+            },
+            **{
+                k: v
+                for k, v in item.items()
+                if k not in {"secret", "token_value", "access_token", "refresh_token", "last_action"}
+            },
+        },
+        user.sub,
+    )
+    updated = safe_platform_state.get_integration(request.integration_id)
     return {
         "integration": {
             key: value
-            for key, value in copy.deepcopy(item).items()
+            for key, value in copy.deepcopy(updated).items()
             if key not in {"secret", "token_value", "access_token", "refresh_token"}
         },
         "message": message,

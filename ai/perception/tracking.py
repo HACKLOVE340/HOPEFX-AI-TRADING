@@ -100,7 +100,7 @@ class IouKalmanTracker:
                 x = np.concatenate([_to_z(d), [0.0, 0.0]])
                 self.tracks.append(Track(self._next_id, x, np.eye(6) * 10.0))
                 self._next_id += 1
-        alive = []
+        alive: list[Track] = []
         for t in self.tracks:
             (self.finished if t.missed > self.max_missed else alive).append(t)
         self.tracks = alive

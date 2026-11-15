@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/transparency", tags=["Transparency"])
 _ROOT = Path(__file__).resolve().parent.parent
 
 
-def _get_transparency_engine():
+def _get_transparency_engine() -> Any:
     """Retrieve the transparency engine from app state."""
     try:
         from core.app_state import app_state
@@ -38,21 +38,21 @@ def _get_transparency_engine():
             from transparency.engine import ExecutionTransparencyEngine
 
             engine = ExecutionTransparencyEngine()
-            app_state.transparency_engine = engine
+            app_state.transparency_engine = engine  # type: ignore[assignment]
         return engine
     except Exception:
         return None
 
 
-def _get_decision_store():
+def _get_decision_store() -> Any:
     """Retrieve the decision store for logged trade decisions."""
     try:
         from core.app_state import app_state
 
         store = getattr(app_state, "decision_store", None)
         if store is None:
-            app_state.decision_store = []
-        return app_state.decision_store
+            app_state.decision_store = []  # type: ignore[attr-defined]
+        return app_state.decision_store  # type: ignore[attr-defined]
     except Exception:
         return []
 
@@ -62,7 +62,7 @@ async def get_decisions(
     limit: int = Query(30, ge=1, le=200),
     symbol: str | None = Query(None),
     outcome: str | None = Query(None),
-):
+) -> Any:
     """
     Retrieve recent trade decisions with full factor breakdowns.
     Each decision includes: confidence, direction, reasoning, contributing factors,
@@ -87,7 +87,7 @@ async def get_decisions(
 
 
 @router.get("/explain/{trade_id}")
-async def explain_trade(trade_id: str):
+async def explain_trade(trade_id: str) -> Any:
     """
     Get detailed explanation for a specific trade decision.
     Returns the full factor breakdown, model inputs, and reasoning chain.
@@ -123,7 +123,7 @@ async def get_audit_log(
     limit: int = Query(50, ge=1, le=500),
     action_type: str | None = Query(None),
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Retrieve the audit log of all system actions (trades, config changes, risk events).
 
@@ -186,7 +186,7 @@ def _compute_stats(decisions: list) -> dict[str, Any]:
 
 
 @router.get("/stats")
-async def get_transparency_stats():
+async def get_transparency_stats() -> Any:
     """Aggregate statistics about decision quality and model performance."""
     store = _get_decision_store()
     return _compute_stats(list(store) if store else [])

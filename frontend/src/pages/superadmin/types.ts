@@ -42,7 +42,9 @@ export type SuperAdminTab =
   | 'reliability'
   // The operative surface: what this deployment can actually do, and the control
   // that does it. Reading is admin; submitting and cancelling are superadmin+2FA.
-  | 'devices';
+  | 'devices'
+  // AI SuperAdmin Assistant — unified AI chat + all AI capability visualizations
+  | 'ai-assistant';
 
 export interface PlatformOverview {
   total_users: number;

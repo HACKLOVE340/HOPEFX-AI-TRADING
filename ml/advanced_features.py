@@ -354,8 +354,8 @@ def add_intermarket_features(
     macro = macro_df.copy()
     # Normalise both indices to tz-naive UTC so reindex never hits a
     # "Cannot compare dtypes datetime64[ns] and datetime64[ns, UTC]" error.
-    if macro.index.tz is not None:
-        macro.index = macro.index.tz_convert("UTC").tz_localize(None)
+    if macro.index.tz is not None:  # type: ignore[attr-defined]
+        macro.index = macro.index.tz_convert("UTC").tz_localize(None)  # type: ignore[attr-defined]
     macro.index = pd.to_datetime(macro.index)
     # Normalising to midnight creates duplicate dates when macro_df has
     # sub-daily frequency.  Only normalise if the index is already daily
@@ -369,13 +369,13 @@ def add_intermarket_features(
     # Strip tz from d.index for the reindex, then restore both afterwards
     # so that arithmetic between d-derived series and macro-derived series
     # never hits "Cannot join tz-naive with tz-aware DatetimeIndex".
-    d_tz = d.index.tz
+    d_tz = d.index.tz  # type: ignore[attr-defined]
     if d_tz is not None:
-        d.index = d.index.tz_localize(None)
+        d.index = d.index.tz_localize(None)  # type: ignore[attr-defined]
     macro = macro.reindex(d.index, method="ffill").fillna(0.0)
     if d_tz is not None:
-        d.index = d.index.tz_localize(d_tz)
-        macro.index = macro.index.tz_localize(d_tz)
+        d.index = d.index.tz_localize(d_tz)  # type: ignore[attr-defined]
+        macro.index = macro.index.tz_localize(d_tz)  # type: ignore[attr-defined]
 
     gold_ret = d["close"].pct_change(fill_method=None).fillna(0.0)
 
@@ -479,8 +479,8 @@ def add_cot_proxy_features(
     if macro_df is not None and not macro_df.empty:
         macro = macro_df.copy()
         # Normalise both indices to tz-naive UTC (same fix as add_intermarket_features)
-        if macro.index.tz is not None:
-            macro.index = macro.index.tz_convert("UTC").tz_localize(None)
+        if macro.index.tz is not None:  # type: ignore[attr-defined]
+            macro.index = macro.index.tz_convert("UTC").tz_localize(None)  # type: ignore[attr-defined]
         macro.index = pd.to_datetime(macro.index)
         # Only normalise to midnight when the index is already daily-frequency
         # (all times identical) — normalising sub-daily data creates duplicates.
@@ -491,13 +491,13 @@ def add_cot_proxy_features(
 
         # Strip tz from d.index for the reindex, then restore both so that
         # arithmetic between d-derived and macro-derived series stays tz-consistent.
-        d_tz = d.index.tz
+        d_tz = d.index.tz  # type: ignore[attr-defined]
         if d_tz is not None:
-            d.index = d.index.tz_localize(None)
+            d.index = d.index.tz_localize(None)  # type: ignore[attr-defined]
         macro = macro.reindex(d.index, method="ffill").fillna(0.0)
         if d_tz is not None:
-            d.index = d.index.tz_localize(d_tz)
-            macro.index = macro.index.tz_localize(d_tz)
+            d.index = d.index.tz_localize(d_tz)  # type: ignore[attr-defined]
+            macro.index = macro.index.tz_localize(d_tz)  # type: ignore[attr-defined]
 
         gold_ret = d["close"].pct_change(fill_method=None).fillna(0.0)
 
@@ -594,7 +594,7 @@ def build_filtered_target(
 
     y = pd.Series(np.nan, index=df.index)
     mask = future_move >= threshold
-    y[mask] = (future_ret[mask] > 0).astype(int)
+    y[mask] = (future_ret[mask] > 0).astype(int)  # type: ignore[assignment]
     return y
 
 

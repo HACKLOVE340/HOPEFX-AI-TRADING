@@ -63,6 +63,7 @@ import {
   Search,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   ShoppingCart,
   Smartphone,
@@ -272,6 +273,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/observability', label: 'Observability', icon: SatelliteDish, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/ml-ops',        label: 'ML-Ops',        icon: Boxes, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'superadmin', superAdminOnly: true, hub: 'operations' },
+  { path: '/red-team',      label: 'Red Team',      icon: ShieldAlert, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/support-console', label: 'Support Console', icon: Headphones, group: 'admin', adminOnly: true, hub: 'operations' },
   { path: '/whitelabel', label: 'Whitelabel',      icon: Tag, group: 'admin', adminOnly: true, hub: 'operations' },
 

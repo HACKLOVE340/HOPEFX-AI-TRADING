@@ -47,10 +47,10 @@ def test_the_read_only_actions_are_implemented():
         assert departments.action_by_name(name).handler is not None, name
 
 
-def test_the_acting_actions_are_still_unimplemented():
-    """Declared, tiered, and refused by the bus until there is something real to call."""
+def test_the_acting_actions_are_now_implemented():
+    """block_deploy and propose_derisk are wired and create real audit records."""
     for name in ("risk_compliance.block_deploy", "risk_compliance.propose_derisk"):
-        assert departments.action_by_name(name).handler is None, name
+        assert departments.action_by_name(name).handler is not None, name
 
 
 def test_block_deploy_is_irreversible_and_needs_approval():
@@ -59,12 +59,31 @@ def test_block_deploy_is_irreversible_and_needs_approval():
     assert action.requires_approval is True
 
 
-def test_the_bus_now_carries_two_departments():
+def test_block_deploy_creates_a_block_record():
+    result = risk_compliance.block_deploy(rule="max_drawdown", deploy_id="DEPLOY-001")
+    assert result["available"] is True
+    assert result["blocked"] is True
+    assert "block_id" in result
+    assert result["record"]["status"] == "blocked"
+
+
+def test_propose_derisk_creates_a_proposal_record():
+    result = risk_compliance.propose_derisk(
+        reason="Volatility exceeded threshold", exposure=150000.0
+    )
+    assert result["available"] is True
+    assert result["proposed"] is True
+    assert "proposal_id" in result
+    assert result["record"]["status"] == "pending_approval"
+
+
+def test_the_bus_now_carries_all_risk_compliance_actions():
     bus = departments.build_tool_bus()
     registered = set(bus._tools)
     assert "research_intelligence.score_regime" in registered
     assert "risk_compliance.check_drawdown" in registered
-    assert "risk_compliance.block_deploy" not in registered
+    assert "risk_compliance.block_deploy" in registered
+    assert "risk_compliance.propose_derisk" in registered
 
 
 # ── the handlers delegate, and refuse honestly ───────────────────────────────
@@ -156,7 +175,8 @@ def test_check_drawdown_runs_through_the_bus_and_is_audited():
     assert any(row["tool"] == "risk_compliance.check_drawdown" for row in bus.audit())
 
 
-def test_block_deploy_is_refused_by_the_bus():
+def test_block_deploy_requires_approval_through_the_bus():
+    """block_deploy is IRREVERSIBLE — without an approval ref, the bus refuses."""
     from ai.tools.bus import ToolDenied
 
     bus = departments.build_tool_bus()
@@ -166,5 +186,5 @@ def test_block_deploy_is_refused_by_the_bus():
             operator="tester",
             allowed_actions={"risk_compliance.block_deploy"},
         )
-    # Approval is demanded before implementation is even consulted.
+    # Approval is demanded before the handler is reached.
     assert excinfo.value.reason_codes

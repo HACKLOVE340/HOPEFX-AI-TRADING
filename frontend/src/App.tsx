@@ -105,6 +105,7 @@ const PatternDetector      = React.lazy(() => import('./pages/PatternDetector'))
 const BotOperations         = React.lazy(() => import('./pages/BotOperations'));
 const AIIntelligence       = React.lazy(() => import('./pages/AIIntelligence'));
 const AICore               = React.lazy(() => import('./pages/AICore'));
+const RedTeam              = React.lazy(() => import('./pages/RedTeam'));
 const SupportConsole       = React.lazy(() => import('./pages/SupportConsole'));
 const Support              = React.lazy(() => import('./pages/Support'));
 
@@ -151,6 +152,8 @@ const WhitelabelAdmin   = React.lazy(() => import('./pages/WhitelabelAdmin'));
 
 // ── Superadmin-only ───────────────────────────────────────────────────────────
 const SuperAdminDashboard  = React.lazy(() => import('./pages/SuperAdminDashboard'));
+const Positioning           = React.lazy(() => import('./pages/Positioning'));
+const ReliabilityDashboard  = React.lazy(() => import('./pages/ReliabilityDashboard'));
 const SystemReliability    = React.lazy(() => import('./pages/SystemReliability'));
 
 // ── React Query ───────────────────────────────────────────────────────────────
@@ -734,6 +737,7 @@ const AppShell: React.FC = () => {
             <Route path="/observability" element={wrap(adminOnly(<Observability />))} />
             <Route path="/ml-ops"        element={wrap(adminOnly(<MLDashboard />))} />
             <Route path="/ai-core"       element={wrap(superAdminOnly(<AICore />))} />
+            <Route path="/red-team"      element={wrap(adminOnly(<RedTeam />))} />
             {/* Owner decision 2026-10-20: one surface. /ai is kept as a redirect so old links land on AI Core. */}
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
@@ -747,6 +751,10 @@ const AppShell: React.FC = () => {
             {/* /reliability canonical; /system-reliability kept as alias */}
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
+
+            {/* UNI-001: dashboard pages migrated into frontend shell */}
+            <Route path="/positioning"         element={wrap(<Positioning />)} />
+            <Route path="/dashboard/reliability" element={wrap(superAdminOnly(<ReliabilityDashboard />))} />
 
             {/* Fallback — authenticated users see 404 page, others redirect to /login */}
             <Route
