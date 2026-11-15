@@ -711,6 +711,23 @@ class TradeExecutor:
                 if callable(mark_unknown):
                     mark_unknown(f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}")
 
+            # ── Post the confirmed fill to the authoritative ledger ──────
+            # The ledger is the authoritative accounting record. Every
+            # confirmed fill is posted as a balanced double-entry
+            # transaction with a deterministic idempotency key, so a
+            # replayed fill cannot produce a duplicate entry.
+            _account_id = getattr(self.broker, "account_id", None) or "default"
+            self._post_trade_to_ledger(
+                order_ref=order_ref,
+                account_id=str(_account_id),
+                symbol=symbol,
+                side=side,
+                quantity=measured_quantity,
+                price=reported_fill_price,
+                commission=_commission,
+                entry_type="trade_open",
+            )
+
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so
             # the shortfall is observable rather than silently dropped.
@@ -735,6 +752,104 @@ class TradeExecutor:
             status=OrderStatus(order_status),
             message=f"Order {order_status}",
         )
+
+
+    def _post_trade_to_ledger(
+        self,
+        *,
+        order_ref: str,
+        account_id: str,
+        symbol: str,
+        side: str,
+        quantity: float,
+        price: float,
+        commission: float | None,
+        realized_pnl: float | None = None,
+        entry_type: str = "trade_open",
+    ) -> None:
+        """Post a trade fill to the authoritative double-entry ledger.
+
+        This is the financial-integrity bridge between execution and
+        accounting. Every confirmed fill (open or close) is recorded as a
+        balanced double-entry transaction with a deterministic idempotency
+        key derived from the order reference, so a replayed fill cannot
+        produce a duplicate ledger entry.
+
+        Best-effort: a ledger failure is logged at ERROR but does not
+        fail the trade — the broker has already filled. The ledger is
+        the authoritative record; a gap here is a reconciliation issue
+        to be caught by the reconciliation service, not a reason to
+        disown a confirmed fill.
+        """
+        try:
+            from decimal import Decimal
+            from finance.ledger import LedgerService
+
+            ledger = LedgerService()
+            qty = Decimal(str(quantity))
+            px = Decimal(str(price)) if price and price > 0 else Decimal("0")
+            notional = qty * px
+
+            if entry_type == "trade_open":
+                # Open: debit trading_capital, credit position_margin
+                entries = [
+                    {"entry_type": "debit", "amount": notional,
+                     "currency": "USD", "memo": f"Open {side} {symbol} x{quantity} @ {price}"},
+                    {"entry_type": "credit", "amount": notional,
+                     "currency": "USD", "memo": f"Position margin reserved: {symbol}"},
+                ]
+                idem = f"trade_open:{order_ref}"
+                desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
+            else:
+                # Close: debit position_margin, credit trading_capital,
+                # plus PnL and commission entries.
+                entries = [
+                    {"entry_type": "debit", "amount": notional,
+                     "currency": "USD", "memo": f"Close {symbol} x{quantity} @ {price}"},
+                    {"entry_type": "credit", "amount": notional,
+                     "currency": "USD", "memo": f"Position margin released: {symbol}"},
+                ]
+                if realized_pnl is not None and realized_pnl != 0:
+                    pnl_dec = Decimal(str(realized_pnl))
+                    if pnl_dec > 0:
+                        entries.append({"entry_type": "debit", "amount": pnl_dec,
+                                        "currency": "USD", "memo": f"Realized P&L: {symbol}"})
+                        entries.append({"entry_type": "credit", "amount": pnl_dec,
+                                        "currency": "USD", "memo": f"P&L credit: {symbol}"})
+                    else:
+                        entries.append({"entry_type": "credit", "amount": abs(pnl_dec),
+                                        "currency": "USD", "memo": f"Realized P&L loss: {symbol}"})
+                        entries.append({"entry_type": "debit", "amount": abs(pnl_dec),
+                                        "currency": "USD", "memo": f"P&L debit: {symbol}"})
+                if commission is not None and commission > 0:
+                    comm_dec = Decimal(str(commission))
+                    entries.append({"entry_type": "debit", "amount": comm_dec,
+                                    "currency": "USD", "memo": f"Commission: {symbol}"})
+                    entries.append({"entry_type": "credit", "amount": comm_dec,
+                                    "currency": "USD", "memo": f"Commission paid: {symbol}"})
+                idem = f"trade_close:{order_ref}"
+                desc = f"Trade close: {symbol} x{quantity} @ {price}"
+
+            ledger.create_transaction(
+                account_id=account_id,
+                entries=entries,
+                reference=order_ref,
+                idempotency_key=idem,
+                currency="USD",
+                description=desc,
+                created_by="trade_executor",
+            )
+            logger.info(
+                "TradeExecutor: posted %s to ledger for %s (order=%s, notional=%s)",
+                entry_type, symbol, order_ref, notional,
+            )
+        except Exception as exc:
+            logger.error(
+                "TradeExecutor: ledger post failed for %s %s (order=%s): %s — "
+                "trade is executed but not recorded in the authoritative ledger. "
+                "Reconciliation will flag this gap.",
+                entry_type, symbol, order_ref, exc,
+            )
 
     def _resolve_store(self) -> Any:
         """Return the intent journal, resolving it lazily the first time.
