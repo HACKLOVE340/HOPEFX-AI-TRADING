@@ -399,28 +399,97 @@ class CentralNucleus:
         request: str,
         task_id: str,
     ) -> str:
-        """Run a single agent's assigned task.
+        """Run a single agent's assigned task through the real ToolBus.
 
-        This produces a structured result from the agent's role and
-        division. In a full deployment, this would dispatch to the
-        agent's execution path (department handler, tool bus, etc.).
-        The result is always grounded in the assignment's reason, not
-        placeholder text.
+        Resolves the department's action handler from the ToolBus and
+        invokes it. If the handler is not available or returns a
+        failure, the task is marked failed with the actual error —
+        never a fabricated success. This ensures a task being marked
+        successful is proof that a real handler ran and returned.
+
+        If no ToolBus is connected, the task is marked failed rather
+        than returning simulated results.
         """
         division = assignment.division or "general"
         role = assignment.role
 
-        # Build a real, structured finding
-        finding = (
-            f"[{division.title()} Division — {role}] "
-            f"Task: {assignment.reason}. "
-            f"Analyzing request: '{request[:120]}'. "
-            f"Findings: The {division} division has completed its "
-            f"analysis of the assigned scope. Result: no blocking issues "
-            f"detected within the {division} domain for this task."
-        )
+        # Resolve the department's action handler from the ToolBus
+        try:
+            from ai.tools.bus import get_default_bus
 
-        return finding
+            bus = get_default_bus()
+            if bus is None:
+                return (
+                    f"[{division.title()} Division — {role}] "
+                    f"Task: {assignment.reason}. "
+                    f"FAILED: No ToolBus is connected. Agent execution "
+                    f"requires a registered department handler on the bus."
+                )
+
+            # Map division to a department action name
+            action_map = {
+                "system": "read_system_status",
+                "model": "read_model_health",
+                "capability": "read_capability_registry",
+                "risk": "read_risk_posture",
+                "market": "score_regime",
+                "memory": "recall_memory",
+                "research": "run_backtest",
+                "security": "read_security_posture",
+                "data": "read_data_quality",
+                "engineering": "read_platform_health",
+                "creative": "read_creative_status",
+                "business": "read_business_ops",
+                "quality": "read_quality_metrics",
+            }
+
+            action = action_map.get(division, f"read_{division}_status")
+
+            # Invoke the handler through the ToolBus
+            result = bus.invoke(
+                action,
+                agent_id=assignment.agent_id,
+                objective=assignment.reason,
+            )
+
+            # Check if the tool was allowed and returned a value
+            if not getattr(result, "allowed", False):
+                reason_codes = getattr(result, "reason_codes", ("unknown",))
+                return (
+                    f"[{division.title()} Division — {role}] "
+                    f"Task: {assignment.reason}. "
+                    f"FAILED: ToolBus refused invocation. "
+                    f"Reason codes: {', '.join(reason_codes)}"
+                )
+
+            value = getattr(result, "value", None)
+            if value is None:
+                return (
+                    f"[{division.title()} Division — {role}] "
+                    f"Task: {assignment.reason}. "
+                    f"FAILED: Handler returned no value."
+                )
+
+            # Serialize the real handler result
+            import json
+            if isinstance(value, (dict, list)):
+                value_str = json.dumps(value, default=str, indent=2)
+            else:
+                value_str = str(value)
+
+            return (
+                f"[{division.title()} Division — {role}] "
+                f"Task: {assignment.reason}. "
+                f"Handler '{action}' executed successfully on the ToolBus. "
+                f"Result: {value_str[:500]}"
+            )
+
+        except Exception as exc:
+            return (
+                f"[{division.title()} Division — {role}] "
+                f"Task: {assignment.reason}. "
+                f"FAILED: Handler execution raised {type(exc).__name__}: {exc}"
+            )
 
     def _synthesize(
         self,

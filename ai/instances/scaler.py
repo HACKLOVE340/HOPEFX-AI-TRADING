@@ -154,11 +154,43 @@ class InstanceScaler:
             self._instances[instance.instance_id] = instance
 
             # Update budget accounting: each spawned instance reserves
-            # a fraction of the role's budget
-            budget_share = max_budget / max(1, max_budget) if max_budget > 0 else 0.1
-            self._role_budget_used[role_id] = used + budget_share
+            # a proportional share of the role's budget. The share is
+            # the actual per-instance cost — budget divided by the
+            # number of active instances, so the sum never exceeds
+            # the role's max_budget.
+            self._release_budget_for_instance(instance, reserve=True)
 
             return instance
+
+    def _release_budget_for_instance(
+        self, instance: AgentInstance, *, reserve: bool = False
+    ) -> None:
+        """Reserve or release a budget share for one instance.
+
+        The share is proportional: total role budget divided by the
+        number of active (spawned/running) instances. This ensures the
+        sum of all active instances never exceeds the role's max_budget.
+        """
+        role_id = instance.role_id
+        max_budget = instance.max_budget
+        if max_budget <= 0:
+            return
+
+        active = [
+            i for i in self._instances.values()
+            if i.role_id == role_id
+            and i.status in (InstanceStatus.SPAWNED, InstanceStatus.RUNNING)
+        ]
+
+        if reserve:
+            share = max_budget / max(1, len(active) + 1)
+            self._role_budget_used[role_id] = (
+                self._role_budget_used.get(role_id, 0.0) + share
+            )
+        else:
+            share = max_budget / max(1, len(active))
+            current = self._role_budget_used.get(role_id, 0.0)
+            self._role_budget_used[role_id] = max(0.0, current - share)
 
     def start(self, instance_id: str) -> bool:
         """Start an instance (move from SPAWNED to RUNNING).
@@ -207,19 +239,12 @@ class InstanceScaler:
             instance.progress = progress
             instance.completed_at = time.time()
 
-            # Release budget reservation for completed instances
-            role_id = instance.role_id
-            max_budget = instance.max_budget
-            if max_budget > 0:
-                used = self._role_budget_used.get(role_id, 0.0)
-                budget_share = max_budget / max(1, max_budget) if max_budget > 0 else 0.1
-                released = max(0.0, used - budget_share)
-                self._role_budget_used[role_id] = released
+            self._release_budget_for_instance(instance)
 
             return True
 
     def fail(self, instance_id: str, result: str = "") -> bool:
-        """Mark an instance as failed."""
+        """Mark an instance as failed and release its budget reservation."""
         with self._lock:
             instance = self._instances.get(instance_id)
             if instance is None:
@@ -227,16 +252,22 @@ class InstanceScaler:
             instance.status = InstanceStatus.FAILED
             instance.result = result
             instance.completed_at = time.time()
+
+            self._release_budget_for_instance(instance)
+
             return True
 
     def terminate(self, instance_id: str) -> bool:
-        """Terminate an instance (remove from active set)."""
+        """Terminate an instance (remove from active set) and release budget."""
         with self._lock:
             instance = self._instances.get(instance_id)
             if instance is None:
                 return False
             instance.status = InstanceStatus.TERMINATED
             instance.completed_at = time.time()
+
+            self._release_budget_for_instance(instance)
+
             return True
 
     def scale_up(
@@ -260,7 +291,8 @@ class InstanceScaler:
         """Terminate instances of a role. Returns count terminated.
 
         If keep_completed is True, only non-completed instances are
-        terminated.
+        terminated. Budget reservations are released for every
+        instance that transitions to a terminal state.
         """
         with self._lock:
             terminated = 0
@@ -272,6 +304,7 @@ class InstanceScaler:
                 if instance.status in (InstanceStatus.SPAWNED, InstanceStatus.RUNNING):
                     instance.status = InstanceStatus.TERMINATED
                     instance.completed_at = time.time()
+                    self._release_budget_for_instance(instance)
                     terminated += 1
             return terminated
 

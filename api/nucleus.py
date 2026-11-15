@@ -23,7 +23,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ai.authority.ladder import AuthorityGate, AuthorityLevel, issue_approval
+from ai.authority.ladder import AuthorityGate, AuthorityLevel, ApprovalToken, issue_approval
 from ai.instances.scaler import InstanceScaler
 from ai.nucleus.planner import CentralNucleus, classify_complexity, select_agents
 from ai.orchestration.dispatcher import EventDispatcher, EventType
@@ -40,9 +40,49 @@ router = APIRouter(prefix="/api/nucleus", tags=["AI Nucleus"])
 
 _workspace = WorkspaceStore()
 _verifier = VerificationChecker(workspace=_workspace)
-_scaler = InstanceScaler()
+# Connect the scaler to the governed agent registry so that role
+# approval is verified before instances can start. If the registry
+# is unavailable, the scaler warns and creates synthetic instances
+# that cannot be started until approval is verified.
+try:
+    from ai.agent.registry import get_agent_registry
+    _scaler = InstanceScaler(registry=get_agent_registry())
+except Exception:
+    _scaler = InstanceScaler()
 _dispatcher = EventDispatcher()
 _nucleus = CentralNucleus(workspace=_workspace)
+
+# Durable approval token store: tokens issued here persist across
+# requests so they can be consumed by a later execution endpoint.
+# Thread-safe, bounded to 100 outstanding tokens.
+_approval_store: dict[str, AuthorityGate] = {}
+_approval_store_lock = __import__('threading').Lock()
+_APPROVAL_STORE_MAX = 100
+
+def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
+    """Store an approval token in the durable store keyed by token string."""
+    with _approval_store_lock:
+        if len(_approval_store) >= _APPROVAL_STORE_MAX:
+            # Evict oldest tokens
+            oldest_key = next(iter(_approval_store))
+            _approval_store.pop(oldest_key, None)
+        gate = _get_authority_gate(user)
+        gate.grant_approval(token)
+        _approval_store[token.token] = gate
+
+def _consume_approval(token_str: str, user: TokenPayload) -> AuthorityGate | None:
+    """Retrieve the gate holding a token for validation/consumption.
+
+    Returns None if the token is not in the store or belongs to a
+    different operator.
+    """
+    with _approval_store_lock:
+        gate = _approval_store.get(token_str)
+        if gate is None:
+            return None
+        if gate.operator_id != user.sub:
+            return None
+        return gate
 
 # Authority gate: per-request context, never process-wide.
 # The superadmin's operator_id is bound at request time, not from
@@ -188,10 +228,27 @@ async def workspace_list(
 
 @router.get("/workspace/stats")
 async def workspace_stats(
-    _: TokenPayload = Depends(_superadmin),
+    user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
-    """Return workspace statistics."""
-    return _workspace.stats()
+    """Return workspace statistics scoped to the authenticated operator.
+
+    Returns only this operator's entries and counts — never global
+    statistics that could leak another operator's activity.
+    """
+    entries = _workspace.read(operator_id=user.sub, limit=10000)
+    verified = sum(1 for e in entries if e.verified)
+    divisions: dict[str, int] = {}
+    for e in entries:
+        if e.division:
+            divisions[e.division] = divisions.get(e.division, 0) + 1
+
+    return {
+        "total_entries": len(entries),
+        "verified_entries": verified,
+        "unverified_entries": len(entries) - verified,
+        "divisions": divisions,
+        "operator_id": user.sub,
+    }
 
 
 @router.post("/workspace/deposit")
@@ -229,17 +286,30 @@ async def workspace_mark_verified(
 ) -> dict[str, Any]:
     """Mark a workspace entry as independently verified.
 
-    Only entries belonging to the authenticated operator can be marked.
+    Requires the independent VerificationChecker to have passed the
+    entry. An entry cannot be marked verified unless the checker
+    returned PASSED or WARNING for it. This prevents an API caller
+    from marking an entry verified without the checker's review.
     """
     verified = bool(body.get("verified", True))
-    entries = _workspace.read(limit=200)
-    belongs = any(e.entry_id == entry_id and e.evidence.operator_id == user.sub for e in entries)
-    if not belongs:
+    entries = _workspace.read(operator_id=user.sub, limit=200)
+    entry = next((e for e in entries if e.entry_id == entry_id), None)
+    if entry is None:
         raise HTTPException(status_code=404, detail="Entry not found for this operator")
+
+    if verified:
+        # Run the checker on this entry before marking verified
+        result = _verifier.check_entry(entry)
+        if result.status.value not in ("passed", "warning"):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Cannot mark verified: checker returned {result.status.value}. Issues: {', '.join(result.issues)}",
+            )
+
     success = _workspace.mark_verified(entry_id, verified)
     if not success:
         raise HTTPException(status_code=404, detail="Entry not found")
-    return {"entry_id": entry_id, "verified": verified}
+    return {"entry_id": entry_id, "verified": verified, "checker_status": result.status.value if verified else "skipped"}
 
 
 # ── Verification ─────────────────────────────────────────────────────────────
@@ -296,8 +366,8 @@ async def authority_issue_approval(
         raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
     # operator_id is ALWAYS the authenticated user
     token = issue_approval(action, level_enum, user.sub)
-    gate = _get_authority_gate(user)
-    gate.grant_approval(token)
+    # Store in the durable store so the token survives across requests
+    _store_approval(user, token)
     return {
         "token": token.token,
         "action": token.action,
