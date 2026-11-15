@@ -27,12 +27,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from api.auth import TokenPayload, get_current_user, require_role
 from execution.advanced_orders import AdvancedOrderRefused
 from pydantic import BaseModel, Field
+from typing import Any
 
 UTC = timezone.utc
 logger = logging.getLogger(__name__)
 
 
-def _submitted(manager, order_id: str, user_id: str, message: str) -> dict:
+def _submitted(manager: Any, order_id: str, user_id: str, message: str) -> dict:
     """A submit reply that says who holds the order, not only that it was filed.
 
     ``custody()`` on the manager is the deployment-wide verdict; ``custody`` on
@@ -79,7 +80,7 @@ def _require_position_ownership(position_id: str, user_id: str) -> None:
     try:
         from database.models import Position as _Position
 
-        with app_state.db_session_factory() as db:
+        with app_state.db_session_factory() as db:  # type: ignore[misc]
             row = db.query(_Position).filter(_Position.id == position_id).first()
             if row is not None and row.user_id and row.user_id != user_id:
                 logger.warning(
@@ -152,7 +153,7 @@ class StopLimitRequest(BaseModel):
 
 
 @router.post("/oco", response_model=dict)
-async def submit_oco(request: OCORequest, user: TokenPayload = Depends(get_current_user)):
+async def submit_oco(request: OCORequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Submit an OCO (One-Cancels-the-Other) order.
 
@@ -189,7 +190,7 @@ async def submit_oco(request: OCORequest, user: TokenPayload = Depends(get_curre
 
 
 @router.post("/trailing-stop", response_model=dict)
-async def submit_trailing_stop(request: TrailingStopRequest, user: TokenPayload = Depends(get_current_user)):
+async def submit_trailing_stop(request: TrailingStopRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Submit a trailing stop order.
 
@@ -226,7 +227,7 @@ async def submit_trailing_stop(request: TrailingStopRequest, user: TokenPayload 
 
 
 @router.post("/stop-limit", response_model=dict)
-async def submit_stop_limit(request: StopLimitRequest, user: TokenPayload = Depends(get_current_user)):
+async def submit_stop_limit(request: StopLimitRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Submit a stop-limit order.
 
@@ -271,7 +272,7 @@ async def submit_stop_limit(request: StopLimitRequest, user: TokenPayload = Depe
 
 
 @router.delete("/{order_id}", response_model=dict)
-async def cancel_advanced_order(order_id: str, user: TokenPayload = Depends(get_current_user)):
+async def cancel_advanced_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Cancel an active advanced order."""
     from execution.advanced_orders import get_advanced_order_manager
 
@@ -294,7 +295,7 @@ async def cancel_advanced_order(order_id: str, user: TokenPayload = Depends(get_
 async def list_active_orders(
     position_id: str | None = Query(default=None),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """List the caller's active advanced orders, optionally filtered by position.
 
     This used to return **every** user's active orders — symbols, sizes and
@@ -317,7 +318,7 @@ async def list_active_orders(
 
 
 @router.get("/health", response_model=dict)
-async def advanced_orders_health():
+async def advanced_orders_health() -> Any:
     """Return Advanced Order Manager health metrics."""
     from execution.advanced_orders import get_advanced_order_manager
 
@@ -326,7 +327,7 @@ async def advanced_orders_health():
 
 
 @router.get("/{order_id}", response_model=dict)
-async def get_order_details(order_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_order_details(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Get details of one of the caller's advanced orders.
 
     Answers 404 for an order belonging to someone else, so the response does

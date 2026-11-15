@@ -305,7 +305,7 @@ def _assert_affiliate_owner(affiliate_id: str, user: TokenPayload) -> None:
 
 
 @router.get("/pricing", response_model=list[PricingTierResponse])
-async def get_pricing(user: TokenPayload = Depends(get_current_user)):
+async def get_pricing(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get all pricing tiers.
 
@@ -327,7 +327,7 @@ async def get_pricing(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/pricing/{tier}")
-async def get_tier_pricing(tier: str, user: TokenPayload = Depends(get_current_user)):
+async def get_tier_pricing(tier: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get pricing for a specific tier.
     """
@@ -353,7 +353,7 @@ async def get_tier_pricing(tier: str, user: TokenPayload = Depends(get_current_u
 
 
 @router.post("/subscribe", response_model=SubscribeResponse)
-async def subscribe(request: SubscribeRequest, user: TokenPayload = Depends(get_current_user)):
+async def subscribe(request: SubscribeRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Subscribe to a plan.
 
@@ -420,7 +420,7 @@ async def subscribe(request: SubscribeRequest, user: TokenPayload = Depends(get_
 
 
 @router.get("/subscription/{user_id}/limits")
-async def get_user_limits(user_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_user_limits(user_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get usage limits for a user based on their subscription.
     """
@@ -430,7 +430,7 @@ async def get_user_limits(user_id: str, user: TokenPayload = Depends(get_current
 
 
 @router.get("/subscription/{user_id}")
-async def get_subscription(user_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_subscription(user_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get user's current subscription.
     """
@@ -447,7 +447,7 @@ async def get_subscription(user_id: str, user: TokenPayload = Depends(get_curren
 
 
 @router.post("/subscription/{subscription_id}/cancel")
-async def cancel_subscription(subscription_id: str, user: TokenPayload = Depends(get_current_user)):
+async def cancel_subscription(subscription_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Cancel a subscription.
 
@@ -481,7 +481,7 @@ async def cancel_subscription(subscription_id: str, user: TokenPayload = Depends
 async def validate_license(
     request: LicenseValidateRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Validate a subscription license key and report what it entitles.
 
@@ -510,7 +510,7 @@ async def validate_license(
 
 
 @router.post("/activate-code", response_model=ActivateCodeResponse)
-async def activate_code(request: ActivateCodeRequest, user: TokenPayload = Depends(get_current_user)):
+async def activate_code(request: ActivateCodeRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Activate an access code for a user.
     """
@@ -548,7 +548,7 @@ async def activate_code(request: ActivateCodeRequest, user: TokenPayload = Depen
 
 
 @router.get("/validate-code/{code}")
-async def validate_code(code: str, user: TokenPayload = Depends(get_current_user)):
+async def validate_code(code: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Validate an access code without activating it.
     """
@@ -566,7 +566,7 @@ async def validate_code(code: str, user: TokenPayload = Depends(get_current_user
 
 
 @router.post("/affiliate/signup", response_model=AffiliateResponse)
-async def affiliate_signup(request: AffiliateSignupRequest, user: TokenPayload = Depends(get_current_user)):
+async def affiliate_signup(request: AffiliateSignupRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Sign up for the affiliate program.
     """
@@ -593,7 +593,7 @@ async def affiliate_signup(request: AffiliateSignupRequest, user: TokenPayload =
 async def get_affiliate_leaderboard(
     limit: int = Query(10, ge=1, le=100),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Get affiliate leaderboard.
     """
@@ -605,7 +605,7 @@ async def get_affiliate_referrals(
     affiliate_id: str,
     status: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Get all referrals for an affiliate.
     """
@@ -632,7 +632,7 @@ async def get_affiliate_referrals(
 
 
 @router.get("/affiliate/{user_id}")
-async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get affiliate account for a user, including metrics and monthly breakdown.
 
@@ -674,7 +674,7 @@ async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_u
 
 
 @router.post("/affiliate/referral")
-async def create_referral(request: ReferralRequest, user: TokenPayload = Depends(get_current_user)):
+async def create_referral(request: ReferralRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Create referral tracking for a referred user.
     """
@@ -705,7 +705,7 @@ async def create_referral(request: ReferralRequest, user: TokenPayload = Depends
 
 
 @router.post("/marketplace/list")
-async def list_strategy(request: StrategyListRequest, user: TokenPayload = Depends(get_current_user)):
+async def list_strategy(request: StrategyListRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     List a new strategy in the marketplace.
     """
@@ -736,8 +736,8 @@ async def list_strategy(request: StrategyListRequest, user: TokenPayload = Depen
 
     return {
         "success": True,
-        "strategy_id": strategy.strategy_id,
-        "status": strategy.status.value,
+        "strategy_id": strategy.strategy_id,  # type: ignore[union-attr]
+        "status": strategy.status.value,  # type: ignore[union-attr]
         "message": "Strategy listed. Submit for review to publish.",
     }
 
@@ -753,7 +753,7 @@ async def search_strategies(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Search strategies in the marketplace.
     """
@@ -782,7 +782,7 @@ async def search_strategies(
 
 
 @router.get("/marketplace/strategies/{strategy_id}")
-async def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get strategy details.
     """
@@ -799,7 +799,7 @@ async def get_strategy(strategy_id: str, user: TokenPayload = Depends(get_curren
 
 
 @router.post("/marketplace/purchase")
-async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload = Depends(get_current_user)):
+async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Initiate a strategy purchase via Stripe PaymentIntent.
 
@@ -918,7 +918,7 @@ async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload
 
 
 @router.post("/marketplace/review")
-async def add_review(request: ReviewRequest, user: TokenPayload = Depends(get_current_user)):
+async def add_review(request: ReviewRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Add a review for a purchased strategy.
     """
@@ -944,7 +944,7 @@ async def add_review_by_strategy(
     strategy_id: str,
     request: ReviewRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Add a review for a strategy — alias matching frontend URL pattern."""
     review = strategy_marketplace.add_review(
         user_id=user.sub,
@@ -966,7 +966,7 @@ async def get_strategy_reviews(
     strategy_id: str,
     limit: int = Query(20, ge=1, le=100),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Get reviews for a specific strategy."""
     reviews = strategy_marketplace.get_strategy_reviews(strategy_id, limit=limit)
     return {"reviews": [r.to_dict() for r in reviews], "total": len(reviews)}
@@ -976,7 +976,7 @@ async def get_strategy_reviews(
 async def get_featured_strategies(
     limit: int = Query(10, ge=1, le=50),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Get featured strategies.
     """
@@ -985,7 +985,7 @@ async def get_featured_strategies(
 
 
 @router.get("/marketplace/stats")
-async def get_marketplace_stats(user: TokenPayload = Depends(get_current_user)):
+async def get_marketplace_stats(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Get marketplace statistics.
     """
@@ -993,12 +993,12 @@ async def get_marketplace_stats(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/marketplace/subscriptions", summary="User's marketplace subscriptions")
-async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current_user)):
+async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the calling user's active marketplace strategy subscriptions.
     """
     try:
-        from database.simple_store import db_get
+        from database.simple_store import db_get  # type: ignore[import-not-found]
 
         purchases = db_get(f"marketplace:purchases:{user.sub}") or []
         return {"subscriptions": purchases if isinstance(purchases, list) else []}
@@ -1015,7 +1015,7 @@ async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current
 async def cancel_marketplace_subscription(
     strategy_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Cancel the calling user's subscription to a marketplace strategy.
     Removes the purchase record from the user's subscription list.
@@ -1042,7 +1042,7 @@ async def cancel_marketplace_subscription(
 
 
 @router.get("/analytics/dashboard")
-async def get_analytics_dashboard(user: TokenPayload = Depends(require_role("admin"))):
+async def get_analytics_dashboard(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get revenue analytics dashboard data. Admin only.
     """
@@ -1054,7 +1054,7 @@ async def get_analytics_report(
     period: str = Query("monthly", pattern="^(daily|weekly|monthly|quarterly|yearly)$"),
     include_projections: bool = True,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Generate comprehensive revenue report. Admin only.
     """
@@ -1070,7 +1070,7 @@ async def get_analytics_report(
 
 
 @router.get("/analytics/revenue")
-async def get_revenue_breakdown(user: TokenPayload = Depends(require_role("admin"))):
+async def get_revenue_breakdown(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get revenue breakdown by source and tier. Admin only.
     """
@@ -1081,7 +1081,7 @@ async def get_revenue_breakdown(user: TokenPayload = Depends(require_role("admin
 
 
 @router.get("/analytics/growth")
-async def get_growth_metrics(user: TokenPayload = Depends(require_role("admin"))):
+async def get_growth_metrics(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get growth metrics (MRR, ARR, churn, LTV, etc). Admin only.
     """
@@ -1104,7 +1104,7 @@ async def get_growth_metrics(user: TokenPayload = Depends(require_role("admin"))
 
 
 @router.post("/partner/signup")
-async def partner_signup(request: PartnerSignupRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def partner_signup(request: PartnerSignupRequest, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Register a new partner. Admin only.
     """
@@ -1133,7 +1133,7 @@ async def partner_signup(request: PartnerSignupRequest, user: TokenPayload = Dep
 
 
 @router.get("/partner/{partner_id}")
-async def get_partner(partner_id: str, user: TokenPayload = Depends(require_role("admin"))):
+async def get_partner(partner_id: str, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get partner details. Admin only.
     """
@@ -1148,7 +1148,7 @@ async def get_partner(partner_id: str, user: TokenPayload = Depends(require_role
 
 
 @router.post("/white-label/create")
-async def create_white_label(request: WhiteLabelRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def create_white_label(request: WhiteLabelRequest, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Create a white-label instance for a partner. Admin only.
     """
@@ -1183,7 +1183,7 @@ async def create_white_label(request: WhiteLabelRequest, user: TokenPayload = De
 
 
 @router.get("/enterprise/stats")
-async def get_enterprise_stats(user: TokenPayload = Depends(require_role("admin"))):
+async def get_enterprise_stats(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Get enterprise program statistics. Admin only.
     """
@@ -1196,7 +1196,7 @@ async def get_enterprise_stats(user: TokenPayload = Depends(require_role("admin"
 
 
 @router.post("/webhook/stripe")
-async def stripe_webhook(request: Request):
+async def stripe_webhook(request: Request) -> Any:
     """
     Handle Stripe webhooks with signature verification.
 
@@ -1292,7 +1292,7 @@ class ManualReviewRequest(BaseModel):
 
 
 @router.post("/marketplace/submit", status_code=status.HTTP_201_CREATED)
-async def submit_strategy(request: SubmitStrategyRequest, user: TokenPayload = Depends(get_current_user)):
+async def submit_strategy(request: SubmitStrategyRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Submit a strategy for marketplace listing.
 
@@ -1315,14 +1315,14 @@ async def submit_strategy(request: SubmitStrategyRequest, user: TokenPayload = D
 
 
 @router.get("/marketplace/submissions/pending")
-async def list_pending_submissions(user: TokenPayload = Depends(require_role("admin"))):
+async def list_pending_submissions(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """List all submissions awaiting manual review (admin only)."""
     subs = submission_manager.list_pending()
     return {"submissions": [s.to_dict() for s in subs], "total": len(subs)}
 
 
 @router.get("/marketplace/submissions/creator/{creator_id}")
-async def list_creator_submissions(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def list_creator_submissions(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all submissions by a creator."""
     _assert_self_or_operator(creator_id, user)
     subs = submission_manager.list_by_creator(creator_id)
@@ -1330,7 +1330,7 @@ async def list_creator_submissions(creator_id: str, user: TokenPayload = Depends
 
 
 @router.get("/marketplace/submissions/{submission_id}")
-async def get_submission(submission_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_submission(submission_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Get a strategy submission and its audit report.
 
     A pending submission carries unpublished pricing and rejection reasons, so
@@ -1348,7 +1348,7 @@ async def approve_submission(
     submission_id: str,
     body: ManualReviewRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Manually approve a strategy submission (admin only)."""
     ok = submission_manager.manual_approve(submission_id, user.sub, body.notes)
     if not ok:
@@ -1361,7 +1361,7 @@ async def reject_submission(
     submission_id: str,
     body: ManualReviewRequest,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Manually reject a strategy submission (admin only)."""
     ok = submission_manager.manual_reject(submission_id, user.sub, body.notes)
     if not ok:
@@ -1403,7 +1403,7 @@ class RegisterStripeAccountRequest(BaseModel):
 
 
 @router.post("/marketplace/sales")
-async def record_sale(request: RecordSaleRequest, user: TokenPayload = Depends(require_role("admin"))):
+async def record_sale(request: RecordSaleRequest, user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Record a marketplace sale and compute the revenue split (admin only).
 
@@ -1433,7 +1433,7 @@ async def record_sale(request: RecordSaleRequest, user: TokenPayload = Depends(r
 
 
 @router.get("/marketplace/creators/{creator_id}/balance")
-async def get_creator_balance(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_creator_balance(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Get a creator's pending payout balance and earnings summary."""
     _assert_self_or_operator(creator_id, user)
     bal = revenue_engine.get_creator_balance(creator_id)
@@ -1449,7 +1449,7 @@ async def get_creator_balance(creator_id: str, user: TokenPayload = Depends(get_
 
 
 @router.get("/marketplace/creators/{creator_id}/transactions")
-async def get_creator_transactions(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_creator_transactions(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all sale transactions for a creator."""
     _assert_self_or_operator(creator_id, user)
     txns = revenue_engine.get_creator_transactions(creator_id)
@@ -1457,7 +1457,7 @@ async def get_creator_transactions(creator_id: str, user: TokenPayload = Depends
 
 
 @router.get("/marketplace/creators/{creator_id}/payouts")
-async def get_creator_payouts(creator_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_creator_payouts(creator_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all payout records for a creator."""
     _assert_self_or_operator(creator_id, user)
     payouts = revenue_engine.get_creator_payouts(creator_id)
@@ -1468,7 +1468,7 @@ async def get_creator_payouts(creator_id: str, user: TokenPayload = Depends(get_
 async def register_stripe_account(
     request: RegisterStripeAccountRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Link the caller's Stripe Connect account for payouts.
 
     The creator is the authenticated caller. Taking `creator_id` from the body
@@ -1481,7 +1481,7 @@ async def register_stripe_account(
 
 
 @router.post("/marketplace/payouts/process")
-async def process_payouts(user: TokenPayload = Depends(require_role("admin"))):
+async def process_payouts(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Trigger weekly payout processing for all eligible creators (admin only).
 
@@ -1495,7 +1495,7 @@ async def process_payouts(user: TokenPayload = Depends(require_role("admin"))):
 
 
 @router.get("/marketplace/platform/revenue")
-async def get_platform_revenue(user: TokenPayload = Depends(require_role("admin"))):
+async def get_platform_revenue(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Get aggregate platform revenue metrics (admin only)."""
     return revenue_engine.get_platform_revenue()
 

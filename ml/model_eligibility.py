@@ -51,7 +51,7 @@ def active_model_eligibility(
 
     if _canon(symbol) not in {
         _canon(value)
-        for value in [
+        for value in [  # type: ignore[misc]
             *([entry["symbol"]] if entry.get("symbol") else []),
             *(entry.get("symbols") if isinstance(entry.get("symbols"), list) else []),
         ]

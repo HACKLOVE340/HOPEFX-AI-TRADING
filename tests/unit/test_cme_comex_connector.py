@@ -480,11 +480,14 @@ class TestGetMarketData:
 
 
 class TestGetPositions:
-    def test_returns_empty_without_ibkr(self):
+    def test_raises_without_ibkr(self):
+        from brokers.base import BrokerUnavailableError
+
         conn = _make_connector()
         with patch.object(conn, "_init_fix", return_value=False):
             conn.connect()
-        assert conn.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="no execution path"):
+            conn.get_positions()
 
     def test_delegates_to_ibkr(self):
         conn = _make_connector()

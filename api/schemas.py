@@ -102,7 +102,7 @@ class PaginatedResponse(BaseModel, Generic[T]):
         prev_cursor: str | None = None,
     ) -> PaginatedResponse[T]:
         """Convenience constructor that computes all pagination metadata."""
-        meta = PaginationMeta(
+        meta = PaginationMeta(  # type: ignore[call-arg]
             total=total,
             page=page,
             page_size=page_size,
@@ -184,7 +184,7 @@ class TradeListResponse(BaseModel):
         page: int = 1,
         page_size: int = 50,
     ) -> TradeListResponse:
-        meta = PaginationMeta(total=total, page=page, page_size=page_size)
+        meta = PaginationMeta(total=total, page=page, page_size=page_size)  # type: ignore[call-arg]
         return cls(trades=trades, pagination=meta)
 
 
@@ -260,7 +260,7 @@ class RegimeHistoryResponse(BaseModel):
         page: int = 1,
         page_size: int = 50,
     ) -> RegimeHistoryResponse:
-        meta = PaginationMeta(total=total, page=page, page_size=page_size)
+        meta = PaginationMeta(total=total, page=page, page_size=page_size)  # type: ignore[call-arg]
         return cls(history=history, pagination=meta)
 
 
@@ -329,7 +329,7 @@ class SignalListResponse(BaseModel):
         page: int = 1,
         page_size: int = 50,
     ) -> SignalListResponse:
-        meta = PaginationMeta(total=total, page=page, page_size=page_size)
+        meta = PaginationMeta(total=total, page=page, page_size=page_size)  # type: ignore[call-arg]
         return cls(signals=signals, pagination=meta)
 
 

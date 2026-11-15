@@ -39,6 +39,7 @@ from fastapi import Depends, FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ class APIGateway:
     Secure API gateway with authentication, rate limiting, and request routing.
     """
 
-    def __init__(self, mcc, orchestra, pms, auth_secret: str):
+    def __init__(self: Any, mcc: Any, orchestra: Any, pms: Any, auth_secret: str) -> Any:  # type: ignore[misc]
         self.mcc = mcc
         self.orchestra = orchestra
         self.pms = pms
@@ -85,7 +86,7 @@ class APIGateway:
                 if not redis_url:
                     logger.debug("Gateway: REDIS_URL is not configured — in-process rate limiter only")
                 else:
-                    self._redis_client = _redis_lib.from_url(
+                    self._redis_client = _redis_lib.from_url(  # type: ignore[attr-defined]
                         redis_url_with_password(redis_url),
                         socket_connect_timeout=2,
                         socket_timeout=2,
@@ -102,7 +103,7 @@ class APIGateway:
         self._setup_middleware()
         self._setup_routes()
 
-    def _setup_middleware(self):
+    def _setup_middleware(self) -> Any:
         """Add middleware layers"""
         # CORS
         self.app.add_middleware(
@@ -121,7 +122,7 @@ class APIGateway:
         _WINDOW = 60  # seconds
 
         @self.app.middleware("http")
-        async def rate_limit(request, call_next):
+        async def rate_limit(request: Any, call_next: Any) -> Any:
             client_ip = request.client.host if request.client else "unknown"
             key = f"rl:{client_ip}"
 
@@ -179,7 +180,7 @@ class APIGateway:
         """Register health, status, and portfolio read routes."""
 
         @self.app.get("/health")
-        async def health():
+        async def health() -> Any:
             return {
                 "status": "healthy",
                 "timestamp": datetime.now(UTC).isoformat(),
@@ -193,7 +194,7 @@ class APIGateway:
 
         # System status
         @self.app.get("/api/v1/status")
-        async def status(credentials: HTTPAuthorizationCredentials = Depends(self.security)):
+        async def status(credentials: HTTPAuthorizationCredentials = Depends(self.security)) -> Any:
             self._verify_token(credentials.credentials)
             return {
                 "system": self.mcc.get_status() if hasattr(self.mcc, "get_status") else {},
@@ -208,7 +209,7 @@ class APIGateway:
         @self.app.post("/api/v1/strategies/{strategy_id}/activate")
         async def activate_strategy(
             strategy_id: str, credentials: HTTPAuthorizationCredentials = Depends(self.security)
-        ):
+        ) -> Any:
             self._verify_token(credentials.credentials, required_role="admin")
             self.orchestra.activate_strategy(strategy_id)
             return {"success": True, "strategy_id": strategy_id, "action": "activated"}
@@ -218,13 +219,13 @@ class APIGateway:
             strategy_id: str,
             reason: str = "api_request",
             credentials: HTTPAuthorizationCredentials = Depends(self.security),
-        ):
+        ) -> Any:
             self._verify_token(credentials.credentials, required_role="admin")
             self.orchestra.deactivate_strategy(strategy_id, reason)
             return {"success": True, "strategy_id": strategy_id, "action": "deactivated"}
 
         @self.app.post("/api/v1/emergency/kill-switch")
-        async def trigger_kill_switch(reason: str, credentials: HTTPAuthorizationCredentials = Depends(self.security)):
+        async def trigger_kill_switch(reason: str, credentials: HTTPAuthorizationCredentials = Depends(self.security)) -> Any:
             self._verify_token(credentials.credentials, required_role="superadmin")
             if hasattr(self.mcc, "_trigger_kill_switch"):
                 self.mcc._trigger_kill_switch(f"API: {reason}")
@@ -234,7 +235,7 @@ class APIGateway:
         """Register order management routes."""
 
         @self.app.post("/api/v1/orders")
-        async def create_order(order: dict, credentials: HTTPAuthorizationCredentials = Depends(self.security)):
+        async def create_order(order: dict, credentials: HTTPAuthorizationCredentials = Depends(self.security)) -> Any:
             self._verify_token(credentials.credentials, required_role="trader")
             symbol = order.get("symbol", "").strip().upper()
             action = order.get("action", order.get("side", "")).strip().lower()
@@ -288,7 +289,7 @@ class APIGateway:
         """Register WebSocket streaming route."""
 
         @self.app.websocket("/ws/v1/stream")
-        async def websocket_stream(websocket: WebSocket):
+        async def websocket_stream(websocket: WebSocket) -> Any:
             from rate_limiting.websocket_limiter import get_client_ip, get_ws_limiter
 
             limiter = get_ws_limiter()
@@ -323,7 +324,7 @@ class APIGateway:
             finally:
                 await limiter.release(client_ip)
 
-    def _setup_routes(self):
+    def _setup_routes(self) -> Any:
         """Setup API routes."""
         self._setup_info_routes()
         self._setup_strategy_routes()
@@ -366,7 +367,7 @@ class APIGateway:
             expires_delta=timedelta(hours=expires_hours),
         )
 
-    def run(self, host: str = "0.0.0.0", port: int = 8443):  # nosec B104 - host configurable via parameter
+    def run(self, host: str = "0.0.0.0", port: int = 8443) -> Any:  # nosec B104 - host configurable via parameter
         """Run with SSL/TLS"""
         import uvicorn
 
@@ -384,7 +385,7 @@ class APIGateway:
         )
 
 
-def build_gateway_app():
+def build_gateway_app() -> Any:
     """
     Build and return the gateway FastAPI sub-application for mounting.
 

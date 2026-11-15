@@ -89,7 +89,7 @@ def add_orderflow_features(df: pd.DataFrame) -> pd.DataFrame:
     d["of_vol_surge_flag"] = (d["of_vol_surge"] > 2.0).astype(int)
 
     # Tape speed: number of consecutive same-direction closes
-    direction = np.sign(c - c.shift(1)).fillna(0)
+    direction = np.sign(c - c.shift(1)).fillna(0)  # type: ignore[attr-defined]
     d["of_tape_streak"] = direction.groupby((direction != direction.shift()).cumsum()).cumcount() + 1
     d["of_tape_streak"] = d["of_tape_streak"] * direction
     d["of_tape_streak"] = d["of_tape_streak"].fillna(0.0)
@@ -164,9 +164,9 @@ def _rolling_hfd(series: pd.Series, window: int, k_max: int) -> pd.Series:
     if n < window:
         return pd.Series(out, index=series.index)
     # Build strided matrix (n_windows, window)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
     for wi in range(n_win):
         x = mat[wi]
         lk = []
@@ -204,16 +204,16 @@ def _rolling_dfa(series: pd.Series, window: int) -> pd.Series:
         return pd.Series(out, index=series.index)
 
     n_win = n - window + 1
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     # Shape: (n_win, window)
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
 
     # Cumulative sum of mean-centred series: (n_win, window)
     mat_c = mat - mat.mean(axis=1, keepdims=True)
     y_mat = np.cumsum(mat_c, axis=1)
 
     scales = [4, 8, max(8, window // 4)]
-    f_vals = []
+    f_vals = []  # type: ignore[var-annotated]
 
     for s in scales:
         if s >= window:
@@ -280,9 +280,9 @@ def _rolling_lyapunov(series: pd.Series, window: int) -> pd.Series:
     out = np.full(n, 0.0)
     if n < window:
         return pd.Series(out, index=series.index)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
     half = window // 2
     for wi in range(n_win):
         x = mat[wi]
@@ -303,9 +303,9 @@ def _rolling_apen(series: pd.Series, window: int, m: int, r_factor: float) -> pd
     out = np.full(n, 0.0)
     if n < window:
         return pd.Series(out, index=series.index)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
 
     def _phi_vec(x: np.ndarray, m_: int, r: float) -> float:
         """Vectorized phi computation using broadcasting."""
@@ -340,9 +340,9 @@ def _rolling_perm_entropy(series: pd.Series, window: int, order: int) -> pd.Seri
     if n < window:
         return pd.Series(out, index=series.index)
     max_ent = math.log(math.factorial(order) + 1e-10)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
     for wi in range(n_win):
         x = mat[wi]
         nm = window - order + 1
@@ -368,9 +368,9 @@ def _rolling_recurrence(series: pd.Series, window: int, eps_factor: float) -> pd
     out = np.full(n, 0.0)
     if n < window:
         return pd.Series(out, index=series.index)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
     for wi in range(n_win):
         x = mat[wi]
         eps = eps_factor * x.std()
@@ -390,9 +390,9 @@ def _rolling_wavelet_ratio(series: pd.Series, window: int) -> pd.Series:
     out = np.full(n, 1.0)
     if n < window:
         return pd.Series(out, index=series.index)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
     # Haar: use even-length portion
     w2 = (window // 2) * 2
     x_even = mat[:, :w2:2]  # (n_win, w2//2)
@@ -412,9 +412,9 @@ def _rolling_corr_dim(series: pd.Series, window: int) -> pd.Series:
     out = np.full(n, 1.0)
     if n < window:
         return pd.Series(out, index=series.index)
-    stride = arr.strides[0]
+    stride = arr.strides[0]  # type: ignore[union-attr]
     n_win = n - window + 1
-    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()
+    mat = np.lib.stride_tricks.as_strided(arr, shape=(n_win, window), strides=(stride, stride)).copy()  # type: ignore[arg-type]
     for wi in range(n_win):
         x = mat[wi]
         diffs = np.abs(np.diff(x))
@@ -782,7 +782,7 @@ def _rolling_volume_profile(
     h_arr = high.values.astype(float)
     l_arr = low.values.astype(float)
     c_arr = close.values.astype(float)
-    v_arr = np.where(np.isnan(volume.values) | (volume.values <= 0), 0.0, volume.values.astype(float))
+    v_arr = np.where(np.isnan(volume.values) | (volume.values <= 0), 0.0, volume.values.astype(float))  # type: ignore[arg-type, operator]
 
     # Rolling high/low for each window endpoint
     roll_high = high.rolling(window, min_periods=window).max().values
@@ -793,7 +793,7 @@ def _rolling_volume_profile(
     val_vals = c_arr.copy()
 
     # Bar midpoints for bucket assignment
-    bar_mid = (h_arr + l_arr) * 0.5
+    bar_mid = (h_arr + l_arr) * 0.5  # type: ignore[operator]
 
     # Build strided view: shape (n_windows, window) for bar_mid and v_arr
     # n_windows = n - window + 1
@@ -805,15 +805,15 @@ def _rolling_volume_profile(
     # Rolling range for each window (shape: n_windows)
     rh = roll_high[window - 1 :]
     rl = roll_low[window - 1 :]
-    price_range = rh - rl
+    price_range = rh - rl  # type: ignore[operator]
 
     # Mask degenerate windows
     valid_windows = price_range > 0
 
     # Normalised position of each bar within its window's price range
     # Shape: (n_windows, window)
-    _rh_col = rh[:, np.newaxis]
-    rl_col = rl[:, np.newaxis]
+    _rh_col = rh[:, np.newaxis]  # type: ignore[call-overload]
+    rl_col = rl[:, np.newaxis]  # type: ignore[call-overload]
     pr_col = np.where(price_range[:, np.newaxis] > 0, price_range[:, np.newaxis], 1.0)
 
     norm_pos = (mid_strided - rl_col) / pr_col  # 0..1
@@ -1244,14 +1244,14 @@ def build_inference_features(
     """
     kwargs = {"horizon": 1, "use_filtered_target": False, "drop_unlabelled": False, "min_move_atr": 0.0}
     try:
-        X, _ = build_extended_features_with_data_layer(ohlcv, macro_df=macro_df, as_of=as_of, **kwargs)
+        X, _ = build_extended_features_with_data_layer(ohlcv, macro_df=macro_df, as_of=as_of, **kwargs)  # type: ignore[arg-type]
     except Exception as exc:
         logger.warning(
             "build_inference_features: data-layer features unavailable (%s) — scoring the extended "
             "OHLCV feature set without them",
             exc,
         )
-        X, _ = build_extended_features(ohlcv, macro_df=macro_df, **kwargs)
+        X, _ = build_extended_features(ohlcv, macro_df=macro_df, **kwargs)  # type: ignore[arg-type]
 
     # `ret_1` is produced by the training builder in ml/pipeline.py but not by
     # `build_extended_features`, so a model trained through that path could

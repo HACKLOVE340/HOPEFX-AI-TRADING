@@ -89,6 +89,8 @@ class GatewayVisionProvider:
         reason = self.unavailable_reason()
         if reason is not None:
             raise CapabilityUnavailable("describe", reason)
+        if self._client is None:
+            raise CapabilityUnavailable("describe", "no gateway client configured")
         try:
             from PIL import Image
         except ImportError as exc:

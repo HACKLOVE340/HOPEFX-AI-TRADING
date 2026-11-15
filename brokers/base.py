@@ -29,6 +29,17 @@ logger = logging.getLogger(__name__)
 _F = TypeVar("_F", bound=Callable[..., Any])
 
 
+class BrokerUnavailableError(RuntimeError):
+    """The broker is disconnected or a broker request failed.
+
+    Raised by broker adapters when a position/order query cannot reach the
+    venue. Callers must distinguish this from a genuine empty result:
+    "the account is flat" and "the broker is unreachable" are different
+    facts, and treating the second as the first destroys local position
+    state.
+    """
+
+
 def with_retry(
     max_attempts: int = 3,
     backoff: float = 1.0,
@@ -195,6 +206,9 @@ class Order:
     average_price: float | None = None
     timestamp: datetime | None = None
     metadata: dict[str, Any] | None = None
+    # Bracket order tracking, set by paper trading and OCO helpers.
+    brackets_requested: bool = False
+    brackets_applied: bool = False
 
     @property
     def average_fill_price(self) -> float | None:
@@ -238,6 +252,11 @@ class Position:
     take_profit: float | None = None
     timestamp: datetime | None = None
     id: str = ""  # position identifier (defaults to symbol if empty)
+    # Extended attributes set by paper trading when restoring positions.
+    entry_commission: float = 0.0
+    model_version: str | None = None
+    model_realized_pnl: float = 0.0
+    model_outcome_pnl: float | None = None
 
     def __post_init__(self) -> None:
         """Normalise side to OrderSide enum regardless of what was passed."""

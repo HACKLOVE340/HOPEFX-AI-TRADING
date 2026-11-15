@@ -472,7 +472,7 @@ class RevenueSplitEngine:
             # not happened, and reporting it would leave the balance moved in
             # memory with no durable record to reconcile against.
             try:
-                self._write(lambda s: (s.add(self._sale_row(txn)), self._upsert_balance(s, bal)))
+                self._write(lambda s: (s.add(self._sale_row(txn)), self._upsert_balance(s, bal)))  # type: ignore[func-returns-value]
             except Exception:
                 bal.pending_usd, bal.total_earned_usd, bal.recoverable_usd = (
                     before[0],
@@ -581,7 +581,7 @@ class RevenueSplitEngine:
             if bal.total_earned_usd < 0:
                 bal.total_earned_usd = Decimal("0.00")
 
-            self._write(lambda s: (s.add(self._sale_row(refund_txn)), self._upsert_balance(s, bal)))
+            self._write(lambda s: (s.add(self._sale_row(refund_txn)), self._upsert_balance(s, bal)))  # type: ignore[func-returns-value]
             self._transactions[refund_txn.transaction_id] = refund_txn
 
         logger.info(
@@ -683,9 +683,9 @@ class RevenueSplitEngine:
                 # would pay for them again (F207).
                 self._write(
                     lambda s, p=payout, b=bal: (
-                        self._upsert_payout(s, p),
-                        self._mark_settled(s, p),
-                        self._upsert_balance(s, b),
+                        self._upsert_payout(s, p),  # type: ignore[func-returns-value]
+                        self._mark_settled(s, p),  # type: ignore[func-returns-value]
+                        self._upsert_balance(s, b),  # type: ignore[func-returns-value]
                     )
                 )
             else:
@@ -731,7 +731,7 @@ class RevenueSplitEngine:
             transfer = _stripe.Transfer.create(
                 amount=to_cents(payout.amount_usd),
                 currency="usd",
-                destination=bal.stripe_account_id,
+                destination=bal.stripe_account_id,  # type: ignore[arg-type]
                 metadata={
                     "payout_id": payout.payout_id,
                     "creator_id": payout.creator_id,

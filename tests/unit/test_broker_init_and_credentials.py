@@ -40,8 +40,11 @@ class TestIBKRBrokerModule:
 
     @pytest.mark.asyncio
     async def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         b = self._make()
-        assert await b.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            await b.get_positions()
 
     @pytest.mark.asyncio
     async def test_get_orders_not_connected(self):
@@ -160,8 +163,11 @@ class TestOANDAConnector:
         assert c.get_account_info() is None
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         c = self._make()
-        assert c.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            c.get_positions()
 
     def test_place_order_not_connected(self):
         from brokers.base import OrderSide, OrderType
@@ -322,8 +328,11 @@ class TestOANDABroker:
 
     @pytest.mark.asyncio
     async def test_get_open_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         b = self._make()
-        assert await b.get_open_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            await b.get_open_positions()
 
     @pytest.mark.asyncio
     async def test_place_order_not_connected(self):

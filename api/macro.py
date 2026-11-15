@@ -45,7 +45,7 @@ router = APIRouter(prefix="/api/macro", tags=["Macro Data"])
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 
-def _get_macro_store():
+def _get_macro_store() -> Any:
     """Return the module-level MacroStore singleton (never raises)."""
     try:
         from ml.macro_store import macro_store
@@ -56,7 +56,7 @@ def _get_macro_store():
         return None
 
 
-def _get_macro_store_bridge():
+def _get_macro_store_bridge() -> Any:
     """Return the MacroStoreBridge singleton from data_layer (never raises)."""
     try:
         from data_layer.feeds.macro.store_bridge import macro_store_bridge
@@ -102,7 +102,7 @@ def _push_snapshot_to_store(snapshot: dict[str, Any]) -> int:
 
 
 @router.get("/snapshot", summary="Current macro snapshot for gold")
-async def macro_snapshot():
+async def macro_snapshot() -> Any:
     """
     Return the latest macro data snapshot: DXY, 10Y yield, 2Y yield,
     yield spread, CPI, and a 0-100 regime score for gold.
@@ -132,8 +132,8 @@ async def macro_snapshot():
         fred = FREDFeed()
         snap = await fred.fetch_all()
         n = _push_snapshot_to_store(snap)
-        snap["macro_store_series_updated"] = n
-        snap["source"] = "fred_live"
+        snap["macro_store_series_updated"] = n  # type: ignore[assignment]
+        snap["source"] = "fred_live"  # type: ignore[assignment]
         return snap
     except Exception:  # nosec B110  # noqa: S110
         pass
@@ -145,8 +145,8 @@ async def macro_snapshot():
         feed = get_macro_feed()
         snap = await feed.refresh_async()
         n = _push_snapshot_to_store(snap)
-        snap["macro_store_series_updated"] = n
-        snap["source"] = "fred_live_legacy"
+        snap["macro_store_series_updated"] = n  # type: ignore[assignment]
+        snap["source"] = "fred_live_legacy"  # type: ignore[assignment]
         return snap
     except Exception as fred_exc:
         logger.warning("FRED fetch failed, trying MacroStore cache: %s", fred_exc)
@@ -156,7 +156,7 @@ async def macro_snapshot():
     if store is not None and len(store) > 0:
         try:
             snap_store = store.snapshot()
-            snap: dict[str, Any] = {
+            snap: dict[str, Any] = {  # type: ignore[no-redef]
                 "dxy": None,
                 "yield_10y": None,
                 "yield_2y": None,
@@ -211,7 +211,7 @@ async def macro_snapshot():
 
 
 @router.get("/refresh", summary="Force-refresh macro data from FRED and update MacroStore")
-async def macro_refresh(user: TokenPayload = Depends(get_current_user)):
+async def macro_refresh(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Force a fresh pull from FRED, bypassing the 1-hour cache, and push
     the new values into MacroStore for immediate use by live inference.
@@ -240,7 +240,7 @@ async def macro_refresh(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/features", summary="Macro features for ML inference")
-async def macro_features(user: TokenPayload = Depends(get_current_user)):
+async def macro_features(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return macro values as a flat dict of floats ready to merge into
     the ML feature matrix.  All keys are prefixed with 'macro_'.
@@ -277,7 +277,7 @@ async def macro_features(user: TokenPayload = Depends(get_current_user)):
 
         feed = get_macro_feed()
         result = feed.as_ml_features()
-        result["source"] = "fred_direct"
+        result["source"] = "fred_direct"  # type: ignore[assignment]
         return result
     except Exception as exc:
         logger.warning("macro features failed: %s", exc)
@@ -288,7 +288,7 @@ async def macro_features(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/store", summary="MacroStore snapshot — all loaded series with latest values")
-async def macro_store_snapshot(user: TokenPayload = Depends(get_current_user)):
+async def macro_store_snapshot(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the current state of the in-memory MacroStore: which series are
     loaded, their latest values, and observation counts.
@@ -318,7 +318,7 @@ class MacroUpdateRequest(BaseModel):
 async def macro_store_update(
     req: MacroUpdateRequest = Body(...),
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Upsert a single macro observation into the in-memory MacroStore.
 
@@ -357,7 +357,7 @@ async def macro_store_update(
 # ── WGC endpoints ─────────────────────────────────────────────────────────────
 
 
-def _get_wgc_feed():
+def _get_wgc_feed() -> Any:
     """Return the WGCFeed singleton (never raises)."""
     try:
         from data_layer.feeds.macro.wgc import wgc_feed
@@ -372,7 +372,7 @@ def _get_wgc_feed():
     "/wgc",
     summary="WGC gold demand snapshot — latest values from MacroStore",
 )
-async def wgc_snapshot():
+async def wgc_snapshot() -> Any:
     """
     Return the latest World Gold Council gold demand values from MacroStore.
 
@@ -428,7 +428,7 @@ async def wgc_snapshot():
     "/wgc/refresh",
     summary="Force-refresh WGC gold demand data and inject into MacroStore",
 )
-async def wgc_refresh(_user: TokenPayload = Depends(require_role("admin"))):
+async def wgc_refresh(_user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Trigger an immediate WGC data fetch, bypassing the local cache TTL.
 
@@ -463,7 +463,7 @@ async def wgc_refresh(_user: TokenPayload = Depends(require_role("admin"))):
     "/wgc/health",
     summary="WGC feed health — cache status and loaded series",
 )
-async def wgc_health():
+async def wgc_health() -> Any:
     """
     Return WGC feed health: cache directory, last fetch time, and per-series
     observation counts and latest values.

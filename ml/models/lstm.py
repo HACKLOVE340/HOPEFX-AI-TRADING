@@ -57,15 +57,15 @@ class LSTMPricePredictor(BaseMLModel):
         self.learning_rate = self.config.get("learning_rate", 0.001)
 
         # Data scaling
-        self.scaler_X = None
-        self.scaler_y = None
+        self.scaler_X: Any = None
+        self.scaler_y: Any = None
 
     def build(self) -> None:
         """Build LSTM model architecture."""
         try:
-            from tensorflow.keras.layers import LSTM, Dense, Dropout
-            from tensorflow.keras.models import Sequential
-            from tensorflow.keras.optimizers import Adam
+            from tensorflow.keras.layers import LSTM, Dense, Dropout  # type: ignore[import-untyped]
+            from tensorflow.keras.models import Sequential  # type: ignore[import-untyped]
+            from tensorflow.keras.optimizers import Adam  # type: ignore[import-untyped]
 
             model = Sequential()
 
@@ -143,7 +143,7 @@ class LSTMPricePredictor(BaseMLModel):
         Returns:
             Scaled X and y
         """
-        from sklearn.preprocessing import MinMaxScaler
+        from sklearn.preprocessing import MinMaxScaler  # type: ignore[import-untyped]
 
         if fit:
             self.scaler_X = MinMaxScaler()
@@ -210,7 +210,7 @@ class LSTMPricePredictor(BaseMLModel):
                 validation_data = (X_val_seq, y_val_seq)
 
             # Train model
-            from tensorflow.keras.callbacks import EarlyStopping
+            from tensorflow.keras.callbacks import EarlyStopping  # type: ignore[import-untyped]
 
             early_stop = EarlyStopping(
                 monitor="val_loss" if validation_data else "loss",
@@ -218,7 +218,7 @@ class LSTMPricePredictor(BaseMLModel):
                 restore_best_weights=True,
             )
 
-            history = self.model.fit(
+            history = self.model.fit(  # type: ignore[union-attr]
                 X_seq,
                 y_seq,
                 epochs=self.epochs,
@@ -274,11 +274,11 @@ class LSTMPricePredictor(BaseMLModel):
             for i in range(self.sequence_length, len(X_scaled)):
                 X_seq.append(X_scaled[i - self.sequence_length : i, 0])
 
-            X_seq = np.array(X_seq)
-            X_seq = X_seq.reshape(X_seq.shape[0], X_seq.shape[1], 1)  # pylint: disable=too-many-function-args
+            X_seq_arr = np.array(X_seq)
+            X_seq = X_seq_arr.reshape(X_seq_arr.shape[0], X_seq_arr.shape[1], 1)  # type: ignore[assignment]  # pylint: disable=too-many-function-args  
 
             # Predict
-            predictions_scaled = self.model.predict(X_seq, verbose=0)
+            predictions_scaled = self.model.predict(X_seq, verbose=0)  # type: ignore[union-attr]
 
             # Inverse transform
             predictions = self.scaler_y.inverse_transform(predictions_scaled)

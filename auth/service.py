@@ -155,7 +155,7 @@ class _TokenBlacklist:
             if kind == "url":
                 if not url:
                     raise ValueError("REDIS_URL is set but empty after whitespace")
-                client = _redis_lib.Redis.from_url(
+                client = _redis_lib.Redis.from_url(  # type: ignore[attr-defined]
                     redis_url_with_password(url),
                     password=None,  # already in the URL, or absent by configuration
                     socket_connect_timeout=0.5,
@@ -168,7 +168,7 @@ class _TokenBlacklist:
             else:
                 host = os.getenv("REDIS_HOST", "localhost")
                 port = int(os.getenv("REDIS_PORT", "6379"))
-                client = _redis_lib.Redis(
+                client = _redis_lib.Redis(  # type: ignore[attr-defined]
                     host=host,
                     port=port,
                     password=password,

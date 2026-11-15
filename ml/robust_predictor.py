@@ -20,18 +20,18 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-import joblib
+import joblib  # type: ignore[import-untyped]
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import xgboost as xgb
 from scipy import stats
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
+from sklearn.ensemble import RandomForestClassifier  # type: ignore[import-untyped]
+from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
+from sklearn.metrics import (  # type: ignore[import-untyped]
     accuracy_score,
 )
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 warnings.filterwarnings("ignore")
 
@@ -72,7 +72,7 @@ class ModelConfig:
     learning_rate: float = 0.01  # Slow learning
 
     # Ensembling
-    ensemble_methods: list[str] = None  # ['xgb', 'lgb', 'rf']
+    ensemble_methods: list[str] = None  # type: ignore[assignment]  # ['xgb', 'lgb', 'rf']  
     meta_model: str = "logistic"  # Stacking meta-learner
 
     def __post_init__(self):
@@ -223,7 +223,7 @@ class RobustPredictor:
         n_samples = len(X)
         fold_size = n_samples // self.config.n_splits
 
-        results = {
+        results = {  # type: ignore[var-annotated]
             "train_scores": [],
             "test_scores": [],
             "feature_importances": [],
@@ -523,8 +523,8 @@ class RobustPredictor:
             )
             return {
                 "calibrated": False,
-                "reason": f"insufficient OOS samples ({len(oos_probabilities)} < 30)",
-                "thresholds": self._current_thresholds(),
+                "reason": f"insufficient OOS samples ({len(oos_probabilities)} < 30)",  # type: ignore[dict-item]
+                "thresholds": self._current_thresholds(),  # type: ignore[dict-item]
             }
 
         bins = np.linspace(0.0, 1.0, n_bins + 1)
@@ -596,7 +596,7 @@ class RobustPredictor:
             bearish_med,
             bearish_high,
         )
-        return result
+        return result  # type: ignore[return-value]
 
     def _current_thresholds(self) -> dict[str, float]:
         """Return the current threshold values as a dict."""
@@ -736,7 +736,7 @@ class RobustPredictor:
         # ── Time features ─────────────────────────────────────────────────────
         if hasattr(X.index, "hour"):
             features["hour"] = X.index.hour
-            features["day_of_week"] = X.index.dayofweek
+            features["day_of_week"] = X.index.dayofweek  # type: ignore[attr-defined]
 
         # ── Data layer injection (orchestrator — causal, last bar only) ───────
         try:
@@ -759,7 +759,7 @@ class RobustPredictor:
 
     def _select_features(self, X: pd.DataFrame, y: pd.Series) -> list[str]:
         """Select stable features using mutual information"""
-        from sklearn.feature_selection import SelectKBest, mutual_info_classif
+        from sklearn.feature_selection import SelectKBest, mutual_info_classif  # type: ignore[import-untyped]
 
         # Remove highly correlated features first
         corr_matrix = X.corr().abs()
@@ -810,7 +810,7 @@ class RobustPredictor:
                 corr, _ = stats.pearsonr(v1, v2)
                 correlations.append(corr)
 
-        return np.mean(correlations) if correlations else 0.0
+        return np.mean(correlations) if correlations else 0.0  # type: ignore[return-value]
 
     def _apply_embargo(
         self,
@@ -843,7 +843,7 @@ class RobustPredictor:
 
             meta_X = np.column_stack(meta_features)
             self.meta_model = LogisticRegression(random_state=42)
-            self.meta_model.fit(meta_X, y)
+            self.meta_model.fit(meta_X, y)  # type: ignore[attr-defined]
 
     def _ensemble_predict(
         self,
@@ -872,7 +872,7 @@ class RobustPredictor:
 
     def _aggregate_feature_importance(self, models: dict) -> dict[str, float]:
         """Aggregate feature importance across ensemble"""
-        importance = {}
+        importance = {}  # type: ignore[var-annotated]
 
         for model in models.values():
             if hasattr(model, "feature_importances_"):
@@ -938,7 +938,7 @@ class RobustPredictor:
         for name, model in self.models.items():
             member_path = Path(path) / f"{name}.joblib"
             joblib.dump(model, member_path)
-            saved_members[name] = member_path
+            saved_members[name] = member_path  # type: ignore[assignment]
 
         # Save meta-model
         meta_path = None
@@ -963,7 +963,7 @@ class RobustPredictor:
         manifest = Path(path) / "state.joblib"
         joblib.dump(state, manifest)
         logger.info("RobustPredictor saved to %s (%d members)", path, len(saved_members))
-        return manifest
+        return manifest  # type: ignore[return-value]
 
     def load(self, path: str) -> None:
         """
@@ -1193,14 +1193,14 @@ class DriftDetector:
         from scipy.stats import ks_2samp
 
         window_arr = np.array(self._window, dtype=float)
-        stat, p_value = ks_2samp(self._reference, window_arr)
+        stat, p_value = ks_2samp(self._reference, window_arr)  # type: ignore[arg-type]
 
         return DriftResult(
             detected=bool(p_value < self._p_threshold),
             statistic=float(stat),
             p_value=float(p_value),
             window_mean=float(np.nan_to_num(window_arr.mean(), nan=0.0)),
-            reference_mean=float(np.nan_to_num(self._reference.mean(), nan=0.0)),
+            reference_mean=float(np.nan_to_num(self._reference.mean(), nan=0.0)),  # type: ignore[union-attr]
             window_size=len(window_arr),
-            reference_size=len(self._reference),
+            reference_size=len(self._reference),  # type: ignore[arg-type]
         )

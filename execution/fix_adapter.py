@@ -44,8 +44,8 @@ logger = logging.getLogger(__name__)
 _FIX_BACKEND: str = "none"
 
 try:
-    import quickfix as fix
-    import quickfix44 as fix44
+    import quickfix as fix  # type: ignore[import-not-found]
+    import quickfix44 as fix44  # type: ignore[import-not-found]
 
     _FIX_BACKEND = "quickfix"
     logger.info("fix_adapter: using quickfix backend")
@@ -55,8 +55,8 @@ except ImportError:
 
 if _FIX_BACKEND == "none":
     try:
-        import pyfixmsg
-        from pyfixmsg.lib.message import FixMessage
+        import pyfixmsg  # type: ignore[import-not-found]
+        from pyfixmsg.lib.message import FixMessage  # type: ignore[import-not-found]
 
         _FIX_BACKEND = "pyfixmsg"
         logger.info("fix_adapter: using pyfixmsg backend")
@@ -66,7 +66,7 @@ if _FIX_BACKEND == "none":
 
 if _FIX_BACKEND == "none":
     try:
-        import simplefix as _simplefix_mod  # availability check only
+        import simplefix as _simplefix_mod  # type: ignore[import-untyped]  # availability check only
 
         _FIX_BACKEND = "simplefix"
         del _simplefix_mod
@@ -334,7 +334,7 @@ def _get_fix_field(message: Any, field_obj: Any, context: str = "") -> str:
     try:
         message.getField(field_obj)
         return str(field_obj.getString())
-    except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:
+    except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
         if context:
             logger.debug("%s field absent: %s", context, exc)
         return ""
@@ -390,7 +390,7 @@ class _QuickfixApp(_QuickfixBase):
                     message.setField(fix.Username(self._username))
                 if self._password:
                     message.setField(fix.Password(self._password))
-        except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:
+        except (AttributeError, TypeError, ValueError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.warning("fix.toAdmin: could not inject credentials: %s", exc)
 
     def _log_logout(self, message: Any, session_id: Any) -> None:
@@ -428,7 +428,7 @@ class _QuickfixApp(_QuickfixBase):
                 self._log_logout(message, session_id)
             elif mt == fix.MsgType_Reject:
                 self._log_session_reject(message)
-        except (AttributeError, ValueError, TypeError, *_fix_absent_errors()) as exc:
+        except (AttributeError, ValueError, TypeError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.warning("fix.fromAdmin: error processing admin message: %s", exc)
 
     def toApp(self, message: Any, session_id: Any) -> None:
@@ -437,7 +437,7 @@ class _QuickfixApp(_QuickfixBase):
         try:
             cl_ord_id = message.getField(fix.ClOrdID()).getString()
             self._send_times[cl_ord_id] = time.monotonic()
-        except (AttributeError, TypeError, *_fix_absent_errors()) as _e:
+        except (AttributeError, TypeError, *_fix_absent_errors()) as _e:  # type: ignore[misc]
             logger.debug("fix.toApp: ClOrdID not present in outbound message: %s", _e)
 
     def fromApp(self, message: Any, session_id: Any) -> None:
@@ -519,7 +519,7 @@ class _QuickfixApp(_QuickfixBase):
             )
             self._on_exec_report(report)
 
-        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:
+        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.exception(
                 "fix_adapter._handle_exec_report error cl_ord_id=%s: %s",
                 cl_ord_id,
@@ -550,7 +550,7 @@ class _QuickfixApp(_QuickfixBase):
                     f"Order cancel/replace rejected by broker: cl_ord_id={cl_ord_id} reason={reason_code} text={text!r}"
                 ),
             )
-        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:
+        except (AttributeError, ValueError, TypeError, KeyError, *_fix_absent_errors()) as exc:  # type: ignore[misc]
             logger.exception(
                 "fix_adapter._handle_order_cancel_reject error cl_ord_id=%s: %s",
                 cl_ord_id,
@@ -821,7 +821,7 @@ class FIXAdapter:
         is the one the configuration names, so it is read from there instead.
         """
         try:
-            for sid in self._initiator.getSessions():
+            for sid in self._initiator.getSessions():  # type: ignore[union-attr]
                 return sid
         except TypeError:
             return self._configured_session_id()
@@ -1325,7 +1325,7 @@ class FIXAdapter:
                             "rejection report has nonzero or invalid fill quantities",
                         )
                     else:
-                        exc = FIXOrderRejected(report.cl_ord_id, report.text, report.cum_qty)
+                        exc = FIXOrderRejected(report.cl_ord_id, report.text, report.cum_qty)  # type: ignore[assignment]
                     loop.call_soon_threadsafe(future.set_exception, exc)
                 else:
                     loop.call_soon_threadsafe(future.set_result, report)

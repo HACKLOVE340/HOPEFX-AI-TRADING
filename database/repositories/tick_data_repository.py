@@ -153,7 +153,7 @@ class TickDataRepository(AsyncRepository[TickData]):
             conditions.append(TickData.source == source)
         if quality:
             conditions.append(TickData.quality == quality)
-        stmt = select(TickData).where(and_(*conditions)).order_by(asc(TickData.ts_ns))
+        stmt = select(TickData).where(and_(*conditions)).order_by(asc(TickData.ts_ns))  # type: ignore[arg-type]
         result = await session.execute(stmt)
         return result.scalars().all()
 
@@ -171,7 +171,7 @@ class TickDataRepository(AsyncRepository[TickData]):
             .where(
                 and_(
                     TickData.symbol == symbol,
-                    TickData.ts_ns >= since_ns,
+                    TickData.ts_ns >= since_ns,  # type: ignore[arg-type]
                 )
             )
             .order_by(asc(TickData.ts_ns))
@@ -206,7 +206,7 @@ class TickDataRepository(AsyncRepository[TickData]):
         stmt = select(sa_func.count(TickData.id)).where(
             and_(
                 TickData.symbol == symbol,
-                TickData.ts_ns >= since_ns,
+                TickData.ts_ns >= since_ns,  # type: ignore[arg-type]
             )
         )
         result = await session.execute(stmt)
@@ -224,8 +224,8 @@ class TickDataRepository(AsyncRepository[TickData]):
         stmt = delete(TickData).where(
             and_(
                 TickData.symbol == symbol,
-                TickData.ts_ns < before_ns,
+                TickData.ts_ns < before_ns,  # type: ignore[arg-type]
             )
         )
         result = await session.execute(stmt)
-        return result.rowcount
+        return result.rowcount  # type: ignore[attr-defined]

@@ -40,6 +40,7 @@ from api.auth import TokenPayload, get_current_user
 # quote would protect nothing and would break the entry auto-fill for any user
 # who reaches the page by another route.
 from monetization.subscription import require_plan
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +137,7 @@ def _get_live_price(symbol: str) -> float | None:
 
     # 3. Try yfinance as a last resort
     try:
-        import yfinance as yf
+        import yfinance as yf  # type: ignore[import-untyped]
 
         ticker = yf.Ticker(_yahoo_ticker(sym))
         info = ticker.fast_info
@@ -191,7 +192,7 @@ class SaveCalcRequest(BaseModel):
 
     @field_validator("stop_loss")
     @classmethod
-    def _validate_stop_loss(cls, v: float, info) -> float:
+    def _validate_stop_loss(cls: Any, v: float, info: Any) -> float:
         data = info.data
         entry = data.get("entry_price")
         direction = data.get("direction", "long")
@@ -205,7 +206,7 @@ class SaveCalcRequest(BaseModel):
 
     @field_validator("take_profit")
     @classmethod
-    def _validate_take_profit(cls, v: float, info) -> float:
+    def _validate_take_profit(cls: Any, v: float, info: Any) -> float:
         data = info.data
         entry = data.get("entry_price")
         direction = data.get("direction", "long")
@@ -225,7 +226,7 @@ class SaveCalcRequest(BaseModel):
 async def get_live_price(
     symbol: str = Path(..., min_length=3, max_length=20),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Return the current live mid price for the given symbol.
 
     Used by the Risk/Reward Calculator to auto-fill the entry price field.
@@ -244,7 +245,7 @@ async def get_live_price(
 
 
 @router.get("/calculator/history", summary="Saved risk/reward calculations")
-async def list_calculations(user: TokenPayload = Depends(require_plan("starter"))):
+async def list_calculations(user: TokenPayload = Depends(require_plan("starter"))) -> Any:
     """Return the authenticated user's saved R:R calculations, newest first."""
     history = _load_history(user.sub)
     return {"calculations": list(reversed(history)), "total": len(history)}
@@ -254,7 +255,7 @@ async def list_calculations(user: TokenPayload = Depends(require_plan("starter")
 async def save_calculation(
     body: SaveCalcRequest,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Persist a risk/reward calculation for later reference."""
     # Compute derived fields.
     # Validators on SaveCalcRequest guarantee SL/TP are on the correct side of
@@ -301,7 +302,7 @@ async def save_calculation(
 async def delete_calculation(
     calc_id: str,
     user: TokenPayload = Depends(require_plan("starter")),
-):
+) -> Any:
     """Remove a saved R:R calculation by ID."""
     history = _load_history(user.sub)
     new_history = [c for c in history if c.get("id") != calc_id]

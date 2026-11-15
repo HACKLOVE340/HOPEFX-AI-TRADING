@@ -223,8 +223,11 @@ class TestAlpacaConnector:
         assert c.get_order("order-1") is None
 
     def test_get_positions_not_connected(self):
+        from brokers.base import BrokerUnavailableError
+
         c = self._make(connected=False)
-        assert c.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            c.get_positions()
 
     def test_get_positions_success(self):
         c = self._make(connected=True)
@@ -261,9 +264,12 @@ class TestAlpacaConnector:
         assert positions[0].side_str == "SHORT"
 
     def test_get_positions_exception(self):
+        from brokers.base import BrokerUnavailableError
+
         c = self._make(connected=True)
         c.session.get.side_effect = RuntimeError("fail")
-        assert c.get_positions() == []
+        with pytest.raises(BrokerUnavailableError, match="fail"):
+            c.get_positions()
 
     def test_close_position_not_connected(self):
         c = self._make(connected=False)

@@ -108,7 +108,7 @@ async def _try_cluster(
         hosts = _parse_hosts(hosts_str)
         startup_nodes = [ClusterNode(h, p) for h, p in hosts]
         logger.info("Redis: connecting via Cluster (nodes=%s)", hosts)
-        client = RedisCluster(
+        client = RedisCluster(  # type: ignore[call-arg]
             startup_nodes=startup_nodes,
             password=password,
             decode_responses=decode_responses,
@@ -571,7 +571,7 @@ async def _ping_or_reset() -> None:
     global _redis_instance, _sentinel_instance, _connection_mode, _last_health_check
     _last_health_check = time.monotonic()
     try:
-        await _redis_instance.ping()
+        await _redis_instance.ping()  # type: ignore[union-attr]
         # Record success so the breaker can transition HALF_OPEN → CLOSED
         try:
             from resilience.service_circuit_breakers import redis_breaker as _rb
@@ -803,7 +803,7 @@ def get_sync_redis() -> Any | None:
         return None
 
     try:
-        client = _redis_sync.Redis.from_url(
+        client = _redis_sync.Redis.from_url(  # type: ignore[attr-defined]
             redis_url_with_password(redis_url),
             decode_responses=True,
             socket_connect_timeout=0.5,

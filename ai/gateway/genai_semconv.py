@@ -22,13 +22,13 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+_otel_trace: Any = None
 try:  # optional dependency; absent in some environments
-    from opentelemetry import trace as _otel_trace  # type: ignore[import-not-found]
-    from opentelemetry.trace import SpanKind as _SpanKind  # type: ignore[import-not-found]
+    from opentelemetry import trace as _otel_trace
+    from opentelemetry.trace import SpanKind as _SpanKind
 
     CLIENT_KIND: Any = _SpanKind.CLIENT
 except Exception:  # pragma: no cover - exercised only without opentelemetry
-    _otel_trace = None
     CLIENT_KIND = "CLIENT"
 
 #: Gateway provider keys -> semconv well-known `gen_ai.provider.name` values.

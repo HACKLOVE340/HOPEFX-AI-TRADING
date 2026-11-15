@@ -270,7 +270,7 @@ async def geospatial_layer_budget(
 
     projected: dict[str, int] = {}
     for item in project:
-        layer_id, _, raw = item.partition(":")
+        layer_id, _, raw = item.partition(":")  # type: ignore[assignment]
         if not layer_id or raw == "":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

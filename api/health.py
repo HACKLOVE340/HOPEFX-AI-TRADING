@@ -222,7 +222,7 @@ async def _check_redis() -> ComponentStatus:
 
         client = aioredis.from_url(redis_url_with_password(redis_url), socket_connect_timeout=2, socket_timeout=2)
         pong = await asyncio.wait_for(client.ping(), timeout=_CHECK_TIMEOUT_SEC)
-        await client.aclose()  # type: ignore[attr-defined]  # redis>=5 rename; types-redis 4.6 stubs lag
+        await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         status = "healthy" if pong else "degraded"
         # `critical` describes what the deployment requires, not how the check
@@ -1223,7 +1223,7 @@ async def _deep_check_redis() -> DeepCheckResult:
         await asyncio.wait_for(client.set(probe_key, probe_val, ex=10), timeout=_CHECK_TIMEOUT_SEC)
         read_val = await asyncio.wait_for(client.get(probe_key), timeout=_CHECK_TIMEOUT_SEC)
         await asyncio.wait_for(client.delete(probe_key), timeout=_CHECK_TIMEOUT_SEC)
-        await client.aclose()  # type: ignore[attr-defined]  # redis>=5 name; types-redis 4.6 stubs lag
+        await client.aclose()
         latency_ms = (time.perf_counter() - t0) * 1000
         match = read_val is not None and (read_val == probe_val or read_val == probe_val.encode())
         return DeepCheckResult(
@@ -1357,7 +1357,7 @@ async def _deep_check_ml() -> DeepCheckResult:
                     status="skipped",
                     detail=f"ML engine not in app_state and model not found at {model_path}",
                 )
-            import joblib
+            import joblib  # type: ignore[import-untyped]
 
             model = joblib.load(model_path)  # nosec B301
             latency_ms = (time.perf_counter() - t0) * 1000

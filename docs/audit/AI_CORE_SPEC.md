@@ -288,12 +288,10 @@ handler, and the last column counts them. The two disagree on purpose, and where
 they disagree the measurement is the truth: `corporate_finance` says "mostly
 wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/6`.
 
-| Department | Title | Written status | Measured state | Handlers |
-|---|---|---|---|---|
-| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **partial** | 4/6 |
-| `risk_compliance` | Risk & Compliance | active | **partial** | 2/4 |
+| `markets_execution` | Markets & Execution | watch: OANDA disconnected | **running** | 6/6 |
+| `risk_compliance` | Risk & Compliance | active | **running** | 4/4 |
 | `research_intelligence` | Research & Intelligence | active | **running** | 4/4 |
-| `platform_engineering` | Platform Engineering | reviewing: credential rotation pending | **partial** | 4/5 |
+| `platform_engineering` | Platform Engineering | reviewing: credential rotation pending | **running** | 5/5 |
 | `news_intelligence` | News Intelligence | reading: headlines and geopolitical severity | **running** | 2/2 |
 | `voice_interface` | Voice | reporting: provider configuration and turn rules | **running** | 2/2 |
 | `notification_ops` | Notification | watching: severity, escalation, interruption | **running** | 3/3 |
@@ -302,15 +300,16 @@ wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/
 | `vision_ops` | Vision | reading: images it is given, never images it goes and takes | **running** | 2/2 |
 | `memory_ops` | Memory | recalling: tiers, workspaces, channels, retention — read side only | **running** | 4/4 |
 | `assistant` | Assistant (chat tools) | active | **running** | 6/6 |
-| `design` | Design | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
-| `marketing_content` | Marketing & Content | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
-| `social_comms` | Social & Comms | draft-only: deterministic skills wired, the rest declared | **planned** | 0/6 |
-| `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **partial** | 5/6 |
-| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
-| `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **partial** | 3/6 |
+| `design` | Design | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
+| `marketing_content` | Marketing & Content | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
+| `social_comms` | Social & Comms | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
+| `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **running** | 6/6 |
+| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
+| `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
+| `redteam` | Red Team — Adversary Simulation & Security Testing | running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library | **running** | 211/211 |
 
-**18 departments · 80 declared actions · 50
-implemented · 9 running.** `running_departments()` returns exactly
+**19 departments · 291 declared actions · 291
+implemented · 19 running.** `running_departments()` returns exactly
 the nine in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
 `tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives
 every row from `DEPARTMENTS` and fails on a one-character difference, so this

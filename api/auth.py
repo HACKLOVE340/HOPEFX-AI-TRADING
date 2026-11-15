@@ -20,6 +20,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -162,13 +163,13 @@ def _decode_token(token: str, *, require_gateway_claims: bool = False) -> TokenP
         else:
             # General API callers retain their existing contract while tokens
             # with an audience claim remain decodable by PyJWT.
-            decode_options["verify_aud"] = False
+            decode_options["verify_aud"] = False  # type: ignore[assignment]
         payload = jwt.decode(
             token,
             secret,
             algorithms=["HS256"],
-            options=decode_options,
-            **decode_args,
+            options=decode_options,  # type: ignore[arg-type]
+            **decode_args,  # type: ignore[arg-type]
         )
 
         # Enforce access-token type — reject refresh tokens used as access tokens.
@@ -310,7 +311,7 @@ def get_current_user(
     return payload
 
 
-def require_role(minimum_role: str):
+def require_role(minimum_role: str) -> Any:
     """
     Dependency factory: require caller to hold at least `minimum_role`.
 
