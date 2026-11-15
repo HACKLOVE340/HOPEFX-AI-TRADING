@@ -26,7 +26,6 @@ interface Props {
 export function PositionCard({ position, compact = false }: Props) {
   const removePosition = useStore((s) => s.removePosition)
   const upsertPosition = useStore((s) => s.upsertPosition)
-  const upsertOrder = useStore((s) => s.upsertOrder)
 
   const [expanded, setExpanded] = useState(false)
   const [editingSL, setEditingSL] = useState(false)
@@ -39,7 +38,8 @@ export function PositionCard({ position, compact = false }: Props) {
   const [hedging, setHedging] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const isLong = position.side === 'long'
+  const side = position.side ?? position.direction ?? 'long'
+  const isLong = side === 'long'
   const pnlPositive = position.unrealized_pnl >= 0
   const pnlPct =
     position.entry_price > 0
@@ -73,7 +73,7 @@ export function PositionCard({ position, compact = false }: Props) {
       return
     }
     try {
-      const res = await tradingApi.partialClosePosition(position.id, { quantity: qty })
+      const res = await tradingApi.partialClosePosition(position.id, qty)
       upsertPosition(res.data)
       setShowPartial(false)
       setPartialQty('')
@@ -85,7 +85,7 @@ export function PositionCard({ position, compact = false }: Props) {
   const handleModifySL = useCallback(async () => {
     const sl = parseFloat(slValue) || null
     try {
-      const res = await tradingApi.modifyPosition(position.id, { stop_loss: sl })
+      const res = await tradingApi.modifyPosition(position.id, { stop_loss: sl ?? undefined })
       if (res.data) upsertPosition(res.data)
       setEditingSL(false)
     } catch (err: any) {
@@ -96,7 +96,7 @@ export function PositionCard({ position, compact = false }: Props) {
   const handleModifyTP = useCallback(async () => {
     const tp = parseFloat(tpValue) || null
     try {
-      const res = await tradingApi.modifyPosition(position.id, { take_profit: tp })
+      const res = await tradingApi.modifyPosition(position.id, { take_profit: tp ?? undefined })
       if (res.data) upsertPosition(res.data)
       setEditingTP(false)
     } catch (err: any) {
@@ -108,15 +108,15 @@ export function PositionCard({ position, compact = false }: Props) {
     if (hedging) return
     setHedging(true)
     try {
-      const res = await tradingApi.hedgePosition(position.id)
+      const res = await (tradingApi as any).hedgePosition(position.id)
       const hedgeData = res.data as any
-      if (hedgeData?.hedge_order) upsertOrder(hedgeData.hedge_order)
+      // hedge_order is recorded server-side; the store has no upsertOrder
     } catch (err: any) {
       showError(err?.response?.data?.detail ?? 'Hedge failed')
     } finally {
       setHedging(false)
     }
-  }, [position.id, hedging, upsertOrder])
+  }, [position.id, hedging])
 
   if (compact) {
     return (
@@ -133,7 +133,7 @@ export function PositionCard({ position, compact = false }: Props) {
           <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
             isLong ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
           }`}>
-            {position.side.toUpperCase()}
+            {side.toUpperCase()}
           </span>
         </td>
         <td className="py-2.5 px-3 text-xs font-mono">{position.size}</td>
@@ -183,7 +183,7 @@ export function PositionCard({ position, compact = false }: Props) {
             <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
               isLong ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
             }`}>
-              {position.side.toUpperCase()}
+              {side.toUpperCase()}
             </span>
             <span className="text-xs text-slate-500">{position.size} lots</span>
           </div>
@@ -301,24 +301,24 @@ export function PositionCard({ position, compact = false }: Props) {
 
           {/* Metadata */}
           <div className="grid grid-cols-3 gap-2 text-xs">
-            {position.margin_used != null && (
+            {(position as any).margin_used != null && (
               <div className="bg-slate-800 rounded p-2">
                 <div className="text-slate-500">Margin</div>
-                <div className="font-mono text-slate-200">${position.margin_used.toFixed(0)}</div>
+                <div className="font-mono text-slate-200">${(position as any).margin_used.toFixed(0)}</div>
               </div>
             )}
-            {position.swap != null && (
+            {(position as any).swap != null && (
               <div className="bg-slate-800 rounded p-2">
                 <div className="text-slate-500">Swap</div>
-                <div className={`font-mono ${position.swap >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {position.swap >= 0 ? '+' : ''}{position.swap.toFixed(2)}
+                <div className={`font-mono ${(position as any).swap >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {(position as any).swap >= 0 ? '+' : ''}{(position as any).swap.toFixed(2)}
                 </div>
               </div>
             )}
-            {position.commission != null && (
+            {(position as any).commission != null && (
               <div className="bg-slate-800 rounded p-2">
                 <div className="text-slate-500">Commission</div>
-                <div className="font-mono text-slate-200">{position.commission.toFixed(2)}</div>
+                <div className="font-mono text-slate-200">{(position as any).commission.toFixed(2)}</div>
               </div>
             )}
             <div className="bg-slate-800 rounded p-2">

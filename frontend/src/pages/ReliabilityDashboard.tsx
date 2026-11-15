@@ -116,7 +116,7 @@ const HEALTH_COLOR: Record<string, string> = {
   unknown:   'text-slate-400',
 }
 
-const HEALTH_ICON: Record<string, JSX.Element> = {
+const HEALTH_ICON: Record<string, React.ReactElement> = {
   healthy:   <CheckCircle className="w-4 h-4 text-green-400" />,
   degraded:  <AlertTriangle className="w-4 h-4 text-amber-400" />,
   unhealthy: <XCircle className="w-4 h-4 text-red-400" />,

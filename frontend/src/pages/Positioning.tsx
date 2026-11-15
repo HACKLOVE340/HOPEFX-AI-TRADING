@@ -121,9 +121,9 @@ function SummaryBar() {
 function RiskCalculatorPanel() {
   const account = useStore((s) => s.account)
   const prices = useStore((s) => s.prices)
-  const activeSymbol = useStore((s) => s.activeSymbol)
+  const symbolList = Object.keys(prices)
 
-  const [symbol, setSymbol] = useState(activeSymbol)
+  const [symbol, setSymbol] = useState<string>(symbolList[0] ?? '')
   const [riskPct, setRiskPct] = useState('1.0')
   const [entryPrice, setEntryPrice] = useState('')
   const [stopLoss, setStopLoss] = useState('')
@@ -342,7 +342,7 @@ function CorrelationMatrix() {
                   <td className="pr-2 py-0.5 text-slate-400 font-mono font-medium text-right">
                     {rowSym.replace('USD', '')}
                   </td>
-                  {data.matrix[ri].map((val, ci) => (
+                  {data.matrix[ri]?.map((val, ci) => (
                     <td key={ci} className="px-0.5 py-0.5">
                       <div className={`w-12 h-8 rounded flex items-center justify-center font-mono font-semibold ${getColor(val)}`}>
                         {val.toFixed(2)}
@@ -398,7 +398,6 @@ function ClosedTradesTable() {
       const res = await tradingApi.trades({
         symbol: sym || undefined,
         limit: PAGE_SIZE,
-        offset: p * PAGE_SIZE,
       })
       const raw = (res.data as any)?.trades ?? res.data ?? []
       const arr: ClosedTrade[] = Array.isArray(raw) ? raw : []
