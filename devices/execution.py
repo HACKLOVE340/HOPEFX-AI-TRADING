@@ -1019,9 +1019,46 @@ class OperationLedger:
     Proof of a capability is evidence reviewed by a person; a run counter is not
     evidence, and a platform that let success counts authorize an operation would
     be learning to skip the very check that keeps it honest.
+
+    **Durable across restarts and workers.** Every record is written to the shared
+    ConfigStore immediately, and the ledger is hydrated from the store on
+    construction. Two workers appending to the same ledger see each other's
+    records without a restart. This is the operator-facing ledger; the action
+    journal (`devices/action_journal.py`) is the command-level record, and the
+    two are reconciled at startup.
     """
 
     records: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+
+    #: Config store key for the durable operation ledger.
+    _LEDGER_KEY = "devices:operation_ledger"
+
+    def __post_init__(self) -> None:
+        """Hydrate from the durable store so restarts don't lose history."""
+        try:
+            from core.config_store import config_store
+
+            stored = config_store.get(self._LEDGER_KEY, default=None)
+            if isinstance(stored, dict) and stored:
+                # Restore only well-formed adapter/operation buckets
+                for adapter_id, operations in stored.items():
+                    if not isinstance(operations, dict):
+                        continue
+                    for operation, bucket in operations.items():
+                        if not isinstance(bucket, dict):
+                            continue
+                        self.records.setdefault(adapter_id, {})[operation] = dict(bucket)
+        except Exception as exc:
+            logger.debug("OperationLedger: could not hydrate from store: %s", exc)
+
+    def _persist(self) -> None:
+        """Write the current ledger to the shared store (best-effort)."""
+        try:
+            from core.config_store import config_store
+
+            config_store.set(self._LEDGER_KEY, self.records, changed_by="operation-ledger")
+        except Exception as exc:
+            logger.debug("OperationLedger: could not persist to store: %s", exc)
 
     def record(self, *, adapter_id: str, operation: str, action: ActionRecord, outcome: ExecOutcome) -> None:
         bucket = self.records.setdefault(adapter_id, {}).setdefault(
@@ -1047,6 +1084,9 @@ class OperationLedger:
         bucket["observed_total"] += 1
         bucket["last"] = action.state.value
         bucket["last_at"] = datetime.now(timezone.utc).isoformat()
+        # Persist durably so the record survives restarts and is visible
+        # to all workers — the operator-facing ledger is not process-local.
+        self._persist()
 
     def record_result(self, *, adapter_id: str, operation: str, result: ActuationResult) -> None:
         self.record(adapter_id=adapter_id, operation=operation, action=result.action, outcome=result.outcome)

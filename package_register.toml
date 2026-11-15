@@ -178,7 +178,13 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "infrastructure", "persistence"]
+#  is allowed for , which persists
+# every operation record to the shared ConfigStore so the operator-facing ledger
+# survives restarts and is visible to all workers. The ledger previously held
+# records only in an in-process dict, which meant a restart wiped the history
+# and two workers could not see each other's records. Reviewed decision,
+# 2026-11-14 — the ConfigStore is the repository's canonical shared state store.
+imports = ["ai", "core", "infrastructure", "persistence"]
 forbidden_importers = ["brokers", "execution", "risk", "strategies", "backtesting"]
 
 [package.events]

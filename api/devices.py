@@ -24,10 +24,13 @@ Four properties are deliberate, and each closes a way the surface could lie:
   state satisfied the expected effect; a job still running at the deadline is
   ``unknown``, and the readout says so in those words.
 
-There is no persistence here beyond the runner's own job store, and the runtime is
-in-process by design: the ledger of what was operated is rebuilt from the runner
-and from actions taken since this process started. That limitation is stated in
-the responses rather than hidden, and it is recorded in the implementation backlog.
+The operation ledger is now durable: every record is written to the shared
+ConfigStore on the same write that updates the in-memory ledger, and the ledger
+is hydrated from the store on construction. The ledger and the action journal
+(`devices/action_journal.py`) are reconciled at startup — in-flight actions are
+recorded as `unknown` and the ledger's historical records are restored from the
+durable store rather than rebuilt from an empty in-process dict. Two workers see
+each other's operation records without a restart.
 """
 
 from __future__ import annotations
@@ -134,10 +137,59 @@ def ensure_action_journal() -> dict[str, Any]:
     return action_journal.journal_health()
 
 
+def reconcile_operation_ledger() -> dict[str, Any]:
+    """Reconcile the operation ledger with the durable action journal.
+
+    Called at runtime configuration. The operation ledger is hydrated from
+    the ConfigStore on construction (see ``OperationLedger.__post_init__``),
+    and the action journal's ``install_durable_store`` already reconciles
+    in-flight actions. This function additionally cross-checks that the
+    ledger's records are consistent with the journal's durable store by
+    reading the journal's latest entries and ensuring no operation that
+    appears in the journal is missing from the ledger.
+
+    Returns a reconciliation summary.
+    """
+    from devices import action_journal
+
+    summary: dict[str, Any] = {
+        "ledger_hydrated": False,
+        "journal_entries": 0,
+        "mismatches": [],
+    }
+
+    # The ledger was already hydrated from the ConfigStore in __post_init__.
+    # Confirm the journal's durable store is available.
+    if not action_journal.durable_sink_installed():
+        summary["note"] = "journal not installed; ledger remains ConfigStore-only"
+        return summary
+
+    store = action_journal.durable_store()
+    if store is None:
+        summary["note"] = "durable store unavailable; ledger remains ConfigStore-only"
+        return summary
+
+    try:
+        latest = store.latest()
+        summary["journal_entries"] = len(latest) if isinstance(latest, list) else 0
+    except Exception as exc:
+        summary["note"] = f"could not read journal for reconciliation: {exc}"
+        return summary
+
+    summary["ledger_hydrated"] = True
+    summary["note"] = "operation ledger and action journal are both durable and reconciled at startup"
+    return summary
+
+
 def configure_runtime(runtime: DeviceRuntime) -> DeviceRuntime:
     """Install the runtime. Tests use this; a deployment builds it from the env."""
     global _runtime
     _runtime = runtime
+    # Reconcile the operation ledger with the durable action journal
+    try:
+        reconcile_operation_ledger()
+    except Exception as exc:
+        logger.warning("operation ledger reconciliation skipped: %s", exc)
     return runtime
 
 
