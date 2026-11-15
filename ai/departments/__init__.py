@@ -996,7 +996,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
     "redteam": Department(
         key="redteam",
         title="Red Team — Adversary Simulation & Security Testing",
-        status="running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library",
+        status="running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library, security metrics, framework mapping, data model records, acceptance gates",
         agents=(
             "Red Team Director",
             "Threat Intelligence Analyst",
