@@ -367,29 +367,73 @@ class TestPositionEventService(unittest.TestCase):
 
     def test_verify_position_consistency(self) -> None:
         """Position consistency check compares event sum vs expected."""
-        # get_account_events returns list of dicts with quantity_change as string
-        mock_events = [{"quantity_change": "1.0"}, {"quantity_change": "2.0"}]
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = []
-        # Patch get_account_events to return our mock events
-        with patch.object(self.service, "get_account_events", return_value=mock_events):
-            result = self.service.verify_position_consistency(
-                account_id="acc-1",
-                instrument="EURUSD",
-                expected_quantity=Decimal("3.0"),
-            )
+        from decimal import Decimal
+        from datetime import UTC, datetime
+        from database.models import PositionEvent
+
+        mock_event1 = MagicMock()
+        mock_event1.quantity_change = Decimal("1.0")
+        mock_event2 = MagicMock()
+        mock_event2.quantity_change = Decimal("2.0")
+
+        # verify_position_consistency now queries directly (no limit)
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            mock_event1, mock_event2
+        ]
+        result = self.service.verify_position_consistency(
+            account_id="acc-1",
+            instrument="EURUSD",
+            expected_quantity=Decimal("3.0"),
+        )
         self.assertTrue(result["matches"])
         self.assertEqual(result["computed_quantity"], "3.0")
+        self.assertEqual(result["event_count"], 2)
 
     def test_verify_position_inconsistent(self) -> None:
         """Position consistency check flags mismatches."""
-        mock_events = [{"quantity_change": "1.0"}, {"quantity_change": "1.0"}]
-        with patch.object(self.service, "get_account_events", return_value=mock_events):
-            result = self.service.verify_position_consistency(
-                account_id="acc-1",
-                instrument="EURUSD",
-                expected_quantity=Decimal("5.0"),
-            )
+        from decimal import Decimal
+
+        mock_event1 = MagicMock()
+        mock_event1.quantity_change = Decimal("1.0")
+        mock_event2 = MagicMock()
+        mock_event2.quantity_change = Decimal("1.0")
+
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.all.return_value = [
+            mock_event1, mock_event2
+        ]
+        result = self.service.verify_position_consistency(
+            account_id="acc-1",
+            instrument="EURUSD",
+            expected_quantity=Decimal("5.0"),
+        )
         self.assertFalse(result["matches"])
+        self.assertEqual(result["computed_quantity"], "2.0")
+
+    def test_verify_position_full_history_no_limit(self) -> None:
+        """Verification uses full history, not a capped sample.
+
+        If more than 100 events exist, the computed quantity must include
+        all of them — not just the most recent 100 (or any display limit).
+        """
+        from decimal import Decimal
+
+        # Simulate 150 events, each adding 1.0 — total = 150.0
+        mock_events = []
+        for _ in range(150):
+            mock_event = MagicMock()
+            mock_event.quantity_change = Decimal("1.0")
+            mock_events.append(mock_event)
+
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.all.return_value = mock_events
+
+        result = self.service.verify_position_consistency(
+            account_id="acc-1",
+            instrument="EURUSD",
+            expected_quantity=Decimal("150.0"),
+        )
+        self.assertTrue(result["matches"])
+        self.assertEqual(result["computed_quantity"], "150.0")
+        self.assertEqual(result["event_count"], 150)
 
 
 # ═══════════════════════════════════════════════════════════════════════════

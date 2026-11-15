@@ -156,13 +156,35 @@ class PositionEventService:
         Invariant D: Position quantities must be explainable by recorded
         executions, corporate/contract events, and explicit adjustments.
 
+        Unlike ``get_account_events`` (which caps at a limit for display),
+        this method fetches the **full unbounded history** of position
+        events for the account+instrument. A capped sample would
+        silently ignore events beyond the limit and produce a wrong
+        computed quantity, defeating the verification.
+
         Returns a dict with the computed quantity from events, the
         expected quantity, whether they match, and the event count.
         """
-        events = self.get_account_events(account_id, instrument, limit=1000)
+        session = self._session()
+        try:
+            from database.models import PositionEvent
+
+            # No limit — full history is required for correct verification.
+            events = (
+                session.query(PositionEvent)
+                .filter(
+                    PositionEvent.account_id == account_id,
+                    PositionEvent.instrument == instrument,
+                )
+                .order_by(PositionEvent.occurred_at.asc())
+                .all()
+            )
+        finally:
+            session.close()
+
         computed = Decimal(0)
         for e in events:
-            computed += self._to_decimal(e["quantity_change"])
+            computed += self._to_decimal(e.quantity_change)
 
         expected = self._to_decimal(expected_quantity)
         matches = computed == expected
