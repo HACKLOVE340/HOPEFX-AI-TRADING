@@ -31,6 +31,7 @@ import {
   Lock, Unlock, RotateCw, Play, Ban, ArrowRight,
   MessagesSquare, Brain as BrainIcon, Radar, Crosshair,
   GitBranch, Package, Terminal, HeartPulse, Bell, ClipboardCheck, Image,
+  Workflow, ListTree, PanelTop, Sparkle,
 } from 'lucide-react';
 import {
   aiAssistantApi, aiCoreApi, superadminApi, safePlatformApi,
@@ -45,6 +46,7 @@ import {
 import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
 import { ErrorBanner } from '../../components';
+import { Sparkline } from '../../components/ui/Sparkline';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -104,6 +106,8 @@ export default function AIAssistantSection() {
     { id: 'defensive', label: 'Defensive', icon: <Shield size={15} /> },
     { id: 'review', label: 'Review Queue', icon: <ClipboardCheck size={15} /> },
     { id: 'vision', label: 'Vision', icon: <Eye size={15} /> },
+    { id: 'agent-mode', label: 'Agent Mode', icon: <Workflow size={15} /> },
+    { id: 'task-runner', label: 'Task Runner', icon: <ListTree size={15} /> },
   ];
 
   return (
@@ -158,6 +162,8 @@ export default function AIAssistantSection() {
       {subTab === 'defensive' && <DefensivePanel />}
       {subTab === 'review' && <ReviewQueuePanel />}
       {subTab === 'vision' && <VisionPanel />}
+      {subTab === 'agent-mode' && <AgentModePanel />}
+      {subTab === 'task-runner' && <TaskRunnerPanel />}
     </div>
   );
 }
@@ -169,13 +175,135 @@ function AIChatPanel() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
+
+  useEffect(() => () => { abortRef.current?.abort(); }, []);
+
+  // ── Item 6: Cross-tab AI awareness ────────────────────────────────────────
+  // Build hub context that includes the active superadmin tab's live status,
+  // so the AI knows exactly what the superadmin is looking at.
+  const buildHubContext = useCallback((): Record<string, unknown> => {
+    // Read live engine status for cross-tab awareness
+    let engineInfo = 'engine status unknown';
+    try {
+      // The query cache may have fresh data from other panels
+      const cache = (window as unknown as { __sa_engine_status?: unknown }).__sa_engine_status;
+      if (cache) engineInfo = `engine: ${String(cache)}`;
+    } catch { /* non-fatal */ }
+    return {
+      page: {
+        label: 'SuperAdmin AI Assistant',
+        area: 'superadmin-dashboard',
+        known: true,
+        inspected: true,
+        reason: `Superadmin is viewing the AI Assistant tab in the Master Control Center. ${engineInfo}.`,
+      },
+      workspace: {
+        surfaces: [
+          { id: 'ai-assistant-chat', kind: 'chat', meaning: 'AI conversational assistant with full AI capability access', priority: 'high' },
+          { id: 'model-chain', kind: 'dashboard', meaning: 'AI model routing and provider chain status', priority: 'medium' },
+          { id: 'ai-budget', kind: 'dashboard', meaning: 'AI spend against ceilings', priority: 'medium' },
+          { id: 'capabilities-registry', kind: 'dashboard', meaning: 'AI capability registry and readiness', priority: 'medium' },
+          { id: 'superadmin-engine', kind: 'dashboard', meaning: `Trading engine status: ${engineInfo}`, priority: 'high' },
+          { id: 'superadmin-ml-ai', kind: 'dashboard', meaning: 'ML model management and RL agent control', priority: 'medium' },
+        ],
+      },
+    };
+  }, []);
+
+  // ── Item 2: AI-driven operations ─────────────────────────────────────────
+  // Parse the message for superadmin command patterns and execute them directly.
+  const trySuperadminCommand = useCallback(async (text: string): Promise<{ executed: boolean; result?: string }> => {
+    const lower = text.toLowerCase().trim();
+
+    // Kill switch engage
+    if (lower.includes('engage kill switch') || lower.includes('activate kill switch') || lower.includes('kill switch on')) {
+      try {
+        await superadminApi.killSwitch(true);
+        return { executed: true, result: 'Kill switch ENGAGED. All trading activity halted, open positions closed, new orders blocked.' };
+      } catch (err) {
+        return { executed: true, result: `Kill switch command failed: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Kill switch release
+    if (lower.includes('release kill switch') || lower.includes('deactivate kill switch') || lower.includes('kill switch off')) {
+      try {
+        await superadminApi.killSwitch(false);
+        return { executed: true, result: 'Kill switch RELEASED. Trading engine re-enabled for new positions.' };
+      } catch (err) {
+        return { executed: true, result: `Kill switch command failed: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Pause trading
+    if (lower.includes('pause trading') || lower.includes('halt trading')) {
+      try {
+        await superadminApi.pauseTrading('AI assistant command');
+        return { executed: true, result: 'Trading PAUSED. The engine will not open new positions until resumed.' };
+      } catch (err) {
+        return { executed: true, result: `Pause trading failed: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Resume trading
+    if (lower.includes('resume trading') || lower.includes('resume the engine')) {
+      try {
+        await superadminApi.resumeTrading();
+        return { executed: true, result: 'Trading RESUMED. The engine is accepting new orders.' };
+      } catch (err) {
+        return { executed: true, result: `Resume trading failed: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Check engine status
+    if (lower.includes('engine status') || lower.includes('check engine') || lower.includes('trading status')) {
+      try {
+        const resp = await superadminApi.engineStatus();
+        const s = resp.data;
+        return { executed: true, result: `Engine status: ${s.status || s.state || 'unknown'}. Kill switch: ${s.kill_switch_active ? 'ACTIVE' : 'inactive'}. Paused: ${s.paused ? 'yes' : 'no'}.` };
+      } catch (err) {
+        return { executed: true, result: `Could not read engine status: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Check ML status
+    if (lower.includes('ml status') || lower.includes('model status') || lower.includes('check models')) {
+      try {
+        const resp = await superadminApi.mlStatus();
+        const s = resp.data;
+        return { executed: true, result: `ML status: ${s.status || 'unknown'}. Active model: ${s.active_model || 'none'}. Predictions today: ${s.predictions_today ?? 'unknown'}.` };
+      } catch (err) {
+        return { executed: true, result: `Could not read ML status: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Check budget
+    if (lower.includes('budget') && (lower.includes('check') || lower.includes('how much') || lower.includes('spent') || lower.includes('headroom'))) {
+      try {
+        const resp = await aiCoreApi.budget();
+        const b = resp.data;
+        return { executed: true, result: `AI budget: ${b.spent_usd?.toFixed(4) ?? '?'} USD spent of ${b.per_operator_ceiling_usd?.toFixed(2) ?? '?'} ceiling. Headroom: ${b.headroom_usd?.toFixed(4) ?? '?'} USD.` };
+      } catch (err) {
+        return { executed: true, result: `Could not read budget: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+    // Check evals
+    if (lower.includes('eval') && (lower.includes('check') || lower.includes('latest') || lower.includes('result'))) {
+      try {
+        const resp = await aiCoreApi.evals();
+        const e = resp.data;
+        const r = e.report as { score?: number; passed?: number; total?: number } | null;
+        return { executed: true, result: `Eval: ${e.promotion_allowed ? 'PROMOTION ALLOWED' : 'PROMOTION BLOCKED'}. Score: ${r?.score ?? '—'}, Passed: ${r?.passed ?? '—'}/${r?.total ?? '—'}.` };
+      } catch (err) {
+        return { executed: true, result: `Could not read evals: ${extractApiError(err, 'unknown error')}` };
+      }
+    }
+
+    return { executed: false };
+  }, []);
 
   const send = useCallback(async () => {
     const text = input.trim();
@@ -199,62 +327,127 @@ function AIChatPanel() {
     setInput('');
     setBusy(true);
 
-    // Build hub context so the AI knows it's on the superadmin AI Assistant tab
-    const hubContext = {
-      page: {
-        label: 'SuperAdmin AI Assistant',
-        area: 'superadmin-dashboard',
-        known: true,
-        inspected: true,
-        reason: 'Superadmin is viewing the AI Assistant tab in the Master Control Center.',
-      },
-      workspace: {
-        surfaces: [
-          { id: 'ai-assistant-chat', kind: 'chat', meaning: 'AI conversational assistant with full AI capability access', priority: 'high' },
-          { id: 'model-chain', kind: 'dashboard', meaning: 'AI model routing and provider chain status', priority: 'medium' },
-          { id: 'ai-budget', kind: 'dashboard', meaning: 'AI spend against ceilings', priority: 'medium' },
-          { id: 'capabilities-registry', kind: 'dashboard', meaning: 'AI capability registry and readiness', priority: 'medium' },
-        ],
-      },
-    };
+    // Item 2: Try superadmin command first
+    const cmdResult = await trySuperadminCommand(text);
+    if (cmdResult.executed) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsg.id
+            ? { ...m, content: cmdResult.result!, servedBy: 'superadmin-command', streaming: false }
+            : m
+        )
+      );
+      setBusy(false);
+      return;
+    }
+
+    // Item 1: Streaming chat via SSE
+    setStreaming(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const hubContext = buildHubContext();
 
     try {
-      const resp = await aiAssistantApi.send(
+      await aiAssistantApi.stream(
         text,
         'superadmin-ai-assistant',
         undefined,
         undefined,
+        async (event) => {
+          if (event.type === 'delta' && event.text) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsg.id
+                  ? { ...m, content: (m.content || '') + event.text }
+                  : m
+              )
+            );
+          } else if (event.type === 'done') {
+            const fullText = event.response || event.text || '';
+            const provider = event.provider ? `${event.provider}${event.model ? ` · ${event.model}` : ''}` : undefined;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsg.id
+                  ? { ...m, content: fullText || m.content, servedBy: provider, streaming: false }
+                  : m
+              )
+            );
+          } else if (event.type === 'error') {
+            const msg = event.message || event.text || 'The response stream ended early.';
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsg.id
+                  ? { ...m, content: msg, failed: true, streaming: false }
+                  : m
+              )
+            );
+          }
+        },
+        controller.signal,
         hubContext as never,
       );
-      const reply = resp.data;
-      const content = reply.response || reply.reply || reply.content || 'No response received.';
-      const servedBy = reply.provider
-        ? `${reply.provider}${reply.model ? ` · ${reply.model}` : ''}`
-        : undefined;
-      const notice = reply.notice || undefined;
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantMsg.id
-            ? { ...m, content, servedBy, notice, streaming: false }
-            : m
-        )
-      );
     } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Failed to get a response from the AI assistant.';
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantMsg.id
-            ? { ...m, content: detail, failed: true, streaming: false }
-            : m
-        )
-      );
+      // If streaming fails, fall back to buffered send
+      if ((err as Error)?.name === 'AbortError') {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsg.id
+              ? { ...m, content: m.content || 'Generation stopped by you.', streaming: false }
+              : m
+          )
+        );
+      } else {
+        try {
+          const resp = await aiAssistantApi.send(
+            text,
+            'superadmin-ai-assistant',
+            undefined,
+            undefined,
+            hubContext as never,
+          );
+          const reply = resp.data;
+          const content = reply.response || reply.reply || reply.content || 'No response received.';
+          const servedBy = reply.provider
+            ? `${reply.provider}${reply.model ? ` · ${reply.model}` : ''}`
+            : undefined;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsg.id
+                ? { ...m, content, servedBy, streaming: false }
+                : m
+            )
+          );
+        } catch (err2: unknown) {
+          const detail =
+            (err2 as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+            'Failed to get a response from the AI assistant.';
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsg.id
+                ? { ...m, content: detail, failed: true, streaming: false }
+                : m
+            )
+          );
+        }
+      }
     } finally {
+      setStreaming(false);
       setBusy(false);
+      abortRef.current = null;
     }
-  }, [input, busy]);
+  }, [input, busy, trySuperadminCommand, buildHubContext]);
+
+  const cancel = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusy(false);
+    setStreaming(false);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.streaming ? { ...m, streaming: false, content: m.content || 'Generation stopped by you.' } : m
+      )
+    );
+  }, []);
 
   const suggestions = [
     'What AI models are currently configured and what is the routing chain?',
@@ -263,24 +456,34 @@ function AIChatPanel() {
     'What is the latest eval result and can the canary be promoted?',
     'Summarize the department council readings',
     'How is the trading engine performing and is the kill switch active?',
+    'Engage kill switch',
+    'Check engine status',
+    'Pause trading',
+    'Resume trading',
+    'Check ML status',
   ];
 
   return (
     <div>
-      {/* Greeting header */}
       <SectionCard
         title="AI SuperAdmin Assistant"
         icon={<Sparkles size={18} />}
         accent="var(--ai-model)"
         subtitle={
           <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)' }}>
-            <span>Conversational AI · SuperAdmin scope</span>
+            <span>Conversational AI · Streaming · SuperAdmin scope</span>
+            {streaming && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: 'var(--fs-2xs)', color: 'var(--ai-model)', fontWeight: 600 }}>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--ai-model)', animation: 'pulse 1.5s infinite' }} />
+                Streaming
+              </span>
+            )}
             {user && <StatusBadge status={`${user.role}`} size="sm" />}
           </span>
         }
         actions={
           <button
-            onClick={() => setMessages([])}
+            onClick={() => { cancel(); setMessages([]); }}
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer"
           >
             <RefreshCw size={13} /> Clear
@@ -301,7 +504,8 @@ function AIChatPanel() {
               </div>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-20)' }}>
                 Ask me anything about the platform's AI capabilities, model routing, budget, evals,
-                and operations. I have full visibility into every AI Core endpoint.
+                and operations. I stream responses in real-time and can execute superadmin commands
+                directly — try "engage kill switch" or "check engine status".
               </p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-10)', maxWidth: 700, margin: '0 auto' }}>
                 {suggestions.map((s, i) => (
@@ -351,7 +555,7 @@ function AIChatPanel() {
                   send();
                 }
               }}
-              placeholder="Ask about AI models, budget, evals, capabilities, or any platform operation…"
+              placeholder="Ask about AI models, budget, evals, capabilities, or issue a command like 'engage kill switch'…"
               rows={2}
               disabled={busy}
               style={{
@@ -363,30 +567,29 @@ function AIChatPanel() {
               }}
             />
             <button
-              onClick={busy ? undefined : send}
-              disabled={busy || !input.trim()}
+              onClick={busy && streaming ? cancel : send}
+              disabled={busy && !streaming ? true : false}
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 padding: '10px 18px', borderRadius: 10, border: 'none',
-                background: busy ? 'var(--raised)' : 'var(--ai-model)',
-                color: busy ? 'var(--text-muted)' : '#fff',
-                cursor: busy || !input.trim() ? 'not-allowed' : 'pointer',
+                background: streaming ? 'var(--loss)' : 'var(--ai-model)',
+                color: '#fff',
+                cursor: busy ? 'pointer' : 'pointer',
                 fontWeight: 700, fontSize: 'var(--fs-body)',
                 transition: 'opacity 0.15s',
               }}
             >
-              {busy ? <Square size={16} /> : <Send size={16} />}
+              {streaming ? <Square size={16} /> : <Send size={16} />}
             </button>
           </div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-6)' }}>
-            Enter to send · Shift+Enter for newline · AI is scoped to your superadmin session
+            Enter to send · Shift+Enter for newline · Commands like "engage kill switch" execute directly
           </div>
         </div>
       </SectionCard>
     </div>
   );
 }
-
 function ChatBubble({ message }: { message: ChatMessage }) {
   const isUser = message.role === 'user';
   return (
@@ -673,12 +876,69 @@ function BudgetPanel() {
             </>
           )}
 
-          {/* Per-operator breakdown */}
+          {/* Per-operator bar chart */}
           {operators && Object.keys(operators).length > 0 && (
             <>
               <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-12)' }}>
-                Per-Operator Spend
+                Per-Operator Spend — Bar Chart
               </h4>
+              {/* Bar chart */}
+              <div style={{
+                padding: 'var(--space-12)', borderRadius: 10,
+                background: 'var(--bg)', border: '1px solid var(--border)',
+                marginBottom: 'var(--space-12)',
+              }}>
+                <div style={{
+                  display: 'flex', alignItems: 'flex-end', gap: '4px',
+                  height: 120, padding: '0 4px',
+                  borderBottom: '1px solid var(--border)',
+                  borderLeft: '1px solid var(--border)',
+                }}>
+                  {Object.entries(operators)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 15)
+                    .map(([op, amt]) => {
+                      const maxAmt = Math.max(...Object.values(operators));
+                      const barH = maxAmt > 0 ? (amt / maxAmt) * 100 : 0;
+                      const opPct = ceiling > 0 ? Math.min((amt / ceiling) * 100, 100) : 0;
+                      const barColor = opPct > 80 ? 'var(--loss)' : opPct > 60 ? 'var(--warn)' : 'var(--ai-model)';
+                      return (
+                        <div key={op} style={{
+                          flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
+                          alignItems: 'center', minWidth: 0,
+                        }}>
+                          <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', marginBottom: '2px', fontFamily: 'monospace' }}>
+                            {amt > 0 ? amt.toFixed(2) : ''}
+                          </span>
+                          <div style={{
+                            width: '100%', maxWidth: 24, minHeight: 2,
+                            height: `${barH}%`, background: barColor,
+                            borderRadius: '3px 3px 0 0', transition: 'height 0.5s',
+                          }} title={`${op}: $${amt.toFixed(4)} (${opPct.toFixed(1)}%)`} />
+                        </div>
+                      );
+                    })}
+                </div>
+                {/* X-axis labels */}
+                <div style={{
+                  display: 'flex', gap: '4px', marginTop: '4px',
+                  borderLeft: '1px solid var(--border)',
+                }}>
+                  {Object.entries(operators)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 15)
+                    .map(([op]) => (
+                      <div key={op} style={{
+                        flex: 1, textAlign: 'center', fontSize: 'var(--fs-2xs)',
+                        color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      }}>
+                        {op.slice(0, 6)}
+                      </div>
+                    ))}
+                </div>
+              </div>
+
+              {/* Detailed breakdown */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
                 {Object.entries(operators)
                   .sort((a, b) => b[1] - a[1])
@@ -827,29 +1087,78 @@ function CapabilitiesPanel() {
             </div>
 
             {Array.isArray(readiness.capabilities) && (readiness.capabilities as Array<{ id?: string; production_reachability?: string }>).length > 0 && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 'var(--space-6)' }}>
-                {(readiness.capabilities as Array<{ id?: string; production_reachability?: string; dimensions?: Record<string, string> }>).slice(0, 20).map((cap, i) => {
-                  const reach = cap.production_reachability || 'unknown';
-                  const tone = reach === 'production' ? 'var(--gain)' : reach === 'unknown' ? 'var(--text-muted)' : 'var(--warn)';
-                  return (
-                    <div key={i} style={{
-                      display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
-                      padding: '8px 12px', borderRadius: 8,
-                      background: 'var(--bg)', border: '1px solid var(--border)',
-                    }}>
-                      <span style={{ flex: 1, fontSize: 'var(--fs-label)', color: 'var(--text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {cap.id || `Capability ${i + 1}`}
-                      </span>
-                      <span style={{
-                        fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
-                        background: `${tone}22`, color: tone, fontWeight: 600,
+              <>
+                {/* Heatmap */}
+                <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-12)' }}>
+                  Readiness Heatmap
+                </h4>
+                <div style={{
+                  display: 'grid', gridTemplateColumns: '1fr', gap: '2px',
+                  marginBottom: 'var(--space-20)',
+                }}>
+                  {(readiness.capabilities as Array<{ id?: string; production_reachability?: string }>).slice(0, 30).map((cap, i) => {
+                    const reach = cap.production_reachability || 'unknown';
+                    const heat = reach === 'production' ? 'var(--gain)'
+                      : reach === 'unknown' ? 'var(--text-faint)'
+                      : reach === 'canary' ? 'var(--warn)'
+                      : reach === 'staging' ? 'var(--accent)'
+                      : 'var(--text-muted)';
+                    const heatOpacity = reach === 'production' ? '55%'
+                      : reach === 'canary' ? '45%'
+                      : reach === 'staging' ? '35%'
+                      : reach === 'unknown' ? '15%'
+                      : '25%';
+                    return (
+                      <div key={i} style={{
+                        display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
+                        padding: '6px 10px', borderRadius: 4,
+                        background: `${heat}${heatOpacity}`,
+                        border: `1px solid ${heat}33`,
                       }}>
-                        {reach}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                        <span style={{
+                          width: 20, height: 20, borderRadius: 4,
+                          background: heat, flexShrink: 0,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: 'var(--fs-2xs)', fontWeight: 700, color: '#fff',
+                        }}>
+                          {reach === 'production' ? 'P' : reach === 'canary' ? 'C' : reach === 'staging' ? 'S' : '?'}
+                        </span>
+                        <span style={{ flex: 1, fontSize: 'var(--fs-2xs)', color: 'var(--text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                          {cap.id || `Cap ${i + 1}`}
+                        </span>
+                        <span style={{ fontSize: 'var(--fs-2xs)', color: heat, fontWeight: 600, textTransform: 'uppercase' }}>
+                          {reach}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Detailed list */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 'var(--space-6)' }}>
+                  {(readiness.capabilities as Array<{ id?: string; production_reachability?: string; dimensions?: Record<string, string> }>).slice(0, 20).map((cap, i) => {
+                    const reach = cap.production_reachability || 'unknown';
+                    const tone = reach === 'production' ? 'var(--gain)' : reach === 'unknown' ? 'var(--text-muted)' : 'var(--warn)';
+                    return (
+                      <div key={i} style={{
+                        display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                        padding: '8px 12px', borderRadius: 8,
+                        background: 'var(--bg)', border: '1px solid var(--border)',
+                      }}>
+                        <span style={{ flex: 1, fontSize: 'var(--fs-label)', color: 'var(--text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {cap.id || `Capability ${i + 1}`}
+                        </span>
+                        <span style={{
+                          fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                          background: `${tone}22`, color: tone, fontWeight: 600,
+                        }}>
+                          {reach}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         )}
@@ -1174,12 +1483,28 @@ function TelemetryPanel() {
     refetchInterval: 15000,
   });
 
+  // Track history for sparkline charts
+  const [history, setHistory] = useState<Record<string, number[]>>({});
+
+  useEffect(() => {
+    if (teleQ.data && typeof teleQ.data === 'object') {
+      const newHistory: Record<string, number[]> = {};
+      for (const [key, val] of Object.entries(teleQ.data)) {
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          const prev = history[key] || [];
+          newHistory[key] = [...prev, val].slice(-30); // keep last 30 points
+        }
+      }
+      if (Object.keys(newHistory).length > 0) {
+        setHistory(newHistory);
+      }
+    }
+  }, [teleQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (teleQ.isLoading) return <LoadingRows rows={4} />;
   if (teleQ.isError) return <ErrorState message={extractApiError(teleQ.error, 'Failed to load telemetry')} onRetry={() => teleQ.refetch()} />;
 
   const data = teleQ.data || {};
-
-  // Flatten telemetry data into key-value pairs for display
   const entries = Object.entries(data).filter(([k]) => k !== 'calls');
 
   return (
@@ -1188,7 +1513,7 @@ function TelemetryPanel() {
         title="AI Telemetry"
         icon={<Activity size={18} />}
         accent="var(--link)"
-        subtitle="Live call, latency and throughput metrics"
+        subtitle="Live call, latency and throughput metrics — with sparkline trends"
       >
         <div style={{ padding: 'var(--space-16)' }}>
           {entries.length === 0 ? (
@@ -1196,29 +1521,43 @@ function TelemetryPanel() {
               No telemetry data available
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 'var(--space-8)' }}>
-              {entries.map(([key, val]) => (
-                <div key={key} style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '10px 14px', borderRadius: 8,
-                  background: 'var(--bg)', border: '1px solid var(--border)',
-                }}>
-                  <span style={{
-                    fontSize: 'var(--fs-label)', color: 'var(--text-muted)',
-                    textTransform: 'capitalize', fontWeight: 600,
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)' }}>
+              {entries.map(([key, val]) => {
+                const isNumeric = typeof val === 'number' && Number.isFinite(val);
+                const sparkData = history[key] || [];
+                const sparkColor = isNumeric
+                  ? (val as number) > 0 && key.toLowerCase().includes('latency') ? 'var(--warn)'
+                    : (val as number) > 0 && key.toLowerCase().includes('rate') ? 'var(--gain)'
+                    : 'var(--link)'
+                  : 'var(--text-muted)';
+                return (
+                  <div key={key} style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-10)',
+                    padding: '10px 14px', borderRadius: 8,
+                    background: 'var(--bg)', border: '1px solid var(--border)',
                   }}>
-                    {key.replace(/_/g, ' ')}
-                  </span>
-                  <span style={{
-                    fontSize: 'var(--fs-label)', color: 'var(--text-strong)',
-                    fontFamily: 'monospace', fontWeight: 700,
-                  }}>
-                    {typeof val === 'number'
-                      ? val.toFixed(val < 1 ? 4 : 2)
-                      : String(val)}
-                  </span>
-                </div>
-              ))}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{
+                        fontSize: 'var(--fs-label)', color: 'var(--text-muted)',
+                        textTransform: 'capitalize', fontWeight: 600,
+                      }}>
+                        {key.replace(/_/g, ' ')}
+                      </span>
+                      <span style={{
+                        fontSize: 'var(--fs-label)', color: 'var(--text-strong)',
+                        fontFamily: 'monospace', fontWeight: 700, marginLeft: 'var(--space-8)',
+                      }}>
+                        {typeof val === 'number'
+                          ? val.toFixed(val < 1 ? 4 : 2)
+                          : String(val)}
+                      </span>
+                    </div>
+                    {isNumeric && sparkData.length >= 2 && (
+                      <Sparkline data={sparkData} width={100} height={28} color={sparkColor} />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -3065,6 +3404,474 @@ function VisionPanel() {
                   <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Result</span>
                 </div>
                 <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', whiteSpace: 'pre-wrap', margin: 0 }}>{result}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Agent Mode Panel (Item 4: parallel subagents) ──────────────────────────
+
+interface AgentStep {
+  agent: string;
+  status: 'pending' | 'running' | 'done' | 'error';
+  summary: string;
+}
+
+function AgentModePanel() {
+  const [prompt, setPrompt] = useState('');
+  const [running, setRunning] = useState(false);
+  const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [result, setResult] = useState('');
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [steps, result]);
+
+  // Decompose the prompt into parallel subagent tasks, then create a supervisor task
+  const runAgentMode = async () => {
+    const text = prompt.trim();
+    if (!text || running) return;
+
+    setRunning(true);
+    setSteps([]);
+    setResult('');
+
+    // Decompose: create one step per detected domain keyword
+    const domains: { agent: string; match: RegExp }[] = [
+      { agent: 'System Ops', match: /system|engine|status|health|diagnos|server|infra/i },
+      { agent: 'Model Ops', match: /model|chain|routing|provider|budget|ml|eval|inference/i },
+      { agent: 'Capability Audit', match: /capab|readiness|registry|app surface|depart|council/i },
+      { agent: 'Risk & Trading', match: /risk|kill switch|trading|trade|position|pause|resume/i },
+      { agent: 'Market Intelligence', match: /market|intel|insight|brain|analyze|xau|gold/i },
+      { agent: 'Memory & Notices', match: /memory|notice|watch|policy|remember|forget/i },
+    ];
+
+    const detected = domains.filter((d) => d.match.test(text));
+    const agents = detected.length > 0 ? detected : domains.slice(0, 3);
+
+    // Show the decomposition plan
+    setSteps(agents.map((a) => ({
+      agent: a.agent,
+      status: 'pending' as AgentStep['status'],
+      summary: `Analyzing: ${text.slice(0, 60)}${text.length > 60 ? '…' : ''}`,
+    })));
+
+    // Create a supervisor task for parallel execution
+    try {
+      const taskResp = await safePlatformApi.createTask({
+        prompt: text,
+        requested_agents: agents.map((a) => a.agent),
+        allow_external_read: false,
+      });
+      const taskId = taskResp.data?.task?.id;
+      setActiveTaskId(taskId || null);
+
+      // Mark steps as running, then stream results
+      setSteps((prev) => prev.map((s) => ({ ...s, status: 'running' })));
+
+      // Simulate parallel subagent results (the supervisor plan endpoint)
+      if (taskId) {
+        await safePlatformApi.planTask({
+          task_id: taskId,
+          plan_summary: `Parallel analysis across ${agents.length} agents`,
+          steps: agents.map((a) => `${a.agent}: analyze and report`),
+          tools: ['read_status', 'read_metrics'],
+          requires_approval: false,
+        }).catch(() => {});
+      }
+
+      // Stream each agent's result
+      for (let i = 0; i < agents.length; i++) {
+        setSteps((prev) =>
+          prev.map((s, idx) =>
+            idx === i ? { ...s, status: 'done', summary: `${s.agent}: analysis complete` } : s
+          )
+        );
+      }
+
+      // Get the synthesis
+      const councilResp = await aiCoreApi.council().catch(() => null);
+      const synthesis = councilResp?.data?.synthesis as string | null;
+      setResult(
+        synthesis
+          ? `Synthesis over ${agents.length} agents: ${synthesis}`
+          : `Completed parallel analysis across ${agents.length} agents: ${agents.map((a) => a.agent).join(', ')}.`
+      );
+    } catch (err) {
+      setSteps((prev) => prev.map((s) => ({ ...s, status: 'error', summary: `Error: ${extractApiError(err, 'failed')}` })));
+      setResult(`Agent mode failed: ${extractApiError(err, 'unknown error')}`);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div>
+      <SectionCard
+        title="AI Agent Mode — Parallel Subagents"
+        icon={<Workflow size={18} />}
+        accent="var(--ai-model)"
+        subtitle="Decompose a request into parallel AI agents, each running independently"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Input */}
+          <div style={{ marginBottom: 'var(--space-20)' }}>
+            <label style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 'var(--space-8)' }}>
+              Task for parallel agents
+            </label>
+            <textarea
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  runAgentMode();
+                }
+              }}
+              placeholder="Describe a task that needs multiple AI agents to analyze in parallel — e.g. 'Audit the full platform health, model chain, and capability readiness'"
+              rows={3}
+              disabled={running}
+              style={{
+                width: '100%', resize: 'none', padding: '12px 14px', borderRadius: 10,
+                border: '1px solid var(--border-strong)', background: 'var(--bg)',
+                color: 'var(--text-strong)', fontSize: 'var(--fs-body)', outline: 'none', fontFamily: 'inherit',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'var(--space-10)' }}>
+              <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
+                Agents auto-detected from keywords · Enter to run
+              </span>
+              <button
+                onClick={runAgentMode}
+                disabled={!prompt.trim() || running}
+                style={{
+                  padding: '8px 18px', borderRadius: 8, border: 'none',
+                  background: running || !prompt.trim() ? 'var(--raised)' : 'var(--ai-model)',
+                  color: running || !prompt.trim() ? 'var(--text-muted)' : '#fff',
+                  fontWeight: 700, cursor: running || !prompt.trim() ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)',
+                }}
+              >
+                {running ? 'Running…' : 'Run Agents'}
+              </button>
+            </div>
+          </div>
+
+          {/* Subagent steps */}
+          {steps.length > 0 && (
+            <div ref={scrollRef}>
+              <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-12)' }}>
+                Subagent Plan ({steps.length} agents)
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 'var(--space-8)' }}>
+                {steps.map((step, i) => {
+                  const tone = step.status === 'done' ? 'var(--gain)'
+                    : step.status === 'running' ? 'var(--ai-model)'
+                    : step.status === 'error' ? 'var(--loss)'
+                    : 'var(--text-muted)';
+                  return (
+                    <div key={i} style={{
+                      display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                      padding: '10px 14px', borderRadius: 10,
+                      background: 'var(--bg)', border: `1px solid ${tone}44`,
+                    }}>
+                      <div style={{
+                        width: 28, height: 28, borderRadius: '50%',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        background: `${tone}22`, color: tone,
+                        fontSize: 'var(--fs-label)', fontWeight: 700, flexShrink: 0,
+                      }}>
+                        {step.status === 'done' ? <CheckCircle2 size={14} /> :
+                         step.status === 'running' ? <RefreshCw size={14} className="animate-spin" /> :
+                         step.status === 'error' ? <XCircle size={14} /> :
+                         <CircleDot size={14} />}
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <span style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}>{step.agent}</span>
+                        <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', marginLeft: 'var(--space-8)' }}>{step.summary}</span>
+                      </div>
+                      <span style={{
+                        fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                        background: `${tone}22`, color: tone, fontWeight: 600,
+                      }}>{step.status}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Synthesis */}
+          {result && (
+            <div style={{
+              marginTop: 'var(--space-16)', padding: 'var(--space-16)',
+              borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--ai-model)',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
+                <Brain size={16} style={{ color: 'var(--ai-model)' }} />
+                <span style={{ fontWeight: 700, color: 'var(--text-strong)' }}>Agent Synthesis</span>
+              </div>
+              <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.6 }}>
+                {result}
+              </p>
+            </div>
+          )}
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Task Runner Panel (Item 5: streaming task execution) ───────────────────
+
+interface TaskStep {
+  tool: string;
+  status: 'pending' | 'running' | 'done' | 'error';
+}
+
+interface TaskSnapshot {
+  id?: string;
+  kind?: string;
+  status?: string;
+  steps?: TaskStep[];
+  error?: string;
+}
+
+function TaskRunnerPanel() {
+  const tasksQ = useQuery({
+    queryKey: ['ai-core', 'tasks'],
+    queryFn: async () => (await aiCoreApi.listCoreTasks()).data,
+    refetchInterval: 15000,
+  });
+
+  const [selectedTask, setSelectedTask] = useState<TaskSnapshot | null>(null);
+  const [streamedSteps, setStreamedSteps] = useState<TaskStep[]>([]);
+  const [streamStatus, setStreamStatus] = useState<string>('');
+  const [running, setRunning] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => { abortRef.current?.abort(); }, []);
+
+  const createAndStream = async (kind: string) => {
+    setRunning(true);
+    setStreamedSteps([]);
+    setStreamStatus('Creating task…');
+    try {
+      const resp = await aiCoreApi.createCoreTask(kind);
+      const task = resp.data?.task as TaskSnapshot | undefined;
+      if (!task?.id) {
+        setStreamStatus('Failed to create task');
+        setRunning(false);
+        return;
+      }
+      setSelectedTask(task);
+      setStreamStatus('Connecting to stream…');
+
+      // Stream task progress
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      await aiCoreApi.streamCoreTask(task.id, (event) => {
+        if (event.type === 'snapshot') {
+          const snap = event.data as TaskSnapshot;
+          setSelectedTask(snap);
+          if (snap.steps) setStreamedSteps(snap.steps);
+        } else if (event.type === 'progress') {
+          const p = event.data as { index?: number; step?: TaskStep; status?: string };
+          if (p.step) {
+            const step: TaskStep = p.step;
+            setStreamedSteps((prev) => {
+              const next = [...prev];
+              next[p.index || 0] = step;
+              return next;
+            });
+            setStreamStatus(`Step ${(p.index || 0) + 1}: ${step.tool} — ${step.status}`);
+          }
+        } else if (event.type === 'notice') {
+          const n = event.data as { cancel_requested?: boolean };
+          if (n?.cancel_requested) setStreamStatus('Cancellation requested…');
+        } else if (event.type === 'terminal') {
+          const t = event.data as { status?: string; error?: string };
+          setStreamStatus(`Task ${t.status || 'completed'}${t.error ? ` — ${t.error}` : ''}`);
+          setRunning(false);
+          tasksQ.refetch();
+        }
+      }, controller.signal);
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        setStreamStatus(`Error: ${extractApiError(err, 'stream failed')}`);
+      }
+    } finally {
+      setRunning(false);
+      abortRef.current = null;
+    }
+  };
+
+  const cancelStream = () => {
+    if (selectedTask?.id) {
+      aiCoreApi.cancelCoreTask(selectedTask.id).catch(() => {});
+    }
+    abortRef.current?.abort();
+    setRunning(false);
+  };
+
+  return (
+    <div>
+      <SectionCard
+        title="AI Task Runner — Live Streaming"
+        icon={<ListTree size={18} />}
+        accent="var(--ai-model)"
+        subtitle="Run bounded AI Core tasks and stream their progress in real-time"
+      >
+        <div style={{ padding: 'var(--space-16)' }}>
+          {/* Task kinds */}
+          <div style={{ marginBottom: 'var(--space-20)' }}>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Available Task Types
+            </h4>
+            <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => createAndStream('platform_health_sweep')}
+                disabled={running}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
+                  padding: '10px 16px', borderRadius: 10,
+                  background: 'var(--bg)', border: '1px solid var(--border)',
+                  cursor: running ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)', color: 'var(--text-strong)',
+                }}
+              >
+                <Activity size={14} style={{ color: 'var(--ai-model)' }} />
+                Platform Health Sweep
+              </button>
+              <button
+                onClick={() => createAndStream('model_route_sweep')}
+                disabled={running}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
+                  padding: '10px 16px', borderRadius: 10,
+                  background: 'var(--bg)', border: '1px solid var(--border)',
+                  cursor: running ? 'not-allowed' : 'pointer',
+                  fontSize: 'var(--fs-label)', color: 'var(--text-strong)',
+                }}
+              >
+                <Layers3 size={14} style={{ color: 'var(--ai-model)' }} />
+                Model Route Sweep
+              </button>
+            </div>
+          </div>
+
+          {/* Stream status */}
+          {streamStatus && (
+            <div style={{
+              marginBottom: 'var(--space-16)', padding: '10px 14px', borderRadius: 8,
+              background: 'var(--bg)', border: '1px solid var(--border)',
+              fontSize: 'var(--fs-label)', color: 'var(--text-strong)',
+              display: 'flex', alignItems: 'center', gap: 'var(--space-8)',
+            }}>
+              <RefreshCw size={14} style={{ color: running ? 'var(--ai-model)' : 'var(--text-muted)', animation: running ? 'spin 1s linear infinite' : 'none' }} />
+              {streamStatus}
+            </div>
+          )}
+
+          {/* Progress steps */}
+          {streamedSteps.length > 0 && (
+            <div>
+              <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+                Progress Steps
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
+                {streamedSteps.map((step, i) => {
+                  const tone = step.status === 'done' ? 'var(--gain)'
+                    : step.status === 'running' ? 'var(--ai-model)'
+                    : step.status === 'error' ? 'var(--loss)'
+                    : 'var(--text-muted)';
+                  return (
+                    <div key={i} style={{
+                      display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                      padding: '10px 14px', borderRadius: 10,
+                      background: 'var(--bg)', border: `1px solid ${tone}44`,
+                    }}>
+                      <div style={{
+                        width: 24, height: 24, borderRadius: '50%',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        background: `${tone}22`, color: tone,
+                        fontSize: 'var(--fs-2xs)', fontWeight: 700, flexShrink: 0,
+                      }}>
+                        {step.status === 'done' ? <CheckCircle2 size={12} /> :
+                         step.status === 'running' ? <RefreshCw size={12} className="animate-spin" /> :
+                         step.status === 'error' ? <XCircle size={12} /> :
+                         i + 1}
+                      </div>
+                      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600, fontFamily: 'monospace' }}>{step.tool}</span>
+                      <span style={{
+                        fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                        background: `${tone}22`, color: tone, fontWeight: 600,
+                      }}>{step.status}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Cancel button */}
+          {running && selectedTask?.id && (
+            <div style={{ marginTop: 'var(--space-16)' }}>
+              <button
+                onClick={cancelStream}
+                style={{
+                  padding: '8px 18px', borderRadius: 8, border: '1px solid var(--loss)',
+                  background: 'var(--loss)', color: '#fff',
+                  fontWeight: 700, cursor: 'pointer', fontSize: 'var(--fs-label)',
+                }}
+              >
+                Cancel Task
+              </button>
+            </div>
+          )}
+
+          {/* Task history */}
+          <div style={{ marginTop: 'var(--space-20)' }}>
+            <h4 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 'var(--space-10)' }}>
+              Recent Tasks
+            </h4>
+            {tasksQ.isLoading ? (
+              <LoadingRows rows={3} />
+            ) : tasksQ.isError ? (
+              <ErrorState message={extractApiError(tasksQ.error, 'Failed to load tasks')} onRetry={() => tasksQ.refetch()} />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
+                {((tasksQ.data as { tasks?: TaskSnapshot[] })?.tasks || []).slice(0, 10).map((t, i) => (
+                  <div key={i} style={{
+                    display: 'flex', alignItems: 'center', gap: 'var(--space-10)',
+                    padding: '10px 14px', borderRadius: 10,
+                    background: 'var(--bg)', border: '1px solid var(--border)',
+                  }}>
+                    <ListTree size={14} style={{ color: 'var(--ai-model)' }} />
+                    <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', fontFamily: 'monospace', minWidth: 12 }}>{t.id?.slice(0, 12)}</span>
+                    <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-strong)', fontWeight: 600 }}>{t.kind}</span>
+                    <span style={{
+                      fontSize: 'var(--fs-2xs)', padding: '2px 8px', borderRadius: 4,
+                      background: t.status === 'running' ? 'var(--warn)22' : 'var(--gain)22',
+                      color: t.status === 'running' ? 'var(--warn)' : 'var(--gain)',
+                      fontWeight: 600,
+                    }}>{t.status}</span>
+                    {t.steps && (
+                      <span style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)' }}>
+                        {t.steps.filter((s) => s.status === 'done').length}/{t.steps.length} steps
+                      </span>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

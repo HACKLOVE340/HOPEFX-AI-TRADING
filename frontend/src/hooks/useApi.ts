@@ -790,6 +790,17 @@ export const aiCoreApi = {
   telemetry:   ()                   => api.get('/ai-core/telemetry'),
   /** AI review status: pending review queue and decisions. */
   reviewStatus: ()                  => api.get('/ai-core/review-status'),
+  /** Create a bounded AI Core task (platform_health_sweep, model_route_sweep). */
+  createCoreTask: (kind: string) => api.post('/ai-core/tasks', { kind }),
+  /** List all AI Core tasks (live + durable history). */
+  listCoreTasks: () => api.get('/ai-core/tasks'),
+  /** Get a single AI Core task snapshot. */
+  getCoreTask: (taskId: string) => api.get(`/ai-core/tasks/${taskId}`),
+  /** Cancel a running AI Core task. */
+  cancelCoreTask: (taskId: string) => api.post(`/ai-core/tasks/${taskId}/cancel`, {}),
+  /** Stream a task's progress via SSE (event-stream). */
+  streamCoreTask: (taskId: string, onEvent: (event: { type: string; data?: unknown }) => void, signal?: AbortSignal) =>
+    _streamTaskProgress(taskId, onEvent, signal),
 
   // ── concurrent generation ───────────────────────────────────────────────────
   // Submit returns immediately with a job id; the screen polls `jobs` for every
@@ -1966,6 +1977,92 @@ async function _streamChatRequest(
     }
     pending += decoder.decode();
     if (pending.trim()) await consumeLine(pending);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
+ * _streamTaskProgress — consume the SSE stream from GET /ai-core/tasks/:id/stream.
+ *
+ * The endpoint emits `event: snapshot`, `event: progress`, `event: notice`,
+ * and `event: terminal` blocks. This reads them line by line and dispatches
+ * each as a typed event to the caller.
+ */
+async function _streamTaskProgress(
+  taskId: string,
+  onEvent: (event: { type: string; data?: unknown }) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const BASE_URL = (window as unknown as { __API_BASE_URL__?: string }).__API_BASE_URL__ || '/api';
+  const url = `${BASE_URL}/ai-core/tasks/${encodeURIComponent(taskId)}/stream`;
+
+  let bearer = useStore.getState().token;
+  let csrf: string | null = null;
+  if (!bearer) {
+    try {
+      csrf = await _getCsrfToken();
+    } catch { /* non-fatal */ }
+  }
+
+  const headers: Record<string, string> = { Accept: 'text/event-stream' };
+  if (bearer) {
+    headers.Authorization = 'Bearer ' + bearer;
+    headers['X-Access-Token'] = bearer;
+  }
+  if (csrf) headers[CSRF_HEADER] = csrf;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers,
+    signal,
+  });
+
+  if (response.status === 401) {
+    const outcome = await _silentRefresh();
+    if (outcome.token) {
+      bearer = outcome.token;
+      headers.Authorization = 'Bearer ' + bearer;
+      headers['X-Access-Token'] = bearer;
+    }
+  }
+
+  if (!response.ok || !response.body) {
+    onEvent({ type: 'error', data: `Stream failed: ${response.status}` });
+    return;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() || '';
+
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        let eventType = '';
+        let dataStr = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) eventType = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+        }
+        if (!eventType) continue;
+        let data: unknown = dataStr;
+        if (dataStr) {
+          try { data = JSON.parse(dataStr); } catch { /* keep as string */ }
+        }
+        onEvent({ type: eventType, data });
+        if (eventType === 'terminal') return;
+      }
+    }
   } finally {
     reader.releaseLock();
   }
