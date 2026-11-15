@@ -328,28 +328,37 @@ class CentralNucleus:
                 }
 
             # Execute each task: the agent runs its assigned work.
-            # In a full deployment, this calls the agent's execution
-            # path. Here we run the department handler if available,
-            # otherwise we produce a structured result from the assignment.
+            # The result text determines the task status — a FAILED
+            # result means the task failed. Failed tasks are never
+            # marked as succeeded.
             for i, (task_id, assignment) in enumerate(
                 zip(plan.graph_tasks, plan.assignments)
             ):
                 result_text = self._run_agent_task(
-                    assignment, request, task_id
+                    assignment, request, task_id, operator_id
                 )
                 execution_results[task_id]["result"] = result_text
-                execution_results[task_id]["status"] = "succeeded"
-                graph.completed(task_id, "succeeded")
 
-                # Deposit real findings into the workspace
+                # Determine status from the result: FAILED text means
+                # the task failed. This prevents false-success reporting.
+                if "FAILED:" in result_text:
+                    execution_results[task_id]["status"] = "failed"
+                    graph.completed(task_id, "failed")
+                else:
+                    execution_results[task_id]["status"] = "succeeded"
+                    graph.completed(task_id, "succeeded")
+
+                # Deposit findings into the workspace (even failed results
+                # are deposited — they are evidence that work was attempted)
                 if ws is not None and hasattr(ws, "deposit"):
                     ws.deposit(
                         agent_id=assignment.agent_id,
                         task_id=task_id,
                         finding=result_text,
-                        confidence=0.7,
+                        confidence=0.5 if "FAILED:" in result_text else 0.7,
                         division=assignment.division,
                         operator_id=operator_id,
+                        disagreements=() if "FAILED:" not in result_text else (result_text[:200],),
                     )
 
             # Run verification before synthesis
@@ -398,22 +407,18 @@ class CentralNucleus:
         assignment: AgentAssignment,
         request: str,
         task_id: str,
+        operator_id: str = "default",
     ) -> str:
         """Run a single agent's assigned task through the real ToolBus.
 
         Resolves the department's action handler from the ToolBus and
-        invokes it. If the handler is not available or returns a
-        failure, the task is marked failed with the actual error —
-        never a fabricated success. This ensures a task being marked
-        successful is proof that a real handler ran and returned.
-
-        If no ToolBus is connected, the task is marked failed rather
-        than returning simulated results.
+        invokes it with the correct `operator` keyword argument. If the
+        handler is not available, refused, or raises, the task is marked
+        FAILED with the actual error — never a fabricated success.
         """
         division = assignment.division or "general"
         role = assignment.role
 
-        # Resolve the department's action handler from the ToolBus
         try:
             from ai.tools.bus import get_default_bus
 
@@ -445,11 +450,11 @@ class CentralNucleus:
 
             action = action_map.get(division, f"read_{division}_status")
 
-            # Invoke the handler through the ToolBus
+            # Invoke the handler through the ToolBus with the correct
+            # `operator` keyword argument (required by ToolBus.invoke)
             result = bus.invoke(
                 action,
-                agent_id=assignment.agent_id,
-                objective=assignment.reason,
+                operator=operator_id,
             )
 
             # Check if the tool was allowed and returned a value
@@ -458,7 +463,7 @@ class CentralNucleus:
                 return (
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
-                    f"FAILED: ToolBus refused invocation. "
+                    f"FAILED: ToolBus refused invocation of '{action}'. "
                     f"Reason codes: {', '.join(reason_codes)}"
                 )
 
@@ -467,7 +472,7 @@ class CentralNucleus:
                 return (
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
-                    f"FAILED: Handler returned no value."
+                    f"FAILED: Handler '{action}' returned no value."
                 )
 
             # Serialize the real handler result

@@ -510,3 +510,74 @@ async def orchestration_stats(
 ) -> dict[str, Any]:
     """Return orchestration dispatcher statistics."""
     return _dispatcher.stats()
+
+
+# ── Authority Execution ─────────────────────────────────────────────────────
+
+
+@router.post("/authority/execute")
+async def authority_execute(
+    body: dict[str, Any],
+    user: TokenPayload = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Execute an action through the AuthorityGate, consuming an approval token.
+
+    This is the actual execution boundary. The action must carry an
+    approval_token that was issued by /authority/approval. The token
+    is validated against the AuthorityGate, which enforces:
+
+    * Operator binding (token belongs to the authenticated user)
+    * Level matching (token grants the required level)
+    * Single-use (token is consumed and cannot be reused)
+    * 2FA verification (required for execute_approved and restricted)
+
+    Returns the execution result or raises HTTPException on refusal.
+    """
+    action = body.get("action", "")
+    level = body.get("level", "execute_approved")
+    approval_token = body.get("approval_token", "")
+    _2fa_verified = bool(body.get("_2fa_verified", False))
+
+    if not action:
+        raise HTTPException(status_code=400, detail="action is required")
+    if not approval_token:
+        raise HTTPException(status_code=400, detail="approval_token is required")
+
+    try:
+        level_enum = AuthorityLevel(level)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
+
+    # Retrieve the gate holding this token from the durable store
+    gate = _consume_approval(approval_token, user)
+    if gate is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Approval token not found or belongs to a different operator",
+        )
+
+    # Enforce through the AuthorityGate — this consumes the token
+    try:
+        gate.check(
+            level_enum,
+            action,
+            approval_token=approval_token,
+            _2fa_verified=_2fa_verified,
+        )
+    except Exception as exc:
+        # Token was consumed by the check (single-use) even on failure
+        with _approval_store_lock:
+            _approval_store.pop(approval_token, None)
+        raise HTTPException(status_code=403, detail=str(exc))
+
+    # Token validated and consumed — remove from store
+    with _approval_store_lock:
+        _approval_store.pop(approval_token, None)
+
+    return {
+        "action": action,
+        "level": str(level_enum),
+        "authorized": True,
+        "operator_id": user.sub,
+        "message": f"Action '{action}' authorized at {level_enum} level for operator {user.sub}",
+    }

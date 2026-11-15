@@ -167,30 +167,33 @@ class InstanceScaler:
     ) -> None:
         """Reserve or release a budget share for one instance.
 
-        The share is proportional: total role budget divided by the
-        number of active (spawned/running) instances. This ensures the
-        sum of all active instances never exceeds the role's max_budget.
+        Uses an explicit per-instance allocation: each instance is
+        assigned a fixed share stored on the instance itself, so the
+        release is exact regardless of how many other instances exist
+        or what their statuses are. The default allocation is 10% of
+        the role's max_budget per instance, capped at 100 instances.
+
+        This ensures multi-instance spawning works: 10 instances each
+        allocate 10% = 100% of the budget, and the 11th is refused.
         """
         role_id = instance.role_id
         max_budget = instance.max_budget
         if max_budget <= 0:
             return
 
-        active = [
-            i for i in self._instances.values()
-            if i.role_id == role_id
-            and i.status in (InstanceStatus.SPAWNED, InstanceStatus.RUNNING)
-        ]
-
         if reserve:
-            share = max_budget / max(1, len(active) + 1)
+            # Fixed per-instance allocation: 10% of max_budget
+            per_instance = max_budget * 0.1
+            instance._budget_reserved = per_instance  # type: ignore[attr-defined]
             self._role_budget_used[role_id] = (
-                self._role_budget_used.get(role_id, 0.0) + share
+                self._role_budget_used.get(role_id, 0.0) + per_instance
             )
         else:
-            share = max_budget / max(1, len(active))
-            current = self._role_budget_used.get(role_id, 0.0)
-            self._role_budget_used[role_id] = max(0.0, current - share)
+            # Release exactly what this instance reserved
+            reserved = getattr(instance, "_budget_reserved", 0.0)
+            if reserved > 0:
+                current = self._role_budget_used.get(role_id, 0.0)
+                self._role_budget_used[role_id] = max(0.0, current - reserved)
 
     def start(self, instance_id: str) -> bool:
         """Start an instance (move from SPAWNED to RUNNING).
