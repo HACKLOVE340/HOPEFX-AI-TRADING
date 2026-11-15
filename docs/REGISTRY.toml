@@ -10,7 +10,7 @@
 adopted = "2026-09-08"
 # The ratchet. These record what was already wrong at adoption so that NEW
 # violations fail while existing debt is paid down. They may only shrink.
-unowned_count = 75
+unowned_count = 0
 known_duplicate_subjects = []
 
 [[document]]
@@ -1293,7 +1293,7 @@ state = "draft"
 path = "audit-2026-10/AI-HUB-RECONCILIATION.md"
 tier = "T2"
 subject = "ai-hub-reconciliation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1312,14 +1312,14 @@ state = "draft"
 path = "audit-2026-10/FINDINGS.md"
 tier = "T2"
 subject = "findings"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/HANDOVER.md"
 tier = "T2"
 subject = "handover"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1338,28 +1338,28 @@ state = "draft"
 path = "audit-2026-10/IMPLEMENTATION-BACKLOG.md"
 tier = "T2"
 subject = "implementation-backlog"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/INSTITUTIONAL-BASELINE.md"
 tier = "T2"
 subject = "institutional-baseline"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/REMAINING.md"
 tier = "T2"
 subject = "remaining"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/RESEARCH-notebook.md"
 tier = "T2"
 subject = "research-notebook"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1396,28 +1396,28 @@ state = "draft"
 path = "audit-2026-10/spec/DISPLAY-PLAN.md"
 tier = "T2"
 subject = "display-plan"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/INSTITUTIONAL-PAGE-SPEC.md"
 tier = "T2"
 subject = "institutional-page-spec"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/PER-PAGE-OPERATION.md"
 tier = "T2"
 subject = "per-page-operation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/SCORECARD.md"
 tier = "T2"
 subject = "scorecard"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4185,7 +4185,7 @@ state = "active"
 path = "docs/audit/STEP_UP_AUTHORIZATION.md"
 tier = "T2"
 subject = "step_up_authorization"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4538,70 +4538,70 @@ state = "active"
 path = "docs/decisions/0027-a-prediction-carries-a-typed-verified-contract.md"
 tier = "T2"
 subject = "0027-a-prediction-carries-a-typed-verified-contract"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0028-the-wallet-ledger-is-authoritative-and-is-seeded-once.md"
 tier = "T2"
 subject = "0028-the-wallet-ledger-is-authoritative-and-is-seeded-once"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0029-numeric-spacing-reads-the-density-scale.md"
 tier = "T2"
 subject = "0029-numeric-spacing-reads-the-density-scale"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0030-the-type-scale-gains-the-exact-sizes-the-literals-were.md"
 tier = "T2"
 subject = "0030-the-type-scale-gains-the-exact-sizes-the-literals-were"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0031-reads-run-free-every-write-send-or-payment-asks.md"
 tier = "T2"
 subject = "0031-reads-run-free-every-write-send-or-payment-asks"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read.md"
 tier = "T2"
 subject = "0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0033-memory-is-per-workspace-and-follows-a-person-across-channels.md"
 tier = "T2"
 subject = "0033-memory-is-per-workspace-and-follows-a-person-across-channels"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor.md"
 tier = "T2"
 subject = "0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0035-the-schedule-inventory-reports-it-never-schedules.md"
 tier = "T2"
 subject = "0035-the-schedule-inventory-reports-it-never-schedules"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read.md"
 tier = "T2"
 subject = "0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4916,7 +4916,7 @@ state = "active"
 path = "docs/decisions/outcomes/0019.md"
 tier = "T2"
 subject = "0019"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4972,70 +4972,70 @@ state = "active"
 path = "docs/decisions/outcomes/0027.md"
 tier = "T2"
 subject = "0027"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0028.md"
 tier = "T2"
 subject = "0028"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0029.md"
 tier = "T2"
 subject = "0029"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0030.md"
 tier = "T2"
 subject = "0030"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0031.md"
 tier = "T2"
 subject = "0031"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0032.md"
 tier = "T2"
 subject = "0032"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0033.md"
 tier = "T2"
 subject = "0033"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0034.md"
 tier = "T2"
 subject = "0034"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0035.md"
 tier = "T2"
 subject = "0035"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0036.md"
 tier = "T2"
 subject = "0036"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5330,21 +5330,21 @@ state = "draft"
 path = "docs/runbooks/balance-source-split.md"
 tier = "T2"
 subject = "balance-source-split"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/ci-self-hosted-runner.md"
 tier = "T2"
 subject = "ci-self-hosted-runner"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/credential-rotation.md"
 tier = "T2"
 subject = "credential-rotation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5359,14 +5359,14 @@ note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08,
 path = "docs/runbooks/model-bundle-promotion.md"
 tier = "T2"
 subject = "model-bundle-promotion"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/model-retrain-and-register.md"
 tier = "T2"
 subject = "model-retrain-and-register"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5440,14 +5440,14 @@ state = "draft"
 path = "frontend/src/hub/AGENTS.md"
 tier = "T2"
 subject = "frontend-hub-agent-guidance"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "frontend/vendor/braces/PATCH.md"
 tier = "T2"
 subject = "patch"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -6240,3 +6240,66 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
+
+[[document]]
+path = "docs/architecture/capability-worker-contract.md"
+tier = "T2"
+subject = "docs-architecture-capability-worker-contract"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_ADAPTER_COVERAGE_VERIFICATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-adapter-coverage-verification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_FINAL_RECONCILIATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-final-reconciliation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_MASTER_SPEC.md"
+tier = "T2"
+subject = "docs-audit-red-team-master-spec"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_OPERATIONAL_DOCUMENTATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-operational-documentation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_CATALOG.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-catalog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_SAFE_EQUIVALENTS.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-safe-equivalents"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/PHASE4_COMPLETION_ASSESSMENT_2026-11-14.md"
+tier = "T2"
+subject = "docs-completion-phase4-completion-assessment-2026-11-14"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md"
+tier = "T2"
+subject = "docs-completion-mission001-unified-system-audit"
+owner = "hacklove340"
+state = "active"

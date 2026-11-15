@@ -48,6 +48,18 @@ from typing import Any, Protocol
 
 from ai.agent.registry import AgentRegistry, AgentRegistryError, AgentStatus
 
+try:
+    from core.config_store import config_store
+
+    _CONFIG_STORE_AVAILABLE = True
+except ImportError:
+    _CONFIG_STORE_AVAILABLE = False
+
+# ── Durable persistence keys ─────────────────────────────────────────────────
+_KEY_REVOKED = "agent_credentials:revoked"
+_KEY_AUDIT = "agent_credentials:audit"
+_KEY_SIGNING = "agent_credentials:signing_keys"
+
 SIGNING_KEY_ENV = "AGENT_CREDENTIAL_SIGNING_KEY"
 _MIN_KEY_BYTES = 32
 DEFAULT_TTL_SECONDS = 300.0
@@ -159,15 +171,70 @@ class CredentialAuthority:
         self._keys: list[bytes] = []  # current first; previous kept for verification until retired
         self._revoked: set[str] = set()
         self._audit: list[CredentialAuditEntry] = []
+
+        # ── Load durable state from ConfigStore (survives restarts) ────────
+        if _CONFIG_STORE_AVAILABLE:
+            try:
+                raw_revoked = config_store.get(_KEY_REVOKED, default=[])
+                if isinstance(raw_revoked, list):
+                    self._revoked = set(raw_revoked)
+                raw_audit = config_store.get(_KEY_AUDIT, default=[])
+                if isinstance(raw_audit, list):
+                    self._audit = [
+                        CredentialAuditEntry(
+                            entry.get("timestamp", 0),
+                            entry.get("action", ""),
+                            entry.get("credential_id"),
+                            entry.get("agent"),
+                            entry.get("actor", ""),
+                            MappingProxyType(entry.get("detail", {})),
+                        )
+                        for entry in raw_audit
+                        if isinstance(entry, dict)
+                    ]
+            except Exception as exc:
+                # Fail-open on load: start with empty state, log the error.
+                # The signing key requirement below still applies.
+                import logging
+                logging.getLogger(__name__).warning(
+                    "CredentialAuthority: failed to load durable state: %s", exc
+                )
+
         if key is not None or os.getenv(SIGNING_KEY_ENV):
             self._keys.append(_resolve_key(key))
+
+        # ── Persist signing keys if ConfigStore is available ───────────────
+        if _CONFIG_STORE_AVAILABLE and self._keys:
+            try:
+                persisted_keys = [
+                    base64.b64encode(k).decode("ascii") for k in self._keys
+                ]
+                config_store.set(_KEY_SIGNING, persisted_keys)
+            except Exception:
+                pass
 
     # -- internals -----------------------------------------------------------
 
     def _record(self, action: str, cid: str | None, agent: str | None, actor: str, **detail: Any) -> None:
-        self._audit.append(
-            CredentialAuditEntry(self._clock(), action, cid, agent, actor, MappingProxyType(dict(detail)))
-        )
+        entry = CredentialAuditEntry(self._clock(), action, cid, agent, actor, MappingProxyType(dict(detail)))
+        self._audit.append(entry)
+        # Persist to durable store
+        if _CONFIG_STORE_AVAILABLE:
+            try:
+                serializable = [
+                    {
+                        "timestamp": e.timestamp,
+                        "action": e.action,
+                        "credential_id": e.credential_id,
+                        "agent": e.agent,
+                        "actor": e.actor,
+                        "detail": dict(e.detail),
+                    }
+                    for e in self._audit
+                ]
+                config_store.set(_KEY_AUDIT, serializable)
+            except Exception:
+                pass
 
     def _current_key(self) -> bytes:
         if not self._keys:
@@ -321,6 +388,12 @@ class CredentialAuthority:
     def revoke(self, credential_id: str, *, actor: str, reason: str = "") -> None:
         with self._lock:
             self._revoked.add(credential_id)
+            # Persist revoked set to durable store
+            if _CONFIG_STORE_AVAILABLE:
+                try:
+                    config_store.set(_KEY_REVOKED, sorted(self._revoked))
+                except Exception:
+                    pass
             self._record("revoke", credential_id, None, actor, reason=reason)
 
     def is_revoked(self, credential_id: str) -> bool:
@@ -332,6 +405,15 @@ class CredentialAuthority:
         key = _resolve_key(new_key)
         with self._lock:
             self._keys = [key, *self._keys[:1]] if keep_previous else [key]
+            # Persist signing keys to durable store
+            if _CONFIG_STORE_AVAILABLE:
+                try:
+                    persisted_keys = [
+                        base64.b64encode(k).decode("ascii") for k in self._keys
+                    ]
+                    config_store.set(_KEY_SIGNING, persisted_keys)
+                except Exception:
+                    pass
             self._record("rotate", None, None, actor, keep_previous=keep_previous)
 
     def audit(self) -> tuple[CredentialAuditEntry, ...]:

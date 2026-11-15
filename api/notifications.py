@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
+from typing import Any
 
 logger = logging.getLogger(__name__)
 UTC = timezone.utc
@@ -29,7 +30,7 @@ _NOTIF_PREFIX = "hopefx:notif:"
 _PREFS_PREFIX = "hopefx:notif:prefs:"
 
 
-def _redis():
+def _redis() -> Any:
     try:
         import redis as _r
 
@@ -41,7 +42,7 @@ def _redis():
         url = redis_url_for_clients()
         if not url:
             return None
-        c = _r.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)
+        c = _r.from_url(redis_url_with_password(url), socket_connect_timeout=1, socket_timeout=1)  # type: ignore[attr-defined]
         c.ping()
         return c
     except Exception:

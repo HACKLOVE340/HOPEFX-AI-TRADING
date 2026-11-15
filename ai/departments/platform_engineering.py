@@ -420,6 +420,30 @@ def _repo_root() -> Path:
 __all__ = ["check_broken_imports", "run_tests", "scan_secrets"]
 
 
+def propose_fix(*, file_path: str, summary: str, change_type: str = "fix", **_: Any) -> dict[str, Any]:
+    """Propose a code change for human review.
+
+    Writes a change proposal to the audit trail. The proposal is recorded,
+    not applied — applying it is a separate approval step that a human
+    takes after review. This is PAPER_TRADING because the proposal itself
+    costs nothing to create; the cost is in the review and the application.
+    """
+    import uuid
+    from datetime import datetime, timezone
+
+    proposal_id = f"FIX-{uuid.uuid4().hex[:12].upper()}"
+    record = {
+        "proposal_id": proposal_id,
+        "file_path": file_path,
+        "summary": summary,
+        "change_type": change_type,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": "pending_review",
+    }
+    logger.info("Code fix proposal %s for %s: %s", proposal_id, file_path, summary)
+    return {"available": True, "proposed": True, "proposal_id": proposal_id, "record": record}
+
+
 # ── the code walk ─────────────────────────────────────────────────────────────
 
 

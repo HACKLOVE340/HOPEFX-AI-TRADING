@@ -2762,6 +2762,51 @@ async def init_outbox_relay(s: Any) -> Any:
     return relay
 
 
+async def init_reconciliation(s: Any) -> Any:
+    """
+    Start the broker/internal reconciliation background task.
+
+    Runs finance.reconciliation.run_forever on a recurring interval. Each
+    cycle records a broker snapshot and compares it against the internal
+    risk manager's equity/balance figures using Decimal arithmetic with
+    tolerance. Discrepancies are logged at ERROR and left unresolved for
+    operator action — the loop never auto-resolves financial discrepancies.
+
+    This is the operational wiring for the ReconciliationService, which
+    is a non-negotiable financial integrity requirement: broker/internal
+    reconciliation must run continuously.
+    """
+    import asyncio as _asyncio
+
+    from finance.reconciliation import run_forever as _run_reconciliation
+
+    broker = getattr(s, "broker", None)
+    risk_manager = getattr(s, "risk_manager", None)
+
+    stop_event = _asyncio.Event()
+    interval = float(
+        _os.getenv("RECONCILIATION_INTERVAL_SECONDS", "300")
+    )
+
+    task = _asyncio.create_task(
+        _run_reconciliation(
+            interval_seconds=interval,
+            broker=broker,
+            risk_manager=risk_manager,
+            stop_event=stop_event,
+        ),
+        name="reconciliation_loop",
+    )
+    s.background_tasks.append(task)
+    logger.info(
+        "ReconciliationService started (interval=%ss, broker=%s, risk_manager=%s)",
+        interval,
+        type(broker).__name__ if broker is not None else "none",
+        type(risk_manager).__name__ if risk_manager is not None else "none",
+    )
+    return task
+
+
 async def init_event_store(s: Any) -> Any:
     from events.event_store import get_event_store
 
@@ -4165,6 +4210,12 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
             deps=["hourly_trainer"],
         )
         .register("outbox_relay", F.init_outbox_relay, required=False, deps=["database"])
+        .register(
+            "financial_reconciliation",
+            F.init_reconciliation,
+            required=False,
+            deps=["database", "broker"],
+        )
         .register(
             "ml_performance_monitor",
             F.init_performance_monitor,

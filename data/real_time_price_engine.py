@@ -449,7 +449,7 @@ class RESTPriceFeed(PriceFeedBase):
 
         self._request_times.append(now)
 
-        async with self._session.get(url) as response:
+        async with self._session.get(url) as response:  # type: ignore[union-attr]
             if response.status == 200:
                 return await response.json()
             raise ValueError(f"HTTP {response.status}: {await response.text()}")
@@ -521,7 +521,7 @@ class RESTPriceFeed(PriceFeedBase):
                     # Advanced Trade format
                     ohlcv_list.append(
                         OHLCV(
-                            timestamp=int(candle.get("start", candle.get("time", 0))),
+                            timestamp=int(candle.get("start", candle.get("time", 0))),  # type: ignore[arg-type]
                             low=float(candle.get("low", 0)),
                             high=float(candle.get("high", 0)),
                             open=float(candle.get("open", 0)),
@@ -1008,7 +1008,7 @@ class RealTimePriceEngine:
         if self._primary_active:
             data = self._ws_feed.get_ohlcv(symbol, timeframe, limit)
             if data:
-                return self._validate_ohlcv_list(data, symbol)
+                return self._validate_ohlcv_list(data, symbol)  # type: ignore[arg-type]
 
         # 2. REST feed
         raw = await self._rest_feed.get_ohlcv(symbol, timeframe, limit)
@@ -1102,7 +1102,7 @@ class RealTimePriceEngine:
             return bars[-limit:] if limit else bars
 
         try:
-            import yfinance as yf
+            import yfinance as yf  # type: ignore[import-untyped]
             import pandas as pd
 
             ticker_sym = self._configured_yfinance_ticker(symbol)
@@ -1143,7 +1143,7 @@ class RealTimePriceEngine:
                 for ts, row in df.iterrows():
                     result.append(
                         OHLCV(
-                            timestamp=int(ts.timestamp()),
+                            timestamp=int(ts.timestamp()),  # type: ignore[attr-defined]
                             open=float(row["Open"]),
                             high=float(row["High"]),
                             low=float(row["Low"]),
@@ -1226,7 +1226,7 @@ class RealTimePriceEngine:
         symbol = canonical_symbol(symbol)
         canonical = get_market_quote(symbol)
         if canonical is not None:
-            return canonical
+            return canonical  # type: ignore[return-value]
         # 1. WebSocket buffer
         tick = self._ws_feed.get_last_price(symbol)
         if fresh_quote(tick, symbol) is not None:

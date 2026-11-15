@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from brokers.base import BrokerUnavailableError
 from brokers.ibkr import (
     IBKRBroker,
     IBKRConnector,
@@ -392,10 +393,10 @@ class TestCancelOrder:
 
 class TestGetOpenPositions:
     @pytest.mark.asyncio
-    async def test_returns_empty_when_not_connected(self):
+    async def test_raises_when_not_connected(self):
         broker = _make_broker(connected=False)
-        result = await broker.get_open_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
+            await broker.get_open_positions()
 
     @pytest.mark.asyncio
     async def test_returns_positions(self):
@@ -431,11 +432,11 @@ class TestGetOpenPositions:
         assert result[0]["direction"] == "short"
 
     @pytest.mark.asyncio
-    async def test_returns_empty_on_exception(self):
+    async def test_raises_on_exception(self):
         broker = _make_broker(connected=True)
         broker._ib.positions.side_effect = RuntimeError("IB error")
-        result = await broker.get_open_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError, match="IB error"):
+            await broker.get_open_positions()
 
 
 # ── ping ──────────────────────────────────────────────────────────────────────

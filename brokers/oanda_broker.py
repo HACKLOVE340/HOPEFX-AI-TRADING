@@ -35,7 +35,7 @@ from typing import Any
 
 import aiohttp
 
-from brokers.base import BrokerConnector, Order, OrderSide, OrderType
+from brokers.base import BrokerConnector, BrokerUnavailableError, Order, OrderSide, OrderType
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +163,7 @@ class OandaBroker(BrokerConnector):
 
     # ── Account ───────────────────────────────────────────────────────────────
 
-    async def get_account_info(self) -> dict[str, Any] | None:
+    async def get_account_info(self) -> dict[str, Any] | None:  # type: ignore[override]
         """Return account summary as a plain dict."""
         if not self._assert_connected("get_account_info") or self._session is None:
             return None
@@ -187,13 +187,13 @@ class OandaBroker(BrokerConnector):
                 "leverage": acct.get("marginRate"),
             }
 
-    async def get_positions(self) -> list[dict[str, Any]]:
+    async def get_positions(self) -> list[dict[str, Any]]:  # type: ignore[override]
         """Return all open positions."""
         if not self._assert_connected("get_positions") or self._session is None:
-            return []
+            raise BrokerUnavailableError("OANDABroker.get_positions: broker is not connected")
         async with self._session.get(f"{self._base_url}/v3/accounts/{self._account_id}/openPositions") as resp:
             if resp.status != 200:
-                return []
+                raise BrokerUnavailableError(f"OANDABroker.get_positions: HTTP {resp.status}")
             data = await resp.json()
             positions = []
             for p in data.get("positions", []):
@@ -234,7 +234,7 @@ class OandaBroker(BrokerConnector):
 
     # ── Order execution ───────────────────────────────────────────────────────
 
-    async def place_order(self, order_params: dict[str, Any]) -> dict[str, Any]:
+    async def place_order(self, order_params: dict[str, Any]) -> dict[str, Any]:  # type: ignore[override]
         """
         Place a trade order via the OANDA v20 Orders endpoint.
 
@@ -494,7 +494,7 @@ class OandaBroker(BrokerConnector):
 
         return {"success": False, "comment": last_error}
 
-    async def cancel_order(self, order_id: str) -> dict[str, Any]:
+    async def cancel_order(self, order_id: str) -> dict[str, Any]:  # type: ignore[override]
         """Cancel a pending order by ID with exponential-backoff retry."""
         if not self._assert_connected("cancel_order") or self._session is None:
             return {"success": False, "comment": "Not connected"}
@@ -723,15 +723,14 @@ class OandaBroker(BrokerConnector):
     async def get_order(self, order_id: str) -> Order | None:
         """Fetch a single pending order by ID from OANDA."""
         if not self._assert_connected("get_order") or self._session is None:
-            return None
+            raise BrokerUnavailableError("OandaBroker.get_order: broker is not connected")
         url = f"{self._base_url}/v3/accounts/{self._account_id}/orders/{order_id}"
         try:
             async with self._session.get(url) as resp:
                 if resp.status == 404:
                     return None
                 if resp.status != 200:
-                    logger.warning("OandaBroker.get_order: status=%s", resp.status)
-                    return None
+                    raise BrokerUnavailableError(f"OandaBroker.get_order: HTTP {resp.status}")
                 data = await resp.json()
                 o = data.get("order", {})
                 return Order(
@@ -742,9 +741,11 @@ class OandaBroker(BrokerConnector):
                     quantity=abs(float(o.get("units", 0))),
                     status=o.get("state", "PENDING"),
                 )
+        except BrokerUnavailableError:
+            raise
         except aiohttp.ClientError as exc:
             logger.error("OandaBroker.get_order error: %s", exc)
-            return None
+            raise BrokerUnavailableError(f"OandaBroker.get_order failed: {exc}") from exc
 
     async def close_position(self, symbol: str) -> bool:
         """Close the full open position for *symbol* (instrument name)."""

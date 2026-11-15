@@ -32,6 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
 from api.auth import TokenPayload, get_current_user
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ _EXPLAIN_LIMIT = os.getenv("EXPLAIN_RATE_LIMIT", "30/minute")
 _EXPLAIN_LATEST_LIMIT = os.getenv("EXPLAIN_LATEST_RATE_LIMIT", "60/minute")
 
 
-def _get_limiter():
+def _get_limiter() -> Any:
     """Return the slowapi Limiter from app state, or None if not configured."""
     try:
         from slowapi import Limiter
@@ -64,7 +65,7 @@ def _get_limiter():
         # Module-level fallback limiter (in-memory, no Redis)
         global _fallback_limiter
         if _fallback_limiter is None:
-            _fallback_limiter = Limiter(key_func=get_remote_address)
+            _fallback_limiter = Limiter(key_func=get_remote_address)  # type: ignore[assignment]
         return _fallback_limiter
     except ImportError:
         return None
@@ -288,7 +289,7 @@ async def explain_signal(
     request: Request,
     signal_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return a SHAP-based explanation for the given signal_id.
 
@@ -319,7 +320,7 @@ async def explain_signal(
 async def explain_latest(
     request: Request,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return an explanation for the most recently generated signal.
 
@@ -339,7 +340,7 @@ async def explain_by_id(
     request: Request,
     signal_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Short-form alias for ``GET /api/explain/signal/{signal_id}``.
 
@@ -368,7 +369,7 @@ async def explain_by_id_post(
     request: Request,
     signal_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     POST alias for ``GET /api/explain/{signal_id}``.
 

@@ -106,7 +106,7 @@ def _validate_risk_values(values: dict[str, Any]) -> dict[str, Any]:
             if not low <= number <= high:
                 raise RiskSettingError(f"{key} must be between {int(low)} and {int(high)}")
         else:
-            number = float(value)
+            number = float(value)  # type: ignore[assignment]
             if not (low < number <= high):
                 raise RiskSettingError(f"{key} must be above {low:g} and at most {high:g}")
         clean[key] = number
@@ -144,7 +144,7 @@ def _push_risk_to_manager(config: Any, values: dict[str, Any]) -> None:
 _start_time = time.time()
 
 
-def set_state(state) -> None:
+def set_state(state: Any) -> None:
     global app_state
     app_state = state
 
@@ -290,7 +290,7 @@ class RiskSettingsResponse(BaseModel):
     response_model=AdminStatusResponse,
     summary="Full system component status",
 )
-async def admin_status(user: TokenPayload = Depends(require_role("admin"))):
+async def admin_status(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Full system status. Requires: role >= 'admin'."""
     if not app_state:
         raise HTTPException(status_code=503, detail="App not initialized")
@@ -367,7 +367,7 @@ async def admin_status(user: TokenPayload = Depends(require_role("admin"))):
 async def get_logs(
     limit: int = 100,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Recent activity log. Requires: role >= 'admin'."""
     return activity_log[-limit:]
 
@@ -377,7 +377,7 @@ async def get_logs(
     response_model=SimpleStatusResponse,
     summary="Pause all automated trading",
 )
-async def pause_trading(user: TokenPayload = Depends(require_role("admin"))):
+async def pause_trading(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Pause all automated trading by activating the kill switch. Requires: role >= 'admin'.
 
     Previously targeted app_state.brain, which is never set in the live startup
@@ -401,7 +401,7 @@ async def pause_trading(user: TokenPayload = Depends(require_role("admin"))):
     response_model=SimpleStatusResponse,
     summary="Resume automated trading",
 )
-async def resume_trading(user: TokenPayload = Depends(require_role("admin"))):
+async def resume_trading(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Resume automated trading by deactivating the kill switch. Requires: role >= 'admin'.
 
     Deactivation requires HOPEFX_KILL_SWITCH_TOKEN to be configured (the kill
@@ -431,7 +431,7 @@ async def resume_trading(user: TokenPayload = Depends(require_role("admin"))):
 async def update_risk_settings(
     settings: dict,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Update risk settings in the shared config store and push to the live
     RiskManager on this pod.  Other pods pick up the change on their next
@@ -474,7 +474,7 @@ class KYCDecision(BaseModel):
 
 
 @router.get("/kyc/pending")
-async def list_pending_kyc(user: TokenPayload = Depends(require_role("admin"))):
+async def list_pending_kyc(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """List users with pending KYC submissions. Requires: role >= 'admin'."""
     try:
         from core.app_state import app_state as _state
@@ -483,8 +483,8 @@ async def list_pending_kyc(user: TokenPayload = Depends(require_role("admin"))):
         if not _state or not _state.db_session_factory:
             raise HTTPException(status_code=503, detail="Database not available")
 
-        def _query():
-            with _state.db_session_factory() as session:  # pylint: disable=not-callable
+        def _query() -> Any:
+            with _state.db_session_factory() as session:  # type: ignore[misc]  # pylint: disable=not-callable
                 rows = session.query(User).filter(User.kyc_status.in_(["pending", "submitted", "under_review"])).all()
                 return [
                     {
@@ -512,7 +512,7 @@ async def list_pending_kyc(user: TokenPayload = Depends(require_role("admin"))):
 async def decide_kyc(
     body: KYCDecision,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Approve, reject, or request more info for a KYC submission.
 
@@ -540,8 +540,8 @@ async def decide_kyc(
             "request_more_info": "more_info_required",
         }
 
-        def _update_kyc():
-            with _state.db_session_factory() as session:  # pylint: disable=not-callable
+        def _update_kyc() -> Any:
+            with _state.db_session_factory() as session:  # type: ignore[misc]  # pylint: disable=not-callable
                 t = session.query(User).filter_by(id=body.user_id).first()
                 if not t:
                     return None
@@ -564,8 +564,8 @@ async def decide_kyc(
             from core.email_service import _send
             from database.user_models import User as _User
 
-            def _fetch_email():
-                with _state.db_session_factory() as session:  # pylint: disable=not-callable
+            def _fetch_email() -> Any:
+                with _state.db_session_factory() as session:  # type: ignore[misc]  # pylint: disable=not-callable
                     return session.query(_User).filter_by(id=body.user_id).first()
 
             target = await _aio.to_thread(_fetch_email)
@@ -605,7 +605,7 @@ async def decide_kyc(
 async def get_kyc_status(
     user_id: str,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Get KYC status for a specific user. Requires: role >= 'admin'."""
     try:
         from core.app_state import app_state as _state
@@ -616,8 +616,8 @@ async def get_kyc_status(
 
         import asyncio as _aio
 
-        def _fetch():
-            with _state.db_session_factory() as session:  # pylint: disable=not-callable
+        def _fetch() -> Any:
+            with _state.db_session_factory() as session:  # type: ignore[misc]  # pylint: disable=not-callable
                 t = session.query(User).filter_by(id=user_id).first()
                 if not t:
                     return None
@@ -645,7 +645,7 @@ async def get_kyc_status(
 
 
 @router.get("/system-info", response_model=None, summary="Server version and uptime")
-def get_system_info(user: TokenPayload = Depends(require_role("admin"))):
+def get_system_info(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Server version and uptime. Requires: role >= 'admin'."""
     return {
         "version": "1.0.0",
@@ -656,7 +656,7 @@ def get_system_info(user: TokenPayload = Depends(require_role("admin"))):
 
 @router.get("/settings")
 @router.get("/settings-data")
-def get_settings(user: TokenPayload = Depends(require_role("admin"))):
+def get_settings(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Read current risk settings from the shared config store.
 
@@ -672,7 +672,7 @@ def get_settings(user: TokenPayload = Depends(require_role("admin"))):
 def save_settings(
     payload: dict[str, Any],
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Update risk settings in the shared config store (Redis + DB).
 
@@ -709,7 +709,7 @@ def save_settings(
 
 
 @router.get("/activity")
-def get_activity(user: TokenPayload = Depends(require_role("admin"))):
+def get_activity(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """All user activity logs. Requires: role >= 'admin'."""
     entries = [
         {
@@ -790,7 +790,7 @@ def _dashboard_signal_status(module_status: dict) -> None:
 
 
 @router.get("/dashboard-data")
-def get_dashboard_data(user: TokenPayload = Depends(require_role("admin"))):
+def get_dashboard_data(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Full system state. Requires: role >= 'admin'."""
 
     trading_stats: dict[str, Any] = {
@@ -919,7 +919,7 @@ def get_dashboard_data(user: TokenPayload = Depends(require_role("admin"))):
 
 
 @router.get("/system-metrics", response_model=None, summary="System resource metrics")
-def get_system_metrics(user: TokenPayload = Depends(require_role("admin"))):
+def get_system_metrics(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Prometheus-style system metrics. Requires: role >= 'admin'."""
 
     uptime_secs = time.time() - _start_time
@@ -941,6 +941,90 @@ def get_system_metrics(user: TokenPayload = Depends(require_role("admin"))):
         "memory_mb": memory_mb,
         "cpu_pct": cpu_pct,
         "pid": _os.getpid(),
+    }
+
+
+@router.get("/redteam/observability", response_model=None, summary="Red Team operational observability")
+def get_redteam_observability(user: TokenPayload = Depends(require_role("superadmin"))) -> Any:
+    """Red Team operational status: metrics, acceptance gates, kill switch,
+    adapter health, and open findings — all from live Red Team modules.
+
+    Superadmin-gated: the Red Team surface requires superadmin rank.
+    """
+    try:
+        from ai.redteam.metrics import SecurityMetricsEngine
+        from ai.redteam.acceptance_gates import AcceptanceGateVerifier
+        from ai.redteam.policy import RedTeamPolicyGateway
+        from ai.redteam.capabilities import build_red_team_registry
+        from ai.redteam.campaign import RedTeamCampaign
+    except ImportError:
+        return {"available": False, "error": "Red Team modules not available"}
+
+    # Metrics summary
+    metrics_report = SecurityMetricsEngine().generate_report()
+    metrics_summary = {
+        "total_metrics": len(metrics_report.metrics),
+        "report_id": metrics_report.report_id,
+        "generated_at": metrics_report.generated_at,
+    }
+
+    # Acceptance gate summary
+    gate_report = AcceptanceGateVerifier().verify()
+    gate_summary = {
+        "all_passed": gate_report.all_passed,
+        "total_checks": gate_report.total_checks,
+        "passed_gates": len(gate_report.passed_gates),
+        "failed_gates": len(gate_report.failed_gates),
+        "critical_failures": gate_report.total_critical_failures,
+        "gates_total": len(gate_report.verdicts),
+    }
+
+    # Policy gateway / kill switch status
+    gateway = RedTeamPolicyGateway()
+    gateway_status = {
+        "kill_switch_active": gateway.kill_switch_active,
+        "scopes": gateway.scopes(),
+    }
+
+    # Adapter health
+    registry = build_red_team_registry()
+    adapter_health = {
+        "total_adapters": len(registry),
+        "healthy": 0,
+        "degraded": 0,
+        "unhealthy": 0,
+    }
+    for adapter in registry.values():
+        try:
+            # Lightweight health check — verify spec is intact
+            if adapter.spec is not None and adapter.spec.capabilities:
+                adapter_health["healthy"] += 1
+            else:
+                adapter_health["degraded"] += 1
+        except Exception:
+            adapter_health["unhealthy"] += 1
+
+    # Open findings
+    try:
+        campaign = RedTeamCampaign()
+        findings = campaign.all_findings()
+        open_findings = sum(1 for f in findings if f.status in ("open", "investigating", "triaged"))
+        findings_summary = {
+            "total_findings": len(findings),
+            "open_findings": open_findings,
+            "closed_findings": sum(1 for f in findings if f.status == "closed"),
+        }
+    except Exception:
+        findings_summary = {"total_findings": 0, "open_findings": 0, "closed_findings": 0}
+
+    return {
+        "available": True,
+        "metrics": metrics_summary,
+        "acceptance_gates": gate_summary,
+        "policy_gateway": gateway_status,
+        "adapter_health": adapter_health,
+        "findings": findings_summary,
+        "overall_status": "healthy" if (gate_summary["all_passed"] and not gateway_status["kill_switch_active"]) else "degraded",
     }
 
 
@@ -1001,25 +1085,25 @@ def _serve_admin_template(name: str, title: str) -> HTMLResponse:
 
 
 @router.get("/", response_class=HTMLResponse)
-def admin_dashboard(user: TokenPayload = Depends(require_role("admin"))):
+def admin_dashboard(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Admin dashboard. Requires: role >= 'admin'."""
     return _serve_admin_template("dashboard.html", "Dashboard")
 
 
 @router.get("/strategies", response_class=HTMLResponse)
-def admin_strategies(user: TokenPayload = Depends(require_role("admin"))):
+def admin_strategies(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Strategy management page. Requires: role >= 'admin'."""
     return _serve_admin_template("strategies.html", "Strategies")
 
 
 @router.get("/settings-page", response_class=HTMLResponse)
-def admin_settings_page(user: TokenPayload = Depends(require_role("admin"))):
+def admin_settings_page(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Settings HTML page. Requires: role >= 'admin'."""
     return _serve_admin_template("settings.html", "Settings")
 
 
 @router.get("/monitoring", response_class=HTMLResponse)
-def admin_monitoring(user: TokenPayload = Depends(require_role("admin"))):
+def admin_monitoring(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """Monitoring page. Requires: role >= 'admin'."""
     return _serve_admin_template("monitoring.html", "Monitoring")
 
@@ -1105,10 +1189,10 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
         now = _dt3.now(_tz3.utc)
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         mtd_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        rev_today = revenue_analytics.get_revenue_by_period(today_start, now)
-        rev_mtd = revenue_analytics.get_revenue_by_period(mtd_start, now)
-        revenue_today_usd = float(sum(rev_today.values())) if isinstance(rev_today, dict) else float(rev_today or 0)
-        revenue_mtd_usd = float(sum(rev_mtd.values())) if isinstance(rev_mtd, dict) else float(rev_mtd or 0)
+        rev_today = revenue_analytics.get_revenue_by_period(today_start, now)  # type: ignore[arg-type]
+        rev_mtd = revenue_analytics.get_revenue_by_period(mtd_start, now)  # type: ignore[arg-type]
+        revenue_today_usd = float(sum(rev_today.values())) if isinstance(rev_today, dict) else float(rev_today or 0)  # type: ignore[arg-type]
+        revenue_mtd_usd = float(sum(rev_mtd.values())) if isinstance(rev_mtd, dict) else float(rev_mtd or 0)  # type: ignore[arg-type]
     except Exception as exc:
         logger.debug("admin overview revenue: %s", exc)
 
@@ -1209,13 +1293,13 @@ def get_admin_alerts(user: TokenPayload = Depends(require_role("admin"))) -> dic
     return {"alerts": alerts, "total": len(alerts)}
 
 
-def _import_datetime():
+def _import_datetime() -> Any:
     from datetime import datetime
 
     return datetime
 
 
-def _import_utc():
+def _import_utc() -> Any:
     from datetime import timezone
 
     return timezone.utc
@@ -1225,7 +1309,7 @@ def _import_utc():
 def export_audit_log(
     limit: int = 1000,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Export the audit log as a CSV file."""
     import csv
     import io
@@ -1281,7 +1365,7 @@ _USER_ROLE_RANK: dict[str, int] = {"user": 0, "trader": 0, "admin": 1, "superadm
 _USER_STATUS_VALUES = frozenset({"active", "banned", "suspended", "pending_verification"})
 
 
-def _tz_utc():
+def _tz_utc() -> Any:
     from datetime import timezone
 
     return timezone.utc
@@ -1303,7 +1387,7 @@ def _assert_can_manage(caller_role: str, target_role: str | None) -> None:
         raise HTTPException(status_code=403, detail="Cannot manage a user with a role at or above your own")
 
 
-def _user_summary(u) -> dict:
+def _user_summary(u: Any) -> dict:
     return {
         "user_id": u.id,
         "email": u.email,
@@ -1316,7 +1400,7 @@ def _user_summary(u) -> dict:
     }
 
 
-def _user_session():
+def _user_session() -> Any:
     from database.connection import SessionLocal
 
     return SessionLocal()
@@ -1475,7 +1559,7 @@ def _set_user_status(user_id: str, caller: TokenPayload, status: str, reason: st
 @router.post("/users/{user_id}/ban", summary="Ban a user")
 async def ban_user(
     user_id: str,
-    payload: dict = None,
+    payload: dict = None,  # type: ignore[assignment]
     user: TokenPayload = Depends(require_role("admin")),
 ) -> dict:
     """Set the user's SQL status to ``banned``; login refuses any non-active status."""
@@ -1649,12 +1733,12 @@ async def get_audit_log(
     return {"events": events[offset : offset + limit], "total": total, "page": page, "limit": limit}
 
 
-def _normalise_audit_row(row) -> dict:
+def _normalise_audit_row(row: Any) -> dict:
     """One ``AuditLogEntry`` → the shape the Audit Log page renders."""
     ts = getattr(row, "timestamp", None) or getattr(row, "created_at", None)
     return {
         "id": str(getattr(row, "id", "") or ""),
-        "timestamp": ts.isoformat() if hasattr(ts, "isoformat") else (str(ts) if ts else None),
+        "timestamp": ts.isoformat() if hasattr(ts, "isoformat") else (str(ts) if ts else None),  # type: ignore[union-attr]
         "user_id": getattr(row, "user_id", None) or getattr(row, "actor", None),
         "event_type": getattr(row, "event_type", None) or getattr(row, "action", None),
         "detail": getattr(row, "detail", None) or getattr(row, "data_json", None),
@@ -1847,7 +1931,7 @@ def set_maintenance(
     try:
         import redis as _redis
 
-        rc = _redis.Redis.from_url(
+        rc = _redis.Redis.from_url(  # type: ignore[attr-defined]
             redis_url_with_password(_os.environ.get("REDIS_URL", "redis://localhost:6379/0")),
             socket_connect_timeout=0.5,
             socket_timeout=1.5,
@@ -1893,7 +1977,7 @@ def broadcast_message(
     try:
         import redis as _redis
 
-        rc = _redis.Redis.from_url(
+        rc = _redis.Redis.from_url(  # type: ignore[attr-defined]
             redis_url_with_password(_os.environ.get("REDIS_URL", "redis://localhost:6379/0")),
             socket_connect_timeout=0.5,
             socket_timeout=1.5,

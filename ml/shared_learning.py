@@ -22,7 +22,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-import joblib
+import joblib  # type: ignore[import-untyped]
 import numpy as np
 import pandas as pd
 
@@ -327,7 +327,7 @@ def build_walk_forward_plan(
         test_end_index = int(block[-1])
         first_test_time = times[test_start_index]
         candidates = range(0, test_start_index)
-        train = tuple(i for i in candidates if maturities[i] is not None and maturities[i] < first_test_time)
+        train = tuple(i for i in candidates if maturities[i] is not None and maturities[i] < first_test_time)  # type: ignore[operator]
         purged = tuple(i for i in candidates if i not in set(train))
         if len(train) < 2:
             raise ValueError(f"fold {fold_number} has fewer than two mature training rows")
@@ -343,7 +343,7 @@ def build_walk_forward_plan(
         )
 
     final_start = times[holdout_start]
-    final_train = tuple(i for i in range(holdout_start) if maturities[i] is not None and maturities[i] < final_start)
+    final_train = tuple(i for i in range(holdout_start) if maturities[i] is not None and maturities[i] < final_start)  # type: ignore[operator]
     if len(final_train) < 2:
         raise ValueError("final holdout leaves fewer than two mature training rows")
     policy = {
@@ -373,8 +373,8 @@ def _sample_id(source_sha256: str, timestamp: pd.Timestamp) -> str:
 def _default_estimator_factory() -> Any:
     """Match the fast XGBoost pipeline used by the repository's walk-forward CV."""
     import xgboost as xgb
-    from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import StandardScaler
+    from sklearn.pipeline import Pipeline  # type: ignore[import-untyped]
+    from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
     ci = str(__import__("os").getenv("APP_ENV", "development")).lower() in {"ci", "test", "testing"}
     model = xgb.XGBClassifier(
@@ -586,7 +586,7 @@ def build_shared_learning_bundle(
             for index in fold.train_indices
             if pd.notna(y_aligned.iloc[index])
             and plan.label_end_at[index] is not None
-            and plan.label_end_at[index] < fold.test_start
+            and plan.label_end_at[index] < fold.test_start  # type: ignore[operator]
         ]
         if len(train_indices) < 2 or y_aligned.iloc[train_indices].nunique() < 2:
             raise ValueError(f"fold {fold.number} has insufficient mature labeled classes")
@@ -596,7 +596,7 @@ def build_shared_learning_bundle(
         model_path = output_dir / f"fold-{fold.number:02d}.joblib"
         joblib.dump(model, model_path)
         model_sha256 = hashlib.sha256(model_path.read_bytes()).hexdigest()
-        train_end = max(plan.label_end_at[index] for index in train_indices if plan.label_end_at[index] is not None)
+        train_end = max(plan.label_end_at[index] for index in train_indices if plan.label_end_at[index] is not None)  # type: ignore[type-var]
         fold_manifests.append(
             {
                 "fold_id": fold.number,
@@ -621,7 +621,7 @@ def build_shared_learning_bundle(
                     role="oof",
                     model_sha256=model_sha256,
                     fold_id=fold.number,
-                    training_end=train_end,
+                    training_end=train_end,  # type: ignore[arg-type]
                     source_sha256=source_sha256,
                     decision_at=decisions,
                     reward_end_at=reward_ends,
@@ -633,7 +633,7 @@ def build_shared_learning_bundle(
         for index in plan.final_train_indices
         if pd.notna(y_aligned.iloc[index])
         and plan.label_end_at[index] is not None
-        and plan.label_end_at[index] < plan.final_oos_start
+        and plan.label_end_at[index] < plan.final_oos_start  # type: ignore[operator]
     ]
     if len(final_train_indices) < 2 or y_aligned.iloc[final_train_indices].nunique() < 2:
         raise ValueError("final model has insufficient mature labeled classes")
@@ -643,7 +643,7 @@ def build_shared_learning_bundle(
     final_path = output_dir / "final-oos.joblib"
     joblib.dump(final_model, final_path)
     final_sha256 = hashlib.sha256(final_path.read_bytes()).hexdigest()
-    final_train_end = max(
+    final_train_end = max(  # type: ignore[type-var]
         plan.label_end_at[index] for index in final_train_indices if plan.label_end_at[index] is not None
     )
     final_manifest = {
@@ -665,7 +665,7 @@ def build_shared_learning_bundle(
                 role="final_oos",
                 model_sha256=final_sha256,
                 fold_id=None,
-                training_end=final_train_end,
+                training_end=final_train_end,  # type: ignore[arg-type]
                 source_sha256=source_sha256,
                 decision_at=decisions,
                 reward_end_at=reward_ends,

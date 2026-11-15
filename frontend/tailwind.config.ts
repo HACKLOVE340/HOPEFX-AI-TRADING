@@ -19,7 +19,18 @@ const ramp = {
 
 const config: Config = {
   darkMode: ['class', '[data-theme="dark"]'],
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // Test files are excluded from the content scan. Tailwind's scanner picks up
+  // any string that looks like a class — including assertion strings like
+  // `'max-w-[var(--page-wide)]'` in test files — and emits CSS for them. Those
+  // classes are never rendered, so the CSS is dead weight, and in some
+  // configurations (Lightning CSS minification) a malformed token can break the
+  // production build. Excluding test files prevents this class of issue.
+  content: [
+    './index.html',
+    './src/**/*.{ts,tsx}',
+    // Exclude test files — see comment above
+    '!./src/**/*.{test,spec}.{ts,tsx}',
+  ],
   theme: {
     // Override default screens to add xs breakpoint for very small phones
     screens: {

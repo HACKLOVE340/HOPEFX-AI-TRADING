@@ -73,7 +73,7 @@ class NuclearHedgeRequest(BaseModel):
 # ── Lazy dependency helpers ───────────────────────────────────────────────────
 
 
-def _get_supervisor():
+def _get_supervisor() -> Any:
     try:
         from brain.nuclear_supervisor import get_nuclear_supervisor
 
@@ -86,7 +86,7 @@ def _get_supervisor():
         ) from None
 
 
-def _get_orchestrator():
+def _get_orchestrator() -> Any:
     try:
         from risk.orchestrator import risk_orchestrator
 
@@ -99,7 +99,7 @@ def _get_orchestrator():
         ) from None
 
 
-def _get_kill_switch():
+def _get_kill_switch() -> Any:
     try:
         from kill_switch import kill_switch
 
@@ -120,7 +120,7 @@ def _get_kill_switch():
     summary="Real-time NuclearChartState snapshot (HTTP polling fallback)",
     response_model=dict[str, Any],
 )
-async def get_nuclear_chart_snapshot():
+async def get_nuclear_chart_snapshot() -> Any:
     """
     Return the current NuclearChartState from the charting engine.
     Use this as an HTTP fallback when the /ws/nuclear WebSocket is unavailable.
@@ -142,7 +142,7 @@ async def get_nuclear_chart_snapshot():
 async def inject_nuclear_event(
     body: dict[str, Any],
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Inject a news event into the nuclear chart engine for immediate scoring.
     Body: { "text": "...", "volatility": 1.0, "sentiment": 0.0 }
@@ -171,7 +171,7 @@ async def inject_nuclear_event(
 )
 async def get_nuclear_status(
     _user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """
     Return a combined snapshot of:
     - NuclearHopeFXSupervisor state (nuclear_level, trading_paused, monitoring_only, …)
@@ -197,7 +197,7 @@ async def get_nuclear_status(
 async def manual_resume(
     req: NuclearResumeRequest,
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Deactivate the kill switch, restore the risk budget to 100 %, close
     hedges, and exit monitoring-only mode.
@@ -235,7 +235,7 @@ async def manual_resume(
 async def set_max_risk(
     req: NuclearSetRiskRequest,
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Directly set the RiskOrchestrator max-risk fraction.
     0.0 = no new positions (nuclear mode).
@@ -258,7 +258,7 @@ async def set_max_risk(
 async def activate_hedge(
     req: NuclearHedgeRequest,
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Open an inverse hedge position on the given symbol."""
     orchestrator = _get_orchestrator()
     placed = await orchestrator.activate_hedge_mode(req.symbol)
@@ -280,7 +280,7 @@ async def activate_hedge(
 )
 async def deactivate_hedge(
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Close all open hedge positions and restore normal mode."""
     orchestrator = _get_orchestrator()
     closed = await orchestrator.deactivate_hedge_mode()
@@ -299,7 +299,7 @@ async def deactivate_hedge(
 async def get_event_history(
     n: int = 20,
     _user: TokenPayload = Depends(require_role("trader")),
-):
+) -> Any:
     """Return the last ``n`` events processed by the nuclear supervisor."""
     supervisor = _get_supervisor()
     return {
@@ -316,7 +316,7 @@ async def get_event_history(
 async def activate_kill_switch(
     reason: str = "manual activation via API",
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """Immediately halt all trading by activating the kill switch."""
     ks = _get_kill_switch()
     ks.activate(reason)
@@ -331,7 +331,7 @@ async def activate_kill_switch(
 async def deactivate_kill_switch(
     token: str | None = None,
     _user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Deactivate the kill switch directly (without going through the supervisor).
     Use ``/nuclear/resume`` for the full resume flow including risk restoration.

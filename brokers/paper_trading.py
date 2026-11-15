@@ -585,7 +585,7 @@ class PaperTradingBroker(BrokerConnector):
 
             redis_url = inject_redis_password(redis_url, password)
 
-            r = _redis_lib.from_url(
+            r = _redis_lib.from_url(  # type: ignore[attr-defined]
                 redis_url_with_password(redis_url),
                 decode_responses=False,
                 socket_connect_timeout=2,
@@ -637,7 +637,7 @@ class PaperTradingBroker(BrokerConnector):
                     "filled_price": order.average_price,
                     "filled_quantity": order.filled_quantity,
                     "stop_price": order.stop_price,
-                    "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,
+                    "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,  # type: ignore[union-attr]
                 }
             )
         positions = []
@@ -654,7 +654,7 @@ class PaperTradingBroker(BrokerConnector):
                     "realized_pnl": getattr(pos, "realized_pnl", 0.0),
                     "stop_loss": getattr(pos, "stop_loss", None),
                     "take_profit": getattr(pos, "take_profit", None),
-                    "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,
+                    "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,  # type: ignore[union-attr]
                     "entry_commission": getattr(pos, "entry_commission", 0.0),
                     "model_version": getattr(pos, "model_version", None),
                     "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
@@ -666,7 +666,7 @@ class PaperTradingBroker(BrokerConnector):
             for key in ("entry_time", "exit_time"):
                 value = payload.get(key)
                 if hasattr(value, "isoformat"):
-                    payload[key] = value.isoformat()
+                    payload[key] = value.isoformat()  # type: ignore[union-attr]
             trades.append(payload)
         market_state = []
         for symbol, stamp in self._price_timestamps.items():
@@ -695,13 +695,13 @@ class PaperTradingBroker(BrokerConnector):
         method = getattr(self, method_name)
         if depth:
             result = method(*args, **kwargs)
-            return asyncio.run(result) if inspect.isawaitable(result) else result
+            return asyncio.run(result) if inspect.isawaitable(result) else result  # type: ignore[arg-type]
 
         if self._redis_state is None:
             if self._api_workers() > 1:
                 raise RuntimeError("Redis is required for coherent per-user paper accounts when API_WORKERS>1")
             result = method(*args, **kwargs)
-            return asyncio.run(result) if inspect.isawaitable(result) else result
+            return asyncio.run(result) if inspect.isawaitable(result) else result  # type: ignore[arg-type]
 
         with self._redis_state.account_lock():
             self._restore_state_from_redis(log_restored=False)
@@ -716,7 +716,7 @@ class PaperTradingBroker(BrokerConnector):
             try:
                 result = method(*args, **kwargs)
                 if inspect.isawaitable(result):
-                    result = asyncio.run(result)
+                    result = asyncio.run(result)  # type: ignore[arg-type]
                 self._redis_state.save_account_snapshot(**self._snapshot_payload())
                 # SQL is a projection of committed account history. Publishing
                 # inside _persist_trade would leave phantom closes on rollback.
@@ -806,7 +806,7 @@ class PaperTradingBroker(BrokerConnector):
         self._history_restore_failed = False
         self._account_restore_failed = False
         try:
-            persisted_balance = self._redis_state.load_balance()
+            persisted_balance = self._redis_state.load_balance()  # type: ignore[union-attr]
             # None means "never saved" — a new namespace, which correctly keeps
             # initial_balance. It is not the same as a balance of 0.0, which is
             # an account that has been wiped out and must restore as zero.
@@ -825,7 +825,7 @@ class PaperTradingBroker(BrokerConnector):
             logger.warning("PaperTradingBroker: balance restore from Redis failed: %s", exc)
 
         try:
-            state = self._redis_state.load_state_on_boot()
+            state = self._redis_state.load_state_on_boot()  # type: ignore[union-attr]
             self._restore_market_state(state.get("market_state", []))
             self.orders.clear()
             self.positions.clear()
@@ -974,19 +974,19 @@ class PaperTradingBroker(BrokerConnector):
                     or value <= 0
                     for value in values
                 )
-                or stamp > time.time() + 5
+                or stamp > time.time() + 5  # type: ignore[operator]
             ):
                 raise ValueError("Invalid persisted paper quote evidence")
             if has_quote and not row["bid"] <= mid <= row["ask"]:
                 raise ValueError("Invalid persisted paper spread")
-            prices[symbol], stamps[symbol] = float(mid), float(stamp)
+            prices[symbol], stamps[symbol] = float(mid), float(stamp)  # type: ignore[arg-type]
             if has_quote:
                 ticks[symbol] = SimpleNamespace(
                     symbol=symbol,
                     bid=float(row["bid"]),
                     ask=float(row["ask"]),
-                    mid=float(mid),
-                    timestamp=datetime.fromtimestamp(stamp, UTC),
+                    mid=float(mid),  # type: ignore[arg-type]
+                    timestamp=datetime.fromtimestamp(stamp, UTC),  # type: ignore[arg-type]
                     source="paper_account_restore",
                 )
         self.market_prices.update(prices)
@@ -1220,7 +1220,7 @@ class PaperTradingBroker(BrokerConnector):
             # Record equity snapshot after every fill
             self._snapshot_equity()
 
-            _ref_price: float = (
+            _ref_price: float = (  # type: ignore[no-redef]
                 (_live_ask if _live_ask is not None else current_price)
                 if _is_buy
                 else (_live_bid if _live_bid is not None else current_price)
@@ -1258,7 +1258,7 @@ class PaperTradingBroker(BrokerConnector):
                         "filled_quantity": order.filled_quantity,
                         "stop_price": order.stop_price,
                         "timestamp": (
-                            order.timestamp.isoformat()
+                            order.timestamp.isoformat()  # type: ignore[union-attr]
                             if hasattr(order.timestamp, "isoformat")
                             else str(order.timestamp)
                         ),
@@ -1845,7 +1845,7 @@ class PaperTradingBroker(BrokerConnector):
                 raise RuntimeError("Paper account restore incomplete; refusing equity history")
             return list(self._equity_history)
 
-    async def place_market_order(
+    async def place_market_order(  # type: ignore[override]
         self,
         symbol: str,
         side: str,
@@ -1889,7 +1889,7 @@ class PaperTradingBroker(BrokerConnector):
                 logger.warning("Failed to close position %s: %s", symbol, exc)
         return closed
 
-    def get_market_data(
+    def get_market_data(  # type: ignore[override]
         self,
         symbol: str,
         timeframe: str = "1h",
@@ -2116,7 +2116,7 @@ class PaperTradingBroker(BrokerConnector):
                 self._redis_state.save_position(
                     {
                         "symbol": symbol,
-                        "side": pos.side.value,
+                        "side": pos.side.value,  # type: ignore[union-attr]
                         "quantity": pos.quantity,
                         "entry_price": pos.entry_price,
                         "current_price": pos.current_price,

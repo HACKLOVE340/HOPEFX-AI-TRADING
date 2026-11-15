@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -60,8 +61,8 @@ class Statevector:
     def cnot(self, control: int, target: int) -> Statevector:
         if control == target:
             raise ValueError("control and target must differ")
-        psi = self.state.reshape([2] * self.n).copy()
-        idx = [slice(None)] * self.n
+        psi: np.ndarray = self.state.reshape([2] * self.n).copy()
+        idx: list[Any] = [slice(None)] * self.n
         idx[control] = 1
         sub = psi[tuple(idx)]
         t_axis = target if target < control else target - 1

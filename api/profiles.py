@@ -414,7 +414,7 @@ def list_traders_for_ranking(limit: int = 500) -> list[dict]:
 
 
 @router.get("/me", response_model=PrivateProfile)
-async def get_my_profile(user: TokenPayload = Depends(get_current_user)):
+async def get_my_profile(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return the authenticated user's profile."""
     memory = _get_or_create(user)
     try:
@@ -439,7 +439,7 @@ async def get_my_profile(user: TokenPayload = Depends(get_current_user)):
 async def update_my_profile(
     body: ProfileUpdate,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Update the authenticated user's profile fields.
 
     The durable halves are written first (`user_profiles` for the display name,
@@ -483,7 +483,7 @@ async def update_my_profile(
 
 
 @router.get("/{trader_id}", response_model=PublicProfile)
-async def get_public_profile(trader_id: str, viewer: TokenPayload | None = Depends(optional_viewer)):
+async def get_public_profile(trader_id: str, viewer: TokenPayload | None = Depends(optional_viewer)) -> Any:
     """Return a public trader profile. 404 when the trader does not exist."""
 
     memory = _memory_profile(trader_id)
@@ -514,7 +514,7 @@ async def get_public_profile(trader_id: str, viewer: TokenPayload | None = Depen
 
 
 @router.get("/{trader_id}/signals")
-async def get_trader_signals(trader_id: str, limit: int = 10):
+async def get_trader_signals(trader_id: str, limit: int = 10) -> Any:
     """
     Return recent public signals for a trader.
 
@@ -536,7 +536,7 @@ async def get_trader_signals(trader_id: str, limit: int = 10):
 async def follow_trader(
     trader_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Follow a trader. Idempotent; 404 for an unknown trader; 400 for yourself."""
     if trader_id == user.sub:
         raise HTTPException(status_code=400, detail="Cannot follow yourself")
@@ -560,7 +560,7 @@ async def follow_trader(
 async def unfollow_trader(
     trader_id: str,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Unfollow a trader. Removing a follow that is not there is not an error."""
     if trader_id == user.sub:
         raise HTTPException(status_code=400, detail="Cannot unfollow yourself")
@@ -612,19 +612,19 @@ def _relation_page(trader_id: str, direction: str, limit: int, offset: int) -> d
 
 
 @router.get("/{trader_id}/followers")
-async def get_followers(trader_id: str, limit: int = 50, offset: int = 0):
+async def get_followers(trader_id: str, limit: int = 50, offset: int = 0) -> Any:
     """Return the traders following this trader, with their usernames."""
     return _relation_page(trader_id, "followers", limit, offset)
 
 
 @router.get("/{trader_id}/following")
-async def get_following(trader_id: str, limit: int = 50, offset: int = 0):
+async def get_following(trader_id: str, limit: int = 50, offset: int = 0) -> Any:
     """Return the traders this trader follows, with their usernames."""
     return _relation_page(trader_id, "following", limit, offset)
 
 
 @router.get("/{trader_id}/strategies")
-async def get_trader_strategies(trader_id: str):
+async def get_trader_strategies(trader_id: str) -> Any:
     """Return public strategies for a trader."""
     _required_identity(trader_id)
     try:
@@ -642,7 +642,7 @@ async def get_trader_strategies(trader_id: str):
 
 
 @router.get("/{trader_id}/stats")
-async def get_trader_stats(trader_id: str):
+async def get_trader_stats(trader_id: str) -> Any:
     """Return performance stats for a trader.
 
     Unmeasured statistics are `null`. This endpoint used to answer a request for
@@ -670,7 +670,7 @@ async def get_trader_stats(trader_id: str):
 async def upload_avatar(
     file: UploadFile = File(...),
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Store the uploaded avatar image and return its served URL.
 
     Previously this ignored the uploaded file and returned a Gravatar — the
@@ -728,7 +728,7 @@ async def upload_avatar(
 
 
 @router.get("/avatar/{name}")
-async def get_avatar(name: str):
+async def get_avatar(name: str) -> Any:
     """Serve a previously-uploaded avatar image by its stored filename."""
     if not _AVATAR_NAME_RE.match(name):
         raise HTTPException(status_code=404, detail="Not found")

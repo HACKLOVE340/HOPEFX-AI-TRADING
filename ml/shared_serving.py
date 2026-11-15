@@ -414,7 +414,7 @@ def _timeframe_duration(timeframe: str) -> pd.Timedelta:
     amount = int(match.group(1) or match.group(4))
     unit = match.group(2) or match.group(3)
     duration = {"M": "minutes", "H": "hours", "D": "days", "W": "weeks"}[unit]
-    return pd.Timedelta(**{duration: amount})
+    return pd.Timedelta(**{duration: amount})  # type: ignore[arg-type]
 
 
 def _bar_available_at(bar: Mapping[str, Any], timeframe: str) -> pd.Timestamp:
@@ -502,7 +502,7 @@ def _market_features(candles: Sequence[Mapping[str, Any]]) -> np.ndarray:
 
 def _policy_confidence(model: Any, observation: np.ndarray, action: int) -> float | None:
     try:
-        import torch
+        import torch  # type: ignore[import-not-found]
 
         tensor = model.policy.obs_to_tensor(observation[None])[0]
         with torch.no_grad():
@@ -546,13 +546,13 @@ class SharedRLServingAdapter:
 
     @staticmethod
     def _load_ppo(path: Path, expected_sha256: str) -> Any:
-        from stable_baselines3 import PPO
+        from stable_baselines3 import PPO  # type: ignore[import-not-found]
 
         return PPO.load(io.BytesIO(_verify_integrity(path, expected_sha256)))
 
     @staticmethod
     def _load_classifier(path: Path, expected_sha256: str) -> Any:
-        import joblib
+        import joblib  # type: ignore[import-untyped]
 
         return joblib.load(io.BytesIO(_verify_integrity(path, expected_sha256)))
 
@@ -626,7 +626,7 @@ class SharedRLServingAdapter:
         latest_features, feature_time = _build_latest_signal_features(ordered_candles, signal_meta)
         if feature_time != source_time:
             raise ValueError("ML signal is not aligned to the latest closed source candle")
-        probabilities = np.asarray(self._classifier.predict_proba(latest_features), dtype=float)
+        probabilities = np.asarray(self._classifier.predict_proba(latest_features), dtype=float)  # type: ignore[union-attr, type-var]
         classes = list(getattr(self._classifier, "classes_", [0, 1]))
         if probabilities.ndim != 2 or probabilities.shape[0] != 1 or 1 not in classes:
             raise ValueError("serving classifier did not return a valid positive-class probability")
@@ -654,7 +654,7 @@ class SharedRLServingAdapter:
         source_bar = ordered_candles[-1]
         normalized_source_bar = {str(key).lower(): value for key, value in source_bar.items()}
         source_values = {
-            name: float(normalized_source_bar.get(name)) for name in ("open", "high", "low", "close", "volume")
+            name: float(normalized_source_bar.get(name)) for name in ("open", "high", "low", "close", "volume")  # type: ignore[arg-type]
         }
         if not np.isfinite(list(source_values.values())).all():
             raise ValueError("latest closed OHLCV source bar is incomplete or non-finite")

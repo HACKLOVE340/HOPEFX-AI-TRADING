@@ -63,7 +63,7 @@ separate authorization. Commits so far: `445f5a8` → `7fbb709` → `e743063` �
 | Route denominator (98) | `grep -c '<Route ' frontend/src/App.tsx` | **96 static routes** + dynamic (`/positions/:id` etc.) ⇒ 98 measured routes |
 | Sidebar reachability denominator | `grep -cE "path: *['\"]" components/sidebar/navConfig.ts` | **68** entries for 98 routes ⇒ 25–30 unreachable, unchanged |
 | Backend boot contract | `config/startup_validator.py` | app starts with **SQLite + no Redis** out of the box (fewer deps than the 2026-10-12 morning session, which ran a scratch Redis 6380) |
-| Canonical frontend artifact | `app.py:258` | `CANONICAL_FRONTEND_ARTIFACT = "static"` — backend serves the built SPA from `static/` (corrected in WP-09; it read `frontend/dist` until then, a path no build creates — F-32) |
+| Canonical frontend artifact | `app.py:258` | `CANONICAL_FRONTEND_ARTIFACT = "static"` — backend serves the built SPA from `static/` (corrected in WP-09; it read a build-output path no build creates until then — F-32) |
 | Alert history store contract | `curl` on two live instances — one with Redis 6.2.14, one with `REDIS_URL` at a closed port | Real Redis: `measured`, `/alerting/fired/{id}` **200** with its rule. Dead Redis: **503** `redis_substitute_not_connected` (WP-12 — until then it answered `measured`/`0`/**404**, out of a fakeredis substitute — **F-50**) |
 | Headless browser | `@sparticuz/chromium` + `puppeteer-core`, `LD_LIBRARY_PATH=/tmp/al2023/lib` | **HeadlessChrome/153.0.8010.0** launches in 317 ms — *same major version as the lost evidence*, so re-measurement is comparable |
 
@@ -165,7 +165,7 @@ git push origin arena/ba94b376-hopefx-ai-trading
 
 Conflict files seen last time: `FINDINGS.md`, `HANDOVER.md`, `anatomy/superadmin.json`,
 `browser/anatomy.mjs`, `browser/drilldown.mjs` — in every case the local (newer) version was the correct
-one. Nothing gitignored survives either (`.venv/`, `frontend/node_modules/`, `browser/node_modules/`,
+one. Nothing gitignored survives either (`.venv/`, the frontend and browser dependency trees,
 `.env`, `hopefx.db`, `static/`, all of `/tmp`), so §5 has to be re-run from the top.
 
 ---

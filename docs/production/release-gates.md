@@ -1,7 +1,9 @@
 # Production release gates
 
-**Status date:** 2026-11-02
+**Status date:** 2026-11-14
 **Current decision:** **NO-GO**. Evidence below is local validation only. No claim may be inferred from docs, mocks, static inspection, or a local analogue. Every P0 gate needs appropriate runtime evidence; live trading stays disabled.
+
+**2026-11-14 OMS repair summary:** P0 broker-failure-as-empty-account fixed across 11 connectors (`BrokerUnavailableError` raised on disconnect/failure; `[]` only on confirmed empty). REST order path now journals intent before submission and records fills in the position manager (partial fills included). Idempotency fails closed for live execution when Redis is unavailable. OANDA `get_order` fixed to raise on failure. AML gate now reachable from the affiliate withdrawal path. ML model OOS threshold now fails closed below 0.60. Wallet internal transfer references now use unique per-transfer IDs. 593 OMS/broker/idempotency tests pass; 667 broader broker/position tests pass.
 
 | Gate | Acceptance evidence | Status | Current evidence / remaining dependency |
 |---|---|---|---|
@@ -13,7 +15,7 @@
 | G5. Market data freshness | Provider/source identity and timestamps; live/delayed/stale/unavailable distinct; stale or missing input prevents actionable signal. | **PARTIAL — no provider** | Local readiness tests cover stale and missing timestamps; actual local app reported feed not initialized. No authorized data-provider runtime or connected UI. |
 | G6. Signal/model status | Active provenance/version, loaded model, actual inference and error/abstention visible; missing/stale inputs do not appear healthy/actionable. | **PARTIAL — inference open** | Health previously treated an existing artifact as healthy. It now requires a loaded predictor and returns degraded when the artifact is merely present; local probe correctly returned `ml_model=degraded`. The health probe explicitly does not exercise inference. |
 | G7. Risk/approval-controlled paper action | Reject unauthorized, unapproved, over-limit and stale-input actions before routing; live path remains disabled. | **PARTIAL — local contracts only** | Focused groups pass 166 paper/action safety tests and 163 OMS/TradeExecutor authorization/approval-exception and live-gate tests; brokerless lifecycle also passes. No protected API approval action against PostgreSQL or external-route rejection drill. |
-| G8. Idempotency and durable ledger | Duplicate key produces one action; order/fill/balance/position/audit are atomic and history remains consistent after restart. | **OPEN** | PostgreSQL unavailable; no approved action or restart attempted. |
+| G8. Idempotency and durable ledger | Duplicate key produces one action; order/fill/balance/position/audit are atomic and history remains consistent after restart. | **PARTIAL — code repaired, runtime pending** | Broker-failure-as-empty-account fixed (11 connectors raise `BrokerUnavailableError`); REST order path journals intent + records fills; idempotency fails closed for live when Redis unavailable; wallet internal transfer refs now unique. 593 OMS tests pass. PostgreSQL unavailable; no restart drill attempted. |
 | G9. Worker/job resilience | Redis/worker loss, duplicate delivery, retries, restart and recovery are safe and observable. | **BLOCKED** | Redis and workers unavailable. |
 | G10. Frontend/mobile states | Browser/mobile journey for login, loading, stale/unavailable/denied and recovery/reconnect states, including small viewports. | **OPEN** | Frontend build/tests pass only; no browser/API/mobile acceptance. |
 | G11. Deployment/rollback | Owner-approved staging deployment of exact candidate; no secrets in image/logs; health verified; rollback and data compatibility checked. | **OPEN** | No staging deployment authorized/performed. |

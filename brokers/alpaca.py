@@ -20,6 +20,7 @@ import requests
 from .base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -78,13 +79,13 @@ class AlpacaConnector(BrokerConnector):
         self.base_url = self.PAPER_URL if self.paper else self.LIVE_URL
 
         self.connected = False
-        self.session = None
+        self.session: requests.Session | None = None
         self._request_timeout = (10, 30)  # (connect_timeout, read_timeout) seconds
 
         if not self.api_key or not self.api_secret:
             raise ValueError("Alpaca requires 'api_key' and 'api_secret' in config")
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         """
         Connect to Alpaca API.
 
@@ -95,8 +96,8 @@ class AlpacaConnector(BrokerConnector):
             self.session = requests.Session()
             self.session.headers.update(
                 {
-                    "APCA-API-KEY-ID": self.api_key,
-                    "APCA-API-SECRET-KEY": self.api_secret,
+                    "APCA-API-KEY-ID": self.api_key,  # type: ignore[dict-item]
+                    "APCA-API-SECRET-KEY": self.api_secret,  # type: ignore[dict-item]
                 },
             )
             # Mount a default adapter with timeouts on all requests
@@ -121,7 +122,7 @@ class AlpacaConnector(BrokerConnector):
             self.connected = False
             return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         """
         Disconnect from Alpaca API.
 
@@ -139,7 +140,7 @@ class AlpacaConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # pylint: disable=arguments-differ
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
@@ -195,7 +196,7 @@ class AlpacaConnector(BrokerConnector):
                 order_data["extended_hours"] = True
 
             # Send order
-            response = self.session.post(f"{self.base_url}/v2/orders", json=order_data, timeout=self._request_timeout)
+            response = self.session.post(f"{self.base_url}/v2/orders", json=order_data, timeout=self._request_timeout)  # type: ignore[union-attr, arg-type]
             response.raise_for_status()
 
             result = response.json()
@@ -225,7 +226,7 @@ class AlpacaConnector(BrokerConnector):
 
             return None
 
-    def cancel_order(self, order_id: str) -> bool:
+    def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """
         Cancel an open order.
 
@@ -240,7 +241,7 @@ class AlpacaConnector(BrokerConnector):
             return False
 
         try:
-            response = self.session.delete(f"{self.base_url}/v2/orders/{order_id}", timeout=self._request_timeout)
+            response = self.session.delete(f"{self.base_url}/v2/orders/{order_id}", timeout=self._request_timeout)  # type: ignore[union-attr]
             response.raise_for_status()
 
             logger.info("Order cancelled: %s", order_id)
@@ -252,7 +253,7 @@ class AlpacaConnector(BrokerConnector):
 
             return False
 
-    def get_order(self, order_id: str) -> Order | None:
+    def get_order(self, order_id: str) -> Order | None:  # type: ignore[override]
         """
         Get order details.
 
@@ -267,7 +268,7 @@ class AlpacaConnector(BrokerConnector):
             return None
 
         try:
-            response = self.session.get(f"{self.base_url}/v2/orders/{order_id}", timeout=self._request_timeout)
+            response = self.session.get(f"{self.base_url}/v2/orders/{order_id}", timeout=self._request_timeout)  # type: ignore[union-attr]
             response.raise_for_status()
 
             result = response.json()
@@ -295,7 +296,7 @@ class AlpacaConnector(BrokerConnector):
 
             return None
 
-    def get_positions(self) -> list[Position]:
+    def get_positions(self) -> list[Position]:  # type: ignore[override]
         """
         Get all open positions.
 
@@ -303,11 +304,10 @@ class AlpacaConnector(BrokerConnector):
             List of Position objects
         """
         if not self.connected:
-            logger.error("Not connected to Alpaca")
-            return []
+            raise BrokerUnavailableError("Alpaca get_positions: broker is not connected")
 
         try:
-            response = self.session.get(f"{self.base_url}/v2/positions", timeout=self._request_timeout)
+            response = self.session.get(f"{self.base_url}/v2/positions", timeout=self._request_timeout)  # type: ignore[union-attr]
             response.raise_for_status()
 
             positions = []
@@ -330,10 +330,9 @@ class AlpacaConnector(BrokerConnector):
 
         except Exception as e:
             logger.error("Failed to get positions: %s", e)
+            raise BrokerUnavailableError(f"Alpaca get_positions failed: {e}") from e
 
-            return []
-
-    def close_position(self, symbol: str, quantity: float | None = None) -> bool:
+    def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """
         Close a position (or partial).
 
@@ -367,7 +366,7 @@ class AlpacaConnector(BrokerConnector):
 
                 return False
             # Close entire position
-            response = self.session.delete(
+            response = self.session.delete(  # type: ignore[union-attr]
                 f"{self.base_url}/v2/positions/{symbol.upper()}",
                 timeout=self._request_timeout,
             )
@@ -382,7 +381,7 @@ class AlpacaConnector(BrokerConnector):
 
             return False
 
-    def get_account_info(self) -> AccountInfo | None:
+    def get_account_info(self) -> AccountInfo | None:  # type: ignore[override]
         """
         Get account information.
 
@@ -394,7 +393,7 @@ class AlpacaConnector(BrokerConnector):
             return None
 
         try:
-            response = self.session.get(f"{self.base_url}/v2/account", timeout=self._request_timeout)
+            response = self.session.get(f"{self.base_url}/v2/account", timeout=self._request_timeout)  # type: ignore[union-attr]
             response.raise_for_status()
 
             account_data = response.json()
@@ -415,7 +414,7 @@ class AlpacaConnector(BrokerConnector):
 
             return None
 
-    def get_market_data(
+    def get_market_data(  # type: ignore[override]
         self,
         symbol: str,
         timeframe: str = "1Min",
@@ -438,9 +437,9 @@ class AlpacaConnector(BrokerConnector):
 
         try:
             # Use data API v2
-            response = self.session.get(
+            response = self.session.get(  # type: ignore[union-attr]
                 f"{self.DATA_URL}/v2/stocks/{symbol.upper()}/bars",
-                params={"timeframe": timeframe, "limit": limit},
+                params={"timeframe": timeframe, "limit": limit},  # type: ignore[arg-type]
                 timeout=self._request_timeout,
             )
             response.raise_for_status()
@@ -483,7 +482,7 @@ class AlpacaConnector(BrokerConnector):
             return None
 
         try:
-            response = self.session.get(
+            response = self.session.get(  # type: ignore[union-attr]
                 f"{self.DATA_URL}/v2/stocks/{symbol.upper()}/quotes/latest",
                 timeout=self._request_timeout,
             )

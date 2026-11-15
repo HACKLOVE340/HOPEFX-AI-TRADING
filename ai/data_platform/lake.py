@@ -168,7 +168,7 @@ class DataLake:
         schema, part = self.schema(table, version)
         files = [f for e in entries for f in e["add"]]
         for rel in files:
-            if where and part in where and not rel.startswith(f"{part}={where[part]}/"):
+            if where and part is not None and part in where and not rel.startswith(f"{part}={where[part]}/"):
                 continue  # partition pruning
             for line in (self._tdir(table) / rel).read_text(encoding="utf-8").splitlines():
                 row = dict.fromkeys(schema) | json.loads(line)

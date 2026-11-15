@@ -12,7 +12,11 @@ tier = "core"
 # the detector into `ai` — forks the definition of a regime, and `ml.regime` is a
 # different (HMM) detector whose artifacts these exports do not have. Reviewed decision,
 # 2026-11-05 — see docs/architecture/package-ownership.md for the reasoning.
-imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security", "strategies"]
+# `execution` is allowed for `ai/departments/markets_execution.py:216` which looks up
+# a running `ExecutionEngine` instance (module singleton or app_state) to report broker
+# status in the council panel. The import is inside a try/except and returns None when
+# no engine is available — it does not construct an engine. Reviewed decision, 2026-11-14.
+imports = ["api", "backtesting", "cache", "config", "core", "database", "execution", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security", "strategies"]
 forbidden_importers = []
 
 [package.analysis]
@@ -33,7 +37,7 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "finance", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.audit]
@@ -174,7 +178,13 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "infrastructure", "persistence"]
+#  is allowed for , which persists
+# every operation record to the shared ConfigStore so the operator-facing ledger
+# survives restarts and is visible to all workers. The ledger previously held
+# records only in an in-process dict, which meant a restart wiped the history
+# and two workers could not see each other's records. Reviewed decision,
+# 2026-11-14 — the ConfigStore is the repository's canonical shared state store.
+imports = ["ai", "core", "infrastructure", "persistence"]
 forbidden_importers = ["brokers", "execution", "risk", "strategies", "backtesting"]
 
 [package.events]
@@ -188,7 +198,14 @@ forbidden_importers = []
 domain = "trading"
 status = "canonical"
 tier = "core"
-imports = ["api", "brokers", "cache", "config", "core", "data_layer", "infrastructure", "invariants", "market_data", "ml", "notifications", "persistence", "research", "resilience", "risk", "shadow", "social"]
+imports = ["api", "brokers", "cache", "config", "core", "data_layer", "finance", "infrastructure", "invariants", "market_data", "ml", "notifications", "persistence", "research", "resilience", "risk", "shadow", "social"]
+forbidden_importers = []
+
+[package.finance]
+domain = "financial"
+status = "canonical"
+tier = "core"
+imports = ["database", "core", "events"]
 forbidden_importers = []
 
 [package.explainability]
@@ -276,7 +293,12 @@ forbidden_importers = []
 domain = "commerce"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "core", "database", "notifications"]
+# `compliance` is allowed for `monetization/affiliate.py:1126` which calls
+# `compliance.aml.get_aml_gate` to screen affiliate commission withdrawals for
+# sanctions/PEP compliance. Previously this path was unreachable, so a regulated
+# money movement bypassed AML screening. The import is inside a try/except and
+# fails closed when the gate errors. Reviewed decision, 2026-11-14.
+imports = ["ai", "api", "compliance", "core", "database", "notifications"]
 forbidden_importers = []
 
 [package.monitoring]
@@ -459,7 +481,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "chaos", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "events", "execution", "explainability", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "chaos", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "events", "execution", "explainability", "finance", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.tracing]

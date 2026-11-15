@@ -287,7 +287,7 @@ class TradeExecutor:
             signal_at = float(raw_signal_at) if isinstance(raw_signal_at, (int, float)) else (now if is_paper else None)
         price = signal.get("price", signal.get("entry_price", signal.get("current_price")))
         try:
-            measured_price = float(price)
+            measured_price = float(price)  # type: ignore[arg-type]
         except (TypeError, ValueError, OverflowError):
             measured_price = 0.0
         notional = abs(size * measured_price)
@@ -599,7 +599,7 @@ class TradeExecutor:
         if order_status in ("filled", "partial"):
             quantity = getattr(order, "filled_quantity", None)
             try:
-                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan
+                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan  # type: ignore[arg-type]
             except (TypeError, ValueError, OverflowError):
                 parsed_quantity = math.nan
             if math.isfinite(parsed_quantity) and parsed_quantity > 0:
@@ -626,7 +626,7 @@ class TradeExecutor:
             # See docs/HARDENING_BACKLOG.md S7-01.
             raw_fill_price = getattr(order, "average_fill_price", None)
             try:
-                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan
+                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan  # type: ignore[arg-type]
             except (TypeError, ValueError, OverflowError):
                 measured_fill_price = math.nan
             _price_unconfirmed = not math.isfinite(measured_fill_price) or measured_fill_price <= 0
@@ -673,7 +673,7 @@ class TradeExecutor:
                 id=order_ref,
                 symbol=symbol,
                 side="long" if side == "buy" else "short",
-                quantity=measured_quantity,
+                quantity=measured_quantity,  # type: ignore[arg-type]
                 entry_price=_entry_price,
                 current_price=_entry_price,
                 commission=_commission,
@@ -684,7 +684,7 @@ class TradeExecutor:
             # Marks a position whose entry price is provisional (S7-01). Set as
             # an attribute rather than a constructor arg so this works with any
             # Position implementation the tracker accepts.
-            position.price_unconfirmed = _price_unconfirmed
+            position.price_unconfirmed = _price_unconfirmed  # type: ignore[attr-defined]
             await self.position_tracker.add_position(position)
 
             # The position is now tracked, so the crash window is closed and the
@@ -711,11 +711,38 @@ class TradeExecutor:
                 if callable(mark_unknown):
                     mark_unknown(f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}")
 
+            # ── Post the confirmed fill to the authoritative ledger ──────
+            # The ledger is the authoritative accounting record. Every
+            # confirmed fill is posted as a balanced double-entry
+            # transaction with a deterministic idempotency key, so a
+            # replayed fill cannot produce a duplicate entry.
+            _account_id = getattr(self.broker, "account_id", None) or "default"
+            self._post_trade_to_ledger(
+                order_ref=order_ref,
+                account_id=str(_account_id),
+                symbol=symbol,
+                side=side,
+                quantity=measured_quantity,
+                price=reported_fill_price,
+                commission=_commission,
+                entry_type="trade_open",
+            )
+
+            # ── Record the position event for explainability (Invariant D) ──
+            self._record_position_event(
+                order_ref=order_ref,
+                account_id=str(_account_id),
+                symbol=symbol,
+                event_type="open",
+                quantity_change=measured_quantity,
+                entry_price=reported_fill_price,
+            )
+
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so
             # the shortfall is observable rather than silently dropped.
             if order_status == "partial":
-                _remainder = size - measured_quantity
+                _remainder = size - measured_quantity  # type: ignore[operator]
                 logger.warning(
                     "TradeExecutor: PARTIAL fill on %s — requested=%s filled=%s "
                     "remainder=%s NOT resubmitted (order_id=%s)",
@@ -735,6 +762,147 @@ class TradeExecutor:
             status=OrderStatus(order_status),
             message=f"Order {order_status}",
         )
+
+
+    def _post_trade_to_ledger(
+        self,
+        *,
+        order_ref: str,
+        account_id: str,
+        symbol: str,
+        side: str,
+        quantity: float,
+        price: float,
+        commission: float | None,
+        realized_pnl: float | None = None,
+        entry_type: str = "trade_open",
+    ) -> None:
+        """Post a trade fill to the authoritative double-entry ledger.
+
+        This is the financial-integrity bridge between execution and
+        accounting. Every confirmed fill (open or close) is recorded as a
+        balanced double-entry transaction with a deterministic idempotency
+        key derived from the order reference, so a replayed fill cannot
+        produce a duplicate ledger entry.
+
+        Best-effort: a ledger failure is logged at ERROR but does not
+        fail the trade — the broker has already filled. The ledger is
+        the authoritative record; a gap here is a reconciliation issue
+        to be caught by the reconciliation service, not a reason to
+        disown a confirmed fill.
+        """
+        try:
+            from decimal import Decimal
+            from finance.ledger import LedgerService
+
+            ledger = LedgerService()
+            qty = Decimal(str(quantity))
+            px = Decimal(str(price)) if price and price > 0 else Decimal("0")
+            notional = qty * px
+
+            if entry_type == "trade_open":
+                # Open: debit trading_capital, credit position_margin
+                entries = [
+                    {"entry_type": "debit", "amount": notional,
+                     "currency": "USD", "memo": f"Open {side} {symbol} x{quantity} @ {price}"},
+                    {"entry_type": "credit", "amount": notional,
+                     "currency": "USD", "memo": f"Position margin reserved: {symbol}"},
+                ]
+                idem = f"trade_open:{order_ref}"
+                desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
+            else:
+                # Close: debit position_margin, credit trading_capital,
+                # plus PnL and commission entries.
+                entries = [
+                    {"entry_type": "debit", "amount": notional,
+                     "currency": "USD", "memo": f"Close {symbol} x{quantity} @ {price}"},
+                    {"entry_type": "credit", "amount": notional,
+                     "currency": "USD", "memo": f"Position margin released: {symbol}"},
+                ]
+                if realized_pnl is not None and realized_pnl != 0:
+                    pnl_dec = Decimal(str(realized_pnl))
+                    if pnl_dec > 0:
+                        entries.append({"entry_type": "debit", "amount": pnl_dec,
+                                        "currency": "USD", "memo": f"Realized P&L: {symbol}"})
+                        entries.append({"entry_type": "credit", "amount": pnl_dec,
+                                        "currency": "USD", "memo": f"P&L credit: {symbol}"})
+                    else:
+                        entries.append({"entry_type": "credit", "amount": abs(pnl_dec),
+                                        "currency": "USD", "memo": f"Realized P&L loss: {symbol}"})
+                        entries.append({"entry_type": "debit", "amount": abs(pnl_dec),
+                                        "currency": "USD", "memo": f"P&L debit: {symbol}"})
+                if commission is not None and commission > 0:
+                    comm_dec = Decimal(str(commission))
+                    entries.append({"entry_type": "debit", "amount": comm_dec,
+                                    "currency": "USD", "memo": f"Commission: {symbol}"})
+                    entries.append({"entry_type": "credit", "amount": comm_dec,
+                                    "currency": "USD", "memo": f"Commission paid: {symbol}"})
+                idem = f"trade_close:{order_ref}"
+                desc = f"Trade close: {symbol} x{quantity} @ {price}"
+
+            ledger.create_transaction(
+                account_id=account_id,
+                entries=entries,
+                reference=order_ref,
+                idempotency_key=idem,
+                currency="USD",
+                description=desc,
+                created_by="trade_executor",
+            )
+            logger.info(
+                "TradeExecutor: posted %s to ledger for %s (order=%s, notional=%s)",
+                entry_type, symbol, order_ref, notional,
+            )
+        except Exception as exc:
+            logger.error(
+                "TradeExecutor: ledger post failed for %s %s (order=%s): %s — "
+                "trade is executed but not recorded in the authoritative ledger. "
+                "Reconciliation will flag this gap.",
+                entry_type, symbol, order_ref, exc,
+            )
+
+    def _record_position_event(
+        self,
+        *,
+        order_ref: str,
+        account_id: str,
+        symbol: str,
+        event_type: str,
+        quantity_change: float,
+        entry_price: float | None = None,
+    ) -> None:
+        """Record a position change event for explainability (Invariant D).
+
+        Every position open and close is recorded as an immutable event
+        with the signed quantity change. This is the audit trail that
+        makes any position's history explainable from recorded events.
+
+        Best-effort: a recording failure is logged at ERROR but does
+        not fail the trade. The event record is an audit trail, not a
+        control — the broker fill and the ledger entry are authoritative.
+        """
+        try:
+            from finance.position_events import PositionEventService
+
+            service = PositionEventService()
+            service.record_event(
+                account_id=account_id,
+                instrument=symbol,
+                event_type=event_type,
+                quantity_change=quantity_change,
+                entry_price=entry_price,
+                reference=order_ref,
+            )
+            logger.info(
+                "TradeExecutor: recorded %s position event for %s (order=%s, qty_change=%s)",
+                event_type, symbol, order_ref, quantity_change,
+            )
+        except Exception as exc:
+            logger.error(
+                "TradeExecutor: position event record failed for %s %s (order=%s): %s — "
+                "position history will be incomplete for audit.",
+                event_type, symbol, order_ref, exc,
+            )
 
     def _resolve_store(self) -> Any:
         """Return the intent journal, resolving it lazily the first time.

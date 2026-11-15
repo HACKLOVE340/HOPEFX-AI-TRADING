@@ -614,8 +614,8 @@ def _extract_times(text: str, ref: datetime, sents: list[tuple[int, int]]) -> li
             n = int(n_raw) if n_raw.isdigit() else _WORD_NUM[n_raw]
             unit = m.group("u").lower()
             if unit in {"minute", "hour"}:
-                delta = timedelta(minutes=n) if unit == "minute" else timedelta(hours=n)
-                add(rule, 0.9, m, "datetime", unit, ref + sign * delta)
+                dur: timedelta = timedelta(minutes=n) if unit == "minute" else timedelta(hours=n)
+                add(rule, 0.9, m, "datetime", unit, ref + sign * dur)
             else:
                 days = n * (7 if unit == "week" else 1)
                 add(rule, 0.9, m, "date", "week" if unit == "week" else "day", today + sign * timedelta(days=days))
@@ -637,20 +637,20 @@ def _extract_times(text: str, ref: datetime, sents: list[tuple[int, int]]) -> li
         dates = [t for t in out if t.kind == "date" and s <= t.evidence.start < e]
         clocks = [t for t in out if t.kind == "time_of_day" and s <= t.evidence.start < e]
         if len(dates) == 1 and len(clocks) == 1:
-            d, c = dates[0], clocks[0]
-            hh, mm = (int(x) for x in (c.clock or "00:00").split(":"))
-            tz = timezone(timedelta(minutes=c.utc_offset_minutes or 0))
-            lo = min(d.evidence.start, c.evidence.start)
-            hi = max(d.evidence.end, c.evidence.end)
+            dt, clk = dates[0], clocks[0]
+            hh, mm = (int(x) for x in (clk.clock or "00:00").split(":"))
+            tz = timezone(timedelta(minutes=clk.utc_offset_minutes or 0))
+            lo = min(dt.evidence.start, clk.evidence.start)
+            hi = max(dt.evidence.end, clk.evidence.end)
             out.append(
                 TimeRef(
                     "TIME-DATE-CLOCK",
-                    round(min(d.confidence, c.confidence), 2),
+                    round(min(dt.confidence, clk.confidence), 2),
                     _ev(text, lo, hi),
                     "datetime",
                     "minute",
-                    datetime(d.resolved.year, d.resolved.month, d.resolved.day, hh, mm, tzinfo=tz),  # type: ignore[union-attr]
-                    utc_offset_minutes=c.utc_offset_minutes,
+                    datetime(dt.resolved.year, dt.resolved.month, dt.resolved.day, hh, mm, tzinfo=tz),  # type: ignore[union-attr]
+                    utc_offset_minutes=clk.utc_offset_minutes,
                 )
             )
     out.sort(key=lambda t: (t.evidence.start, t.evidence.end, t.rule_id))

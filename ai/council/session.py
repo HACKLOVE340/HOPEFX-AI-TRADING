@@ -415,7 +415,7 @@ def _rule_host(department: str, action: str, value: dict[str, Any]) -> Reading:
         how = _how_measured(reading)
         line = f"{name} {number:.1f}% against a {ceiling:.0f}% ceiling{how}"
         ctx = reading.get("context") if isinstance(reading.get("context"), dict) else {}
-        peak = ctx.get("peak")
+        peak = ctx.get("peak")  # type: ignore[union-attr]
         if number >= ceiling:
             over.append(line)
         elif isinstance(peak, (int, float)) and peak >= ceiling:

@@ -668,6 +668,14 @@ class WalletManager:
         if from_wallet == to_wallet:
             return False, "Cannot transfer to same wallet"
 
+        # Each internal transfer gets a unique reference ID. Static strings
+        # like "Transfer to {to_wallet}" collide when a user makes multiple
+        # transfers between the same wallet types — reconciliation and audit
+        # trails cannot distinguish them, and the same reference appears on
+        # multiple ledger rows. The transfer_id links all three legs (debit,
+        # credit, and any rollback) while remaining unique per transfer.
+        transfer_id = f"transfer-{uuid.uuid4().hex[:16]}"
+
         # The lock is re-entrant, and held across both legs so no observer ever
         # reads the state where the money has left one wallet and not arrived in
         # the other. Without it, get_balance() between the two calls reports a
@@ -675,7 +683,7 @@ class WalletManager:
         with self._lock:
             # Debit from source
             success, message, _ = self.debit_wallet(
-                user_id, amount, from_wallet, "transfer", f"Transfer to {to_wallet}"
+                user_id, amount, from_wallet, "transfer", f"{transfer_id}: to {to_wallet}"
             )
 
             if not success:
@@ -688,7 +696,7 @@ class WalletManager:
                 to_wallet,
                 "transfer",
                 "internal",
-                f"Transfer from {from_wallet}",
+                f"{transfer_id}: from {from_wallet}",
             )
 
             if not success:
@@ -701,7 +709,7 @@ class WalletManager:
                     from_wallet,
                     "reversal",
                     "internal",
-                    "Transfer rollback",
+                    f"{transfer_id}: rollback",
                 )
                 if not reversed_ok:
                     logger.error(

@@ -627,7 +627,7 @@ class KillSwitch:
             redis_url = inject_redis_password(redis_url, password)
 
             # socket_connect_timeout prevents indefinite blocking when Redis is down.
-            return _redis_lib.from_url(
+            return _redis_lib.from_url(  # type: ignore[attr-defined]
                 redis_url_with_password(redis_url),
                 decode_responses=True,
                 socket_connect_timeout=2,

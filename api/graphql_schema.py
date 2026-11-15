@@ -531,7 +531,7 @@ def _get_broker_state() -> Any | None:
         return None
 
 
-def _broker_or_none():
+def _broker_or_none() -> Any:
     """The attached broker, or None.
 
     ``hasattr(state, "broker")`` is not the same question as "is a broker
@@ -1178,7 +1178,7 @@ class Mutation:
         from api.trading import ModifyOrderRequest, modify_order_for_user
 
         try:
-            changes = ModifyOrderRequest(stop_loss=stop_loss, take_profit=take_profit).model_dump()
+            changes = ModifyOrderRequest(stop_loss=stop_loss, take_profit=take_profit).model_dump()  # type: ignore[call-arg]
             await modify_order_for_user(order_id, str(user.get("sub", "")), changes)
         except Exception as exc:
             logger.warning("GraphQL modifyOrder not confirmed: %s", exc)

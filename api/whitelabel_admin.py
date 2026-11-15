@@ -53,7 +53,7 @@ router = APIRouter(prefix="/api/whitelabel", tags=["Whitelabel"])
 # ── DB helpers ────────────────────────────────────────────────────────────────
 
 
-def _db_session():
+def _db_session() -> Any:
     try:
         from database.connection import SessionLocal
 
@@ -62,7 +62,7 @@ def _db_session():
         return None
 
 
-def _get_model():
+def _get_model() -> Any:
     try:
         from database.models import WhitelabelTenant
 
@@ -135,7 +135,7 @@ def _row_to_dict(row: Any) -> dict:
 async def list_tenants(
     status_filter: str | None = None,
     _user: TokenPayload = Depends(_superadmin),
-):
+) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -155,7 +155,7 @@ async def list_tenants(
 async def create_tenant(
     body: CreateTenantBody,
     _user: TokenPayload = Depends(_superadmin),
-):
+) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -200,7 +200,7 @@ async def create_tenant(
 
 
 @router.get("/tenants/{tenant_id}")
-async def get_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)):
+async def get_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -219,7 +219,7 @@ async def update_tenant(
     tenant_id: str,
     body: UpdateTenantBody,
     _user: TokenPayload = Depends(_superadmin),
-):
+) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -253,7 +253,7 @@ async def update_tenant(
 
 
 @router.post("/tenants/{tenant_id}/activate")
-async def activate_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)):
+async def activate_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -271,7 +271,7 @@ async def activate_tenant(tenant_id: str, _user: TokenPayload = Depends(_superad
 
 
 @router.post("/tenants/{tenant_id}/suspend")
-async def suspend_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)):
+async def suspend_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -289,7 +289,7 @@ async def suspend_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadm
 
 
 @router.delete("/tenants/{tenant_id}")
-async def delete_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)):
+async def delete_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     Model = _get_model()
     db = _db_session()
     if Model is None or db is None:
@@ -306,7 +306,7 @@ async def delete_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmi
 
 
 @router.post("/tenants/{tenant_id}/features/{feature}")
-async def enable_feature(tenant_id: str, feature: str, _user: TokenPayload = Depends(_superadmin)):
+async def enable_feature(tenant_id: str, feature: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     try:
         flag_val = FeatureFlag(feature).value
     except ValueError:
@@ -335,7 +335,7 @@ async def enable_feature(tenant_id: str, feature: str, _user: TokenPayload = Dep
 
 
 @router.delete("/tenants/{tenant_id}/features/{feature}")
-async def disable_feature(tenant_id: str, feature: str, _user: TokenPayload = Depends(_superadmin)):
+async def disable_feature(tenant_id: str, feature: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     try:
         flag_val = FeatureFlag(feature).value
     except ValueError:
@@ -362,7 +362,7 @@ async def disable_feature(tenant_id: str, feature: str, _user: TokenPayload = De
 
 
 @router.post("/tenants/{tenant_id}/api-key")
-async def generate_api_key(tenant_id: str, _user: TokenPayload = Depends(_superadmin)):
+async def generate_api_key(tenant_id: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     """Generate a new API key. Shown once — stored as SHA-256 hash."""
     Model = _get_model()
     db = _db_session()
@@ -386,7 +386,7 @@ async def generate_api_key(tenant_id: str, _user: TokenPayload = Depends(_supera
 
 
 @router.get("/tenants/{tenant_id}/preview")
-async def preview_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)):
+async def preview_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadmin)) -> Any:
     """Return branded theme data for dashboard preview."""
     Model = _get_model()
     db = _db_session()
@@ -414,7 +414,7 @@ async def preview_tenant(tenant_id: str, _user: TokenPayload = Depends(_superadm
 
 
 @router.get("/features")
-async def list_available_features(_user: TokenPayload = Depends(get_current_user)):
+async def list_available_features(_user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return all available feature flags."""
     return {"features": [f.value for f in FeatureFlag]}
 
