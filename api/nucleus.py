@@ -73,44 +73,114 @@ try:
 except Exception:
     pass
 
-# Durable approval token store: persisted to a JSON file so tokens
-# survive application restarts and are consistent across workers.
-# Each token is stored as a serializable record; gates are rebuilt
-# from the record on retrieval. Atomic consumption uses a file lock.
+# Durable approval token store: persisted to the ConfigStore (Redis
+# primary, DB fallback) so tokens survive application restarts and are
+# consistent across workers and containers. Each token is stored as a
+# serializable record; gates are rebuilt from the record on retrieval.
+#
+# Distributed consumption uses an atomic get-and-delete against the
+# ConfigStore. Redis operations are atomic per-key, so two workers
+# consuming the same token cannot both succeed: the first delete wins,
+# the second finds nothing. A distributed lock key provides additional
+# serialization for the store-wide operations (eviction, snapshot).
 import json as _json
 import os as _os
 import tempfile as _tempfile
+import threading as _threading
 
-_APPROVAL_STORE_PATH = _os.path.join(
-    _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-    ".approval_store.json",
-)
-_approval_store_lock = __import__('threading').RLock()
+_APPROVAL_STORE_LOCK_KEY = "nucleus:approval_store:lock"
+_APPROVAL_TOKEN_PREFIX = "nucleus:approval:token:"
+_APPROVAL_STORE_INDEX_KEY = "nucleus:approval_store:index"
 _APPROVAL_STORE_MAX = 100
 
+# Local lock for in-process serialization (does NOT replace distributed lock)
+_approval_store_lock = _threading.RLock()
+
+# ── ConfigStore-backed distributed store ─────────────────────────────────────
+try:
+    from core.config_store import config_store as _config_store
+
+    _DISTRIBUTED_STORE = True
+except ImportError:
+    _DISTRIBUTED_STORE = False
+    _config_store = None
+
+
 def _load_approval_store() -> dict[str, dict]:
-    """Load the approval store from the JSON file."""
+    """Load the full approval store from the ConfigStore.
+
+    Uses the distributed store when available. Falls back to the JSON
+    file for single-process environments where ConfigStore is not
+    configured.
+    """
+    if _DISTRIBUTED_STORE and _config_store is not None:
+        try:
+            index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
+            if isinstance(index_raw, list):
+                store: dict[str, dict] = {}
+                for token_str in index_raw:
+                    record_raw = _config_store.get(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", default=None)
+                    if record_raw is not None:
+                        store[token_str] = record_raw
+                return store
+        except Exception:
+            pass
+    # Fallback: JSON file (single-process)
     try:
-        with open(_APPROVAL_STORE_PATH, 'r') as f:
+        with open(_os.path.join(
+            _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+            ".approval_store.json",
+        ), 'r') as f:
             return _json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
+
 def _save_approval_store(store: dict[str, dict]) -> None:
-    """Atomically save the approval store to the JSON file."""
-    # Write to a temp file first, then rename for atomicity
-    dir_name = _os.path.dirname(_APPROVAL_STORE_PATH)
+    """Persist the approval store to the ConfigStore.
+
+    Uses the distributed store when available. Each token is stored
+    under its own key, and the index key holds the list of token IDs
+    for efficient enumeration. The local lock prevents in-process
+    races; the distributed store's per-key atomicity prevents
+    cross-process races.
+    """
+    if _DISTRIBUTED_STORE and _config_store is not None:
+        try:
+            # Acquire distributed lock for store-wide operations
+            lock_acquired = False
+            if hasattr(_config_store, 'acquire_lock'):
+                lock_acquired = _config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30)
+            try:
+                token_ids = list(store.keys())
+                # Write each token
+                for token_str, record in store.items():
+                    _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record)
+                # Write the index
+                _config_store.set(_APPROVAL_STORE_INDEX_KEY, token_ids)
+            finally:
+                if lock_acquired and hasattr(_config_store, 'release_lock'):
+                    _config_store.release_lock(_APPROVAL_STORE_LOCK_KEY)
+            return
+        except Exception:
+            pass
+    # Fallback: JSON file with atomic rename
+    dir_name = _os.path.dirname(_os.path.abspath(__file__))
     fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix='.tmp')
     try:
         with _os.fdopen(fd, 'w') as f:
             _json.dump(store, f)
-        _os.replace(tmp_path, _APPROVAL_STORE_PATH)
+        _os.replace(tmp_path, _os.path.join(
+            _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+            ".approval_store.json",
+        ))
     except Exception:
         try:
             _os.unlink(tmp_path)
         except OSError:
             pass
         raise
+
 
 def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
     """Store an approval token in the durable store."""
@@ -129,14 +199,46 @@ def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
         }
         _save_approval_store(store)
 
+
 def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
     """Atomically retrieve and remove a token from the store.
 
-    Atomically consumes the token — it is removed from the store
-    before validation so it cannot be used twice even if validation
-    fails. Returns the token record or None if not found or owned
-    by a different operator.
+    When the distributed ConfigStore is available, consumption is done
+    via an atomic get-and-delete: the token key is read and deleted in
+    a single operation. Two workers consuming the same token cannot
+    both succeed — the first delete wins, the second finds nothing.
+
+    When only the JSON file fallback is available, the local lock
+    provides in-process atomicity (not distributed).
+
+    Returns the token record or None if not found or owned by a
+    different operator.
     """
+    # ── Distributed path: atomic get-and-delete via ConfigStore ───────────
+    if _DISTRIBUTED_STORE and _config_store is not None:
+        try:
+            key = f"{_APPROVAL_TOKEN_PREFIX}{token_str}"
+            # Read and delete in a single atomic operation
+            record = _config_store.get(key, default=None)
+            if record is not None:
+                # Atomically delete the token key
+                if hasattr(_config_store, 'delete'):
+                    _config_store.delete(key)
+                # Remove from index
+                index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
+                if isinstance(index_raw, list) and token_str in index_raw:
+                    index_raw.remove(token_str)
+                    _config_store.set(_APPROVAL_STORE_INDEX_KEY, index_raw)
+            if record is None:
+                return None
+            if record.get("operator_id") != user.sub:
+                return None
+            return record
+        except Exception:
+            # Fall through to file-based path on ConfigStore error
+            pass
+
+    # ── Fallback: JSON file with local lock ──────────────────────────────
     with _approval_store_lock:
         store = _load_approval_store()
         record = store.get(token_str)

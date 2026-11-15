@@ -112,6 +112,80 @@ class TestLedgerService(unittest.TestCase):
         balance = self.service.get_account_balance("acc-1", "USD")
         self.assertEqual(balance, Decimal("0"))
 
+    def test_currency_mismatch_blocks_balance(self) -> None:
+        """A transaction that balances globally but not per-currency is rejected.
+
+        USD debit of 100 + EUR credit of 100 sums to the same numeric
+        value but is a currency mismatch — they cannot cancel.
+        """
+        from finance.ledger import LedgerTransactionError
+
+        with self.assertRaises(LedgerTransactionError) as ctx:
+            self.service.create_transaction(
+                account_id="acc-1",
+                entries=[
+                    {"entry_type": "debit", "amount": Decimal("100.00"),
+                     "currency": "USD", "account": "cash"},
+                    {"entry_type": "credit", "amount": Decimal("100.00"),
+                     "currency": "EUR", "account": "margin"},
+                ],
+                reference="trade-fx-mismatch",
+                idempotency_key="key-fx-001",
+            )
+        self.assertIn("per currency", str(ctx.exception))
+
+    def test_multi_currency_balanced_transaction_succeeds(self) -> None:
+        """A transaction that balances per-currency succeeds."""
+        result = self.service.create_transaction(
+            account_id="acc-1",
+            entries=[
+                {"entry_type": "debit", "amount": Decimal("100.00"),
+                 "currency": "USD", "account": "cash"},
+                {"entry_type": "credit", "amount": Decimal("100.00"),
+                 "currency": "USD", "account": "margin"},
+                {"entry_type": "debit", "amount": Decimal("200.00"),
+                 "currency": "EUR", "account": "cash"},
+                {"entry_type": "credit", "amount": Decimal("200.00"),
+                 "currency": "EUR", "account": "margin"},
+            ],
+            reference="trade-multi-ccy",
+            idempotency_key="key-fx-002",
+        )
+        self.assertEqual(result["status"], "posted")
+        self.assertEqual(result["entry_count"], 4)
+
+    def test_missing_idempotency_key_rejected(self) -> None:
+        """Financial transactions require an idempotency key (Invariant F)."""
+        from finance.ledger import LedgerTransactionError
+
+        with self.assertRaises(LedgerTransactionError) as ctx:
+            self.service.create_transaction(
+                account_id="acc-1",
+                entries=[
+                    {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
+                    {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                ],
+                reference="trade-no-key",
+                # no idempotency_key — must be rejected
+            )
+        self.assertIn("mandatory", str(ctx.exception))
+
+    def test_empty_idempotency_key_rejected(self) -> None:
+        """An empty-string idempotency key is treated as missing and rejected."""
+        from finance.ledger import LedgerTransactionError
+
+        with self.assertRaises(LedgerTransactionError) as ctx:
+            self.service.create_transaction(
+                account_id="acc-1",
+                entries=[
+                    {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
+                    {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                ],
+                reference="trade-empty-key",
+                idempotency_key="",
+            )
+        self.assertIn("mandatory", str(ctx.exception))
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 # ReconciliationService Tests (UNI-004)

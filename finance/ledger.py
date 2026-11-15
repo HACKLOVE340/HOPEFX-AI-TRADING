@@ -130,9 +130,15 @@ class LedgerService:
         if not entries:
             raise LedgerTransactionError("Transaction must have at least one entry")
 
-        # Validate and normalize entries
-        debit_sum = Decimal(0)
-        credit_sum = Decimal(0)
+        # Validate and normalize entries — with per-currency balancing
+        #
+        # Invariant A (currency-safe): debits must equal credits *per
+        # currency*. A transaction that balances globally but not
+        # per-currency is a currency mismatch, not a balanced
+        # transaction. Summing across currencies without grouping
+        # would let a USD debit and an EUR credit appear to balance.
+        debit_by_currency: dict[str, Decimal] = {}
+        credit_by_currency: dict[str, Decimal] = {}
         normalized: list[dict[str, Any]] = []
 
         for i, entry in enumerate(entries):
@@ -145,55 +151,85 @@ class LedgerService:
             if amount < 0:
                 raise LedgerTransactionError(f"Entry {i}: amount must be non-negative, got {amount}")
 
+            entry_currency = entry.get("currency", currency)
+            if entry_currency is None:
+                raise LedgerTransactionError(
+                    f"Entry {i}: currency is required (transaction currency={currency})"
+                )
+
             if entry_type == "debit":
-                debit_sum += amount
+                debit_by_currency[entry_currency] = (
+                    debit_by_currency.get(entry_currency, Decimal(0)) + amount
+                )
             else:
-                credit_sum += amount
+                credit_by_currency[entry_currency] = (
+                    credit_by_currency.get(entry_currency, Decimal(0)) + amount
+                )
 
             normalized.append(
                 {
                     "entry_type": entry_type,
                     "amount": amount,
-                    "currency": entry.get("currency", currency),
+                    "currency": entry_currency,
                     "memo": entry.get("memo"),
                 }
             )
 
-        # Invariant A: debits must equal credits
-        if debit_sum != credit_sum:
+        # Invariant A (currency-safe): every currency must balance independently
+        all_currencies = set(debit_by_currency.keys()) | set(credit_by_currency.keys())
+        unbalanced_currencies = []
+        for cur in sorted(all_currencies):
+            d = debit_by_currency.get(cur, Decimal(0))
+            c = credit_by_currency.get(cur, Decimal(0))
+            if d != c:
+                unbalanced_currencies.append(
+                    f"{cur}: debits={d} credits={c}"
+                )
+        if unbalanced_currencies:
             raise LedgerTransactionError(
-                f"Transaction does not balance: debits={debit_sum} credits={credit_sum} "
-                f"currency={currency}"
+                "Transaction does not balance per currency: "
+                + "; ".join(unbalanced_currencies)
             )
 
-        # Idempotency check
-        if idempotency_key:
-            session = self._session()
-            try:
-                from database.models import LedgerTransaction as LedgerTxnModel
+        # Invariant F: mandatory idempotency for financial transactions
+        #
+        # Financial operations must always carry an idempotency key.
+        # Without it, a retried request could create duplicate money
+        # movements. The key is required; passing None or empty string
+        # is rejected for financial transactions.
+        if not idempotency_key:
+            raise LedgerTransactionError(
+                "Idempotency key is mandatory for financial transactions "
+                "(Invariant F: repeated processing must not create duplicates)"
+            )
 
-                existing = (
-                    session.query(LedgerTxnModel)
-                    .filter(
-                        LedgerTxnModel.account_id == account_id,
-                        LedgerTxnModel.idempotency_key == idempotency_key,
-                    )
-                    .first()
+        # Idempotency check (mandatory — Invariant F)
+        session = self._session()
+        try:
+            from database.models import LedgerTransaction as LedgerTxnModel
+
+            existing = (
+                session.query(LedgerTxnModel)
+                .filter(
+                    LedgerTxnModel.account_id == account_id,
+                    LedgerTxnModel.idempotency_key == idempotency_key,
                 )
-                if existing:
-                    session.close()
-                    return {
-                        "transaction_id": existing.transaction_id,
-                        "status": existing.status,
-                        "idempotent_replay": True,
-                    }
-            except Exception as exc:
-                logger.warning("LedgerService: idempotency check failed: %s", exc)
-            finally:
-                try:
-                    session.close()
-                except Exception:
-                    pass
+                .first()
+            )
+            if existing:
+                session.close()
+                return {
+                    "transaction_id": existing.transaction_id,
+                    "status": existing.status,
+                    "idempotent_replay": True,
+                }
+        except Exception as exc:
+            logger.warning("LedgerService: idempotency check failed: %s", exc)
+        finally:
+            try:
+                session.close()
+            except Exception:
+                pass
 
         # Generate transaction ID
         transaction_id = str(uuid.uuid4())
@@ -231,11 +267,13 @@ class LedgerService:
                 )
 
             session.commit()
+            total_debit = sum(debit_by_currency.values(), Decimal(0))
+            total_credit = sum(credit_by_currency.values(), Decimal(0))
             return {
                 "transaction_id": transaction_id,
                 "status": "posted",
-                "debit_total": str(debit_sum),
-                "credit_total": str(credit_sum),
+                "debit_total": str(total_debit),
+                "credit_total": str(total_credit),
                 "entry_count": len(normalized),
             }
         except Exception as exc:
@@ -273,6 +311,19 @@ class LedgerService:
             if not original:
                 raise LedgerTransactionError(f"Original transaction not found: {original_transaction_id}")
 
+            # Atomic reversal guard: if the original is already reversed,
+            # return the existing reversing transaction rather than
+            # creating a duplicate. This prevents double-reversal races
+            # where two workers process the same reversal concurrently.
+            if original.status == "reversed":
+                return {
+                    "transaction_id": original.reversed_by or "",
+                    "status": "reversed",
+                    "idempotent_replay": True,
+                    "original_transaction_id": original_transaction_id,
+                    "reason": reason,
+                }
+
             original_entries = (
                 session.query(LedgerEntryModel)
                 .filter(LedgerEntryModel.transaction_id == original_transaction_id)
@@ -301,6 +352,7 @@ class LedgerService:
                 currency=original.currency,
                 description=f"Reversal of {original_transaction_id}: {reason}",
                 created_by=created_by,
+                idempotency_key=f"reverse:{original_transaction_id}",
             )
 
             # Mark original as reversed
