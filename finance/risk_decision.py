@@ -38,9 +38,9 @@ class RiskDecisionService:
     def _session(self) -> Any:
         if self._session_factory is not None:
             return self._session_factory()
-        from database.connection import get_session
+        from database.connection import SessionLocal
 
-        return get_session()
+        return SessionLocal()
 
     def record_decision(
         self,

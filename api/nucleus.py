@@ -665,10 +665,34 @@ async def authority_execute(
     except Exception as exc:
         raise HTTPException(status_code=403, detail=str(exc))
 
+    # ── Actually dispatch the action through the registered handler ──────
+    # Authorization without dispatch is not execution. The action must
+    # be dispatched through a registered handler and the real result
+    # returned. If no handler is registered, the action is refused.
+    from api.action_dispatcher import action_dispatcher, ActionDispatchError
+
+    action_args = body.get("action_args", {})
+    try:
+        dispatch_result = action_dispatcher.dispatch(
+            action,
+            operator_id=user.sub,
+            action_args=action_args,
+            correlation_id=approval_token,
+        )
+    except ActionDispatchError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
     return {
         "action": action,
         "level": str(level_enum),
         "authorized": True,
+        "dispatched": True,
         "operator_id": user.sub,
-        "message": f"Action '{action}' authorized at {level_enum} level for operator {user.sub}",
+        "dispatch_id": dispatch_result["dispatch_id"],
+        "dispatch_status": dispatch_result["status"],
+        "result": dispatch_result["result"],
+        "message": (
+            f"Action '{action}' authorized and dispatched at {level_enum} "
+            f"level for operator {user.sub}"
+        ),
     }

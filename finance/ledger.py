@@ -54,9 +54,9 @@ class LedgerService:
     def _session(self) -> Any:
         if self._session_factory is not None:
             return self._session_factory()
-        from database.connection import get_session
+        from database.connection import SessionLocal
 
-        return get_session()
+        return SessionLocal()
 
     @staticmethod
     def _to_decimal(value: Any, field: str = "amount") -> Decimal:

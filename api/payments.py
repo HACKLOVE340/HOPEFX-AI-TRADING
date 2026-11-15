@@ -44,11 +44,18 @@ try:
     from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE
 
     _withdraw_rate_limit = _rl_dep(_WITHDRAWAL_RATE)
+    _RATELIMIT_AVAILABLE = True
 except Exception:  # pragma: no cover — rate limiting optional in dev
+    _RATELIMIT_AVAILABLE = False
 
     async def _withdraw_rate_limit(request: Request) -> None:
-        # Rate limiting unavailable (optional dependency not installed) — allow request
-        return None
+        # Fail-closed: if the rate-limiting dependency is unavailable, reject
+        # the withdrawal. An unauthenticated, unlimited withdrawal path is a
+        # security defect, not a graceful degradation.
+        raise HTTPException(
+            status_code=503,
+            detail="Withdrawal rate limiting unavailable — request rejected (fail-closed)",
+        )
 
 
 from pydantic import BaseModel, Field
@@ -456,28 +463,32 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
     The payment processor signs the raw request body with the shared secret
     (CRYPTO_WEBHOOK_SECRET) and sends the hex digest in X-Webhook-Signature.
 
-    In explicit development, set CRYPTO_WEBHOOK_VERIFY=false to bypass
-    verification. With APP_ENV unset or unrecognised, a missing secret refuses
-    the webhook. In production, startup_validator also requires the secret.
+    Verification is mandatory in production. A missing secret always rejects
+    the webhook in any non-development environment. The CRYPTO_WEBHOOK_VERIFY
+    environment variable may only disable verification when APP_ENV is
+    explicitly set to "development" — it is never honored in production.
     """
-    _is_prod = os.getenv("APP_ENV", "production").lower() != "development"
+    _app_env = os.getenv("APP_ENV", "production").lower()
+    _is_prod = _app_env != "development"
 
     if not _WEBHOOK_SECRET:
         if _is_prod:
-            # startup_validator should have caught this — belt-and-suspenders
+            # Production: secret is mandatory, no bypass possible
             logger.critical(
                 "CRYPTO_WEBHOOK_SECRET not set in production — rejecting webhook. "
                 "Set CRYPTO_WEBHOOK_SECRET to a 32+ char random hex string."
             )
             return False
-        # Dev/staging: allow bypass only when explicitly opted in
+        # Development only: allow bypass only when explicitly opted in
         if os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() != "false":
             logger.error(
                 "CRYPTO_WEBHOOK_SECRET not set and CRYPTO_WEBHOOK_VERIFY!=false — "
                 "rejecting webhook. Set CRYPTO_WEBHOOK_VERIFY=false to bypass in dev."
             )
             return False
-        logger.warning("CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (CRYPTO_WEBHOOK_VERIFY=false)")
+        logger.warning(
+            "CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)"
+        )
         return True
 
     expected = hmac.new(_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
@@ -510,7 +521,11 @@ async def payment_webhook(
     """
     raw_body = await request.body()
 
-    verify = os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() != "false"
+    # Verification is mandatory in production. CRYPTO_WEBHOOK_VERIFY=false
+    # is honored ONLY when APP_ENV is explicitly "development". This prevents
+    # a configuration mistake from silently disabling payment authentication.
+    _app_env = os.getenv("APP_ENV", "production").lower()
+    verify = not (_app_env == "development" and os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() == "false")
     if verify:
         if not x_webhook_signature:
             raise HTTPException(status_code=403, detail="Missing X-Webhook-Signature header")

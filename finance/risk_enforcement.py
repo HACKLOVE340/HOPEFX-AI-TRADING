@@ -110,16 +110,41 @@ class RiskEnforcementService:
 
         Raises :class:`RiskEnforcementError` if no risk manager is
         configured — enforcement cannot be skipped.
+
+        Risk enforcement is FAIL-CLOSED. If no risk manager and no
+        gatekeeper are configured, the order is REJECTED by default.
+        An unapproved order is never submitted. This is the institutional
+        risk-control guarantee: absence of a risk validator means the
+        order is blocked, not waved through.
         """
         from finance.risk_decision import risk_decision_service
 
         # Gather reason codes from the risk manager / gatekeeper.
         reason_codes: list[str] = []
         limits: dict[str, Any] = {}
-        approved = True
+        # FAIL-CLOSED default: approved is False until a risk validator
+        # affirmatively approves. No risk validator = no approval.
+        approved = False
         message = ""
 
+        # ── Fail-closed guard: no risk validator configured ───────────────
+        if self._risk is None and self._gate is None:
+            reason_codes.append("no_risk_manager_configured")
+            message = "Risk enforcement fail-closed: no risk manager or gatekeeper configured"
+            logger.critical(
+                "Risk enforcement: rejecting order for account %s — no risk validator "
+                "configured (fail-closed default)",
+                account_id,
+            )
+            # Still persist the rejection so the decision is auditable
+            return self._persist_and_build(
+                account_id, symbol, side, quantity, notional, order_id,
+                reason_codes, limits, approved, message, order_type,
+                reference_price, correlation_id, decision_ttl_minutes, decided_by, caller,
+            )
+
         # ── Evaluate via the gatekeeper (if wired) ────────────────────────
+        gate_passed: bool | None = None
         if self._gate is not None:
             try:
                 gate_input = {
@@ -144,34 +169,59 @@ class RiskEnforcementService:
                 else:
                     result = self._gate.evaluate(gate_input)
                     if hasattr(result, "passed"):
-                        approved = approved and bool(result.passed)
-                        if not result.passed:
+                        gate_passed = bool(result.passed)
+                        if not gate_passed:
                             reason_codes.extend(getattr(result, "reasons", []) or [])
                             message = getattr(result, "message", "gatekeeper rejected")
                         limits["gatekeeper"] = self._extract_gate_limits(result)
+                    else:
+                        gate_passed = bool(result)
+                        if not gate_passed:
+                            reason_codes.append("gatekeeper_rejected")
+                            message = "gatekeeper rejected"
             except Exception as exc:
-                approved = False
+                gate_passed = False
                 reason_codes.append(f"gatekeeper_error:{type(exc).__name__}")
                 message = f"Gatekeeper evaluation failed: {exc}"
                 logger.error("Risk enforcement: gatekeeper error: %s", exc)
 
         # ── Evaluate via the risk manager (if wired) ──────────────────────
+        rm_passed: bool | None = None
         if self._risk is not None:
             try:
                 rm_result = self._evaluate_risk_manager(
                     account_id, symbol, side, quantity, notional, order_id
                 )
                 if rm_result is not None:
-                    approved = approved and rm_result.get("approved", True)
+                    rm_passed = bool(rm_result.get("approved", False))
                     reason_codes.extend(rm_result.get("reason_codes", []))
                     limits.update(rm_result.get("limits", {}))
-                    if not approved and not message:
+                    if not rm_passed and not message:
                         message = rm_result.get("message", "risk manager rejected")
             except Exception as exc:
-                approved = False
+                rm_passed = False
                 reason_codes.append(f"risk_manager_error:{type(exc).__name__}")
                 message = f"Risk manager evaluation failed: {exc}"
                 logger.error("Risk enforcement: risk manager error: %s", exc)
+
+        # ── Compute fail-closed approval ───────────────────────────────────
+        # approved is True only if at least one validator was configured
+        # AND every configured validator affirmatively approved.
+        validators_evaluated = []
+        if self._gate is not None:
+            validators_evaluated.append(("gatekeeper", gate_passed))
+        if self._risk is not None:
+            validators_evaluated.append(("risk_manager", rm_passed))
+
+        if not validators_evaluated:
+            # Already handled by the fail-closed guard above, but defensive:
+            approved = False
+        else:
+            approved = all(v for _, v in validators_evaluated if v is not None)
+            # If any validator returned None (not evaluated), fail closed
+            if any(v is None for _, v in validators_evaluated):
+                approved = False
+                reason_codes.append("validator_not_evaluated")
 
         if reason_codes:
             # Deduplicate while preserving order
@@ -234,69 +284,28 @@ class RiskEnforcementService:
         )
         return result
 
-    async def enforce_async(
+    def _persist_and_build(
         self,
         account_id: str,
-        **kwargs: Any,
+        symbol: str,
+        side: str,
+        quantity: Any,
+        notional: Any,
+        order_id: str | None,
+        reason_codes: list[str],
+        limits: dict[str, Any],
+        approved: bool,
+        message: str,
+        order_type: str,
+        reference_price: Any,
+        correlation_id: str | None,
+        decision_ttl_minutes: int,
+        decided_by: str,
+        caller: str,
     ) -> RiskEnforcementResult:
-        """Async version that fully evaluates an async gatekeeper."""
+        """Persist a decision record and build the enforcement result."""
         from finance.risk_decision import risk_decision_service
 
-        symbol = kwargs.get("symbol", "")
-        side = kwargs.get("side", "")
-        quantity = kwargs.get("quantity")
-        notional = kwargs.get("notional")
-        order_id = kwargs.get("order_id")
-        reason_codes: list[str] = []
-        limits: dict[str, Any] = {}
-        approved = True
-        message = ""
-
-        # ── Async gatekeeper ─────────────────────────────────────────────
-        if self._gate is not None:
-            try:
-                gate_input = {
-                    "account_id": account_id,
-                    "symbol": symbol,
-                    "side": side,
-                    "quantity": quantity,
-                    "notional": notional,
-                    "order_id": order_id,
-                }
-                result = await self._gate.evaluate(gate_input)
-                if hasattr(result, "passed"):
-                    approved = approved and bool(result.passed)
-                    if not result.passed:
-                        reason_codes.extend(getattr(result, "reasons", []) or [])
-                        message = getattr(result, "message", "gatekeeper rejected")
-                    limits["gatekeeper"] = self._extract_gate_limits(result)
-            except Exception as exc:
-                approved = False
-                reason_codes.append(f"gatekeeper_error:{type(exc).__name__}")
-                message = f"Gatekeeper evaluation failed: {exc}"
-
-        # ── Risk manager (sync) ───────────────────────────────────────────
-        if self._risk is not None:
-            try:
-                rm_result = self._evaluate_risk_manager(
-                    account_id, symbol, side, quantity, notional, order_id
-                )
-                if rm_result is not None:
-                    approved = approved and rm_result.get("approved", True)
-                    reason_codes.extend(rm_result.get("reason_codes", []))
-                    limits.update(rm_result.get("limits", {}))
-                    if not approved and not message:
-                        message = rm_result.get("message", "risk manager rejected")
-            except Exception as exc:
-                approved = False
-                reason_codes.append(f"risk_manager_error:{type(exc).__name__}")
-                message = f"Risk manager evaluation failed: {exc}"
-
-        if reason_codes:
-            seen: set[str] = set()
-            reason_codes = [c for c in reason_codes if not (c in seen or seen.add(c))]
-
-        # ── Persist ──────────────────────────────────────────────────────
         decision_id = str(uuid.uuid4())
         approval_token = f"rd-{decision_id[:16]}"
 
@@ -312,12 +321,15 @@ class RiskEnforcementService:
                     "quantity": quantity,
                     "notional": notional,
                     "order_id": order_id,
-                    "caller": kwargs.get("caller", "engine"),
+                    "order_type": order_type,
+                    "reference_price": reference_price,
+                    "correlation_id": correlation_id,
+                    "caller": caller,
                 },
                 limits_evaluated=limits,
                 order_id=order_id,
-                decision_ttl_minutes=kwargs.get("decision_ttl_minutes", 0),
-                decided_by=kwargs.get("decided_by", "risk_enforcement"),
+                decision_ttl_minutes=decision_ttl_minutes,
+                decided_by=decided_by,
             )
             decision_id = record.get("decision_id", decision_id)
         except Exception as exc:
@@ -325,7 +337,7 @@ class RiskEnforcementService:
                 f"Risk decision persistence failed: {exc}"
             ) from exc
 
-        return RiskEnforcementResult(
+        result = RiskEnforcementResult(
             approved=approved,
             decision_id=decision_id,
             approval_token=approval_token,
@@ -333,6 +345,134 @@ class RiskEnforcementService:
             reason_codes=reason_codes,
             limits_evaluated=limits,
             message=message,
+        )
+        logger.info(
+            "Risk enforcement: %s %s account=%s symbol=%s → %s (%s)",
+            caller,
+            "APPROVED" if approved else "REJECTED",
+            account_id,
+            symbol,
+            decision_id,
+            ",".join(reason_codes) if reason_codes else "no reasons",
+        )
+        return result
+
+    async def enforce_async(
+        self,
+        account_id: str,
+        **kwargs: Any,
+    ) -> RiskEnforcementResult:
+        """Async version that fully evaluates an async gatekeeper."""
+        from finance.risk_decision import risk_decision_service
+
+        symbol = kwargs.get("symbol", "")
+        side = kwargs.get("side", "")
+        quantity = kwargs.get("quantity")
+        notional = kwargs.get("notional")
+        order_id = kwargs.get("order_id")
+        reason_codes: list[str] = []
+        limits: dict[str, Any] = {}
+        # FAIL-CLOSED default: approved is False until a validator affirms.
+        approved = False
+        message = ""
+
+        # ── Fail-closed guard: no risk validator configured ───────────────
+        if self._risk is None and self._gate is None:
+            reason_codes.append("no_risk_manager_configured")
+            message = "Risk enforcement fail-closed: no risk manager or gatekeeper configured"
+            logger.critical(
+                "Risk enforcement (async): rejecting order for account %s — no risk validator "
+                "configured (fail-closed default)",
+                account_id,
+            )
+            return self._persist_and_build(
+                account_id, symbol, side, quantity, notional, order_id,
+                reason_codes, limits, approved, message,
+                kwargs.get("order_type", "market"),
+                kwargs.get("reference_price"),
+                kwargs.get("correlation_id"),
+                kwargs.get("decision_ttl_minutes", 0),
+                kwargs.get("decided_by", "risk_enforcement"),
+                kwargs.get("caller", "engine"),
+            )
+
+        gate_passed: bool | None = None
+
+        # ── Async gatekeeper ─────────────────────────────────────────────
+        if self._gate is not None:
+            try:
+                gate_input = {
+                    "account_id": account_id,
+                    "symbol": symbol,
+                    "side": side,
+                    "quantity": quantity,
+                    "notional": notional,
+                    "order_id": order_id,
+                }
+                result = await self._gate.evaluate(gate_input)
+                if hasattr(result, "passed"):
+                    gate_passed = bool(result.passed)
+                    if not gate_passed:
+                        reason_codes.extend(getattr(result, "reasons", []) or [])
+                        message = getattr(result, "message", "gatekeeper rejected")
+                    limits["gatekeeper"] = self._extract_gate_limits(result)
+                else:
+                    gate_passed = bool(result)
+                    if not gate_passed:
+                        reason_codes.append("gatekeeper_rejected")
+                        message = "gatekeeper rejected"
+            except Exception as exc:
+                gate_passed = False
+                reason_codes.append(f"gatekeeper_error:{type(exc).__name__}")
+                message = f"Gatekeeper evaluation failed: {exc}"
+
+        # ── Risk manager (sync) ───────────────────────────────────────────
+        rm_passed: bool | None = None
+        if self._risk is not None:
+            try:
+                rm_result = self._evaluate_risk_manager(
+                    account_id, symbol, side, quantity, notional, order_id
+                )
+                if rm_result is not None:
+                    rm_passed = bool(rm_result.get("approved", False))
+                    reason_codes.extend(rm_result.get("reason_codes", []))
+                    limits.update(rm_result.get("limits", {}))
+                    if not rm_passed and not message:
+                        message = rm_result.get("message", "risk manager rejected")
+            except Exception as exc:
+                rm_passed = False
+                reason_codes.append(f"risk_manager_error:{type(exc).__name__}")
+                message = f"Risk manager evaluation failed: {exc}"
+
+        # ── Compute fail-closed approval ───────────────────────────────────
+        validators_evaluated = []
+        if self._gate is not None:
+            validators_evaluated.append(("gatekeeper", gate_passed))
+        if self._risk is not None:
+            validators_evaluated.append(("risk_manager", rm_passed))
+
+        if not validators_evaluated:
+            approved = False
+        else:
+            approved = all(v for _, v in validators_evaluated if v is not None)
+            if any(v is None for _, v in validators_evaluated):
+                approved = False
+                reason_codes.append("validator_not_evaluated")
+
+        if reason_codes:
+            seen: set[str] = set()
+            reason_codes = [c for c in reason_codes if not (c in seen or seen.add(c))]
+
+        # ── Persist via helper ───────────────────────────────────────────
+        return self._persist_and_build(
+            account_id, symbol, side, quantity, notional, order_id,
+            reason_codes, limits, approved, message,
+            kwargs.get("order_type", "market"),
+            kwargs.get("reference_price"),
+            kwargs.get("correlation_id"),
+            kwargs.get("decision_ttl_minutes", 0),
+            kwargs.get("decided_by", "risk_enforcement"),
+            kwargs.get("caller", "engine"),
         )
 
     def _evaluate_risk_manager(

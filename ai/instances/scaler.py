@@ -30,6 +30,17 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+try:
+    from core.config_store import config_store
+
+    _CONFIG_STORE_AVAILABLE = True
+except ImportError:
+    _CONFIG_STORE_AVAILABLE = False
+
+# ── Durable persistence keys ─────────────────────────────────────────────────
+_KEY_INSTANCES = "agent_scaler:instances"
+_KEY_BUDGET = "agent_scaler:role_budget_used"
+
 logger = logging.getLogger(__name__)
 
 
@@ -101,6 +112,57 @@ class InstanceScaler:
         self._registry = registry
         self._role_budget_used: dict[str, float] = {}
         self._budget_per_instance_pct = max(0.01, min(1.0, budget_per_instance_pct))
+
+        # ── Load durable state from ConfigStore (survives restarts) ────────
+        if _CONFIG_STORE_AVAILABLE:
+            try:
+                raw_instances = config_store.get(_KEY_INSTANCES, default={})
+                if isinstance(raw_instances, dict):
+                    self._instances = {
+                        iid: AgentInstance(
+                            instance_id=iid,
+                            role_id=data.get("role_id", ""),
+                            status=data.get("status", "stopped"),
+                            workload=data.get("workload", ""),
+                            spawned_at=data.get("spawned_at", 0.0),
+                        )
+                        for iid, data in raw_instances.items()
+                        if isinstance(data, dict)
+                    }
+                raw_budget = config_store.get(_KEY_BUDGET, default={})
+                if isinstance(raw_budget, dict):
+                    self._role_budget_used = {
+                        k: float(v) for k, v in raw_budget.items() if isinstance(v, (int, float))
+                    }
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "InstanceScaler: failed to load durable state: %s", exc
+                )
+
+    def _persist_state(self) -> None:
+        """Persist instances and budget state to the ConfigStore.
+
+        Called after any state-mutating operation so the scaler state
+        survives restarts and is consistent across workers.
+        """
+        if not _CONFIG_STORE_AVAILABLE:
+            return
+        try:
+            instances_data = {
+                iid: {
+                    "role_id": inst.role_id,
+                    "status": inst.status,
+                    "workload": inst.workload,
+                    "spawned_at": inst.spawned_at,
+                }
+                for iid, inst in self._instances.items()
+            }
+            config_store.set(_KEY_INSTANCES, instances_data)
+            config_store.set(_KEY_BUDGET, self._role_budget_used)
+        except Exception as exc:
+            logging.getLogger(__name__).error(
+                "InstanceScaler: failed to persist state: %s", exc
+            )
 
     def spawn(
         self,
@@ -174,6 +236,9 @@ class InstanceScaler:
             # the role's max_budget.
             self._release_budget_for_instance(instance, reserve=True)
 
+            # Persist durable state
+            self._persist_state()
+
             return instance
 
     def _release_budget_for_instance(
@@ -209,6 +274,8 @@ class InstanceScaler:
                 current = self._role_budget_used.get(role_id, 0.0)
                 self._role_budget_used[role_id] = max(0.0, current - reserved)
                 instance._budget_reserved = 0.0  # type: ignore[attr-defined]
+                # Persist budget state
+                self._persist_state()
 
     def start(self, instance_id: str) -> bool:
         """Start an instance (move from SPAWNED to RUNNING).
@@ -244,6 +311,7 @@ class InstanceScaler:
 
             instance.status = InstanceStatus.RUNNING
             instance.started_at = time.time()
+            self._persist_state()
             return True
 
     def complete(self, instance_id: str, result: str = "", progress: float = 1.0) -> bool:
@@ -258,6 +326,7 @@ class InstanceScaler:
             instance.completed_at = time.time()
 
             self._release_budget_for_instance(instance)
+            self._persist_state()
 
             return True
 
@@ -272,6 +341,7 @@ class InstanceScaler:
             instance.completed_at = time.time()
 
             self._release_budget_for_instance(instance)
+            self._persist_state()
 
             return True
 
@@ -285,6 +355,7 @@ class InstanceScaler:
             instance.completed_at = time.time()
 
             self._release_budget_for_instance(instance)
+            self._persist_state()
 
             return True
 
@@ -324,6 +395,8 @@ class InstanceScaler:
                     instance.completed_at = time.time()
                     self._release_budget_for_instance(instance)
                     terminated += 1
+            if terminated > 0:
+                self._persist_state()
             return terminated
 
     def list_instances(

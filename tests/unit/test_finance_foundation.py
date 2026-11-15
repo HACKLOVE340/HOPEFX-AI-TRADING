@@ -496,17 +496,37 @@ class TestRiskEnforcementService(unittest.TestCase):
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
-    def test_enforce_without_manager_uses_default(self) -> None:
-        """Enforcement without a risk manager still persists a decision."""
+    def test_enforce_fail_closed_without_manager(self) -> None:
+        """Fail-closed: no risk manager or gatekeeper means REJECT."""
         result = self.service.enforce(
             account_id="acc-1",
             symbol="EURUSD",
             side="buy",
             quantity=Decimal("1.0"),
         )
-        # With no risk manager or gatekeeper, the default is approved
-        self.assertTrue(result.approved)
+        # FAIL-CLOSED: with no risk validator configured, the order is rejected
+        self.assertFalse(result.approved)
+        self.assertIn("no_risk_manager_configured", result.reason_codes)
         self.assertEqual(result.policy_version, "hopefx-risk-v1")
+
+    def test_enforce_gatekeeper_approves(self) -> None:
+        """A gatekeeper that approves produces an approved decision."""
+        gate = MagicMock()
+        gate.evaluate.return_value = MagicMock(
+            passed=True,
+            reasons=[],
+            message="",
+            limits={"max_drawdown": "20%"},
+        )
+        self.service._gate = gate
+
+        result = self.service.enforce(
+            account_id="acc-1",
+            symbol="EURUSD",
+            side="buy",
+            quantity=Decimal("1.0"),
+        )
+        self.assertTrue(result.approved)
 
     def test_enforce_with_gatekeeper_reject(self) -> None:
         """A gatekeeper that rejects produces an unapproved decision."""

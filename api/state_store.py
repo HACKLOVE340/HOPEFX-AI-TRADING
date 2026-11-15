@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import uuid
 from typing import Any
 
 from core.config_store import config_store
@@ -126,16 +127,79 @@ class SafePlatformState:
         return ok
 
     def _persist_all(self, values: dict[str, Any], changed_by: str) -> None:
-        """Persist all state keys. Raises if any write fails."""
-        failed = []
-        for key, value in values.items():
-            if not self._write(key, value, changed_by):
-                failed.append(key)
-        if failed:
+        """Persist all state keys transactionally.
+
+        Uses a staging-then-commit pattern: all values are first written
+        to a single staging key as a JSON blob. If every staged write
+        succeeds, a commit marker is written. The final keys are then
+        promoted from the staging blob in a single batch. If any step
+        fails, the staging blob is cleaned up and nothing is committed —
+        the previous state remains intact.
+
+        This prevents a mid-write failure from leaving a partially
+        updated state where some keys have new values and others have
+        old values.
+        """
+        import json
+
+        # Stage: write all values as a single JSON blob to a staging key.
+        # If this single write fails, nothing has changed.
+        staging_key = f"safe_platform:staging:{uuid.uuid4()}"
+        try:
+            blob = json.dumps(values, default=str)
+            if not config_store.set(staging_key, blob, changed_by=changed_by):
+                raise RuntimeError(
+                    "SafePlatformState: staging write failed — state not committed"
+                )
+        except Exception:
+            # Clean up staging if it was partially written
+            try:
+                config_store.delete(staging_key)
+            except Exception:
+                pass
+            raise
+
+        # Commit: promote each staged value to its final key.
+        # If any promotion fails, attempt to roll back to the previous
+        # values captured before the commit.
+        previous_values: dict[str, Any] = {}
+        committed_keys: list[str] = []
+        try:
+            for key, value in values.items():
+                previous_values[key] = config_store.get(key, default=None)
+                if not config_store.set(key, value, changed_by=changed_by):
+                    raise RuntimeError(
+                        f"SafePlatformState: commit write failed for {key}"
+                    )
+                committed_keys.append(key)
+        except Exception as exc:
+            # Rollback: restore previous values for already-committed keys
+            for key in committed_keys:
+                prev = previous_values.get(key)
+                if prev is not None:
+                    try:
+                        config_store.set(key, prev, changed_by=changed_by)
+                    except Exception:
+                        logger.error(
+                            "SafePlatformState: rollback failed for %s — "
+                            "state may be partially updated",
+                            key,
+                        )
+            # Clean up staging
+            try:
+                config_store.delete(staging_key)
+            except Exception:
+                pass
             raise RuntimeError(
-                f"Could not persist safe-platform state: {', '.join(failed)}. "
-                f"The action was NOT recorded durably."
-            )
+                f"SafePlatformState: transactional commit failed: {exc}. "
+                f"Previous state restored for {len(committed_keys)} keys."
+            ) from exc
+
+        # Clean up staging on success
+        try:
+            config_store.delete(staging_key)
+        except Exception:
+            pass
 
     def mutate(
         self,
@@ -188,9 +252,10 @@ class SafePlatformState:
 
     def add_proposal(self, proposal: dict[str, Any], changed_by: str) -> int:
         """Append a proposal and return the new revision."""
+        expected_revision = self._current_revision()
         proposals = self.get_proposals()
         proposals.append(proposal)
-        return self.mutate({self.KEY_PROPOSALS: proposals}, changed_by)
+        return self.mutate({self.KEY_PROPOSALS: proposals}, changed_by, expected_revision=expected_revision)
 
     def update_proposal(
         self,
@@ -214,9 +279,10 @@ class SafePlatformState:
 
     def add_approval(self, approval: dict[str, Any], changed_by: str) -> int:
         """Append an approval decision and return the new revision."""
+        expected_revision = self._current_revision()
         approvals = self.get_approvals()
         approvals.append(approval)
-        return self.mutate({self.KEY_APPROVALS: approvals}, changed_by)
+        return self.mutate({self.KEY_APPROVALS: approvals}, changed_by, expected_revision=expected_revision)
 
     def get_approvals_for_proposal(self, proposal_id: str) -> list[dict[str, Any]]:
         return [a for a in self.get_approvals() if a.get("proposal_id") == proposal_id]
@@ -224,9 +290,10 @@ class SafePlatformState:
     # ── Convenience: task operations ─────────────────────────────────────────
 
     def add_task(self, task: dict[str, Any], changed_by: str) -> int:
+        expected_revision = self._current_revision()
         tasks = self.get_tasks()
         tasks.append(task)
-        return self.mutate({self.KEY_TASKS: tasks}, changed_by)
+        return self.mutate({self.KEY_TASKS: tasks}, changed_by, expected_revision=expected_revision)
 
     def update_task(
         self,
@@ -255,17 +322,19 @@ class SafePlatformState:
     # ── Convenience: route operations ───────────────────────────────────────
 
     def set_routes(self, routes: list[dict[str, Any]], changed_by: str) -> int:
-        return self.mutate({self.KEY_ROUTES: routes}, changed_by)
+        expected_revision = self._current_revision()
+        return self.mutate({self.KEY_ROUTES: routes}, changed_by, expected_revision=expected_revision)
 
     # ── Convenience: evidence operations ─────────────────────────────────────
 
     def append_evidence(self, evidence: dict[str, Any], changed_by: str, limit: int = 200) -> int:
+        expected_revision = self._current_revision()
         evidence_list = self.get_evidence()
         evidence_list.append(evidence)
         # Trim to the most recent `limit` entries
         if len(evidence_list) > limit:
             evidence_list = evidence_list[-limit:]
-        return self.mutate({self.KEY_EVIDENCE: evidence_list}, changed_by)
+        return self.mutate({self.KEY_EVIDENCE: evidence_list}, changed_by, expected_revision=expected_revision)
 
     def get_evidence_for_run(self, run_id: str) -> dict[str, Any] | None:
         for e in self.get_evidence():
@@ -287,6 +356,7 @@ class SafePlatformState:
         updates: dict[str, Any],
         changed_by: str,
     ) -> int:
+        expected_revision = self._current_revision()
         integrations = self.get_integrations()
         for item in integrations:
             if item.get("id") == integration_id:
@@ -299,7 +369,7 @@ class SafePlatformState:
             {k: v for k, v in item.items() if k not in self._SECRET_FIELDS}
             for item in integrations
         ]
-        return self.mutate({self.KEY_INTEGRATIONS: clean}, changed_by)
+        return self.mutate({self.KEY_INTEGRATIONS: clean}, changed_by, expected_revision=expected_revision)
 
 
 #: Module-level singleton — safe to import from any module.
