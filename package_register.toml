@@ -12,7 +12,11 @@ tier = "core"
 # the detector into `ai` — forks the definition of a regime, and `ml.regime` is a
 # different (HMM) detector whose artifacts these exports do not have. Reviewed decision,
 # 2026-11-05 — see docs/architecture/package-ownership.md for the reasoning.
-imports = ["api", "backtesting", "cache", "config", "core", "database", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security", "strategies"]
+# `execution` is allowed for `ai/departments/markets_execution.py:216` which looks up
+# a running `ExecutionEngine` instance (module singleton or app_state) to report broker
+# status in the council panel. The import is inside a try/except and returns None when
+# no engine is available — it does not construct an engine. Reviewed decision, 2026-11-14.
+imports = ["api", "backtesting", "cache", "config", "core", "database", "execution", "invariants", "ml", "news", "persistence", "redis", "resilience", "risk", "security", "strategies"]
 forbidden_importers = []
 
 [package.analysis]
@@ -276,7 +280,12 @@ forbidden_importers = []
 domain = "commerce"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "core", "database", "notifications"]
+# `compliance` is allowed for `monetization/affiliate.py:1126` which calls
+# `compliance.aml.get_aml_gate` to screen affiliate commission withdrawals for
+# sanctions/PEP compliance. Previously this path was unreachable, so a regulated
+# money movement bypassed AML screening. The import is inside a try/except and
+# fails closed when the gate errors. Reviewed decision, 2026-11-14.
+imports = ["ai", "api", "compliance", "core", "database", "notifications"]
 forbidden_importers = []
 
 [package.monitoring]
