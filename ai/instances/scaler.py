@@ -82,11 +82,25 @@ class AgentInstance:
 class InstanceScaler:
     """Creates and manages dynamic instances of agent roles."""
 
-    def __init__(self, registry: Any | None = None) -> None:
+    def __init__(
+        self,
+        registry: Any | None = None,
+        *,
+        budget_per_instance_pct: float = 0.1,
+    ) -> None:
+        """Initialize the scaler.
+
+        ``budget_per_instance_pct`` is the fraction of a role's
+        max_budget that each instance reserves. Default 0.1 (10%)
+        means 10 instances can run before the budget is exhausted.
+        This is configurable so deployments can tune it based on
+        actual per-instance cost.
+        """
         self._lock = threading.RLock()
         self._instances: dict[str, AgentInstance] = {}
         self._registry = registry
         self._role_budget_used: dict[str, float] = {}
+        self._budget_per_instance_pct = max(0.01, min(1.0, budget_per_instance_pct))
 
     def spawn(
         self,
@@ -133,7 +147,7 @@ class InstanceScaler:
         with self._lock:
             # Check per-role budget ceiling
             used = self._role_budget_used.get(role_id, 0.0)
-            if used >= max_budget:
+            if used >= max_budget - 1e-9:
                 raise ValueError(
                     f"Role '{role_id}' has exhausted its budget "
                     f"(${used:.2f} / ${max_budget:.2f})"
@@ -169,12 +183,12 @@ class InstanceScaler:
 
         Uses an explicit per-instance allocation: each instance is
         assigned a fixed share stored on the instance itself, so the
-        release is exact regardless of how many other instances exist
-        or what their statuses are. The default allocation is 10% of
-        the role's max_budget per instance, capped at 100 instances.
+        release is exact and idempotent — releasing twice does nothing
+        because the reservation is zeroed after the first release.
 
-        This ensures multi-instance spawning works: 10 instances each
-        allocate 10% = 100% of the budget, and the 11th is refused.
+        The allocation is configurable via ``budget_per_instance_pct``
+        (default 10% of max_budget). With 10%, 10 instances consume
+        the full budget and the 11th is refused.
         """
         role_id = instance.role_id
         max_budget = instance.max_budget
@@ -182,18 +196,19 @@ class InstanceScaler:
             return
 
         if reserve:
-            # Fixed per-instance allocation: 10% of max_budget
-            per_instance = max_budget * 0.1
+            per_instance = max_budget * self._budget_per_instance_pct
             instance._budget_reserved = per_instance  # type: ignore[attr-defined]
             self._role_budget_used[role_id] = (
                 self._role_budget_used.get(role_id, 0.0) + per_instance
             )
         else:
-            # Release exactly what this instance reserved
+            # Release exactly what this instance reserved, then zero
+            # it so a second release is a no-op (idempotent).
             reserved = getattr(instance, "_budget_reserved", 0.0)
             if reserved > 0:
                 current = self._role_budget_used.get(role_id, 0.0)
                 self._role_budget_used[role_id] = max(0.0, current - reserved)
+                instance._budget_reserved = 0.0  # type: ignore[attr-defined]
 
     def start(self, instance_id: str) -> bool:
         """Start an instance (move from SPAWNED to RUNNING).

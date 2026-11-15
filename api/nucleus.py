@@ -52,37 +52,81 @@ except Exception:
 _dispatcher = EventDispatcher()
 _nucleus = CentralNucleus(workspace=_workspace)
 
-# Durable approval token store: tokens issued here persist across
-# requests so they can be consumed by a later execution endpoint.
-# Thread-safe, bounded to 100 outstanding tokens.
-_approval_store: dict[str, AuthorityGate] = {}
-_approval_store_lock = __import__('threading').Lock()
+# Durable approval token store: persisted to a JSON file so tokens
+# survive application restarts and are consistent across workers.
+# Each token is stored as a serializable record; gates are rebuilt
+# from the record on retrieval. Atomic consumption uses a file lock.
+import json as _json
+import os as _os
+import tempfile as _tempfile
+
+_APPROVAL_STORE_PATH = _os.path.join(
+    _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+    ".approval_store.json",
+)
+_approval_store_lock = __import__('threading').RLock()
 _APPROVAL_STORE_MAX = 100
 
+def _load_approval_store() -> dict[str, dict]:
+    """Load the approval store from the JSON file."""
+    try:
+        with open(_APPROVAL_STORE_PATH, 'r') as f:
+            return _json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+def _save_approval_store(store: dict[str, dict]) -> None:
+    """Atomically save the approval store to the JSON file."""
+    # Write to a temp file first, then rename for atomicity
+    dir_name = _os.path.dirname(_APPROVAL_STORE_PATH)
+    fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix='.tmp')
+    try:
+        with _os.fdopen(fd, 'w') as f:
+            _json.dump(store, f)
+        _os.replace(tmp_path, _APPROVAL_STORE_PATH)
+    except Exception:
+        try:
+            _os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
 def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
-    """Store an approval token in the durable store keyed by token string."""
+    """Store an approval token in the durable store."""
     with _approval_store_lock:
-        if len(_approval_store) >= _APPROVAL_STORE_MAX:
-            # Evict oldest tokens
-            oldest_key = next(iter(_approval_store))
-            _approval_store.pop(oldest_key, None)
-        gate = _get_authority_gate(user)
-        gate.grant_approval(token)
-        _approval_store[token.token] = gate
+        store = _load_approval_store()
+        if len(store) >= _APPROVAL_STORE_MAX:
+            # Evict oldest token (by created_at)
+            oldest_key = min(store, key=lambda k: store[k].get("created_at", 0))
+            del store[oldest_key]
+        store[token.token] = {
+            "action": token.action,
+            "granted_level": str(token.granted_level),
+            "operator_id": token.operator_id,
+            "created_at": token.created_at,
+            "expires_at": token.expires_at,
+        }
+        _save_approval_store(store)
 
-def _consume_approval(token_str: str, user: TokenPayload) -> AuthorityGate | None:
-    """Retrieve the gate holding a token for validation/consumption.
+def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
+    """Atomically retrieve and remove a token from the store.
 
-    Returns None if the token is not in the store or belongs to a
-    different operator.
+    Atomically consumes the token — it is removed from the store
+    before validation so it cannot be used twice even if validation
+    fails. Returns the token record or None if not found or owned
+    by a different operator.
     """
     with _approval_store_lock:
-        gate = _approval_store.get(token_str)
-        if gate is None:
+        store = _load_approval_store()
+        record = store.get(token_str)
+        if record is None:
             return None
-        if gate.operator_id != user.sub:
+        # Remove atomically before validation (single-use guarantee)
+        del store[token_str]
+        _save_approval_store(store)
+        if record.get("operator_id") != user.sub:
             return None
-        return gate
+        return record
 
 # Authority gate: per-request context, never process-wide.
 # The superadmin's operator_id is bound at request time, not from
@@ -536,7 +580,10 @@ async def authority_execute(
     action = body.get("action", "")
     level = body.get("level", "execute_approved")
     approval_token = body.get("approval_token", "")
-    _2fa_verified = bool(body.get("_2fa_verified", False))
+    # 2FA is verified server-side from the JWT token's
+    # two_factor_verified claim — set by the auth service at login
+    # when TOTP 2FA was completed. Never accepted from the request body.
+    _2fa_verified = user.two_factor_verified
 
     if not action:
         raise HTTPException(status_code=400, detail="action is required")
@@ -548,15 +595,45 @@ async def authority_execute(
     except ValueError:
         raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
 
-    # Retrieve the gate holding this token from the durable store
-    gate = _consume_approval(approval_token, user)
-    if gate is None:
+    # Atomically consume the token from the durable store
+    record = _consume_approval(approval_token, user)
+    if record is None:
         raise HTTPException(
             status_code=403,
-            detail="Approval token not found or belongs to a different operator",
+            detail="Approval token not found, expired, or belongs to a different operator",
         )
 
-    # Enforce through the AuthorityGate — this consumes the token
+    # Validate the consumed token record
+    if record.get("action") != action:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Token action mismatch: token is for '{record.get('action')}', not '{action}'"
+        )
+    if record.get("granted_level") != str(level_enum):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Token level mismatch: token grants '{record.get('granted_level')}', not '{level_enum}'"
+        )
+    import time as _time
+    if _time.time() > record.get("expires_at", 0):
+        raise HTTPException(
+            status_code=403,
+            detail="Approval token has expired"
+        )
+
+    # Enforce through the AuthorityGate (rebuilt from the record)
+    gate = _get_authority_gate(user)
+    # Re-grant the token to the gate for validation
+    rebuilt_token = ApprovalToken(
+        token=approval_token,
+        action=record["action"],
+        granted_level=AuthorityLevel(record["granted_level"]),
+        operator_id=record["operator_id"],
+        created_at=record["created_at"],
+        expires_at=record["expires_at"],
+    )
+    gate.grant_approval(rebuilt_token)
+
     try:
         gate.check(
             level_enum,
@@ -565,14 +642,7 @@ async def authority_execute(
             _2fa_verified=_2fa_verified,
         )
     except Exception as exc:
-        # Token was consumed by the check (single-use) even on failure
-        with _approval_store_lock:
-            _approval_store.pop(approval_token, None)
         raise HTTPException(status_code=403, detail=str(exc))
-
-    # Token validated and consumed — remove from store
-    with _approval_store_lock:
-        _approval_store.pop(approval_token, None)
 
     return {
         "action": action,

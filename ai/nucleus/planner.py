@@ -51,6 +51,18 @@ class ComplexityLevel(StrEnum):
     DEEP = "deep"
 
 
+class TaskOutcome(StrEnum):
+    """Structured outcome of a single agent task execution.
+
+    This replaces string-based failure detection. The outcome is
+    determined by the execution result, not by searching text.
+    """
+
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
 @dataclass(frozen=True)
 class AgentAssignment:
     """One agent selected for a task, with its role and reasoning."""
@@ -316,7 +328,7 @@ class CentralNucleus:
 
             # Start all ready tasks
             for task_id in graph.ready():
-                graph.start(task_id)
+                graph.started(task_id)
                 assignment = plan.assignments[
                     plan.graph_tasks.index(task_id)
                 ]
@@ -328,20 +340,19 @@ class CentralNucleus:
                 }
 
             # Execute each task: the agent runs its assigned work.
-            # The result text determines the task status — a FAILED
-            # result means the task failed. Failed tasks are never
-            # marked as succeeded.
+            # Each task returns a structured TaskOutcome — not a string
+            # to be searched. Failed tasks are never marked as succeeded.
             for i, (task_id, assignment) in enumerate(
                 zip(plan.graph_tasks, plan.assignments)
             ):
-                result_text = self._run_agent_task(
+                outcome, result_text = self._run_agent_task(
                     assignment, request, task_id, operator_id
                 )
                 execution_results[task_id]["result"] = result_text
+                execution_results[task_id]["outcome"] = str(outcome)
 
-                # Determine status from the result: FAILED text means
-                # the task failed. This prevents false-success reporting.
-                if "FAILED:" in result_text:
+                # Use the structured outcome to set the task status
+                if outcome == TaskOutcome.FAILED:
                     execution_results[task_id]["status"] = "failed"
                     graph.completed(task_id, "failed")
                 else:
@@ -355,10 +366,14 @@ class CentralNucleus:
                         agent_id=assignment.agent_id,
                         task_id=task_id,
                         finding=result_text,
-                        confidence=0.5 if "FAILED:" in result_text else 0.7,
+                        confidence=0.5 if outcome == TaskOutcome.FAILED else 0.7,
                         division=assignment.division,
                         operator_id=operator_id,
-                        disagreements=() if "FAILED:" not in result_text else (result_text[:200],),
+                        disagreements=(
+                            (result_text[:200],)
+                            if outcome == TaskOutcome.FAILED
+                            else ()
+                        ),
                     )
 
             # Run verification before synthesis
@@ -373,8 +388,17 @@ class CentralNucleus:
 
             synthesis = self._synthesize(plan, execution_results, ws, verification_record)
 
-            # Overall status reflects verification
-            if verification_record is not None:
+            # Overall status reflects EVERY failed or incomplete task.
+            # If any agent task failed, the overall status is not
+            # "completed" — it is "completed_with_failures".
+            has_failures = any(
+                r.get("status") == "failed"
+                for r in execution_results.values()
+            )
+
+            if has_failures:
+                overall_status = "completed_with_failures"
+            elif verification_record is not None:
                 overall_status = "completed" if (
                     verification_record.overall_status.value in ("passed", "warning")
                 ) else "completed_with_issues"
@@ -408,13 +432,13 @@ class CentralNucleus:
         request: str,
         task_id: str,
         operator_id: str = "default",
-    ) -> str:
+    ) -> tuple[TaskOutcome, str]:
         """Run a single agent's assigned task through the real ToolBus.
 
-        Resolves the department's action handler from the ToolBus and
-        invokes it with the correct `operator` keyword argument. If the
-        handler is not available, refused, or raises, the task is marked
-        FAILED with the actual error — never a fabricated success.
+        Returns a structured (outcome, result_text) tuple. The outcome
+        is determined by the execution result — not by searching text.
+        If the handler is not available, refused, or raises, the
+        outcome is FAILED with the actual error.
         """
         division = assignment.division or "general"
         role = assignment.role
@@ -425,10 +449,11 @@ class CentralNucleus:
             bus = get_default_bus()
             if bus is None:
                 return (
+                    TaskOutcome.FAILED,
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
-                    f"FAILED: No ToolBus is connected. Agent execution "
-                    f"requires a registered department handler on the bus."
+                    f"No ToolBus is connected. Agent execution requires "
+                    f"a registered department handler on the bus."
                 )
 
             # Map division to a department action name
@@ -461,18 +486,20 @@ class CentralNucleus:
             if not getattr(result, "allowed", False):
                 reason_codes = getattr(result, "reason_codes", ("unknown",))
                 return (
+                    TaskOutcome.FAILED,
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
-                    f"FAILED: ToolBus refused invocation of '{action}'. "
+                    f"ToolBus refused invocation of '{action}'. "
                     f"Reason codes: {', '.join(reason_codes)}"
                 )
 
             value = getattr(result, "value", None)
             if value is None:
                 return (
+                    TaskOutcome.FAILED,
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
-                    f"FAILED: Handler '{action}' returned no value."
+                    f"Handler '{action}' returned no value."
                 )
 
             # Serialize the real handler result
@@ -483,6 +510,7 @@ class CentralNucleus:
                 value_str = str(value)
 
             return (
+                TaskOutcome.SUCCEEDED,
                 f"[{division.title()} Division — {role}] "
                 f"Task: {assignment.reason}. "
                 f"Handler '{action}' executed successfully on the ToolBus. "
@@ -491,9 +519,10 @@ class CentralNucleus:
 
         except Exception as exc:
             return (
+                TaskOutcome.FAILED,
                 f"[{division.title()} Division — {role}] "
                 f"Task: {assignment.reason}. "
-                f"FAILED: Handler execution raised {type(exc).__name__}: {exc}"
+                f"Handler execution raised {type(exc).__name__}: {exc}"
             )
 
     def _synthesize(
@@ -501,27 +530,41 @@ class CentralNucleus:
         plan: NucleusPlan,
         results: Mapping[str, Any],
         workspace: Any | None,
+        verification_record: Any | None = None,
     ) -> str:
-        """Synthesize agent results into one coherent response."""
+        """Synthesize agent results into one coherent response.
+
+        Failed tasks are explicitly listed in the synthesis — they are
+        not omitted. Verification results are appended when available.
+        """
         if plan.synthesis_strategy == "direct":
             return "Direct synthesis — no agents were dispatched."
 
         divisions: list[str] = []
+        failed_count = 0
         for task_id, result in results.items():
             agent = result.get("agent", "unknown")
             role = result.get("role", "unknown")
             status = result.get("status", "unknown")
             divisions.append(f"{role} ({agent}): {status}")
+            if status == "failed":
+                failed_count += 1
 
         if plan.synthesis_strategy == "council_debate":
+            verdict = "Disagreements are preserved and require resolution before this synthesis is treated as verified."
+            if failed_count > 0:
+                verdict = f"{failed_count} agent(s) failed. The synthesis below includes their failure records."
             return (
                 f"Council synthesis over {len(plan.assignments)} agents:\n"
                 + "\n".join(f"  - {d}" for d in divisions)
-                + "\n\nDisagreements are preserved and require resolution "
-                "before this synthesis is treated as verified."
+                + "\n\n" + verdict
             )
 
+        verdict = "All agents completed successfully."
+        if failed_count > 0:
+            verdict = f"{failed_count} of {len(plan.assignments)} agent(s) failed."
         return (
             f"Merged synthesis over {len(plan.assignments)} agents:\n"
             + "\n".join(f"  - {d}" for d in divisions)
+            + f"\n\n{verdict}"
         )
