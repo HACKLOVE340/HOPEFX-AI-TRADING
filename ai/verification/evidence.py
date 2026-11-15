@@ -138,6 +138,13 @@ class EvidenceVerifier:
     checks — if any source fails to resolve, or any calculation
     is inconsistent, or an independent reviewer refutes the finding,
     the final status is downgraded accordingly.
+
+    **Independent review is default-required (Stage 5):**
+    If no ``reviewer`` is configured, the verifier refuses to produce
+    a PASSED verdict — every finding is at minimum downgraded to
+    UNRESOLVED because it has not been independently reviewed. This
+    closes the gap where a finding could be called verified based on
+    heuristic checks alone with no independent review.
     """
 
     def __init__(
@@ -206,7 +213,9 @@ class EvidenceVerifier:
                 if final_status == VerificationStatus.PASSED:
                     final_status = VerificationStatus.WARNING
 
-        # Independent review can downgrade or upgrade
+        # Independent review can downgrade or upgrade.
+        # If no reviewer is configured, the verdict is "unreviewed" —
+        # the finding cannot be called PASSED without independent review.
         if review_verdict == "refuted":
             final_issues.append("Independent reviewer refuted this finding")
             final_status = VerificationStatus.FAILED
@@ -214,6 +223,16 @@ class EvidenceVerifier:
             final_issues.append("Independent reviewer is uncertain about this finding")
             if final_status == VerificationStatus.PASSED:
                 final_status = VerificationStatus.WARNING
+        elif review_verdict in ("unreviewed", "not_reviewed"):
+            # No reviewer configured — independent review is default-required.
+            # Downgrade PASSED to UNRESOLVED: a finding without independent
+            # review is not verified.
+            final_issues.append(
+                "No independent reviewer configured — finding cannot be "
+                "verified without independent review (default-required)"
+            )
+            if final_status == VerificationStatus.PASSED:
+                final_status = VerificationStatus.UNRESOLVED
 
         # Corroboration contradiction downgrades
         if corroboration == "contradicted":

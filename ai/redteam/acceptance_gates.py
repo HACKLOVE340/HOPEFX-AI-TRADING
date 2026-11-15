@@ -821,9 +821,13 @@ def _has_method(module_path: str, class_name: str, method_name: str) -> bool:
 
 
 def _count_redteam_actions() -> int:
+    # Independence: do NOT import ai.departments (forbidden dependency).
+    # Instead, discover Red Team actions by inspecting the Red Team's
+    # own registry — the Red Team reports on departments but must not
+    # import their code.
     try:
-        from ai.departments import redteam as rt
-        return len(rt.__all__)
+        from ai.redteam.capabilities import build_red_team_registry
+        return len(build_red_team_registry())
     except Exception:
         return 0
 

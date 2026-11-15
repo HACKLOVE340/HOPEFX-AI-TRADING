@@ -248,9 +248,67 @@ def upgrade() -> None:
         op.create_index("ix_lifecycle_states_current_status", "lifecycle_states", ["current_status"])
         op.create_index("ix_lifecycle_states_created_at", "lifecycle_states", ["created_at"])
 
+    # ── event_consumer_state ─────────────────────────────────────────────
+    if not _has_table("event_consumer_state"):
+        op.create_table(
+            "event_consumer_state",
+            sa.Column("id", _PK, primary_key=True, autoincrement=True),
+            sa.Column("scope", sa.String(50), nullable=False),
+            sa.Column("event_id", sa.String(36), nullable=False),
+            sa.Column("consumed_at", sa.DateTime(timezone=True), nullable=False),
+            sa.UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),
+        )
+        op.create_index("ix_event_consumer_state_scope", "event_consumer_state", ["scope"])
+        op.create_index("ix_event_consumer_state_event_id", "event_consumer_state", ["event_id"])
+
+    # ── memory_category_entries ──────────────────────────────────────────
+    if not _has_table("memory_category_entries"):
+        op.create_table(
+            "memory_category_entries",
+            sa.Column("id", _PK, primary_key=True, autoincrement=True),
+            sa.Column("entry_id", sa.String(36), unique=True, nullable=False),
+            sa.Column("category", sa.String(20), nullable=False),
+            sa.Column("agent_id", sa.String(100), nullable=False),
+            sa.Column("division", sa.String(50), nullable=True),
+            sa.Column("content", sa.Text(), nullable=False),
+            sa.Column("metadata_json", sa.Text(), nullable=True),
+            sa.Column("verified", sa.Boolean(), nullable=False, server_default="0"),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        )
+        op.create_index("ix_memory_category_entries_entry_id", "memory_category_entries", ["entry_id"])
+        op.create_index("ix_memory_category_entries_category", "memory_category_entries", ["category"])
+        op.create_index("ix_memory_category_entries_agent_id", "memory_category_entries", ["agent_id"])
+        op.create_index("ix_memory_category_entries_division", "memory_category_entries", ["division"])
+        op.create_index("ix_memory_category_entries_created_at", "memory_category_entries", ["created_at"])
+
+    # ── red_team_findings ────────────────────────────────────────────────
+    if not _has_table("red_team_findings"):
+        op.create_table(
+            "red_team_findings",
+            sa.Column("id", _PK, primary_key=True, autoincrement=True),
+            sa.Column("finding_id", sa.String(36), unique=True, nullable=False),
+            sa.Column("title", sa.String(200), nullable=False),
+            sa.Column("description", sa.Text(), nullable=False),
+            sa.Column("severity", sa.String(20), nullable=False, server_default="medium"),
+            sa.Column("division", sa.String(50), nullable=True),
+            sa.Column("reported_by", sa.String(100), nullable=False),
+            sa.Column("reported_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("reviewed_by", sa.String(100), nullable=True),
+            sa.Column("review_decision", sa.String(20), nullable=True),
+            sa.Column("review_notes", sa.Text(), nullable=True),
+            sa.Column("reviewed_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("status", sa.String(20), nullable=False, server_default="open"),
+        )
+        op.create_index("ix_red_team_findings_finding_id", "red_team_findings", ["finding_id"])
+        op.create_index("ix_red_team_findings_division", "red_team_findings", ["division"])
+        op.create_index("ix_red_team_findings_status", "red_team_findings", ["status"])
+
 
 def downgrade() -> None:
     tables = [
+        "red_team_findings",
+        "memory_category_entries",
+        "event_consumer_state",
         "lifecycle_states",
         "event_outbox",
         "risk_decisions",

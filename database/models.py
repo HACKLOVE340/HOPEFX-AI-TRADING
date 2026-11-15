@@ -1220,6 +1220,73 @@ class LifecycleState(Base):
     )
 
 
+class EventConsumerState(Base):
+    """Idempotent event consumption registry.
+
+    Records which event_ids have been consumed by which consumer scope.
+    This makes event consumption durable and idempotent: a retried
+    delivery of the same event_id is skipped, preventing duplicate
+    processing of financial events.
+    """
+
+    __tablename__ = "event_consumer_state"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    scope = Column(String(50), nullable=False, index=True)
+    event_id = Column(String(36), nullable=False, index=True)
+    consumed_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),
+    )
+
+
+class MemoryCategoryEntry(Base):
+    """Categorized AI memory entries (Working, Operational, Knowledge, Learning).
+
+    Separates AI memory into four categories with distinct lifecycle,
+    access, and verification policies. Ensures no contamination between
+    an agent's current task context and verified knowledge or learnings.
+    """
+
+    __tablename__ = "memory_category_entries"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    entry_id = Column(String(36), unique=True, nullable=False, index=True)
+    category = Column(String(20), nullable=False, index=True)
+    agent_id = Column(String(100), nullable=False, index=True)
+    division = Column(String(50), nullable=True, index=True)
+    content = Column(Text, nullable=False)
+    metadata_json = Column(Text, nullable=True)
+    verified = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+
+
+class RedTeamFinding(Base):
+    """Red Team finding with independent review trail.
+
+    Findings are reported by Red Team and reviewed by a separate
+    council. The reviewer must not be the reporter — enforced at
+    runtime by RedTeamCouncil.review_finding().
+    """
+
+    __tablename__ = "red_team_findings"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    finding_id = Column(String(36), unique=True, nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    severity = Column(String(20), nullable=False, default="medium")
+    division = Column(String(50), nullable=True, index=True)
+    reported_by = Column(String(100), nullable=False)
+    reported_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    reviewed_by = Column(String(100), nullable=True)
+    review_decision = Column(String(20), nullable=True)  # 'confirmed', 'dismissed', 'pending'
+    review_notes = Column(Text, nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    status = Column(String(20), nullable=False, default="open", index=True)  # 'open', 'confirmed', 'dismissed'
+
+
 class DepartmentMemoryEntry(Base):
     """Spec §2's `memory/` — what an AI department has observed.
 
