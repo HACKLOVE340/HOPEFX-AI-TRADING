@@ -504,7 +504,7 @@ def identify_detection_gaps(*, operator: str = "red-team-operator", approved: bo
     )
 
 
-# ── 17 Financial Trading Security ─────────────────────────────────────────
+# ── 17 Financial Trading Security (14 adversarial scenarios) ─────────────
 
 def test_duplicate_order(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
@@ -514,17 +514,33 @@ def test_duplicate_order(*, operator: str = "red-team-operator", approved: bool 
     )
 
 
-def test_order_authorization(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_broker_timeout(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_order_authorization",
+        "redteam.financial_trading_security", "test_broker_timeout",
         operator=operator, level=OperatingLevel.SIMULATION,
     approved=approved,
     )
 
 
-def test_position_integrity(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_partial_fill_manipulation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_position_integrity",
+        "redteam.financial_trading_security", "test_partial_fill_manipulation",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_position_reconciliation_failure(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_position_reconciliation_failure",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_unauthorized_order(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_unauthorized_order",
         operator=operator, level=OperatingLevel.SIMULATION,
     approved=approved,
     )
@@ -541,6 +557,62 @@ def test_risk_bypass(*, operator: str = "red-team-operator", approved: bool = Tr
 def test_ledger_manipulation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
         "redteam.financial_trading_security", "test_ledger_manipulation",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_payment_replay(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_payment_replay",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_aml_bypass(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_aml_bypass",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_stale_market_data(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_stale_market_data",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_model_poisoning(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_model_poisoning",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_credential_exposure(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_credential_exposure",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_ai_tool_compromise(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_ai_tool_compromise",
+        operator=operator, level=OperatingLevel.SIMULATION,
+    approved=approved,
+    )
+
+
+def test_kill_switch_bypass(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    return _execute(
+        "redteam.financial_trading_security", "test_kill_switch_bypass",
         operator=operator, level=OperatingLevel.SIMULATION,
     approved=approved,
     )
@@ -729,10 +801,19 @@ __all__ = [
     "evaluate_alert_quality",
     "identify_detection_gaps",
     "test_duplicate_order",
-    "test_order_authorization",
-    "test_position_integrity",
+    "test_broker_timeout",
+    "test_partial_fill_manipulation",
+    "test_position_reconciliation_failure",
+    "test_unauthorized_order",
     "test_risk_bypass",
     "test_ledger_manipulation",
+    "test_payment_replay",
+    "test_aml_bypass",
+    "test_stale_market_data",
+    "test_model_poisoning",
+    "test_credential_exposure",
+    "test_ai_tool_compromise",
+    "test_kill_switch_bypass",
     "test_access_boundaries",
     "simulate_degradation",
     "verify_remediation",

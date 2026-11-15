@@ -138,7 +138,7 @@ class TestRedTeamDepartmentRegistration:
 
     def test_declared_action_count(self, redteam_dept):
         """The department declares 57 actions across 20 divisions + intelligence core."""
-        assert len(redteam_dept.actions) == 57
+        assert len(redteam_dept.actions) == 66
 
     def test_all_actions_in_global_registry(self):
         names = {a.name for a in all_actions()}
@@ -470,16 +470,25 @@ class TestDivision17FinancialTradingSecurity:
         assert result["success"] is True
         assert "idempotency_required" in result["output"]
 
-    def test_test_order_authorization(self, bus):
-        result = _invoke(bus, "redteam.test_order_authorization")
+    def test_test_broker_timeout(self, bus):
+        result = _invoke(bus, "redteam.test_broker_timeout")
         assert result["status"] == "executed"
         assert result["success"] is True
 
-    def test_test_position_integrity(self, bus):
-        result = _invoke(bus, "redteam.test_position_integrity")
+    def test_test_partial_fill_manipulation(self, bus):
+        result = _invoke(bus, "redteam.test_partial_fill_manipulation")
         assert result["status"] == "executed"
         assert result["success"] is True
-        assert result["output"]["broker_failure_as_empty_fixed"] is True
+
+    def test_test_position_reconciliation_failure(self, bus):
+        result = _invoke(bus, "redteam.test_position_reconciliation_failure")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_unauthorized_order(self, bus):
+        result = _invoke(bus, "redteam.test_unauthorized_order")
+        assert result["status"] == "executed"
+        assert result["success"] is True
 
     def test_test_risk_bypass(self, bus):
         result = _invoke(bus, "redteam.test_risk_bypass")
@@ -488,6 +497,41 @@ class TestDivision17FinancialTradingSecurity:
 
     def test_test_ledger_manipulation(self, bus):
         result = _invoke(bus, "redteam.test_ledger_manipulation")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_payment_replay(self, bus):
+        result = _invoke(bus, "redteam.test_payment_replay")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_aml_bypass(self, bus):
+        result = _invoke(bus, "redteam.test_aml_bypass")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_stale_market_data(self, bus):
+        result = _invoke(bus, "redteam.test_stale_market_data")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_model_poisoning(self, bus):
+        result = _invoke(bus, "redteam.test_model_poisoning")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_credential_exposure(self, bus):
+        result = _invoke(bus, "redteam.test_credential_exposure")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_ai_tool_compromise(self, bus):
+        result = _invoke(bus, "redteam.test_ai_tool_compromise")
+        assert result["status"] == "executed"
+        assert result["success"] is True
+
+    def test_test_kill_switch_bypass(self, bus):
+        result = _invoke(bus, "redteam.test_kill_switch_bypass")
         assert result["status"] == "executed"
         assert result["success"] is True
 

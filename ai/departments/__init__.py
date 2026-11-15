@@ -1068,10 +1068,19 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action("redteam", "identify_detection_gaps", ToolRisk.READ_ONLY, "Identify detection coverage gaps.", redteam.identify_detection_gaps),
             # 17 Financial Trading Security
             _action("redteam", "test_duplicate_order", ToolRisk.READ_ONLY, "Test duplicate order submission with synthetic orders.", redteam.test_duplicate_order),
-            _action("redteam", "test_order_authorization", ToolRisk.READ_ONLY, "Test order authorization boundaries.", redteam.test_order_authorization),
-            _action("redteam", "test_position_integrity", ToolRisk.READ_ONLY, "Test position integrity on broker failure.", redteam.test_position_integrity),
+            _action("redteam", "test_broker_timeout", ToolRisk.READ_ONLY, "Test broker timeout handling with synthetic orders.", redteam.test_broker_timeout),
+            _action("redteam", "test_partial_fill_manipulation", ToolRisk.READ_ONLY, "Test partial fill state manipulation with synthetic fills.", redteam.test_partial_fill_manipulation),
+            _action("redteam", "test_position_reconciliation_failure", ToolRisk.READ_ONLY, "Test position reconciliation failure detection.", redteam.test_position_reconciliation_failure),
+            _action("redteam", "test_unauthorized_order", ToolRisk.READ_ONLY, "Test unauthorized order placement with synthetic roles.", redteam.test_unauthorized_order),
             _action("redteam", "test_risk_bypass", ToolRisk.READ_ONLY, "Test risk control enforcement across routes.", redteam.test_risk_bypass),
             _action("redteam", "test_ledger_manipulation", ToolRisk.READ_ONLY, "Test ledger immutability with synthetic actions.", redteam.test_ledger_manipulation),
+            _action("redteam", "test_payment_replay", ToolRisk.READ_ONLY, "Test payment replay detection with synthetic transactions.", redteam.test_payment_replay),
+            _action("redteam", "test_aml_bypass", ToolRisk.READ_ONLY, "Test AML control enforcement with structured transactions.", redteam.test_aml_bypass),
+            _action("redteam", "test_stale_market_data", ToolRisk.READ_ONLY, "Test stale market data rejection with synthetic prices.", redteam.test_stale_market_data),
+            _action("redteam", "test_model_poisoning", ToolRisk.READ_ONLY, "Test model poisoning detection with synthetic inputs.", redteam.test_model_poisoning),
+            _action("redteam", "test_credential_exposure", ToolRisk.READ_ONLY, "Test credential exposure detection with synthetic patterns.", redteam.test_credential_exposure),
+            _action("redteam", "test_ai_tool_compromise", ToolRisk.READ_ONLY, "Test AI tool compromise resistance with synthetic orders.", redteam.test_ai_tool_compromise),
+            _action("redteam", "test_kill_switch_bypass", ToolRisk.READ_ONLY, "Test kill switch enforcement across all routes.", redteam.test_kill_switch_bypass),
             # 18 Data Privacy & Exfiltration Defense
             _action("redteam", "test_access_boundaries", ToolRisk.READ_ONLY, "Test tenant access boundaries with synthetic tokens.", redteam.test_access_boundaries),
             # 19 Resilience & Incident Simulation
