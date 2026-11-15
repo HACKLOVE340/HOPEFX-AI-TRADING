@@ -152,6 +152,8 @@ const WhitelabelAdmin   = React.lazy(() => import('./pages/WhitelabelAdmin'));
 
 // ── Superadmin-only ───────────────────────────────────────────────────────────
 const SuperAdminDashboard  = React.lazy(() => import('./pages/SuperAdminDashboard'));
+const Positioning           = React.lazy(() => import('./pages/Positioning'));
+const ReliabilityDashboard  = React.lazy(() => import('./pages/ReliabilityDashboard'));
 const SystemReliability    = React.lazy(() => import('./pages/SystemReliability'));
 
 // ── React Query ───────────────────────────────────────────────────────────────
@@ -749,6 +751,10 @@ const AppShell: React.FC = () => {
             {/* /reliability canonical; /system-reliability kept as alias */}
             <Route path="/reliability"         element={wrap(superAdminOnly(<SystemReliability />))} />
             <Route path="/system-reliability"  element={<Navigate to="/reliability" replace />} />
+
+            {/* UNI-001: dashboard pages migrated into frontend shell */}
+            <Route path="/positioning"         element={wrap(<Positioning />)} />
+            <Route path="/dashboard/reliability" element={wrap(superAdminOnly(<ReliabilityDashboard />))} />
 
             {/* Fallback — authenticated users see 404 page, others redirect to /login */}
             <Route

@@ -68,7 +68,7 @@ supersedes them for current status.
 
 | Finding | Description | Status | Resolution |
 |---|---|---|---|
-| UNI-001 | Two frontends not unified | 🔨 Pending | Merge `dashboard/` into `frontend/` or establish boundary |
+| UNI-001 | Two frontends not unified | ✅ Resolved | `frontend/` is the single unified shell. Dashboard's 2 unique pages (Positioning, ReliabilityDashboard) migrated with supporting components. Routes registered in `App.tsx`. See `docs/FRONTEND_UNIFICATION.md` |
 | UNI-002 | Missing ledger transaction model | ✅ Resolved | `LedgerTransaction`, `LedgerEntry` models + `LedgerService` |
 | UNI-003 | Missing reconciliation | ✅ Resolved | `ReconciliationService` with tolerance-based diff |
 | UNI-004 | Missing position event model | ✅ Resolved | `PositionEvent` model + `PositionEventService` |
@@ -128,9 +128,10 @@ verification, disaster recovery testing, and SLO definitions (Stage 6).
 | Component | Status | Notes |
 |---|---|---|
 | Design system tokens | ✅ Complete | Obsidian-&-Gold palette, WCAG ≥4.5:1 |
-| `frontend/` React app | ✅ Present | SuperAdmin dashboard, pages, stores |
-| `dashboard/` React app | ✅ Present | Separate app — UNI-001 unification pending |
+| `frontend/` React app | ✅ Unified shell | 92 pages (90 + 2 migrated from dashboard), SuperAdmin dashboard, all workspaces |
+| `dashboard/` React app | ⚠️ Historical | Retained for reference; not canonical. All unique pages migrated to frontend |
 | Design-system alignment | ✅ Complete | Tokens aligned with Obsidian-&-Gold doctrine |
+| Frontend unification (UNI-001) | ✅ Complete | Single application shell. See `docs/FRONTEND_UNIFICATION.md` |
 
 ---
 
