@@ -728,6 +728,16 @@ class TradeExecutor:
                 entry_type="trade_open",
             )
 
+            # ── Record the position event for explainability (Invariant D) ──
+            self._record_position_event(
+                order_ref=order_ref,
+                account_id=str(_account_id),
+                symbol=symbol,
+                event_type="open",
+                quantity_change=measured_quantity,
+                entry_price=reported_fill_price,
+            )
+
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so
             # the shortfall is observable rather than silently dropped.
@@ -849,6 +859,49 @@ class TradeExecutor:
                 "trade is executed but not recorded in the authoritative ledger. "
                 "Reconciliation will flag this gap.",
                 entry_type, symbol, order_ref, exc,
+            )
+
+    def _record_position_event(
+        self,
+        *,
+        order_ref: str,
+        account_id: str,
+        symbol: str,
+        event_type: str,
+        quantity_change: float,
+        entry_price: float | None = None,
+    ) -> None:
+        """Record a position change event for explainability (Invariant D).
+
+        Every position open and close is recorded as an immutable event
+        with the signed quantity change. This is the audit trail that
+        makes any position's history explainable from recorded events.
+
+        Best-effort: a recording failure is logged at ERROR but does
+        not fail the trade. The event record is an audit trail, not a
+        control — the broker fill and the ledger entry are authoritative.
+        """
+        try:
+            from finance.position_events import PositionEventService
+
+            service = PositionEventService()
+            service.record_event(
+                account_id=account_id,
+                instrument=symbol,
+                event_type=event_type,
+                quantity_change=quantity_change,
+                entry_price=entry_price,
+                reference=order_ref,
+            )
+            logger.info(
+                "TradeExecutor: recorded %s position event for %s (order=%s, qty_change=%s)",
+                event_type, symbol, order_ref, quantity_change,
+            )
+        except Exception as exc:
+            logger.error(
+                "TradeExecutor: position event record failed for %s %s (order=%s): %s — "
+                "position history will be incomplete for audit.",
+                event_type, symbol, order_ref, exc,
             )
 
     def _resolve_store(self) -> Any:
