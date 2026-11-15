@@ -2661,6 +2661,78 @@ export const safePlatformApi = {
   proposeUpgrade: (body: {
     component: string; target: string; compatibility_checks: string[]; migration_plan: string;
   }) => api.post<{ proposal: ProposalRow; message: string }>('/safe-platform/upgrades/propose', body),
+
+  // ── vision & diagnostics ───────────────────────────────────────────────────
+  visionInterpret: (payload: { image_data: string; media_type: string; prompt?: string }) =>
+    api.post('/safe-platform/vision/interpret', payload, { timeout: 120_000 }),
+  runDiagnostics: (payload: Record<string, unknown> = {}) =>
+    api.post('/safe-platform/diagnostics/run', payload),
+  diagnosticsRun: (runId: string) =>
+    api.get(`/safe-platform/diagnostics/runs/${runId}`),
+  modelHealth: () =>
+    api.get('/safe-platform/models/health'),
+
+  // ── integrations & schedules ──────────────────────────────────────────────
+  integrations: () =>
+    api.get('/safe-platform/integrations'),
+  integrationAction: (payload: Record<string, unknown>) =>
+    api.post('/safe-platform/integrations/action', payload),
+  chatCapabilities: () =>
+    api.get('/safe-platform/chat/capabilities'),
+};
+
+// ── AI Memory API ────────────────────────────────────────────────────────────
+// Backend: /api/memory/*
+
+export const memoryApi = {
+  list:          (params?: Record<string, unknown>) => api.get('/memory', { params }),
+  tiers:         ()  => api.get('/memory/tiers'),
+  update:        (entryId: string, payload: Record<string, unknown>) =>
+    api.patch(`/memory/${entryId}`, payload),
+  longTermPending: () => api.get('/memory/long-term/pending'),
+  approveLongTerm: (proposalId: string) =>
+    api.post(`/memory/long-term/${proposalId}/approve`, {}),
+  rejectLongTerm:  (proposalId: string) =>
+    api.post(`/memory/long-term/${proposalId}/reject`, {}),
+  forget:        (payload: { entry_id?: string; tier?: string; reason?: string }) =>
+    api.post('/memory/forget', payload),
+};
+
+// ── AI Notifications (proactive) ─────────────────────────────────────────────
+// Backend: /api/ai-notifications/*
+
+export const aiNoticeApi = {
+  list:        () => api.get('/ai-notifications'),
+  acknowledge: (key: string) => api.post(`/ai-notifications/${key}/acknowledge`, {}),
+  release:     () => api.post('/ai-notifications/release', {}),
+  policy:      () => api.get('/ai-notifications/policy'),
+  setPolicy:   (payload: Record<string, unknown>) => api.put('/ai-notifications/policy', payload),
+  watches:     () => api.get('/ai-notifications/watches'),
+  addWatch:    (payload: Record<string, unknown>) => api.post('/ai-notifications/watches', payload),
+  markReviewed: (surfaceId: string) => api.post(`/ai-notifications/reviewed/${surfaceId}`, {}),
+};
+
+// ── AI Presence Signals ───────────────────────────────────────────────────────
+// Backend: /api/ai-presence-signals/*
+
+export const presenceSignalApi = {
+  signals: () => api.get('/ai-presence-signals/signals'),
+};
+
+// ── Brain Market Intelligence ─────────────────────────────────────────────────
+// Backend: /api/brain/*
+
+export const brainIntelligenceApi = {
+  health:      () => api.get('/brain/health'),
+  status:      () => api.get('/brain/status'),
+  marketAnalysis: () => api.get('/brain/market-analysis'),
+  insights:    (params?: Record<string, unknown>) => api.get('/brain/insights', { params }),
+  analyze:     (payload: { symbol: string; timeframe?: string }) =>
+    api.post('/brain/analyze', payload, { timeout: 120_000 }),
+  complete:    (payload: Record<string, unknown>) =>
+    api.post('/brain/complete', payload, { timeout: 120_000 }),
+  embed:       (payload: Record<string, unknown>) =>
+    api.post('/brain/embed', payload, { timeout: 60_000 }),
 };
 
 export const devicesApi = {
