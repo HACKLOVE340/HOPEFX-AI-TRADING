@@ -33,6 +33,31 @@ _redis_module.StrictRedis = _FakeRedis
 # Now start the app
 from app import app
 import uvicorn
+import threading
+
+
+def _start_price_feed_thread():
+    """Start the local price feed in a background thread with its own event loop."""
+    try:
+        import asyncio
+        from local_price_feed import start_local_price_feed
+
+        async def _run():
+            await start_local_price_feed()
+
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(_run())
+        loop.run_forever()
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning(
+            "Local price feed thread failed: %s", exc
+        )
+
 
 if __name__ == "__main__":
+    # Start the local price feed as a background thread before uvicorn runs
+    _feed_thread = threading.Thread(target=_start_price_feed_thread, daemon=True)
+    _feed_thread.start()
     uvicorn.run(app, host="0.0.0.0", port=8000)
