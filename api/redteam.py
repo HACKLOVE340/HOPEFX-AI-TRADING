@@ -174,3 +174,24 @@ def get_frameworks(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any
         "frameworks_covered": report.frameworks_covered,
         "mappings": [m.to_dict() for m in report.mappings],
     }
+
+
+@router.get("/acceptance-gates")
+def get_acceptance_gates(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
+    """Acceptance gate verification report (§19)."""
+    from ai.redteam.acceptance_gates import AcceptanceGateVerifier
+
+    report = AcceptanceGateVerifier().verify()
+    return report.to_dict()
+
+
+@router.get("/data-model")
+def get_data_model(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
+    """Export all durable data model records (§15)."""
+    from ai.redteam.data_model import RedTeamDataModel
+
+    model = RedTeamDataModel()
+    return {
+        "status": "completed",
+        "data_model": model.to_dict(),
+    }

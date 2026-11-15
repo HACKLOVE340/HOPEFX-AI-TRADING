@@ -183,6 +183,27 @@ from ai.redteam.framework_mapping import (
     FrameworkMappingReport,
     FrameworkMapper,
 )
+from ai.redteam.data_model import (
+    Identity,
+    IdentityRegistry,
+    RemediationTask,
+    RemediationTaskBoard,
+    VerificationRecord,
+    VerificationLog,
+    RegressionTest,
+    RegressionTestRegistry,
+    Incident,
+    IncidentRegister,
+    RiskException,
+    RiskExceptionRegister,
+    RedTeamDataModel,
+)
+from ai.redteam.acceptance_gates import (
+    GateCheck,
+    GateVerdict,
+    AcceptanceReport,
+    AcceptanceGateVerifier,
+)
 
 __all__ = [
     # Intelligence core
@@ -270,4 +291,23 @@ __all__ = [
     "ControlMapping",
     "FrameworkMappingReport",
     "FrameworkMapper",
+    # Master Spec §15 — Durable data model records
+    "Identity",
+    "IdentityRegistry",
+    "RemediationTask",
+    "RemediationTaskBoard",
+    "VerificationRecord",
+    "VerificationLog",
+    "RegressionTest",
+    "RegressionTestRegistry",
+    "Incident",
+    "IncidentRegister",
+    "RiskException",
+    "RiskExceptionRegister",
+    "RedTeamDataModel",
+    # Master Spec §19 — Acceptance gate verification
+    "GateCheck",
+    "GateVerdict",
+    "AcceptanceReport",
+    "AcceptanceGateVerifier",
 ]

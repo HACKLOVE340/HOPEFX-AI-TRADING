@@ -1268,6 +1268,19 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action("redteam", "generate_security_metrics", ToolRisk.READ_ONLY, "Generate a security metrics report from actual records (§14).", redteam.generate_security_metrics),
             # Master Spec §16 — Framework and control mapping
             _action("redteam", "generate_framework_mapping", ToolRisk.READ_ONLY, "Generate a framework mapping report across all supported frameworks (§16).", redteam.generate_framework_mapping),
+            # Master Spec §15 — Durable data model records
+            _action("redteam", "register_identity", ToolRisk.READ_ONLY, "Register a durable identity record (§15).", redteam.register_identity),
+            _action("redteam", "create_remediation_task", ToolRisk.READ_ONLY, "Create a durable remediation task (§15).", redteam.create_remediation_task),
+            _action("redteam", "transition_remediation_task", ToolRisk.READ_ONLY, "Transition a remediation task status (§15).", redteam.transition_remediation_task),
+            _action("redteam", "record_verification", ToolRisk.READ_ONLY, "Record a durable verification record (§15).", redteam.record_verification),
+            _action("redteam", "register_regression_test", ToolRisk.READ_ONLY, "Register a durable regression test record (§15).", redteam.register_regression_test),
+            _action("redteam", "report_incident", ToolRisk.READ_ONLY, "Report a durable security incident (§15).", redteam.report_incident),
+            _action("redteam", "transition_incident", ToolRisk.READ_ONLY, "Transition an incident status (§15).", redteam.transition_incident),
+            _action("redteam", "create_risk_exception", ToolRisk.READ_ONLY, "Create a durable risk exception / acceptance record (§15).", redteam.create_risk_exception),
+            _action("redteam", "revoke_risk_exception", ToolRisk.READ_ONLY, "Revoke a risk exception (§15).", redteam.revoke_risk_exception),
+            _action("redteam", "get_data_model_records", ToolRisk.READ_ONLY, "Export all durable data model records (§15).", redteam.get_data_model_records),
+            # Master Spec §19 — Acceptance gate verification
+            _action("redteam", "verify_acceptance_gates", ToolRisk.READ_ONLY, "Verify all 10 acceptance gates (A-J) against actual code state (§19).", redteam.verify_acceptance_gates),
         ),
         memory=(
             "attack-path graph",

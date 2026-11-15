@@ -306,9 +306,9 @@ wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/
 | `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **running** | 6/6 |
 | `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
 | `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
-| `redteam` | Red Team — Adversary Simulation & Security Testing | running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library, security metrics, framework mapping | **running** | 213/213 |
+| `redteam` | Red Team — Adversary Simulation & Security Testing | running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library, security metrics, framework mapping, data model records, acceptance gates | **running** | 224/224 |
 
-**19 departments · 293 declared actions · 293
+**19 departments · 304 declared actions · 304
 implemented · 19 running.** `running_departments()` returns exactly
 the nine in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
 `tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives

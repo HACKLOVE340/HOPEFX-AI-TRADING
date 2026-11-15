@@ -1851,6 +1851,123 @@ def generate_framework_mapping(*, operator: str = "red-team-operator", approved:
     }
 
 
+# ── Master Spec §15 — Durable Data Model Records ─────────────────────────────
+
+def register_identity(*, name: str = "red-team-operator", identity_type: str = "operator", trust_level: str = "restricted", scope: str = "read-only", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Register a durable identity record (§15)."""
+    from ai.redteam.data_model import IdentityRegistry
+    identity = IdentityRegistry().register(
+        name=name, identity_type=identity_type, trust_level=trust_level,
+        scope=scope, created_by=operator,
+    )
+    return identity.to_dict()
+
+
+def create_remediation_task(*, finding_id: str = "F-000", title: str = "Remediation task", description: str = "Auto-generated task", priority: str = "medium", assignee: str = "red-team-operator", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Create a durable remediation task (§15)."""
+    from ai.redteam.data_model import RemediationTaskBoard
+    task = RemediationTaskBoard().create(
+        finding_id=finding_id, title=title, description=description,
+        priority=priority, assignee=assignee, created_by=operator,
+    )
+    return task.to_dict()
+
+
+def transition_remediation_task(*, task_id: str = "", status: str = "in_progress", note: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Transition a remediation task status (§15)."""
+    from ai.redteam.data_model import RemediationTaskBoard
+    task = RemediationTaskBoard().transition(task_id, status, actor=operator, note=note)
+    return task.to_dict()
+
+
+def record_verification(*, finding_id: str = "F-000", method: str = "manual_review", result: str = "inconclusive", verified_by: str = "red-team-operator", task_id: str = "", notes: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Record a durable verification record (§15)."""
+    from ai.redteam.data_model import VerificationLog
+    record = VerificationLog().record(
+        finding_id=finding_id, method=method, result=result,
+        verified_by=verified_by, task_id=task_id, notes=notes,
+    )
+    return record.to_dict()
+
+
+def register_regression_test(*, finding_id: str = "F-000", name: str = "Regression test", description: str = "Auto-generated test", test_type: str = "unit", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Register a durable regression test record (§15)."""
+    from ai.redteam.data_model import RegressionTestRegistry
+    test = RegressionTestRegistry().register(
+        finding_id=finding_id, name=name, description=description,
+        test_type=test_type, created_by=operator,
+    )
+    return test.to_dict()
+
+
+def report_incident(*, title: str = "Security incident", description: str = "Auto-reported incident", severity: str = "medium", discovered_by: str = "red-team-operator", finding_id: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Report a durable security incident (§15)."""
+    from ai.redteam.data_model import IncidentRegister
+    incident = IncidentRegister().create(
+        title=title, description=description, severity=severity,
+        discovered_by=discovered_by, finding_id=finding_id,
+    )
+    return incident.to_dict()
+
+
+def transition_incident(*, incident_id: str = "", status: str = "investigating", notes: str = "", containment_actions: str = "", actor: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Transition an incident status (§15)."""
+    from ai.redteam.data_model import IncidentRegister
+    incident = IncidentRegister().transition(
+        incident_id, status, actor=actor, notes=notes,
+        containment_actions=containment_actions,
+    )
+    return incident.to_dict()
+
+
+def create_risk_exception(*, finding_id: str = "F-000", rationale: str = "Risk accepted", owner: str = "red-team-operator", expiry_date: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Create a durable risk exception / acceptance record (§15)."""
+    from ai.redteam.data_model import RiskExceptionRegister
+    exception = RiskExceptionRegister().create(
+        finding_id=finding_id, rationale=rationale, owner=owner,
+        expiry_date=expiry_date,
+    )
+    return exception.to_dict()
+
+
+def revoke_risk_exception(*, exception_id: str = "", reason: str = "", actor: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+    """Revoke a risk exception (§15)."""
+    from ai.redteam.data_model import RiskExceptionRegister
+    exception = RiskExceptionRegister().revoke(exception_id, actor=actor, reason=reason)
+    return exception.to_dict()
+
+
+def get_data_model_records(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Export all durable data model records (§15)."""
+    from ai.redteam.data_model import RedTeamDataModel
+    model = RedTeamDataModel()
+    return {
+        "status": "completed",
+        "data_model": model.to_dict(),
+        "operator": operator,
+    }
+
+
+# ── Master Spec §19 — Acceptance Gate Verification ───────────────────────────
+
+def verify_acceptance_gates(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+    """Verify all 10 acceptance gates (A-J) against actual code state (§19)."""
+    from ai.redteam.acceptance_gates import AcceptanceGateVerifier
+    report = AcceptanceGateVerifier().verify()
+    return {
+        "status": "completed",
+        "report_id": report.report_id,
+        "generated_at": report.generated_at,
+        "all_passed": report.all_passed,
+        "total_critical_failures": report.total_critical_failures,
+        "total_checks": report.total_checks,
+        "passed_gates": report.passed_gates,
+        "failed_gates": report.failed_gates,
+        "verdicts": [v.to_dict() for v in report.verdicts],
+        "operator": operator,
+    }
+
+
 __all__ = [
     "lookup_ttp",
     "map_campaign",
@@ -2090,4 +2207,17 @@ __all__ = [
     "generate_security_metrics",
     # Master Spec §16 — Framework and control mapping
     "generate_framework_mapping",
+    # Master Spec §15 — Durable data model records
+    "register_identity",
+    "create_remediation_task",
+    "transition_remediation_task",
+    "record_verification",
+    "register_regression_test",
+    "report_incident",
+    "transition_incident",
+    "create_risk_exception",
+    "revoke_risk_exception",
+    "get_data_model_records",
+    # Master Spec §19 — Acceptance gate verification
+    "verify_acceptance_gates",
 ]

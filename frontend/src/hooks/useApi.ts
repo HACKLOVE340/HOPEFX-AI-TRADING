@@ -2670,4 +2670,6 @@ export const redteamApi = {
   challenge:        () => api.get('/red-team/challenge'),
   scenarios:        () => api.get('/red-team/scenarios'),
   frameworks:       () => api.get('/red-team/frameworks'),
+  acceptanceGates:  () => api.get('/red-team/acceptance-gates'),
+  dataModel:        () => api.get('/red-team/data-model'),
 };

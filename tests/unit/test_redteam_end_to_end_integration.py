@@ -382,8 +382,8 @@ class TestRedTeamDepartmentCompleteness:
 
     def test_all_red_team_actions_registered(self):
         rt = DEPARTMENTS["redteam"]
-        assert len(rt.actions) == 213
-        assert rt.actions_implemented == 213
+        assert len(rt.actions) == 224
+        assert rt.actions_implemented == 224
 
     def test_all_red_team_actions_in_tool_bus(self):
         bus = build_tool_bus()

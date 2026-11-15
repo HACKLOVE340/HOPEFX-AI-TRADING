@@ -396,7 +396,7 @@ class TestFinancialDepartmentWiring:
                 "ai_tool_compromise", "kill_switch_bypass",
             ])
         ]
-        assert len(financial_actions) == 14
+        assert len(financial_actions) == 15
 
     def test_all_14_actions_have_handlers(self):
         rt = DEPARTMENTS["redteam"]
