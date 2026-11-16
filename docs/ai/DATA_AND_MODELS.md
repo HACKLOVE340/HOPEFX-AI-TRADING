@@ -62,6 +62,11 @@ models clear it; the 3–5 point edge over a coin flip is real but small.
 
 ## Drift: from `reference_insufficient` to a real verdict
 
+Twenty-four models are monitored: the six gold models plus the eighteen
+per-symbol artifacts, which are discovered from `ml/saved_models/<SYMBOL>/`
+rather than listed by hand. All 24 carry a measured reference
+(`models_without_reference: 0`).
+
 Before this work all six monitored models reported `reference_insufficient`,
 because no trainer ever wrote the held-out probabilities the detector compares
 against. `oos_probabilities` now lands in each `*_meta.json`:
