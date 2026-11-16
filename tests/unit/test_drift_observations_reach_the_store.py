@@ -109,26 +109,31 @@ async def test_scored_feature_vector_lands_in_the_learning_drift_store(monkeypat
     assert window.get("f_b") == [2.0]
 
 
-async def test_the_served_model_has_no_measured_probability_reference():
-    """The model that actually serves has no reference — say so, do not invent one.
+async def test_the_served_model_has_a_reference_keyed_to_its_own_bytes():
+    """The model that serves now has a reference — and it describes *that* model.
 
-    `get_advanced_predictor("XAU_USD")` serves `advanced_oos.dc7454d8b0ca.pkl`
-    while reporting version `xgb_horizon5_v3`. `ml.drift_detector` monitors 24
-    models and every one of them carries a measured reference (749-1095 OOS
-    probabilities) — except this serving version, which has no tracker at all
-    and therefore no reference.
+    This test used to assert the opposite (`..._has_no_measured_probability_
+    reference`), because all 24 monitored models carried a measured reference
+    and the one that actually serves — `xgb_horizon5_v3`, i.e.
+    `advanced_oos.dc7454d8b0ca.pkl` — had none.
 
-    There is a tempting fix: `_REFERENCE_META_ALIASES` already maps
-    `advanced_oos_v1/v2` onto `advanced_oos_meta.json`. Extending it to
-    `xgb_horizon5_v3` would make the panel look complete. It would also be
-    wrong: that sidecar names `advanced_oos.pkl`, a *195-feature* model, while
-    the served artifact is *193 features*. Attaching it would compare live
-    probabilities against a different model's — a fabricated verdict, which the
-    owner's rules forbid. The honest state is `reference_insufficient`.
+    The tempting fix was to extend `_REFERENCE_META_ALIASES` to point it at
+    `advanced_oos_meta.json`. That would have compared live probabilities
+    against `advanced_oos.pkl`: a 195-feature model, where the serving artifact
+    has 193. A verdict about the wrong model is worse than no verdict.
 
-    This test pins the honest state so the wrong shortcut cannot be taken
-    silently.
+    The reference was measured instead, against the serving artifact's own
+    bytes, by `scripts/measure_served_model_reference.py`, and written to a
+    sidecar named after the version (`xgb_horizon5_v3_meta.json`) so
+    `_reference_meta_path` finds it with no alias at all.
+
+    The assertions below are what make the difference between a real reference
+    and an attached one: the sidecar must name the served artifact *and* carry
+    that artifact's digest.
     """
+    import hashlib
+    import json
+
     from ml.drift_detector import _REFERENCE_META_ALIASES, get_drift_detector
     from ml.live_inference import get_advanced_predictor
 
@@ -137,19 +142,64 @@ async def test_the_served_model_has_no_measured_probability_reference():
     assert serving_version and serving_version != "fallback"
 
     assert serving_version not in _REFERENCE_META_ALIASES, (
-        f"{serving_version!r} is mapped to a reference sidecar that describes a "
-        "different artifact; that would produce a drift verdict for the wrong model"
+        f"{serving_version!r} resolves its reference through an alias. Aliases "
+        "point at another model's sidecar; a version whose reference was measured "
+        "for its own bytes should be found by its own name."
     )
 
     detector = get_drift_detector()
     detector._ensure_initialised()
-    tracker = detector._trackers.get(serving_version)
-    n_reference = tracker.get_report()["n_reference"] if tracker is not None else 0
+    meta_path = detector._reference_meta_path(serving_version)
+    assert meta_path is not None, (
+        f"no reference sidecar resolves for {serving_version!r}; the panel will "
+        "report reference_insufficient no matter how many bars are scored"
+    )
 
-    assert n_reference == 0, (
-        f"{serving_version!r} unexpectedly has a {n_reference}-sample reference; "
-        "if a real one has been measured, delete this test and confirm it was "
-        "measured against this exact artifact"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    served_name = str(predictor.model_path.name)
+    assert meta.get("model_file") == served_name, (
+        f"the sidecar describes {meta.get('model_file')!r} but the predictor serves "
+        f"{served_name!r}; this reference is about a different model"
+    )
+
+    served_digest = hashlib.sha256(predictor.model_path.read_bytes()).hexdigest()
+    assert meta.get("model_sha256") == served_digest, (
+        "the sidecar's recorded digest does not match the serving artifact's bytes; "
+        f"recorded {meta.get('model_sha256')!r}, actual {served_digest!r}"
+    )
+
+    probs = meta.get("oos_probabilities") or []
+    assert len(probs) >= 100, (
+        f"the measured reference has {len(probs)} samples; the drift detector "
+        "requires 100 before it will produce a verdict"
+    )
+    assert all(0.0 <= float(p) <= 1.0 for p in probs), "reference contains non-probabilities"
+
+
+async def test_the_serving_reference_is_not_the_other_models_reference():
+    """And it is distinct from `advanced_oos_meta.json`, not a copy of it.
+
+    Recorded because the whole reason this reference had to be measured is that
+    the two artifacts are different models. If they ever converge, this test
+    turning green is the signal that the parity gap closed.
+    """
+    import json
+
+    from ml.drift_detector import get_drift_detector
+
+    detector = get_drift_detector()
+    detector._ensure_initialised()
+    serving = detector._reference_meta_path("xgb_horizon5_v3")
+    other = detector._reference_meta_path("advanced_oos")
+    assert serving is not None
+    assert other is not None
+    assert serving != other, "the serving reference and advanced_oos' reference are one file"
+
+    serving_meta = json.loads(serving.read_text(encoding="utf-8"))
+    other_meta = json.loads(other.read_text(encoding="utf-8"))
+    assert serving_meta.get("model_file") != other_meta.get("model_file"), (
+        "both sidecars name the same artifact — re-check the parity gap before "
+        "trusting either reference"
     )
 
 

@@ -35,6 +35,7 @@ import pytest
 
 import ml.drift_detector as dd_mod
 from ml.drift_detector import (
+    _registry_serving_version,
     _MIN_REFERENCE_SAMPLES,
     _MIN_WINDOW_SAMPLES,
     _MONITORED_MODELS,
@@ -369,9 +370,26 @@ class TestServiceInitialisation:
         assert service._trackers == {}
 
     def test_the_first_call_creates_a_tracker_per_monitored_model(self, service):
+        """Every roster model gets a tracker — and the serving version is a roster model.
+
+        This used to assert `set(_trackers) == set(_MONITORED_MODELS)`, which was
+        true and was the bug: `_MONITORED_MODELS` is a hardcoded list of
+        *filenames*, and the registry's serving version is a *version name*
+        (`xgb_horizon5_v3`), so nothing ever discovered it. A measured reference
+        for it would be written and never read, and the panel would report
+        `warming_up` forever about the one model that actually serves.
+        """
         service._ensure_initialised()
 
-        assert set(service._trackers) == set(_MONITORED_MODELS)
+        assert set(_MONITORED_MODELS) <= set(service._trackers), (
+            "a hardcoded roster model has no tracker"
+        )
+        serving = _registry_serving_version()
+        if serving:
+            assert serving in service._trackers, (
+                f"the registry serves {serving!r} but it is not monitored; its drift "
+                "can never be reported"
+            )
 
     def test_initialisation_happens_once(self, service):
         service._ensure_initialised()
@@ -464,8 +482,13 @@ class TestGetAllDrift:
     def test_it_reports_every_monitored_model(self, service):
         payload = service.get_all_drift()
 
-        assert payload["total"] == len(_MONITORED_MODELS)
-        assert len(payload["drift_reports"]) == len(_MONITORED_MODELS)
+        # The roster is `_MONITORED_MODELS` plus whatever is discovered on disk
+        # plus the registry's serving version. Asserting a fixed length would
+        # re-create the blind spot this roster fix removed.
+        assert payload["total"] >= len(_MONITORED_MODELS)
+        assert len(payload["drift_reports"]) == payload["total"]
+        reported = {r["model"] for r in payload["drift_reports"]}
+        assert set(_MONITORED_MODELS) <= reported
 
     def test_a_quiet_unmeasured_system_is_not_reported_stable(self, service):
         payload = service.get_all_drift()
@@ -473,10 +496,11 @@ class TestGetAllDrift:
         assert payload["overall_status"] == "reference_insufficient"
         assert payload["models_drifted"] == 0
         assert payload["models_measured"] == 0
-        assert payload["models_unmeasured"] == len(_MONITORED_MODELS)
+        assert payload["models_unmeasured"] == payload["total"]
 
     def test_all_measured_matching_models_are_stable(self, service):
-        for model in _MONITORED_MODELS:
+        service._ensure_initialised()
+        for model in service._trackers:
             service.set_reference(model, _reference(seed=1))
             for value in _reference(n=_MIN_WINDOW_SAMPLES + 10, seed=2):
                 service.record_prediction(model, value)
@@ -484,8 +508,8 @@ class TestGetAllDrift:
         payload = service.get_all_drift()
 
         assert payload["overall_status"] == "stable"
-        assert payload["models_measured"] == len(_MONITORED_MODELS)
         assert payload["models_unmeasured"] == 0
+        assert payload["models_measured"] == payload["total"]
 
     def test_one_drifting_model_flips_the_overall_status(self, service):
         """This is the value the superadmin dashboard renders."""

@@ -242,6 +242,30 @@ class ModelDriftTracker:
         return result
 
 
+def _registry_serving_version() -> str | None:
+    """The version the model registry serves, or None.
+
+    Deliberately defensive: a drift roster must build even when the registry is
+    absent, unreadable, or has nothing promoted. Returning None then is honest —
+    there is no serving version to monitor — and the caller adds nothing.
+    """
+    try:
+        from ml.model_registry import get_registry
+
+        registry = get_registry()
+        if registry is None:
+            return None
+        paper = registry.paper_serving() if callable(registry.paper_serving) else registry.paper_serving
+        if isinstance(paper, dict):
+            version = str(paper.get("version") or "").strip()
+            if version:
+                return version
+        active = registry.active_version() if callable(registry.active_version) else registry.active_version
+        return str(active).strip() if active else None
+    except Exception:  # noqa: BLE001 - roster must not depend on registry health
+        return None
+
+
 class DriftDetectorService:
     """
     Multi-model drift monitoring service.
@@ -271,6 +295,17 @@ class DriftDetectorService:
             for discovered in discover_symbol_models(root):
                 if discovered not in models:
                     models.append(discovered)
+            # The version the registry actually serves. It was missing from this
+            # list entirely: `_MONITORED_MODELS` is a hardcoded roster of
+            # artifacts, and the registry's serving version is a *version name*,
+            # not a filename, so nothing discovered it. The consequence was that
+            # a measured reference could exist for it and no tracker would ever
+            # read it — the panel would report `warming_up` forever for the one
+            # model whose drift matters most, and every other model would appear
+            # to be the whole story.
+            serving = _registry_serving_version()
+            if serving and serving not in models:
+                models.append(serving)
             for model in models:
                 tracker = ModelDriftTracker(model)
                 self._trackers[model] = tracker
