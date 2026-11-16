@@ -340,8 +340,21 @@ class LSTMSignalLayer:
         }
 
     def is_available(self) -> bool:
-        """True if the model is loaded and ready for inference."""
-        return self._loaded
+        """True if the checkpoint is present and loadable.
+
+        This returned ``self._loaded``, the flag set by the *lazy* load that
+        ``predict()`` performs. On a fresh instance nothing has attempted that
+        load yet, so a readiness check answered False for a model that scores:
+        the layer returned 0.5533 for a 260-bar frame while this method claimed
+        it was unavailable. A health surface that says "absent" about a working
+        model is as wrong as one that says "available" about a model that cannot
+        score, and both send an operator to the wrong problem.
+
+        Availability now attempts the load it is describing. ``_load`` is
+        memoised (``_load_attempted``), so this costs one file read, and a
+        genuinely missing artifact still answers False.
+        """
+        return self._load()
 
 
 # ── Module-level singleton ────────────────────────────────────────────────────

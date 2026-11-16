@@ -17,8 +17,13 @@ Usage
     python ml/train_lstm_signal.py --csv data/real/XAUUSD_lbma_daily.csv \\
         --oos-years 3 --epochs 25
 
-Writes ``ml/saved_models/lstm_signal.pkl`` (what the signal layer loads) and
+Writes ``ml/saved_models/lstm_signal.pt`` (what the signal layer loads) and
 ``ml/saved_models/lstm_signal_meta.json`` (the drift reference).
+
+The filename here used to be documented as ``.pkl`` while the code wrote
+``.pt``. Only one of those is true, and a reader who believed the docstring
+would look for a file that has never existed — the same "trained a model the
+serving layer cannot find" failure the comment below records.
 """
 
 from __future__ import annotations

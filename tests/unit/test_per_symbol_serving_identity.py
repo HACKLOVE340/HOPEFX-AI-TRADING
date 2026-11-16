@@ -220,3 +220,41 @@ def test_contract_without_a_symbol_predictor_stamps_nothing_rather_than_the_wron
     )
 
     assert contract.artifact_digest == ""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LSTM artifact contract: availability must describe the load, not the laziness
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_lstm_availability_reflects_the_artifact_not_whether_it_was_touched():
+    """`is_available()` must attempt the load it reports on.
+
+    `predict()` lazy-loads its checkpoint. `is_available()` returned the flag
+    that load sets, without ever calling it — so a health check ran before the
+    first prediction reported `False` for a model that scores correctly. That is
+    the "loads but cannot score" defect inverted: here it scores but reports
+    itself absent, which is just as misleading on a readiness surface and was
+    live: the layer answered 0.5533 for a 260-bar frame while claiming
+    `is_available() == False`.
+    """
+    from ml.lstm_signal_layer import LSTMSignalLayer
+
+    layer = LSTMSignalLayer()
+    if not layer._model_path.exists():  # pragma: no cover - artifact is committed
+        pytest.skip(f"no LSTM checkpoint at {layer._model_path}")
+
+    # A fresh instance has attempted nothing yet; availability must still be a
+    # statement about the artifact, not about the absence of a prior call.
+    assert layer.is_available() is True, (
+        "is_available() reported the model absent before attempting the load it "
+        "is describing; the checkpoint is present and predict() can load it"
+    )
+
+
+def test_lstm_reports_unavailable_when_the_artifact_is_genuinely_absent(tmp_path):
+    """And the honest case must still say no."""
+    from ml.lstm_signal_layer import LSTMSignalLayer
+
+    layer = LSTMSignalLayer(model_path=tmp_path / "does_not_exist.pt")
+    assert layer.is_available() is False
