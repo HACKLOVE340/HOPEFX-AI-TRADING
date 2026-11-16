@@ -31,9 +31,10 @@ def _try_local_model() -> tuple[object, str]:
         from ai.assistant.inference import get_inference_engine
         engine = get_inference_engine()
         status = engine.startup()
-        if not getattr(status, "any_available", False):
-            return None, f"local model not reachable — {status.to_dict()}"
-        backend = engine.active_backend()
+        if not status.healthy:
+            failed = [b.name for b in status.backends if not b.available]
+            return None, f"no inference backend is healthy (unavailable: {failed})"
+        backend = engine.active_backend
 
         def _generate(prompt: str) -> str:
             return engine.generate(prompt)
