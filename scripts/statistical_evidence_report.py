@@ -198,7 +198,7 @@ def _served_cost_analysis() -> dict[str, Any]:
     proba = proba[:, 1] if proba.ndim == 2 and proba.shape[1] > 1 else proba.ravel()
 
     close = ohlcv["close"].reindex(X_oos.index, method="ffill")
-    forward = np.log(close.shift(-1) / close).fillna(0).to_numpy() * 1e4
+    forward = np.log(close.shift(-1) / close).fillna(0).to_numpy() * 1e4  # lookahead-ok: label construction, not a feature
 
     result = evaluate_trades(
         proba,

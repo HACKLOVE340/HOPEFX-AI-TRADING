@@ -1054,7 +1054,7 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             _action("redteam", "test_process_detection", ToolRisk.READ_ONLY, "Test process detection with simulated patterns.", redteam.test_process_detection),
             # 13 AI Model & Dataset Integrity
             _action("redteam", "check_model_provenance", ToolRisk.READ_ONLY, "Check model provenance and integrity.", redteam.check_model_provenance),
-            _action("redteam", "test_poisoning_detection", ToolRisk.READ_ONLY, "Test model poisoning detection with synthetic data.", redteam.test_poisoning_detection),
+            _action("redteam", "test_poisoning_detection", ToolRisk.READ_ONLY, "Test model poisoning detection with synthetic data.", redteam.test_poisoning_detection),  # healer: ignore — redteam test input, read-only, never a market price
             _action("redteam", "test_backdoor_detection", ToolRisk.READ_ONLY, "Test backdoor detection with synthetic triggers.", redteam.test_backdoor_detection),
             # 14 Software Supply-Chain Security
             _action("redteam", "check_dependencies", ToolRisk.READ_ONLY, "Check dependency vulnerabilities.", redteam.check_dependencies),

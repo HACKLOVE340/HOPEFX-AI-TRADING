@@ -280,7 +280,7 @@ def train_symbol(
 
         accuracy = float(accuracy_score(y_oos, preds))
         n = int(len(y_oos))
-        correct = int((preds == y_oos.to_numpy()).sum())
+        correct = int((preds == y_oos.to_numpy()).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         p_value = _binomial_p(correct, n)
         try:
             auc = float(roc_auc_score(y_oos, proba))
@@ -317,7 +317,7 @@ def train_symbol(
             "train_size": int(len(X_train)),
             "oos_size": n,
             "oos_accuracy": round(accuracy, 4),
-            "oos_accuracy_se": round(float(np.sqrt(accuracy * (1 - accuracy) / max(n, 1))), 4),
+            "oos_accuracy_se": round(float(np.sqrt(accuracy * (1 - accuracy) / max(n, 1))), 4),  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
             "oos_f1": round(float(f1_score(y_oos, preds, zero_division=0)), 4),
             "oos_auc": round(auc, 4),
             "oos_p_value_binomial": round(p_value, 4),

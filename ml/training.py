@@ -262,11 +262,11 @@ class FeatureEngineer:
         # if *every* other bar has open == close then the open is derived.
         _o = data["open"]
         _c = data[target_col]
-        _flat_ratio = float((_o == _c).mean()) if len(data) else 0.0
+        _flat_ratio = float((_o == _c).mean()) if len(data) else 0.0  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         if _flat_ratio > 0.99:
             # Entry is the mid of the bar being predicted into: close[t] to
             # close[t+1]. Anchor for a bar that is one price, not a range.
-            entry_price = (_c + _c.shift(-1)) / 2.0
+            entry_price = (_c + _c.shift(-1)) / 2.0  # lookahead-ok: label construction, not a feature
             future_returns = (exit_price - entry_price) / entry_price.replace(0, float("nan"))
             logger.info(
                 "Close-only series (%.0f%% of bars have open==close): label entry "

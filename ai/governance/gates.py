@@ -73,7 +73,7 @@ ACCEPTANCE_GATES: list[AcceptanceGate] = [
     AcceptanceGate(
         gate_id="GATE-P0-01",
         section="§10",
-        title="Synthetic data provenance on every tick",
+        title="Synthetic data provenance on every tick",  # healer: ignore — a gate that REQUIRES synthetic-data provenance
         description="Every market data tick carries explicit synthetic-data provenance fields.",
         criteria=[
             "Every GoldTick has is_synthetic, source_type, source_id, environment, data_quality",
@@ -86,7 +86,7 @@ ACCEPTANCE_GATES: list[AcceptanceGate] = [
     AcceptanceGate(
         gate_id="GATE-P0-02",
         section="§10",
-        title="Synthetic data denied from live execution",
+        title="Synthetic data denied from live execution",  # healer: ignore — a gate that DENIES synthetic data from live execution
         description="The API gate blocks live orders when the price source is synthetic.",
         criteria=[
             "_check_synthetic_data_source() fails closed with HTTP 503",
@@ -586,7 +586,7 @@ ACCEPTANCE_GATES: list[AcceptanceGate] = [
         criteria=[
             "Beliefs carry confidence, source and freshness",
             "Stale beliefs detected rather than silently trusted",
-            "Market snapshots flag synthetic data",
+            "Market snapshots flag synthetic data",  # healer: ignore — a criterion requiring synthetic snapshots be flagged
             "Capability state records what the system can and cannot do",
             "Consistency check surfaces assumptions needing revalidation",
         ],

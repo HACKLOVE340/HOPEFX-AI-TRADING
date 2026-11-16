@@ -192,7 +192,7 @@ def build(csv_path: str, oos_years: float = 3.0) -> dict:
     except ValueError:
         auc = 0.5
     n = len(y_aligned)
-    k = int((preds == y_aligned).sum())
+    k = int((preds == y_aligned).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
     p_value = float(binomtest(k, n, p=0.5, alternative="greater").pvalue)
 
     logger.info(

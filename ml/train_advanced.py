@@ -184,7 +184,7 @@ def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
         )
 
     if (df["close"] <= 0).any():
-        dropped = int((df["close"] <= 0).sum())
+        dropped = int((df["close"] <= 0).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         df = df[df["close"] > 0]
         logger.warning("%s: dropped %d bars with non-positive close", csv_path, dropped)
 

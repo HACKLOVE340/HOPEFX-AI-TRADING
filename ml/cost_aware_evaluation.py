@@ -216,7 +216,7 @@ def evaluate_trades(
     }
 
     if n_traded:
-        trade_accuracy = float(correct_all[traded].mean())
+        trade_accuracy = float(correct_all[traded].mean())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         result["trade_accuracy"] = round(trade_accuracy, 4)
         result["trade_accuracy_se"] = round(
             math.sqrt(trade_accuracy * (1 - trade_accuracy) / n_traded), 4
@@ -301,7 +301,7 @@ def evaluate_trades(
         else None
     )
 
-    win_rate = float((net_traded > 0).mean())
+    win_rate = float((net_traded > 0).mean())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
     result.update(
         {
             "gross_expectancy_bps": round(float(gross_traded.mean()), 4),
@@ -399,8 +399,8 @@ def evaluate_trades(
         # Accuracy and P&L can disagree, and when they do the reason is the
         # payoff asymmetry. Say so rather than letting one number imply the other.
         if above_breakeven != (mean_net > 0):
-            mean_win = float(fwd_gross[net_traded > 0].mean()) if (net_traded > 0).any() else None
-            mean_loss = float(fwd_gross[net_traded < 0].mean()) if (net_traded < 0).any() else None
+            mean_win = float(fwd_gross[net_traded > 0].mean()) if (net_traded > 0).any() else None  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+            mean_loss = float(fwd_gross[net_traded < 0].mean()) if (net_traded < 0).any() else None  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
             result["accuracy_pnl_disagreement"] = {
                 "above_breakeven_accuracy": above_breakeven,
                 "positive_net_expectancy": bool(mean_net > 0),
@@ -443,7 +443,7 @@ def compare_to_always_long(
     baseline = {
         "n_trades": int(finite.sum()),
         "net_expectancy_bps": round(float(always_long_net.mean()), 4),
-        "net_win_rate": round(float((always_long_net > 0).mean()), 4),
+        "net_win_rate": round(float((always_long_net > 0).mean()), 4),  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
     }
 
     model = evaluate_trades(

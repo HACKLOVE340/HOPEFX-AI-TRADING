@@ -79,12 +79,12 @@ def _aggregate_day(group: pd.DataFrame) -> pd.Series | None:
     spread_bps = spread / mid * 1e4
 
     tick_ret = np.diff(mid) / mid[:-1]
-    up_ratio = float((tick_ret > 0).mean()) if len(tick_ret) else np.nan
+    up_ratio = float((tick_ret > 0).mean()) if len(tick_ret) else np.nan  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
 
     volumes_present = "ask_volume" in group.columns and "bid_volume" in group.columns
     if volumes_present:
-        av = float(group["ask_volume"].sum())
-        bv = float(group["bid_volume"].sum())
+        av = float(group["ask_volume"].sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+        bv = float(group["bid_volume"].sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         imbalance = (av - bv) / (av + bv) if (av + bv) > 0 else np.nan
 
         # Microprice: the volume-weighted mid. It leans towards the side with

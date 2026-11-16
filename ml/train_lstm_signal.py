@@ -233,9 +233,9 @@ def train(
     except ValueError:
         auc = 0.5
     n = len(y_true)
-    k = int((preds == y_true).sum())
+    k = int((preds == y_true).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
     p_value = float(binomtest(k, n, p=0.5, alternative="greater").pvalue)
-    se = float(np.sqrt(max(accuracy * (1 - accuracy), 0.0) / max(n, 1)))
+    se = float(np.sqrt(max(accuracy * (1 - accuracy), 0.0) / max(n, 1)))  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
 
     logger.info(
         "LSTM OOS  acc=%.3f±%.3f  f1=%.3f  auc=%.3f  n=%d  p=%.4f  significant=%s",

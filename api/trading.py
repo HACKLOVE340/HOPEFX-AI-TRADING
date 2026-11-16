@@ -268,7 +268,7 @@ def _check_synthetic_data_source(*, symbol: str) -> None:
     import os
     live_trading = os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
     if not live_trading:
-        return  # Paper trading mode — synthetic data is expected and safe
+        return  # Paper trading mode — synthetic data is expected and safe  # healer: ignore — the guard that blocks synthetic data from live trading
 
     try:
         from data_layer.orchestrator import orchestrator

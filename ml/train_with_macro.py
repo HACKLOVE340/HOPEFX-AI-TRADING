@@ -220,7 +220,7 @@ def load_gold_ohlcv_from_csv(path: str, resample: str = "1D") -> pd.DataFrame:
 
     frame = frame[["open", "high", "low", "close", "volume"]].astype(float)
     if (frame["close"] <= 0).any():
-        dropped = int((frame["close"] <= 0).sum())
+        dropped = int((frame["close"] <= 0).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         frame = frame[frame["close"] > 0]
         logger.warning("%s: dropped %d bars with non-positive close", path, dropped)
 
