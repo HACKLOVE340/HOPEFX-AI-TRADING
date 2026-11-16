@@ -168,3 +168,82 @@ class TestDeepEvalJudge:
         judge = DeepEvalJudge(ollama_host="127.0.0.1", ollama_port=11434)
         # Should be a bool
         assert isinstance(judge.is_available, bool)
+
+
+class TestDocumentedKeysAreRead:
+    """Every DEEPEVAL_* key `.env.example` documents must actually be read.
+
+    These eight keys were documented and read by nothing: `DeepEvalJudge` was
+    constructed only by tests, with the documented values hard-coded as
+    parameter defaults. Because the defaults happened to *equal* the documented
+    values, an operator editing the threshold saw a file that agreed with the
+    behaviour, and no way to tell their edit had done nothing — the same defect
+    class as the risk limits in `test_env_example_documents_real_variables.py`,
+    but milder only because the numbers matched.
+
+    A source-text scan cannot catch this: the names appear as defaults in the
+    source, so `grep` says they are live. Only exercising the constructor with a
+    changed environment can tell reading from not-reading.
+    """
+
+    def test_thresholds_are_read_from_the_environment(self, monkeypatch):
+        monkeypatch.setenv("DEEPEVAL_FAITHFULNESS_THRESHOLD", "0.42")
+        monkeypatch.setenv("DEEPEVAL_RELEVANCY_THRESHOLD", "0.55")
+        monkeypatch.setenv("DEEPEVAL_HALLUCINATION_THRESHOLD", "0.31")
+
+        judge = DeepEvalJudge()
+
+        assert judge._resolve_threshold("faithfulness", None) == 0.42
+        assert judge._resolve_threshold("answer_relevancy", None) == 0.55
+        assert judge._resolve_threshold("hallucination", None) == 0.31
+
+        # And it reaches the result, not just an attribute.
+        result = judge.evaluate_relevancy("q", "a")
+        assert result.threshold == 0.55
+
+    def test_model_and_endpoint_are_read_from_the_environment(self, monkeypatch):
+        monkeypatch.setenv("DEEPEVAL_JUDGE_MODEL", "mistral")
+        monkeypatch.setenv("DEEPEVAL_OLLAMA_HOST", "10.0.0.9")
+        monkeypatch.setenv("DEEPEVAL_OLLAMA_PORT", "11435")
+        monkeypatch.setenv("DEEPEVAL_LOCAL_MODEL_NAME", "hopefx-test")
+        monkeypatch.setenv("DEEPEVAL_USE_LOCAL_MODEL", "false")
+
+        judge = DeepEvalJudge()
+
+        assert judge._judge_model == "mistral"
+        assert judge._ollama_host == "10.0.0.9"
+        assert judge._ollama_port == 11435
+        assert judge._local_model_name == "hopefx-test"
+        assert judge._use_local_model is False
+
+    def test_defaults_are_unchanged_when_nothing_is_set(self, monkeypatch):
+        for name in (
+            "DEEPEVAL_FAITHFULNESS_THRESHOLD",
+            "DEEPEVAL_RELEVANCY_THRESHOLD",
+            "DEEPEVAL_HALLUCINATION_THRESHOLD",
+            "DEEPEVAL_JUDGE_MODEL",
+            "DEEPEVAL_OLLAMA_HOST",
+            "DEEPEVAL_OLLAMA_PORT",
+            "DEEPEVAL_LOCAL_MODEL_NAME",
+            "DEEPEVAL_USE_LOCAL_MODEL",
+        ):
+            monkeypatch.delenv(name, raising=False)
+
+        judge = DeepEvalJudge()
+
+        assert judge._resolve_threshold("faithfulness", None) == 0.7
+        assert judge._judge_model == "llama3"
+        assert judge._ollama_host == "127.0.0.1"
+        assert judge._ollama_port == 11434
+        assert judge._use_local_model is True
+
+    def test_an_impossible_threshold_is_refused_not_obeyed(self, monkeypatch):
+        """A threshold outside [0,1] would pass everything or nothing."""
+        monkeypatch.setenv("DEEPEVAL_FAITHFULNESS_THRESHOLD", "7.0")
+        judge = DeepEvalJudge()
+        assert judge._resolve_threshold("faithfulness", None) == 0.7
+
+    def test_an_explicit_argument_still_wins(self, monkeypatch):
+        monkeypatch.setenv("DEEPEVAL_FAITHFULNESS_THRESHOLD", "0.42")
+        judge = DeepEvalJudge()
+        assert judge._resolve_threshold("faithfulness", 0.9) == 0.9

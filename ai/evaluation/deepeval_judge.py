@@ -89,6 +89,41 @@ class DeepEvalReport:
         return result
 
 
+def _env_bool(name: str, *, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(float(raw))
+    except (TypeError, ValueError):
+        logger.warning("deepeval: %s=%r is not an integer; using %s", name, raw, default)
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        logger.warning("deepeval: %s=%r is not a number; using %s", name, raw, default)
+        return default
+    if not 0.0 <= value <= 1.0:
+        # A threshold outside [0,1] would make every score pass or none: refuse
+        # rather than silently evaluating nothing.
+        logger.warning("deepeval: %s=%s is outside [0,1]; using %s", name, value, default)
+        return default
+    return value
+
+
 class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
     """
     A DeepEval custom judge model that uses the HOPEFX local composition
@@ -248,17 +283,29 @@ class DeepEvalJudge:
 
     def __init__(
         self,
-        ollama_host: str = "127.0.0.1",
-        ollama_port: int = 11434,
-        judge_model: str = "llama3",
-        use_local_model: bool = True,
-        local_model_name: str = "hopefx-local",
+        ollama_host: str | None = None,
+        ollama_port: int | None = None,
+        judge_model: str | None = None,
+        use_local_model: bool | None = None,
+        local_model_name: str | None = None,
     ) -> None:
-        self._ollama_host = ollama_host
-        self._ollama_port = ollama_port
-        self._judge_model = judge_model
-        self._use_local_model = use_local_model
-        self._local_model_name = local_model_name
+        # `.env.example` documents eight DEEPEVAL_* keys and nothing read any of
+        # them: the class was constructed only by its own tests, with the values
+        # hard-coded as parameter defaults. The documented defaults happened to
+        # match (0.7 / llama3 / 127.0.0.1 / 11434), so an operator changing them
+        # saw a file that agreed with the behaviour and no way to tell their
+        # change had done nothing. Reading them here is what makes the
+        # documentation true; the defaults below are the same numbers.
+        self._ollama_host = ollama_host or os.getenv("DEEPEVAL_OLLAMA_HOST", "127.0.0.1")
+        self._ollama_port = ollama_port or _env_int("DEEPEVAL_OLLAMA_PORT", 11434)
+        self._judge_model = judge_model or os.getenv("DEEPEVAL_JUDGE_MODEL", "llama3")
+        self._use_local_model = _env_bool("DEEPEVAL_USE_LOCAL_MODEL", default=True) if use_local_model is None else use_local_model
+        self._local_model_name = local_model_name or os.getenv("DEEPEVAL_LOCAL_MODEL_NAME", "hopefx-local")
+        self._thresholds = {
+            "faithfulness": _env_float("DEEPEVAL_FAITHFULNESS_THRESHOLD", 0.7),
+            "answer_relevancy": _env_float("DEEPEVAL_RELEVANCY_THRESHOLD", 0.7),
+            "hallucination": _env_float("DEEPEVAL_HALLUCINATION_THRESHOLD", 0.7),
+        }
 
         self._ollama_judge: Any | None = None
         self._local_judge: HOPEFXLocalJudgeModel | None = None
@@ -309,6 +356,12 @@ class DeepEvalJudge:
     @property
     def is_available(self) -> bool:
         return _DEEPEVAL_AVAILABLE and self._primary_judge is not None
+
+    def _resolve_threshold(self, metric: str, explicit: float | None) -> float:
+        """An explicit argument wins; otherwise use the configured value."""
+        if explicit is not None:
+            return explicit
+        return self._thresholds.get(metric, 0.7)
 
     @property
     def judge_model_name(self) -> str:
@@ -372,9 +425,10 @@ class DeepEvalJudge:
         question: str,
         response: str,
         retrieval_context: list[str] | None = None,
-        threshold: float = 0.7,
+        threshold: float | None = None,
     ) -> DeepEvalResult:
         """Evaluate whether the response is supported by the retrieval context."""
+        threshold = self._resolve_threshold("faithfulness", threshold)
         if not self.is_available:
             return DeepEvalResult(
                 metric_name="faithfulness",
@@ -426,9 +480,10 @@ class DeepEvalJudge:
         self,
         question: str,
         response: str,
-        threshold: float = 0.7,
+        threshold: float | None = None,
     ) -> DeepEvalResult:
         """Evaluate whether the response addresses the question."""
+        threshold = self._resolve_threshold("answer_relevancy", threshold)
         if not self.is_available:
             return DeepEvalResult(
                 metric_name="answer_relevancy",
@@ -478,9 +533,10 @@ class DeepEvalJudge:
         question: str,
         response: str,
         retrieval_context: list[str] | None = None,
-        threshold: float = 0.7,
+        threshold: float | None = None,
     ) -> DeepEvalResult:
         """Evaluate whether the response contains hallucinated information."""
+        threshold = self._resolve_threshold("hallucination", threshold)
         if not self.is_available:
             return DeepEvalResult(
                 metric_name="hallucination",

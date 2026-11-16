@@ -6856,7 +6856,13 @@ def cmd_markdown(rows: list[tuple[Finding, str, str]]) -> None:
 RETAINED_OWNER_DECISIONS: dict[str, tuple[str, str]] = {
     "A9": (FIXED, "duplicate-fill behavior remains an owner-selected money-path decision"),
     "F61/F107": (PARTIAL, "OANDA venue verification remains owner-blocked"),
-    "F178/F98": (UNVERIFIED, "the deployed Kubernetes tree remains owner-selected; UNVERIFIED because PyYAML is unavailable in this environment"),
+    # Re-measured 2026-11-14 with PyYAML present: the duplicate name is gone
+    # (`deployments/k8s` renamed its copy to `hopefx-config-staged`), leaving one
+    # `hopefx-config` and no divergent safety value. The only remaining duplicate
+    # is `hopefx-kill-switch`, which carries no HOPEFX_INVARIANT_MODE, so it
+    # cannot make the live invariant mode depend on apply order. The tree choice
+    # remains the owner's; the contradiction no longer does.
+    "F178/F98": (FIXED, "no divergent duplicate ConfigMap remains; which tree deploys is still owner-selected"),
     "WALLET-DEAD": (FIXED, "enabling the withdrawal path remains owner-controlled"),
     "MODEL-166-DAYS-OLD": (UNVERIFIED, "model freshness gate remains an owner decision; retrain attempted 58 times, none promotable; UNVERIFIED because email-validator is missing in this environment"),
 }
