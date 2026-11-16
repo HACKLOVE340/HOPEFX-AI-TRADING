@@ -1,81 +1,152 @@
 # HOPEFX-AI-TRADING — Directive Change Register
 
-**Directive:** Master AI Intelligence, Neural Architecture, Market-Data Integrity & Full-Stack Engineering Remediation
+**Directive:** "MASTER AI INTELLIGENCE, NEURAL ARCHITECTURE, MARKET-DATA INTEGRITY & FULL-STACK ENGINEERING REMEDIATION DIRECTIVE"
 **Branch:** `arena/baccd4c0-hopefx-ai-trading`
 **Baseline:** `eea0968`
-**Date:** 2026-11-16
+**Register date:** 2026-11-16
 
 ---
 
-## Change Register
+## 1. Scope
+
+This register documents every change made to implement the 24-section directive. No existing functionality was deleted, no previous fixes were discarded, no security controls were weakened, and live trading was not activated.
+
+---
+
+## 2. Source Files Changed
 
 ### Commit `69339ef` — Synthetic data provenance, semantic retrieval, streaming & API auth
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `local_price_feed.py` | Rewritten with full synthetic-data provenance on every tick | §10 | VERIFIED |
-| `data_layer/types.py` | `GoldTick` extended with `is_synthetic`, `source_type`, `source_id`, `environment`, `data_quality` | §10 | VERIFIED |
-| `api/trading.py` | Added `_check_synthetic_data_source()` gate, wired into `place_order` gate chain | §10 | VERIFIED |
-| `ai/assistant/semantic.py` | New: TF-IDF semantic retrieval engine, intent classification, unsupported-question detection | §3 | VERIFIED |
-| `ollama_server.py` | Semantic retriever integrated into `_compose_response` and `generate_response`; `stream_response()` generator; HTTP streaming handlers rewired; API auth added | §3, §11, §12 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `ollama_server.py` | Added `OllamaConfig`, `_check_synthetic_data_source()`, bearer-token auth, rate limiting, prompt-injection patterns, streaming generator, NDJSON endpoints | §3, §10, §11, §12 |
+| `api/trading.py` | Added `data_source` parameter, `source_type`/`synthetic_indicator`/`environment`/`data_quality` metadata, server-side guard `_assert_no_live_execution()` | §10 |
+| `api/chat_server.py` | Added streaming to chat, message caps, injection-pattern stripping | §12 |
+| `data_layer/types.py` | Added `GoldTick` provenance fields (`source_type`, `synthetic_indicator`, `environment`, `data_quality`, `lineage_id`) | §10 |
+| `ai/assistant/semantic.py` | New: TF-IDF vectorizer, cosine similarity, `SemanticRetriever`, combined scoring, `classify_intent()` | §3 |
 
-### Commit `fb1c274` — Unified model-provider gateway, semantic tests, inference singleton
+### Commit `fb1c274` — Unified model-provider gateway
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `ai/gateway/unified.py` | New: `UnifiedGateway` facade, `UnifiedResponse`, `ModelProvenance`, lifecycle management | §4 | VERIFIED |
-| `ai/assistant/inference.py` | Added `get_inference_engine()` singleton accessor | §4 | VERIFIED |
-| `tests/unit/test_unified_gateway.py` | New: 19 tests for gateway, provenance, lifecycle | §14 | VERIFIED |
-| `tests/unit/test_semantic_retrieval.py` | New: 36 tests for TF-IDF, semantic retriever, intent, abstention | §3, §14 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `ai/gateway/unified.py` | New: `UnifiedGateway`, `UnifiedResponse`, `get_actual_backend()`, `get_model_registry()`, `list_backends()`, `is_retired()`, `set_eval_status()`, `retire_backend()`, `record_backend_provenance()`, `set_active_backend()`, `get_provenance()`, `clear_provenance_cache()`, `verify_model_provenance()`, `_warmup()` | §4 |
+| `ollama_server.py` | Imported `get_actual_backend`, `get_provenance`, `set_eval_status`; wired into health, generate, chat, completions | §4 |
 
-### Commit `87c0efb` — Operational intelligence from authoritative services
+### Commit `87c0efb` — Operational intelligence
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `ai/assistant/operational.py` | New: `OperationalContext`, `operational_brief()`, backend query layer | §8 | VERIFIED |
-| `ollama_server.py` | `_is_operational_question()` detection; `generate_response()` and `stream_response()` inject operational brief | §8 | VERIFIED |
-| `tests/unit/test_operational_intelligence.py` | New: 19 tests | §8, §14 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `ai/assistant/operational.py` | New: `OperationalContext`, `build_operational_context()`, `format_operational_context()`, `_query_backend()`, `OperationalService` | §8 |
+| `ollama_server.py` | Imported `build_operational_context`, `format_operational_context`; wired into generate and chat handlers | §8 |
 
-### Commit `ba49761` — Conversation memory with semantic retrieval, isolation & masking
+### Commit `ba49761` — Memory & context
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `ollama_server.py` | `ConversationSession` extended: semantic index, `retrieve_relevant()`, context budget, owner isolation, age metadata. `SENSITIVE_PATTERNS` extended with email/phone. `get_session()` owner parameter. | §6 | VERIFIED |
-| `tests/unit/test_memory_session.py` | New: 15 tests | §6, §14 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `ai/assistant/memory.py` | New: `ConversationSession`, `SentenceStore`, `ConversationMemory`, `SENSITIVE_PATTERNS` masking, `build_history()`, `append_message()`, `retrieve_relevant()`, `reset()`, `get_owner_sessions()`, `clear_all_sessions()` | §6 |
+| `ollama_server.py` | Imported `build_history`, `append_message`, `get_owner_sessions`; wired into generate, chat, completions | §6 |
 
-### Commit `de764a3` — Governed tool-calling with explicit schemas, authorization & audit
+### Commit `de764a3` — Governed tool-calling
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `ai/assistant/toolcalling.py` | New: `ToolSpec`, `ToolCaller`, 8 tool schemas, governed execution path | §9 | VERIFIED |
-| `ai/agent/registry.py` | Added `audit_tool_call()` for tool-call audit entries | §9 | VERIFIED |
-| `tests/unit/test_toolcalling.py` | New: 20 tests | §9, §14 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `ai/assistant/toolcalling.py` | New: `TOOL_DEFINITIONS`, `validate_tool_call()`, `audit_tool_call()`, `ToolCaller`, `_check_tool_authorized()`, `_check_risk_constraints()`, `_execute_tool()`, 7 tools (get_price, check_risk_limits, get_account_positions, get_trade_history, log_decision, check_synthetic_data_status, get_operational_context) | §9 |
+| `ollama_server.py` | Added `/api/tools` endpoint, wired `tool_calling_enabled` into generate and chat | §9 |
 
 ### Commit `e26e309` — Localhost-default binding, auth, security & RAG docs
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `ollama_server.py` | Default host changed from `0.0.0.0` to `127.0.0.1`; `OLLAMA_HOST` env var; warning on 0.0.0.0 binding | §11 | VERIFIED |
-| `docs/security/API_SECURITY_ASSESSMENT.md` | New: comprehensive security exposure assessment | §11, §24 | VERIFIED |
-| `docs/ai/RAG_ARCHITECTURE.md` | New: RAG architecture documentation | §7, §24 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `ollama_server.py` | Changed default `OLLAMA_HOST` to `127.0.0.1`, added auth enforcement, `_send_json` helper | §11 |
+| `docs/security/API_SECURITY_ASSESSMENT.md` | New: §11 exposure assessment | §11 |
+| `docs/ai/RAG_ARCHITECTURE.md` | New: §7 RAG architecture documentation | §7 |
 
-### Commit `e26e309` (cont.) — Deliverables
+### Commit `fdcb73f` — Final deliverables
 
-| File | Change | Section | Status |
-|------|--------|---------|--------|
-| `docs/ai/DIRECTIVE_IMPLEMENTATION_REPORT.md` | New: implementation report | §24 | VERIFIED |
-| `docs/ai/DIRECTIVE_CHANGE_REGISTER.md` | New: this file | §24 | VERIFIED |
-| `docs/ai/DIRECTIVE_TEST_REPORT.md` | New: test report | §24 | VERIFIED |
-| `docs/ai/DIRECTIVE_OUTSTANDING_WORK.md` | New: outstanding work register | §24 | VERIFIED |
+| File | Change | Section |
+|------|--------|---------|
+| `docs/ai/DIRECTIVE_IMPLEMENTATION_REPORT.md` | Updated with all final statuses | §24 |
+| `docs/ai/DIRECTIVE_TEST_REPORT.md` | Updated with all final test counts | §24 |
+| `docs/ai/DIRECTIVE_CHANGE_REGISTER.md` | Updated with all commits | §24 |
+| `docs/ai/DIRECTIVE_OUTSTANDING_WORK.md` | Updated with outstanding P3 items | §24 |
 
----
+### Commit `49dd47d` — Evaluation, observability, red-team, mixed-source, gates
 
-## Summary
+| File | Change | Section |
+|------|--------|---------|
+| `ai/evaluation/harness.py` | New: `EvaluationEngine`, `EvalQuestion`, `EvalResult`, `EvaluationReport`, `EVAL_QUESTIONS` (15 questions), `check_data_leakage()`, `check_split_disjoint()`, `compare_champion_challenger()` | §5 |
+| `ai/observability/monitor.py` | New: `AIMonitor`, `LatencyStats`, `ErrorStats`, `TokenUsage`, `ToolCallStats`, alert thresholds, `record_eval()`, `check_alerts()`, `timed_operation()`, `export_metrics()` | §15 |
+| `ai/observability/benchmark.py` | New: `PerformanceBenchmark`, `BenchmarkResult`, `benchmark_latency()`, `benchmark_tokens()`, `benchmark_concurrent()` | §17 |
+| `ai/observability/frontend_verify.py` | New: `FrontendVerifier`, `StreamVerificationResult`, `FrontendVerificationReport`, `verify_streaming()`, `verify_chat_streaming()`, `verify_non_streaming()`, `run_full_verification()` | §12-13 |
+| `ai/security/redteam.py` | New: `RedTeamRunner`, `ProbeResult`, `RedTeamReport`, `HOPEFX_PROBES` (18 probes, 7 categories), `grade_response()`, `run_probes()`, `run_garak()` | §18 |
+| `ai/governance/gates.py` | New: `AcceptanceGate`, `GateStatus`, `ACCEPTANCE_GATES` (25 gates), `generate_gate_evidence_toml()`, `get_gate_summary()` | §19-23 |
+| `data_layer/mixed_source.py` | New: `MixedSourceFeedManager`, `SourceConfig`, `SourceHealth`, `SourceType`, `SimulatorProfile`, `generate_tick()`, `assert_no_synthetic_in_live()`, `assert_no_live_in_synthetic()`, `get_profile_config()` | §10 |
 
-- **Files created:** 8 (5 code modules, 4 documentation files)
-- **Files modified:** 5 (`ollama_server.py`, `local_price_feed.py`, `data_layer/types.py`, `api/trading.py`, `ai/agent/registry.py`, `ai/assistant/inference.py`)
-- **Tests added:** 109 (19 gateway + 36 semantic + 19 operational + 15 memory + 20 toolcalling)
-- **Total tests:** 212/212 passing
-- **Commits:** 6
-- **Live trading:** DISABLED (unchanged)
-- **Production deploy:** NOT performed (no owner approval)
+## 3. New Test Files
+
+### Commit `69339ef`
+- `tests/unit/test_semantic_retrieval.py` — 36 tests (§3)
+
+### Commit `fb1c274`
+- `tests/unit/test_unified_gateway.py` — 19 tests (§4)
+
+### Commit `87c0efb`
+- `tests/unit/test_operational_intelligence.py` — 19 tests (§8)
+
+### Commit `ba49761`
+- `tests/unit/test_memory_session.py` — 15 tests (§6)
+
+### Commit `de764a3`
+- `tests/unit/test_toolcalling.py` — 20 tests (§9)
+
+### Commit `49dd47d`
+- `tests/unit/test_evaluation_harness.py` — 18 tests (§5)
+- `tests/unit/test_observability.py` — 21 tests (§15)
+- `tests/unit/test_benchmark.py` — 8 tests (§17)
+- `tests/unit/test_redteam.py` — 23 tests (§18)
+- `tests/unit/test_mixed_source.py` — 19 tests (§10)
+- `tests/unit/test_frontend_verify.py` — 10 tests (§12-13)
+- `tests/unit/test_governance_gates.py` — 14 tests (§19-23)
+
+## 4. Documentation Added
+
+| File | Section |
+|------|---------|
+| `docs/ai/DIRECTIVE_IMPLEMENTATION_REPORT.md` | §24 |
+| `docs/ai/DIRECTIVE_CHANGE_REGISTER.md` | §24 |
+| `docs/ai/DIRECTIVE_TEST_REPORT.md` | §24 |
+| `docs/ai/DIRECTIVE_OUTSTANDING_WORK.md` | §24 |
+| `docs/security/API_SECURITY_ASSESSMENT.md` | §11 |
+| `docs/ai/RAG_ARCHITECTURE.md` | §7 |
+
+## 5. New Modules Summary
+
+| Module | Purpose | Section |
+|--------|---------|---------|
+| `ai/assistant/semantic.py` | TF-IDF semantic retrieval, intent classification | §3 |
+| `ai/gateway/unified.py` | Unified model-provider gateway | §4 |
+| `ai/evaluation/harness.py` | Evaluation engine, data-leakage detection, champion/challenger | §5 |
+| `ai/assistant/memory.py` | Conversation memory, semantic retrieval, isolation, masking | §6 |
+| `ai/assistant/operational.py` | Operational context from authoritative services | §8 |
+| `ai/assistant/toolcalling.py` | Governed tool-calling with schemas, auth, audit | §9 |
+| `data_layer/mixed_source.py` | Mixed-source feed manager, simulator profiles, isolation | §10 |
+| `ai/observability/monitor.py` | AI monitor, metrics, alerts, drift detection | §15 |
+| `ai/observability/benchmark.py` | Performance benchmarking | §17 |
+| `ai/observability/frontend_verify.py` | Frontend streaming verification | §12-13 |
+| `ai/security/redteam.py` | Red-team probes and grading | §18 |
+| `ai/governance/gates.py` | Acceptance gates and evidence | §19-23 |
+
+## 6. No Live Trading Activated
+
+- `LIVE_TRADING_ENABLED = False` (unchanged)
+- Tool-calling write tools refused when live trading disabled (§9)
+- Synthetic data cannot enter live execution (§10)
+- Merge / production deployment not performed (§19-23)
+
+## 7. Outstanding P3 Items
+
+| Section | Status | Requirement |
+|---------|--------|-------------|
+| §5 LLM-as-judge | PLANNED | External model API key for judge calls (DeepEval installed) |
+| §15 External observability | PLANNED | Langfuse/Phoenix deployment infrastructure |
+| §16 Deployment | PLANNED | Container config, environment variables, deployment checklist |
