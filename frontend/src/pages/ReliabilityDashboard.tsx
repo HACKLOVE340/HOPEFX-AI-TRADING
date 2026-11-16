@@ -150,7 +150,7 @@ const StatCard = ({
   icon: React.ElementType; color?: string
 }) => (
   <div className="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-start gap-3">
-    <div className="p-2 bg-slate-700 rounded-lg mt-0.5">
+    <div className="p-2 bg-[var(--surface-hover)] rounded-lg mt-0.5">
       <Icon className="w-4 h-4 text-slate-300" />
     </div>
     <div>
@@ -310,7 +310,7 @@ export default function ReliabilityDashboard() {
           <button
             onClick={load}
             disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg border border-slate-600 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-[var(--surface-hover)] hover:bg-[var(--raised)] text-[var(--text-strong)] rounded-lg border border-[var(--border)] transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -318,7 +318,7 @@ export default function ReliabilityDashboard() {
           <button
             onClick={runSelfTest}
             disabled={selfTesting}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-[var(--accent)] hover:bg-[var(--accent)] hover:brightness-110 text-[var(--accent-ink)] rounded-lg transition-colors disabled:opacity-50"
           >
             <Play className="w-3.5 h-3.5" />
             {selfTesting ? 'Running…' : 'Self-test'}
@@ -327,13 +327,13 @@ export default function ReliabilityDashboard() {
       </div>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
+        <div className="bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
           {error}
         </div>
       )}
 
       {selfTestResult && (
-        <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl px-4 py-3 text-sm text-blue-300">
+        <div className="bg-[color-mix(in_srgb,var(--link)_13%,var(--surface))] border border-blue-500/20 rounded-xl px-4 py-3 text-sm text-blue-300">
           {selfTestResult}
         </div>
       )}
@@ -391,7 +391,7 @@ export default function ReliabilityDashboard() {
           <button
             onClick={runProbe}
             disabled={probing}
-            className="flex items-center gap-1.5 px-3 py-1 text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg border border-slate-600 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-1 text-xs bg-[var(--surface-hover)] hover:bg-[var(--raised)] text-[var(--text-strong)] rounded-lg border border-[var(--border)] transition-colors disabled:opacity-50"
           >
             <Cpu className={`w-3 h-3 ${probing ? 'animate-pulse' : ''}`} />
             {probing ? 'Probing…' : 'Run probe'}

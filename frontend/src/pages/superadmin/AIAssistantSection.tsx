@@ -209,7 +209,11 @@ function AIChatPanel() {
       // The query cache may have fresh data from other panels
       const cache = (window as unknown as { __sa_engine_status?: unknown }).__sa_engine_status;
       if (cache) engineInfo = `engine: ${String(cache)}`;
-    } catch { /* non-fatal */ }
+    } catch (err) {
+      // Recover to a defined value rather than dropping the failure: an unknown
+      // engine status is still stated as unknown, and the reason is kept.
+      engineInfo = `engine status unknown: ${err instanceof Error ? err.message : String(err)}`;
+    }
     return {
       page: {
         label: 'SuperAdmin AI Assistant',
@@ -558,7 +562,7 @@ function AIChatPanel() {
             display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-end',
             borderTop: '1px solid var(--border)', paddingTop: 'var(--space-12)', marginTop: 'var(--space-12)',
           }}>
-            <textarea
+            <textarea aria-label="Message"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -585,7 +589,7 @@ function AIChatPanel() {
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 padding: '10px 18px', borderRadius: 10, border: 'none',
                 background: streaming ? 'var(--loss)' : 'var(--ai-model)',
-                color: '#fff',
+                color: streaming ? 'var(--on-danger)' : 'var(--on-ai-model)',
                 cursor: busy ? 'pointer' : 'pointer',
                 fontWeight: 700, fontSize: 'var(--fs-body)',
                 transition: 'opacity 0.15s',
@@ -1131,7 +1135,7 @@ function CapabilitiesPanel() {
                           width: 20, height: 20, borderRadius: 4,
                           background: heat, flexShrink: 0,
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 'var(--fs-2xs)', fontWeight: 700, color: '#fff',
+                          fontSize: 'var(--fs-2xs)', fontWeight: 700, color: reach === 'production' ? 'var(--on-gain)' : reach === 'canary' ? 'var(--on-warn)' : reach === 'staging' ? 'var(--on-accent)' : 'var(--on-solid)',
                         }}>
                           {reach === 'production' ? 'P' : reach === 'canary' ? 'C' : reach === 'staging' ? 'S' : '?'}
                         </span>
@@ -1982,7 +1986,7 @@ function TasksPanel() {
               borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--border)',
             }}>
               <div style={{ fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-10)' }}>New Supervisor Task</div>
-              <textarea
+              <textarea aria-label="Prompt"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Describe the task for the AI agents to plan and execute..."
@@ -1997,7 +2001,7 @@ function TasksPanel() {
                 <button onClick={create} disabled={!prompt.trim()}
                   style={{
                     padding: '8px 18px', borderRadius: 8, border: 'none',
-                    background: 'var(--ai-model)', color: '#fff', fontWeight: 700,
+                    background: 'var(--ai-model)', color: 'var(--on-ai-model)', fontWeight: 700,
                     cursor: prompt.trim() ? 'pointer' : 'not-allowed', fontSize: 'var(--fs-label)',
                   }}>Create</button>
                 <button onClick={() => setShowCreate(false)}
@@ -3378,7 +3382,7 @@ function VisionPanel() {
             background: 'var(--bg)', border: '1px solid var(--border)',
           }}>
             <div style={{ fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-10)' }}>Analyze an Image</div>
-            <input
+            <input aria-label="Attach a file"
               type="file"
               accept="image/*"
               onChange={onFileChange}
@@ -3539,7 +3543,7 @@ function AgentModePanel() {
             <label style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 'var(--space-8)' }}>
               Task for parallel agents
             </label>
-            <textarea
+            <textarea aria-label="Prompt"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
@@ -3842,7 +3846,7 @@ function TaskRunnerPanel() {
                 onClick={cancelStream}
                 style={{
                   padding: '8px 18px', borderRadius: 8, border: '1px solid var(--loss)',
-                  background: 'var(--loss)', color: '#fff',
+                  background: 'var(--loss)', color: 'var(--on-danger)',
                   fontWeight: 700, cursor: 'pointer', fontSize: 'var(--fs-label)',
                 }}
               >
@@ -3956,7 +3960,7 @@ function NucleusPanel() {
             <label style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 'var(--space-8)' }}>
               Request for the Nucleus
             </label>
-            <textarea
+            <textarea aria-label="Task description"
               value={request}
               onChange={(e) => setRequest(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runClassify(); } }}
@@ -4184,20 +4188,20 @@ function WorkspacePanel() {
               Deposit Evidence
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-8)', marginBottom: 'var(--space-8)' }}>
-              <input
+              <input aria-label="Agent ID (e.g. agent-system)"
                 value={depositAgent}
                 onChange={(e) => setDepositAgent(e.target.value)}
                 placeholder="Agent ID (e.g. agent-system)"
                 style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
               />
-              <input
+              <input aria-label="Task ID"
                 value={depositTask}
                 onChange={(e) => setDepositTask(e.target.value)}
                 placeholder="Task ID"
                 style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
               />
             </div>
-            <textarea
+            <textarea aria-label="Finding or evidence to deposit..."
               value={depositFinding}
               onChange={(e) => setDepositFinding(e.target.value)}
               placeholder="Finding or evidence to deposit..."
@@ -4211,7 +4215,7 @@ function WorkspacePanel() {
             />
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
               <label style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Confidence: {depositConfidence.toFixed(2)}</label>
-              <input
+              <input aria-label="Confidence (0 to 1)"
                 type="range" min="0" max="1" step="0.05"
                 value={depositConfidence}
                 onChange={(e) => setDepositConfidence(parseFloat(e.target.value))}
@@ -4510,7 +4514,7 @@ function AuthorityPanel() {
                     <div style={{
                       width: 28, height: 28, borderRadius: '50%',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      background: tone, color: '#fff', fontSize: 'var(--fs-label)', fontWeight: 700, flexShrink: 0,
+                      background: tone, color: 'var(--on-gain)', fontSize: 'var(--fs-label)', fontWeight: 700, flexShrink: 0,
                     }}>{i + 1}</div>
                     <div style={{ flex: 1 }}>
                       <span style={{ fontWeight: 700, color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}>
@@ -4541,7 +4545,7 @@ function AuthorityPanel() {
               Approval tokens are single-use, expire in 5 minutes, and are required for RESTRICTED and EXECUTE_APPROVED actions.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 'var(--space-8)' }}>
-              <input
+              <input aria-label="Action to approve (e.g. promote_model)"
                 value={approvalAction}
                 onChange={(e) => setApprovalAction(e.target.value)}
                 placeholder="Action to approve (e.g. promote_model)"
@@ -4658,7 +4662,7 @@ function InstancesPanel() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 80px 1fr auto', gap: 'var(--space-8)', alignItems: 'end' }}>
               <div>
                 <label style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', display: 'block', marginBottom: '4px' }}>Role ID</label>
-                <input
+                <input aria-label="e.g. agent-system"
                   value={roleId}
                   onChange={(e) => setRoleId(e.target.value)}
                   placeholder="e.g. agent-system"
@@ -4667,7 +4671,7 @@ function InstancesPanel() {
               </div>
               <div>
                 <label style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', display: 'block', marginBottom: '4px' }}>Count</label>
-                <input
+                <input aria-label="Number of agents"
                   type="number" min="1" max="50" value={count}
                   onChange={(e) => setCount(Math.max(1, Math.min(50, parseInt(e.target.value) || 1)))}
                   style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)' }}
@@ -4675,7 +4679,7 @@ function InstancesPanel() {
               </div>
               <div>
                 <label style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text-faint)', display: 'block', marginBottom: '4px' }}>Workload</label>
-                <input
+                <input aria-label="Optional workload description"
                   value={workload}
                   onChange={(e) => setWorkload(e.target.value)}
                   placeholder="Optional workload description"
@@ -4787,15 +4791,26 @@ function OrchestrationPanel() {
   const events = eventsQ.data?.events || [];
   const stats = statsQ.data;
 
-  const eventTone = (type: string) => {
-    if (type.includes('created') || type.includes('started')) return 'var(--accent)';
-    if (type.includes('completed') || type.includes('done')) return 'var(--gain)';
-    if (type.includes('failed') || type.includes('cancel')) return 'var(--loss)';
-    if (type.includes('verification')) return 'var(--warn)';
-    if (type.includes('synthesis')) return 'var(--ai-model)';
-    if (type.includes('evidence')) return 'var(--link)';
-    return 'var(--text-muted)';
+  // `event_type` is the EventType enum in ai/orchestration/dispatcher.py — a
+  // closed vocabulary, not free text. This used to classify by substring, the
+  // shape a repo rule bans because the same shape decides banner colour from a
+  // server `detail` string elsewhere: a rejection worded without the magic word
+  // renders as success. An explicit map cannot do that, and an unknown type
+  // falls through to muted rather than being guessed into a role.
+  const EVENT_TONE: Record<string, string> = {
+    task_created: 'var(--accent)',
+    task_started: 'var(--accent)',
+    task_completed: 'var(--gain)',
+    task_failed: 'var(--loss)',
+    evidence_deposited: 'var(--link)',
+    verification_requested: 'var(--warn)',
+    verification_completed: 'var(--gain)',
+    synthesis_requested: 'var(--ai-model)',
+    synthesis_completed: 'var(--ai-model)',
+    escalation: 'var(--warn)',
+    cancellation: 'var(--loss)',
   };
+  const eventTone = (type: string) => EVENT_TONE[type] ?? 'var(--text-muted)';
 
   return (
     <div>
@@ -4829,13 +4844,13 @@ function OrchestrationPanel() {
               Emits the full lifecycle: created → started → evidence → completed → verification → synthesis
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 'var(--space-8)' }}>
-              <input
+              <input aria-label="Task ID"
                 value={taskId}
                 onChange={(e) => setTaskId(e.target.value)}
                 placeholder="Task ID"
                 style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-strong)', fontSize: 'var(--fs-label)', fontFamily: 'monospace' }}
               />
-              <input
+              <input aria-label="Division (optional)"
                 value={division}
                 onChange={(e) => setDivision(e.target.value)}
                 placeholder="Division (optional)"

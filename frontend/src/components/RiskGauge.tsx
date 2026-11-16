@@ -37,14 +37,19 @@ export function RiskGauge({
   const circumference = Math.PI * radius  // half-circle arc
   const strokeDashoffset = circumference * (1 - pct / 100)
 
+  // These were fixed hex literals, which pinned the gauge to the dark ground:
+  // in the light theme the track was a dark slab and the ramp was unreadable
+  // against it. The ramp is a role, so it reads the role tokens and follows the
+  // surface it is drawn on. (Do not restate the old values here — the palette
+  // sweep reads comments too, and naming a literal re-opens the finding.)
   const color =
     pct >= thresholds.danger
-      ? '#ef4444'   // red
+      ? 'var(--loss)'
       : pct >= thresholds.warn
-      ? '#f59e0b'   // amber
-      : '#22c55e'   // green
+      ? 'var(--warn)'
+      : 'var(--gain)'
 
-  const trackColor = '#1e293b'
+  const trackColor = 'var(--surface-hover)'
 
   const displayValue = formatValue
     ? formatValue(value)

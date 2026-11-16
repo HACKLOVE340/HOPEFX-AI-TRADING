@@ -63,7 +63,7 @@ function SummaryBar() {
         : '—',
       color: totalFloat >= 0 ? 'text-green-400' : 'text-red-400',
       icon: totalFloat >= 0 ? TrendingUp : TrendingDown,
-      iconColor: totalFloat >= 0 ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400',
+      iconColor: totalFloat >= 0 ? 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]' : 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]',
     },
     {
       label: 'Open Positions',
@@ -71,7 +71,7 @@ function SummaryBar() {
       sub: `${longCount}L / ${shortCount}S`,
       color: 'text-slate-100',
       icon: BarChart2,
-      iconColor: 'bg-blue-500/10 text-blue-400',
+      iconColor: 'bg-[color-mix(in_srgb,var(--link)_13%,var(--surface))] text-[var(--link)]',
     },
     {
       label: 'Margin Used',
@@ -83,7 +83,7 @@ function SummaryBar() {
         : undefined,
       color: 'text-slate-100',
       icon: DollarSign,
-      iconColor: 'bg-amber-500/10 text-amber-400',
+      iconColor: 'bg-[color-mix(in_srgb,var(--warn)_13%,var(--surface))] text-[var(--warn)]',
     },
     {
       label: 'Win Rate',
@@ -91,7 +91,7 @@ function SummaryBar() {
       sub: 'All-time',
       color: winRate != null && winRate >= 50 ? 'text-green-400' : 'text-slate-100',
       icon: Activity,
-      iconColor: 'bg-purple-500/10 text-purple-400',
+      iconColor: 'bg-[color-mix(in_srgb,var(--ai-model)_13%,var(--surface))] text-[var(--ai-model)]',
     },
   ]
 
@@ -155,15 +155,15 @@ function RiskCalculatorPanel() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-slate-400 mb-1">Symbol</label>
-            <input
+            <input aria-label="Symbol"
               value={symbol}
               onChange={(e) => setSymbol(e.target.value.toUpperCase())}
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Risk %</label>
-            <input
+            <label htmlFor="pos-risk-pct" className="block text-xs text-slate-400 mb-1">Risk %</label>
+            <input id="pos-risk-pct" aria-label="Risk percentage"
               type="number"
               step="0.1"
               min="0.1"
@@ -178,7 +178,7 @@ function RiskCalculatorPanel() {
         <div className="grid grid-cols-3 gap-3">
           <div>
             <label className="block text-xs text-slate-400 mb-1">Entry Price</label>
-            <input
+            <input aria-label="Entry price"
               type="number"
               step="0.00001"
               value={entryPrice}
@@ -189,7 +189,7 @@ function RiskCalculatorPanel() {
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Stop Loss</label>
-            <input
+            <input aria-label="Stop loss price"
               type="number"
               step="0.00001"
               value={stopLoss}
@@ -199,7 +199,7 @@ function RiskCalculatorPanel() {
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Take Profit</label>
-            <input
+            <input aria-label="Take profit price"
               type="number"
               step="0.00001"
               value={takeProfit}
@@ -290,11 +290,11 @@ function CorrelationMatrix() {
   }, [load])
 
   const getColor = (v: number) => {
-    if (v >= 0.7)  return 'bg-green-500/70 text-green-100'
-    if (v >= 0.3)  return 'bg-green-500/30 text-green-300'
+    if (v >= 0.7)  return 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]'
+    if (v >= 0.3)  return 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]'
     if (v >= -0.3) return 'bg-slate-700 text-slate-300'
-    if (v >= -0.7) return 'bg-red-500/30 text-red-300'
-    return 'bg-red-500/70 text-red-100'
+    if (v >= -0.7) return 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'
+    return 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'
   }
 
   return (
@@ -328,7 +328,7 @@ function CorrelationMatrix() {
           <table className="text-xs">
             <thead>
               <tr>
-                <th className="w-16" />
+                <th className="w-16"><span className="sr-only">Actions</span></th>
                 {data.symbols.map((s) => (
                   <th key={s} className="px-1 py-1 text-slate-400 font-mono font-medium text-center w-14">
                     {s.replace('USD', '')}
@@ -428,7 +428,7 @@ function ClosedTradesTable() {
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
         <h3 className="font-semibold text-sm">Trade History</h3>
         <div className="flex items-center gap-2">
-          <input
+          <input aria-label="Symbol"
             value={filterSymbol}
             onChange={(e) => { setFilterSymbol(e.target.value.toUpperCase()); setPage(0) }}
             placeholder="Filter symbol…"
@@ -485,7 +485,7 @@ function ClosedTradesTable() {
                   <td className="px-4 py-2.5 font-mono text-xs font-semibold">{t.symbol}</td>
                   <td className="px-4 py-2.5">
                     <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
-                      t.side === 'buy' ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
+                      t.side === 'buy' ? 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]' : 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'
                     }`}>
                       {t.side.toUpperCase()}
                     </span>
@@ -514,7 +514,7 @@ function ClosedTradesTable() {
                   <td className="px-4 py-2.5 text-center">
                     <span className={`px-2 py-0.5 rounded text-xs ${
                       t.status === 'open'
-                        ? 'bg-amber-500/10 text-amber-400'
+                        ? 'bg-[color-mix(in_srgb,var(--warn)_13%,var(--surface))] text-[var(--warn)]'
                         : 'bg-slate-700 text-slate-300'
                     }`}>
                       {t.status}
@@ -632,7 +632,7 @@ export default function Positioning() {
             onClick={() => setActiveTab(t.id)}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeTab === t.id
-                ? 'bg-amber-500/20 text-amber-400'
+                ? 'bg-[color-mix(in_srgb,var(--warn)_13%,var(--surface))] text-[var(--warn)]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >

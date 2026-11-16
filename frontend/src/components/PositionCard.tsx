@@ -131,7 +131,7 @@ export function PositionCard({ position, compact = false }: Props) {
         </td>
         <td className="py-2.5 px-3">
           <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
-            isLong ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
+            isLong ? 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]' : 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'
           }`}>
             {side.toUpperCase()}
           </span>
@@ -148,7 +148,7 @@ export function PositionCard({ position, compact = false }: Props) {
           <button
             onClick={handleClose}
             disabled={closing}
-            className="px-2 py-1 bg-red-500/10 text-red-400 rounded text-xs hover:bg-red-500/20 disabled:opacity-50 transition-colors"
+            className="px-2 py-1 bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)] rounded text-xs hover:bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] disabled:opacity-50 transition-colors"
           >
             {closing ? '…' : 'Close'}
           </button>
@@ -163,7 +163,7 @@ export function PositionCard({ position, compact = false }: Props) {
     }`}>
       {/* Error banner */}
       {error && (
-        <div className="flex items-center gap-2 px-4 py-2 bg-red-500/10 border-b border-red-500/20 text-red-400 text-xs rounded-t-xl">
+        <div className="flex items-center gap-2 px-4 py-2 bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] border-b border-red-500/20 text-red-400 text-xs rounded-t-xl">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           {error}
         </div>
@@ -181,7 +181,7 @@ export function PositionCard({ position, compact = false }: Props) {
           <div className="flex items-center gap-2">
             <span className="font-mono font-bold text-sm">{position.symbol}</span>
             <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
-              isLong ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'
+              isLong ? 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]' : 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'
             }`}>
               {side.toUpperCase()}
             </span>
@@ -215,7 +215,7 @@ export function PositionCard({ position, compact = false }: Props) {
           <button
             onClick={handleClose}
             disabled={closing}
-            className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
+            className="p-1.5 rounded-lg text-red-400 hover:bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] transition-colors disabled:opacity-50"
             title="Close position"
           >
             <X className="w-4 h-4" />
@@ -241,7 +241,7 @@ export function PositionCard({ position, compact = false }: Props) {
               </div>
               {editingSL ? (
                 <div className="flex gap-1">
-                  <input
+                  <input aria-label="Stop loss price"
                     type="number"
                     step="0.01"
                     value={slValue}
@@ -249,7 +249,7 @@ export function PositionCard({ position, compact = false }: Props) {
                     className="flex-1 bg-slate-800 border border-red-500/50 rounded px-2 py-1 text-xs text-white focus:outline-none"
                     autoFocus
                   />
-                  <button onClick={handleModifySL} className="p-1 text-green-400 hover:bg-green-500/10 rounded">
+                  <button onClick={handleModifySL} className="p-1 text-green-400 hover:bg-[color-mix(in_srgb,var(--gain)_13%,var(--surface))] rounded">
                     <Check className="w-3.5 h-3.5" />
                   </button>
                   <button onClick={() => setEditingSL(false)} className="p-1 text-slate-400 hover:bg-slate-700 rounded">
@@ -276,7 +276,7 @@ export function PositionCard({ position, compact = false }: Props) {
               </div>
               {editingTP ? (
                 <div className="flex gap-1">
-                  <input
+                  <input aria-label="Take profit price"
                     type="number"
                     step="0.01"
                     value={tpValue}
@@ -284,7 +284,7 @@ export function PositionCard({ position, compact = false }: Props) {
                     className="flex-1 bg-slate-800 border border-green-500/50 rounded px-2 py-1 text-xs text-white focus:outline-none"
                     autoFocus
                   />
-                  <button onClick={handleModifyTP} className="p-1 text-green-400 hover:bg-green-500/10 rounded">
+                  <button onClick={handleModifyTP} className="p-1 text-green-400 hover:bg-[color-mix(in_srgb,var(--gain)_13%,var(--surface))] rounded">
                     <Check className="w-3.5 h-3.5" />
                   </button>
                   <button onClick={() => setEditingTP(false)} className="p-1 text-slate-400 hover:bg-slate-700 rounded">
@@ -340,7 +340,7 @@ export function PositionCard({ position, compact = false }: Props) {
             </button>
             {showPartial && (
               <div className="flex gap-2 mt-2">
-                <input
+                <input aria-label="Partial close quantity"
                   type="number"
                   step="0.01"
                   min="0.01"
@@ -352,7 +352,7 @@ export function PositionCard({ position, compact = false }: Props) {
                 />
                 <button
                   onClick={handlePartialClose}
-                  className="px-3 py-1.5 bg-amber-500/20 text-amber-400 rounded text-xs hover:bg-amber-500/30 transition-colors"
+                  className="px-3 py-1.5 bg-[color-mix(in_srgb,var(--warn)_13%,var(--surface))] text-[var(--warn)] rounded text-xs hover:bg-[color-mix(in_srgb,var(--warn)_13%,var(--surface))] transition-colors"
                 >
                   Close {partialQty || '?'} lots
                 </button>

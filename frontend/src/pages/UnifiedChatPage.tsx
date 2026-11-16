@@ -86,11 +86,11 @@ interface PanelData {
 // ── Style (Mind: warm minimalist) ────────────────────────────────────────
 
 const STYLE = `
-.uc { display:flex; height:calc(100vh - var(--header-h, 56px)); width:100%; overflow:hidden;
+.uc { display:flex; height:calc(100vh - var(--header-h)); width:100%; overflow:hidden;
   background:var(--bg,#faf9f7); color:var(--text,#1a1a1a); font-family:inherit; }
 /* Sidebar */
 .uc-sidebar { width:290px; min-width:290px; display:flex; flex-direction:column;
-  background:var(--sidebar-bg,#f4f1ec); border-right:1px solid var(--border,#e5e2dd);
+  background:var(--sidebar-bg); border-right:1px solid var(--border,#e5e2dd);
   transition:margin-left .25s ease; }
 .uc-sidebar--collapsed { margin-left:-290px; }
 .uc-sb-header { display:flex; align-items:center; justify-content:space-between; padding:14px 16px 10px; }
@@ -185,7 +185,7 @@ const STYLE = `
 .uc-msg-content code { background:rgba(0,0,0,.06); border-radius:3px; padding:1px 5px;
   font-size:.9em; font-family:ui-monospace,monospace; }
 .uc-msg-meta { font-size:11px; color:var(--text-muted,#a1a1aa); margin-top:2px; }
-.uc-msg-failed { color:#dc2626; font-style:italic; }
+.uc-msg-failed { color:var(--loss); font-style:italic; }
 /* Composer */
 .uc-composer { padding:12px 24px 16px; border-top:1px solid var(--border,#e5e2dd); background:var(--surface,#fff); }
 .uc-composer-inner { max-width:820px; margin:0 auto; display:flex; flex-direction:column; gap:8px; }
@@ -242,18 +242,23 @@ const STYLE = `
 .uc-table tr:hover td { background:rgba(0,0,0,.02); }
 .uc-badge-pill { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600;
   padding:2px 8px; border-radius:4px; }
-.pill-green { background:#e8f8ee; color:#15803d; }
-.pill-red { background:#fee8e8; color:#dc2626; }
-.pill-yellow { background:#fef3e2; color:#c2410c; }
-.pill-blue { background:#e8f4fe; color:#1d4ed8; }
-.pill-gray { background:#f1f0ee; color:#525252; }
+/* These five pills were a fixed light palette — pale grounds with dark inks —
+   painted unconditionally, so on the dark theme they were light chips on a dark
+   page with inks chosen for a ground that was no longer there. A pill is a role
+   with a tinted ground, so the ground is a mix of the role hue and the current
+   surface, and the ink is the role itself. */
+.pill-green { background:color-mix(in srgb, var(--gain) 10%, var(--surface)); color:var(--gain); }
+.pill-red { background:color-mix(in srgb, var(--loss) 10%, var(--surface)); color:var(--loss); }
+.pill-yellow { background:color-mix(in srgb, var(--warn) 13%, var(--surface)); color:var(--warn); }
+.pill-blue { background:color-mix(in srgb, var(--link) 13%, var(--surface)); color:var(--link); }
+.pill-gray { background:var(--surface-hover); color:var(--text-muted); }
 .uc-row { display:flex; align-items:center; justify-content:space-between; padding:10px 0;
   border-bottom:1px solid var(--border,#e5e2dd); }
 .uc-row:last-child { border-bottom:none; }
 .uc-row-label { font-size:13px; color:var(--text,#1a1a1a); display:flex; align-items:center; gap:8px; }
 .uc-row-value { font-size:13px; font-weight:600; color:var(--text-strong,#1a1a1a); }
 .uc-loading { display:flex; align-items:center; justify-content:center; padding:40px; color:var(--text-muted,#71717a); }
-.uc-error { padding:20px; color:#dc2626; font-size:14px; text-align:center; }
+.uc-error { padding:20px; color:var(--loss); font-size:14px; text-align:center; }
 /* Scrollbar */
 .uc-conv-list::-webkit-scrollbar, .uc-messages::-webkit-scrollbar, .uc-panel::-webkit-scrollbar { width:6px; }
 .uc-conv-list::-webkit-scrollbar-thumb, .uc-messages::-webkit-scrollbar-thumb, .uc-panel::-webkit-scrollbar-thumb {
@@ -462,7 +467,7 @@ const UnifiedChatPage: React.FC = () => {
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
 
     // Load panel data based on kind
-    let loading = true;
+    const loading = true;
     setPanelLoading(true);
     setPanelError(null);
     setPanelData({});
@@ -532,7 +537,7 @@ const UnifiedChatPage: React.FC = () => {
               id: msg.id, role: 'other', content: msg.content,
               ts: new Date(msg.created_at).getTime(), senderName: msg.username,
             }]);
-          } catch { }
+          } catch { /* history fetch is best-effort */ }
         };
         wsRef.current = ws;
       }
@@ -656,7 +661,7 @@ const UnifiedChatPage: React.FC = () => {
 
       <div className="uc-search-wrap">
         <Search size={14} className="uc-search-icon" />
-        <input type="text" className="uc-search-input" placeholder="Search conversations..."
+        <input aria-label="Search" type="text" className="uc-search-input" placeholder="Search conversations..."
           value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
       </div>
 
@@ -794,7 +799,7 @@ const UnifiedChatPage: React.FC = () => {
       <div className="uc-composer">
         <div className="uc-composer-inner">
           <div className="uc-composer-row">
-            <textarea ref={textareaRef} className="uc-composer-input"
+            <textarea aria-label="Message" ref={textareaRef} className="uc-composer-input"
               placeholder={activeEntry?.kind === 'assistant' ? 'Ask anything — general questions, platform, account, markets, code…' : activeEntry?.kind === 'community' ? 'Type a message…' : 'This panel shows live data'}
               value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} rows={1}
               disabled={activeEntry?.kind !== 'assistant' && activeEntry?.kind !== 'community'} />

@@ -112,6 +112,11 @@
     --nav-row:       32px;
     --sidebar-w:     224px;
     --sidebar-w-collapsed: 60px;
+    /* Referenced by UnifiedChatPage with a literal fallback under a name that
+       was never declared, so the literal was the value and could not follow
+       the theme. Declared here, derived from tokens that do. */
+    --header-h:      56px;
+    --sidebar-bg:    var(--sunken);
     --topbar-h:      56px;
 
     /* ── Support desk semantics ────────────────────────────────────────────
@@ -409,6 +414,7 @@
     --on-gain:              #06230f;
     --on-warn:              #251a02;
     --on-accent:            var(--accent-ink);
+    --on-ai-model:          #140b28;  /* ink on a --ai-model fill        */
     --success:              var(--ok);
     --warning:              var(--warn);
     --coin-usdt:            #26a17b;
@@ -419,6 +425,7 @@
     --font-mono:            'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --fs-1:                 10px;
     --fs-2:                 11px;
+    --fs-2xs:                9px;   /* badge and legend type below --fs-1       */
     --radius-sm:            var(--r-sm);
     --space-11:             11px;
     --space-15:             15px;
@@ -584,6 +591,7 @@
     --solid:                #0b0e12;
     --on-solid:             #f7f8f9;
     --on-solid-dim:         #b9c0c9;
+    --on-ai-model:          #fbf7ff;
     --on-gain:              #f2fbf6;
     --on-warn:              #fff8e6;
     --coin-usdt:            #26a17b;

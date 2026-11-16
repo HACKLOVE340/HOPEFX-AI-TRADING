@@ -91,7 +91,7 @@ export default function RedTeam() {
               onClick={() => setTab(t.id)}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                 tab === t.id
-                  ? 'bg-red-950/40 text-red-200 border border-red-800/50'
+                  ? 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)] border border-red-800/50'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
               }`}
             >
@@ -151,9 +151,9 @@ function ThreatShield3D() {
         <div
           className="absolute inset-0 rounded-2xl flex flex-col items-center justify-center"
           style={{
-            background: 'linear-gradient(135deg, rgba(185,28,28,0.3), rgba(99,102,241,0.2))',
-            border: '1px solid rgba(239,68,68,0.3)',
-            boxShadow: '0 0 30px rgba(239,68,68,0.2), inset 0 0 20px rgba(239,68,68,0.05)',
+            background: 'linear-gradient(135deg, rgb(var(--loss-rgb) / 0.3), rgb(var(--ai-model-rgb) / 0.2))',
+            border: '1px solid rgb(var(--loss-rgb) / 0.3)',
+            boxShadow: '0 0 30px rgb(var(--loss-rgb) / 0.2), inset 0 0 20px rgb(var(--loss-rgb) / 0.05)',
             backfaceVisibility: 'visible',
             transform: 'translateZ(20px)',
           }}
@@ -359,7 +359,7 @@ function StatCard({
 
 function StatusBadge({ active, activeLabel, inactiveLabel }: { active: boolean; activeLabel: string; inactiveLabel: string }) {
   return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${active ? 'bg-green-950/40 text-green-400' : 'bg-red-950/40 text-red-400'}`}>
+    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${active ? 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]' : 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'}`}>
       {active ? activeLabel : inactiveLabel}
     </span>
   );
@@ -552,7 +552,7 @@ function SelfAssessmentSummary() {
           <div
             key={c.check_id}
             className={`flex items-center gap-2 text-xs rounded px-2 py-1 ${
-              c.passed ? 'bg-green-950/30 text-green-300' : 'bg-red-950/30 text-red-300'
+              c.passed ? 'bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]' : 'bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] text-[var(--loss)]'
             }`}
           >
             {c.passed ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
@@ -771,7 +771,7 @@ function AdaptersTab({
           {total} adapters · {healthy} healthy — click to drill down
         </span>
         <div className="flex gap-2">
-          <span className="px-2 py-0.5 rounded-full text-xs bg-green-950/40 text-green-400">{healthy} healthy</span>
+          <span className="px-2 py-0.5 rounded-full text-xs bg-[color-mix(in_srgb,var(--gain)_10%,var(--surface))] text-[var(--gain)]">{healthy} healthy</span>
           <span className="px-2 py-0.5 rounded-full text-xs bg-slate-800/50 text-slate-400">{total - healthy} other</span>
         </div>
       </div>
@@ -823,7 +823,7 @@ function AdaptersTab({
                     <span className="text-xs text-slate-500">Capabilities:</span>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {(a.capabilities || []).map((cap: string, i: number) => (
-                        <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-blue-950/30 text-blue-300 font-mono">{cap}</span>
+                        <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-[color-mix(in_srgb,var(--link)_13%,var(--surface))] text-[var(--link)] font-mono">{cap}</span>
                       ))}
                     </div>
                   </div>
